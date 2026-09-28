@@ -3,11 +3,13 @@ import { motion, AnimatePresence } from 'framer-motion';
 import {
   Wallet, CreditCard, Building2, PieChart, ChevronDown, ChevronUp,
   ExternalLink, ShieldCheck, PiggyBank, LineChart, Landmark, Users, User,
-  ArrowUpRight, Search, Sliders, Eye, Sparkles, X, CheckCircle2, TrendingUp, TrendingDown
+  ArrowUpRight, Search, Sliders, Eye, Sparkles, X, CheckCircle2, TrendingUp, TrendingDown, Home
 } from 'lucide-react';
 import clsx from 'clsx';
 import { CardHeight, CardSize, getCardPadding } from '../../layoutConfig';
 import { getAccountCategory, CATEGORY_LABELS, OWNERSHIP_CONFIG, AccountOwnership } from '../../lib/accountClassification';
+import { loadRentalProperties, loadMaintenanceExpenses } from '../../lib/rentalStorage';
+import { RentalProperty, MaintenanceExpense } from '../../types/rental';
 
 interface CardProps {
   cardHeight: CardHeight;
@@ -24,6 +26,8 @@ interface CardProps {
   accounts?: any[];
   isSimpleFinConnected?: boolean;
   customTitles?: Record<string, string>;
+  rentalProperties?: RentalProperty[];
+  rentalExpenses?: MaintenanceExpense[];
 }
 
 // Demo fallback data when no live bank accounts are connected
@@ -51,6 +55,7 @@ export const TotalAssetsBreakdownCard: React.FC<CardProps> = ({
   accounts = [],
   isSimpleFinConnected = false,
   customTitles = {},
+  rentalProperties,
 }) => {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
@@ -63,9 +68,13 @@ export const TotalAssetsBreakdownCard: React.FC<CardProps> = ({
     ? accounts.filter((a) => Number(a.balance) > 0)
     : DEMO_ASSET_ACCOUNTS;
 
-  const totalAssets = assetAccounts.reduce((sum, a) => sum + Number(a.balance), 0);
+  // Rental real estate properties
+  const rentalPropsList = (rentalProperties && rentalProperties.length > 0)
+    ? rentalProperties
+    : loadRentalProperties();
+  const rentalRealEstateTotal = rentalPropsList.reduce((sum, p) => sum + (Number(p.estimatedMarketValue) || 0), 0);
 
-  // Group assets into Cash, and Investments & Retirement
+  // Group liquid & invested assets into Cash, and Investments & Retirement
   const cashAssets = assetAccounts.filter((a) => {
     const cat = getAccountCategory(a);
     const t = (a.type || '').toLowerCase();
@@ -82,10 +91,20 @@ export const TotalAssetsBreakdownCard: React.FC<CardProps> = ({
   const investRetirementTotal = investRetirementAssets.reduce((sum, a) => sum + Number(a.balance), 0);
   const otherTotal = otherAssets.reduce((sum, a) => sum + Number(a.balance), 0);
 
+  // Total gross assets including rental property valuation
+  const totalAssets = cashTotal + investRetirementTotal + rentalRealEstateTotal + otherTotal;
+
   const filteredAssetsModal = assetAccounts.filter((a) => {
     const q = searchTerm.toLowerCase();
     return (a.name || '').toLowerCase().includes(q) || (a.orgName || '').toLowerCase().includes(q);
   });
+
+  const filteredRentalsModal = rentalPropsList.filter((p) => {
+    const q = searchTerm.toLowerCase();
+    return (p.name || '').toLowerCase().includes(q) || (p.address || '').toLowerCase().includes(q) || (p.city || '').toLowerCase().includes(q);
+  });
+
+  const totalItemCount = assetAccounts.length + rentalPropsList.length;
 
   return (
     <>
@@ -109,7 +128,7 @@ export const TotalAssetsBreakdownCard: React.FC<CardProps> = ({
             title="Inspect itemized asset breakdown"
           >
             <Eye className="w-3 h-3 text-[#10B981]" />
-            <span>{assetAccounts.length} Assets</span>
+            <span>{totalItemCount} Assets</span>
           </button>
         </div>
 
@@ -136,6 +155,17 @@ export const TotalAssetsBreakdownCard: React.FC<CardProps> = ({
                 >
                   <span className="text-[11px] sm:text-xs font-semibold text-white truncate drop-shadow-sm">
                     Investments and retirement {((investRetirementTotal / totalAssets) * 100).toFixed(0)}%
+                  </span>
+                </div>
+              )}
+              {rentalRealEstateTotal > 0 && (
+                <div
+                  style={{ width: `${(rentalRealEstateTotal / totalAssets) * 100}%` }}
+                  className="h-full bg-sky-500/90 hover:bg-sky-500 transition-colors flex items-center justify-center text-center px-1 overflow-hidden"
+                  title={`Rental Property Value: $${rentalRealEstateTotal.toLocaleString()} (${((rentalRealEstateTotal / totalAssets) * 100).toFixed(0)}%)`}
+                >
+                  <span className="text-[11px] sm:text-xs font-semibold text-white truncate drop-shadow-sm">
+                    Rental Property {((rentalRealEstateTotal / totalAssets) * 100).toFixed(0)}%
                   </span>
                 </div>
               )}
@@ -174,6 +204,16 @@ export const TotalAssetsBreakdownCard: React.FC<CardProps> = ({
                   </span>
                 </div>
               )}
+              {rentalRealEstateTotal > 0 && (
+                <div
+                  style={{ width: `${(rentalRealEstateTotal / totalAssets) * 100}%` }}
+                  className="flex flex-col items-center justify-center text-center min-w-0 px-0.5"
+                >
+                  <span className="font-mono font-semibold text-zinc-200 text-xs sm:text-sm block truncate w-full text-center">
+                    ${(rentalRealEstateTotal / 1000).toFixed(1)}k
+                  </span>
+                </div>
+              )}
               {otherTotal > 0 && (
                 <div
                   style={{ width: `${(otherTotal / totalAssets) * 100}%` }}
@@ -191,7 +231,7 @@ export const TotalAssetsBreakdownCard: React.FC<CardProps> = ({
         {/* Itemized Accounts List */}
         {isH1 ? (
           <div className="text-[11px] text-[#A1A1AA] truncate flex items-center justify-between mt-auto">
-            <span>{assetAccounts.length} Asset Accounts</span>
+            <span>{totalItemCount} Asset Items (incl. Real Estate)</span>
             <button
               onClick={() => setIsModalOpen(true)}
               className="text-emerald-400 hover:underline cursor-pointer font-medium"
@@ -201,7 +241,39 @@ export const TotalAssetsBreakdownCard: React.FC<CardProps> = ({
           </div>
         ) : isH2 ? null : (
           <div className="pt-2 border-t border-[#27272A]/80 flex-1 min-h-0 overflow-hidden space-y-1.5 pr-0.5">
-            {assetAccounts.slice(0, cardHeight === 3 ? 3 : 6).map((acc) => {
+            {/* Show rental properties first if available */}
+            {rentalPropsList.slice(0, 1).map((p) => {
+              const val = Number(p.estimatedMarketValue);
+              const pct = totalAssets > 0 ? (val / totalAssets) * 100 : 0;
+              return (
+                <div
+                  key={p.id}
+                  className="flex items-center justify-between p-2 rounded-xl bg-[#18181B]/80 border border-sky-500/20 hover:border-sky-500/40 transition-all text-xs"
+                >
+                  <div className="min-w-0 pr-2">
+                    <div className="flex items-center gap-1.5">
+                      <Home className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+                      <span className="font-medium text-[#F4F4F5] truncate">{p.name}</span>
+                      <span className="text-[9px] px-1.5 py-0.2 rounded border font-semibold shrink-0 bg-sky-500/10 text-sky-400 border-sky-500/30">
+                        Rental Real Estate
+                      </span>
+                    </div>
+                    <div className="text-[10px] text-zinc-400 truncate flex items-center gap-1.5 mt-0.5">
+                      <span>{p.address}</span>
+                      <span>·</span>
+                      <span className="font-mono">{pct.toFixed(1)}% of assets</span>
+                    </div>
+                  </div>
+                  <div className="text-right shrink-0">
+                    <span className="font-mono font-semibold text-sky-400 block">
+                      ${val.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    </span>
+                  </div>
+                </div>
+              );
+            })}
+
+            {assetAccounts.slice(0, cardHeight === 3 ? 2 : 5).map((acc) => {
               const bal = Number(acc.balance);
               const pct = totalAssets > 0 ? (bal / totalAssets) * 100 : 0;
               const own = (acc.ownership || 'joint') as AccountOwnership;
@@ -261,14 +333,14 @@ export const TotalAssetsBreakdownCard: React.FC<CardProps> = ({
                   <Wallet className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="text-lg font-semibold tracking-tight flex items-center gap-2">
+                  <h3 className="text-lg font-semibold tracking-tight flex items-center gap-2 flex-wrap">
                     <span>Total Assets Itemized Breakdown</span>
                     <span className="text-xs font-mono font-bold text-emerald-400 bg-emerald-500/10 px-2.5 py-0.5 rounded-full border border-emerald-500/20">
                       ${totalAssets.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                     </span>
                   </h3>
                   <p className="text-xs text-[#A1A1AA] mt-0.5">
-                    {assetAccounts.length} active asset accounts forming your total gross asset base.
+                    {totalItemCount} asset holdings across liquid depository accounts, investments, and rental real estate.
                   </p>
                 </div>
               </div>
@@ -279,13 +351,48 @@ export const TotalAssetsBreakdownCard: React.FC<CardProps> = ({
                   type="text"
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
-                  placeholder="Filter asset accounts by name or institution..."
+                  placeholder="Filter asset holdings by name, property, or institution..."
                   className="w-full px-4 py-2 bg-[#121214] border border-[#27272A] rounded-xl text-xs text-[#F4F4F5] focus:outline-none focus:border-emerald-500"
                 />
               </div>
 
               {/* Itemized List */}
               <div className="overflow-y-auto flex-1 space-y-2 pr-1">
+                {/* Rental Properties */}
+                {filteredRentalsModal.map((p) => {
+                  const val = Number(p.estimatedMarketValue);
+                  const pct = totalAssets > 0 ? (val / totalAssets) * 100 : 0;
+                  return (
+                    <div
+                      key={p.id}
+                      className="p-3.5 bg-[#121214] border border-sky-500/30 rounded-xl flex items-center justify-between gap-3 text-xs"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2 mb-1 flex-wrap">
+                          <Home className="w-4 h-4 text-sky-400 shrink-0" />
+                          <span className="font-semibold text-sm text-white truncate">{p.name}</span>
+                          <span className="text-[10px] px-2 py-0.2 rounded border font-semibold shrink-0 bg-sky-500/10 text-sky-400 border-sky-500/30">
+                            Real Estate Asset
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-2 text-zinc-400 text-[11px] flex-wrap">
+                          <span className="bg-[#18181B] px-2 py-0.5 rounded border border-[#27272A] text-zinc-300 font-medium">{p.address}, {p.city} {p.state}</span>
+                          <span>{p.propertyType.replace('_', ' ').toUpperCase()}</span>
+                          <span>·</span>
+                          <span className="font-mono text-sky-400 font-medium">{pct.toFixed(1)}% of total net assets</span>
+                        </div>
+                      </div>
+
+                      <div className="text-right shrink-0">
+                        <span className="font-mono font-bold text-sky-400 text-sm block">
+                          ${val.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        </span>
+                        <span className="text-[10px] text-zinc-500 font-medium">Estimated Market Value</span>
+                      </div>
+                    </div>
+                  );
+                })}
+
                 {filteredAssetsModal.map((acc) => {
                   const bal = Number(acc.balance);
                   const pct = totalAssets > 0 ? (bal / totalAssets) * 100 : 0;
@@ -325,7 +432,7 @@ export const TotalAssetsBreakdownCard: React.FC<CardProps> = ({
               </div>
 
               <div className="pt-4 border-t border-[#27272A] mt-4 flex items-center justify-between text-xs text-zinc-400">
-                <span>{filteredAssetsModal.length} accounts listed</span>
+                <span>{filteredAssetsModal.length + filteredRentalsModal.length} holdings listed</span>
                 <button
                   onClick={() => setIsModalOpen(false)}
                   className="px-5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-semibold rounded-xl transition-colors cursor-pointer"
@@ -351,6 +458,8 @@ export const TotalLiabilitiesBreakdownCard: React.FC<CardProps> = ({
   accounts = [],
   isSimpleFinConnected = false,
   customTitles = {},
+  rentalProperties,
+  rentalExpenses,
 }) => {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
@@ -365,7 +474,7 @@ export const TotalLiabilitiesBreakdownCard: React.FC<CardProps> = ({
         const t = (a.type || '').toLowerCase();
         const n = (a.name || '').toLowerCase();
         const c = (a.category || '').toLowerCase();
-        // Remove loans and mortgages per user request
+        // Remove loans and personal mortgages per previous customization
         if (t.includes('loan') || t.includes('mortgage') || n.includes('loan') || n.includes('mortgage')) {
           return false;
         }
@@ -373,9 +482,19 @@ export const TotalLiabilitiesBreakdownCard: React.FC<CardProps> = ({
       })
     : DEMO_LIABILITY_ACCOUNTS;
 
-  const totalLiabilities = Math.abs(liabilityAccounts.reduce((sum, a) => sum + Math.abs(Number(a.balance)), 0));
+  // Rental property expenses & liabilities
+  const rentalPropsList = (rentalProperties && rentalProperties.length > 0)
+    ? rentalProperties
+    : loadRentalProperties();
 
-  // Sub-categorize liabilities: Credit Cards, Rent, and Other
+  // If rental property has mortgage balance debt, count it; otherwise include ongoing monthly property expenses / liabilities
+  const rentalMortgagesTotal = rentalPropsList.reduce((sum, p) => sum + (Number(p.mortgageBalance) || 0), 0);
+  const rentalMonthlyExpensesTotal = rentalPropsList.reduce((sum, p) => {
+    return sum + (Number(p.monthlyPropertyTax) || 0) + (Number(p.monthlyInsurance) || 0) + (Number(p.monthlyHoa) || 0) + 200; // 200 maintenance reserve
+  }, 0);
+  const rentalLiabilitiesTotal = rentalMortgagesTotal > 0 ? rentalMortgagesTotal : rentalMonthlyExpensesTotal;
+
+  // Sub-categorize liabilities: Credit Cards, Personal Rent, Rental Expenses / Debt, and Other
   const rentLiabilities = liabilityAccounts.filter((a) => {
     const t = (a.type || '').toLowerCase();
     const n = (a.name || '').toLowerCase();
@@ -394,10 +513,14 @@ export const TotalLiabilitiesBreakdownCard: React.FC<CardProps> = ({
   const rentTotal = Math.abs(rentLiabilities.reduce((sum, a) => sum + Math.abs(Number(a.balance)), 0));
   const otherTotal = Math.abs(otherLiabilities.reduce((sum, a) => sum + Math.abs(Number(a.balance)), 0));
 
+  const totalLiabilities = creditTotal + rentTotal + rentalLiabilitiesTotal + otherTotal;
+
   const filteredLiabilitiesModal = liabilityAccounts.filter((a) => {
     const q = searchTerm.toLowerCase();
     return (a.name || '').toLowerCase().includes(q) || (a.orgName || '').toLowerCase().includes(q);
   });
+
+  const totalDebtsCount = liabilityAccounts.length + (rentalPropsList.length > 0 ? 2 : 0);
 
   return (
     <>
@@ -421,7 +544,7 @@ export const TotalLiabilitiesBreakdownCard: React.FC<CardProps> = ({
             title="Inspect itemized liabilities breakdown"
           >
             <Eye className="w-3 h-3 text-[#F43F5E]" />
-            <span>{liabilityAccounts.length} Debts</span>
+            <span>{totalDebtsCount} Debts</span>
           </button>
         </div>
 
@@ -451,10 +574,21 @@ export const TotalLiabilitiesBreakdownCard: React.FC<CardProps> = ({
                   </span>
                 </div>
               )}
+              {rentalLiabilitiesTotal > 0 && (
+                <div
+                  style={{ width: `${(rentalLiabilitiesTotal / totalLiabilities) * 100}%` }}
+                  className="h-full bg-purple-500/90 hover:bg-purple-500 transition-colors flex items-center justify-center text-center px-1 overflow-hidden"
+                  title={`Rental Property Expenses: $${rentalLiabilitiesTotal.toLocaleString()} (${((rentalLiabilitiesTotal / totalLiabilities) * 100).toFixed(0)}%)`}
+                >
+                  <span className="text-[11px] sm:text-xs font-semibold text-white truncate drop-shadow-sm">
+                    Rental Expenses {((rentalLiabilitiesTotal / totalLiabilities) * 100).toFixed(0)}%
+                  </span>
+                </div>
+              )}
               {otherTotal > 0 && (
                 <div
                   style={{ width: `${(otherTotal / totalLiabilities) * 100}%` }}
-                  className="h-full bg-purple-500/90 hover:bg-purple-500 transition-colors flex items-center justify-center text-center px-1 overflow-hidden"
+                  className="h-full bg-pink-500/90 hover:bg-pink-500 transition-colors flex items-center justify-center text-center px-1 overflow-hidden"
                   title={`Other: $${otherTotal.toLocaleString()} (${((otherTotal / totalLiabilities) * 100).toFixed(0)}%)`}
                 >
                   <span className="text-[11px] sm:text-xs font-semibold text-white truncate drop-shadow-sm">
@@ -486,6 +620,16 @@ export const TotalLiabilitiesBreakdownCard: React.FC<CardProps> = ({
                   </span>
                 </div>
               )}
+              {rentalLiabilitiesTotal > 0 && (
+                <div
+                  style={{ width: `${(rentalLiabilitiesTotal / totalLiabilities) * 100}%` }}
+                  className="flex flex-col items-center justify-center text-center min-w-0 px-0.5"
+                >
+                  <span className="font-mono font-semibold text-zinc-200 text-xs sm:text-sm block truncate w-full text-center">
+                    ${(rentalLiabilitiesTotal / 1000).toFixed(1)}k
+                  </span>
+                </div>
+              )}
               {otherTotal > 0 && (
                 <div
                   style={{ width: `${(otherTotal / totalLiabilities) * 100}%` }}
@@ -503,7 +647,7 @@ export const TotalLiabilitiesBreakdownCard: React.FC<CardProps> = ({
         {/* Itemized Accounts List */}
         {isH1 ? (
           <div className="text-[11px] text-[#A1A1AA] truncate flex items-center justify-between mt-auto">
-            <span>{liabilityAccounts.length} Liability Accounts</span>
+            <span>{totalDebtsCount} Liabilities & Expenses</span>
             <button
               onClick={() => setIsModalOpen(true)}
               className="text-rose-400 hover:underline cursor-pointer font-medium"
@@ -513,7 +657,38 @@ export const TotalLiabilitiesBreakdownCard: React.FC<CardProps> = ({
           </div>
         ) : isH2 ? null : (
           <div className="pt-2 border-t border-[#27272A]/80 flex-1 min-h-0 overflow-hidden space-y-1.5 pr-0.5">
-            {liabilityAccounts.slice(0, cardHeight === 3 ? 3 : 6).map((acc) => {
+            {/* Show rental property operating obligations */}
+            {rentalPropsList.slice(0, 1).map((p) => {
+              const pct = totalLiabilities > 0 ? (rentalLiabilitiesTotal / totalLiabilities) * 100 : 0;
+              return (
+                <div
+                  key={`rental-exp-${p.id}`}
+                  className="flex items-center justify-between p-2 rounded-xl bg-[#18181B]/80 border border-purple-500/20 hover:border-purple-500/40 transition-all text-xs"
+                >
+                  <div className="min-w-0 pr-2">
+                    <div className="flex items-center gap-1.5">
+                      <Building2 className="w-3.5 h-3.5 text-purple-400 shrink-0" />
+                      <span className="font-medium text-[#F4F4F5] truncate">{p.name}</span>
+                      <span className="text-[9px] px-1.5 py-0.2 rounded border font-semibold shrink-0 bg-purple-500/10 text-purple-400 border-purple-500/30">
+                        Rental Expenses
+                      </span>
+                    </div>
+                    <div className="text-[10px] text-zinc-400 truncate flex items-center gap-1.5 mt-0.5">
+                      <span>Taxes (${p.monthlyPropertyTax}) + Ins (${p.monthlyInsurance}) + Maint ($200)</span>
+                      <span>·</span>
+                      <span className="font-mono">{pct.toFixed(1)}% of liabilities</span>
+                    </div>
+                  </div>
+                  <div className="text-right shrink-0">
+                    <span className="font-mono font-semibold text-purple-400 block">
+                      -${rentalLiabilitiesTotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    </span>
+                  </div>
+                </div>
+              );
+            })}
+
+            {liabilityAccounts.slice(0, cardHeight === 3 ? 2 : 5).map((acc) => {
               const bal = Math.abs(Number(acc.balance));
               const pct = totalLiabilities > 0 ? (bal / totalLiabilities) * 100 : 0;
               const own = (acc.ownership || 'joint') as AccountOwnership;
@@ -573,14 +748,14 @@ export const TotalLiabilitiesBreakdownCard: React.FC<CardProps> = ({
                   <CreditCard className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="text-lg font-semibold tracking-tight flex items-center gap-2">
+                  <h3 className="text-lg font-semibold tracking-tight flex items-center gap-2 flex-wrap">
                     <span>Total Liabilities Itemized Breakdown</span>
                     <span className="text-xs font-mono font-bold text-rose-400 bg-rose-500/10 px-2.5 py-0.5 rounded-full border border-rose-500/20">
                       -${totalLiabilities.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                     </span>
                   </h3>
                   <p className="text-xs text-[#A1A1AA] mt-0.5">
-                    {liabilityAccounts.length} liability accounts forming your total debt obligations.
+                    {totalDebtsCount} liability accounts and obligations forming your total debt & recurring property liabilities.
                   </p>
                 </div>
               </div>
@@ -591,13 +766,62 @@ export const TotalLiabilitiesBreakdownCard: React.FC<CardProps> = ({
                   type="text"
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
-                  placeholder="Filter liability accounts by name or institution..."
+                  placeholder="Filter liability accounts by name, property, or institution..."
                   className="w-full px-4 py-2 bg-[#121214] border border-[#27272A] rounded-xl text-xs text-[#F4F4F5] focus:outline-none focus:border-rose-500"
                 />
               </div>
 
               {/* Itemized List */}
               <div className="overflow-y-auto flex-1 space-y-2 pr-1">
+                {/* Rental Property Expenses */}
+                {rentalPropsList.map((p) => {
+                  const taxesAndIns = (Number(p.monthlyPropertyTax) || 0) + (Number(p.monthlyInsurance) || 0);
+                  const maintAlloc = 200.00;
+                  return (
+                    <React.Fragment key={p.id}>
+                      <div className="p-3.5 bg-[#121214] border border-purple-500/30 rounded-xl flex items-center justify-between gap-3 text-xs">
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-2 mb-1">
+                            <span className="font-semibold text-sm text-white truncate">{p.name} - Property Taxes & Insurance Escrow</span>
+                            <span className="text-[10px] px-2 py-0.2 rounded border font-semibold shrink-0 bg-purple-500/10 text-purple-400 border-purple-500/30">
+                              Rental Liability
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-2 text-zinc-400 text-[11px]">
+                            <span className="bg-[#18181B] px-2 py-0.5 rounded border border-[#27272A] text-zinc-300 font-medium">{p.city}, {p.state}</span>
+                            <span>Property Tax ($340) + Landlord Insurance ($125)</span>
+                          </div>
+                        </div>
+                        <div className="text-right shrink-0">
+                          <span className="font-mono font-bold text-purple-400 text-sm block">
+                            -${taxesAndIns.toFixed(2)}/mo
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="p-3.5 bg-[#121214] border border-purple-500/30 rounded-xl flex items-center justify-between gap-3 text-xs">
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-2 mb-1">
+                            <span className="font-semibold text-sm text-white truncate">{p.name} - Maintenance & CapEx Reserve</span>
+                            <span className="text-[10px] px-2 py-0.2 rounded border font-semibold shrink-0 bg-purple-500/10 text-purple-400 border-purple-500/30">
+                              Rental Liability
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-2 text-zinc-400 text-[11px]">
+                            <span className="bg-[#18181B] px-2 py-0.5 rounded border border-[#27272A] text-zinc-300 font-medium">{p.address}</span>
+                            <span>Monthly CapEx/Maintenance Reserve Target</span>
+                          </div>
+                        </div>
+                        <div className="text-right shrink-0">
+                          <span className="font-mono font-bold text-purple-400 text-sm block">
+                            -${maintAlloc.toFixed(2)}/mo
+                          </span>
+                        </div>
+                      </div>
+                    </React.Fragment>
+                  );
+                })}
+
                 {filteredLiabilitiesModal.map((acc) => {
                   const bal = Math.abs(Number(acc.balance));
                   const pct = totalLiabilities > 0 ? (bal / totalLiabilities) * 100 : 0;
@@ -635,7 +859,7 @@ export const TotalLiabilitiesBreakdownCard: React.FC<CardProps> = ({
               </div>
 
               <div className="pt-4 border-t border-[#27272A] mt-4 flex items-center justify-between text-xs text-zinc-400">
-                <span>{filteredLiabilitiesModal.length} accounts listed</span>
+                <span>{filteredLiabilitiesModal.length + (rentalPropsList.length > 0 ? 2 : 0)} obligations listed</span>
                 <button
                   onClick={() => setIsModalOpen(false)}
                   className="px-5 py-2 bg-rose-600 hover:bg-rose-500 text-white font-semibold rounded-xl transition-colors cursor-pointer"

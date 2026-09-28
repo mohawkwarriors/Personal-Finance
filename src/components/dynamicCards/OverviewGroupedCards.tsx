@@ -2,12 +2,14 @@ import React from 'react';
 import {
   CreditCard, DollarSign, TrendingUp, PiggyBank, Banknote,
   ArrowUpRight, ShieldCheck, AlertCircle, Layers, PieChart,
-  CheckCircle2, Sparkles, Building2, Wallet, Landmark
+  CheckCircle2, Sparkles, Building2, Wallet, Landmark, Home
 } from 'lucide-react';
 import clsx from 'clsx';
 import { CardHeight, CardSize, getCardPadding } from '../../layoutConfig';
 import { isTrueIncomeTransaction, cleanTransactionName, formatSmartDate } from '../../lib/transactionUtils';
 import { getAccountCategory } from '../../lib/accountClassification';
+import { loadRentalProperties, calculateRentalMetrics } from '../../lib/rentalStorage';
+import { RentalProperty } from '../../types/rental';
 
 export interface GroupedCardProps {
   cardHeight?: CardHeight;
@@ -26,6 +28,7 @@ export interface GroupedCardProps {
   isSimpleFinConnected?: boolean;
   classifications?: any;
   setActiveTab?: (tab: any) => void;
+  rentalProperties?: RentalProperty[];
 }
 
 // =========================================================================
@@ -195,6 +198,7 @@ export const GroupedIncomeCard: React.FC<GroupedCardProps> = ({
   transactions = [],
   isSimpleFinConnected = false,
   setActiveTab,
+  rentalProperties,
 }) => {
   const effectiveHeight: CardHeight = (Number(cardHeight) >= 1 && Number(cardHeight) <= 4) ? (Number(cardHeight) as CardHeight) : 2;
   const padding = getCardPadding(effectiveHeight);
@@ -203,25 +207,54 @@ export const GroupedIncomeCard: React.FC<GroupedCardProps> = ({
   const isH3 = effectiveHeight === 3;
   const isH4 = effectiveHeight === 4;
 
+  // Rental gross income
+  const rentalPropsList = (rentalProperties && rentalProperties.length > 0)
+    ? rentalProperties
+    : loadRentalProperties();
+  const rentalGrossIncome = rentalPropsList.reduce((sum, p) => sum + calculateRentalMetrics(p).grossMonthlyRent, 0);
+
   // Filter true income transactions (Salary, Direct Deposit, Dividends, Interest)
   // Strictly filter out Zelle, Venmo, CashApp, and internal transfers
   const trueIncomeTxs = transactions.filter(tx => isTrueIncomeTransaction(tx));
 
-  const verifiedMonthlyIncome = trueIncomeTxs.length > 0
+  const baseEarnedIncome = trueIncomeTxs.length > 0
     ? trueIncomeTxs.reduce((sum, tx) => sum + Number(tx.amount), 0)
     : (isSimpleFinConnected ? 0 : 6200);
 
+  const verifiedMonthlyIncome = baseEarnedIncome + rentalGrossIncome;
+
   // Group by source / description
   const sourceBreakdown = React.useMemo(() => {
-    const grouped: Record<string, number> = {};
-    trueIncomeTxs.forEach((tx) => {
-      const cleanName = cleanTransactionName(tx.description || tx.category || 'Income Stream');
-      grouped[cleanName] = (grouped[cleanName] || 0) + Number(tx.amount);
+    const list: { name: string; amount: number; isRental?: boolean }[] = [];
+
+    // Add rental income streams first
+    rentalPropsList.forEach(p => {
+      const gross = calculateRentalMetrics(p).grossMonthlyRent;
+      if (gross > 0) {
+        list.push({
+          name: `${p.name} (Rental Income)`,
+          amount: gross,
+          isRental: true,
+        });
+      }
     });
-    return Object.entries(grouped)
-      .map(([name, amount]) => ({ name, amount }))
-      .sort((a, b) => b.amount - a.amount);
-  }, [trueIncomeTxs]);
+
+    if (trueIncomeTxs.length > 0) {
+      const grouped: Record<string, number> = {};
+      trueIncomeTxs.forEach((tx) => {
+        const cleanName = cleanTransactionName(tx.description || tx.category || 'Income Stream');
+        grouped[cleanName] = (grouped[cleanName] || 0) + Number(tx.amount);
+      });
+      Object.entries(grouped).forEach(([name, amount]) => {
+        list.push({ name, amount });
+      });
+    } else if (!isSimpleFinConnected) {
+      list.push({ name: 'Tech Corp Direct Deposit (Salary)', amount: 5800.00 });
+      list.push({ name: 'Vanguard & HYSA Dividends / Yield', amount: 400.00 });
+    }
+
+    return list.sort((a, b) => b.amount - a.amount);
+  }, [trueIncomeTxs, rentalPropsList, isSimpleFinConnected]);
 
   return (
     <div className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
@@ -233,13 +266,13 @@ export const GroupedIncomeCard: React.FC<GroupedCardProps> = ({
           </div>
           <div className="min-w-0">
             <h4 className="text-xs sm:text-sm font-medium text-[#F4F4F5] truncate">
-              Verified Earned & Passive Income
+              Verified Earned & Rental Income
             </h4>
           </div>
         </div>
         <div className="flex items-center gap-1.5 shrink-0">
           <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-            Excludes Zelle/Transfers
+            Salary + Rental Real Estate
           </span>
           {setActiveTab && (
             <button
@@ -261,9 +294,7 @@ export const GroupedIncomeCard: React.FC<GroupedCardProps> = ({
             +${verifiedMonthlyIncome.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
           </div>
           <div className="text-[11px] text-[#71717A] mt-0.5">
-            {trueIncomeTxs.length > 0
-              ? `${trueIncomeTxs.length} verified income deposits logged this period`
-              : (isSimpleFinConnected ? 'No verified payroll/dividend deposits recorded' : 'Primary tech payroll + investment yields')}
+            Includes ${rentalGrossIncome.toLocaleString()}/mo gross rental property revenue
           </div>
         </div>
       </div>
@@ -271,36 +302,23 @@ export const GroupedIncomeCard: React.FC<GroupedCardProps> = ({
       {/* Income Streams Breakdown */}
       {!isH1 && (
         <div className="pt-2 border-t border-[#27272A]/80 space-y-1.5 text-xs overflow-hidden flex-1 min-h-0 pr-0.5">
-          {sourceBreakdown.length > 0 ? (
-            sourceBreakdown.slice(0, effectiveHeight === 2 ? 2 : effectiveHeight === 3 ? 4 : 8).map((source, i) => (
-              <div key={i} className="flex items-center justify-between text-[#A1A1AA] hover:text-[#F4F4F5] transition-colors py-0.5">
-                <div className="min-w-0 pr-2 flex items-center gap-1.5">
+          {sourceBreakdown.slice(0, effectiveHeight === 2 ? 2 : effectiveHeight === 3 ? 4 : 8).map((source, i) => (
+            <div key={i} className="flex items-center justify-between text-[#A1A1AA] hover:text-[#F4F4F5] transition-colors py-0.5">
+              <div className="min-w-0 pr-2 flex items-center gap-1.5">
+                {source.isRental ? (
+                  <Home className="w-3 h-3 text-sky-400 shrink-0" />
+                ) : (
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0" />
-                  <span className="truncate font-medium text-[11px] sm:text-xs text-zinc-300">{source.name}</span>
-                </div>
-                <span className="font-semibold text-emerald-400 text-[11px] sm:text-xs font-mono shrink-0">
-                  +${source.amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                )}
+                <span className={clsx("truncate font-medium text-[11px] sm:text-xs", source.isRental ? "text-sky-300" : "text-zinc-300")}>
+                  {source.name}
                 </span>
               </div>
-            ))
-          ) : (
-            isSimpleFinConnected ? (
-              <div className="text-[11px] text-zinc-400 py-1 text-center">
-                No direct payroll or dividend inflows detected. Transfers and peer payments are excluded.
-              </div>
-            ) : (
-              <>
-                <div className="flex justify-between items-center text-[#A1A1AA] text-xs">
-                  <span>Tech Corp Direct Deposit (Salary)</span>
-                  <span className="font-medium text-emerald-400">+$5,800.00</span>
-                </div>
-                <div className="flex justify-between items-center text-[#A1A1AA] text-xs">
-                  <span>Vanguard & HYSA Dividends / Yield</span>
-                  <span className="font-medium text-emerald-400">+$400.00</span>
-                </div>
-              </>
-            )
-          )}
+              <span className="font-semibold text-emerald-400 text-[11px] sm:text-xs font-mono shrink-0">
+                +${source.amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              </span>
+            </div>
+          ))}
         </div>
       )}
     </div>

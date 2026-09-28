@@ -94,6 +94,7 @@ import {
 } from './dynamicCards/OverviewGroupedCards';
 import { DynamicAccountCard } from './dynamicCards/DynamicAccountCard';
 import { RentalProperty, MaintenanceExpense, PropertyUpgrade } from '../types/rental';
+import { loadRentalProperties, calculateRentalMetrics } from '../lib/rentalStorage';
 
 export interface CardRenderProps {
   THEME: {
@@ -180,6 +181,7 @@ export interface CardRenderProps {
   isMobile?: boolean;
   // Rental Property props
   rentalProperty?: RentalProperty;
+  rentalProperties?: RentalProperty[];
   onUpdateRentalProperty?: (prop: RentalProperty) => void;
   rentalExpenses?: MaintenanceExpense[];
   onAddRentalExpense?: (exp: MaintenanceExpense) => void;
@@ -237,6 +239,19 @@ export function renderCardComponent(
   const classifications = props.classifications || {};
   const ownership = props.ownership || {};
 
+  // Rental properties calculation for net worth, assets, liabilities, and income
+  const rentalPropsList = props.rentalProperties && props.rentalProperties.length > 0
+    ? props.rentalProperties
+    : (props.rentalProperty ? [props.rentalProperty] : loadRentalProperties());
+
+  const totalRentalValue = rentalPropsList.reduce((sum: number, p: any) => sum + (Number(p.estimatedMarketValue) || 0), 0);
+  const totalRentalMonthlyIncome = rentalPropsList.reduce((sum: number, p: any) => sum + calculateRentalMetrics(p).grossMonthlyRent, 0);
+  const totalRentalLiabilities = rentalPropsList.reduce((sum: number, p: any) => {
+    const mort = Number(p.mortgageBalance) || 0;
+    if (mort > 0) return sum + mort;
+    return sum + (Number(p.monthlyPropertyTax) || 0) + (Number(p.monthlyInsurance) || 0) + (Number(p.monthlyHoa) || 0) + 200;
+  }, 0);
+
   // Real liquid cash accounts (checking, savings, depository, cash)
   const liquidAccounts = accountsList.filter((a: any) => {
     return getAccountCategory(a, classifications) === 'cash';
@@ -248,9 +263,11 @@ export function renderCardComponent(
       ? accountsList.filter((a: any) => getAccountCategory(a, classifications) === 'cash').reduce((sum: number, a: any) => sum + Number(a.balance), 0)
       : 0);
 
-  // Real Assets and Liabilities from connected accounts
-  const realTotalAssets = accountsList.filter((a: any) => Number(a.balance) > 0).reduce((sum: number, a: any) => sum + Number(a.balance), 0);
-  const realTotalLiabilities = Math.abs(accountsList.filter((a: any) => {
+  // Real Assets and Liabilities from connected accounts + Rental Property Portfolio
+  const realBankAssets = accountsList.filter((a: any) => Number(a.balance) > 0).reduce((sum: number, a: any) => sum + Number(a.balance), 0);
+  const realTotalAssets = realBankAssets + totalRentalValue;
+
+  const realBankLiabilities = Math.abs(accountsList.filter((a: any) => {
     const bal = Number(a.balance);
     if (bal >= 0) return false;
     const t = (a.type || '').toLowerCase();
@@ -260,6 +277,8 @@ export function renderCardComponent(
     }
     return true;
   }).reduce((sum: number, a: any) => sum + Number(a.balance), 0));
+  const realTotalLiabilities = realBankLiabilities + totalRentalLiabilities;
+
   const realNetWorth = realTotalAssets - realTotalLiabilities;
 
   // Real primary checking and secondary savings accounts
@@ -279,8 +298,9 @@ export function renderCardComponent(
   });
   const retirementTotal = props.retirementTotalBalance || retirementAccounts.reduce((sum: number, a: any) => sum + Math.max(0, Number(a.balance) || 0), 0);
 
-  // Real monthly inflow
-  const realInflow = props.transactions.filter((t: any) => Number(t.amount) > 0).reduce((sum: number, t: any) => sum + Number(t.amount), 0);
+  // Real monthly inflow (including rental property gross rent)
+  const bankInflow = props.transactions.filter((t: any) => Number(t.amount) > 0).reduce((sum: number, t: any) => sum + Number(t.amount), 0);
+  const realInflow = bankInflow + totalRentalMonthlyIncome;
 
   // Real spending
   const realSpending = props.totalSpending || Math.abs(props.transactions.filter((t: any) => Number(t.amount) < 0).reduce((sum: number, t: any) => sum + Number(t.amount), 0));
@@ -290,9 +310,9 @@ export function renderCardComponent(
     // OVERVIEW TAB CARDS
     // ----------------------------------------------------
     case 'ov_stat_networth': {
-      const netWorthVal = isSimpleFinConnected ? realNetWorth : 144500;
-      const assetsVal = isSimpleFinConnected ? realTotalAssets : 147500;
-      const liabVal = isSimpleFinConnected ? realTotalLiabilities : 3000;
+      const netWorthVal = isSimpleFinConnected ? realNetWorth : (147500 + totalRentalValue - (3000 + totalRentalLiabilities));
+      const assetsVal = isSimpleFinConnected ? realTotalAssets : (147500 + totalRentalValue);
+      const liabVal = isSimpleFinConnected ? realTotalLiabilities : (3000 + totalRentalLiabilities);
 
       return (
         <div key="ov_stat_networth" className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
@@ -324,13 +344,13 @@ export function renderCardComponent(
           {!isH1 && (
             <div className="pt-2 border-t border-[#27272A]/80 space-y-1.5 text-xs">
               <div className="flex justify-between items-center text-[#A1A1AA]">
-                <span>Total Assets</span>
+                <span>Total Assets (incl. Real Estate)</span>
                 <span className="font-medium text-emerald-400">
                   ${assetsVal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                 </span>
               </div>
               <div className="flex justify-between items-center text-[#A1A1AA]">
-                <span>Total Liabilities</span>
+                <span>Total Liabilities & Expenses</span>
                 <span className="font-medium text-[#F43F5E]">
                   -${liabVal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                 </span>
@@ -338,11 +358,11 @@ export function renderCardComponent(
               {isH3 || isH4 ? (
                 <div className="pt-1.5 space-y-1">
                   <div className="flex justify-between text-[10px] text-[#71717A]">
-                    <span>Goal: $200k</span>
-                    <span>{Math.min(100, Math.max(0, (netWorthVal / 200000) * 100)).toFixed(1)}% achieved</span>
+                    <span>Goal: $600k</span>
+                    <span>{Math.min(100, Math.max(0, (netWorthVal / 600000) * 100)).toFixed(1)}% achieved</span>
                   </div>
                   <div className="w-full h-1.5 rounded-full bg-[#27272A] overflow-hidden">
-                    <div className="h-full bg-emerald-500 rounded-full" style={{ width: `${Math.min(100, Math.max(0, (netWorthVal / 200000) * 100))}%` }} />
+                    <div className="h-full bg-emerald-500 rounded-full" style={{ width: `${Math.min(100, Math.max(0, (netWorthVal / 600000) * 100))}%` }} />
                   </div>
                 </div>
               ) : null}
@@ -572,7 +592,7 @@ export function renderCardComponent(
     }
 
     case 'ov_stat_inflow': {
-      const inflowVal = isSimpleFinConnected ? realInflow : 6200;
+      const inflowVal = isSimpleFinConnected ? realInflow : (6200 + totalRentalMonthlyIncome);
 
       return (
         <div key="ov_stat_inflow" className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
@@ -586,7 +606,7 @@ export function renderCardComponent(
               </span>
             </div>
             <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/10 text-[#10B981] border border-emerald-500/20 shrink-0">
-              Deposits
+              Salary + Rental Income
             </span>
           </div>
 
@@ -596,7 +616,7 @@ export function renderCardComponent(
             </div>
             {isH1 ? (
               <div className={clsx("text-[11px] truncate", THEME.textSecondary)}>
-                Total incoming deposits & earnings
+                Includes ${totalRentalMonthlyIncome.toLocaleString()}/mo gross rental property income
               </div>
             ) : null}
           </div>
@@ -604,15 +624,15 @@ export function renderCardComponent(
           {!isH1 && (
             <div className="pt-2 border-t border-[#27272A]/80 space-y-1.5 text-xs">
               <div className="flex justify-between items-center text-[#A1A1AA]">
-                <span>Total Verified Inflow</span>
+                <span>Total Monthly Inflow</span>
                 <span className="font-medium text-emerald-400">
                   +${inflowVal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                 </span>
               </div>
               <div className="flex justify-between items-center text-[#A1A1AA]">
-                <span>Incoming Records</span>
-                <span className="font-medium text-zinc-300">
-                  {props.transactions.filter((t: any) => t.amount > 0).length} deposits
+                <span>Rental Property Income</span>
+                <span className="font-medium text-sky-400">
+                  +${totalRentalMonthlyIncome.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}/mo
                 </span>
               </div>
             </div>
@@ -750,6 +770,7 @@ export function renderCardComponent(
           isSimpleFinConnected={isSimpleFinConnected}
           classifications={classifications}
           setActiveTab={props.setActiveTab}
+          rentalProperties={rentalPropsList}
         />
       );
 
@@ -1440,6 +1461,7 @@ export function renderCardComponent(
           accounts={props.accounts}
           isSimpleFinConnected={isSimpleFinConnected}
           customTitles={props.customTitles}
+          rentalProperties={rentalPropsList}
         />
       );
 
@@ -1453,6 +1475,8 @@ export function renderCardComponent(
           accounts={props.accounts}
           isSimpleFinConnected={isSimpleFinConnected}
           customTitles={props.customTitles}
+          rentalProperties={rentalPropsList}
+          rentalExpenses={props.rentalExpenses}
         />
       );
 
