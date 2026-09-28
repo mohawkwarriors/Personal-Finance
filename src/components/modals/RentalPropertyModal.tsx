@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Building, Plus, Trash2, X, DollarSign, Home, Check, ShieldCheck, Landmark } from 'lucide-react';
+import { Building, Plus, Trash2, X, DollarSign, Calendar, Check, ShieldCheck, Landmark, Tag } from 'lucide-react';
 import clsx from 'clsx';
 import { RentalProperty, RentalUnit } from '../../types/rental';
 
@@ -34,9 +34,14 @@ export function RentalPropertyModal({
   const [city, setCity] = useState(existingProperty?.city || '');
   const [state, setState] = useState(existingProperty?.state || '');
   const [zip, setZip] = useState(existingProperty?.zip || '');
-  const [yearAcquired, setYearAcquired] = useState<number>(
-    existingProperty?.yearAcquired || new Date().getFullYear()
-  );
+
+  // Acquire Date (Purchase Date)
+  const [acquireDate, setAcquireDate] = useState<string>(() => {
+    if (existingProperty?.acquireDate) return existingProperty.acquireDate;
+    if (existingProperty?.yearAcquired) return `${existingProperty.yearAcquired}-01-15`;
+    return new Date().toISOString().split('T')[0];
+  });
+
   const [purchasePrice, setPurchasePrice] = useState<number>(
     existingProperty?.purchasePrice || 350000
   );
@@ -55,15 +60,31 @@ export function RentalPropertyModal({
   const [monthlyMortgagePI, setMonthlyMortgagePI] = useState<number>(
     existingProperty?.monthlyMortgagePI ?? 0
   );
-  const [monthlyPropertyTax, setMonthlyPropertyTax] = useState<number>(
-    existingProperty?.monthlyPropertyTax || 300
-  );
-  const [monthlyInsurance, setMonthlyInsurance] = useState<number>(
-    existingProperty?.monthlyInsurance || 110
-  );
-  const [monthlyHoa, setMonthlyHoa] = useState<number>(
-    existingProperty?.monthlyHoa || 0
-  );
+
+  // Annual Expenses (HOA, Property Tax, Insurance, and Maintenance are annual)
+  const [annualPropertyTax, setAnnualPropertyTax] = useState<number>(() => {
+    if (existingProperty?.annualPropertyTax !== undefined) return existingProperty.annualPropertyTax;
+    if (existingProperty?.monthlyPropertyTax) return existingProperty.monthlyPropertyTax * 12;
+    return 3600; // $300/mo * 12 default
+  });
+
+  const [annualInsurance, setAnnualInsurance] = useState<number>(() => {
+    if (existingProperty?.annualInsurance !== undefined) return existingProperty.annualInsurance;
+    if (existingProperty?.monthlyInsurance) return existingProperty.monthlyInsurance * 12;
+    return 1440; // $120/mo * 12 default
+  });
+
+  const [annualHoa, setAnnualHoa] = useState<number>(() => {
+    if (existingProperty?.annualHoa !== undefined) return existingProperty.annualHoa;
+    if (existingProperty?.monthlyHoa) return existingProperty.monthlyHoa * 12;
+    return 0;
+  });
+
+  const [annualMaintenance, setAnnualMaintenance] = useState<number>(() => {
+    if (existingProperty?.annualMaintenance !== undefined) return existingProperty.annualMaintenance;
+    return 2400; // $200/mo * 12 default standard
+  });
+
   const [monthlyManagementFee, setMonthlyManagementFee] = useState<number>(
     existingProperty?.monthlyManagementFee || 0
   );
@@ -80,7 +101,7 @@ export function RentalPropertyModal({
     existingProperty?.initialCashInvested || (existingProperty?.purchasePrice || 350000)
   );
 
-  // Units list
+  // Units list with Lease Agreement Start and End Dates
   const [units, setUnits] = useState<RentalUnit[]>(
     existingProperty?.units || [
       {
@@ -99,6 +120,10 @@ export function RentalPropertyModal({
 
   const handleAddUnit = () => {
     const newUnitNum = units.length + 1;
+    const now = new Date();
+    const oneYearLater = new Date();
+    oneYearLater.setFullYear(now.getFullYear() + 1);
+
     setUnits([
       ...units,
       {
@@ -106,8 +131,8 @@ export function RentalPropertyModal({
         unitNumber: `Unit ${String.fromCharCode(64 + newUnitNum)}`,
         tenantName: 'Vacant / New Tenant',
         monthlyRent: 1500,
-        leaseStartDate: new Date().toISOString().split('T')[0],
-        leaseEndDate: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
+        leaseStartDate: now.toISOString().split('T')[0],
+        leaseEndDate: oneYearLater.toISOString().split('T')[0],
         securityDeposit: 1500,
         status: 'vacant',
         paymentStatus: 'pending',
@@ -142,6 +167,7 @@ export function RentalPropertyModal({
     }
 
     const isCash = financingType === 'cash';
+    const parsedYear = acquireDate ? parseInt(acquireDate.split('-')[0], 10) || new Date().getFullYear() : new Date().getFullYear();
 
     const saved: RentalProperty = {
       id: existingProperty?.id || `prop-${Date.now()}`,
@@ -152,16 +178,21 @@ export function RentalPropertyModal({
       zip: zip.trim(),
       propertyType,
       financingType,
-      yearAcquired: Number(yearAcquired),
+      acquireDate: acquireDate || `${parsedYear}-01-15`,
+      yearAcquired: parsedYear,
       purchasePrice: Number(purchasePrice),
       estimatedMarketValue: Number(estimatedMarketValue),
       landValue: Number(landValue),
       mortgageBalance: isCash ? 0 : Number(mortgageBalance),
       interestRate: isCash ? 0 : Number(interestRate),
       monthlyMortgagePI: isCash ? 0 : Number(monthlyMortgagePI),
-      monthlyPropertyTax: Number(monthlyPropertyTax),
-      monthlyInsurance: Number(monthlyInsurance),
-      monthlyHoa: Number(monthlyHoa),
+      annualPropertyTax: Number(annualPropertyTax),
+      annualInsurance: Number(annualInsurance),
+      annualHoa: Number(annualHoa),
+      annualMaintenance: Number(annualMaintenance),
+      monthlyPropertyTax: Math.round(Number(annualPropertyTax) / 12),
+      monthlyInsurance: Math.round(Number(annualInsurance) / 12),
+      monthlyHoa: Math.round(Number(annualHoa) / 12),
       monthlyManagementFee: Number(monthlyManagementFee),
       isSelfManaged,
       maintenanceReserveFund: Number(maintenanceReserveFund),
@@ -193,16 +224,16 @@ export function RentalPropertyModal({
               {isEditing ? 'Edit Rental Property' : 'Add New Rental Property'}
             </h3>
             <p className="text-xs text-[#A1A1AA]">
-              Configure property profile, mortgage terms, valuation, and rental units
+              Configure acquire date, valuation, annual expenses (HOA, Tax, Insurance, Maintenance) & lease terms
             </p>
           </div>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4 flex-1 overflow-y-auto pr-1 text-xs">
-          {/* Section 1: Property Identity */}
+          {/* Section 1: Property Identification & Acquisition Date */}
           <div className="p-3.5 rounded-xl bg-[#27272A]/40 border border-[#3F3F46] space-y-3">
-            <h4 className="font-semibold text-xs text-[#F4F4F5] uppercase tracking-wider">
-              1. Property Identification
+            <h4 className="font-semibold text-xs text-[#F4F4F5] uppercase tracking-wider flex items-center gap-1.5">
+              <span>1. Property Identification & Acquisition</span>
             </h4>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -247,7 +278,7 @@ export function RentalPropertyModal({
               />
             </div>
 
-            <div className="grid grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
               <div>
                 <label className="block text-[#A1A1AA] mb-1">City</label>
                 <input
@@ -278,14 +309,27 @@ export function RentalPropertyModal({
                   className="w-full px-3 py-2 rounded-xl bg-[#27272A] border border-[#3F3F46] text-[#F4F4F5]"
                 />
               </div>
+              <div>
+                <label className="block text-[#A1A1AA] mb-1 font-medium flex items-center gap-1">
+                  <Calendar className="w-3 h-3 text-emerald-400" />
+                  <span>Acquire Date *</span>
+                </label>
+                <input
+                  type="date"
+                  required
+                  value={acquireDate}
+                  onChange={(e) => setAcquireDate(e.target.value)}
+                  className="w-full px-2.5 py-2 rounded-xl bg-[#27272A] border border-[#3F3F46] text-[#F4F4F5] text-xs font-mono focus:border-emerald-500"
+                />
+              </div>
             </div>
           </div>
 
-          {/* Section 2: Financial Valuation & Financing Structure */}
+          {/* Section 2: Financial Valuation, Financing & Annual Expenses */}
           <div className="p-3.5 rounded-xl bg-[#27272A]/40 border border-[#3F3F46] space-y-3.5">
             <div className="flex items-center justify-between">
               <h4 className="font-semibold text-xs text-[#F4F4F5] uppercase tracking-wider">
-                2. Valuation, Financing & Tax Basis
+                2. Valuation, Financing & Annual Expenses
               </h4>
               <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 font-medium">
                 {financingType === 'cash' ? 'Cash Purchase (Default)' : 'Mortgage Financed'}
@@ -429,52 +473,118 @@ export function RentalPropertyModal({
               </div>
             )}
 
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              <div>
-                <label className="block text-[#A1A1AA] mb-1">Property Tax/Mo</label>
-                <input
-                  type="number"
-                  value={monthlyPropertyTax}
-                  onChange={(e) => setMonthlyPropertyTax(parseFloat(e.target.value) || 0)}
-                  className="w-full px-3 py-2 rounded-xl bg-[#27272A] border border-[#3F3F46] text-[#F4F4F5] font-mono"
-                />
+            {/* Annual Expenses: HOA, Property Tax, Insurance, Maintenance (All Annual) */}
+            <div>
+              <div className="flex items-center justify-between mb-1.5">
+                <label className="block text-xs font-semibold text-[#F4F4F5] uppercase tracking-wide">
+                  Annual Property Expenses & Reserves
+                </label>
+                <span className="text-[10px] text-[#A1A1AA]">
+                  Total: ${(annualPropertyTax + annualInsurance + annualHoa + annualMaintenance).toLocaleString()}/yr (~${Math.round((annualPropertyTax + annualInsurance + annualHoa + annualMaintenance) / 12).toLocaleString()}/mo)
+                </span>
               </div>
-              <div>
-                <label className="block text-[#A1A1AA] mb-1">Insurance/Mo</label>
-                <input
-                  type="number"
-                  value={monthlyInsurance}
-                  onChange={(e) => setMonthlyInsurance(parseFloat(e.target.value) || 0)}
-                  className="w-full px-3 py-2 rounded-xl bg-[#27272A] border border-[#3F3F46] text-[#F4F4F5] font-mono"
-                />
+
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="text-[#A1A1AA] font-medium text-[11px]">Property Tax (Annual)</label>
+                    <span className="text-[10px] text-[#71717A]">${Math.round(annualPropertyTax / 12)}/mo</span>
+                  </div>
+                  <input
+                    type="number"
+                    value={annualPropertyTax}
+                    onChange={(e) => setAnnualPropertyTax(parseFloat(e.target.value) || 0)}
+                    placeholder="Annual Tax"
+                    className="w-full px-3 py-2 rounded-xl bg-[#27272A] border border-[#3F3F46] text-[#F4F4F5] font-mono text-xs"
+                  />
+                </div>
+
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="text-[#A1A1AA] font-medium text-[11px]">Insurance (Annual)</label>
+                    <span className="text-[10px] text-[#71717A]">${Math.round(annualInsurance / 12)}/mo</span>
+                  </div>
+                  <input
+                    type="number"
+                    value={annualInsurance}
+                    onChange={(e) => setAnnualInsurance(parseFloat(e.target.value) || 0)}
+                    placeholder="Annual Ins"
+                    className="w-full px-3 py-2 rounded-xl bg-[#27272A] border border-[#3F3F46] text-[#F4F4F5] font-mono text-xs"
+                  />
+                </div>
+
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="text-[#A1A1AA] font-medium text-[11px]">HOA Dues (Annual)</label>
+                    <span className="text-[10px] text-[#71717A]">${Math.round(annualHoa / 12)}/mo</span>
+                  </div>
+                  <input
+                    type="number"
+                    value={annualHoa}
+                    onChange={(e) => setAnnualHoa(parseFloat(e.target.value) || 0)}
+                    placeholder="Annual HOA"
+                    className="w-full px-3 py-2 rounded-xl bg-[#27272A] border border-[#3F3F46] text-[#F4F4F5] font-mono text-xs"
+                  />
+                </div>
+
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="text-[#A1A1AA] font-medium text-[11px]">Maintenance (Annual)</label>
+                    <span className="text-[10px] text-[#71717A]">${Math.round(annualMaintenance / 12)}/mo</span>
+                  </div>
+                  <input
+                    type="number"
+                    value={annualMaintenance}
+                    onChange={(e) => setAnnualMaintenance(parseFloat(e.target.value) || 0)}
+                    placeholder="Annual Maint"
+                    className="w-full px-3 py-2 rounded-xl bg-[#27272A] border border-[#3F3F46] text-[#F4F4F5] font-mono text-xs"
+                  />
+                </div>
               </div>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 pt-1 border-t border-[#27272A]">
               <div>
-                <label className="block text-[#A1A1AA] mb-1">HOA Fee/Mo</label>
-                <input
-                  type="number"
-                  value={monthlyHoa}
-                  onChange={(e) => setMonthlyHoa(parseFloat(e.target.value) || 0)}
-                  className="w-full px-3 py-2 rounded-xl bg-[#27272A] border border-[#3F3F46] text-[#F4F4F5] font-mono"
-                />
-              </div>
-              <div>
-                <label className="block text-[#A1A1AA] mb-1">Cash Invested</label>
+                <label className="block text-[#A1A1AA] mb-1">Total Initial Cash Invested</label>
                 <input
                   type="number"
                   value={initialCashInvested}
                   onChange={(e) => setInitialCashInvested(parseFloat(e.target.value) || 0)}
-                  className="w-full px-3 py-2 rounded-xl bg-[#27272A] border border-[#3F3F46] text-[#F4F4F5] font-mono"
+                  className="w-full px-3 py-2 rounded-xl bg-[#27272A] border border-[#3F3F46] text-[#F4F4F5] font-mono text-xs"
+                />
+              </div>
+              <div>
+                <label className="block text-[#A1A1AA] mb-1">Maint. Reserve Fund ($)</label>
+                <input
+                  type="number"
+                  value={maintenanceReserveFund}
+                  onChange={(e) => setMaintenanceReserveFund(parseFloat(e.target.value) || 0)}
+                  className="w-full px-3 py-2 rounded-xl bg-[#27272A] border border-[#3F3F46] text-[#F4F4F5] font-mono text-xs"
+                />
+              </div>
+              <div>
+                <label className="block text-[#A1A1AA] mb-1">Maint. Reserve Target ($)</label>
+                <input
+                  type="number"
+                  value={maintenanceReserveTarget}
+                  onChange={(e) => setMaintenanceReserveTarget(parseFloat(e.target.value) || 0)}
+                  className="w-full px-3 py-2 rounded-xl bg-[#27272A] border border-[#3F3F46] text-[#F4F4F5] font-mono text-xs"
                 />
               </div>
             </div>
           </div>
 
-          {/* Section 3: Units & Rents */}
+          {/* Section 3: Units & Rental Lease Agreements (Start Date & End Date) */}
           <div className="p-3.5 rounded-xl bg-[#27272A]/40 border border-[#3F3F46] space-y-3">
             <div className="flex items-center justify-between">
-              <h4 className="font-semibold text-xs text-[#F4F4F5] uppercase tracking-wider">
-                3. Rental Units & Leases ({units.length})
-              </h4>
+              <div>
+                <h4 className="font-semibold text-xs text-[#F4F4F5] uppercase tracking-wider">
+                  3. Rental Units & Lease Agreements ({units.length})
+                </h4>
+                <p className="text-[11px] text-[#A1A1AA]">
+                  Set tenant details, monthly rent, and lease agreement start & end dates
+                </p>
+              </div>
               <button
                 type="button"
                 onClick={handleAddUnit}
@@ -485,65 +595,116 @@ export function RentalPropertyModal({
               </button>
             </div>
 
-            <div className="space-y-2">
+            <div className="space-y-3">
               {units.map((unit, index) => (
                 <div
                   key={unit.id}
-                  className="p-3 rounded-xl bg-[#18181B] border border-[#27272A] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2"
+                  className="p-3.5 rounded-xl bg-[#18181B] border border-[#27272A] hover:border-[#3F3F46] transition-all space-y-2.5"
                 >
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 flex-1 w-full">
-                    <div>
+                  {/* Unit Name, Tenant, Monthly Rent, Status */}
+                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
+                    <div className="sm:col-span-3">
+                      <label className="block text-[10px] text-[#A1A1AA] mb-0.5">Unit Name / ID</label>
                       <input
                         type="text"
                         value={unit.unitNumber}
                         onChange={(e) => handleUnitChange(unit.id, 'unitNumber', e.target.value)}
-                        placeholder="Unit Name/Number"
+                        placeholder="e.g. Unit A"
                         className="w-full px-2.5 py-1.5 rounded-lg bg-[#27272A] border border-[#3F3F46] text-[#F4F4F5] text-xs font-medium"
                       />
                     </div>
-                    <div>
+                    <div className="sm:col-span-4">
+                      <label className="block text-[10px] text-[#A1A1AA] mb-0.5">Tenant Name</label>
                       <input
                         type="text"
                         value={unit.tenantName}
                         onChange={(e) => handleUnitChange(unit.id, 'tenantName', e.target.value)}
-                        placeholder="Tenant Name"
+                        placeholder="e.g. Sarah Jenkins"
                         className="w-full px-2.5 py-1.5 rounded-lg bg-[#27272A] border border-[#3F3F46] text-[#F4F4F5] text-xs"
                       />
                     </div>
-                    <div className="relative">
-                      <span className="absolute left-2.5 top-1.5 text-[#71717A] text-xs">$</span>
-                      <input
-                        type="number"
-                        value={unit.monthlyRent}
-                        onChange={(e) =>
-                          handleUnitChange(unit.id, 'monthlyRent', parseFloat(e.target.value) || 0)
-                        }
-                        placeholder="Rent / mo"
-                        className="w-full pl-6 pr-2.5 py-1.5 rounded-lg bg-[#27272A] border border-[#3F3F46] text-[#F4F4F5] text-xs font-mono"
-                      />
+                    <div className="sm:col-span-3">
+                      <label className="block text-[10px] text-[#A1A1AA] mb-0.5">Monthly Rent ($)</label>
+                      <div className="relative">
+                        <span className="absolute left-2 top-1.5 text-[#71717A] text-xs">$</span>
+                        <input
+                          type="number"
+                          value={unit.monthlyRent}
+                          onChange={(e) =>
+                            handleUnitChange(unit.id, 'monthlyRent', parseFloat(e.target.value) || 0)
+                          }
+                          placeholder="Rent"
+                          className="w-full pl-5 pr-2 py-1.5 rounded-lg bg-[#27272A] border border-[#3F3F46] text-[#F4F4F5] text-xs font-mono"
+                        />
+                      </div>
+                    </div>
+                    <div className="sm:col-span-2">
+                      <label className="block text-[10px] text-[#A1A1AA] mb-0.5">Status</label>
+                      <select
+                        value={unit.status}
+                        onChange={(e) => handleUnitChange(unit.id, 'status', e.target.value)}
+                        className="w-full px-2 py-1.5 rounded-lg bg-[#27272A] border border-[#3F3F46] text-[#F4F4F5] text-xs font-medium"
+                      >
+                        <option value="occupied">Occupied</option>
+                        <option value="vacant">Vacant</option>
+                        <option value="notice_given">Notice Given</option>
+                      </select>
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2 self-end sm:self-center">
-                    <select
-                      value={unit.status}
-                      onChange={(e) => handleUnitChange(unit.id, 'status', e.target.value)}
-                      className="px-2 py-1 rounded-lg bg-[#27272A] border border-[#3F3F46] text-[#F4F4F5] text-xs"
-                    >
-                      <option value="occupied">Occupied</option>
-                      <option value="vacant">Vacant</option>
-                      <option value="notice_given">Notice Given</option>
-                    </select>
+                  {/* Lease Agreement Start Date, End Date, Security Deposit & Delete */}
+                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center pt-2 border-t border-[#27272A]/70">
+                    <div className="sm:col-span-4">
+                      <label className="block text-[10px] text-emerald-400 mb-0.5 font-medium flex items-center gap-1">
+                        <Calendar className="w-2.5 h-2.5" />
+                        <span>Lease Agreement Start</span>
+                      </label>
+                      <input
+                        type="date"
+                        value={unit.leaseStartDate || ''}
+                        onChange={(e) => handleUnitChange(unit.id, 'leaseStartDate', e.target.value)}
+                        className="w-full px-2 py-1 rounded-lg bg-[#27272A] border border-[#3F3F46] text-[#F4F4F5] text-xs font-mono"
+                      />
+                    </div>
 
-                    {units.length > 1 && (
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveUnit(unit.id)}
-                        className="p-1 rounded-lg text-[#71717A] hover:text-rose-400 hover:bg-rose-500/10 transition"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    )}
+                    <div className="sm:col-span-4">
+                      <label className="block text-[10px] text-emerald-400 mb-0.5 font-medium flex items-center gap-1">
+                        <Calendar className="w-2.5 h-2.5" />
+                        <span>Lease Agreement End</span>
+                      </label>
+                      <input
+                        type="date"
+                        value={unit.leaseEndDate || ''}
+                        onChange={(e) => handleUnitChange(unit.id, 'leaseEndDate', e.target.value)}
+                        className="w-full px-2 py-1 rounded-lg bg-[#27272A] border border-[#3F3F46] text-[#F4F4F5] text-xs font-mono"
+                      />
+                    </div>
+
+                    <div className="sm:col-span-3">
+                      <label className="block text-[10px] text-[#A1A1AA] mb-0.5">Deposit ($)</label>
+                      <input
+                        type="number"
+                        value={unit.securityDeposit || 0}
+                        onChange={(e) =>
+                          handleUnitChange(unit.id, 'securityDeposit', parseFloat(e.target.value) || 0)
+                        }
+                        placeholder="Security Deposit"
+                        className="w-full px-2 py-1 rounded-lg bg-[#27272A] border border-[#3F3F46] text-[#F4F4F5] text-xs font-mono"
+                      />
+                    </div>
+
+                    <div className="sm:col-span-1 flex justify-end items-end pt-3 sm:pt-0">
+                      {units.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveUnit(unit.id)}
+                          className="p-1.5 rounded-lg text-[#71717A] hover:text-rose-400 hover:bg-rose-500/10 transition"
+                          title="Remove unit"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
                   </div>
                 </div>
               ))}

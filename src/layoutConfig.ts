@@ -75,6 +75,8 @@ export const DEFAULT_CARD_SIZES: Record<CardId, CardSize> = {
   nw_assets_liabilities_summary: 'large', // Legacy fallback
 
   // Cash Tab Cards
+  cash_stat_total_balance: 'small',
+  cash_group_combined: 'medium',
   cash_card_chase_checking: 'medium',
   cash_card_ally_savings: 'medium',
   cash_monthly_trend: 'medium',
@@ -85,6 +87,8 @@ export const DEFAULT_CARD_SIZES: Record<CardId, CardSize> = {
   cash_accounts_summary: 'large', // Legacy fallback
 
   // Investments Tab Cards
+  inv_stat_total_balance: 'small',
+  inv_group_combined: 'medium',
   inv_card_vanguard: 'medium',
   inv_card_fidelity: 'medium',
   inv_portfolio_trend: 'large',
@@ -95,6 +99,7 @@ export const DEFAULT_CARD_SIZES: Record<CardId, CardSize> = {
 
   // Retirement Tab Cards
   ret_stat_total_balance: 'small',
+  ret_group_combined: 'medium',
   ret_stat_projected_fire: 'small',
   ret_stat_annual_contributions: 'small',
   ret_portfolio_trend: 'large',
@@ -195,6 +200,8 @@ export const DEFAULT_CARD_HEIGHTS: Record<CardId, CardHeight> = {
   nw_assets_liabilities_summary: 2,
 
   // Cash Tab Cards
+  cash_stat_total_balance: 1,
+  cash_group_combined: 2,
   cash_card_chase_checking: 1,
   cash_card_ally_savings: 1,
   cash_monthly_trend: 3,
@@ -205,6 +212,8 @@ export const DEFAULT_CARD_HEIGHTS: Record<CardId, CardHeight> = {
   cash_accounts_summary: 1,
 
   // Investments Tab Cards
+  inv_stat_total_balance: 1,
+  inv_group_combined: 2,
   inv_card_vanguard: 1,
   inv_card_fidelity: 1,
   inv_portfolio_trend: 3,
@@ -214,6 +223,7 @@ export const DEFAULT_CARD_HEIGHTS: Record<CardId, CardHeight> = {
 
   // Retirement Tab Cards
   ret_stat_total_balance: 1,
+  ret_group_combined: 2,
   ret_stat_projected_fire: 1,
   ret_stat_annual_contributions: 1,
   ret_portfolio_trend: 3,
@@ -431,6 +441,7 @@ export const DEFAULT_LAYOUT: LayoutConfig = {
   },
   cash: {
     cardOrder: [
+      'cash_stat_total_balance',
       'cash_card_chase_checking',
       'cash_card_ally_savings',
       'cash_monthly_trend',
@@ -445,6 +456,7 @@ export const DEFAULT_LAYOUT: LayoutConfig = {
       'cash_hysa_yield_calculator',
     ],
     cardSizes: {
+      cash_stat_total_balance: 'small',
       cash_card_chase_checking: 'medium',
       cash_card_ally_savings: 'medium',
       cash_monthly_trend: 'medium',
@@ -454,6 +466,7 @@ export const DEFAULT_LAYOUT: LayoutConfig = {
       cash_hysa_yield_calculator: 'medium',
     },
     cardHeights: {
+      cash_stat_total_balance: 1,
       cash_card_chase_checking: 1,
       cash_card_ally_savings: 1,
       cash_monthly_trend: 3,
@@ -465,6 +478,7 @@ export const DEFAULT_LAYOUT: LayoutConfig = {
   },
   investments: {
     cardOrder: [
+      'inv_stat_total_balance',
       'inv_card_vanguard',
       'inv_card_fidelity',
       'inv_portfolio_trend',
@@ -478,6 +492,7 @@ export const DEFAULT_LAYOUT: LayoutConfig = {
       'inv_capital_gains_tax_loss',
     ],
     cardSizes: {
+      inv_stat_total_balance: 'small',
       inv_card_vanguard: 'medium',
       inv_card_fidelity: 'medium',
       inv_portfolio_trend: 'large',
@@ -486,6 +501,7 @@ export const DEFAULT_LAYOUT: LayoutConfig = {
       inv_capital_gains_tax_loss: 'medium',
     },
     cardHeights: {
+      inv_stat_total_balance: 1,
       inv_card_vanguard: 1,
       inv_card_fidelity: 1,
       inv_portfolio_trend: 3,
@@ -825,6 +841,12 @@ export const TAB_CARD_DEFINITIONS: Record<string, CardDefinition[]> = {
       category: 'Real Estate',
       description: 'Quick top card showing net monthly rental cash flow (+$975.00/mo)',
     },
+    {
+      id: 'cash_runway_emergency_fund',
+      title: 'Emergency Fund & Runway Gauge',
+      category: 'Runway & Cash',
+      description: 'Configurable emergency savings account runway gauge against monthly burn rate',
+    },
   ],
   networth: [
     {
@@ -872,6 +894,18 @@ export const TAB_CARD_DEFINITIONS: Record<string, CardDefinition[]> = {
   ],
   cash: [
     {
+      id: 'cash_stat_total_balance',
+      title: 'Total Cash Balance Stat Card',
+      category: 'Metrics',
+      description: 'Top stat showing total liquid depository cash across all checking and savings accounts',
+    },
+    {
+      id: 'ov_group_cash',
+      title: 'Liquid Cash & Reserves Combined',
+      category: 'Accounts',
+      description: 'Consolidated summary of all checking, savings, and depository cash holdings with breakdown',
+    },
+    {
       id: 'cash_card_chase_checking',
       title: 'Primary Cash Account',
       category: 'Accounts',
@@ -915,6 +949,18 @@ export const TAB_CARD_DEFINITIONS: Record<string, CardDefinition[]> = {
     },
   ],
   investments: [
+    {
+      id: 'inv_stat_total_balance',
+      title: 'Total Taxable Investments Stat Card',
+      category: 'Metrics',
+      description: 'Top stat showing total taxable brokerage holdings and equities across all non-retirement accounts',
+    },
+    {
+      id: 'ov_group_investments',
+      title: 'Taxable Brokerage Investments Combined',
+      category: 'Holdings',
+      description: 'Consolidated summary of all taxable brokerage portfolios with breakdown',
+    },
     {
       id: 'inv_card_vanguard',
       title: 'Primary Brokerage Holding',

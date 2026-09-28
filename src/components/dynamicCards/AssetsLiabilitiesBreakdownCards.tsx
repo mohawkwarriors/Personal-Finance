@@ -74,25 +74,37 @@ export const TotalAssetsBreakdownCard: React.FC<CardProps> = ({
     : loadRentalProperties();
   const rentalRealEstateTotal = rentalPropsList.reduce((sum, p) => sum + (Number(p.estimatedMarketValue) || 0), 0);
 
-  // Group liquid & invested assets into Cash, and Investments & Retirement
+  // Split liquid & invested assets into distinct categories: Cash, Investments, Retirement, Rentals, and Other
   const cashAssets = assetAccounts.filter((a) => {
     const cat = getAccountCategory(a);
     const t = (a.type || '').toLowerCase();
     return cat === 'cash' || t === 'checking' || t === 'savings' || t === 'cash';
   });
-  const investRetirementAssets = assetAccounts.filter((a) => {
+
+  const investmentAssets = assetAccounts.filter((a) => {
     const cat = getAccountCategory(a);
     const t = (a.type || '').toLowerCase();
-    return cat === 'investment_taxable' || cat === 'investment_retirement' || t.includes('401') || t.includes('ira') || t.includes('brokerage') || t.includes('invest');
+    const n = (a.name || '').toLowerCase();
+    const isRetirement = cat === 'investment_retirement' || t.includes('401') || t.includes('ira') || t.includes('retire') || t.includes('pension') || n.includes('401') || n.includes('ira') || n.includes('roth');
+    return !isRetirement && (cat === 'investment_taxable' || t.includes('brokerage') || t.includes('stock') || t.includes('invest') || n.includes('brokerage') || n.includes('taxable') || n.includes('vanguard') || n.includes('fidelity'));
   });
-  const otherAssets = assetAccounts.filter((a) => !cashAssets.includes(a) && !investRetirementAssets.includes(a));
+
+  const retirementAssets = assetAccounts.filter((a) => {
+    const cat = getAccountCategory(a);
+    const t = (a.type || '').toLowerCase();
+    const n = (a.name || '').toLowerCase();
+    return cat === 'investment_retirement' || t.includes('401') || t.includes('ira') || t.includes('retire') || t.includes('pension') || n.includes('401') || n.includes('ira') || n.includes('roth');
+  });
+
+  const otherAssets = assetAccounts.filter((a) => !cashAssets.includes(a) && !investmentAssets.includes(a) && !retirementAssets.includes(a));
 
   const cashTotal = cashAssets.reduce((sum, a) => sum + Number(a.balance), 0);
-  const investRetirementTotal = investRetirementAssets.reduce((sum, a) => sum + Number(a.balance), 0);
+  const investmentsTotal = investmentAssets.reduce((sum, a) => sum + Number(a.balance), 0);
+  const retirementTotal = retirementAssets.reduce((sum, a) => sum + Number(a.balance), 0);
   const otherTotal = otherAssets.reduce((sum, a) => sum + Number(a.balance), 0);
 
   // Total gross assets including rental property valuation
-  const totalAssets = cashTotal + investRetirementTotal + rentalRealEstateTotal + otherTotal;
+  const totalAssets = cashTotal + investmentsTotal + retirementTotal + rentalRealEstateTotal + otherTotal;
 
   const filteredAssetsModal = assetAccounts.filter((a) => {
     const q = searchTerm.toLowerCase();
@@ -132,29 +144,41 @@ export const TotalAssetsBreakdownCard: React.FC<CardProps> = ({
           </button>
         </div>
 
-        {/* Category Breakdown Progress Bar */}
+        {/* Category Breakdown Progress Bar with ONLY percentages inside graph */}
         {!isH1 && totalAssets > 0 && (
-          <div className={clsx("my-2 shrink-0 flex-1 flex flex-col justify-center", isH2 ? "space-y-2.5" : "space-y-1.5")}>
-            <div className={clsx("w-full bg-[#27272A] overflow-hidden flex gap-0.5", isH2 ? "h-11 sm:h-12 rounded-xl" : "h-7 rounded-lg")}>
+          <div className={clsx("my-2 shrink-0 flex-1 flex flex-col justify-center", isH2 ? "space-y-2.5" : "space-y-2")}>
+            {/* Progress Bar with only percentage numbers inside */}
+            <div className={clsx("w-full bg-[#27272A] overflow-hidden flex gap-0.5 shadow-inner", isH2 ? "h-9 sm:h-10 rounded-xl" : "h-7 rounded-lg")}>
               {cashTotal > 0 && (
                 <div
                   style={{ width: `${(cashTotal / totalAssets) * 100}%` }}
                   className="h-full bg-emerald-500/90 hover:bg-emerald-500 transition-colors flex items-center justify-center text-center px-1 overflow-hidden"
-                  title={`Cash: $${cashTotal.toLocaleString()} (${((cashTotal / totalAssets) * 100).toFixed(0)}%)`}
+                  title={`Cash: $${cashTotal.toLocaleString()} (${((cashTotal / totalAssets) * 100).toFixed(1)}%)`}
                 >
-                  <span className="text-[11px] sm:text-xs font-semibold text-white truncate drop-shadow-sm">
-                    Cash {((cashTotal / totalAssets) * 100).toFixed(0)}%
+                  <span className="text-[11px] sm:text-xs font-bold text-white truncate drop-shadow-sm font-mono">
+                    {((cashTotal / totalAssets) * 100).toFixed(0)}%
                   </span>
                 </div>
               )}
-              {investRetirementTotal > 0 && (
+              {investmentsTotal > 0 && (
                 <div
-                  style={{ width: `${(investRetirementTotal / totalAssets) * 100}%` }}
+                  style={{ width: `${(investmentsTotal / totalAssets) * 100}%` }}
                   className="h-full bg-indigo-500/90 hover:bg-indigo-500 transition-colors flex items-center justify-center text-center px-1 overflow-hidden"
-                  title={`Investments and retirement: $${investRetirementTotal.toLocaleString()} (${((investRetirementTotal / totalAssets) * 100).toFixed(0)}%)`}
+                  title={`Investments: $${investmentsTotal.toLocaleString()} (${((investmentsTotal / totalAssets) * 100).toFixed(1)}%)`}
                 >
-                  <span className="text-[11px] sm:text-xs font-semibold text-white truncate drop-shadow-sm">
-                    Investments and retirement {((investRetirementTotal / totalAssets) * 100).toFixed(0)}%
+                  <span className="text-[11px] sm:text-xs font-bold text-white truncate drop-shadow-sm font-mono">
+                    {((investmentsTotal / totalAssets) * 100).toFixed(0)}%
+                  </span>
+                </div>
+              )}
+              {retirementTotal > 0 && (
+                <div
+                  style={{ width: `${(retirementTotal / totalAssets) * 100}%` }}
+                  className="h-full bg-purple-500/90 hover:bg-purple-500 transition-colors flex items-center justify-center text-center px-1 overflow-hidden"
+                  title={`Retirement: $${retirementTotal.toLocaleString()} (${((retirementTotal / totalAssets) * 100).toFixed(1)}%)`}
+                >
+                  <span className="text-[11px] sm:text-xs font-bold text-white truncate drop-shadow-sm font-mono">
+                    {((retirementTotal / totalAssets) * 100).toFixed(0)}%
                   </span>
                 </div>
               )}
@@ -162,10 +186,10 @@ export const TotalAssetsBreakdownCard: React.FC<CardProps> = ({
                 <div
                   style={{ width: `${(rentalRealEstateTotal / totalAssets) * 100}%` }}
                   className="h-full bg-sky-500/90 hover:bg-sky-500 transition-colors flex items-center justify-center text-center px-1 overflow-hidden"
-                  title={`Rental Property Value: $${rentalRealEstateTotal.toLocaleString()} (${((rentalRealEstateTotal / totalAssets) * 100).toFixed(0)}%)`}
+                  title={`Rentals / Real Estate: $${rentalRealEstateTotal.toLocaleString()} (${((rentalRealEstateTotal / totalAssets) * 100).toFixed(1)}%)`}
                 >
-                  <span className="text-[11px] sm:text-xs font-semibold text-white truncate drop-shadow-sm">
-                    Rental Property {((rentalRealEstateTotal / totalAssets) * 100).toFixed(0)}%
+                  <span className="text-[11px] sm:text-xs font-bold text-white truncate drop-shadow-sm font-mono">
+                    {((rentalRealEstateTotal / totalAssets) * 100).toFixed(0)}%
                   </span>
                 </div>
               )}
@@ -173,55 +197,89 @@ export const TotalAssetsBreakdownCard: React.FC<CardProps> = ({
                 <div
                   style={{ width: `${(otherTotal / totalAssets) * 100}%` }}
                   className="h-full bg-teal-500/90 hover:bg-teal-500 transition-colors flex items-center justify-center text-center px-1 overflow-hidden"
-                  title={`Other: $${otherTotal.toLocaleString()} (${((otherTotal / totalAssets) * 100).toFixed(0)}%)`}
+                  title={`Other: $${otherTotal.toLocaleString()} (${((otherTotal / totalAssets) * 100).toFixed(1)}%)`}
                 >
-                  <span className="text-[11px] sm:text-xs font-semibold text-white truncate drop-shadow-sm">
-                    Other {((otherTotal / totalAssets) * 100).toFixed(0)}%
+                  <span className="text-[11px] sm:text-xs font-bold text-white truncate drop-shadow-sm font-mono">
+                    {((otherTotal / totalAssets) * 100).toFixed(0)}%
                   </span>
                 </div>
               )}
             </div>
 
-            {/* Total Amounts Centered Under Corresponding Section */}
-            <div className="w-full flex gap-0.5 text-xs text-[#A1A1AA] pt-0.5">
+            {/* Category Cards / Legend Underneath - Titles never get cut off */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1 w-full">
               {cashTotal > 0 && (
-                <div
-                  style={{ width: `${(cashTotal / totalAssets) * 100}%` }}
-                  className="flex flex-col items-center justify-center text-center min-w-0 px-0.5"
-                >
-                  <span className="font-mono font-semibold text-zinc-200 text-xs sm:text-sm block truncate w-full text-center">
-                    ${(cashTotal / 1000).toFixed(1)}k
-                  </span>
+                <div className="flex items-center gap-2 p-1.5 sm:p-2 rounded-xl bg-[#18181B]/80 border border-[#27272A] hover:border-[#3F3F46] transition-all min-w-0">
+                  <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 shrink-0 shadow-sm shadow-emerald-500/30" />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="text-[11px] sm:text-xs font-medium text-zinc-300 truncate">Cash</span>
+                      <span className="text-[10px] text-zinc-400 font-mono font-medium shrink-0">{((cashTotal / totalAssets) * 100).toFixed(0)}%</span>
+                    </div>
+                    <span className="font-mono font-bold text-zinc-100 text-xs sm:text-sm block truncate mt-0.5">
+                      ${(cashTotal / 1000).toFixed(1)}k
+                    </span>
+                  </div>
                 </div>
               )}
-              {investRetirementTotal > 0 && (
-                <div
-                  style={{ width: `${(investRetirementTotal / totalAssets) * 100}%` }}
-                  className="flex flex-col items-center justify-center text-center min-w-0 px-0.5"
-                >
-                  <span className="font-mono font-semibold text-zinc-200 text-xs sm:text-sm block truncate w-full text-center">
-                    ${(investRetirementTotal / 1000).toFixed(1)}k
-                  </span>
+
+              {investmentsTotal > 0 && (
+                <div className="flex items-center gap-2 p-1.5 sm:p-2 rounded-xl bg-[#18181B]/80 border border-[#27272A] hover:border-[#3F3F46] transition-all min-w-0">
+                  <span className="w-2.5 h-2.5 rounded-full bg-indigo-400 shrink-0 shadow-sm shadow-indigo-500/30" />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="text-[11px] sm:text-xs font-medium text-zinc-300 truncate">Investments</span>
+                      <span className="text-[10px] text-zinc-400 font-mono font-medium shrink-0">{((investmentsTotal / totalAssets) * 100).toFixed(0)}%</span>
+                    </div>
+                    <span className="font-mono font-bold text-zinc-100 text-xs sm:text-sm block truncate mt-0.5">
+                      ${(investmentsTotal / 1000).toFixed(1)}k
+                    </span>
+                  </div>
                 </div>
               )}
+
+              {retirementTotal > 0 && (
+                <div className="flex items-center gap-2 p-1.5 sm:p-2 rounded-xl bg-[#18181B]/80 border border-[#27272A] hover:border-[#3F3F46] transition-all min-w-0">
+                  <span className="w-2.5 h-2.5 rounded-full bg-purple-400 shrink-0 shadow-sm shadow-purple-500/30" />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="text-[11px] sm:text-xs font-medium text-zinc-300 truncate">Retirement</span>
+                      <span className="text-[10px] text-zinc-400 font-mono font-medium shrink-0">{((retirementTotal / totalAssets) * 100).toFixed(0)}%</span>
+                    </div>
+                    <span className="font-mono font-bold text-zinc-100 text-xs sm:text-sm block truncate mt-0.5">
+                      ${(retirementTotal / 1000).toFixed(1)}k
+                    </span>
+                  </div>
+                </div>
+              )}
+
               {rentalRealEstateTotal > 0 && (
-                <div
-                  style={{ width: `${(rentalRealEstateTotal / totalAssets) * 100}%` }}
-                  className="flex flex-col items-center justify-center text-center min-w-0 px-0.5"
-                >
-                  <span className="font-mono font-semibold text-zinc-200 text-xs sm:text-sm block truncate w-full text-center">
-                    ${(rentalRealEstateTotal / 1000).toFixed(1)}k
-                  </span>
+                <div className="flex items-center gap-2 p-1.5 sm:p-2 rounded-xl bg-[#18181B]/80 border border-[#27272A] hover:border-[#3F3F46] transition-all min-w-0">
+                  <span className="w-2.5 h-2.5 rounded-full bg-sky-400 shrink-0 shadow-sm shadow-sky-500/30" />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="text-[11px] sm:text-xs font-medium text-zinc-300 truncate">Rentals</span>
+                      <span className="text-[10px] text-zinc-400 font-mono font-medium shrink-0">{((rentalRealEstateTotal / totalAssets) * 100).toFixed(0)}%</span>
+                    </div>
+                    <span className="font-mono font-bold text-zinc-100 text-xs sm:text-sm block truncate mt-0.5">
+                      ${(rentalRealEstateTotal / 1000).toFixed(1)}k
+                    </span>
+                  </div>
                 </div>
               )}
+
               {otherTotal > 0 && (
-                <div
-                  style={{ width: `${(otherTotal / totalAssets) * 100}%` }}
-                  className="flex flex-col items-center justify-center text-center min-w-0 px-0.5"
-                >
-                  <span className="font-mono font-semibold text-zinc-200 text-xs sm:text-sm block truncate w-full text-center">
-                    ${(otherTotal / 1000).toFixed(1)}k
-                  </span>
+                <div className="flex items-center gap-2 p-1.5 sm:p-2 rounded-xl bg-[#18181B]/80 border border-[#27272A] hover:border-[#3F3F46] transition-all min-w-0">
+                  <span className="w-2.5 h-2.5 rounded-full bg-teal-400 shrink-0 shadow-sm shadow-teal-500/30" />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="text-[11px] sm:text-xs font-medium text-zinc-300 truncate">Other</span>
+                      <span className="text-[10px] text-zinc-400 font-mono font-medium shrink-0">{((otherTotal / totalAssets) * 100).toFixed(0)}%</span>
+                    </div>
+                    <span className="font-mono font-bold text-zinc-100 text-xs sm:text-sm block truncate mt-0.5">
+                      ${(otherTotal / 1000).toFixed(1)}k
+                    </span>
+                  </div>
                 </div>
               )}
             </div>
@@ -490,7 +548,11 @@ export const TotalLiabilitiesBreakdownCard: React.FC<CardProps> = ({
   // If rental property has mortgage balance debt, count it; otherwise include ongoing monthly property expenses / liabilities
   const rentalMortgagesTotal = rentalPropsList.reduce((sum, p) => sum + (Number(p.mortgageBalance) || 0), 0);
   const rentalMonthlyExpensesTotal = rentalPropsList.reduce((sum, p) => {
-    return sum + (Number(p.monthlyPropertyTax) || 0) + (Number(p.monthlyInsurance) || 0) + (Number(p.monthlyHoa) || 0) + 200; // 200 maintenance reserve
+    const annTax = p.annualPropertyTax !== undefined ? Number(p.annualPropertyTax) : (Number(p.monthlyPropertyTax) || 0) * 12;
+    const annIns = p.annualInsurance !== undefined ? Number(p.annualInsurance) : (Number(p.monthlyInsurance) || 0) * 12;
+    const annHoa = p.annualHoa !== undefined ? Number(p.annualHoa) : (Number(p.monthlyHoa) || 0) * 12;
+    const annMaint = p.annualMaintenance !== undefined ? Number(p.annualMaintenance) : 2400;
+    return sum + (annTax + annIns + annHoa + annMaint) / 12;
   }, 0);
   const rentalLiabilitiesTotal = rentalMortgagesTotal > 0 ? rentalMortgagesTotal : rentalMonthlyExpensesTotal;
 
@@ -550,16 +612,17 @@ export const TotalLiabilitiesBreakdownCard: React.FC<CardProps> = ({
 
         {/* Subcategories progress bar */}
         {!isH1 && totalLiabilities > 0 && (
-          <div className={clsx("my-2 shrink-0 flex-1 flex flex-col justify-center", isH2 ? "space-y-2.5" : "space-y-1.5")}>
-            <div className={clsx("w-full bg-[#27272A] overflow-hidden flex gap-0.5", isH2 ? "h-11 sm:h-12 rounded-xl" : "h-7 rounded-lg")}>
+          <div className={clsx("my-2 shrink-0 flex-1 flex flex-col justify-center", isH2 ? "space-y-2.5" : "space-y-2")}>
+            {/* Progress Bar with only percentage numbers inside */}
+            <div className={clsx("w-full bg-[#27272A] overflow-hidden flex gap-0.5 shadow-inner", isH2 ? "h-9 sm:h-10 rounded-xl" : "h-7 rounded-lg")}>
               {creditTotal > 0 && (
                 <div
                   style={{ width: `${(creditTotal / totalLiabilities) * 100}%` }}
                   className="h-full bg-amber-500/90 hover:bg-amber-500 transition-colors flex items-center justify-center text-center px-1 overflow-hidden"
-                  title={`Credit Cards: $${creditTotal.toLocaleString()} (${((creditTotal / totalLiabilities) * 100).toFixed(0)}%)`}
+                  title={`Credit Cards: $${creditTotal.toLocaleString()} (${((creditTotal / totalLiabilities) * 100).toFixed(1)}%)`}
                 >
-                  <span className="text-[11px] sm:text-xs font-semibold text-white truncate drop-shadow-sm">
-                    Credit Cards {((creditTotal / totalLiabilities) * 100).toFixed(0)}%
+                  <span className="text-[11px] sm:text-xs font-bold text-white truncate drop-shadow-sm font-mono">
+                    {((creditTotal / totalLiabilities) * 100).toFixed(0)}%
                   </span>
                 </div>
               )}
@@ -567,10 +630,10 @@ export const TotalLiabilitiesBreakdownCard: React.FC<CardProps> = ({
                 <div
                   style={{ width: `${(rentTotal / totalLiabilities) * 100}%` }}
                   className="h-full bg-rose-500/90 hover:bg-rose-500 transition-colors flex items-center justify-center text-center px-1 overflow-hidden"
-                  title={`Rent: $${rentTotal.toLocaleString()} (${((rentTotal / totalLiabilities) * 100).toFixed(0)}%)`}
+                  title={`Personal Rent: $${rentTotal.toLocaleString()} (${((rentTotal / totalLiabilities) * 100).toFixed(1)}%)`}
                 >
-                  <span className="text-[11px] sm:text-xs font-semibold text-white truncate drop-shadow-sm">
-                    Rent {((rentTotal / totalLiabilities) * 100).toFixed(0)}%
+                  <span className="text-[11px] sm:text-xs font-bold text-white truncate drop-shadow-sm font-mono">
+                    {((rentTotal / totalLiabilities) * 100).toFixed(0)}%
                   </span>
                 </div>
               )}
@@ -578,10 +641,10 @@ export const TotalLiabilitiesBreakdownCard: React.FC<CardProps> = ({
                 <div
                   style={{ width: `${(rentalLiabilitiesTotal / totalLiabilities) * 100}%` }}
                   className="h-full bg-purple-500/90 hover:bg-purple-500 transition-colors flex items-center justify-center text-center px-1 overflow-hidden"
-                  title={`Rental Property Expenses: $${rentalLiabilitiesTotal.toLocaleString()} (${((rentalLiabilitiesTotal / totalLiabilities) * 100).toFixed(0)}%)`}
+                  title={`Rental Property Expenses: $${rentalLiabilitiesTotal.toLocaleString()} (${((rentalLiabilitiesTotal / totalLiabilities) * 100).toFixed(1)}%)`}
                 >
-                  <span className="text-[11px] sm:text-xs font-semibold text-white truncate drop-shadow-sm">
-                    Rental Expenses {((rentalLiabilitiesTotal / totalLiabilities) * 100).toFixed(0)}%
+                  <span className="text-[11px] sm:text-xs font-bold text-white truncate drop-shadow-sm font-mono">
+                    {((rentalLiabilitiesTotal / totalLiabilities) * 100).toFixed(0)}%
                   </span>
                 </div>
               )}
@@ -589,55 +652,74 @@ export const TotalLiabilitiesBreakdownCard: React.FC<CardProps> = ({
                 <div
                   style={{ width: `${(otherTotal / totalLiabilities) * 100}%` }}
                   className="h-full bg-pink-500/90 hover:bg-pink-500 transition-colors flex items-center justify-center text-center px-1 overflow-hidden"
-                  title={`Other: $${otherTotal.toLocaleString()} (${((otherTotal / totalLiabilities) * 100).toFixed(0)}%)`}
+                  title={`Other: $${otherTotal.toLocaleString()} (${((otherTotal / totalLiabilities) * 100).toFixed(1)}%)`}
                 >
-                  <span className="text-[11px] sm:text-xs font-semibold text-white truncate drop-shadow-sm">
-                    Other {((otherTotal / totalLiabilities) * 100).toFixed(0)}%
+                  <span className="text-[11px] sm:text-xs font-bold text-white truncate drop-shadow-sm font-mono">
+                    {((otherTotal / totalLiabilities) * 100).toFixed(0)}%
                   </span>
                 </div>
               )}
             </div>
 
-            {/* Subtotals Centered Under Corresponding Section */}
-            <div className="w-full flex gap-0.5 text-xs text-[#A1A1AA] pt-0.5">
+            {/* Category Cards / Legend Underneath - Titles never get cut off */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1 w-full">
               {creditTotal > 0 && (
-                <div
-                  style={{ width: `${(creditTotal / totalLiabilities) * 100}%` }}
-                  className="flex flex-col items-center justify-center text-center min-w-0 px-0.5"
-                >
-                  <span className="font-mono font-semibold text-zinc-200 text-xs sm:text-sm block truncate w-full text-center">
-                    ${(creditTotal / 1000).toFixed(1)}k
-                  </span>
+                <div className="flex items-center gap-2 p-1.5 sm:p-2 rounded-xl bg-[#18181B]/80 border border-[#27272A] hover:border-[#3F3F46] transition-all min-w-0">
+                  <span className="w-2.5 h-2.5 rounded-full bg-amber-400 shrink-0 shadow-sm shadow-amber-500/30" />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="text-[11px] sm:text-xs font-medium text-zinc-300 truncate">Credit Cards</span>
+                      <span className="text-[10px] text-zinc-400 font-mono font-medium shrink-0">{((creditTotal / totalLiabilities) * 100).toFixed(0)}%</span>
+                    </div>
+                    <span className="font-mono font-bold text-zinc-100 text-xs sm:text-sm block truncate mt-0.5">
+                      ${(creditTotal / 1000).toFixed(1)}k
+                    </span>
+                  </div>
                 </div>
               )}
+
               {rentTotal > 0 && (
-                <div
-                  style={{ width: `${(rentTotal / totalLiabilities) * 100}%` }}
-                  className="flex flex-col items-center justify-center text-center min-w-0 px-0.5"
-                >
-                  <span className="font-mono font-semibold text-zinc-200 text-xs sm:text-sm block truncate w-full text-center">
-                    ${(rentTotal / 1000).toFixed(1)}k
-                  </span>
+                <div className="flex items-center gap-2 p-1.5 sm:p-2 rounded-xl bg-[#18181B]/80 border border-[#27272A] hover:border-[#3F3F46] transition-all min-w-0">
+                  <span className="w-2.5 h-2.5 rounded-full bg-rose-400 shrink-0 shadow-sm shadow-rose-500/30" />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="text-[11px] sm:text-xs font-medium text-zinc-300 truncate">Rent</span>
+                      <span className="text-[10px] text-zinc-400 font-mono font-medium shrink-0">{((rentTotal / totalLiabilities) * 100).toFixed(0)}%</span>
+                    </div>
+                    <span className="font-mono font-bold text-zinc-100 text-xs sm:text-sm block truncate mt-0.5">
+                      ${(rentTotal / 1000).toFixed(1)}k
+                    </span>
+                  </div>
                 </div>
               )}
+
               {rentalLiabilitiesTotal > 0 && (
-                <div
-                  style={{ width: `${(rentalLiabilitiesTotal / totalLiabilities) * 100}%` }}
-                  className="flex flex-col items-center justify-center text-center min-w-0 px-0.5"
-                >
-                  <span className="font-mono font-semibold text-zinc-200 text-xs sm:text-sm block truncate w-full text-center">
-                    ${(rentalLiabilitiesTotal / 1000).toFixed(1)}k
-                  </span>
+                <div className="flex items-center gap-2 p-1.5 sm:p-2 rounded-xl bg-[#18181B]/80 border border-[#27272A] hover:border-[#3F3F46] transition-all min-w-0">
+                  <span className="w-2.5 h-2.5 rounded-full bg-purple-400 shrink-0 shadow-sm shadow-purple-500/30" />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="text-[11px] sm:text-xs font-medium text-zinc-300 truncate">Rental Exp.</span>
+                      <span className="text-[10px] text-zinc-400 font-mono font-medium shrink-0">{((rentalLiabilitiesTotal / totalLiabilities) * 100).toFixed(0)}%</span>
+                    </div>
+                    <span className="font-mono font-bold text-zinc-100 text-xs sm:text-sm block truncate mt-0.5">
+                      ${(rentalLiabilitiesTotal / 1000).toFixed(1)}k
+                    </span>
+                  </div>
                 </div>
               )}
+
               {otherTotal > 0 && (
-                <div
-                  style={{ width: `${(otherTotal / totalLiabilities) * 100}%` }}
-                  className="flex flex-col items-center justify-center text-center min-w-0 px-0.5"
-                >
-                  <span className="font-mono font-semibold text-zinc-200 text-xs sm:text-sm block truncate w-full text-center">
-                    ${(otherTotal / 1000).toFixed(1)}k
-                  </span>
+                <div className="flex items-center gap-2 p-1.5 sm:p-2 rounded-xl bg-[#18181B]/80 border border-[#27272A] hover:border-[#3F3F46] transition-all min-w-0">
+                  <span className="w-2.5 h-2.5 rounded-full bg-pink-400 shrink-0 shadow-sm shadow-pink-500/30" />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="text-[11px] sm:text-xs font-medium text-zinc-300 truncate">Other</span>
+                      <span className="text-[10px] text-zinc-400 font-mono font-medium shrink-0">{((otherTotal / totalLiabilities) * 100).toFixed(0)}%</span>
+                    </div>
+                    <span className="font-mono font-bold text-zinc-100 text-xs sm:text-sm block truncate mt-0.5">
+                      ${(otherTotal / 1000).toFixed(1)}k
+                    </span>
+                  </div>
                 </div>
               )}
             </div>
@@ -674,7 +756,7 @@ export const TotalLiabilitiesBreakdownCard: React.FC<CardProps> = ({
                       </span>
                     </div>
                     <div className="text-[10px] text-zinc-400 truncate flex items-center gap-1.5 mt-0.5">
-                      <span>Taxes (${p.monthlyPropertyTax}) + Ins (${p.monthlyInsurance}) + Maint ($200)</span>
+                      <span>Taxes (${Math.round((p.annualPropertyTax ?? (p.monthlyPropertyTax ? p.monthlyPropertyTax * 12 : 4080)) / 12)}/mo) + Ins (${Math.round((p.annualInsurance ?? (p.monthlyInsurance ? p.monthlyInsurance * 12 : 1500)) / 12)}/mo) + Maint (${Math.round((p.annualMaintenance ?? 2400) / 12)}/mo)</span>
                       <span>·</span>
                       <span className="font-mono">{pct.toFixed(1)}% of liabilities</span>
                     </div>
@@ -775,21 +857,25 @@ export const TotalLiabilitiesBreakdownCard: React.FC<CardProps> = ({
               <div className="overflow-y-auto flex-1 space-y-2 pr-1">
                 {/* Rental Property Expenses */}
                 {rentalPropsList.map((p) => {
-                  const taxesAndIns = (Number(p.monthlyPropertyTax) || 0) + (Number(p.monthlyInsurance) || 0);
-                  const maintAlloc = 200.00;
+                  const annTax = p.annualPropertyTax !== undefined ? Number(p.annualPropertyTax) : (Number(p.monthlyPropertyTax) || 0) * 12;
+                  const annIns = p.annualInsurance !== undefined ? Number(p.annualInsurance) : (Number(p.monthlyInsurance) || 0) * 12;
+                  const annHoa = p.annualHoa !== undefined ? Number(p.annualHoa) : (Number(p.monthlyHoa) || 0) * 12;
+                  const annMaint = p.annualMaintenance !== undefined ? Number(p.annualMaintenance) : 2400;
+                  const taxesAndIns = (annTax + annIns + annHoa) / 12;
+                  const maintAlloc = annMaint / 12;
                   return (
                     <React.Fragment key={p.id}>
                       <div className="p-3.5 bg-[#121214] border border-purple-500/30 rounded-xl flex items-center justify-between gap-3 text-xs">
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-2 mb-1">
-                            <span className="font-semibold text-sm text-white truncate">{p.name} - Property Taxes & Insurance Escrow</span>
+                            <span className="font-semibold text-sm text-white truncate">{p.name} - Property Taxes, Insurance & HOA Escrow</span>
                             <span className="text-[10px] px-2 py-0.2 rounded border font-semibold shrink-0 bg-purple-500/10 text-purple-400 border-purple-500/30">
                               Rental Liability
                             </span>
                           </div>
                           <div className="flex items-center gap-2 text-zinc-400 text-[11px]">
                             <span className="bg-[#18181B] px-2 py-0.5 rounded border border-[#27272A] text-zinc-300 font-medium">{p.city}, {p.state}</span>
-                            <span>Property Tax ($340) + Landlord Insurance ($125)</span>
+                            <span>Annual Tax (${annTax.toLocaleString()}) + Ins (${annIns.toLocaleString()}){annHoa > 0 ? ` + HOA ($${annHoa.toLocaleString()})` : ''}</span>
                           </div>
                         </div>
                         <div className="text-right shrink-0">
@@ -809,7 +895,7 @@ export const TotalLiabilitiesBreakdownCard: React.FC<CardProps> = ({
                           </div>
                           <div className="flex items-center gap-2 text-zinc-400 text-[11px]">
                             <span className="bg-[#18181B] px-2 py-0.5 rounded border border-[#27272A] text-zinc-300 font-medium">{p.address}</span>
-                            <span>Monthly CapEx/Maintenance Reserve Target</span>
+                            <span>Annual CapEx/Maintenance Target (${annMaint.toLocaleString()}/yr)</span>
                           </div>
                         </div>
                         <div className="text-right shrink-0">

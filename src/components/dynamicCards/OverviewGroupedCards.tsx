@@ -400,9 +400,9 @@ export const GroupedInvestmentsCard: React.FC<GroupedCardProps> = ({
 
       {/* Breakdown */}
       {!isH1 && (
-        <div className="pt-2 border-t border-[#27272A]/80 space-y-1.5 text-xs overflow-hidden flex-1 min-h-0 pr-0.5">
+        <div className="pt-2 border-t border-[#27272A]/80 space-y-1.5 text-xs overflow-y-auto max-h-[160px] flex-1 min-h-0 pr-0.5 custom-scrollbar">
           {investAccounts.length > 0 ? (
-            investAccounts.slice(0, effectiveHeight === 2 ? 2 : effectiveHeight === 3 ? 4 : 8).map((acc: any) => {
+            investAccounts.map((acc: any) => {
               const bal = Math.max(0, Number(acc.balance) || 0);
               const pct = totalInvestments > 0 ? (bal / totalInvestments) * 100 : 0;
               return (
@@ -416,7 +416,7 @@ export const GroupedInvestmentsCard: React.FC<GroupedCardProps> = ({
                     <span className="font-semibold text-[#F4F4F5]">
                       ${bal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                     </span>
-                    <span className="text-[10px] text-zinc-500 ml-1.5">
+                    <span className="text-[10px] text-blue-400 ml-1.5 font-medium">
                       ({pct.toFixed(0)}%)
                     </span>
                   </div>
@@ -431,12 +431,24 @@ export const GroupedInvestmentsCard: React.FC<GroupedCardProps> = ({
             ) : (
               <>
                 <div className="flex justify-between items-center text-[#A1A1AA] text-xs">
-                  <span>Vanguard Taxable Brokerage (VTI / VXUS)</span>
-                  <span className="font-medium text-[#F4F4F5]">$62,500.00 (73%)</span>
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <span className="w-1.5 h-1.5 rounded-full bg-blue-400 shrink-0" />
+                    <span className="truncate">Vanguard Taxable Brokerage</span>
+                  </div>
+                  <div className="font-mono text-right shrink-0">
+                    <span className="font-medium text-[#F4F4F5]">$62,500.00</span>
+                    <span className="text-[10px] text-blue-400 ml-1.5 font-medium">(73%)</span>
+                  </div>
                 </div>
                 <div className="flex justify-between items-center text-[#A1A1AA] text-xs">
-                  <span>Fidelity Individual Account</span>
-                  <span className="font-medium text-[#F4F4F5]">$22,600.00 (27%)</span>
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <span className="w-1.5 h-1.5 rounded-full bg-blue-400 shrink-0" />
+                    <span className="truncate">Fidelity Individual Account</span>
+                  </div>
+                  <div className="font-mono text-right shrink-0">
+                    <span className="font-medium text-[#F4F4F5]">$22,600.00</span>
+                    <span className="text-[10px] text-blue-400 ml-1.5 font-medium">(27%)</span>
+                  </div>
                 </div>
               </>
             )
@@ -521,9 +533,9 @@ export const GroupedRetirementCard: React.FC<GroupedCardProps> = ({
 
       {/* Breakdown */}
       {!isH1 && (
-        <div className="pt-2 border-t border-[#27272A]/80 space-y-1.5 text-xs overflow-hidden flex-1 min-h-0 pr-0.5">
+        <div className="pt-2 border-t border-[#27272A]/80 space-y-1.5 text-xs overflow-y-auto max-h-[160px] flex-1 min-h-0 pr-0.5 custom-scrollbar">
           {retAccounts.length > 0 ? (
-            retAccounts.slice(0, effectiveHeight === 2 ? 2 : effectiveHeight === 3 ? 4 : 8).map((acc: any) => {
+            retAccounts.map((acc: any) => {
               const bal = Math.max(0, Number(acc.balance) || 0);
               const pct = totalRetirement > 0 ? (bal / totalRetirement) * 100 : 0;
               return (
@@ -537,7 +549,7 @@ export const GroupedRetirementCard: React.FC<GroupedCardProps> = ({
                     <span className="font-semibold text-[#F4F4F5]">
                       ${bal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                     </span>
-                    <span className="text-[10px] text-zinc-500 ml-1.5">
+                    <span className="text-[10px] text-purple-400 ml-1.5 font-medium">
                       ({pct.toFixed(0)}%)
                     </span>
                   </div>
@@ -552,12 +564,24 @@ export const GroupedRetirementCard: React.FC<GroupedCardProps> = ({
             ) : (
               <>
                 <div className="flex justify-between items-center text-[#A1A1AA] text-xs">
-                  <span>Fidelity 401(k) (Employer Match)</span>
-                  <span className="font-medium text-[#F4F4F5]">$30,000.00 (67%)</span>
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <span className="w-1.5 h-1.5 rounded-full bg-purple-400 shrink-0" />
+                    <span className="truncate">Fidelity 401(k) (Employer Match)</span>
+                  </div>
+                  <div className="font-mono text-right shrink-0">
+                    <span className="font-medium text-[#F4F4F5]">$30,000.00</span>
+                    <span className="text-[10px] text-purple-400 ml-1.5 font-medium">(67%)</span>
+                  </div>
                 </div>
                 <div className="flex justify-between items-center text-[#A1A1AA] text-xs">
-                  <span>Vanguard Roth IRA</span>
-                  <span className="font-medium text-[#F4F4F5]">$15,000.00 (33%)</span>
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <span className="w-1.5 h-1.5 rounded-full bg-purple-400 shrink-0" />
+                    <span className="truncate">Vanguard Roth IRA</span>
+                  </div>
+                  <div className="font-mono text-right shrink-0">
+                    <span className="font-medium text-[#F4F4F5]">$15,000.00</span>
+                    <span className="text-[10px] text-purple-400 ml-1.5 font-medium">(33%)</span>
+                  </div>
                 </div>
               </>
             )
@@ -647,10 +671,11 @@ export const GroupedCashCard: React.FC<GroupedCardProps> = ({
 
       {/* Breakdown */}
       {!isH1 && (
-        <div className="pt-2 border-t border-[#27272A]/80 space-y-1.5 text-xs overflow-hidden flex-1 min-h-0 pr-0.5">
+        <div className="pt-2 border-t border-[#27272A]/80 space-y-1.5 text-xs overflow-y-auto max-h-[160px] flex-1 min-h-0 pr-0.5 custom-scrollbar">
           {cashAccounts.length > 0 ? (
-            cashAccounts.slice(0, effectiveHeight === 2 ? 2 : effectiveHeight === 3 ? 4 : 8).map((acc: any) => {
+            cashAccounts.map((acc: any) => {
               const bal = Math.max(0, Number(acc.balance) || 0);
+              const pct = totalCash > 0 ? (bal / totalCash) * 100 : 0;
               return (
                 <div key={acc.id} className="flex items-center justify-between text-[#A1A1AA] hover:text-[#F4F4F5] transition-colors py-0.5">
                   <div className="min-w-0 pr-2 flex items-center gap-1.5">
@@ -658,9 +683,14 @@ export const GroupedCashCard: React.FC<GroupedCardProps> = ({
                     <span className="truncate font-medium text-[11px] sm:text-xs text-zinc-300">{acc.name}</span>
                     <span className="text-[10px] text-zinc-500 hidden sm:inline">({acc.orgName || acc.type || 'Bank'})</span>
                   </div>
-                  <span className="font-semibold text-[#F4F4F5] text-[11px] sm:text-xs font-mono shrink-0">
-                    ${bal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                  </span>
+                  <div className="text-right shrink-0 font-mono text-[11px] sm:text-xs">
+                    <span className="font-semibold text-[#F4F4F5]">
+                      ${bal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    </span>
+                    <span className="text-[10px] text-emerald-400 ml-1.5 font-medium">
+                      ({pct.toFixed(0)}%)
+                    </span>
+                  </div>
                 </div>
               );
             })
@@ -672,12 +702,24 @@ export const GroupedCashCard: React.FC<GroupedCardProps> = ({
             ) : (
               <>
                 <div className="flex justify-between items-center text-[#A1A1AA] text-xs">
-                  <span>Primary Cash Account (Chase)</span>
-                  <span className="font-medium text-[#F4F4F5]">$8,450.00</span>
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0" />
+                    <span className="truncate">Primary Cash Account (Chase)</span>
+                  </div>
+                  <div className="font-mono text-right shrink-0">
+                    <span className="font-medium text-[#F4F4F5]">$8,450.00</span>
+                    <span className="text-[10px] text-emerald-400 ml-1.5 font-medium">(68%)</span>
+                  </div>
                 </div>
                 <div className="flex justify-between items-center text-[#A1A1AA] text-xs">
-                  <span>High-Yield Savings (Ally 4.25% APY)</span>
-                  <span className="font-medium text-[#F4F4F5]">$3,950.00</span>
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0" />
+                    <span className="truncate">High-Yield Savings (Ally 4.25% APY)</span>
+                  </div>
+                  <div className="font-mono text-right shrink-0">
+                    <span className="font-medium text-[#F4F4F5]">$3,950.00</span>
+                    <span className="text-[10px] text-emerald-400 ml-1.5 font-medium">(32%)</span>
+                  </div>
                 </div>
               </>
             )

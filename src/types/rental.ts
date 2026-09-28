@@ -81,6 +81,7 @@ export interface RentalProperty {
   zip: string;
   propertyType: 'single_family' | 'duplex' | 'triplex' | 'fourplex' | 'condo' | 'commercial';
   financingType?: 'cash' | 'mortgage'; // Default 'cash' (purchased in cash / free & clear)
+  acquireDate?: string; // e.g. YYYY-MM-DD
   yearAcquired: number;
   purchasePrice: number;
   estimatedMarketValue: number;
@@ -88,9 +89,13 @@ export interface RentalProperty {
   mortgageBalance: number;
   interestRate: number; // e.g. 4.25%
   monthlyMortgagePI: number; // Principal & Interest
-  monthlyPropertyTax: number;
-  monthlyInsurance: number;
-  monthlyHoa: number;
+  annualPropertyTax: number; // Annual property tax
+  annualInsurance: number; // Annual hazard / landlord insurance
+  annualHoa: number; // Annual HOA dues
+  annualMaintenance: number; // Annual maintenance & repair reserve
+  monthlyPropertyTax?: number; // Kept for backwards-compatibility
+  monthlyInsurance?: number; // Kept for backwards-compatibility
+  monthlyHoa?: number; // Kept for backwards-compatibility
   monthlyManagementFee: number;
   isSelfManaged: boolean;
   maintenanceReserveFund: number;

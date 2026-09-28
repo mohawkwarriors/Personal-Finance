@@ -14,6 +14,7 @@ export const DEFAULT_RENTAL_PROPERTIES: RentalProperty[] = [
     zip: '97201',
     propertyType: 'duplex',
     financingType: 'cash', // Purchased 100% in cash (Free & Clear)
+    acquireDate: '2021-04-15',
     yearAcquired: 2021,
     purchasePrice: 375000,
     estimatedMarketValue: 435000,
@@ -21,6 +22,10 @@ export const DEFAULT_RENTAL_PROPERTIES: RentalProperty[] = [
     mortgageBalance: 0,
     interestRate: 0,
     monthlyMortgagePI: 0,
+    annualPropertyTax: 4080.00, // $340.00/mo * 12
+    annualInsurance: 1500.00,   // $125.00/mo * 12
+    annualHoa: 0.00,
+    annualMaintenance: 2400.00, // $200.00/mo * 12
     monthlyPropertyTax: 340.00,
     monthlyInsurance: 125.00,
     monthlyHoa: 0.00,
@@ -289,13 +294,26 @@ export function loadRentalProperties(): RentalProperty[] {
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed) || parsed.length === 0) return DEFAULT_RENTAL_PROPERTIES;
 
-    // Migrate properties so default is cash purchase
+    // Migrate properties so default is cash purchase and annual expenses are normalized
     return parsed.map((p: any) => {
+      const year = p.yearAcquired || 2021;
+      const acquireDate = p.acquireDate || `${year}-01-15`;
+      const annualPropertyTax = p.annualPropertyTax !== undefined ? Number(p.annualPropertyTax) : (Number(p.monthlyPropertyTax) || 0) * 12;
+      const annualInsurance = p.annualInsurance !== undefined ? Number(p.annualInsurance) : (Number(p.monthlyInsurance) || 0) * 12;
+      const annualHoa = p.annualHoa !== undefined ? Number(p.annualHoa) : (Number(p.monthlyHoa) || 0) * 12;
+      const annualMaintenance = p.annualMaintenance !== undefined ? Number(p.annualMaintenance) : 2400;
+
       // If legacy property had the $286,400 demo mortgage and no explicit financingType, update to cash
       if (p.financingType === undefined) {
         if (p.mortgageBalance === 286400 || !p.mortgageBalance) {
           return {
             ...p,
+            acquireDate,
+            yearAcquired: year,
+            annualPropertyTax,
+            annualInsurance,
+            annualHoa,
+            annualMaintenance,
             financingType: 'cash',
             mortgageBalance: 0,
             interestRate: 0,
@@ -305,10 +323,24 @@ export function loadRentalProperties(): RentalProperty[] {
         }
         return {
           ...p,
+          acquireDate,
+          yearAcquired: year,
+          annualPropertyTax,
+          annualInsurance,
+          annualHoa,
+          annualMaintenance,
           financingType: p.mortgageBalance > 0 ? 'mortgage' : 'cash',
         };
       }
-      return p;
+      return {
+        ...p,
+        acquireDate,
+        yearAcquired: year,
+        annualPropertyTax,
+        annualInsurance,
+        annualHoa,
+        annualMaintenance,
+      };
     });
   } catch (err) {
     console.error('Failed to load rental properties from localStorage', err);
@@ -381,21 +413,22 @@ export function calculateRentalMetrics(property: RentalProperty): RentalCalculat
 
   const annualGrossRent = grossMonthlyRent * 12;
 
-  // Monthly operating expenses (excluding debt service)
-  const monthlyMaintenanceEst = 200.00; // standard 5-8% maintenance reserve allocation
-  const monthlyOperatingExpenses =
-    (Number(property.monthlyPropertyTax) || 0) +
-    (Number(property.monthlyInsurance) || 0) +
-    (Number(property.monthlyHoa) || 0) +
-    (Number(property.monthlyManagementFee) || 0) +
-    monthlyMaintenanceEst;
+  // Annual operating expenses converted to monthly
+  const annualTax = property.annualPropertyTax !== undefined ? Number(property.annualPropertyTax) : (Number(property.monthlyPropertyTax) || 0) * 12;
+  const annualIns = property.annualInsurance !== undefined ? Number(property.annualInsurance) : (Number(property.monthlyInsurance) || 0) * 12;
+  const annualHoa = property.annualHoa !== undefined ? Number(property.annualHoa) : (Number(property.monthlyHoa) || 0) * 12;
+  const annualMaint = property.annualMaintenance !== undefined ? Number(property.annualMaintenance) : 2400;
+  const annualMgmt = (Number(property.monthlyManagementFee) || 0) * 12;
+
+  const annualOperatingExpenses = annualTax + annualIns + annualHoa + annualMaint + annualMgmt;
+  const monthlyOperatingExpenses = annualOperatingExpenses / 12;
 
   const monthlyDebtService = Number(property.monthlyMortgagePI) || 0;
   const totalMonthlyOutflows = monthlyOperatingExpenses + monthlyDebtService;
 
   // Net Operating Income (NOI) = Gross Operating Income - Operating Expenses (before debt service)
   const monthlyNOI = grossMonthlyRent - monthlyOperatingExpenses;
-  const annualNOI = monthlyNOI * 12;
+  const annualNOI = annualGrossRent - annualOperatingExpenses;
 
   // Net Cash Flow = NOI - Debt Service
   const monthlyNetCashFlow = grossMonthlyRent - totalMonthlyOutflows;

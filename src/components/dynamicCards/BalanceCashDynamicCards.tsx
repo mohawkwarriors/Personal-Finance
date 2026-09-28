@@ -1,7 +1,8 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   Flame, Layers, TrendingUp, ShieldCheck, ArrowRightLeft,
-  Banknote, ArrowUpRight, CheckCircle2, DollarSign
+  Banknote, ArrowUpRight, CheckCircle2, DollarSign,
+  SlidersHorizontal, Settings2, Check, X, Landmark, PiggyBank
 } from 'lucide-react';
 import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, BarChart, Bar, Cell } from 'recharts';
 import clsx from 'clsx';
@@ -232,60 +233,308 @@ export const NetWorthVelocityCard: React.FC<CardProps> = ({ cardHeight, THEME, a
   );
 };
 
-// 4. Emergency Runway
+// 4. Emergency Runway & Savings Account Gauge
 export const EmergencyRunwayCard: React.FC<CardProps> = ({ cardHeight, THEME, accounts = [], transactions = [] }) => {
   const padding = getCardPadding(cardHeight);
   const isH1 = cardHeight === 1;
 
-  const cashAccounts = accounts.filter(a =>
-    a.type === 'checking' || a.type === 'savings' || a.balance >= 0
-  );
-  const totalCash = cashAccounts.reduce((sum, a) => sum + Math.max(0, a.balance), 0);
+  const [selectedAccountId, setSelectedAccountId] = useState<string>(() => {
+    if (typeof window !== 'undefined') {
+      return localStorage.getItem('emergency_fund_account_id') || 'all';
+    }
+    return 'all';
+  });
+
+  const [targetMonths, setTargetMonths] = useState<number>(() => {
+    if (typeof window !== 'undefined') {
+      const saved = Number(localStorage.getItem('emergency_fund_target_months'));
+      if (saved && saved > 0) return saved;
+    }
+    return 6;
+  });
+
+  const [isConfigOpen, setIsConfigOpen] = useState(false);
+  const [searchFilter, setSearchFilter] = useState('');
+
+  const cashAccounts = accounts.filter((a: any) => {
+    const t = (a.type || '').toLowerCase();
+    const bal = Number(a.balance);
+    return t.includes('check') || t.includes('sav') || t.includes('depository') || t.includes('cash') || (bal >= 0 && !t.includes('credit') && !t.includes('loan') && !t.includes('401') && !t.includes('ira'));
+  });
+
+  const effectiveAccounts = cashAccounts.length > 0 ? cashAccounts : [
+    { id: 'demo-ally-savings', name: 'Ally High Yield Savings', orgName: 'Ally Bank', balance: 18500, type: 'savings' },
+    { id: 'demo-chase-checking', name: 'Chase Total Checking', orgName: 'Chase', balance: 4250, type: 'checking' },
+    { id: 'demo-sofi-vault', name: 'SoFi Emergency Vault', orgName: 'SoFi', balance: 12000, type: 'savings' },
+  ];
+
+  const totalAllCash = effectiveAccounts.reduce((sum, a: any) => sum + Math.max(0, Number(a.balance) || 0), 0);
+
+  const selectedAccount = selectedAccountId !== 'all' ? effectiveAccounts.find((a: any) => a.id === selectedAccountId) : null;
+  const emergencyFundBalance = selectedAccount ? Math.max(0, Number(selectedAccount.balance) || 0) : totalAllCash;
+  const isSingleAccountMode = Boolean(selectedAccount);
+  const selectedAccountLabel = selectedAccount ? selectedAccount.name : 'All Liquid Accounts Combined';
 
   const expenseTxs = transactions.filter(t => t.amount < 0);
   const totalExpenses = expenseTxs.reduce((sum, t) => sum + Math.abs(t.amount), 0);
   const monthsCount = Math.max(1, new Set(expenseTxs.map(t => t.date?.slice(0, 7))).size);
-  const actualMonthlyBurn = totalExpenses > 0 ? Number((totalExpenses / monthsCount).toFixed(2)) : 0;
-  const runwayMonths = actualMonthlyBurn > 0 ? Number((totalCash / actualMonthlyBurn).toFixed(1)) : (totalCash > 0 ? 99 : 0);
+  const actualMonthlyBurn = totalExpenses > 0 ? Number((totalExpenses / monthsCount).toFixed(2)) : 3850;
+  
+  const runwayMonths = actualMonthlyBurn > 0 ? Number((emergencyFundBalance / actualMonthlyBurn).toFixed(1)) : (emergencyFundBalance > 0 ? 99 : 0);
+  const targetCushionRequired = Math.round(actualMonthlyBurn * targetMonths);
+  const goalFundedPct = targetCushionRequired > 0 ? Math.min(100, Math.round((emergencyFundBalance / targetCushionRequired) * 100)) : 100;
+  const remainingToGoal = Math.max(0, targetCushionRequired - emergencyFundBalance);
+
+  const handleSelectAccount = (id: string) => {
+    setSelectedAccountId(id);
+    if (typeof window !== 'undefined') {
+      try {
+        localStorage.setItem('emergency_fund_account_id', id);
+      } catch (e) {}
+      fetch('/api/account-settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ emergencyFundAccountId: id }),
+      }).catch(() => {});
+    }
+  };
+
+  const handleSetTargetMonths = (months: number) => {
+    setTargetMonths(months);
+    if (typeof window !== 'undefined') {
+      try {
+        localStorage.setItem('emergency_fund_target_months', String(months));
+      } catch (e) {}
+    }
+  };
+
+  const statusColor = runwayMonths >= targetMonths
+    ? "text-emerald-400 bg-emerald-500/10 border-emerald-500/20"
+    : runwayMonths >= 3
+    ? "text-blue-400 bg-blue-500/10 border-blue-500/20"
+    : "text-amber-400 bg-amber-500/10 border-amber-500/20";
+
+  const statusText = runwayMonths >= targetMonths
+    ? `Fully Funded (${targetMonths}+ Mo)`
+    : runwayMonths >= 3
+    ? `Adequate (${runwayMonths} Mo)`
+    : `Building Buffer (${runwayMonths} Mo)`;
+
+  const filteredAccounts = effectiveAccounts.filter(acc =>
+    (acc.name || '').toLowerCase().includes(searchFilter.toLowerCase()) ||
+    (acc.orgName || '').toLowerCase().includes(searchFilter.toLowerCase())
+  );
 
   return (
-    <div className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
-      <div className="flex items-center justify-between gap-2">
+    <div className={clsx("w-full h-full flex flex-col justify-between select-text relative", padding)}>
+      {/* Header */}
+      <div className="flex items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-2 min-w-0">
           <div className="w-7 h-7 rounded-lg bg-emerald-500/10 flex items-center justify-center shrink-0">
             <ShieldCheck className="w-4 h-4 text-emerald-400" />
           </div>
-          <div>
-            <span className={clsx("text-xs md:text-sm font-medium truncate block", THEME.textSecondary)}>Emergency Runway</span>
-            <span className="text-[10px] text-emerald-400 font-medium">Target: 3–6 Months</span>
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <span className={clsx("text-xs md:text-sm font-medium truncate block", THEME.textSecondary)}>
+                Emergency Fund & Runway
+              </span>
+              <button
+                type="button"
+                onClick={() => setIsConfigOpen(true)}
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#27272A] hover:bg-[#3F3F46] text-emerald-400 border border-[#3F3F46] transition-all cursor-pointer shadow-sm"
+                title="Configure dedicated single bank account or goal"
+              >
+                <SlidersHorizontal className="w-2.5 h-2.5" />
+                <span className="truncate max-w-[120px]">{isSingleAccountMode ? selectedAccount!.name : 'All Cash Combined'}</span>
+              </button>
+            </div>
+            <span className="text-[10px] text-zinc-400 block truncate">
+              {isSingleAccountMode ? `Dedicated Bank Account (${selectedAccount?.orgName || 'Bank'})` : `All ${effectiveAccounts.length} Cash Accounts Combined`}
+            </span>
           </div>
         </div>
         <div className="text-right shrink-0">
-          <span className={clsx(isH1 ? "text-xl sm:text-2xl" : "text-2xl sm:text-3xl", "font-bold text-[#F4F4F5]")}>
-            {runwayMonths > 90 ? '99+' : runwayMonths}
+          <div className="flex items-baseline justify-end gap-1">
+            <span className={clsx(isH1 ? "text-xl sm:text-2xl" : "text-2xl sm:text-3xl", "font-bold text-[#F4F4F5] tracking-tight font-mono")}>
+              {runwayMonths > 90 ? '99+' : runwayMonths}
+            </span>
+            <span className="text-xs text-[#71717A]">Months</span>
+          </div>
+          <span className={clsx("text-[9px] font-semibold px-1.5 py-0.2 rounded border inline-block", statusColor)}>
+            {statusText}
           </span>
-          <span className="text-xs text-[#71717A] ml-1">Months</span>
         </div>
       </div>
 
+      {/* Account Configuration Modal Dialog */}
+      {isConfigOpen && (
+        <div className="absolute inset-0 z-40 p-3 sm:p-4 bg-[#18181B] border border-[#3F3F46] rounded-2xl shadow-2xl flex flex-col justify-between overflow-hidden animate-in fade-in duration-200">
+          <div className="space-y-2">
+            <div className="flex items-center justify-between pb-2 border-b border-[#27272A]">
+              <div className="flex items-center gap-2 min-w-0">
+                <div className="w-6 h-6 rounded-lg bg-emerald-500/10 flex items-center justify-center shrink-0">
+                  <SlidersHorizontal className="w-3.5 h-3.5 text-emerald-400" />
+                </div>
+                <div>
+                  <h4 className="font-semibold text-[#F4F4F5] text-xs sm:text-sm">Configure Emergency Savings Account</h4>
+                  <p className="text-[10px] text-zinc-400">Select a single bank account or combine all cash accounts</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsConfigOpen(false)}
+                className="text-zinc-400 hover:text-zinc-200 p-1 rounded-lg bg-[#27272A] hover:bg-[#3F3F46] transition-colors"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Target Months Selector */}
+            <div className="flex items-center justify-between gap-2 p-2 rounded-xl bg-[#27272A]/40 border border-[#27272A] text-xs">
+              <span className="text-[#A1A1AA] text-[11px] font-medium">Target Runway:</span>
+              <div className="flex items-center gap-1">
+                {[3, 6, 9, 12].map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => handleSetTargetMonths(m)}
+                    className={clsx(
+                      "px-2 py-0.5 rounded text-[10px] font-semibold transition-all",
+                      targetMonths === m
+                        ? "bg-emerald-500 text-white shadow-sm"
+                        : "bg-[#27272A] text-zinc-400 hover:text-white"
+                    )}
+                  >
+                    {m}M
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Bank Accounts List */}
+            <div className="space-y-1.5 max-h-[140px] sm:max-h-[180px] overflow-y-auto pr-1 custom-scrollbar">
+              {/* Option: All cash accounts combined */}
+              <button
+                type="button"
+                onClick={() => handleSelectAccount('all')}
+                className={clsx(
+                  "w-full flex items-center justify-between p-2 rounded-xl text-left transition-all border",
+                  selectedAccountId === 'all'
+                    ? "bg-emerald-500/15 border-emerald-500/50 text-[#F4F4F5] ring-1 ring-emerald-500/30"
+                    : "bg-[#27272A]/40 border-transparent hover:bg-[#27272A] text-zinc-300"
+                )}
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  <div className="w-6 h-6 rounded-lg bg-emerald-500/10 flex items-center justify-center shrink-0">
+                    <Landmark className="w-3.5 h-3.5 text-emerald-400" />
+                  </div>
+                  <div className="truncate">
+                    <span className="truncate font-medium text-xs block">All Cash Accounts Combined</span>
+                    <span className="text-[10px] text-zinc-400 block">{effectiveAccounts.length} depository accounts</span>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 shrink-0 font-mono text-xs">
+                  <span className="font-semibold">${totalAllCash.toLocaleString(undefined, { maximumFractionDigits: 0 })}</span>
+                  {selectedAccountId === 'all' ? (
+                    <div className="w-4 h-4 rounded-full bg-emerald-500 flex items-center justify-center text-white">
+                      <Check className="w-2.5 h-2.5" />
+                    </div>
+                  ) : (
+                    <div className="w-4 h-4 rounded-full border border-zinc-600" />
+                  )}
+                </div>
+              </button>
+
+              {/* Individual Single Bank Accounts */}
+              {filteredAccounts.map((acc: any) => {
+                const isSelected = selectedAccountId === acc.id;
+                const bal = Number(acc.balance) || 0;
+                return (
+                  <button
+                    key={acc.id}
+                    type="button"
+                    onClick={() => handleSelectAccount(acc.id)}
+                    className={clsx(
+                      "w-full flex items-center justify-between p-2 rounded-xl text-left transition-all border",
+                      isSelected
+                        ? "bg-emerald-500/15 border-emerald-500/50 text-[#F4F4F5] ring-1 ring-emerald-500/30"
+                        : "bg-[#27272A]/40 border-transparent hover:bg-[#27272A] text-zinc-300"
+                    )}
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <div className="w-6 h-6 rounded-lg bg-blue-500/10 flex items-center justify-center shrink-0">
+                        <PiggyBank className="w-3.5 h-3.5 text-blue-400" />
+                      </div>
+                      <div className="truncate">
+                        <span className="truncate font-medium text-xs block">{acc.name}</span>
+                        <span className="text-[10px] text-zinc-400 block">{acc.orgName || acc.type || 'Bank Account'}</span>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0 font-mono text-xs">
+                      <span className="font-semibold">${bal.toLocaleString(undefined, { maximumFractionDigits: 0 })}</span>
+                      {isSelected ? (
+                        <div className="w-4 h-4 rounded-full bg-emerald-500 flex items-center justify-center text-white">
+                          <Check className="w-2.5 h-2.5" />
+                        </div>
+                      ) : (
+                        <div className="w-4 h-4 rounded-full border border-zinc-600" />
+                      )}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="pt-2 border-t border-[#27272A] flex items-center justify-between text-xs">
+            <span className="text-[11px] text-zinc-400">
+              Runway: <strong className="text-emerald-400">{runwayMonths} Months</strong>
+            </span>
+            <button
+              type="button"
+              onClick={() => setIsConfigOpen(false)}
+              className="px-3 py-1 bg-emerald-600 hover:bg-emerald-500 text-white font-medium rounded-lg text-xs transition-colors"
+            >
+              Done
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Progress Bar and Goal Visual */}
       <div className="space-y-1.5 my-auto">
-        <div className="w-full h-2 rounded-full bg-[#27272A] overflow-hidden">
+        <div className="flex items-center justify-between text-[11px] text-[#A1A1AA]">
+          <span className="font-medium text-zinc-300 truncate">
+            ${emergencyFundBalance.toLocaleString(undefined, { maximumFractionDigits: 0 })} {isSingleAccountMode ? `in ${selectedAccount!.name}` : 'Emergency Cash'}
+          </span>
+          <span className="shrink-0 text-zinc-400">
+            Goal: ${targetCushionRequired.toLocaleString(undefined, { maximumFractionDigits: 0 })} ({targetMonths} Mo)
+          </span>
+        </div>
+        <div className="w-full h-2.5 rounded-full bg-[#27272A] overflow-hidden relative">
           <div
-            className="h-full bg-gradient-to-r from-emerald-500 to-teal-400 rounded-full"
-            style={{ width: `${Math.min(100, (runwayMonths / 6) * 100)}%` }}
+            className="h-full bg-gradient-to-r from-emerald-500 via-teal-400 to-emerald-400 rounded-full transition-all duration-500"
+            style={{ width: `${Math.min(100, Math.max(3, (runwayMonths / targetMonths) * 100))}%` }}
           />
         </div>
-        <div className="flex justify-between text-[11px] text-[#A1A1AA]">
-          <span>${totalCash.toLocaleString(undefined, { maximumFractionDigits: 0 })} Cash on Hand</span>
-          <span>${actualMonthlyBurn.toLocaleString(undefined, { maximumFractionDigits: 0 })}/mo burn</span>
+        <div className="flex justify-between text-[10px] text-zinc-500">
+          <span>0M</span>
+          <span>3M</span>
+          <span className="text-emerald-400 font-semibold">{targetMonths}M Target</span>
+          <span>12M+</span>
         </div>
       </div>
 
       {!isH1 && (
         <div className="pt-2 border-t border-[#27272A]/80 text-xs text-[#A1A1AA] flex items-center justify-between">
-          <span>Based on verified transactions</span>
-          <span className="text-emerald-400 font-medium">
-            {runwayMonths >= 6 ? "Fully Funded" : runwayMonths >= 3 ? "Adequate (3+ Mo)" : "Building Buffer"}
+          <div className="flex items-center gap-1.5 truncate">
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0" />
+            <span className="truncate">
+              ${actualMonthlyBurn.toLocaleString(undefined, { maximumFractionDigits: 0 })}/mo burn rate
+            </span>
+          </div>
+          <span className="text-emerald-400 font-medium shrink-0 font-mono text-[11px]">
+            {goalFundedPct}% Funded {remainingToGoal > 0 ? `($${remainingToGoal.toLocaleString()} to goal)` : '✓ Complete'}
           </span>
         </div>
       )}

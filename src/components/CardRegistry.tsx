@@ -249,7 +249,11 @@ export function renderCardComponent(
   const totalRentalLiabilities = rentalPropsList.reduce((sum: number, p: any) => {
     const mort = Number(p.mortgageBalance) || 0;
     if (mort > 0) return sum + mort;
-    return sum + (Number(p.monthlyPropertyTax) || 0) + (Number(p.monthlyInsurance) || 0) + (Number(p.monthlyHoa) || 0) + 200;
+    const annTax = p.annualPropertyTax !== undefined ? Number(p.annualPropertyTax) : (Number(p.monthlyPropertyTax) || 0) * 12;
+    const annIns = p.annualInsurance !== undefined ? Number(p.annualInsurance) : (Number(p.monthlyInsurance) || 0) * 12;
+    const annHoa = p.annualHoa !== undefined ? Number(p.annualHoa) : (Number(p.monthlyHoa) || 0) * 12;
+    const annMaint = p.annualMaintenance !== undefined ? Number(p.annualMaintenance) : 2400;
+    return sum + (annTax + annIns + annHoa + annMaint) / 12;
   }, 0);
 
   // Real liquid cash accounts (checking, savings, depository, cash)
@@ -1565,6 +1569,12 @@ export function renderCardComponent(
     // ----------------------------------------------------
     // CASH TAB CARDS
     // ----------------------------------------------------
+    case 'cash_stat_total_balance':
+      return renderCardComponent('ov_stat_cash', props, cardHeight, cardWidth);
+
+    case 'cash_group_combined':
+      return renderCardComponent('ov_group_cash', props, cardHeight, cardWidth);
+
     case 'cash_card_chase_checking': {
       const chkBalance = checkingAcc ? checkingAcc.balance : (hasLiveAccounts ? 0 : 8450);
       const chkTitle = getTitle('cash_card_chase_checking', checkingAcc?.name || 'Primary Cash Account');
@@ -1728,6 +1738,12 @@ export function renderCardComponent(
     // ----------------------------------------------------
     // INVESTMENTS TAB CARDS
     // ----------------------------------------------------
+    case 'inv_stat_total_balance':
+      return renderCardComponent('ov_stat_investments', props, cardHeight, cardWidth);
+
+    case 'inv_group_combined':
+      return renderCardComponent('ov_group_investments', props, cardHeight, cardWidth);
+
     case 'inv_card_vanguard': {
       const vgAcc = accountsList.find((a: any) => (a.name || '').toLowerCase().includes('vanguard') || (a.orgName || '').toLowerCase().includes('vanguard'));
       const isLinked = Boolean(vgAcc);
@@ -2143,6 +2159,9 @@ export function renderCardComponent(
     case 'ret_stat_total_balance':
     case 'ret_stat_total_nest_egg':
       return renderCardComponent('ov_stat_retirement', props, cardHeight, cardWidth);
+
+    case 'ret_group_combined':
+      return renderCardComponent('ov_group_retirement', props, cardHeight, cardWidth);
 
     case 'ret_stat_projected_fire': {
       const currentYear = new Date().getFullYear();
@@ -2740,6 +2759,7 @@ export function renderCardComponent(
 
     // Cash Cards
     case 'cash_runway_emergency_fund':
+    case 'ov_runway_emergency_fund':
       return <EmergencyRunwayCard key="cash_runway_emergency_fund" cardHeight={cardHeight} cardWidth={cardWidth} THEME={THEME} accounts={props.accounts} transactions={props.transactions} />;
 
     case 'cash_inflow_vs_burn_mini':

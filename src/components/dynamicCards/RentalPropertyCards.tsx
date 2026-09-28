@@ -183,8 +183,8 @@ export function RentalPropertyOverviewCard({
               <span className="text-sm sm:text-lg font-bold text-[#F4F4F5] mt-0.5 block">
                 ${property.purchasePrice.toLocaleString()}
               </span>
-              <span className="text-[10px] text-[#A1A1AA] mt-0.5 block">
-                Acquired in {property.yearAcquired}
+              <span className="text-[10px] text-emerald-400 mt-0.5 block">
+                Acquired {property.acquireDate || property.yearAcquired}
               </span>
             </div>
 
@@ -215,8 +215,8 @@ export function RentalPropertyOverviewCard({
       {(isH3 || isH4) && (
         <div className={clsx("mt-3 pt-3 border-t border-[#27272A] grid gap-2 text-xs", isSmall ? "grid-cols-2" : "grid-cols-2 sm:grid-cols-4")}>
           <div className="flex flex-col">
-            <span className="text-[#A1A1AA]">Year Acquired</span>
-            <span className="font-semibold text-[#F4F4F5] mt-0.5">{property.yearAcquired}</span>
+            <span className="text-[#A1A1AA]">Acquisition Date</span>
+            <span className="font-semibold text-emerald-400 mt-0.5">{property.acquireDate || property.yearAcquired}</span>
           </div>
           <div className="flex flex-col">
             <span className="text-[#A1A1AA]">
@@ -308,7 +308,7 @@ export function RentalPropertyOverviewCard({
                 />
               </div>
 
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
                 <div>
                   <label className="block text-[#A1A1AA] mb-1">City</label>
                   <input
@@ -336,6 +336,19 @@ export function RentalPropertyOverviewCard({
                     className="w-full px-3 py-2 rounded-xl bg-[#27272A] border border-[#3F3F46] text-[#F4F4F5]"
                   />
                 </div>
+                <div>
+                  <label className="block text-emerald-400 font-medium mb-1">Acquire Date</label>
+                  <input
+                    type="date"
+                    value={editForm.acquireDate || `${editForm.yearAcquired || 2021}-01-15`}
+                    onChange={(e) => {
+                      const d = e.target.value;
+                      const yr = parseInt(d.split('-')[0], 10) || editForm.yearAcquired;
+                      setEditForm({ ...editForm, acquireDate: d, yearAcquired: yr });
+                    }}
+                    className="w-full px-2 py-2 rounded-xl bg-[#27272A] border border-[#3F3F46] text-[#F4F4F5] text-xs font-mono"
+                  />
+                </div>
               </div>
 
               <div className="grid grid-cols-2 gap-3 pt-2 border-t border-[#27272A]">
@@ -358,6 +371,63 @@ export function RentalPropertyOverviewCard({
                     className="w-full px-3 py-2 rounded-xl bg-[#27272A] border border-[#3F3F46] text-[#F4F4F5]"
                     step="1000"
                   />
+                </div>
+              </div>
+
+              {/* Annual Expenses */}
+              <div className="pt-2 border-t border-[#27272A] space-y-2">
+                <label className="block text-xs font-semibold text-[#F4F4F5] uppercase tracking-wide">
+                  Annual Property Expenses ($/year)
+                </label>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  <div>
+                    <label className="block text-[10px] text-[#A1A1AA] mb-0.5">Annual Property Tax</label>
+                    <input
+                      type="number"
+                      value={editForm.annualPropertyTax ?? (editForm.monthlyPropertyTax ? editForm.monthlyPropertyTax * 12 : 3600)}
+                      onChange={(e) => {
+                        const val = parseFloat(e.target.value) || 0;
+                        setEditForm({ ...editForm, annualPropertyTax: val, monthlyPropertyTax: Math.round(val / 12) });
+                      }}
+                      className="w-full px-2 py-1.5 rounded-lg bg-[#27272A] border border-[#3F3F46] text-[#F4F4F5] text-xs font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] text-[#A1A1AA] mb-0.5">Annual Insurance</label>
+                    <input
+                      type="number"
+                      value={editForm.annualInsurance ?? (editForm.monthlyInsurance ? editForm.monthlyInsurance * 12 : 1440)}
+                      onChange={(e) => {
+                        const val = parseFloat(e.target.value) || 0;
+                        setEditForm({ ...editForm, annualInsurance: val, monthlyInsurance: Math.round(val / 12) });
+                      }}
+                      className="w-full px-2 py-1.5 rounded-lg bg-[#27272A] border border-[#3F3F46] text-[#F4F4F5] text-xs font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] text-[#A1A1AA] mb-0.5">Annual HOA Dues</label>
+                    <input
+                      type="number"
+                      value={editForm.annualHoa ?? (editForm.monthlyHoa ? editForm.monthlyHoa * 12 : 0)}
+                      onChange={(e) => {
+                        const val = parseFloat(e.target.value) || 0;
+                        setEditForm({ ...editForm, annualHoa: val, monthlyHoa: Math.round(val / 12) });
+                      }}
+                      className="w-full px-2 py-1.5 rounded-lg bg-[#27272A] border border-[#3F3F46] text-[#F4F4F5] text-xs font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] text-[#A1A1AA] mb-0.5">Annual Maintenance</label>
+                    <input
+                      type="number"
+                      value={editForm.annualMaintenance ?? 2400}
+                      onChange={(e) => {
+                        const val = parseFloat(e.target.value) || 0;
+                        setEditForm({ ...editForm, annualMaintenance: val });
+                      }}
+                      className="w-full px-2 py-1.5 rounded-lg bg-[#27272A] border border-[#3F3F46] text-[#F4F4F5] text-xs font-mono"
+                    />
+                  </div>
                 </div>
               </div>
 
@@ -487,12 +557,18 @@ export function RentalCashflowPnlCard({
   const isH2 = height === 2;
   const isSmall = size === 'small';
 
-  const grossRent = metrics.grossMonthlyRent * multiplier;
-  const mortgagePI = property.monthlyMortgagePI * multiplier;
-  const propertyTax = property.monthlyPropertyTax * multiplier;
-  const insurance = property.monthlyInsurance * multiplier;
-  const maintenanceEst = 200 * multiplier;
-  const totalExpenses = (property.monthlyMortgagePI + property.monthlyPropertyTax + property.monthlyInsurance + 200) * multiplier;
+  const annualTax = property.annualPropertyTax !== undefined ? Number(property.annualPropertyTax) : (Number(property.monthlyPropertyTax) || 0) * 12;
+  const annualIns = property.annualInsurance !== undefined ? Number(property.annualInsurance) : (Number(property.monthlyInsurance) || 0) * 12;
+  const annualHoa = property.annualHoa !== undefined ? Number(property.annualHoa) : (Number(property.monthlyHoa) || 0) * 12;
+  const annualMaint = property.annualMaintenance !== undefined ? Number(property.annualMaintenance) : 2400;
+
+  const grossRent = viewMode === 'annual' ? metrics.annualGrossRent : metrics.grossMonthlyRent;
+  const mortgagePI = (Number(property.monthlyMortgagePI) || 0) * multiplier;
+  const propertyTax = viewMode === 'annual' ? annualTax : annualTax / 12;
+  const insurance = viewMode === 'annual' ? annualIns : annualIns / 12;
+  const hoa = viewMode === 'annual' ? annualHoa : annualHoa / 12;
+  const maintenanceEst = viewMode === 'annual' ? annualMaint : annualMaint / 12;
+  const totalExpenses = mortgagePI + propertyTax + insurance + hoa + maintenanceEst;
   const netCashFlow = grossRent - totalExpenses;
 
   if (isH1) {
@@ -516,10 +592,10 @@ export function RentalCashflowPnlCard({
         </div>
         <div className="text-right shrink-0">
           <div className="text-xs font-semibold text-[#F4F4F5]">
-            <span className="text-emerald-400">+${grossRent.toLocaleString()}</span> <span className="text-[#71717A]">in</span>
+            <span className="text-emerald-400">+${Math.round(grossRent).toLocaleString()}</span> <span className="text-[#71717A]">in</span>
           </div>
           <div className="text-[10px] text-rose-400 font-mono">
-            -${totalExpenses.toLocaleString()} out
+            -${Math.round(totalExpenses).toLocaleString()} out
           </div>
         </div>
       </div>
@@ -537,7 +613,7 @@ export function RentalCashflowPnlCard({
           <div className="min-w-0">
             <h3 className="font-bold text-xs sm:text-base text-[#F4F4F5] truncate">Rental Cash Flow & P&L</h3>
             <p className="text-[11px] sm:text-xs text-[#A1A1AA] truncate">
-              {isCash ? "Gross Operating Income vs. Expenses" : "Operating Income vs. Debt & Expenses"}
+              {isCash ? "Gross Operating Income vs. Annualized Property Expenses" : "Operating Income vs. Debt & Annualized Expenses"}
             </p>
           </div>
         </div>
@@ -571,13 +647,13 @@ export function RentalCashflowPnlCard({
             Net {viewMode === 'annual' ? 'Annual' : 'Monthly'} Cash Flow
           </span>
           <span className="text-lg sm:text-2xl font-bold text-[#F4F4F5] block mt-0.5">
-            +${netCashFlow.toLocaleString()}
+            +${Math.round(netCashFlow).toLocaleString()}
           </span>
         </div>
         <div className="text-right">
           <span className="text-[10px] sm:text-[11px] text-[#A1A1AA] block">Net Operating Income (NOI)</span>
           <span className="text-xs sm:text-base font-semibold text-[#F4F4F5]">
-            +${(metrics.monthlyNOI * multiplier).toLocaleString()}
+            +${Math.round(viewMode === 'annual' ? metrics.annualNOI : metrics.monthlyNOI).toLocaleString()}
           </span>
         </div>
       </div>
@@ -590,7 +666,7 @@ export function RentalCashflowPnlCard({
             <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" />
             Gross Rental Income ({property.units.length} units)
           </span>
-          <span className="font-semibold text-emerald-400 shrink-0 pl-2">+${grossRent.toLocaleString()}</span>
+          <span className="font-semibold text-emerald-400 shrink-0 pl-2">+${Math.round(grossRent).toLocaleString()}</span>
         </div>
 
         {/* Mortgage P&I - Only shown if mortgaged */}
@@ -600,7 +676,7 @@ export function RentalCashflowPnlCard({
               <span className="w-2 h-2 rounded-full bg-rose-400 shrink-0" />
               Mortgage Principal & Interest (P&I)
             </span>
-            <span className="font-mono text-[#F4F4F5] shrink-0 pl-2">-${mortgagePI.toLocaleString()}</span>
+            <span className="font-mono text-[#F4F4F5] shrink-0 pl-2">-${Math.round(mortgagePI).toLocaleString()}</span>
           </div>
         )}
 
@@ -608,27 +684,38 @@ export function RentalCashflowPnlCard({
         <div className="flex items-center justify-between p-1.5 sm:p-2 rounded-lg bg-[#18181B]/70 border border-[#27272A]">
           <span className="text-[#A1A1AA] flex items-center gap-1.5 truncate">
             <span className="w-2 h-2 rounded-full bg-amber-400 shrink-0" />
-            Property Taxes (Escrow)
+            Property Taxes (Annual: ${annualTax.toLocaleString()})
           </span>
-          <span className="font-mono text-[#F4F4F5] shrink-0 pl-2">-${propertyTax.toLocaleString()}</span>
+          <span className="font-mono text-[#F4F4F5] shrink-0 pl-2">-${Math.round(propertyTax).toLocaleString()}</span>
         </div>
 
         {/* Landlord Insurance */}
         <div className="flex items-center justify-between p-1.5 sm:p-2 rounded-lg bg-[#18181B]/70 border border-[#27272A]">
           <span className="text-[#A1A1AA] flex items-center gap-1.5 truncate">
             <span className="w-2 h-2 rounded-full bg-blue-400 shrink-0" />
-            Landlord Hazard & Liability Insurance
+            Hazard & Landlord Insurance (Annual: ${annualIns.toLocaleString()})
           </span>
-          <span className="font-mono text-[#F4F4F5] shrink-0 pl-2">-${insurance.toLocaleString()}</span>
+          <span className="font-mono text-[#F4F4F5] shrink-0 pl-2">-${Math.round(insurance).toLocaleString()}</span>
         </div>
+
+        {/* HOA Dues (if any) */}
+        {annualHoa > 0 && (
+          <div className="flex items-center justify-between p-1.5 sm:p-2 rounded-lg bg-[#18181B]/70 border border-[#27272A]">
+            <span className="text-[#A1A1AA] flex items-center gap-1.5 truncate">
+              <span className="w-2 h-2 rounded-full bg-cyan-400 shrink-0" />
+              HOA Dues (Annual: ${annualHoa.toLocaleString()})
+            </span>
+            <span className="font-mono text-[#F4F4F5] shrink-0 pl-2">-${Math.round(hoa).toLocaleString()}</span>
+          </div>
+        )}
 
         {/* Maintenance Reserve */}
         <div className="flex items-center justify-between p-1.5 sm:p-2 rounded-lg bg-[#18181B]/70 border border-[#27272A]">
           <span className="text-[#A1A1AA] flex items-center gap-1.5 truncate">
             <span className="w-2 h-2 rounded-full bg-purple-400 shrink-0" />
-            Maintenance & CapEx Allocation (5-8%)
+            Maintenance & CapEx (Annual: ${annualMaint.toLocaleString()})
           </span>
-          <span className="font-mono text-[#F4F4F5] shrink-0 pl-2">-${maintenanceEst.toLocaleString()}</span>
+          <span className="font-mono text-[#F4F4F5] shrink-0 pl-2">-${Math.round(maintenanceEst).toLocaleString()}</span>
         </div>
       </div>
     </div>
@@ -913,14 +1000,16 @@ export function RentalTenantLeasesCard({
               </div>
 
               <div className="pt-1.5 border-t border-[#27272A]/70 flex flex-wrap items-center justify-between gap-1 text-[10px] sm:text-[11px] text-[#A1A1AA]">
-                <div className="flex items-center gap-1 truncate">
-                  <Calendar className="w-3 h-3 text-[#71717A] shrink-0" />
-                  <span className="truncate">Ends {unit.leaseEndDate}</span>
+                <div className="flex items-center gap-1.5 truncate">
+                  <Calendar className="w-3 h-3 text-emerald-400 shrink-0" />
+                  <span className="font-medium text-[#F4F4F5] truncate">
+                    Lease: <span className="text-zinc-300">{unit.leaseStartDate || 'Start N/A'}</span> → <span className="text-zinc-300">{unit.leaseEndDate || 'End N/A'}</span>
+                  </span>
                   {isExpiringSoon && (
                     <span className="text-amber-400 font-semibold">({daysLeft}d left)</span>
                   )}
                 </div>
-                <span className="shrink-0">Deposit: ${unit.securityDeposit.toLocaleString()}</span>
+                <span className="shrink-0 text-zinc-400">Deposit: ${unit.securityDeposit ? unit.securityDeposit.toLocaleString() : '0'}</span>
               </div>
             </div>
           );
@@ -1394,9 +1483,10 @@ export function RentalCashflowTrendCard({
   const isSmall = size === 'small';
 
   const baseGross = metrics.grossMonthlyRent;
-  const fixedTax = property.monthlyPropertyTax;
-  const fixedIns = property.monthlyInsurance;
-  const fixedMortgage = property.monthlyMortgagePI;
+  const fixedTax = (property.annualPropertyTax !== undefined ? property.annualPropertyTax / 12 : property.monthlyPropertyTax) || 0;
+  const fixedIns = (property.annualInsurance !== undefined ? property.annualInsurance / 12 : property.monthlyInsurance) || 0;
+  const fixedHoa = (property.annualHoa !== undefined ? property.annualHoa / 12 : property.monthlyHoa) || 0;
+  const fixedMortgage = Number(property.monthlyMortgagePI) || 0;
 
   const monthNames = ['Oct', 'Nov', 'Dec', 'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep'];
 
@@ -1405,7 +1495,7 @@ export function RentalCashflowTrendCard({
     const maintVariations = [120, 240, 90, 480, 150, 80, 310, 190, 110, 250, 410, 160];
     const maintCost = maintVariations[idx % maintVariations.length];
     const gross = baseGross;
-    const totalExp = fixedMortgage + fixedTax + fixedIns + maintCost;
+    const totalExp = fixedMortgage + fixedTax + fixedIns + fixedHoa + maintCost;
     const net = gross - totalExp;
 
     return {
@@ -1414,7 +1504,7 @@ export function RentalCashflowTrendCard({
       expenses: totalExp,
       netCashFlow: net,
       mortgage: fixedMortgage,
-      operatingExp: fixedTax + fixedIns + maintCost,
+      operatingExp: fixedTax + fixedIns + fixedHoa + maintCost,
     };
   });
 
