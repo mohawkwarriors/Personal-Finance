@@ -1,0 +1,6 @@
+{
+  "name": "Persoanal Finance",
+  "description": "Comprehensive personal finance dashboard with real estate rental property tracking, cash flow, investments, and net worth management.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

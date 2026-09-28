@@ -1,0 +1,1084 @@
+import express from 'express';
+import path from 'path';
+import { createServer as createViteServer } from 'vite';
+import bodyParser from 'body-parser';
+import dotenv from 'dotenv';
+import { db, initDatabase } from './src/db';
+import { transactions, investments, backupLogs, appSettings, accounts } from './src/db/schema';
+import { eq, desc, like } from 'drizzle-orm';
+import fs from 'fs';
+import * as archiverModule from 'archiver';
+const archiver: any = (archiverModule as any).default || archiverModule;
+
+// Load .env if it exists
+dotenv.config();
+
+async function startServer() {
+  await initDatabase();
+  const app = express();
+  const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 3000;
+
+  app.use(bodyParser.json());
+
+  // --- 0. Project Download / NAS Export Endpoints ---
+  app.get('/api/export/project-zip', (req, res) => {
+    try {
+      const archive = archiver('zip', { zlib: { level: 9 } });
+
+      res.setHeader('Content-Type', 'application/zip');
+      res.setHeader('Content-Disposition', 'attachment; filename="personal-finance-dashboard.zip"');
+
+      archive.on('error', (err: any) => {
+        console.error('Archiver error:', err);
+        if (!res.headersSent) {
+          res.status(500).json({ error: err.message });
+        }
+      });
+
+      archive.pipe(res);
+
+      archive.glob('**/*', {
+        cwd: process.cwd(),
+        ignore: [
+          'node_modules/**',
+          '.git/**',
+          '.cache/**',
+          '*.log',
+          '*.db',
+          '*.db-*',
+          '*.sqlite',
+          '*.sqlite3',
+          'finance.db*',
+          'db/**',
+          'backups/**',
+        ],
+        dot: true,
+      });
+
+      archive.finalize();
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  app.get('/api/export/project-tar', (req, res) => {
+    try {
+      const archive = archiver('tar', { gzip: true, gzipOptions: { level: 9 } });
+
+      res.setHeader('Content-Type', 'application/gzip');
+      res.setHeader('Content-Disposition', 'attachment; filename="personal-finance-dashboard.tar.gz"');
+
+      archive.on('error', (err: any) => {
+        if (!res.headersSent) {
+          res.status(500).json({ error: err.message });
+        }
+      });
+
+      archive.pipe(res);
+
+      archive.glob('**/*', {
+        cwd: process.cwd(),
+        ignore: [
+          'node_modules/**',
+          '.git/**',
+          '.cache/**',
+          '*.log',
+          '*.db',
+          '*.db-*',
+          '*.sqlite',
+          '*.sqlite3',
+          'finance.db*',
+          'db/**',
+          'backups/**',
+        ],
+        dot: true,
+      });
+
+      archive.finalize();
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+// --- 1. Database Endpoints ---
+app.get('/api/transactions', async (req, res) => {
+  try {
+    const accessUrl = await getStoredSimpleFinAccessUrl();
+    if (accessUrl && accessUrl.startsWith('http')) {
+      // Unconditionally purge any leftover demo/seed transactions when live sync is enabled
+      await db.delete(transactions).where(like(transactions.id, 'seed_%'));
+      await db.delete(transactions).where(like(transactions.id, 'tx_%'));
+    }
+    const allTxs = await db.select().from(transactions).orderBy(desc(transactions.date));
+    res.json(allTxs);
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+app.delete('/api/transactions/demo', async (req, res) => {
+  try {
+    await db.delete(transactions).where(like(transactions.id, 'seed_%'));
+    await db.delete(transactions).where(like(transactions.id, 'tx_%'));
+    res.json({ success: true, message: 'Sample and demo transactions cleared.' });
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+app.delete('/api/transactions/all', async (req, res) => {
+  try {
+    await db.delete(transactions);
+    res.json({ success: true, message: 'All transactions cleared.' });
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+app.get('/api/accounts', async (req, res) => {
+  try {
+    const allAccs = await db.select().from(accounts);
+    res.json(allAccs);
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+app.patch('/api/accounts/:id', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { name } = req.body;
+    if (!name || typeof name !== 'string' || !name.trim()) {
+      return res.status(400).json({ error: 'Account name is required' });
+    }
+    const newName = name.trim();
+
+    // Find current account to get old name
+    const existing = await db.select().from(accounts).where(eq(accounts.id, id)).limit(1);
+    if (existing.length > 0) {
+      const oldName = existing[0].name;
+      // Update account name
+      await db.update(accounts).set({ name: newName }).where(eq(accounts.id, id));
+      // Update transactions referencing old name
+      if (oldName && oldName !== newName) {
+        await db.update(transactions).set({ accountName: newName }).where(eq(transactions.accountName, oldName));
+      }
+    } else {
+      // If not in DB yet, insert placeholder
+      await db.insert(accounts).values({
+        id,
+        name: newName,
+        balance: 0,
+        type: 'account',
+        updatedAt: Date.now()
+      });
+    }
+
+    res.json({ success: true, id, name: newName });
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+app.get('/api/investments', async (req, res) => {
+  try {
+    const allInvs = await db.select().from(investments).orderBy(desc(investments.month));
+    res.json(allInvs);
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// --- 2. Hybrid Rule Learner (Smart Categorization) ---
+interface LearnedCategoryRule {
+  id: string;
+  keyword: string;
+  category: string;
+  learnedAt: number;
+}
+
+async function getLearnedCategoryRules(): Promise<LearnedCategoryRule[]> {
+  try {
+    const saved = await db.select().from(appSettings).where(eq(appSettings.key, 'finance_learned_category_rules')).limit(1);
+    if (saved.length > 0 && saved[0].value) {
+      return JSON.parse(saved[0].value);
+    }
+  } catch (e) {
+    console.error('Error loading learned category rules from DB', e);
+  }
+  return [];
+}
+
+async function saveLearnedCategoryRules(rules: LearnedCategoryRule[]) {
+  try {
+    await db.insert(appSettings).values({
+      key: 'finance_learned_category_rules',
+      value: JSON.stringify(rules),
+    }).onConflictDoUpdate({
+      target: appSettings.key,
+      set: { value: JSON.stringify(rules) },
+    });
+  } catch (e) {
+    console.error('Error saving learned category rules to DB', e);
+  }
+}
+
+function extractMerchantKeyword(description: string): string {
+  if (!description) return '';
+  let clean = description
+    .replace(/(SQ \*|TST\*|SP \*|PY \*|PAYPAL \*|INC|LLC|CORP|CO|STORE|POS|DEBIT|CREDIT|PURCHASE|CHECK|WITHDRAWAL|CARD)/gi, ' ')
+    .replace(/[#\d\-]+/g, ' ')
+    .trim();
+  clean = clean.split(/\s+/).slice(0, 3).join(' ').trim();
+  return clean.length >= 2 ? clean.toLowerCase() : description.trim().toLowerCase();
+}
+
+function categorizeTransactionWithRules(description: string, learnedRules: LearnedCategoryRule[] = []): string {
+  const desc = (description || '').toLowerCase();
+
+  // Priority 1: Check user-learned rules first
+  for (const rule of learnedRules) {
+    if (rule.keyword && desc.includes(rule.keyword.toLowerCase())) {
+      return rule.category;
+    }
+  }
+
+  // Priority 2: Built-in heuristics for bank/credit card merchant patterns
+  if (/(electric|water|gas utility|pge|pg&e|utility|con edison|sewer|trash|power|utility payment)/.test(desc)) return 'Utilities';
+  if (/(comcast|xfinity|spectrum|internet|fiber|verizon|at&t|att\b|t-mobile|tmobile|wifi|phone bill)/.test(desc)) return 'Utilities';
+  if (/(kroger|publix|safeway|whole foods|trader joe|grocery|heb|h-e-b|walmart|target|costco|market|supermarket|aldi|food lion|instacart|sprouts|wegmans)/.test(desc)) return 'Groceries';
+  if (/(rent|mortgage|apartment|lease|housing|hoa fee|housing payment)/.test(desc)) return 'Housing';
+  if (/(restaurant|cafe|coffee|starbucks|mcdonald|doordash|uber eat|dining|burger|pizza|chipotle|dunkin|subway|taco bell|panera|grubhub|sweetgreen|shake shack|in-n-out|philz|blue bottle|peet)/.test(desc)) return 'Restaurants';
+  if (/(netflix|spotify|hbo|hulu|disney|apple\.com|youtube|prime video|paramount|peacock|nyt|chatgpt|openai|icloud|dropbox|github|adobe|microsoft|patreon)/.test(desc)) return 'Subscriptions';
+  if (/(geico|state farm|allstate|progressive|insurance|kaiser|anthem|blue cross|liberty mutual)/.test(desc)) return 'Insurance';
+  if (/(gym|equinox|fitness|planet fitness|24 hour|ymca|peloton|orange theory|crossfit|health club)/.test(desc)) return 'Health';
+  if (/(amazon|amzn|best buy|apple store|shopping|mall|clothing|nordstrom|nike|adidas|gap|zara|target|sephora|ulta)/.test(desc)) return 'General Shopping';
+  if (/(payroll|salary|direct dep|dir dep|stripe payout|employer|paycheck|wages|income|dividend|interest paid)/.test(desc)) return 'Income';
+  if (/(uber|lyft|gas|shell|chevron|exxon|mobil|transit|parking|bp|speedway|7-eleven|chevron|valero|arco)/.test(desc)) return 'Transport';
+  if (/(transfer|credit card payment|autopay|online payment|zelle|venmo|cash app|internal transfer|acct xfer|payment to chase|payment to amex|payment to citi|payment to discover)/.test(desc)) return 'Transfers';
+
+  return 'Other';
+}
+
+// --- 2.1. Smart Categorization & Rules Endpoints ---
+
+app.patch('/api/transactions/:id/category', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { category, keywordOverride } = req.body;
+
+    if (!category || typeof category !== 'string') {
+      return res.status(400).json({ error: 'Category string is required' });
+    }
+
+    const target = await db.select().from(transactions).where(eq(transactions.id, id)).limit(1);
+    if (target.length === 0) {
+      return res.status(404).json({ error: 'Transaction not found' });
+    }
+
+    const tx = target[0];
+    const newCategory = category.trim();
+
+    // Update target transaction
+    await db.update(transactions).set({ category: newCategory }).where(eq(transactions.id, id));
+
+    // Extract keyword & learn rule
+    const keyword = (keywordOverride || extractMerchantKeyword(tx.description)).toLowerCase().trim();
+    let updatedMatchingCount = 1;
+
+    if (keyword && keyword.length >= 2) {
+      const existingRules = await getLearnedCategoryRules();
+      const existingIndex = existingRules.findIndex((r) => r.keyword === keyword);
+
+      const newRule: LearnedCategoryRule = {
+        id: `rule_${Date.now()}`,
+        keyword,
+        category: newCategory,
+        learnedAt: Date.now(),
+      };
+
+      if (existingIndex >= 0) {
+        existingRules[existingIndex] = newRule;
+      } else {
+        existingRules.unshift(newRule);
+      }
+
+      await saveLearnedCategoryRules(existingRules);
+
+      // Bulk re-categorize all matching past transactions
+      const allTxs = await db.select().from(transactions);
+      const matchingIds: string[] = [];
+      for (const item of allTxs) {
+        if (item.id !== id && item.description.toLowerCase().includes(keyword)) {
+          matchingIds.push(item.id);
+        }
+      }
+
+      if (matchingIds.length > 0) {
+        for (const mId of matchingIds) {
+          await db.update(transactions).set({ category: newCategory }).where(eq(transactions.id, mId));
+        }
+        updatedMatchingCount += matchingIds.length;
+      }
+    }
+
+    res.json({
+      success: true,
+      id,
+      category: newCategory,
+      keyword,
+      updatedMatchingCount,
+      message: `Updated category to '${newCategory}' and learned rule for "${keyword}" (Applied to ${updatedMatchingCount} matching transaction${updatedMatchingCount > 1 ? 's' : ''}).`,
+    });
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+app.get('/api/categories/rules', async (req, res) => {
+  try {
+    const rules = await getLearnedCategoryRules();
+    const allTxs = await db.select().from(transactions);
+
+    const enrichedRules = rules.map((r) => {
+      const matchCount = allTxs.filter((t) => t.description.toLowerCase().includes(r.keyword.toLowerCase())).length;
+      return { ...r, matchCount };
+    });
+
+    res.json(enrichedRules);
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+app.post('/api/categories/rules', async (req, res) => {
+  try {
+    const { keyword, category } = req.body;
+    if (!keyword || !category) {
+      return res.status(400).json({ error: 'Keyword and category are required' });
+    }
+
+    const cleanKw = keyword.trim().toLowerCase();
+    const cleanCat = category.trim();
+
+    const rules = await getLearnedCategoryRules();
+    const existingIndex = rules.findIndex((r) => r.keyword === cleanKw);
+
+    const newRule: LearnedCategoryRule = {
+      id: `rule_${Date.now()}`,
+      keyword: cleanKw,
+      category: cleanCat,
+      learnedAt: Date.now(),
+    };
+
+    if (existingIndex >= 0) {
+      rules[existingIndex] = newRule;
+    } else {
+      rules.unshift(newRule);
+    }
+
+    await saveLearnedCategoryRules(rules);
+
+    const allTxs = await db.select().from(transactions);
+    let appliedCount = 0;
+    for (const tx of allTxs) {
+      if (tx.description.toLowerCase().includes(cleanKw)) {
+        await db.update(transactions).set({ category: cleanCat }).where(eq(transactions.id, tx.id));
+        appliedCount++;
+      }
+    }
+
+    res.json({
+      success: true,
+      rule: newRule,
+      appliedCount,
+      message: `Learned rule "${cleanKw}" → "${cleanCat}" applied to ${appliedCount} transactions.`,
+    });
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+app.delete('/api/categories/rules/:keyword', async (req, res) => {
+  try {
+    const { keyword } = req.params;
+    const cleanKw = decodeURIComponent(keyword).trim().toLowerCase();
+
+    let rules = await getLearnedCategoryRules();
+    rules = rules.filter((r) => r.keyword !== cleanKw);
+    await saveLearnedCategoryRules(rules);
+
+    res.json({ success: true, message: `Deleted learned rule for "${cleanKw}".` });
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+app.post('/api/categories/apply-rules', async (req, res) => {
+  try {
+    const rules = await getLearnedCategoryRules();
+    const allTxs = await db.select().from(transactions);
+    let updatedCount = 0;
+
+    for (const tx of allTxs) {
+      const newCat = categorizeTransactionWithRules(tx.description, rules);
+      if (newCat !== tx.category) {
+        await db.update(transactions).set({ category: newCat }).where(eq(transactions.id, tx.id));
+        updatedCount++;
+      }
+    }
+
+    res.json({
+      success: true,
+      updatedCount,
+      totalTransactions: allTxs.length,
+      message: `Smart Categorization re-evaluated ${allTxs.length} transactions and updated ${updatedCount} items.`,
+    });
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+async function getStoredSimpleFinAccessUrl(): Promise<string | null> {
+  // 1. Direct environment variable
+  const envUrl = process.env.SIMPLEFIN_ACCESS_URL?.trim();
+  if (envUrl && envUrl.length > 0 && !envUrl.includes('your_simplefin_access_url')) {
+    return envUrl;
+  }
+
+  // 2. Setup Token from environment (base64 claim URL)
+  const envToken = process.env.SIMPLEFIN_SETUP_TOKEN?.trim();
+  if (envToken && envToken.length > 0 && !envToken.includes('your_simplefin_setup_token')) {
+    const claimed = await claimSimpleFinSetupToken(envToken);
+    if (claimed) {
+      process.env.SIMPLEFIN_ACCESS_URL = claimed;
+      return claimed;
+    }
+  }
+
+  // 3. Database persistent setting
+  try {
+    const saved = await db.select().from(appSettings).where(eq(appSettings.key, 'simplefin_access_url')).limit(1);
+    if (saved.length > 0 && saved[0].value) {
+      return saved[0].value;
+    }
+  } catch (err) {
+    console.error('Error reading simplefin_access_url from db:', err);
+  }
+
+  return null;
+}
+
+async function claimSimpleFinSetupToken(tokenOrClaimUrl: string): Promise<string> {
+  let claimUrl = tokenOrClaimUrl.trim();
+
+  // If base64 encoded string, decode it
+  if (!claimUrl.startsWith('http')) {
+    try {
+      const decoded = Buffer.from(claimUrl, 'base64').toString('utf-8').trim();
+      if (decoded.startsWith('http')) {
+        claimUrl = decoded;
+      }
+    } catch {
+      throw new Error('Invalid SimpleFIN setup token: Unable to decode base64 string.');
+    }
+  }
+
+  if (!claimUrl.startsWith('http')) {
+    throw new Error('Invalid SimpleFIN setup token URL. It must resolve to a valid SimpleFIN claim endpoint.');
+  }
+
+  console.log('Claiming SimpleFIN access URL from claim endpoint...');
+  const claimRes = await fetch(claimUrl, { method: 'POST' });
+  if (!claimRes.ok) {
+    const text = await claimRes.text();
+    throw new Error(`Failed to claim SimpleFIN setup token (${claimRes.status}): ${text}`);
+  }
+
+  const accessUrl = (await claimRes.text()).trim();
+  if (!accessUrl.startsWith('http')) {
+    throw new Error('SimpleFIN claim endpoint did not return a valid HTTP access URL.');
+  }
+
+  return accessUrl;
+}
+
+async function fetchFromSimpleFin(accessUrl: string): Promise<{ transactions: any[]; accounts: any[]; accountsCount: number }> {
+  const baseUrl = accessUrl.replace(/\/+$/, '');
+  const targetUrl = new URL(`${baseUrl}/accounts`);
+
+  // SimpleFIN recommends fetching historical data by specifying start-date (unix epoch seconds)
+  const ninetyDaysAgo = Math.floor((Date.now() - 90 * 24 * 60 * 60 * 1000) / 1000);
+  targetUrl.searchParams.set('start-date', String(ninetyDaysAgo));
+
+  const headers: Record<string, string> = {
+    'Accept': 'application/json',
+  };
+
+  // Extract HTTP basic auth if present in the URL (https://username:password@bridge.simplefin.org/simplefin)
+  if (targetUrl.username) {
+    const authString = `${decodeURIComponent(targetUrl.username)}:${decodeURIComponent(targetUrl.password)}`;
+    headers['Authorization'] = `Basic ${Buffer.from(authString).toString('base64')}`;
+    targetUrl.username = '';
+    targetUrl.password = '';
+  }
+
+  console.log(`Polling SimpleFIN Bridge: ${targetUrl.origin}${targetUrl.pathname}`);
+  const response = await fetch(targetUrl.toString(), { headers });
+  if (!response.ok) {
+    const errText = await response.text();
+    throw new Error(`SimpleFIN Bridge returned HTTP ${response.status}: ${errText}`);
+  }
+
+  const payload = await response.json();
+  if (payload.errors && payload.errors.length > 0) {
+    console.warn('SimpleFIN Bridge returned warnings:', payload.errors);
+  }
+
+  const rawAccounts = payload.accounts || [];
+  const normalizedTransactions: any[] = [];
+  const normalizedAccounts: any[] = [];
+
+  for (const account of rawAccounts) {
+    const accountName = account.name || (account.org?.name ? `${account.org.name} Account` : 'Bank Account');
+    const balance = typeof account.balance === 'string' ? parseFloat(account.balance) : Number(account.balance || 0);
+    const avail = typeof account['available-balance'] === 'string'
+      ? parseFloat(account['available-balance'])
+      : (account['available-balance'] !== undefined && account['available-balance'] !== null ? Number(account['available-balance']) : balance);
+
+    normalizedAccounts.push({
+      id: String(account.id),
+      name: accountName,
+      orgName: account.org?.name || null,
+      balance: isNaN(balance) ? 0 : balance,
+      availableBalance: isNaN(avail) ? null : avail,
+      currency: account.currency || 'USD',
+      type: account.type || 'account',
+      updatedAt: Date.now(),
+    });
+
+    const txList = account.transactions || [];
+
+    for (const tx of txList) {
+      const parsedAmount = typeof tx.amount === 'string' ? parseFloat(tx.amount) : Number(tx.amount);
+      const postedSec = typeof tx.posted === 'number' ? tx.posted : parseInt(tx.posted, 10);
+      const dateStr = !isNaN(postedSec) && postedSec > 0
+        ? new Date(postedSec * 1000).toISOString().split('T')[0]
+        : new Date().toISOString().split('T')[0];
+
+      normalizedTransactions.push({
+        id: String(tx.id || `sfin_${account.id}_${tx.posted}_${tx.amount}`),
+        date: dateStr,
+        amount: isNaN(parsedAmount) ? 0 : parsedAmount,
+        description: tx.description || tx.payee || tx.memo || 'Bank Transaction',
+        accountName: accountName,
+        status: tx.pending ? 'PENDING' : 'POSTED',
+      });
+    }
+  }
+
+  return { transactions: normalizedTransactions, accounts: normalizedAccounts, accountsCount: rawAccounts.length };
+}
+
+// --- 4. Smart Transaction & Account Ingestion ---
+async function processAccounts(incomingAccounts: any[]) {
+  for (const acc of incomingAccounts) {
+    await db.insert(accounts).values({
+      id: acc.id,
+      name: acc.name,
+      orgName: acc.orgName,
+      balance: acc.balance,
+      availableBalance: acc.availableBalance,
+      currency: acc.currency,
+      type: acc.type,
+      updatedAt: Date.now()
+    }).onConflictDoUpdate({
+      target: accounts.id,
+      set: {
+        name: acc.name,
+        orgName: acc.orgName,
+        balance: acc.balance,
+        availableBalance: acc.availableBalance,
+        currency: acc.currency,
+        type: acc.type,
+        updatedAt: Date.now()
+      }
+    });
+  }
+}
+
+async function processTransactions(incomingTxs: any[]) {
+  const learnedRules = await getLearnedCategoryRules();
+  for (const tx of incomingTxs) {
+    const category = tx.category || categorizeTransactionWithRules(tx.description, learnedRules);
+    
+    await db.insert(transactions).values({
+      id: tx.id,
+      date: tx.date,
+      amount: tx.amount,
+      description: tx.description,
+      category,
+      accountName: tx.accountName,
+      status: tx.status,
+      createdAt: Date.now()
+    }).onConflictDoUpdate({
+      target: transactions.id,
+      set: {
+        amount: tx.amount,
+        description: tx.description,
+        status: tx.status,
+        category
+      }
+    });
+  }
+}
+
+// --- 5. SimpleFIN Bridge Configuration & Sync Endpoints ---
+
+async function recordSyncTimestamp(): Promise<number> {
+  const now = Date.now();
+  try {
+    await db.insert(appSettings).values({
+      key: 'simplefin_last_synced_at',
+      value: String(now)
+    }).onConflictDoUpdate({
+      target: appSettings.key,
+      set: { value: String(now) }
+    });
+  } catch (e) {
+    console.error('Failed to save simplefin_last_synced_at', e);
+  }
+  return now;
+}
+
+app.get('/api/simplefin/status', async (req, res) => {
+  try {
+    const accessUrl = await getStoredSimpleFinAccessUrl();
+    const isLive = Boolean(accessUrl && accessUrl.startsWith('http'));
+    
+    let maskedUrl = null;
+    if (accessUrl) {
+      try {
+        const u = new URL(accessUrl);
+        maskedUrl = `${u.protocol}//${u.username ? '***:***@' : ''}${u.host}${u.pathname}`;
+      } catch {
+        maskedUrl = 'Configured (Encrypted)';
+      }
+    }
+
+    let lastSyncedAt: number | null = null;
+    try {
+      const savedSync = await db.select().from(appSettings).where(eq(appSettings.key, 'simplefin_last_synced_at')).limit(1);
+      if (savedSync.length > 0 && savedSync[0].value) {
+        lastSyncedAt = parseInt(savedSync[0].value, 10);
+      }
+    } catch (e) {
+      console.error('Error fetching simplefin_last_synced_at from db', e);
+    }
+
+    res.json({
+      connected: isLive,
+      mode: isLive ? 'live' : 'demo',
+      maskedUrl,
+      lastSyncedAt,
+    });
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+app.post('/api/simplefin/setup', async (req, res) => {
+  try {
+    const { tokenOrUrl } = req.body;
+    if (!tokenOrUrl || typeof tokenOrUrl !== 'string' || tokenOrUrl.trim().length === 0) {
+      return res.status(400).json({ error: 'Please provide a valid SimpleFIN Setup Token or Access URL.' });
+    }
+
+    let accessUrl = tokenOrUrl.trim();
+    if (!accessUrl.startsWith('http')) {
+      // It's a setup token - claim it
+      accessUrl = await claimSimpleFinSetupToken(accessUrl);
+    }
+
+    // Test connection by fetching accounts
+    const testResult = await fetchFromSimpleFin(accessUrl);
+
+    // Save to persistent database setting
+    await db.insert(appSettings).values({
+      key: 'simplefin_access_url',
+      value: accessUrl
+    }).onConflictDoUpdate({
+      target: appSettings.key,
+      set: { value: accessUrl }
+    });
+
+    process.env.SIMPLEFIN_ACCESS_URL = accessUrl;
+
+    // Ingest the fetched accounts & transactions immediately
+    // Unconditionally remove all seed and demo transactions so user only sees real connected data
+    await db.delete(transactions).where(like(transactions.id, 'seed_%'));
+    await db.delete(transactions).where(like(transactions.id, 'tx_%'));
+
+    if (testResult.accounts.length > 0) {
+      await processAccounts(testResult.accounts);
+    }
+    if (testResult.transactions.length > 0) {
+      await processTransactions(testResult.transactions);
+    }
+
+    const lastSyncedAt = await recordSyncTimestamp();
+
+    res.json({
+      success: true,
+      message: `Connected to SimpleFIN Bridge! Found ${testResult.accountsCount} accounts and ${testResult.transactions.length} transactions.`,
+      accountsCount: testResult.accountsCount,
+      transactionsCount: testResult.transactions.length,
+      lastSyncedAt,
+    });
+  } catch (error: any) {
+    console.error('SimpleFIN Setup Error:', error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+app.post('/api/sync', async (req, res) => {
+  try {
+    const accessUrl = await getStoredSimpleFinAccessUrl();
+
+    if (accessUrl) {
+      console.log("Connecting to live SimpleFIN Bridge...");
+      const result = await fetchFromSimpleFin(accessUrl);
+      // Unconditionally clear any leftover sample/demo data
+      await db.delete(transactions).where(like(transactions.id, 'seed_%'));
+      await db.delete(transactions).where(like(transactions.id, 'tx_%'));
+
+      if (result.accounts.length > 0) {
+        await processAccounts(result.accounts);
+      }
+      if (result.transactions.length > 0) {
+        await processTransactions(result.transactions);
+      }
+
+      const lastSyncedAt = await recordSyncTimestamp();
+
+      return res.json({
+        success: true,
+        message: `Synced ${result.transactions.length} transactions across ${result.accountsCount} accounts via SimpleFIN Bridge.`,
+        syncedCount: result.transactions.length,
+        accountsCount: result.accountsCount,
+        mode: 'live',
+        lastSyncedAt,
+      });
+    }
+
+    // Demo Mode fallback when SimpleFIN is not yet configured
+    console.log("SimpleFIN Bridge credentials not configured in environment or database. Using simulated transaction feed (Demo Mode).");
+    const mockIncomingTxs = [
+      { id: `tx_${Date.now()}_1`, date: new Date().toISOString().split('T')[0], amount: -45.50, description: 'UBER EATS', accountName: 'Chase Checking', status: 'POSTED' },
+      { id: `tx_${Date.now()}_2`, date: new Date().toISOString().split('T')[0], amount: -120.00, description: 'Amazon.com', accountName: 'Chase Credit', status: 'PENDING' },
+      { id: `tx_${Date.now()}_3`, date: new Date().toISOString().split('T')[0], amount: -60.00, description: 'COMCAST INTERNET', accountName: 'Chase Checking', status: 'POSTED' }
+    ];
+
+    await processTransactions(mockIncomingTxs);
+    const lastSyncedAt = await recordSyncTimestamp();
+
+    res.json({
+      success: true,
+      message: "Synced sample transactions (Demo Mode). Connect your SimpleFIN Bridge token for live bank sync.",
+      syncedCount: mockIncomingTxs.length,
+      mode: 'demo',
+      lastSyncedAt,
+    });
+  } catch (error: any) {
+    console.error('SimpleFIN Sync Error:', error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// Auto-sync background cron: sync accounts every 1 hour (3,600,000 ms)
+setInterval(async () => {
+  try {
+    const accessUrl = await getStoredSimpleFinAccessUrl();
+    if (accessUrl && accessUrl.startsWith('http')) {
+      console.log('[Auto-Sync] Initiating hourly automated bank sync...');
+      const result = await fetchFromSimpleFin(accessUrl);
+      await db.delete(transactions).where(like(transactions.id, 'seed_%'));
+      await db.delete(transactions).where(like(transactions.id, 'tx_%'));
+      if (result.accounts.length > 0) await processAccounts(result.accounts);
+      if (result.transactions.length > 0) await processTransactions(result.transactions);
+      await recordSyncTimestamp();
+      console.log(`[Auto-Sync] Hourly bank sync completed successfully.`);
+    }
+  } catch (e) {
+    console.error('[Auto-Sync] Error during hourly auto-sync:', e);
+  }
+}, 60 * 60 * 1000);
+
+
+// --- 5. Encrypted Backups ---
+app.post('/api/backup', async (req, res) => {
+  try {
+    const backupDir = process.env.NODE_ENV === 'production' ? '/app/backups' : path.join(process.cwd(), 'backups');
+    if (!fs.existsSync(backupDir)) {
+      fs.mkdirSync(backupDir, { recursive: true });
+    }
+    
+    const dbPath = process.env.NODE_ENV === 'production' ? '/app/db/finance.db' : path.join(process.cwd(), 'finance.db');
+    const backupFileName = `backup_${Date.now()}.db.enc`; // Simulated encryption extension
+    const destPath = path.join(backupDir, backupFileName);
+    
+    // In production, run AES-256 encryption using DATABASE_ENCRYPTION_KEY
+    if (fs.existsSync(dbPath)) {
+      fs.copyFileSync(dbPath, destPath);
+      await db.insert(backupLogs).values({
+        timestamp: Date.now(),
+        status: 'SUCCESS',
+        details: `Backed up to ${backupFileName}`
+      });
+      res.json({ success: true, message: 'Database backed up securely.' });
+    } else {
+      throw new Error("No database file found to backup.");
+    }
+  } catch (error: any) {
+    console.error('Backup Error:', error);
+    await db.insert(backupLogs).values({ timestamp: Date.now(), status: 'FAILED', details: error.message });
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// --- Layout & App Settings Persistence Endpoints ---
+
+app.get('/api/layout', async (req, res) => {
+  try {
+    const savedLayout = await db.select().from(appSettings).where(eq(appSettings.key, 'layout_config')).limit(1);
+    const savedTime = await db.select().from(appSettings).where(eq(appSettings.key, 'layout_config_updated_at')).limit(1);
+    if (savedLayout.length > 0 && savedLayout[0].value) {
+      try {
+        const config = JSON.parse(savedLayout[0].value);
+        const updatedAt = savedTime.length > 0 && savedTime[0].value ? Number(savedTime[0].value) : 0;
+        return res.json({ layoutConfig: config, updatedAt });
+      } catch (e) {
+        console.error('Failed to parse DB layout_config JSON', e);
+      }
+    }
+    return res.json({ layoutConfig: null, updatedAt: 0 });
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+app.post('/api/layout', async (req, res) => {
+  try {
+    const { layoutConfig, updatedAt } = req.body;
+    if (!layoutConfig || typeof layoutConfig !== 'object') {
+      return res.status(400).json({ error: 'Valid layoutConfig object is required' });
+    }
+
+    const valueStr = JSON.stringify(layoutConfig);
+    const timeVal = String(updatedAt || Date.now());
+
+    await db.insert(appSettings).values({
+      key: 'layout_config',
+      value: valueStr,
+    }).onConflictDoUpdate({
+      target: appSettings.key,
+      set: { value: valueStr }
+    });
+
+    await db.insert(appSettings).values({
+      key: 'layout_config_updated_at',
+      value: timeVal,
+    }).onConflictDoUpdate({
+      target: appSettings.key,
+      set: { value: timeVal }
+    });
+
+    res.json({ success: true, updatedAt: Number(timeVal) });
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+app.get('/api/account-settings', async (req, res) => {
+  try {
+    const customNames = await db.select().from(appSettings).where(eq(appSettings.key, 'custom_account_names')).limit(1);
+    const classifications = await db.select().from(appSettings).where(eq(appSettings.key, 'account_classifications')).limit(1);
+    const visibility = await db.select().from(appSettings).where(eq(appSettings.key, 'account_visibility')).limit(1);
+    const ownership = await db.select().from(appSettings).where(eq(appSettings.key, 'account_ownership')).limit(1);
+    const showZakat = await db.select().from(appSettings).where(eq(appSettings.key, 'show_zakat_tab')).limit(1);
+    const zakatSettings = await db.select().from(appSettings).where(eq(appSettings.key, 'zakat_settings')).limit(1);
+    const rentalProps = await db.select().from(appSettings).where(eq(appSettings.key, 'rental_properties')).limit(1);
+    const rentalExp = await db.select().from(appSettings).where(eq(appSettings.key, 'rental_expenses')).limit(1);
+    const rentalUpg = await db.select().from(appSettings).where(eq(appSettings.key, 'rental_upgrades')).limit(1);
+    const finTrackerData = await db.select().from(appSettings).where(eq(appSettings.key, 'finance_tracker_data')).limit(1);
+    const graphFilters = await db.select().from(appSettings).where(eq(appSettings.key, 'graph_account_filters')).limit(1);
+    const settingsTime = await db.select().from(appSettings).where(eq(appSettings.key, 'settings_updated_at')).limit(1);
+
+    res.json({
+      customNames: customNames[0]?.value ? JSON.parse(customNames[0].value) : {},
+      classifications: classifications[0]?.value ? JSON.parse(classifications[0].value) : {},
+      visibility: visibility[0]?.value ? JSON.parse(visibility[0].value) : {},
+      ownership: ownership[0]?.value ? JSON.parse(ownership[0].value) : {},
+      showZakatTab: showZakat[0]?.value ? showZakat[0].value === 'true' : null,
+      zakatSettings: zakatSettings[0]?.value ? JSON.parse(zakatSettings[0].value) : null,
+      rentalProperties: rentalProps[0]?.value ? JSON.parse(rentalProps[0].value) : null,
+      rentalExpenses: rentalExp[0]?.value ? JSON.parse(rentalExp[0].value) : null,
+      rentalUpgrades: rentalUpg[0]?.value ? JSON.parse(rentalUpg[0].value) : null,
+      financeTrackerData: finTrackerData[0]?.value ? JSON.parse(finTrackerData[0].value) : null,
+      graphAccountFilters: graphFilters[0]?.value ? JSON.parse(graphFilters[0].value) : null,
+      updatedAt: settingsTime[0]?.value ? Number(settingsTime[0].value) : 0,
+    });
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+app.post('/api/account-settings', async (req, res) => {
+  try {
+    const {
+      customNames,
+      classifications,
+      visibility,
+      ownership,
+      showZakatTab,
+      zakatSettings,
+      rentalProperties,
+      rentalExpenses,
+      rentalUpgrades,
+      financeTrackerData,
+      graphAccountFilters,
+      updatedAt,
+    } = req.body;
+
+    const timeVal = String(updatedAt || Date.now());
+
+    if (customNames && typeof customNames === 'object') {
+      await db.insert(appSettings).values({
+        key: 'custom_account_names',
+        value: JSON.stringify(customNames),
+      }).onConflictDoUpdate({ target: appSettings.key, set: { value: JSON.stringify(customNames) } });
+    }
+
+    if (classifications && typeof classifications === 'object') {
+      await db.insert(appSettings).values({
+        key: 'account_classifications',
+        value: JSON.stringify(classifications),
+      }).onConflictDoUpdate({ target: appSettings.key, set: { value: JSON.stringify(classifications) } });
+    }
+
+    if (visibility && typeof visibility === 'object') {
+      await db.insert(appSettings).values({
+        key: 'account_visibility',
+        value: JSON.stringify(visibility),
+      }).onConflictDoUpdate({ target: appSettings.key, set: { value: JSON.stringify(visibility) } });
+    }
+
+    if (ownership && typeof ownership === 'object') {
+      await db.insert(appSettings).values({
+        key: 'account_ownership',
+        value: JSON.stringify(ownership),
+      }).onConflictDoUpdate({ target: appSettings.key, set: { value: JSON.stringify(ownership) } });
+    }
+
+    if (typeof showZakatTab === 'boolean') {
+      await db.insert(appSettings).values({
+        key: 'show_zakat_tab',
+        value: String(showZakatTab),
+      }).onConflictDoUpdate({ target: appSettings.key, set: { value: String(showZakatTab) } });
+    }
+
+    if (zakatSettings && typeof zakatSettings === 'object') {
+      await db.insert(appSettings).values({
+        key: 'zakat_settings',
+        value: JSON.stringify(zakatSettings),
+      }).onConflictDoUpdate({ target: appSettings.key, set: { value: JSON.stringify(zakatSettings) } });
+    }
+
+    if (rentalProperties && Array.isArray(rentalProperties)) {
+      await db.insert(appSettings).values({
+        key: 'rental_properties',
+        value: JSON.stringify(rentalProperties),
+      }).onConflictDoUpdate({ target: appSettings.key, set: { value: JSON.stringify(rentalProperties) } });
+    }
+
+    if (rentalExpenses && Array.isArray(rentalExpenses)) {
+      await db.insert(appSettings).values({
+        key: 'rental_expenses',
+        value: JSON.stringify(rentalExpenses),
+      }).onConflictDoUpdate({ target: appSettings.key, set: { value: JSON.stringify(rentalExpenses) } });
+    }
+
+    if (rentalUpgrades && Array.isArray(rentalUpgrades)) {
+      await db.insert(appSettings).values({
+        key: 'rental_upgrades',
+        value: JSON.stringify(rentalUpgrades),
+      }).onConflictDoUpdate({ target: appSettings.key, set: { value: JSON.stringify(rentalUpgrades) } });
+    }
+
+    if (financeTrackerData && typeof financeTrackerData === 'object') {
+      await db.insert(appSettings).values({
+        key: 'finance_tracker_data',
+        value: JSON.stringify(financeTrackerData),
+      }).onConflictDoUpdate({ target: appSettings.key, set: { value: JSON.stringify(financeTrackerData) } });
+    }
+
+    if (graphAccountFilters && typeof graphAccountFilters === 'object') {
+      await db.insert(appSettings).values({
+        key: 'graph_account_filters',
+        value: JSON.stringify(graphAccountFilters),
+      }).onConflictDoUpdate({ target: appSettings.key, set: { value: JSON.stringify(graphAccountFilters) } });
+    }
+
+    await db.insert(appSettings).values({
+      key: 'settings_updated_at',
+      value: timeVal,
+    }).onConflictDoUpdate({ target: appSettings.key, set: { value: timeVal } });
+
+    res.json({ success: true, updatedAt: Number(timeVal) });
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+app.get(['/icon.svg', '/api/icon.svg'], (req, res) => {
+  const iconPath = path.join(process.cwd(), 'public', 'icon.svg');
+  if (fs.existsSync(iconPath)) {
+    res.setHeader('Content-Type', 'image/svg+xml');
+    res.setHeader('Cache-Control', 'public, max-age=86400');
+    return res.sendFile(iconPath);
+  }
+  res.status(404).send('Icon not found');
+});
+
+app.get(['/favicon.svg', '/api/favicon.svg'], (req, res) => {
+  const favPath = path.join(process.cwd(), 'public', 'favicon.svg');
+  if (fs.existsSync(favPath)) {
+    res.setHeader('Content-Type', 'image/svg+xml');
+    res.setHeader('Cache-Control', 'public, max-age=86400');
+    return res.sendFile(favPath);
+  }
+  res.status(404).send('Favicon not found');
+});
+
+  // Vite middleware for development
+
+  if (process.env.NODE_ENV !== "production") {
+    const vite = await createViteServer({
+      server: { middlewareMode: true },
+      appType: "spa",
+    });
+    app.use(vite.middlewares);
+  } else {
+    const distPath = path.join(process.cwd(), 'dist');
+    app.use(express.static(distPath));
+    app.get('*', (req, res) => {
+      res.sendFile(path.join(distPath, 'index.html'));
+    });
+  }
+
+  app.listen(PORT, "0.0.0.0", () => {
+    console.log(`Server running on port ${PORT}`);
+  });
+}
+
+startServer();

@@ -1,0 +1,55 @@
+@import "tailwindcss";
+
+/* Responsive typography and layout optimizations for mobile viewports (< 768px) */
+@media (max-width: 767px) {
+  /* Scale up tiny font sizes dynamically on mobile for better visibility */
+  .text-\[9px\] {
+    font-size: 12px !important;
+    line-height: 1.4 !important;
+  }
+  .text-\[10px\] {
+    font-size: 12px !important;
+    line-height: 1.4 !important;
+  }
+  .text-\[11px\] {
+    font-size: 13px !important;
+    line-height: 1.45 !important;
+  }
+  .text-xs {
+    font-size: 14px !important;
+    line-height: 1.45 !important;
+  }
+  .text-sm {
+    font-size: 16px !important;
+    line-height: 1.5 !important;
+  }
+
+  /* Elevate general text line-height on mobile to ensure absolutely zero text overwrites or vertical collisions */
+  span, p, h1, h2, h3, h4, h5, h6, label {
+    line-height: 1.45 !important;
+  }
+
+  /* Force minimum comfortable line-height on strict Tailwind line-height overrides */
+  .leading-none {
+    line-height: 1.35 !important;
+  }
+  .leading-tight {
+    line-height: 1.4 !important;
+  }
+  .leading-snug {
+    line-height: 1.45 !important;
+  }
+
+  /* Prevent elements in flex rows from overlapping or squeezing tightly on mobile */
+  .flex-row {
+    gap: 8px !important;
+  }
+
+  /* Prevent text wrapping from breaking layout container heights on mobile */
+  .truncate {
+    text-overflow: ellipsis !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+  }
+}
+

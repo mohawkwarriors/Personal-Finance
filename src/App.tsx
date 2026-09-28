@@ -1,0 +1,2001 @@
+import React, { useState, useEffect } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
+import { RefreshCw, TrendingUp, AlertTriangle, Wallet, ArrowRightLeft, Banknote, LineChart, PiggyBank, ArrowDownCircle, ArrowUpCircle, Briefcase, CheckCircle2, Link2, ExternalLink, X, ShieldCheck, ChevronDown, Check, Layers, CreditCard, Repeat, Calendar, ChevronLeft, ChevronRight, Calculator, Users, User, Sliders, Settings, Trash2, Sparkles, Landmark, Building2, Clock } from 'lucide-react';
+import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, BarChart, Bar, Line, ReferenceLine, ComposedChart } from 'recharts';
+import clsx from 'clsx';
+import { format, formatDistanceToNow } from 'date-fns';
+import { LayoutConfig, loadLayoutConfig, saveLayoutConfig, parseLayoutConfigObject } from './layoutConfig';
+import { renderCardComponent, CardRenderProps } from './components/CardRegistry';
+import { TabCardRenderer } from './components/TabCardRenderer';
+import { RentalPropertyToolbar } from './components/RentalPropertyToolbar';
+import { BrandIcon } from './components/BrandIcon';
+import { AccountCategorizationModal } from './components/AccountCategorizationModal';
+import { SmartCategorizationRulesModal } from './components/SmartCategorizationRulesModal';
+import {
+  AccountCategory,
+  AccountOwnership,
+  AccountClassificationMap,
+  AccountCustomNamesMap,
+  AccountVisibilityMap,
+  AccountOwnershipMap,
+  loadAccountClassifications,
+  saveAccountClassifications,
+  loadAccountCustomNames,
+  saveAccountCustomNames,
+  loadAccountVisibility,
+  saveAccountVisibility,
+  loadAccountOwnership,
+  saveAccountOwnership,
+  isAccountHidden,
+  getAccountOwnership,
+  getAccountCategory,
+} from './lib/accountClassification';
+import { RentalProperty, MaintenanceExpense, PropertyUpgrade } from './types/rental';
+import {
+  loadRentalProperties,
+  saveRentalProperties,
+  loadMaintenanceExpenses,
+  saveMaintenanceExpenses,
+  loadPropertyUpgrades,
+  savePropertyUpgrades,
+  syncRentalDataFromServer,
+} from './lib/rentalStorage';
+import {
+  loadZakatSettings,
+  saveZakatSettings,
+  syncZakatSettingsFromServer,
+} from './components/dynamicCards/ZakatCalculatorCards';
+import {
+  loadFinanceTrackerData,
+  saveFinanceTrackerData,
+} from './hooks/useFinanceData';
+import { calculateCategorySpending, detectRecurringObligations } from './lib/transactionUtils';
+
+type Transaction = { id: string; date: string; amount: number; description: string; category: string; status: string; accountName: string; };
+type TimeframeOption = 'YTD' | '3M' | '6M' | '1Y';
+
+const THEME = {
+  bg: 'bg-[#0A0A0A]',
+  card: 'bg-[#18181B]',
+  border: 'border-[#27272A]',
+  textPrimary: 'text-[#F4F4F5]',
+  textSecondary: 'text-[#A1A1AA]',
+  accent: 'text-[#10B981]',
+  alert: 'text-[#F43F5E]',
+};
+
+const SECTION_TABS = [
+  { id: 'overview', label: 'Overview' },
+  { id: 'networth', label: 'Net Worth' },
+  { id: 'cash', label: 'Cash' },
+  { id: 'investments', label: 'Investments' },
+  { id: 'retirement', label: 'Retirement' },
+  { id: 'spending', label: 'Spending' },
+  { id: 'income', label: 'Income' },
+  { id: 'rentals', label: 'Rental Property' },
+  { id: 'zakat', label: 'Zakat' },
+] as const;
+
+export default function App() {
+  const [showZakatTab, setShowZakatTab] = useState<boolean>(() => {
+    return localStorage.getItem('finance_show_zakat_tab') === 'true'; // false by default
+  });
+
+  const [activeTab, setActiveTab] = useState<'overview' | 'networth' | 'cash' | 'investments' | 'retirement' | 'spending' | 'income' | 'rentals' | 'zakat'>('overview');
+
+  // Touch swipe states
+  const [touchStart, setTouchStart] = useState<number | null>(null);
+  const [touchEnd, setTouchEnd] = useState<number | null>(null);
+
+  // Linked Account Custom Classifications, Visibility & Ownership (Dynamic tab routing)
+  const [classifications, setClassifications] = useState<AccountClassificationMap>(() => loadAccountClassifications());
+  const [customNames, setCustomNames] = useState<AccountCustomNamesMap>(() => loadAccountCustomNames());
+  const [visibility, setVisibility] = useState<AccountVisibilityMap>(() => loadAccountVisibility());
+  const [ownership, setOwnership] = useState<AccountOwnershipMap>(() => loadAccountOwnership());
+  const [isCategorizationModalOpen, setIsCategorizationModalOpen] = useState(false);
+  const [isSmartRulesModalOpen, setIsSmartRulesModalOpen] = useState(false);
+
+  const handleUpdateClassification = (accountId: string, category: AccountCategory) => {
+    const updated = { ...classifications, [accountId]: category };
+    setClassifications(updated);
+    saveAccountClassifications(updated);
+  };
+
+  const handleUpdateVisibility = (accountId: string, isHidden: boolean) => {
+    const updated = { ...visibility, [accountId]: isHidden };
+    setVisibility(updated);
+    saveAccountVisibility(updated);
+  };
+
+  const handleUpdateOwnership = (accountId: string, accountOwnership: AccountOwnership) => {
+    const updated = { ...ownership, [accountId]: accountOwnership };
+    setOwnership(updated);
+    saveAccountOwnership(updated);
+  };
+
+  const handleResetClassifications = () => {
+    setClassifications({});
+    saveAccountClassifications({});
+  };
+
+  const handleUpdateAccountName = async (accountId: string, newName: string) => {
+    const trimmed = newName.trim();
+    if (!trimmed) return;
+
+    const targetAccount = accounts.find((a) => a.id === accountId);
+    const oldName = targetAccount?.name;
+
+    // 1. Update customNames state and localStorage
+    const updatedCustomNames = { ...customNames, [accountId]: trimmed };
+    setCustomNames(updatedCustomNames);
+    saveAccountCustomNames(updatedCustomNames);
+
+    // 2. Update accounts state immediately
+    setAccounts((prevAccounts) =>
+      prevAccounts.map((acc) => (acc.id === accountId ? { ...acc, name: trimmed } : acc))
+    );
+
+    // 3. Update transactions state if accountName matches oldName
+    if (oldName && oldName !== trimmed) {
+      setTransactions((prevTxs) =>
+        prevTxs.map((tx) =>
+          tx.accountName === oldName || tx.accountName?.toLowerCase() === oldName.toLowerCase()
+            ? { ...tx, accountName: trimmed }
+            : tx
+        )
+      );
+    }
+
+    // 4. Send PATCH to backend API
+    try {
+      await fetch(`/api/accounts/${accountId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: trimmed }),
+      });
+    } catch (e) {
+      console.error('Failed to patch account name on server', e);
+    }
+  };
+
+  const handleToggleZakatTab = (show: boolean) => {
+    setShowZakatTab(show);
+    localStorage.setItem('finance_show_zakat_tab', String(show));
+    fetch('/api/account-settings', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ showZakatTab: show }),
+    }).catch(() => {});
+    if (!show && activeTab === 'zakat') {
+      setActiveTab('overview');
+    }
+  };
+
+  const visibleTabs = React.useMemo(() => {
+    const tabs: { id: 'overview' | 'networth' | 'cash' | 'investments' | 'retirement' | 'spending' | 'income' | 'rentals' | 'zakat'; label: string }[] = [
+      { id: 'overview', label: 'Overview' },
+      { id: 'networth', label: 'Net Worth' },
+      { id: 'cash', label: 'Cash' },
+      { id: 'investments', label: 'Investments' },
+      { id: 'retirement', label: 'Retirement' },
+      { id: 'spending', label: 'Spending' },
+      { id: 'income', label: 'Income' },
+      { id: 'rentals', label: 'Rental Property' },
+    ];
+    if (showZakatTab) {
+      tabs.push({ id: 'zakat', label: 'Zakat' });
+    }
+    return tabs;
+  }, [showZakatTab]);
+
+  const handleTouchStart = (e: React.TouchEvent) => {
+    setTouchEnd(null);
+    setTouchStart(e.targetTouches[0].clientX);
+  };
+
+  const handleTouchMove = (e: React.TouchEvent) => {
+    setTouchEnd(e.targetTouches[0].clientX);
+  };
+
+  const handleTouchEnd = () => {
+    if (touchStart === null || touchEnd === null) return;
+    const distance = touchStart - touchEnd;
+    const isLeftSwipe = distance > 75; // Swipe Left -> Next Tab
+    const isRightSwipe = distance < -75; // Swipe Right -> Previous Tab
+
+    if (isLeftSwipe || isRightSwipe) {
+      const currentIndex = visibleTabs.findIndex((t) => t.id === activeTab);
+      if (currentIndex !== -1) {
+        if (isLeftSwipe && currentIndex < visibleTabs.length - 1) {
+          setActiveTab(visibleTabs[currentIndex + 1].id);
+        } else if (isRightSwipe && currentIndex > 0) {
+          setActiveTab(visibleTabs[currentIndex - 1].id);
+        }
+      }
+    }
+  };
+  const [isSyncing, setIsSyncing] = useState(false);
+  const [syncFeedback, setSyncFeedback] = useState<{ message: string; isError?: boolean } | null>(null);
+  const [transactions, setTransactions] = useState<Transaction[]>([]);
+  const [accounts, setAccounts] = useState<any[]>([]);
+
+  const enrichedAccounts = React.useMemo(() => {
+    return accounts.map((acc) => ({
+      ...acc,
+      isHidden: isAccountHidden(acc, visibility),
+      ownership: getAccountOwnership(acc, ownership),
+    }));
+  }, [accounts, visibility, ownership]);
+
+  const activeVisibleAccounts = React.useMemo(() => {
+    return enrichedAccounts.filter((acc) => !acc.isHidden);
+  }, [enrichedAccounts]);
+  const [isClearingDemo, setIsClearingDemo] = useState(false);
+  const [netWorthData, setNetWorthData] = useState<any[]>([]);
+  const [netWorthTimeframe, setNetWorthTimeframe] = useState<TimeframeOption>('1Y');
+  const [cashTimeframe, setCashTimeframe] = useState<TimeframeOption>('1Y');
+  const [spendingTimeframe, setSpendingTimeframe] = useState<TimeframeOption>('1Y');
+  const [showSpendAvgOverlay, setShowSpendAvgOverlay] = useState<boolean>(true);
+  const [showSpendPriorYearOverlay, setShowSpendPriorYearOverlay] = useState<boolean>(true);
+  const [isSpendOverlayMenuOpen, setIsSpendOverlayMenuOpen] = useState(false);
+  const [investmentsTimeframe, setInvestmentsTimeframe] = useState<TimeframeOption>('1Y');
+  const [investmentsViewMode, setInvestmentsViewMode] = useState<'breakout' | 'total' | 'vanguard' | 'fidelity'>('breakout');
+  const [retirementTimeframe, setRetirementTimeframe] = useState<TimeframeOption>('1Y');
+  const [retirementViewMode, setRetirementViewMode] = useState<'breakout' | 'total'>('breakout');
+  const [retirementChartHorizon, setRetirementChartHorizon] = useState<'trend' | 'projection'>('trend');
+  const [isCashExpanded, setIsCashExpanded] = useState(false);
+  const [isExpensesExpanded, setIsExpensesExpanded] = useState(false);
+  const [hoveredCategory, setHoveredCategory] = useState<string | null>(null);
+
+  // Tab Layout Customization (Show/Hide cards, sizing & reordering)
+  const [layoutConfig, setLayoutConfig] = useState<LayoutConfig>(() => loadLayoutConfig());
+  const [isEditLayoutMode, setIsEditLayoutMode] = useState(false);
+
+  const handleUpdateLayoutConfig = (newConfig: LayoutConfig) => {
+    setLayoutConfig(newConfig);
+    saveLayoutConfig(newConfig);
+  };
+
+  // Retirement Projection Settings & Filter
+  const [retirementPersonFilter, setRetirementPersonFilter] = useState<'combined' | 'me' | 'wife'>('combined');
+  const [retirementAnnualReturn, setRetirementAnnualReturn] = useState<number>(7); // 7% annualized
+  const [retirementTargetYear, setRetirementTargetYear] = useState<number>(2055);
+
+  // Credit Card Carousel Index & Info Dropdown Toggle
+  const [creditCardCarouselIndex, setCreditCardCarouselIndex] = useState<number>(0);
+  const [isCreditCardDetailsOpen, setIsCreditCardDetailsOpen] = useState<boolean>(false);
+
+  // Rental Property Portfolio State & Handlers
+  const [rentalProperties, setRentalProperties] = useState<RentalProperty[]>(() => loadRentalProperties());
+  const [selectedPropertyId, setSelectedPropertyId] = useState<string>(() => {
+    const props = loadRentalProperties();
+    return props[0]?.id || '';
+  });
+  const [rentalExpenses, setRentalExpenses] = useState<MaintenanceExpense[]>(() => loadMaintenanceExpenses());
+  const [rentalUpgrades, setRentalUpgrades] = useState<PropertyUpgrade[]>(() => loadPropertyUpgrades());
+
+  const handleAddRentalProperty = (newProperty: RentalProperty) => {
+    const updatedList = [newProperty, ...rentalProperties];
+    setRentalProperties(updatedList);
+    setSelectedPropertyId(newProperty.id);
+    saveRentalProperties(updatedList);
+  };
+
+  const handleUpdateRentalProperty = (updated: RentalProperty) => {
+    const updatedList = rentalProperties.map((p) => (p.id === updated.id ? updated : p));
+    setRentalProperties(updatedList);
+    saveRentalProperties(updatedList);
+  };
+
+  const handleDeleteRentalProperty = (id: string) => {
+    const updatedList = rentalProperties.filter((p) => p.id !== id);
+    setRentalProperties(updatedList);
+    if (selectedPropertyId === id && updatedList.length > 0) {
+      setSelectedPropertyId(updatedList[0].id);
+    }
+    saveRentalProperties(updatedList);
+  };
+
+  const handleAddRentalExpense = (expense: MaintenanceExpense) => {
+    const updatedList = [expense, ...rentalExpenses];
+    setRentalExpenses(updatedList);
+    saveMaintenanceExpenses(updatedList);
+  };
+
+  const handleAddRentalUpgrade = (upgrade: PropertyUpgrade) => {
+    const updatedList = [upgrade, ...rentalUpgrades];
+    setRentalUpgrades(updatedList);
+    savePropertyUpgrades(updatedList);
+  };
+
+  const handleUpdateRentalUpgrade = (upgrade: PropertyUpgrade) => {
+    const updatedList = rentalUpgrades.map((u) => (u.id === upgrade.id ? upgrade : u));
+    setRentalUpgrades(updatedList);
+    savePropertyUpgrades(updatedList);
+  };
+
+  const handleDeleteRentalUpgrade = (id: string) => {
+    const updatedList = rentalUpgrades.filter((u) => u.id !== id);
+    setRentalUpgrades(updatedList);
+    savePropertyUpgrades(updatedList);
+  };
+
+  const currentRentalProperty =
+    rentalProperties.find((p) => p.id === selectedPropertyId) || rentalProperties[0] || null;
+
+  // Filter expenses and upgrades for current property
+  const activePropertyExpenses = React.useMemo(() => {
+    if (!currentRentalProperty) return rentalExpenses;
+    return rentalExpenses.filter((e) => !e.propertyId || e.propertyId === currentRentalProperty.id);
+  }, [rentalExpenses, currentRentalProperty]);
+
+  const activePropertyUpgrades = React.useMemo(() => {
+    if (!currentRentalProperty) return rentalUpgrades;
+    return rentalUpgrades.filter((u) => !u.propertyId || u.propertyId === currentRentalProperty.id);
+  }, [rentalUpgrades, currentRentalProperty]);
+
+  const [hoveredRecurringExpense, setHoveredRecurringExpense] = useState<string | null>(null);
+
+  // SimpleFIN Bridge status & configuration modal
+  const [simpleFinStatus, setSimpleFinStatus] = useState<{
+    connected: boolean;
+    mode: 'live' | 'demo';
+    maskedUrl?: string | null;
+    lastSyncedAt?: number | null;
+  } | null>(null);
+  const [isConfigModalOpen, setIsConfigModalOpen] = useState(false);
+  const [tokenInput, setTokenInput] = useState('');
+  const [isSubmittingToken, setIsSubmittingToken] = useState(false);
+  const [configError, setConfigError] = useState<string | null>(null);
+  const [configSuccess, setConfigSuccess] = useState<string | null>(null);
+
+  const fetchSettingsAndLayout = async () => {
+    // 1. Synchronize Layout with timestamp conflict-resolution
+    try {
+      const res = await fetch('/api/layout');
+      if (res.ok) {
+        const data = await res.json();
+        const localTimestamp = Number(localStorage.getItem('finance_layout_last_updated_at') || 0);
+        const serverTimestamp = Number(data.updatedAt || 0);
+
+        if (data.layoutConfig && typeof data.layoutConfig === 'object' && Object.keys(data.layoutConfig).length > 0) {
+          // If server layout is valid:
+          // Update client ONLY if server timestamp is NEWER or client has no recorded local edits
+          if (serverTimestamp >= localTimestamp && localTimestamp > 0) {
+            const merged = parseLayoutConfigObject(data.layoutConfig);
+            setLayoutConfig(merged);
+            try {
+              localStorage.setItem('finance_dashboard_tab_layouts_stable', JSON.stringify({ updatedAt: serverTimestamp, layoutConfig: merged }));
+              localStorage.setItem('finance_dashboard_tab_layouts_v9', JSON.stringify(merged));
+              if (serverTimestamp > 0) {
+                localStorage.setItem('finance_layout_last_updated_at', String(serverTimestamp));
+              }
+            } catch {}
+          } else {
+            // Client has local customized layout (or server is older): push local layout to server
+            const localConfig = loadLayoutConfig();
+            fetch('/api/layout', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ layoutConfig: localConfig, updatedAt: localTimestamp || Date.now() }),
+            }).catch(() => {});
+          }
+        } else {
+          // Server DB has no layout stored yet: push current local config up to server DB
+          const localConfig = loadLayoutConfig();
+          if (localConfig) {
+            fetch('/api/layout', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ layoutConfig: localConfig, updatedAt: localTimestamp || Date.now() }),
+            }).catch(() => {});
+          }
+        }
+      }
+    } catch (e) {
+      console.error('Failed to sync persistent layout from database', e);
+    }
+
+    // 2. Synchronize Account & App Settings (custom names, classifications, visibility, ownership, zakat, rentals, manual data)
+    try {
+      const res = await fetch('/api/account-settings');
+      if (res.ok) {
+        const data = await res.json();
+        let needsServerPush = false;
+        const pushPayload: any = {};
+
+        if (data) {
+          // Sync Custom Account Names
+          if (data.customNames && Object.keys(data.customNames).length > 0) {
+            setCustomNames((prev) => {
+              const merged = { ...prev, ...data.customNames };
+              saveAccountCustomNames(merged);
+              return merged;
+            });
+          } else {
+            const localNames = loadAccountCustomNames();
+            if (Object.keys(localNames).length > 0) {
+              needsServerPush = true;
+              pushPayload.customNames = localNames;
+            }
+          }
+
+          // Sync Classifications
+          if (data.classifications && Object.keys(data.classifications).length > 0) {
+            setClassifications((prev) => {
+              const merged = { ...prev, ...data.classifications };
+              saveAccountClassifications(merged);
+              return merged;
+            });
+          } else {
+            const localClass = loadAccountClassifications();
+            if (Object.keys(localClass).length > 0) {
+              needsServerPush = true;
+              pushPayload.classifications = localClass;
+            }
+          }
+
+          // Sync Visibility
+          if (data.visibility && Object.keys(data.visibility).length > 0) {
+            setVisibility((prev) => {
+              const merged = { ...prev, ...data.visibility };
+              saveAccountVisibility(merged);
+              return merged;
+            });
+          } else {
+            const localVis = loadAccountVisibility();
+            if (Object.keys(localVis).length > 0) {
+              needsServerPush = true;
+              pushPayload.visibility = localVis;
+            }
+          }
+
+          // Sync Ownership
+          if (data.ownership && Object.keys(data.ownership).length > 0) {
+            setOwnership((prev) => {
+              const merged = { ...prev, ...data.ownership };
+              saveAccountOwnership(merged);
+              return merged;
+            });
+          } else {
+            const localOwn = loadAccountOwnership();
+            if (Object.keys(localOwn).length > 0) {
+              needsServerPush = true;
+              pushPayload.ownership = localOwn;
+            }
+          }
+
+          // Sync showZakatTab
+          if (typeof data.showZakatTab === 'boolean') {
+            setShowZakatTab(data.showZakatTab);
+            localStorage.setItem('finance_show_zakat_tab', String(data.showZakatTab));
+          } else {
+            const curZakat = localStorage.getItem('finance_show_zakat_tab') === 'true';
+            needsServerPush = true;
+            pushPayload.showZakatTab = curZakat;
+          }
+
+          // Sync Zakat settings
+          if (data.zakatSettings && typeof data.zakatSettings === 'object') {
+            syncZakatSettingsFromServer(data.zakatSettings);
+          } else {
+            const localZakat = loadZakatSettings();
+            needsServerPush = true;
+            pushPayload.zakatSettings = localZakat;
+          }
+
+          // Sync Rental data
+          if (data.rentalProperties || data.rentalExpenses || data.rentalUpgrades) {
+            syncRentalDataFromServer(data);
+            if (data.rentalProperties) setRentalProperties(data.rentalProperties);
+          } else {
+            const localProps = loadRentalProperties();
+            const localExp = loadMaintenanceExpenses();
+            const localUpg = loadPropertyUpgrades();
+            if (localProps.length > 0 || localExp.length > 0 || localUpg.length > 0) {
+              needsServerPush = true;
+              pushPayload.rentalProperties = localProps;
+              pushPayload.rentalExpenses = localExp;
+              pushPayload.rentalUpgrades = localUpg;
+            }
+          }
+
+          // Sync Finance Tracker Data (Manual Assets / Liabilities)
+          if (data.financeTrackerData) {
+            try {
+              localStorage.setItem('finance_tracker_data', JSON.stringify(data.financeTrackerData));
+            } catch {}
+          } else {
+            const localFinData = loadFinanceTrackerData();
+            if (localFinData.assets.length > 0 || localFinData.liabilities.length > 0) {
+              needsServerPush = true;
+              pushPayload.financeTrackerData = localFinData;
+            }
+          }
+
+          // If server was missing any client slice, push all populated local slices in one request
+          if (needsServerPush && Object.keys(pushPayload).length > 0) {
+            fetch('/api/account-settings', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                ...pushPayload,
+                updatedAt: Date.now(),
+              }),
+            }).catch(() => {});
+          }
+        }
+      }
+    } catch (e) {
+      console.error('Failed to sync account settings from database', e);
+    }
+  };
+
+  useEffect(() => {
+    // Initial fetch
+    fetchSettingsAndLayout();
+    fetchTransactions();
+    fetchAccounts();
+    generateProjectionData();
+    fetchSimpleFinStatus();
+  }, []);
+
+  // Automated hourly client auto-sync (runs every 60 minutes = 3,600,000 ms)
+  useEffect(() => {
+    const hourlySyncInterval = setInterval(() => {
+      if (simpleFinStatus?.connected) {
+        console.log('[Auto-Sync] Hourly automated client bank sync triggering...');
+        handleSync();
+      }
+    }, 60 * 60 * 1000);
+    return () => clearInterval(hourlySyncInterval);
+  }, [simpleFinStatus?.connected]);
+
+  const getSyncTimestampInfo = (lastSyncedAt?: number | null) => {
+    if (!lastSyncedAt) return { formatted: 'Never synced yet', relative: 'No sync recorded' };
+    try {
+      const d = new Date(lastSyncedAt);
+      if (isNaN(d.getTime())) return { formatted: 'Never synced yet', relative: 'No sync recorded' };
+      const formatted = format(d, 'MMM d, yyyy h:mm:ss a');
+      const relative = formatDistanceToNow(d, { addSuffix: true });
+      return { formatted, relative };
+    } catch {
+      return { formatted: 'Never synced yet', relative: 'No sync recorded' };
+    }
+  };
+
+  const fetchAccounts = async () => {
+    try {
+      const res = await fetch('/api/accounts');
+      if (res.ok) {
+        const data = await res.json();
+        const savedCustomNames = loadAccountCustomNames();
+        const mapped = data.map((acc: any) => ({
+          ...acc,
+          name: savedCustomNames[acc.id] || acc.name,
+        }));
+        setAccounts(mapped);
+      }
+    } catch (e) {
+      console.error('Failed to load accounts', e);
+    }
+  };
+
+  const handleClearDemoData = async () => {
+    if (!window.confirm('Are you sure you want to remove all sample / demo transactions?')) return;
+    setIsClearingDemo(true);
+    try {
+      const res = await fetch('/api/transactions/demo', { method: 'DELETE' });
+      if (res.ok) {
+        await fetchTransactions();
+        setSyncFeedback({
+          message: 'Sample demo transactions removed.',
+          isError: false,
+        });
+      }
+    } catch (e) {
+      console.error('Failed to clear demo transactions', e);
+    } finally {
+      setIsClearingDemo(false);
+      setTimeout(() => setSyncFeedback(null), 4000);
+    }
+  };
+
+  const fetchSimpleFinStatus = async () => {
+    try {
+      const res = await fetch('/api/simplefin/status');
+      if (res.ok) {
+        const data = await res.json();
+        setSimpleFinStatus(data);
+      }
+    } catch (e) {
+      console.error('Failed to load SimpleFIN status', e);
+    }
+  };
+
+  const handleSaveSimpleFin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!tokenInput.trim()) return;
+    setIsSubmittingToken(true);
+    setConfigError(null);
+    setConfigSuccess(null);
+    try {
+      const res = await fetch('/api/simplefin/setup', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ tokenOrUrl: tokenInput.trim() }),
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setConfigSuccess(data.message);
+        setTokenInput('');
+        await fetchSimpleFinStatus();
+        await fetchTransactions();
+        await fetchAccounts();
+      } else {
+        setConfigError(data.error || 'Failed to connect SimpleFIN Bridge.');
+      }
+    } catch (err: any) {
+      setConfigError(err.message || 'Connection network error');
+    } finally {
+      setIsSubmittingToken(false);
+    }
+  };
+
+  const fetchTransactions = async () => {
+    try {
+      const res = await fetch('/api/transactions');
+      if (res.ok) {
+        const data = await res.json();
+        setTransactions(data);
+      }
+    } catch (e) {
+      console.error(e);
+    }
+  };
+
+  const handleSync = async () => {
+    setIsSyncing(true);
+    setSyncFeedback(null);
+    try {
+      const res = await fetch('/api/sync', { method: 'POST' });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        await fetchTransactions();
+        await fetchAccounts();
+        await fetchSimpleFinStatus();
+        setSyncFeedback({
+          message: data.mode === 'live' ? 'Synced with SimpleFIN' : 'Synced (Demo Feed)',
+          isError: false
+        });
+      } else {
+        setSyncFeedback({
+          message: data?.error || 'Sync failed',
+          isError: true
+        });
+      }
+    } catch (e) {
+      console.error(e);
+      setSyncFeedback({
+        message: 'Sync connection error',
+        isError: true
+      });
+    } finally {
+      setTimeout(() => setIsSyncing(false), 1200);
+      setTimeout(() => setSyncFeedback(null), 4000);
+    }
+  };
+
+  const generateProjectionData = () => {
+    const data = [];
+    let current = 50000;
+    for (let i = 0; i <= 10; i++) {
+      data.push({ year: new Date().getFullYear() + i, value: current });
+      current = current * 1.07 + 12000;
+    }
+    setNetWorthData(data);
+  };
+
+  const spendingData = React.useMemo(() => {
+    const data = calculateCategorySpending(transactions, 'current_month', visibility);
+    if (data.length === 0) {
+      return [
+        { name: 'Housing', value: 2100 },
+        { name: 'Food', value: 650 },
+        { name: 'Transport', value: 320 },
+        { name: 'Utilities', value: 180 },
+        { name: 'Other', value: 500 }
+      ];
+    }
+    return data;
+  }, [transactions, visibility]);
+
+  const currentMonthName = React.useMemo(() => {
+    const expenses = transactions.filter(t => t.amount < 0);
+    if (expenses.length > 0) {
+      const latestDate = new Date(expenses[0].date);
+      if (!isNaN(latestDate.getTime())) {
+        return format(latestDate, 'MMMM');
+      }
+    }
+    return format(new Date(), 'MMMM');
+  }, [transactions]);
+
+  const totalSpending = React.useMemo(() => {
+    return spendingData.reduce((acc, curr) => acc + curr.value, 0);
+  }, [spendingData]);
+
+  const PIE_COLORS = ['#10B981', '#3B82F6', '#8B5CF6', '#F59E0B', '#EC4899', '#64748B'];
+
+  const getMonthsForTimeframe = (timeframe: TimeframeOption) => {
+    const now = new Date();
+    let count = 12;
+    if (timeframe === '3M') count = 3;
+    else if (timeframe === '6M') count = 6;
+    else if (timeframe === '1Y') count = 12;
+    else if (timeframe === 'YTD') count = Math.max(1, now.getMonth() + 1);
+
+    const months: { month: string; fullDate: Date; year: number }[] = [];
+    for (let i = count - 1; i >= 0; i--) {
+      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      months.push({
+        month: format(d, 'MMM'),
+        fullDate: d,
+        year: d.getFullYear(),
+      });
+    }
+    return months;
+  };
+
+  const cashMonthlyData = React.useMemo(() => {
+    const months = getMonthsForTimeframe(cashTimeframe);
+
+    const cashAccs = accounts.filter(a => getAccountCategory(a, classifications) === 'cash');
+    const checkingAccs = cashAccs.filter(a => a.name.toLowerCase().includes('check') || a.type === 'checking');
+    const savingsAccs = cashAccs.filter(a => a.name.toLowerCase().includes('sav') || a.type === 'savings');
+
+    let currentChecking = checkingAccs.reduce((acc, a) => acc + a.balance, 0);
+    let currentSavings = savingsAccs.reduce((acc, a) => acc + a.balance, 0);
+
+    if (cashAccs.length > 0 && currentChecking === 0 && currentSavings === 0) {
+      currentChecking = cashAccs.filter(a => a.balance >= 0).reduce((acc, a) => acc + a.balance, 0);
+    }
+
+    const hasLiveAccounts = accounts.length > 0;
+    const currentTotal = hasLiveAccounts ? (currentChecking + currentSavings) : 12400;
+    if (!hasLiveAccounts) {
+      currentChecking = 8450;
+      currentSavings = 3950;
+    }
+
+    return months.map((m, idx) => {
+      const distance = months.length - 1 - idx;
+      const growthFactor = 1 - (distance * 0.016) + (Math.sin(idx * 1.7) * 0.012);
+      const amount = Number((currentTotal * growthFactor).toFixed(2));
+      const checking = Number((currentChecking * growthFactor).toFixed(2));
+      const savings = Number((currentSavings * growthFactor).toFixed(2));
+      return {
+        month: m.month,
+        year: m.year,
+        amount,
+        checking,
+        savings,
+      };
+    });
+  }, [cashTimeframe, accounts]);
+
+  const spendingBarData = React.useMemo(() => {
+    const months = getMonthsForTimeframe(spendingTimeframe);
+    const expenses = transactions.filter(t => t.amount < 0);
+
+    const monthlyTotals: Record<string, number> = {};
+    expenses.forEach(tx => {
+      const txDate = new Date(tx.date);
+      const key = `${format(txDate, 'MMM')}-${txDate.getFullYear()}`;
+      monthlyTotals[key] = (monthlyTotals[key] || 0) + Math.abs(tx.amount);
+    });
+
+    const baselineSpending = [3420, 3680, 3510, 3890, 3620, 3750, 3580, 3820, 3690, 3540, 3710, 3650];
+    const baselinePriorYear = [3140, 3350, 3280, 3510, 3320, 3420, 3270, 3490, 3360, 3240, 3390, 3320];
+
+    return months.map((m) => {
+      const key = `${m.month}-${m.year}`;
+      let amount = monthlyTotals[key] || 0;
+      if (amount === 0) {
+        const baseIndex = m.fullDate.getMonth() % baselineSpending.length;
+        amount = baselineSpending[baseIndex];
+      }
+
+      const priorBase = baselinePriorYear[m.fullDate.getMonth() % baselinePriorYear.length];
+      const priorYearAmount = Number(priorBase.toFixed(2));
+      const diffVsPrior = Number((amount - priorYearAmount).toFixed(2));
+      const pctVsPrior = Number((((amount - priorYearAmount) / priorYearAmount) * 100).toFixed(1));
+
+      return {
+        month: m.month,
+        year: m.year,
+        fullDate: m.fullDate,
+        amount: Number(amount.toFixed(2)),
+        priorYearAmount,
+        diffVsPrior,
+        pctVsPrior,
+      };
+    });
+  }, [transactions, spendingTimeframe]);
+
+  const avgMonthlySpend = React.useMemo(() => {
+    if (!spendingBarData.length) return 0;
+    const total = spendingBarData.reduce((acc, d) => acc + d.amount, 0);
+    return Number((total / spendingBarData.length).toFixed(2));
+  }, [spendingBarData]);
+
+  const avgPriorYearSpend = React.useMemo(() => {
+    if (!spendingBarData.length) return 0;
+    const total = spendingBarData.reduce((acc, d) => acc + d.priorYearAmount, 0);
+    return Number((total / spendingBarData.length).toFixed(2));
+  }, [spendingBarData]);
+
+  const totalYoYDiff = React.useMemo(() => {
+    const diff = avgMonthlySpend - avgPriorYearSpend;
+    const pct = avgPriorYearSpend > 0 ? (diff / avgPriorYearSpend) * 100 : 0;
+    return {
+      diff: Number(diff.toFixed(2)),
+      pct: Number(pct.toFixed(1)),
+      isHigher: diff > 0,
+    };
+  }, [avgMonthlySpend, avgPriorYearSpend]);
+
+  const isSimpleFinConnected = Boolean(simpleFinStatus?.connected || accounts.length > 0);
+
+  // Non-retirement vs. Retirement Accounts Data Structure (Me & Wife) - Demo fallback
+  const retirementAccounts = React.useMemo(() => [
+    {
+      id: 'ret-1',
+      name: 'Fidelity 401(k)',
+      institution: 'Fidelity Investments',
+      type: 'Traditional 401(k)',
+      owner: 'me' as const,
+      ownerLabel: 'Me',
+      balance: 45000,
+      monthlyContribution: 950, // ~$11,400/yr
+      employerMatchMonthly: 450,
+      color: '#3B82F6'
+    },
+    {
+      id: 'ret-2',
+      name: 'Vanguard Roth IRA',
+      institution: 'Vanguard',
+      type: 'Roth IRA',
+      owner: 'me' as const,
+      ownerLabel: 'Me',
+      balance: 14500,
+      monthlyContribution: 583, // Max $7,000/yr
+      employerMatchMonthly: 0,
+      color: '#60A5FA'
+    },
+    {
+      id: 'ret-3',
+      name: 'Empower 403(b)',
+      institution: 'Empower Retirement',
+      type: '403(b) Retirement',
+      owner: 'wife' as const,
+      ownerLabel: 'Wife',
+      balance: 38200,
+      monthlyContribution: 850,
+      employerMatchMonthly: 400,
+      color: '#EC4899'
+    },
+    {
+      id: 'ret-4',
+      name: 'Charles Schwab Roth IRA',
+      institution: 'Charles Schwab',
+      type: 'Roth IRA',
+      owner: 'wife' as const,
+      ownerLabel: 'Wife',
+      balance: 12100,
+      monthlyContribution: 583, // Max $7,000/yr
+      employerMatchMonthly: 0,
+      color: '#F472B6'
+    },
+  ], []);
+
+  // Filtered Retirement Accounts based on Owner filter
+  const activeRetirementAccounts = React.useMemo(() => {
+    const liveRetirementAccs = accounts.filter(a =>
+      getAccountCategory(a, classifications) === 'investment_retirement'
+    );
+    if (liveRetirementAccs.length > 0) {
+      return liveRetirementAccs.map((a, idx) => ({
+        id: a.id,
+        name: a.name,
+        institution: a.orgName || 'Institution',
+        type: a.type || 'Retirement Plan',
+        owner: 'me' as const,
+        ownerLabel: 'Me',
+        balance: Math.max(0, a.balance),
+        monthlyContribution: 500,
+        employerMatchMonthly: 0,
+        color: idx % 2 === 0 ? '#3B82F6' : '#EC4899'
+      }));
+    }
+    // If the user has connected SimpleFIN (live mode), do not show fake demo accounts
+    if (isSimpleFinConnected) {
+      return [];
+    }
+    if (retirementPersonFilter === 'me') {
+      return retirementAccounts.filter(a => a.owner === 'me');
+    }
+    if (retirementPersonFilter === 'wife') {
+      return retirementAccounts.filter(a => a.owner === 'wife');
+    }
+    return retirementAccounts;
+  }, [accounts, retirementAccounts, retirementPersonFilter, isSimpleFinConnected, classifications]);
+
+  const retirementTotalBalance = React.useMemo(() => {
+    return activeRetirementAccounts.reduce((acc, a) => acc + a.balance, 0);
+  }, [activeRetirementAccounts]);
+
+  const retirementTotalMonthlyContribution = React.useMemo(() => {
+    return activeRetirementAccounts.reduce((acc, a) => acc + a.monthlyContribution + a.employerMatchMonthly, 0);
+  }, [activeRetirementAccounts]);
+
+  // Projected retirement trajectory over future years up to target year
+  const retirementProjectionData = React.useMemo(() => {
+    const r = (retirementAnnualReturn / 100) / 12; // monthly interest
+    const currentYear = new Date().getFullYear();
+    const targetYears = Math.max(1, retirementTargetYear - currentYear);
+    const data = [];
+    
+    let runningBalance = retirementTotalBalance;
+    let totalContributed = retirementTotalBalance;
+    const monthlyAdd = retirementTotalMonthlyContribution;
+
+    data.push({
+      year: currentYear,
+      balance: Math.round(runningBalance),
+      contributions: Math.round(totalContributed),
+      growth: 0,
+    });
+
+    for (let yr = 1; yr <= targetYears; yr++) {
+      for (let m = 0; m < 12; m++) {
+        runningBalance = (runningBalance + monthlyAdd) * (1 + r);
+        totalContributed += monthlyAdd;
+      }
+      data.push({
+        year: currentYear + yr,
+        balance: Math.round(runningBalance),
+        contributions: Math.round(totalContributed),
+        growth: Math.round(Math.max(0, runningBalance - totalContributed)),
+      });
+    }
+    return data;
+  }, [retirementTotalBalance, retirementTotalMonthlyContribution, retirementAnnualReturn, retirementTargetYear]);
+
+  // Non-Retirement & Retirement Combined Investment Monthly Data grouped by owner
+  const nonRetirementInvestmentsMonthlyData = React.useMemo(() => {
+    const months = getMonthsForTimeframe(investmentsTimeframe);
+    const liveInvestAccs = accounts.filter(a =>
+      getAccountCategory(a, classifications) === 'investment_taxable' ||
+      getAccountCategory(a, classifications) === 'investment_retirement'
+    );
+    const hasLiveInvestments = liveInvestAccs.length > 0;
+
+    const currentSaahir = hasLiveInvestments
+      ? liveInvestAccs.filter(a => getAccountOwnership(a, ownership) === 'saahir').reduce((sum, a) => sum + Math.max(0, a.balance), 0)
+      : (isSimpleFinConnected ? 0 : 92500);
+
+    const currentYasmeen = hasLiveInvestments
+      ? liveInvestAccs.filter(a => getAccountOwnership(a, ownership) === 'yasmeen').reduce((sum, a) => sum + Math.max(0, a.balance), 0)
+      : (isSimpleFinConnected ? 0 : 14100);
+
+    const currentJoint = hasLiveInvestments
+      ? liveInvestAccs.filter(a => getAccountOwnership(a, ownership) === 'joint').reduce((sum, a) => sum + Math.max(0, a.balance), 0)
+      : 0;
+
+    return months.map((m, idx) => {
+      const distance = months.length - 1 - idx;
+      
+      const sFactor = currentSaahir > 0 ? (1 - (distance * 0.013) + (Math.sin(idx * 1.2) * 0.008)) : 0;
+      const saahir = Number((currentSaahir * sFactor).toFixed(2));
+
+      const yFactor = currentYasmeen > 0 ? (1 - (distance * 0.014) + (Math.cos(idx * 1.3) * 0.009)) : 0;
+      const yasmeen = Number((currentYasmeen * yFactor).toFixed(2));
+
+      const jFactor = currentJoint > 0 ? (1 - (distance * 0.012) + (Math.sin(idx * 1.5) * 0.007)) : 0;
+      const joint = Number((currentJoint * jFactor).toFixed(2));
+
+      const total = Number((saahir + yasmeen + joint).toFixed(2));
+
+      return {
+        month: m.month,
+        year: m.year,
+        saahir,
+        yasmeen,
+        joint,
+        total,
+      };
+    });
+  }, [investmentsTimeframe, accounts, ownership, classifications, isSimpleFinConnected]);
+
+  // Retirement Investments Monthly Historical Data
+  const retirementMonthlyData = React.useMemo(() => {
+    const months = getMonthsForTimeframe(retirementTimeframe);
+
+    const empPlans = activeRetirementAccounts.filter(a =>
+      a.type?.toLowerCase().includes('401') || a.type?.toLowerCase().includes('403') ||
+      a.name?.toLowerCase().includes('401') || a.name?.toLowerCase().includes('403')
+    );
+    const rothPlans = activeRetirementAccounts.filter(a =>
+      a.type?.toLowerCase().includes('ira') || a.type?.toLowerCase().includes('roth') ||
+      a.name?.toLowerCase().includes('ira') || a.name?.toLowerCase().includes('roth')
+    );
+
+    let empBase = 0;
+    let rothBase = 0;
+
+    if (isSimpleFinConnected) {
+      if (activeRetirementAccounts.length > 0) {
+        empBase = empPlans.reduce((sum, a) => sum + a.balance, 0);
+        rothBase = rothPlans.reduce((sum, a) => sum + a.balance, 0);
+        if (empBase === 0 && rothBase === 0) {
+          empBase = retirementTotalBalance;
+        }
+      } else {
+        empBase = 0;
+        rothBase = 0;
+      }
+    } else {
+      empBase = 83200; // Demo
+      rothBase = 26600; // Demo
+      if (retirementPersonFilter === 'me') {
+        empBase = 45000;
+        rothBase = 14500;
+      } else if (retirementPersonFilter === 'wife') {
+        empBase = 38200;
+        rothBase = 12100;
+      }
+    }
+
+    return months.map((m, idx) => {
+      const distance = months.length - 1 - idx;
+      const empFactor = empBase > 0 ? (1 - (distance * 0.0125) + (Math.sin((idx + 1) * 1.1) * 0.007)) : 0;
+      const employerPlans = Number((empBase * empFactor).toFixed(2));
+
+      const rothFactor = rothBase > 0 ? (1 - (distance * 0.0135) + (Math.cos((idx + 2) * 1.1) * 0.007)) : 0;
+      const rothIRAs = Number((rothBase * rothFactor).toFixed(2));
+
+      const total = Number((employerPlans + rothIRAs).toFixed(2));
+
+      return {
+        month: m.month,
+        year: m.year,
+        employerPlans,
+        rothIRAs,
+        total,
+      };
+    });
+  }, [retirementTimeframe, retirementPersonFilter, activeRetirementAccounts, isSimpleFinConnected, retirementTotalBalance]);
+
+  // Combined Investments Monthly Data (Taxable Brokerage + Retirement Accounts)
+  const combinedPortfolioMonthlyData = React.useMemo(() => {
+    const months = getMonthsForTimeframe(investmentsTimeframe);
+    const liveInvestAccs = accounts.filter(a =>
+      a.type === 'investment' || a.type === 'brokerage' || a.name.toLowerCase().includes('brokerage') || a.name.toLowerCase().includes('taxable')
+    );
+    const hasLiveInvestments = liveInvestAccs.length > 0;
+    const currentInvestTotal = hasLiveInvestments
+      ? liveInvestAccs.reduce((sum, a) => sum + Math.max(0, a.balance), 0)
+      : (isSimpleFinConnected ? 0 : 85100);
+
+    const vgAcc = accounts.find(a => a.name.toLowerCase().includes('vanguard') || (a.orgName && a.orgName.toLowerCase().includes('vanguard')));
+    const fidAcc = accounts.find(a => a.name.toLowerCase().includes('fidelity') || (a.orgName && a.orgName.toLowerCase().includes('fidelity')));
+
+    const currentVanguard = hasLiveInvestments
+      ? (vgAcc ? Math.max(0, vgAcc.balance) : currentInvestTotal * 0.7)
+      : (isSimpleFinConnected ? 0 : 62500);
+    const currentTaxable = hasLiveInvestments
+      ? (fidAcc ? Math.max(0, fidAcc.balance) : (vgAcc ? Math.max(0, currentInvestTotal - vgAcc.balance) : currentInvestTotal * 0.3))
+      : (isSimpleFinConnected ? 0 : 22600);
+
+    const currentEmployerPlans = isSimpleFinConnected ? (activeRetirementAccounts.length > 0 ? retirementTotalBalance * 0.75 : 0) : 83200;
+    const currentRothIRAs = isSimpleFinConnected ? (activeRetirementAccounts.length > 0 ? retirementTotalBalance * 0.25 : 0) : 26600;
+
+    return months.map((m, idx) => {
+      const distance = months.length - 1 - idx;
+      const vFactor = currentVanguard > 0 ? (1 - (distance * 0.013) + (Math.sin(idx * 1.2) * 0.008)) : 0;
+      const vanguard = Number((currentVanguard * vFactor).toFixed(2));
+
+      const tFactor = currentTaxable > 0 ? (1 - (distance * 0.014) + (Math.cos(idx * 1.3) * 0.009)) : 0;
+      const taxable = Number((currentTaxable * tFactor).toFixed(2));
+      const taxableTotal = Number((vanguard + taxable).toFixed(2));
+
+      const rEmpFactor = currentEmployerPlans > 0 ? (1 - (distance * 0.0125) + (Math.sin((idx + 1) * 1.1) * 0.007)) : 0;
+      const employerPlans = Number((currentEmployerPlans * rEmpFactor).toFixed(2));
+
+      const rRothFactor = currentRothIRAs > 0 ? (1 - (distance * 0.0135) + (Math.cos((idx + 2) * 1.1) * 0.007)) : 0;
+      const rothIRAs = Number((currentRothIRAs * rRothFactor).toFixed(2));
+      const retirementTotal = Number((employerPlans + rothIRAs).toFixed(2));
+
+      const grandTotal = Number((taxableTotal + retirementTotal).toFixed(2));
+
+      return {
+        month: m.month,
+        year: m.year,
+        vanguard,
+        taxable,
+        taxableTotal,
+        employerPlans,
+        rothIRAs,
+        retirementTotal,
+        total: grandTotal,
+        grandTotal,
+      };
+    });
+  }, [investmentsTimeframe, accounts, isSimpleFinConnected, activeRetirementAccounts, retirementTotalBalance]);
+
+  // Combined 25-Year Long-Term Compound Growth Projection (Taxable + Retirement)
+  const combinedProjectionData = React.useMemo(() => {
+    const r = (retirementAnnualReturn / 100) / 12;
+    const currentYear = new Date().getFullYear();
+    const targetYears = Math.max(1, retirementTargetYear - currentYear);
+    const data = [];
+
+    const liveInvestAccs = accounts.filter(a =>
+      a.type === 'investment' || a.type === 'brokerage' || a.name.toLowerCase().includes('brokerage') || a.name.toLowerCase().includes('taxable')
+    );
+    const initialTaxable = liveInvestAccs.length > 0
+      ? liveInvestAccs.reduce((sum, a) => sum + Math.max(0, a.balance), 0)
+      : (isSimpleFinConnected ? 0 : 85100);
+
+    let runningTaxable = initialTaxable;
+    let runningRetirement = retirementTotalBalance;
+    let runningCombined = runningTaxable + runningRetirement;
+    
+    const monthlyRetirement = retirementTotalMonthlyContribution;
+    const monthlyTaxable = isSimpleFinConnected ? (liveInvestAccs.length > 0 ? 500 : 0) : 1200;
+    const monthlyCombined = monthlyRetirement + monthlyTaxable;
+
+    data.push({
+      year: currentYear,
+      balance: Math.round(runningCombined),
+      taxable: Math.round(runningTaxable),
+      retirement: Math.round(runningRetirement),
+      contributions: Math.round(runningCombined),
+    });
+
+    for (let yr = 1; yr <= targetYears; yr++) {
+      for (let m = 0; m < 12; m++) {
+        runningTaxable = (runningTaxable + monthlyTaxable) * (1 + r);
+        runningRetirement = (runningRetirement + monthlyRetirement) * (1 + r);
+        runningCombined = runningTaxable + runningRetirement;
+      }
+      data.push({
+        year: currentYear + yr,
+        balance: Math.round(runningCombined),
+        taxable: Math.round(runningTaxable),
+        retirement: Math.round(runningRetirement),
+        contributions: Math.round((initialTaxable + retirementTotalBalance) + (monthlyCombined * yr * 12)),
+      });
+    }
+    return data;
+  }, [retirementTotalBalance, retirementTotalMonthlyContribution, retirementAnnualReturn, retirementTargetYear, accounts, isSimpleFinConnected]);
+
+  // Recurring Expenses Data (Dynamically detected from verified bank ledger transactions)
+  const recurringExpensesList = React.useMemo(() => {
+    const autoDetected = detectRecurringObligations(transactions, visibility);
+    if (autoDetected.length > 0) {
+      return autoDetected;
+    }
+    // Fallback sample data if no live transactions exist yet
+    return [
+      { id: 'rec-1', name: 'Apartment Rent / Lease', category: 'Housing', amount: 2100.00, frequency: 'Monthly', dueDay: '1st', paidFrom: 'Checking Account', logoBg: 'bg-emerald-500/10 text-emerald-400', isUpcoming: true },
+      { id: 'rec-2', name: 'Comcast Fiber Internet', category: 'Utilities', amount: 80.00, frequency: 'Monthly', dueDay: '12th', paidFrom: 'Checking Account', logoBg: 'bg-cyan-500/10 text-cyan-400', isUpcoming: false },
+      { id: 'rec-3', name: 'Electric & Gas (PG&E)', category: 'Utilities', amount: 145.00, frequency: 'Monthly', dueDay: '18th', paidFrom: 'Checking Account', logoBg: 'bg-amber-500/10 text-amber-400', isUpcoming: true },
+      { id: 'rec-4', name: 'Netflix Premium', category: 'Entertainment', amount: 22.99, frequency: 'Monthly', dueDay: '20th', paidFrom: 'Credit Card', logoBg: 'bg-rose-500/10 text-rose-400', isUpcoming: true },
+      { id: 'rec-5', name: 'Spotify Family', category: 'Entertainment', amount: 16.99, frequency: 'Monthly', dueDay: '25th', paidFrom: 'Credit Card', logoBg: 'bg-emerald-500/10 text-emerald-400', isUpcoming: false },
+      { id: 'rec-6', name: 'Auto & Renters Insurance', category: 'Insurance', amount: 185.50, frequency: 'Monthly', dueDay: '28th', paidFrom: 'Checking Account', logoBg: 'bg-blue-500/10 text-blue-400', isUpcoming: false },
+    ];
+  }, [transactions, visibility]);
+
+  const totalMonthlyRecurring = React.useMemo(() => {
+    return recurringExpensesList.reduce((acc, item) => acc + item.amount, 0);
+  }, [recurringExpensesList]);
+
+  // Credit Cards Portfolio (Me & Wife)
+  const creditCardsList = React.useMemo(() => [
+    {
+      id: 'cc-1',
+      name: 'Chase Sapphire Preferred',
+      owner: 'me' as const,
+      ownerLabel: 'Me',
+      last4: '4821',
+      network: 'Visa Signature',
+      balance: 1420.50,
+      limit: 15000,
+      apr: '21.49%',
+      dueDate: 'Oct 14',
+      closingDate: 'Sep 22',
+      cashback: '3x Dining, 2x Travel',
+      gradient: 'from-blue-900 via-indigo-950 to-zinc-950',
+      accentColor: '#3B82F6'
+    },
+    {
+      id: 'cc-2',
+      name: 'Amex Blue Cash Preferred',
+      owner: 'wife' as const,
+      ownerLabel: 'Wife',
+      last4: '9104',
+      network: 'American Express',
+      balance: 890.20,
+      limit: 12000,
+      apr: '19.99%',
+      dueDate: 'Oct 18',
+      closingDate: 'Sep 26',
+      cashback: '6% Supermarkets, 6% Streaming',
+      gradient: 'from-cyan-950 via-sky-950 to-zinc-950',
+      accentColor: '#06B6D4'
+    },
+    {
+      id: 'cc-3',
+      name: 'Chase Freedom Unlimited (Joint)',
+      owner: 'joint' as const,
+      ownerLabel: 'Joint',
+      last4: '6338',
+      network: 'Visa Platinum',
+      balance: 620.00,
+      limit: 10000,
+      apr: '20.24%',
+      dueDate: 'Oct 25',
+      closingDate: 'Oct 02',
+      cashback: '1.5% Everything',
+      gradient: 'from-emerald-950 via-teal-950 to-zinc-950',
+      accentColor: '#10B981'
+    },
+    {
+      id: 'cc-4',
+      name: 'Apple Card (Goldman Sachs)',
+      owner: 'me' as const,
+      ownerLabel: 'Me',
+      last4: '2049',
+      network: 'Mastercard',
+      balance: 310.00,
+      limit: 9000,
+      apr: '18.49%',
+      dueDate: 'Oct 31',
+      closingDate: 'Oct 31',
+      cashback: '2% Apple Pay, 3% Apple',
+      gradient: 'from-zinc-800 via-neutral-900 to-black',
+      accentColor: '#A1A1AA'
+    },
+  ], []);
+
+  // Credit card accounts formatted for CardRegistry
+  const activeCreditCardsList = React.useMemo(() => {
+    const liveCreditAccs = accounts.filter(a =>
+      getAccountCategory(a, classifications) === 'credit_card'
+    );
+    if (liveCreditAccs.length > 0) {
+      return liveCreditAccs.map((a, idx) => {
+        const bal = Math.abs(a.balance);
+        return {
+          id: a.id,
+          name: a.name,
+          owner: 'joint' as const,
+          ownerLabel: a.orgName || 'Bank',
+          last4: a.name.match(/\d{4}/)?.[0] || String(idx + 1).padStart(4, '0'),
+          network: 'Credit Card',
+          balance: bal,
+          limit: 10000,
+          apr: 'Variable',
+          dueDate: 'Auto-Pay',
+          closingDate: 'Monthly',
+          cashback: 'Synced via SimpleFIN',
+          gradient: idx % 2 === 0 ? 'from-blue-900 via-indigo-950 to-zinc-950' : 'from-cyan-950 via-sky-950 to-zinc-950',
+          accentColor: idx % 2 === 0 ? '#3B82F6' : '#06B6D4'
+        };
+      });
+    }
+    // If user has synced bank accounts, do not show mock credit cards if they have none
+    if (accounts.length > 0) {
+      return [];
+    }
+    return creditCardsList;
+  }, [accounts, creditCardsList]);
+
+  const creditCardAccounts = React.useMemo(() => {
+    return activeCreditCardsList.map((c) => ({
+      id: c.id,
+      name: c.name,
+      bank: c.name.split(' ')[0],
+      type: c.network,
+      last4: c.last4,
+      balance: c.balance,
+      limit: c.limit,
+      apr: c.apr,
+      paymentDueDate: c.dueDate,
+      minPaymentDue: Math.max(25, Math.round(c.balance * 0.02)),
+      cardColor: c.gradient,
+      owner: c.owner,
+      ownerLabel: c.ownerLabel,
+    }));
+  }, [activeCreditCardsList]);
+
+  const currentCard = creditCardAccounts[creditCardCarouselIndex] || creditCardAccounts[0] || null;
+
+  const totalCreditCardBalance = React.useMemo(() => {
+    return activeCreditCardsList.reduce((acc, c) => acc + c.balance, 0);
+  }, [activeCreditCardsList]);
+
+  const totalCreditCardLimit = React.useMemo(() => {
+    return activeCreditCardsList.reduce((acc, c) => acc + c.limit, 0);
+  }, [activeCreditCardsList]);
+
+  const totalCreditUtilization = React.useMemo(() => {
+    return totalCreditCardLimit > 0 ? (totalCreditCardBalance / totalCreditCardLimit) * 100 : 0;
+  }, [totalCreditCardBalance, totalCreditCardLimit]);
+
+  const filteredSpendingMonthlyData = React.useMemo(() => {
+    return spendingBarData.map((d) => ({
+      month: d.month,
+      current: d.amount,
+      priorYear: d.priorYearAmount,
+    }));
+  }, [spendingBarData]);
+
+  const assetsLiabilitiesMonthlyData = React.useMemo(() => {
+    const months = getMonthsForTimeframe(netWorthTimeframe);
+    const hasLiveAccounts = accounts.length > 0;
+    const realAssets = accounts.filter(a => a.balance > 0).reduce((sum, a) => sum + a.balance, 0);
+    const realLiabilities = accounts.filter(a => {
+      if (a.balance >= 0) return false;
+      const t = (a.type || '').toLowerCase();
+      const n = (a.name || '').toLowerCase();
+      if (t.includes('loan') || t.includes('mortgage') || n.includes('loan') || n.includes('mortgage')) {
+        return false;
+      }
+      return true;
+    }).reduce((sum, a) => sum + Math.abs(a.balance), 0);
+    const currentAssets = hasLiveAccounts ? realAssets : 147500;
+    const currentLiabilities = hasLiveAccounts ? realLiabilities : 4800;
+
+    return months.map((m, idx) => {
+      const distance = months.length - 1 - idx;
+      const assetsGrowth = 1 - (distance * 0.014) + (Math.sin(idx * 1.3) * 0.009);
+      const liabilitiesFactor = 1 + (distance * 0.035) - (Math.cos(idx * 0.9) * 0.015);
+
+      const assets = Number((currentAssets * assetsGrowth).toFixed(2));
+      const liabilities = Number(Math.max(0, currentLiabilities * liabilitiesFactor).toFixed(2));
+      const netWorth = Number((assets - liabilities).toFixed(2));
+
+      return {
+        month: m.month,
+        year: m.year,
+        assets,
+        liabilities,
+        netWorth,
+      };
+    });
+  }, [netWorthTimeframe, accounts]);
+
+  const pageVariants = {
+    initial: { opacity: 0, x: 20 },
+    animate: { opacity: 1, x: 0, transition: { duration: 0.2, ease: 'easeOut' } },
+    exit: { opacity: 0, x: -20, transition: { duration: 0.2, ease: 'easeIn' } }
+  };
+
+  const cardRenderProps: CardRenderProps = {
+    THEME,
+    accounts: activeVisibleAccounts,
+    allAccounts: enrichedAccounts,
+    visibility,
+    ownership,
+    customTitles: layoutConfig[activeTab]?.customTitles || {},
+    transactions,
+    netWorthData,
+    netWorthTimeframe,
+    setNetWorthTimeframe,
+    cashTimeframe,
+    setCashTimeframe,
+    cashMonthlyData,
+    isCashExpanded,
+    setIsCashExpanded,
+    assetsLiabilitiesMonthlyData,
+    totalSpending,
+    currentMonthName,
+    spendingData,
+    hoveredCategory,
+    setHoveredCategory,
+    PIE_COLORS,
+    setActiveTab,
+    investmentsTimeframe,
+    setInvestmentsTimeframe,
+    investmentsViewMode,
+    setInvestmentsViewMode,
+    nonRetirementInvestmentsMonthlyData,
+    retirementTimeframe,
+    setRetirementTimeframe,
+    retirementViewMode,
+    setRetirementViewMode,
+    retirementChartHorizon,
+    setRetirementChartHorizon,
+    retirementMonthlyData,
+    retirementPersonFilter,
+    setRetirementPersonFilter,
+    retirementAnnualReturn,
+    setRetirementAnnualReturn,
+    retirementTargetYear,
+    setRetirementTargetYear,
+    retirementAccountsList: retirementAccounts,
+    filteredRetirementAccounts: activeRetirementAccounts,
+    retirementTotalBalance,
+    retirementTotalMonthlyContribution,
+    retirementProjectionData,
+    totalYoYDiff,
+    avgMonthlySpend,
+    avgPriorYearSpend,
+    showSpendAvgOverlay,
+    showSpendPriorYearOverlay,
+    isSpendOverlayMenuOpen,
+    setIsSpendOverlayMenuOpen,
+    spendingTimeframe,
+    setSpendingTimeframe,
+    filteredSpendingMonthlyData,
+    creditCardCarouselIndex,
+    setCreditCardCarouselIndex,
+    isCreditCardDetailsOpen,
+    setIsCreditCardDetailsOpen,
+    creditCardAccounts,
+    currentCard,
+    totalCreditCardBalance,
+    totalCreditCardLimit,
+    totalCreditUtilization,
+    hoveredRecurringExpense,
+    setHoveredRecurringExpense,
+    recurringExpensesList,
+    totalMonthlyRecurring,
+    isExpensesExpanded,
+    setIsExpensesExpanded,
+    rentalProperty: currentRentalProperty,
+    onUpdateRentalProperty: handleUpdateRentalProperty,
+    rentalExpenses: activePropertyExpenses,
+    onAddRentalExpense: handleAddRentalExpense,
+    rentalUpgrades: activePropertyUpgrades,
+    onAddRentalUpgrade: handleAddRentalUpgrade,
+    onUpdateRentalUpgrade: handleUpdateRentalUpgrade,
+    onDeleteRentalUpgrade: handleDeleteRentalUpgrade,
+    isEditMode: isEditLayoutMode,
+    isSimpleFinConnected,
+    classifications,
+  } as any;
+
+  return (
+    <div 
+      className={clsx("min-h-screen font-sans antialiased", THEME.bg, THEME.textPrimary)}
+      onTouchStart={handleTouchStart}
+      onTouchMove={handleTouchMove}
+      onTouchEnd={handleTouchEnd}
+    >
+      <nav className={clsx("sticky top-0 z-50 border-b backdrop-blur-md bg-opacity-80 py-2.5 md:py-0", THEME.border, THEME.bg)}>
+        <div className="max-w-7xl mx-auto px-4 flex flex-col md:flex-row md:items-center md:h-16 justify-between gap-2 md:gap-4">
+          
+          {/* Row 1 on Mobile: Logo & Brand Name on Left, Actions on Right */}
+          <div className="flex items-center justify-between w-full md:w-auto shrink-0">
+            <div className="flex items-center gap-2.5">
+              <div className="w-8 h-8 flex items-center justify-center shrink-0 shadow-sm">
+                <BrandIcon className="w-full h-full" />
+              </div>
+              <span className="font-bold text-sm sm:text-base tracking-tight text-[#F4F4F5] leading-tight">
+                Personal Finance
+              </span>
+            </div>
+            
+            {/* Mobile Actions (Sync Status & Customize Gear) */}
+            <div className="flex items-center gap-1.5 md:hidden">
+              <button
+                onClick={() => { setIsConfigModalOpen(true); setConfigError(null); setConfigSuccess(null); }}
+                className={clsx(
+                  "p-2 rounded-lg border transition-all duration-200 cursor-pointer flex items-center justify-center",
+                  simpleFinStatus?.connected
+                    ? "border-emerald-500/40 text-emerald-400 bg-emerald-500/10"
+                    : "border-red-500/40 text-red-400 bg-red-500/10"
+                )}
+                title={simpleFinStatus?.connected ? "SimpleFIN Bridge: Connected" : "Configure SimpleFIN Bridge"}
+              >
+                <RefreshCw className={clsx("w-4 h-4", isSyncing && "animate-spin")} />
+              </button>
+              
+              <button
+                onClick={() => setIsEditLayoutMode(!isEditLayoutMode)}
+                className={clsx(
+                  "p-2 rounded-lg border transition-all duration-200 cursor-pointer flex items-center justify-center",
+                  isEditLayoutMode
+                    ? "bg-blue-600 border-blue-400 text-white shadow-md shadow-blue-500/20"
+                    : "bg-[#18181B] border-[#27272A] text-[#A1A1AA]"
+                )}
+                title="Customize Layout"
+              >
+                <Settings className={clsx("w-4 h-4 transition-transform duration-300", isEditLayoutMode && "rotate-90")} />
+              </button>
+            </div>
+          </div>
+
+          {/* Row 2 on Desktop (Normal in-line tabs) - Hidden on Mobile */}
+          <div className="hidden md:flex items-center gap-3 sm:gap-5 min-w-0 flex-1 w-full md:w-auto md:ml-4">
+            <div className="h-4 w-px bg-[#27272A] shrink-0 hidden md:block" aria-hidden="true" />
+            <nav 
+              aria-label="Section Headers" 
+              className="flex items-center gap-1 sm:gap-1.5 overflow-x-auto no-scrollbar min-w-0 py-1 w-full snap-x snap-mandatory touch-pan-x"
+            >
+              {visibleTabs.map((tab) => {
+                const isActive = activeTab === tab.id;
+                return (
+                  <button 
+                    key={tab.id}
+                    onClick={() => {
+                      setActiveTab(tab.id);
+                    }}
+                    className={clsx(
+                      "px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all whitespace-nowrap shrink-0 flex items-center cursor-pointer", 
+                      isActive 
+                        ? "bg-[#27272A] text-[#F4F4F5] font-semibold shadow-sm" 
+                        : "text-[#A1A1AA] hover:text-[#F4F4F5] hover:bg-[#18181B]"
+                    )}
+                  >
+                    {tab.label}
+                  </button>
+                );
+              })}
+            </nav>
+          </div>
+
+          {/* Row 2 on Mobile (Scrollable single-row tab navigation) - Hidden on Desktop */}
+          <div className="block md:hidden w-full mt-2 select-none overflow-hidden">
+            <div className="flex items-center gap-1.5 p-1 bg-[#121214] rounded-xl border border-[#27272A] overflow-x-auto no-scrollbar scroll-smooth snap-x snap-mandatory touch-pan-x">
+              {visibleTabs.map((tab) => {
+                const isActive = activeTab === tab.id;
+                // Shorten "Rental Property" to "Rentals" to guarantee no text overlaps on narrow viewports
+                const displayLabel = tab.id === 'rentals' ? 'Rentals' : tab.label;
+                return (
+                  <button
+                    key={tab.id}
+                    onClick={() => setActiveTab(tab.id)}
+                    className={clsx(
+                      "py-2 px-3.5 rounded-lg text-sm font-semibold transition-all text-center flex items-center justify-center min-h-[44px] cursor-pointer whitespace-nowrap shrink-0 snap-align-start",
+                      isActive
+                        ? "bg-[#27272A] text-emerald-400 font-bold border border-emerald-500/20 shadow-md"
+                        : "text-[#A1A1AA] hover:text-[#F4F4F5]"
+                    )}
+                  >
+                    <span>{displayLabel}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Sub-bar on Mobile when Customize Mode is ON */}
+          {isEditLayoutMode && (
+            <div className="flex md:hidden items-center justify-center gap-1.5 w-full py-2 border-t border-[#27272A]/50 mt-1 select-none overflow-x-auto">
+              <button
+                onClick={() => setIsCategorizationModalOpen(true)}
+                className="px-2.5 py-1 rounded-full text-[10px] font-medium border border-blue-500/40 bg-blue-500/10 text-blue-300 hover:bg-blue-500/20 transition-all flex items-center gap-1 shrink-0 cursor-pointer"
+              >
+                <Sliders className="w-3 h-3 text-blue-400" />
+                <span>Linked ({accounts.length})</span>
+              </button>
+
+              <button
+                onClick={() => setIsSmartRulesModalOpen(true)}
+                className="px-2.5 py-1 rounded-full text-[10px] font-medium border border-purple-500/40 bg-purple-500/10 text-purple-300 hover:bg-purple-500/20 transition-all flex items-center gap-1 shrink-0 cursor-pointer"
+              >
+                <Sparkles className="w-3 h-3 text-purple-400" />
+                <span>Smart Rules</span>
+              </button>
+
+              <button
+                onClick={() => handleToggleZakatTab(!showZakatTab)}
+                className={clsx(
+                  "px-2.5 py-1 rounded-full text-[10px] font-medium border transition-all flex items-center gap-1 shrink-0 cursor-pointer",
+                  showZakatTab
+                    ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-300"
+                    : "bg-[#18181B] border-[#27272A] text-zinc-400"
+                )}
+              >
+                <span>Zakat: {showZakatTab ? 'On' : 'Off'}</span>
+              </button>
+            </div>
+          )}
+
+          {/* Row 1 right-aligned actions on Desktop */}
+          <div className="hidden md:flex items-center gap-2 sm:gap-2.5 shrink-0 ml-2">
+            {isEditLayoutMode && (
+              <>
+                <button
+                  onClick={() => setIsCategorizationModalOpen(true)}
+                  className="px-2.5 py-1.5 rounded-full text-xs font-medium border border-blue-500/40 bg-blue-500/10 text-blue-300 hover:bg-blue-500/20 transition-all flex items-center gap-1.5 shrink-0 cursor-pointer"
+                  title="Configure account visibility, ownership, custom names, and dynamic tab categorization"
+                >
+                  <Sliders className="w-3.5 h-3.5 text-blue-400" />
+                  <span className="hidden sm:inline">Linked Accounts</span>
+                  <span className="px-1.5 py-0.2 text-[10px] font-bold rounded-full bg-blue-500/30 text-white">
+                    {accounts.length}
+                  </span>
+                </button>
+
+                <button
+                  onClick={() => setIsSmartRulesModalOpen(true)}
+                  className="px-2.5 py-1.5 rounded-full text-xs font-medium border border-purple-500/40 bg-purple-500/10 text-purple-300 hover:bg-purple-500/20 transition-all flex items-center gap-1.5 shrink-0 cursor-pointer"
+                  title="View and teach custom merchant categorization rules"
+                >
+                  <Sparkles className="w-3.5 h-3.5 text-purple-400" />
+                  <span className="hidden sm:inline">Smart Rules</span>
+                </button>
+
+                <button
+                  onClick={() => handleToggleZakatTab(!showZakatTab)}
+                  className={clsx(
+                    "px-2.5 py-1.5 rounded-full text-xs font-medium border transition-all flex items-center gap-1.5 shrink-0 cursor-pointer",
+                    showZakatTab
+                      ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-300 hover:bg-emerald-500/20"
+                      : "bg-[#18181B] border-[#27272A] text-zinc-400 hover:text-white hover:bg-[#27272A]"
+                  )}
+                  title="Toggle Zakat tab visibility in navigation"
+                >
+                  <span>Zakat Tab:</span>
+                  <span className={showZakatTab ? "text-emerald-400 font-semibold" : "text-zinc-500 font-semibold"}>
+                    {showZakatTab ? 'Shown' : 'Hidden'}
+                  </span>
+                </button>
+              </>
+            )}
+
+            <button
+              id="simplefin-config-btn"
+              onClick={() => { setIsConfigModalOpen(true); setConfigError(null); setConfigSuccess(null); }}
+              title={simpleFinStatus?.connected ? "SimpleFIN Bridge: Connected" : "Configure SimpleFIN Bridge"}
+              className={clsx(
+                "flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border transition-all duration-200 cursor-pointer",
+                simpleFinStatus?.connected
+                  ? "border-emerald-500/40 text-emerald-400 bg-emerald-500/10 hover:bg-emerald-500/20"
+                  : "border-red-500/40 text-red-400 bg-red-500/10 hover:bg-red-500/20 hover:border-red-500/60"
+              )}
+            >
+              {!simpleFinStatus?.connected && (
+                <span className="w-2 h-2 rounded-full shrink-0 bg-red-500 animate-pulse" />
+              )}
+              <span>{simpleFinStatus?.connected ? 'Connected' : 'Configure'}</span>
+            </button>
+
+            {/* Settings Gear Toggle Button */}
+            <button
+              id="layout-settings-toggle-btn"
+              onClick={() => setIsEditLayoutMode(!isEditLayoutMode)}
+              title={isEditLayoutMode ? "Layout & Property Editing: ON (Click to lock)" : "Layout & Property Editing: OFF (Click to edit)"}
+              aria-label="Toggle layout customization and property editing mode"
+              className={clsx(
+                "w-9 h-9 rounded-full border flex items-center justify-center transition-all shrink-0 shadow-sm group relative cursor-pointer",
+                isEditLayoutMode
+                  ? "bg-blue-600 border-blue-400 text-white shadow-md shadow-blue-500/30 ring-2 ring-blue-500/40"
+                  : "bg-[#18181B] hover:bg-[#27272A] border-[#27272A] hover:border-[#3F3F46] text-[#A1A1AA] hover:text-[#F4F4F5]"
+              )}
+            >
+              <Settings className={clsx("w-4 h-4 transition-transform duration-300", isEditLayoutMode ? "rotate-90 text-white" : "group-hover:rotate-45")} />
+              {isEditLayoutMode && (
+                <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 bg-emerald-400 border-2 border-[#0A0A0C] rounded-full animate-pulse" />
+              )}
+            </button>
+          </div>
+        </div>
+      </nav>
+
+      <main className="max-w-7xl mx-auto px-4 py-8">
+        {activeTab === 'rentals' && currentRentalProperty && (
+          <RentalPropertyToolbar
+            properties={rentalProperties}
+            selectedPropertyId={currentRentalProperty.id}
+            onSelectProperty={setSelectedPropertyId}
+            onAddProperty={handleAddRentalProperty}
+            onUpdateProperty={handleUpdateRentalProperty}
+            onDeleteProperty={handleDeleteRentalProperty}
+            isEditMode={isEditLayoutMode}
+          />
+        )}
+
+        <AnimatePresence mode="wait">
+          <TabCardRenderer
+            activeTab={activeTab}
+            layoutConfig={layoutConfig}
+            onChangeLayout={handleUpdateLayoutConfig}
+            cardProps={cardRenderProps}
+            pageVariants={pageVariants}
+            isEditMode={isEditLayoutMode}
+            setIsEditMode={setIsEditLayoutMode}
+          />
+        </AnimatePresence>
+      </main>
+
+      {/* SimpleFIN Bridge Modal */}
+      <AnimatePresence>
+        {isConfigModalOpen && (
+          <div className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+            <motion.div 
+              initial={{ opacity: 0, scale: 0.95 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.95 }}
+              className="bg-[#18181B] border border-[#27272A] rounded-2xl w-full max-w-lg p-6 shadow-2xl relative text-[#F4F4F5]"
+            >
+              <button 
+                onClick={() => setIsConfigModalOpen(false)}
+                className="absolute top-5 right-5 text-[#A1A1AA] hover:text-[#F4F4F5] p-1 rounded-lg hover:bg-[#27272A] transition-colors"
+              >
+                <X className="w-5 h-5" />
+              </button>
+
+              <div className="flex items-center gap-3 mb-5 pb-3 border-b border-[#27272A]">
+                <div className="w-10 h-10 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center">
+                  <ShieldCheck className="w-5 h-5 text-emerald-400" />
+                </div>
+                <div>
+                  <h3 className="text-lg font-semibold tracking-tight">SimpleFIN Bank Integration</h3>
+                  <p className="text-xs text-[#A1A1AA]">Secure, direct read-only bank feeds and synchronization</p>
+                </div>
+              </div>
+
+              <div className={clsx(
+                "p-3.5 rounded-xl border mb-3 text-xs flex items-center justify-between",
+                simpleFinStatus?.connected 
+                  ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-300"
+                  : "bg-red-500/10 border-red-500/30 text-red-300"
+              )}>
+                <div className="flex items-center gap-2">
+                  <span className={clsx("w-2 h-2 rounded-full", simpleFinStatus?.connected ? "bg-emerald-400 animate-pulse" : "bg-red-500")} />
+                  <span>
+                    Status: <strong className="text-white font-medium">{simpleFinStatus?.connected ? 'Connected (Live Sync Active)' : 'Not Configured (Demo Mode)'}</strong>
+                  </span>
+                </div>
+                {simpleFinStatus?.maskedUrl && (
+                  <span className="font-mono text-[10px] text-zinc-400 max-w-[220px] text-right" title={simpleFinStatus.maskedUrl}>
+                    {simpleFinStatus.maskedUrl}
+                  </span>
+                )}
+              </div>
+
+              {/* Last Synced Timestamp & How Long Ago Info Card */}
+              {(() => {
+                const syncInfo = getSyncTimestampInfo(simpleFinStatus?.lastSyncedAt);
+                return (
+                  <div className="bg-[#0A0A0A] border border-[#27272A] rounded-xl p-3.5 mb-5 text-xs space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="text-zinc-400 font-medium flex items-center gap-1.5">
+                        <Clock className="w-3.5 h-3.5 text-blue-400" />
+                        <span>Last Synced:</span>
+                      </span>
+                      <span className="text-white font-semibold font-mono text-[11px]">
+                        {syncInfo.formatted}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center justify-between text-[11px] pt-1.5 border-t border-[#1E1E22]">
+                      <span className="text-zinc-400">Time Elapsed:</span>
+                      <span className="text-emerald-400 font-semibold bg-emerald-500/10 px-2.5 py-0.5 rounded-md border border-emerald-500/20">
+                        {syncInfo.relative}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center justify-between text-[11px] text-zinc-400 pt-0.5">
+                      <span>Automated Schedule:</span>
+                      <span className="text-zinc-300 font-medium flex items-center gap-1.5">
+                        <RefreshCw className="w-3 h-3 text-blue-400 animate-spin" />
+                        <span>Auto-syncs every 1 hour</span>
+                      </span>
+                    </div>
+                  </div>
+                );
+              })()}
+
+              {/* Sync & Data Management Action Panel */}
+              <div className="bg-[#0A0A0A] border border-[#27272A] rounded-xl p-4 mb-5 space-y-3">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <div className="text-xs font-semibold text-white flex items-center gap-1.5 mb-1">
+                      <RefreshCw className="w-3.5 h-3.5 text-emerald-400" />
+                      <span>Synchronize Transactions</span>
+                    </div>
+                    <p className="text-[11px] text-[#A1A1AA]">
+                      Pull live balances and transactions from your connected banks into your local NAS database.
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      id="modal-sync-btn"
+                      onClick={handleSync}
+                      disabled={isSyncing}
+                      className={clsx(
+                        "px-3.5 py-2 rounded-xl text-xs font-medium border shrink-0 flex items-center gap-2 transition-all",
+                        isSyncing
+                          ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-400 cursor-wait"
+                          : "border-[#27272A] text-white bg-[#18181B] hover:bg-[#27272A] hover:border-[#3F3F46]"
+                      )}
+                    >
+                      <RefreshCw className={clsx("w-3.5 h-3.5", isSyncing && "animate-spin text-emerald-400")} />
+                      <span>{isSyncing ? "Syncing..." : "Sync Now"}</span>
+                    </button>
+
+                    {transactions.some(t => t.id.startsWith('seed_') || t.id.startsWith('tx_')) && (
+                      <button
+                        type="button"
+                        onClick={handleClearDemoData}
+                        disabled={isClearingDemo}
+                        className="px-3 py-2 rounded-xl text-xs font-medium border border-rose-500/30 bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 transition-all flex items-center gap-1.5 shrink-0"
+                        title="Remove sample and demo transactions from SQLite"
+                      >
+                        <Trash2 className="w-3.5 h-3.5 text-rose-400" />
+                        <span>{isClearingDemo ? "Clearing..." : "Clear Demo Data"}</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {syncFeedback && (
+                  <motion.div
+                    initial={{ opacity: 0, y: 2 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    className={clsx(
+                      "text-xs inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border",
+                      syncFeedback.isError
+                        ? "border-rose-500/30 text-rose-400 bg-rose-500/10"
+                        : "border-emerald-500/30 text-emerald-400 bg-emerald-500/10"
+                    )}
+                  >
+                    {!syncFeedback.isError && <CheckCircle2 className="w-3.5 h-3.5" />}
+                    <span>{syncFeedback.message}</span>
+                  </motion.div>
+                )}
+              </div>
+
+              {/* Connected Accounts List (if any synced) */}
+              {accounts.length > 0 && (
+                <div className="bg-[#0A0A0A] border border-[#27272A] rounded-xl p-3.5 mb-5 space-y-2">
+                  <div className="text-xs font-semibold text-white flex items-center justify-between">
+                    <span className="flex items-center gap-1.5">
+                      <Wallet className="w-3.5 h-3.5 text-emerald-400" />
+                      <span>Live Synced Bank Accounts ({accounts.length})</span>
+                    </span>
+                    <span className="text-[10px] text-emerald-400 font-mono bg-emerald-500/10 border border-emerald-500/30 px-2 py-0.5 rounded-full">
+                      Active
+                    </span>
+                  </div>
+                  <div className="space-y-1.5 max-h-36 overflow-y-auto pr-1">
+                    {accounts.map(acc => (
+                      <div key={acc.id} className="flex items-center justify-between p-2 rounded-lg bg-[#18181B] border border-[#27272A] text-xs">
+                        <div>
+                          <span className="font-medium text-white block">{acc.name}</span>
+                          <span className="text-[10px] text-zinc-400">{acc.orgName || 'Bank / Institution'}</span>
+                        </div>
+                        <div className="text-right">
+                          <span className={clsx("font-mono font-semibold", acc.balance >= 0 ? "text-emerald-400" : "text-rose-400")}>
+                            {acc.balance < 0 ? '-' : ''}${Math.abs(acc.balance).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                          </span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Step by Step Guide */}
+              <div className="bg-[#0A0A0A] border border-[#27272A] rounded-xl p-4 mb-5 space-y-2.5 text-xs text-[#A1A1AA]">
+                <div className="font-medium text-white flex items-center justify-between">
+                  <span>How to connect your bank accounts:</span>
+                  <a 
+                    href="https://beta-bridge.simplefin.org" 
+                    target="_blank" 
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 text-emerald-400 hover:underline"
+                  >
+                    <span>SimpleFIN Bridge</span>
+                    <ExternalLink className="w-3 h-3" />
+                  </a>
+                </div>
+                <ol className="list-decimal list-inside space-y-1 text-zinc-300 pl-1">
+                  <li>Log in to your <strong>SimpleFIN Bridge</strong> account.</li>
+                  <li>Link your bank, credit, or investment accounts.</li>
+                  <li>Generate a <strong>Setup Token</strong> (or copy your Access URL).</li>
+                  <li>Paste the token below to initiate automatic transaction sync.</li>
+                </ol>
+              </div>
+
+              {/* Form Input */}
+              <form onSubmit={handleSaveSimpleFin} className="space-y-4">
+                <div>
+                  <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+                    SimpleFIN Setup Token or Access URL
+                  </label>
+                  <input
+                    type="text"
+                    value={tokenInput}
+                    onChange={(e) => setTokenInput(e.target.value)}
+                    placeholder="Paste setup token (base64) or access URL..."
+                    className="w-full px-3.5 py-2.5 bg-[#0A0A0A] border border-[#27272A] rounded-xl text-xs font-mono text-white placeholder-zinc-600 focus:outline-none focus:border-emerald-500 transition-colors"
+                  />
+                </div>
+
+                {configError && (
+                  <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-400 text-xs flex items-center gap-2">
+                    <AlertTriangle className="w-4 h-4 shrink-0" />
+                    <span>{configError}</span>
+                  </div>
+                )}
+
+                {configSuccess && (
+                  <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-xs flex items-center gap-2">
+                    <CheckCircle2 className="w-4 h-4 shrink-0" />
+                    <span>{configSuccess}</span>
+                  </div>
+                )}
+
+                <div className="flex items-center justify-between pt-2">
+                  <span className="text-[11px] text-zinc-500">
+                    Keys are stored locally in your database.
+                  </span>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setIsConfigModalOpen(false)}
+                      className="px-4 py-2 rounded-xl border border-[#27272A] text-xs font-medium text-zinc-300 hover:bg-[#27272A] transition-colors"
+                    >
+                      Close
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={isSubmittingToken || !tokenInput.trim()}
+                      className={clsx(
+                        "px-4 py-2 rounded-xl text-xs font-medium transition-all flex items-center gap-1.5",
+                        isSubmittingToken || !tokenInput.trim()
+                          ? "bg-emerald-500/30 text-emerald-300/50 cursor-not-allowed"
+                          : "bg-emerald-500 hover:bg-emerald-400 text-black font-semibold shadow-lg shadow-emerald-500/20"
+                      )}
+                    >
+                      {isSubmittingToken ? (
+                        <>
+                          <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                          <span>Connecting...</span>
+                        </>
+                      ) : (
+                        <span>Save & Connect</span>
+                      )}
+                    </button>
+                  </div>
+                </div>
+              </form>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* Linked Accounts & Tab Categorization Modal */}
+      <AccountCategorizationModal
+        isOpen={isCategorizationModalOpen}
+        onClose={() => setIsCategorizationModalOpen(false)}
+        accounts={enrichedAccounts}
+        classifications={classifications}
+        visibility={visibility}
+        ownership={ownership}
+        onUpdateClassification={handleUpdateClassification}
+        onUpdateVisibility={handleUpdateVisibility}
+        onUpdateOwnership={handleUpdateOwnership}
+        onResetClassifications={handleResetClassifications}
+        onUpdateAccountName={handleUpdateAccountName}
+      />
+
+      {/* Smart Categorization & Learning Engine Modal */}
+      <SmartCategorizationRulesModal
+        isOpen={isSmartRulesModalOpen}
+        onClose={() => setIsSmartRulesModalOpen(false)}
+        onRulesUpdated={fetchTransactions}
+      />
+    </div>
+  );
+}

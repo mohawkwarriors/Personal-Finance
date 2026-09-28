@@ -1,0 +1,26 @@
+node_modules/
+build/
+dist/
+coverage/
+.DS_Store
+*.log
+.env*
+!.env.example
+
+# Local SQLite databases & journals (Never commit personal financial data)
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+finance.db*
+/db/
+/db/*
+/db/**
+!src/db/
+!src/db/**
+
+# Local automated backups & encryption keys
+backups/
+data/
+*.enc
+

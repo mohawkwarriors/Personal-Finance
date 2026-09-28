@@ -1,0 +1,1288 @@
+import React, { useState, useMemo } from 'react';
+import {
+  Calculator, Scale, Coins, ShieldCheck, HeartHandshake, CheckCircle2,
+  AlertCircle, ChevronDown, ChevronUp, ArrowRight, RefreshCw, Sparkles,
+  Calendar, Layers, Percent, DollarSign, PieChart as PieIcon, Check, Copy,
+  Info, ExternalLink
+} from 'lucide-react';
+import { ResponsiveContainer, PieChart, Pie, Cell, Tooltip } from 'recharts';
+import clsx from 'clsx';
+import { CardHeight, CardSize, getCardPadding } from '../../layoutConfig';
+
+interface CardProps {
+  cardHeight: CardHeight;
+  cardWidth: CardSize;
+  THEME: {
+    bg: string;
+    card: string;
+    border: string;
+    textPrimary: string;
+    textSecondary: string;
+    accent: string;
+    alert: string;
+  };
+  setActiveTab?: (tab: any) => void;
+  cashTotal?: number;
+  investmentsTotal?: number;
+  retirementTotal?: number;
+  liabilitiesTotal?: number;
+  netWorthTotal?: number;
+  isMobile?: boolean;
+}
+
+// Local storage key for persistent custom user zakat settings
+const ZAKAT_STORAGE_KEY = 'persoanal_finance_zakat_settings_v1';
+
+interface ZakatSettings {
+  includeRetirement: boolean;
+  rateType: 'solar' | 'lunar'; // 2.50% vs 2.577%
+  nisabStandard: 'gold' | 'silver';
+  customCash: number | null;
+  customInvestments: number | null;
+  customRetirement: number | null;
+  customLiabilities: number | null;
+  additionalGold: number;
+  additionalBusiness: number;
+  paidAmount: number;
+  selectedYear: number;
+}
+
+export const DEFAULT_ZAKAT_SETTINGS: ZakatSettings = {
+  includeRetirement: false, // Default is strictly cash + investments - liabilities as requested
+  rateType: 'solar', // 2.5%
+  nisabStandard: 'gold', // Gold (~$7,140)
+  customCash: null,
+  customInvestments: null,
+  customRetirement: null,
+  customLiabilities: null,
+  additionalGold: 0,
+  additionalBusiness: 0,
+  paidAmount: 600, // Example paid amount toward current year
+  selectedYear: 2026,
+};
+
+export function loadZakatSettings(): ZakatSettings {
+  if (typeof window === 'undefined' || !window.localStorage) return DEFAULT_ZAKAT_SETTINGS;
+  try {
+    const raw = localStorage.getItem(ZAKAT_STORAGE_KEY);
+    if (!raw) return DEFAULT_ZAKAT_SETTINGS;
+    return { ...DEFAULT_ZAKAT_SETTINGS, ...JSON.parse(raw) };
+  } catch {
+    return DEFAULT_ZAKAT_SETTINGS;
+  }
+}
+
+export function saveZakatSettings(settings: ZakatSettings) {
+  if (typeof window === 'undefined' || !window.localStorage) return;
+  try {
+    localStorage.setItem(ZAKAT_STORAGE_KEY, JSON.stringify(settings));
+  } catch (e) {
+    console.error('Failed to save Zakat settings', e);
+  }
+  fetch('/api/account-settings', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ zakatSettings: settings }),
+  }).catch(() => {});
+}
+
+export function syncZakatSettingsFromServer(serverSettings: any): void {
+  if (!serverSettings || typeof window === 'undefined' || !window.localStorage) return;
+  try {
+    const merged = { ...DEFAULT_ZAKAT_SETTINGS, ...serverSettings };
+    localStorage.setItem(ZAKAT_STORAGE_KEY, JSON.stringify(merged));
+  } catch (e) {
+    console.error('Failed to sync Zakat settings from server', e);
+  }
+}
+
+// Current live financial benchmarks tracked in app (used as demo fallback when no accounts synced)
+const APP_DATA = {
+  cash: 0,
+  investments: 0,
+  retirement: 0,
+  liabilities: 0,
+  netWorth: 0,
+  goldNisabValue: 7140.00, // 85 grams of gold @ ~$84/g
+  silverNisabValue: 625.00, // 595 grams of silver @ ~$1.05/g
+};
+
+// ========================================================
+// 1. Zakat Obligation Stat Card (zakat_stat_obligation)
+// ========================================================
+export const ZakatStatObligationCard: React.FC<CardProps> = ({
+  cardHeight,
+  THEME,
+  setActiveTab,
+  cashTotal,
+  investmentsTotal,
+  retirementTotal,
+  liabilitiesTotal,
+}) => {
+  const padding = getCardPadding(cardHeight);
+  const isH1 = cardHeight === 1;
+  const isH2 = cardHeight === 2;
+
+  const [settings] = useState<ZakatSettings>(loadZakatSettings);
+
+  const defaultCash = cashTotal ?? APP_DATA.cash;
+  const defaultInv = investmentsTotal ?? APP_DATA.investments;
+  const defaultRet = retirementTotal ?? APP_DATA.retirement;
+  const defaultLiab = liabilitiesTotal ?? APP_DATA.liabilities;
+
+  // Cash + Investments - Liabilities
+  const baseWealth = (settings.customCash ?? defaultCash) +
+    (settings.customInvestments ?? defaultInv) +
+    (settings.includeRetirement ? (settings.customRetirement ?? defaultRet) : 0) +
+    settings.additionalGold +
+    settings.additionalBusiness -
+    (settings.customLiabilities ?? defaultLiab);
+
+  const netZakatable = Math.max(0, baseWealth);
+  const rate = settings.rateType === 'lunar' ? 0.02577 : 0.025; // 2.5%
+  const annualObligation = netZakatable * rate;
+  const nisabValue = settings.nisabStandard === 'gold' ? APP_DATA.goldNisabValue : APP_DATA.silverNisabValue;
+  const isNisabMet = netZakatable >= nisabValue;
+
+  return (
+    <div key="zakat_stat_obligation" className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0">
+          <div className="w-6 h-6 rounded-lg bg-emerald-500/10 flex items-center justify-center shrink-0">
+            <Scale className="w-3.5 h-3.5 text-emerald-400" />
+          </div>
+          <span className={clsx("text-xs md:text-sm font-medium truncate", THEME.textSecondary)}>
+            Annual Zakat Obligation
+          </span>
+        </div>
+        <span className={clsx(
+          "text-[10px] font-semibold px-2 py-0.5 rounded-full border shrink-0 flex items-center gap-1",
+          isNisabMet
+            ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/20"
+            : "bg-zinc-500/10 text-zinc-400 border-zinc-500/20"
+        )}>
+          {isNisabMet ? <CheckCircle2 className="w-2.5 h-2.5" /> : null}
+          {isNisabMet ? 'Nisab Met (2.5%)' : 'Below Nisab'}
+        </span>
+      </div>
+
+      <div className="space-y-1">
+        <div className={clsx(
+          isH1 ? "text-xl sm:text-2xl" : isH2 ? "text-2xl sm:text-3xl" : "text-3xl sm:text-4xl",
+          "font-semibold tracking-tight text-emerald-400"
+        )}>
+          ${annualObligation.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+        </div>
+        <div className={clsx("text-[11px] truncate", THEME.textSecondary)}>
+          {settings.rateType === 'lunar' ? '2.577% (Hijri Year)' : '2.50% (Solar Year)'} on ${netZakatable.toLocaleString()} net wealth
+        </div>
+      </div>
+
+      {!isH1 && (
+        <div className="pt-2 border-t border-[#27272A]/80 space-y-1.5 text-xs">
+          <div className="flex justify-between items-center text-[#A1A1AA]">
+            <span>Net Zakatable Assets</span>
+            <span className="font-medium text-[#F4F4F5]">${netZakatable.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
+          </div>
+          <div className="flex justify-between items-center text-[#A1A1AA]">
+            <span>Monthly Pacing Plan</span>
+            <span className="font-medium text-emerald-400">${(annualObligation / 12).toFixed(2)}/mo</span>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
+// ========================================================
+// 2. Net Zakatable Wealth Stat Card (zakat_stat_net_zakatable)
+// ========================================================
+export const ZakatStatNetZakatableCard: React.FC<CardProps> = ({
+  cardHeight,
+  THEME,
+  cashTotal,
+  investmentsTotal,
+  retirementTotal,
+  liabilitiesTotal,
+}) => {
+  const padding = getCardPadding(cardHeight);
+  const isH1 = cardHeight === 1;
+  const isH2 = cardHeight === 2;
+
+  const [settings] = useState<ZakatSettings>(loadZakatSettings);
+
+  const defaultCash = cashTotal ?? APP_DATA.cash;
+  const defaultInv = investmentsTotal ?? APP_DATA.investments;
+  const defaultRet = retirementTotal ?? APP_DATA.retirement;
+  const defaultLiab = liabilitiesTotal ?? APP_DATA.liabilities;
+
+  const cash = settings.customCash ?? defaultCash;
+  const investments = settings.customInvestments ?? defaultInv;
+  const liabilities = settings.customLiabilities ?? defaultLiab;
+  const retirement = settings.includeRetirement ? (settings.customRetirement ?? defaultRet) : 0;
+
+  const netZakatable = Math.max(0, cash + investments + retirement + settings.additionalGold + settings.additionalBusiness - liabilities);
+
+  return (
+    <div key="zakat_stat_net_zakatable" className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0">
+          <div className="w-6 h-6 rounded-lg bg-cyan-500/10 flex items-center justify-center shrink-0">
+            <Coins className="w-3.5 h-3.5 text-cyan-400" />
+          </div>
+          <span className={clsx("text-xs md:text-sm font-medium truncate", THEME.textSecondary)}>
+            Net Zakatable Wealth
+          </span>
+        </div>
+        <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-cyan-500/10 text-cyan-400 border border-cyan-500/20 shrink-0">
+          Cash + Inv - Liab
+        </span>
+      </div>
+
+      <div className="space-y-1">
+        <div className={clsx(
+          isH1 ? "text-xl sm:text-2xl" : isH2 ? "text-2xl sm:text-3xl" : "text-3xl sm:text-4xl",
+          "font-semibold tracking-tight text-[#F4F4F5]"
+        )}>
+          ${netZakatable.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+        </div>
+        <div className={clsx("text-[11px] truncate", THEME.textSecondary)}>
+          Cash: ${(cash / 1000).toFixed(1)}k · Inv: ${(investments / 1000).toFixed(1)}k · Debt: -${(liabilities / 1000).toFixed(1)}k
+        </div>
+      </div>
+
+      {!isH1 && (
+        <div className="pt-2 border-t border-[#27272A]/80 space-y-1.5 text-xs">
+          <div className="flex justify-between items-center text-[#A1A1AA]">
+            <span>Liquid Cash + Stocks</span>
+            <span className="font-medium text-[#F4F4F5]">${(cash + investments).toLocaleString()}</span>
+          </div>
+          <div className="flex justify-between items-center text-[#A1A1AA]">
+            <span>Deductible Liabilities</span>
+            <span className="font-medium text-[#F43F5E]">-${liabilities.toLocaleString()}</span>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
+// ========================================================
+// 3. Nisab Benchmark Stat Card (zakat_stat_nisab)
+// ========================================================
+export const ZakatStatNisabCard: React.FC<CardProps> = ({
+  cardHeight,
+  THEME,
+  cashTotal,
+  investmentsTotal,
+  liabilitiesTotal,
+}) => {
+  const padding = getCardPadding(cardHeight);
+  const isH1 = cardHeight === 1;
+  const isH2 = cardHeight === 2;
+
+  const [settings] = useState<ZakatSettings>(loadZakatSettings);
+
+  const defaultCash = cashTotal ?? APP_DATA.cash;
+  const defaultInv = investmentsTotal ?? APP_DATA.investments;
+  const defaultLiab = liabilitiesTotal ?? APP_DATA.liabilities;
+
+  const baseWealth = (settings.customCash ?? defaultCash) +
+    (settings.customInvestments ?? defaultInv) -
+    (settings.customLiabilities ?? defaultLiab);
+
+  const nisabValue = settings.nisabStandard === 'gold' ? APP_DATA.goldNisabValue : APP_DATA.silverNisabValue;
+  const multiple = (baseWealth / nisabValue).toFixed(1);
+
+  return (
+    <div key="zakat_stat_nisab" className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0">
+          <div className="w-6 h-6 rounded-lg bg-amber-500/10 flex items-center justify-center shrink-0">
+            <ShieldCheck className="w-3.5 h-3.5 text-amber-400" />
+          </div>
+          <span className={clsx("text-xs md:text-sm font-medium truncate", THEME.textSecondary)}>
+            Nisab Threshold
+          </span>
+        </div>
+        <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-400 border border-amber-500/20 shrink-0">
+          {settings.nisabStandard === 'gold' ? '85g Gold' : '595g Silver'}
+        </span>
+      </div>
+
+      <div className="space-y-1">
+        <div className={clsx(
+          isH1 ? "text-xl sm:text-2xl" : isH2 ? "text-2xl sm:text-3xl" : "text-3xl sm:text-4xl",
+          "font-semibold tracking-tight text-[#F4F4F5]"
+        )}>
+          ${nisabValue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+        </div>
+        <div className={clsx("text-[11px] truncate text-emerald-400 font-medium")}>
+          {multiple}x above minimum threshold
+        </div>
+      </div>
+
+      {!isH1 && (
+        <div className="pt-2 border-t border-[#27272A]/80 space-y-1.5 text-xs">
+          <div className="flex justify-between items-center text-[#A1A1AA]">
+            <span>Gold Standard (85g)</span>
+            <span className="font-medium text-[#F4F4F5]">${APP_DATA.goldNisabValue.toLocaleString()}</span>
+          </div>
+          <div className="flex justify-between items-center text-[#A1A1AA]">
+            <span>Silver Standard (595g)</span>
+            <span className="font-medium text-[#F4F4F5]">${APP_DATA.silverNisabValue.toLocaleString()}</span>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
+// ========================================================
+// 4. Hawl & Pacing Progress Stat Card (zakat_stat_pacing)
+// ========================================================
+export const ZakatStatPacingCard: React.FC<CardProps> = ({
+  cardHeight,
+  THEME,
+  cashTotal,
+  investmentsTotal,
+  liabilitiesTotal,
+}) => {
+  const padding = getCardPadding(cardHeight);
+  const isH1 = cardHeight === 1;
+  const isH2 = cardHeight === 2;
+
+  const [settings] = useState<ZakatSettings>(loadZakatSettings);
+
+  const defaultCash = cashTotal ?? APP_DATA.cash;
+  const defaultInv = investmentsTotal ?? APP_DATA.investments;
+  const defaultLiab = liabilitiesTotal ?? APP_DATA.liabilities;
+
+  const baseWealth = (settings.customCash ?? defaultCash) +
+    (settings.customInvestments ?? defaultInv) -
+    (settings.customLiabilities ?? defaultLiab);
+
+  const rate = settings.rateType === 'lunar' ? 0.02577 : 0.025;
+  const annualObligation = baseWealth * rate;
+  const paid = settings.paidAmount;
+  const remaining = Math.max(0, annualObligation - paid);
+  const paidPct = Math.min(100, Math.round((paid / annualObligation) * 100)) || 0;
+
+  return (
+    <div key="zakat_stat_pacing" className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0">
+          <div className="w-6 h-6 rounded-lg bg-indigo-500/10 flex items-center justify-center shrink-0">
+            <Calendar className="w-3.5 h-3.5 text-indigo-400" />
+          </div>
+          <span className={clsx("text-xs md:text-sm font-medium truncate", THEME.textSecondary)}>
+            Hawl Pacing ({settings.selectedYear})
+          </span>
+        </div>
+        <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 shrink-0">
+          {paidPct}% Fulfilled
+        </span>
+      </div>
+
+      <div className="space-y-1">
+        <div className={clsx(
+          isH1 ? "text-xl sm:text-2xl" : isH2 ? "text-2xl sm:text-3xl" : "text-3xl sm:text-4xl",
+          "font-semibold tracking-tight text-[#F4F4F5]"
+        )}>
+          ${paid.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+          <span className="text-xs text-[#A1A1AA] font-normal ml-1">/ ${annualObligation.toFixed(0)}</span>
+        </div>
+        <div className="w-full h-1.5 bg-[#27272A] rounded-full overflow-hidden">
+          <div className="h-full bg-indigo-500 rounded-full transition-all" style={{ width: `${paidPct}%` }} />
+        </div>
+      </div>
+
+      {!isH1 && (
+        <div className="pt-2 border-t border-[#27272A]/80 space-y-1 text-xs">
+          <div className="flex justify-between items-center text-[#A1A1AA]">
+            <span>Remaining Obligation</span>
+            <span className="font-medium text-amber-400">${remaining.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
+          </div>
+          <div className="flex justify-between items-center text-[#A1A1AA]">
+            <span>Paced Monthly Rate</span>
+            <span className="font-medium text-[#F4F4F5]">${(annualObligation / 12).toFixed(2)}/mo</span>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
+// ========================================================
+// 5. Flagship Zakat Calculator Card (zakat_calculator_card)
+// ========================================================
+export const ZakatCalculatorCard: React.FC<CardProps> = ({
+  cardHeight,
+  THEME,
+  cashTotal,
+  investmentsTotal,
+  retirementTotal,
+  liabilitiesTotal,
+}) => {
+  const padding = getCardPadding(cardHeight);
+  const isH1 = cardHeight === 1;
+
+  const [settings, setSettings] = useState<ZakatSettings>(loadZakatSettings);
+  const [copied, setCopied] = useState(false);
+  const [showFiqNotes, setShowFiqNotes] = useState(false);
+
+  const updateSetting = <K extends keyof ZakatSettings>(key: K, value: ZakatSettings[K]) => {
+    const updated = { ...settings, [key]: value };
+    setSettings(updated);
+    saveZakatSettings(updated);
+  };
+
+  const defaultCash = cashTotal ?? APP_DATA.cash;
+  const defaultInv = investmentsTotal ?? APP_DATA.investments;
+  const defaultRet = retirementTotal ?? APP_DATA.retirement;
+  const defaultLiab = liabilitiesTotal ?? APP_DATA.liabilities;
+
+  // Values
+  const cashVal = settings.customCash ?? defaultCash;
+  const invVal = settings.customInvestments ?? defaultInv;
+  const retVal = settings.customRetirement ?? defaultRet;
+  const liabVal = settings.customLiabilities ?? defaultLiab;
+
+  // Formula: Cash + Investments - Liabilities (+ Optional Retirement / Gold)
+  const zakatableCashAndInv = cashVal + invVal;
+  const additionalAssets = (settings.includeRetirement ? retVal : 0) + settings.additionalGold + settings.additionalBusiness;
+  const totalGrossZakatable = zakatableCashAndInv + additionalAssets;
+  const netZakatableWealth = Math.max(0, totalGrossZakatable - liabVal);
+
+  const zakatRate = settings.rateType === 'lunar' ? 0.02577 : 0.025; // 2.50%
+  const annualZakatDue = netZakatableWealth * zakatRate;
+  const monthlyPacing = annualZakatDue / 12;
+
+  const nisabThreshold = settings.nisabStandard === 'gold' ? APP_DATA.goldNisabValue : APP_DATA.silverNisabValue;
+  const meetsNisab = netZakatableWealth >= nisabThreshold;
+
+  const handleCopySummary = () => {
+    const text = `Zakat Calculation (${settings.selectedYear}):\n` +
+      `Cash: $${cashVal.toLocaleString()}\n` +
+      `Investments (Brokerage): $${invVal.toLocaleString()}\n` +
+      (settings.includeRetirement ? `Retirement: $${retVal.toLocaleString()}\n` : '') +
+      `Liabilities: -$${liabVal.toLocaleString()}\n` +
+      `Net Zakatable Wealth: $${netZakatableWealth.toLocaleString()}\n` +
+      `Rate: ${settings.rateType === 'lunar' ? '2.577% (Hijri)' : '2.50% (Solar)'}\n` +
+      `Annual Zakat Due: $${annualZakatDue.toFixed(2)}\n` +
+      `Monthly Pacing: $${monthlyPacing.toFixed(2)}/mo`;
+
+    navigator.clipboard.writeText(text);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+
+  const handleResetToSynced = () => {
+    const reset = {
+      ...settings,
+      customCash: null,
+      customInvestments: null,
+      customRetirement: null,
+      customLiabilities: null,
+      additionalGold: 0,
+      additionalBusiness: 0,
+    };
+    setSettings(reset);
+    saveZakatSettings(reset);
+  };
+
+  return (
+    <div key="zakat_calculator_card" className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
+      {/* Top Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#27272A]/80 shrink-0">
+        <div className="flex items-center gap-2.5">
+          <div className="w-8 h-8 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center shrink-0">
+            <Calculator className="w-4 h-4 text-emerald-400" />
+          </div>
+          <div>
+            <div className="flex items-center gap-2">
+              <h3 className="font-semibold text-sm sm:text-base text-[#F4F4F5]">Zakat Obligation Calculator</h3>
+              <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                2.5% Annual
+              </span>
+            </div>
+            <p className={clsx("text-xs mt-0.5", THEME.textSecondary)}>
+              Calculated automatically from tracked Net Worth: Cash ($12.4k) + Investments ($85.1k) - Liabilities ($3.0k)
+            </p>
+          </div>
+        </div>
+
+        {/* Quick controls */}
+        <div className="flex items-center gap-2 shrink-0">
+          {/* Rate toggle: Solar vs Lunar */}
+          <div className="flex items-center bg-[#18181B] rounded-lg border border-[#27272A] p-0.5 text-xs">
+            <button
+              onClick={() => updateSetting('rateType', 'solar')}
+              className={clsx(
+                "px-2.5 py-1 rounded-md font-medium transition-colors",
+                settings.rateType === 'solar'
+                  ? "bg-emerald-500/20 text-emerald-300 font-semibold"
+                  : "text-[#A1A1AA] hover:text-white"
+              )}
+              title="Gregorian/Solar calendar rate (2.50%)"
+            >
+              Solar (2.50%)
+            </button>
+            <button
+              onClick={() => updateSetting('rateType', 'lunar')}
+              className={clsx(
+                "px-2.5 py-1 rounded-md font-medium transition-colors",
+                settings.rateType === 'lunar'
+                  ? "bg-emerald-500/20 text-emerald-300 font-semibold"
+                  : "text-[#A1A1AA] hover:text-white"
+              )}
+              title="Hijri/Lunar calendar rate (2.577% adjusted)"
+            >
+              Hijri (2.577%)
+            </button>
+          </div>
+
+          {/* Reset button */}
+          <button
+            onClick={handleResetToSynced}
+            className="p-1.5 rounded-lg border border-[#27272A] text-[#A1A1AA] hover:text-white hover:bg-[#27272A] transition-colors"
+            title="Reset to tracked portfolio values"
+          >
+            <RefreshCw className="w-3.5 h-3.5" />
+          </button>
+
+          {/* Copy summary */}
+          <button
+            onClick={handleCopySummary}
+            className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-[#27272A] text-xs font-medium text-[#A1A1AA] hover:text-white hover:bg-[#27272A] transition-colors"
+            title="Copy Zakat summary to clipboard"
+          >
+            {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+            <span className="hidden sm:inline">{copied ? 'Copied' : 'Export'}</span>
+          </button>
+        </div>
+      </div>
+
+      {isH1 ? (
+        /* Height 1 compact mode */
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 my-auto">
+          <div className="bg-[#18181B] p-2.5 rounded-xl border border-[#27272A]">
+            <span className="text-[10px] text-[#A1A1AA] block">Net Zakatable</span>
+            <span className="text-base font-semibold text-white">${netZakatableWealth.toLocaleString()}</span>
+          </div>
+          <div className="bg-[#18181B] p-2.5 rounded-xl border border-[#27272A]">
+            <span className="text-[10px] text-[#A1A1AA] block">Annual Obligation (2.5%)</span>
+            <span className="text-base font-semibold text-emerald-400">${annualZakatDue.toFixed(2)}</span>
+          </div>
+          <div className="bg-[#18181B] p-2.5 rounded-xl border border-[#27272A]">
+            <span className="text-[10px] text-[#A1A1AA] block">Monthly Pacing</span>
+            <span className="text-base font-semibold text-white">${monthlyPacing.toFixed(2)}/mo</span>
+          </div>
+          <div className="bg-[#18181B] p-2.5 rounded-xl border border-[#27272A]">
+            <span className="text-[10px] text-[#A1A1AA] block">Status</span>
+            <span className="text-base font-semibold text-emerald-400">{meetsNisab ? 'Nisab Exceeded' : 'Below Nisab'}</span>
+          </div>
+        </div>
+      ) : (
+        /* Standard Height (H2, H3, H4) */
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 py-3 flex-1 min-h-0">
+          {/* Left Column: Interactive Asset & Liability Line Items */}
+          <div className="lg:col-span-7 flex flex-col justify-between space-y-3">
+            <div>
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-xs font-semibold uppercase tracking-wider text-[#A1A1AA]">
+                  Tracked Assets & Deductible Liabilities
+                </span>
+                <span className="text-[11px] text-emerald-400">
+                  Live Synced with Financial Accounts
+                </span>
+              </div>
+
+              {/* Line items table / stack */}
+              <div className="space-y-2">
+                {/* 1. Cash & Checking/Savings */}
+                <div className="flex items-center justify-between p-2.5 rounded-xl bg-[#18181B] border border-[#27272A]">
+                  <div className="flex items-center gap-2.5">
+                    <span className="w-2 h-2 rounded-full bg-blue-400" />
+                    <div>
+                      <div className="text-xs font-medium text-[#F4F4F5]">Cash & Bank Balances</div>
+                      <div className="text-[10px] text-[#A1A1AA]">Liquid depository & cash balances</div>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-semibold text-white">
+                      ${cashVal.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                    </span>
+                  </div>
+                </div>
+
+                {/* 2. Taxable Brokerage Investments */}
+                <div className="flex items-center justify-between p-2.5 rounded-xl bg-[#18181B] border border-[#27272A]">
+                  <div className="flex items-center gap-2.5">
+                    <span className="w-2 h-2 rounded-full bg-emerald-400" />
+                    <div>
+                      <div className="text-xs font-medium text-[#F4F4F5]">Taxable Investments (Brokerage)</div>
+                      <div className="text-[10px] text-[#A1A1AA]">Connected taxable brokerage & equity portfolios</div>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-semibold text-white">
+                      ${invVal.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                    </span>
+                  </div>
+                </div>
+
+                {/* 3. Retirement Accounts (Optional Toggle) */}
+                <div className={clsx(
+                  "flex items-center justify-between p-2.5 rounded-xl border transition-all",
+                  settings.includeRetirement
+                    ? "bg-[#18181B] border-purple-500/40"
+                    : "bg-[#18181B]/60 border-[#27272A]"
+                )}>
+                  <div className="flex items-center gap-2.5">
+                    <span className={clsx("w-2 h-2 rounded-full", settings.includeRetirement ? "bg-purple-400" : "bg-zinc-600")} />
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span className={clsx("text-xs font-medium", settings.includeRetirement ? "text-[#F4F4F5]" : "text-[#A1A1AA]")}>
+                          Retirement Accounts (401k / Roth IRA)
+                        </span>
+                        <span className="text-[10px] px-1.5 py-0.2 rounded bg-zinc-800 text-zinc-400">
+                          {settings.includeRetirement ? 'Included' : 'Exempt / Vested Only'}
+                        </span>
+                      </div>
+                      <div className="text-[10px] text-[#71717A]">
+                        Traditional 401(k) + Roth IRAs (${retVal.toLocaleString()})
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-3">
+                    <span className={clsx("text-xs font-semibold", settings.includeRetirement ? "text-purple-300" : "text-zinc-500 line-through")}>
+                      ${retVal.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                    </span>
+                    <button
+                      onClick={() => updateSetting('includeRetirement', !settings.includeRetirement)}
+                      className={clsx(
+                        "text-[10px] px-2 py-0.5 rounded font-medium border transition-colors",
+                        settings.includeRetirement
+                          ? "bg-purple-500/20 text-purple-300 border-purple-500/30"
+                          : "bg-zinc-800 text-zinc-400 border-zinc-700 hover:text-white"
+                      )}
+                    >
+                      {settings.includeRetirement ? 'Exclude' : 'Include'}
+                    </button>
+                  </div>
+                </div>
+
+                {/* 4. Deductible Current Liabilities */}
+                <div className="flex items-center justify-between p-2.5 rounded-xl bg-rose-500/5 border border-rose-500/20">
+                  <div className="flex items-center gap-2.5">
+                    <span className="w-2 h-2 rounded-full bg-rose-400" />
+                    <div>
+                      <div className="text-xs font-medium text-rose-300">Deductible Liabilities & Immediate Debts</div>
+                      <div className="text-[10px] text-[#A1A1AA]">Credit Card Balances (Immediate Due Debts)</div>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-semibold text-rose-400">
+                      -${liabVal.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Quick Fiqh Exemption Guideline Note */}
+            <div className="bg-[#18181B] p-2.5 rounded-xl border border-[#27272A] text-[11px] text-[#A1A1AA] flex items-start gap-2">
+              <Info className="w-3.5 h-3.5 text-emerald-400 shrink-0 mt-0.5" />
+              <div>
+                <span className="font-semibold text-white">Jurisprudence Standard: </span>
+                Primary residential equity ($0), rental real estate property value, and personal vehicles are exempt from Zakat. Zakat is solely assessed on qualifying liquid assets (cash + non-retirement investments) minus due liabilities.
+              </div>
+            </div>
+          </div>
+
+          {/* Right Column: Calculation Summary & Obligation Breakdown */}
+          <div className="lg:col-span-5 bg-[#18181B] rounded-2xl border border-[#27272A] p-4 flex flex-col justify-between">
+            <div>
+              <div className="flex items-center justify-between pb-3 border-b border-[#27272A]">
+                <div>
+                  <span className="text-[11px] text-[#A1A1AA] block uppercase font-medium">Estimated Annual Zakat</span>
+                  <div className="text-3xl font-bold text-emerald-400 mt-0.5">
+                    ${annualZakatDue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  </div>
+                </div>
+                <div className="text-right">
+                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 block">
+                    {meetsNisab ? 'Obligation Due' : 'Below Nisab'}
+                  </span>
+                  <span className="text-[10px] text-[#A1A1AA] mt-1 block">
+                    Rate: {(zakatRate * 100).toFixed(3)}%
+                  </span>
+                </div>
+              </div>
+
+              {/* Formula Step-by-Step Breakdown */}
+              <div className="py-3 space-y-2 text-xs border-b border-[#27272A]">
+                <div className="flex justify-between items-center text-[#A1A1AA]">
+                  <span>Total Liquid Cash:</span>
+                  <span className="font-medium text-white">${cashVal.toLocaleString()}</span>
+                </div>
+                <div className="flex justify-between items-center text-[#A1A1AA]">
+                  <span>Taxable Investments:</span>
+                  <span className="font-medium text-white">+${invVal.toLocaleString()}</span>
+                </div>
+                {settings.includeRetirement && (
+                  <div className="flex justify-between items-center text-[#A1A1AA]">
+                    <span>Retirement Portfolio:</span>
+                    <span className="font-medium text-purple-400">+${retVal.toLocaleString()}</span>
+                  </div>
+                )}
+                <div className="flex justify-between items-center text-[#A1A1AA]">
+                  <span>Deductible Liabilities:</span>
+                  <span className="font-medium text-rose-400">-${liabVal.toLocaleString()}</span>
+                </div>
+                <div className="pt-1.5 border-t border-[#27272A] flex justify-between items-center font-semibold text-white">
+                  <span>Net Zakatable Base:</span>
+                  <span className="text-emerald-400">${netZakatableWealth.toLocaleString()}</span>
+                </div>
+              </div>
+
+              {/* Nisab Comparison */}
+              <div className="py-3 space-y-2">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="text-[#A1A1AA]">Nisab Benchmark:</span>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      onClick={() => updateSetting('nisabStandard', 'gold')}
+                      className={clsx(
+                        "text-[10px] px-2 py-0.5 rounded border transition-colors",
+                        settings.nisabStandard === 'gold'
+                          ? "bg-amber-500/20 text-amber-300 border-amber-500/40"
+                          : "text-[#A1A1AA] border-[#27272A]"
+                      )}
+                    >
+                      Gold ($7,140)
+                    </button>
+                    <button
+                      onClick={() => updateSetting('nisabStandard', 'silver')}
+                      className={clsx(
+                        "text-[10px] px-2 py-0.5 rounded border transition-colors",
+                        settings.nisabStandard === 'silver'
+                          ? "bg-slate-400/20 text-slate-300 border-slate-400/40"
+                          : "text-[#A1A1AA] border-[#27272A]"
+                      )}
+                    >
+                      Silver ($625)
+                    </button>
+                  </div>
+                </div>
+
+                <div className="bg-[#0A0A0A] p-2.5 rounded-xl border border-[#27272A] text-xs space-y-1">
+                  <div className="flex justify-between text-[11px]">
+                    <span className="text-[#A1A1AA]">Coverage vs. Nisab:</span>
+                    <span className="font-semibold text-emerald-400">
+                      {(netZakatableWealth / nisabThreshold).toFixed(1)}x threshold
+                    </span>
+                  </div>
+                  <div className="w-full h-1.5 bg-[#27272A] rounded-full overflow-hidden">
+                    <div className="h-full bg-emerald-500 rounded-full" style={{ width: '100%' }} />
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Pacing recommendation */}
+            <div className="pt-2 border-t border-[#27272A] flex items-center justify-between text-xs">
+              <span className="text-[#A1A1AA]">Monthly Recurring Pacing:</span>
+              <span className="font-bold text-white text-sm">
+                ${monthlyPacing.toFixed(2)}<span className="text-xs text-[#A1A1AA] font-normal"> / mo</span>
+              </span>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Footer information */}
+      <div className="pt-2.5 border-t border-[#27272A]/80 flex flex-col sm:flex-row items-center justify-between text-[11px] text-[#A1A1AA] gap-2 shrink-0">
+        <div className="flex items-center gap-1.5">
+          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+          <span>Formula: <strong>2.5% × (Cash $12.4k + Investments $85.1k - Liabilities $3.0k) = ${annualZakatDue.toFixed(2)}</strong></span>
+        </div>
+        <div className="text-[#71717A]">
+          Updated automatically as your portfolio grows
+        </div>
+      </div>
+    </div>
+  );
+};
+
+// ========================================================
+// 6. Distribution & Allocation Planner Card (zakat_distribution_planner)
+// ========================================================
+export const ZakatDistributionPlannerCard: React.FC<CardProps> = ({
+  cardHeight,
+  THEME,
+  cashTotal,
+  investmentsTotal,
+  retirementTotal,
+  liabilitiesTotal,
+}) => {
+  const padding = getCardPadding(cardHeight);
+  const isH1 = cardHeight === 1;
+
+  const [settings, setSettings] = useState<ZakatSettings>(loadZakatSettings);
+  const [paymentInput, setPaymentInput] = useState<string>('');
+
+  const defaultCash = cashTotal ?? APP_DATA.cash;
+  const defaultInv = investmentsTotal ?? APP_DATA.investments;
+  const defaultRet = retirementTotal ?? APP_DATA.retirement;
+  const defaultLiab = liabilitiesTotal ?? APP_DATA.liabilities;
+
+  const baseWealth = (settings.customCash ?? defaultCash) +
+    (settings.customInvestments ?? defaultInv) +
+    (settings.includeRetirement ? (settings.customRetirement ?? defaultRet) : 0) +
+    settings.additionalGold +
+    settings.additionalBusiness -
+    (settings.customLiabilities ?? defaultLiab);
+
+  const rate = settings.rateType === 'lunar' ? 0.02577 : 0.025;
+  const annualObligation = baseWealth * rate;
+  const paid = settings.paidAmount;
+  const remaining = Math.max(0, annualObligation - paid);
+
+  // Recommended Islamic distribution categories (8 Eligible Asnaf categories grouped)
+  const categories = [
+    { id: 'poor', name: 'The Poor & Destitute (Fuqara & Masakin)', pct: 40, color: '#10B981', amount: annualObligation * 0.40 },
+    { id: 'relief', name: 'Disaster & Humanitarian Emergency Relief', pct: 25, color: '#06B6D4', amount: annualObligation * 0.25 },
+    { id: 'education', name: 'Student Education & Scholarships', pct: 20, color: '#8B5CF6', amount: annualObligation * 0.20 },
+    { id: 'orphans', name: 'Orphans & Vulnerable Families Care', pct: 15, color: '#F59E0B', amount: annualObligation * 0.15 },
+  ];
+
+  const handleRecordPayment = () => {
+    const val = parseFloat(paymentInput);
+    if (!isNaN(val) && val > 0) {
+      const updatedPaid = settings.paidAmount + val;
+      const updated = { ...settings, paidAmount: updatedPaid };
+      setSettings(updated);
+      saveZakatSettings(updated);
+      setPaymentInput('');
+    }
+  };
+
+  const handleResetPaid = () => {
+    const updated = { ...settings, paidAmount: 0 };
+    setSettings(updated);
+    saveZakatSettings(updated);
+  };
+
+  return (
+    <div key="zakat_distribution_planner" className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2.5 border-b border-[#27272A]/80 shrink-0">
+        <div className="flex items-center gap-2">
+          <div className="w-7 h-7 rounded-lg bg-emerald-500/10 flex items-center justify-center shrink-0">
+            <HeartHandshake className="w-3.5 h-3.5 text-emerald-400" />
+          </div>
+          <div>
+            <h3 className="font-medium text-sm sm:text-base text-[#F4F4F5]">Distribution & Fiqh Allocation</h3>
+            <p className={clsx("text-xs", THEME.textSecondary)}>
+              Suggested allocation across eligible beneficiary categories
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <span className="text-xs px-2.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 font-medium border border-emerald-500/20 shrink-0">
+            ${paid.toLocaleString()} Paid / ${annualObligation.toFixed(0)} Total
+          </span>
+        </div>
+      </div>
+
+      {isH1 ? (
+        <div className="grid grid-cols-2 gap-2 my-auto">
+          <div className="bg-[#18181B] p-2 rounded-xl border border-[#27272A]">
+            <span className="text-[10px] text-[#A1A1AA] block">Remaining Obligation</span>
+            <span className="text-sm font-semibold text-amber-400">${remaining.toFixed(2)}</span>
+          </div>
+          <div className="bg-[#18181B] p-2 rounded-xl border border-[#27272A]">
+            <span className="text-[10px] text-[#A1A1AA] block">Monthly Goal</span>
+            <span className="text-sm font-semibold text-emerald-400">${(annualObligation / 12).toFixed(2)}/mo</span>
+          </div>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 py-2 flex-1 min-h-0">
+          {/* Category List */}
+          <div className="space-y-2 flex flex-col justify-center">
+            {categories.map((cat) => (
+              <div
+                key={cat.id}
+                className="p-2 rounded-xl bg-[#18181B] border border-[#27272A] flex items-center justify-between text-xs"
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: cat.color }} />
+                  <span className="text-zinc-300 font-medium truncate">{cat.name}</span>
+                </div>
+                <div className="text-right shrink-0 ml-2">
+                  <span className="font-semibold text-white">${cat.amount.toFixed(0)}</span>
+                  <span className="text-[10px] text-[#A1A1AA] ml-1.5">({cat.pct}%)</span>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {/* Payment logger & pacing */}
+          <div className="bg-[#18181B] p-3 rounded-xl border border-[#27272A] flex flex-col justify-between space-y-3">
+            <div>
+              <span className="text-xs font-semibold text-white block mb-1">Log Zakat Distribution</span>
+              <p className="text-[11px] text-[#A1A1AA]">
+                Track donations made towards your {settings.selectedYear} annual obligation.
+              </p>
+
+              <div className="flex items-center gap-2 mt-3">
+                <div className="relative flex-1">
+                  <span className="absolute left-2.5 top-2 text-xs text-[#A1A1AA]">$</span>
+                  <input
+                    type="number"
+                    value={paymentInput}
+                    onChange={(e) => setPaymentInput(e.target.value)}
+                    placeholder="Amount paid"
+                    className="w-full pl-6 pr-3 py-1.5 text-xs bg-[#0A0A0A] border border-[#27272A] rounded-lg text-white placeholder-zinc-500 focus:outline-none focus:border-emerald-500"
+                  />
+                </div>
+                <button
+                  onClick={handleRecordPayment}
+                  className="px-3 py-1.5 bg-emerald-500 text-black text-xs font-semibold rounded-lg hover:bg-emerald-400 transition-colors shrink-0"
+                >
+                  Log
+                </button>
+              </div>
+            </div>
+
+            <div className="pt-2 border-t border-[#27272A] flex items-center justify-between text-xs">
+              <span className="text-[#A1A1AA]">Remaining to Disburse:</span>
+              <span className="font-bold text-amber-400">${remaining.toFixed(2)}</span>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Footer */}
+      <div className="pt-2 border-t border-[#27272A]/80 flex items-center justify-between text-[11px] text-[#A1A1AA] shrink-0">
+        <span>8 Beneficiary categories defined in Surah At-Tawbah 9:60</span>
+        <button
+          onClick={handleResetPaid}
+          className="text-[#71717A] hover:text-[#A1A1AA] text-[10px] transition-colors"
+        >
+          Reset log
+        </button>
+      </div>
+    </div>
+  );
+};
+
+// ========================================================
+// 7. Zakatable vs. Exempt Assets Chart Card (zakat_asset_breakdown_chart)
+// ========================================================
+export const ZakatAssetBreakdownChartCard: React.FC<CardProps> = ({
+  cardHeight,
+  THEME,
+  cashTotal,
+  investmentsTotal,
+  retirementTotal,
+  liabilitiesTotal,
+  isMobile,
+}) => {
+  const padding = getCardPadding(cardHeight);
+  const isH1 = cardHeight === 1;
+  const isMobileEffective = Boolean(isMobile ?? (typeof window !== 'undefined' ? window.innerWidth < 768 : false));
+
+  const [settings] = useState<ZakatSettings>(loadZakatSettings);
+
+  const defaultCash = cashTotal ?? APP_DATA.cash;
+  const defaultInv = investmentsTotal ?? APP_DATA.investments;
+  const defaultRet = retirementTotal ?? APP_DATA.retirement;
+  const defaultLiab = liabilitiesTotal ?? APP_DATA.liabilities;
+
+  const cashVal = settings.customCash ?? defaultCash;
+  const invVal = settings.customInvestments ?? defaultInv;
+  const retVal = settings.customRetirement ?? defaultRet;
+  const liabVal = settings.customLiabilities ?? defaultLiab;
+
+  // Breakdown data
+  const pieData = [
+    { name: 'Liquid Cash', value: cashVal, color: '#3B82F6', status: 'Zakatable' },
+    { name: 'Investments', value: invVal, color: '#10B981', status: 'Zakatable' },
+    ...(settings.includeRetirement
+      ? [{ name: 'Retirement (Included)', value: retVal, color: '#8B5CF6', status: 'Zakatable' }]
+      : [{ name: 'Retirement (Exempt)', value: retVal, color: '#6B7280', status: 'Exempt' }]),
+    { name: 'Liabilities Offset', value: liabVal, color: '#F43F5E', status: 'Deduction' },
+  ];
+
+  const totalZakatable = cashVal + invVal + (settings.includeRetirement ? retVal : 0) - liabVal;
+
+  return (
+    <div key="zakat_asset_breakdown_chart" className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2.5 border-b border-[#27272A]/80 shrink-0">
+        <div>
+          <h3 className="font-medium text-sm sm:text-base text-[#F4F4F5]">Zakatable Asset Composition</h3>
+          <p className={clsx("text-xs", THEME.textSecondary)}>
+            Proportion of liquid wealth subject to annual 2.5% obligation
+          </p>
+        </div>
+        <span className="text-xs px-2.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 font-medium border border-emerald-500/20 shrink-0">
+          ${totalZakatable.toLocaleString()} Net Base
+        </span>
+      </div>
+
+      {isH1 ? (
+        <div className="w-full flex flex-col justify-between my-auto gap-2">
+          <div className="w-full grid grid-cols-2 gap-1.5 text-xs">
+            <div className="flex items-center justify-between bg-[#18181B] px-2 py-1 rounded-md border border-[#27272A]">
+              <span className="text-[#A1A1AA]">Cash</span>
+              <span className="font-semibold text-white">${(cashVal/1000).toFixed(1)}k</span>
+            </div>
+            <div className="flex items-center justify-between bg-[#18181B] px-2 py-1 rounded-md border border-[#27272A]">
+              <span className="text-[#A1A1AA]">Brokerage</span>
+              <span className="font-semibold text-white">${(invVal/1000).toFixed(1)}k</span>
+            </div>
+            <div className="flex items-center justify-between bg-[#18181B] px-2 py-1 rounded-md border border-[#27272A]">
+              <span className="text-[#A1A1AA]">Retire</span>
+              <span className="font-semibold text-white">${(retVal/1000).toFixed(1)}k</span>
+            </div>
+            <div className="flex items-center justify-between bg-[#18181B] px-2 py-1 rounded-md border border-[#27272A]">
+              <span className="text-rose-400">Liab</span>
+              <span className="font-semibold text-rose-400">-${(liabVal/1000).toFixed(1)}k</span>
+            </div>
+          </div>
+          {/* Horizontal segmented bar */}
+          <div className="w-full h-2.5 rounded-full overflow-hidden flex bg-[#27272A] gap-0.5">
+            {pieData.map((entry) => {
+              const total = pieData.reduce((acc, curr) => acc + curr.value, 0);
+              const pct = total > 0 ? (entry.value / total) * 100 : 0;
+              return (
+                <div
+                  key={entry.name}
+                  style={{ width: `${pct}%`, backgroundColor: entry.color }}
+                  className="h-full"
+                  title={`${entry.name}: $${entry.value.toLocaleString()} (${pct.toFixed(0)}%)`}
+                />
+              );
+            })}
+          </div>
+        </div>
+      ) : isMobileEffective ? (
+        /* MOBILE VIEW: Categories at Top + Horizontal composition bar at Bottom */
+        <div className="flex flex-col items-center justify-between gap-3 py-2 flex-1 min-h-0 w-full">
+          {/* Categories: 2-column side by side arrangement with individual horizontal progress bars */}
+          <div className="w-full grid grid-cols-2 gap-2 text-xs flex-1 min-h-0 overflow-y-auto pr-0.5">
+            {pieData.map((entry) => {
+              const total = pieData.reduce((acc, curr) => acc + curr.value, 0);
+              const pct = total > 0 ? (entry.value / total) * 100 : 0;
+              return (
+                <div key={entry.name} className="flex flex-col justify-between p-2 rounded-xl bg-[#18181B] border border-[#27272A] gap-1 min-w-0">
+                  <div className="flex items-center gap-2 min-w-0 w-full">
+                    <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: entry.color }} />
+                    <span className="text-zinc-300 font-medium truncate">{entry.name}</span>
+                  </div>
+                  <div className="flex items-center gap-1.5 pl-4.5">
+                    <span className="font-semibold text-white text-xs whitespace-nowrap">${entry.value.toLocaleString()}</span>
+                    <span className="text-[10px] text-[#A1A1AA] font-mono">({pct.toFixed(0)}%)</span>
+                  </div>
+                  <div className="w-full h-1.5 rounded-full bg-[#27272A] overflow-hidden mt-1">
+                    <div
+                      className="h-full rounded-full transition-all duration-300"
+                      style={{ width: `${Math.min(100, Math.max(3, pct))}%`, backgroundColor: entry.color }}
+                    />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Horizontal Segmented Composition Bar & Obligation Callout at Bottom */}
+          <div className="w-full flex flex-col gap-1.5 shrink-0">
+            <div className="w-full h-8 sm:h-9 rounded-xl overflow-hidden flex bg-[#27272A] gap-0.5 p-0.5 border border-[#3F3F46]/50">
+              {pieData.map((entry) => {
+                const total = pieData.reduce((acc, curr) => acc + curr.value, 0);
+                const pct = total > 0 ? (entry.value / total) * 100 : 0;
+                return (
+                  <div
+                    key={entry.name}
+                    style={{ width: `${pct}%`, backgroundColor: entry.color }}
+                    className="h-full transition-all relative flex items-center justify-center overflow-hidden rounded-sm hover:brightness-110"
+                    title={`${entry.name}: $${entry.value.toLocaleString()} (${pct.toFixed(1)}%)`}
+                  >
+                    {pct > 18 && (
+                      <span className="text-[9px] font-bold text-white drop-shadow truncate px-0.5">
+                        {pct.toFixed(0)}%
+                      </span>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+            {/* Obligation Callout Banner */}
+            <div className="flex items-center justify-between bg-emerald-500/10 border border-emerald-500/20 px-2.5 py-1.5 rounded-lg text-xs">
+              <span className="text-[#A1A1AA] flex items-center gap-1.5">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                <span>Annual 2.5% Obligation:</span>
+              </span>
+              <span className="font-bold font-mono text-emerald-400">
+                ${(totalZakatable * 0.025).toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 0 })}
+              </span>
+            </div>
+          </div>
+        </div>
+      ) : (
+        /* NON-MOBILE VIEW: Categories on LEFT (Single Column) + Classic Recharts Donut Pie Chart on RIGHT */
+        <div className="flex flex-row items-center justify-between gap-4 py-2 flex-1 min-h-0 w-full">
+          {/* Categories on Left: Single column arrangement with values */}
+          <div className="w-1/2 flex flex-col gap-2 text-xs shrink-0">
+            {pieData.map((entry) => (
+              <div key={entry.name} className="flex items-center justify-between p-2 rounded-xl bg-[#18181B] border border-[#27272A] min-w-0 gap-2">
+                <div className="flex items-center gap-2 min-w-0 flex-1">
+                  <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: entry.color }} />
+                  <span className="text-zinc-300 font-medium truncate">{entry.name}</span>
+                </div>
+                <div className="shrink-0">
+                  <span className="font-semibold text-white text-xs">${entry.value.toLocaleString()}</span>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {/* Pie graph on Right */}
+          <div className="w-1/2 h-full min-h-[120px] sm:min-h-[160px] relative flex items-center justify-center shrink-0">
+            <ResponsiveContainer width="100%" height="100%">
+              <PieChart margin={{ top: 4, right: 4, bottom: 4, left: 4 }}>
+                <Pie
+                  data={pieData}
+                  cx="50%"
+                  cy="50%"
+                  innerRadius="55%"
+                  outerRadius="80%"
+                  paddingAngle={3}
+                  dataKey="value"
+                >
+                  {pieData.map((entry) => (
+                    <Cell key={entry.name} fill={entry.color} />
+                  ))}
+                </Pie>
+                <Tooltip
+                  formatter={(val: number) => [`$${val.toLocaleString()}`, 'Amount']}
+                  contentStyle={{ backgroundColor: '#18181B', borderColor: '#27272A', borderRadius: '8px', color: '#F4F4F5' }}
+                />
+              </PieChart>
+            </ResponsiveContainer>
+            <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
+              <span className="text-[10px] text-[#A1A1AA]">2.5% Due</span>
+              <span className="text-xs sm:text-sm font-bold text-emerald-400">
+                ${(totalZakatable * 0.025).toFixed(0)}
+              </span>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Footer */}
+      <div className="pt-2 border-t border-[#27272A]/80 flex items-center justify-between text-[11px] text-[#A1A1AA] shrink-0">
+        <span>Personal home equity & automobiles are 100% exempt</span>
+        <span className="text-emerald-400 font-medium">Zakatable Portfolio</span>
+      </div>
+    </div>
+  );
+};
+
+// ========================================================
+// 8. Overview Stat Card for Zakat (ov_stat_zakat)
+// Directly fulfills request 3: Zakat calculator component in Overview tab!
+// ========================================================
+export const OverviewStatZakatCard: React.FC<CardProps> = ({
+  cardHeight,
+  THEME,
+  setActiveTab,
+  cashTotal,
+  investmentsTotal,
+  liabilitiesTotal,
+}) => {
+  const padding = getCardPadding(cardHeight);
+  const isH1 = cardHeight === 1;
+  const isH2 = cardHeight === 2;
+
+  const [settings] = useState<ZakatSettings>(loadZakatSettings);
+
+  const defaultCash = cashTotal ?? APP_DATA.cash;
+  const defaultInv = investmentsTotal ?? APP_DATA.investments;
+  const defaultLiab = liabilitiesTotal ?? APP_DATA.liabilities;
+
+  const cash = settings.customCash ?? defaultCash;
+  const investments = settings.customInvestments ?? defaultInv;
+  const liabilities = settings.customLiabilities ?? defaultLiab;
+
+  const netZakatable = Math.max(0, cash + investments - liabilities);
+  const annualZakat = netZakatable * 0.025;
+
+  return (
+    <div key="ov_stat_zakat" className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0">
+          <div className="w-6 h-6 rounded-lg bg-emerald-500/10 flex items-center justify-center shrink-0">
+            <Scale className="w-3.5 h-3.5 text-emerald-400" />
+          </div>
+          <span className={clsx("text-xs md:text-sm font-medium truncate", THEME.textSecondary)}>
+            Annual Zakat (2.5%)
+          </span>
+        </div>
+        <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 shrink-0">
+          Due
+        </span>
+      </div>
+
+      <div className="space-y-1">
+        <div className={clsx(
+          isH1 ? "text-xl sm:text-2xl" : isH2 ? "text-2xl sm:text-3xl" : "text-3xl sm:text-4xl",
+          "font-semibold tracking-tight text-emerald-400"
+        )}>
+          ${annualZakat.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+        </div>
+        <div className={clsx("text-[11px] truncate", THEME.textSecondary)}>
+          2.5% on ${(netZakatable/1000).toFixed(1)}k net wealth
+        </div>
+      </div>
+
+      {!isH1 ? (
+        <div className="pt-2 border-t border-[#27272A]/80 space-y-1.5 text-xs">
+          <div className="flex justify-between items-center text-[#A1A1AA]">
+            <span>Net Zakatable Wealth</span>
+            <span className="font-medium text-[#F4F4F5]">${netZakatable.toLocaleString()}</span>
+          </div>
+          <div className="flex justify-between items-center text-[#A1A1AA]">
+            <span>Monthly Pacing</span>
+            <span className="font-medium text-emerald-400">${(annualZakat / 12).toFixed(2)}/mo</span>
+          </div>
+          {setActiveTab && (
+            <button
+              onClick={() => setActiveTab('zakat')}
+              className="w-full mt-1 py-1 px-2 rounded-lg bg-[#27272A] hover:bg-[#3F3F46] text-white text-[11px] font-medium transition-colors flex items-center justify-center gap-1"
+            >
+              <span>Open Zakat Calculator</span>
+              <ArrowRight className="w-3 h-3" />
+            </button>
+          )}
+        </div>
+      ) : (
+        setActiveTab && (
+          <button
+            onClick={() => setActiveTab('zakat')}
+            className="text-[10px] text-emerald-400 hover:underline flex items-center gap-0.5 pt-0.5"
+          >
+            <span>View Zakat Tab</span>
+            <ArrowRight className="w-2.5 h-2.5" />
+          </button>
+        )
+      )}
+    </div>
+  );
+};

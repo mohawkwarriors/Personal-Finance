@@ -1,0 +1,671 @@
+import React from 'react';
+import {
+  CreditCard, DollarSign, TrendingUp, PiggyBank, Banknote,
+  ArrowUpRight, ShieldCheck, AlertCircle, Layers, PieChart,
+  CheckCircle2, Sparkles, Building2, Wallet, Landmark
+} from 'lucide-react';
+import clsx from 'clsx';
+import { CardHeight, CardSize, getCardPadding } from '../../layoutConfig';
+import { isTrueIncomeTransaction, cleanTransactionName, formatSmartDate } from '../../lib/transactionUtils';
+import { getAccountCategory } from '../../lib/accountClassification';
+
+export interface GroupedCardProps {
+  cardHeight?: CardHeight;
+  cardWidth?: CardSize;
+  THEME: {
+    bg: string;
+    card: string;
+    border: string;
+    textPrimary: string;
+    textSecondary: string;
+    accent: string;
+    alert: string;
+  };
+  accounts?: any[];
+  transactions?: any[];
+  isSimpleFinConnected?: boolean;
+  classifications?: any;
+  setActiveTab?: (tab: any) => void;
+}
+
+// =========================================================================
+// 1. GROUPED CREDIT CARDS CARD (ov_group_credit_cards)
+// Combines all credit cards, limits, balances, and utilization into one card
+// =========================================================================
+export const GroupedCreditCardsCard: React.FC<GroupedCardProps> = ({
+  cardHeight = 2,
+  cardWidth = 'medium',
+  THEME,
+  accounts = [],
+  transactions = [],
+  isSimpleFinConnected = false,
+  classifications = {},
+  setActiveTab,
+}) => {
+  const effectiveHeight: CardHeight = (Number(cardHeight) >= 1 && Number(cardHeight) <= 4) ? (Number(cardHeight) as CardHeight) : 2;
+  const padding = getCardPadding(effectiveHeight);
+  const isH1 = effectiveHeight === 1;
+  const isH2 = effectiveHeight === 2;
+  const isH3 = effectiveHeight === 3;
+  const isH4 = effectiveHeight === 4;
+
+  // Filter all credit accounts
+  const creditCards = accounts.filter((a: any) => {
+    return getAccountCategory(a, classifications) === 'credit_card';
+  });
+
+  const hasLiveCreditCards = creditCards.length > 0;
+
+  // Compute total balance and limit
+  const totalBalance = hasLiveCreditCards
+    ? creditCards.reduce((sum: number, c: any) => sum + Math.abs(Number(c.balance) || 0), 0)
+    : (isSimpleFinConnected ? 0 : 3450);
+
+  // Approximate or calculate total limit
+  const totalLimit = hasLiveCreditCards
+    ? creditCards.reduce((sum: number, c: any) => {
+        const avail = Number(c.availableBalance);
+        const bal = Math.abs(Number(c.balance) || 0);
+        if (!isNaN(avail) && avail > 0) return sum + (avail + bal);
+        return sum + Math.max(5000, bal * 3);
+      }, 0)
+    : (isSimpleFinConnected ? 0 : 25000);
+
+  const utilization = totalLimit > 0 ? (totalBalance / totalLimit) * 100 : 0;
+  const utilizationTier = utilization < 10 ? 'Optimal' : utilization < 30 ? 'Good' : 'Elevated';
+  const utilizationColor = utilization < 10 ? 'text-emerald-400 bg-emerald-500/10 border-emerald-500/20' : utilization < 30 ? 'text-blue-400 bg-blue-500/10 border-blue-500/20' : 'text-amber-400 bg-amber-500/10 border-amber-500/20';
+
+  return (
+    <div className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
+      {/* Header */}
+      <div className="flex items-center justify-between gap-2 shrink-0">
+        <div className="flex items-center gap-2 min-w-0">
+          <div className="w-6 h-6 rounded-lg bg-rose-500/10 flex items-center justify-center shrink-0">
+            <CreditCard className="w-3.5 h-3.5 text-rose-400" />
+          </div>
+          <div className="min-w-0">
+            <h4 className="text-xs sm:text-sm font-medium text-[#F4F4F5] truncate">
+              Credit Cards Combined
+            </h4>
+          </div>
+        </div>
+        <div className="flex items-center gap-1.5 shrink-0">
+          <span className={clsx("text-[10px] font-semibold px-2 py-0.5 rounded-full border", utilizationColor)}>
+            {utilization.toFixed(1)}% Utilized ({utilizationTier})
+          </span>
+          {setActiveTab && (
+            <button
+              type="button"
+              onClick={() => setActiveTab('spending')}
+              className="p-1 text-zinc-400 hover:text-zinc-200 transition-colors"
+              title="View spending analysis"
+            >
+              <ArrowUpRight className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Main Metric */}
+      <div className={clsx(isH1 ? "flex items-baseline justify-between gap-2" : "space-y-1 my-1")}>
+        <div>
+          <div className={clsx(isH1 ? "text-xl sm:text-2xl" : isH2 ? "text-2xl sm:text-3xl" : "text-3xl", "font-semibold tracking-tight text-[#F4F4F5]")}>
+            ${totalBalance.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+          </div>
+          <div className="text-[11px] text-[#71717A] mt-0.5 flex items-center gap-2">
+            <span>Limit: ${totalLimit.toLocaleString(undefined, { maximumFractionDigits: 0 })}</span>
+            <span>·</span>
+            <span>Avail: ${(totalLimit - totalBalance).toLocaleString(undefined, { maximumFractionDigits: 0 })}</span>
+          </div>
+        </div>
+      </div>
+
+      {/* Utilization Bar */}
+      <div className="space-y-1">
+        <div className="w-full h-1.5 rounded-full bg-[#27272A] overflow-hidden">
+          <div
+            className={clsx(
+              "h-full rounded-full transition-all duration-500",
+              utilization < 10 ? "bg-emerald-500" : utilization < 30 ? "bg-blue-500" : "bg-amber-500"
+            )}
+            style={{ width: `${Math.min(100, Math.max(2, utilization))}%` }}
+          />
+        </div>
+      </div>
+
+      {/* Individual Card Breakdown (for H2, H3, H4) */}
+      {!isH1 && (
+        <div className="pt-2 border-t border-[#27272A]/80 space-y-1.5 text-xs overflow-hidden flex-1 min-h-0 pr-0.5">
+          {hasLiveCreditCards ? (
+            creditCards.slice(0, effectiveHeight === 2 ? 2 : effectiveHeight === 3 ? 4 : 8).map((card: any) => {
+              const cardBal = Math.abs(Number(card.balance) || 0);
+              const cardLimit = Number(card.availableBalance) > 0 ? (Number(card.availableBalance) + cardBal) : 5000;
+              const cardUtil = cardLimit > 0 ? (cardBal / cardLimit) * 100 : 0;
+              return (
+                <div key={card.id} className="flex items-center justify-between text-[#A1A1AA] hover:text-[#F4F4F5] transition-colors py-0.5">
+                  <div className="min-w-0 pr-2 flex items-center gap-1.5">
+                    <span className="w-1.5 h-1.5 rounded-full bg-rose-400 shrink-0" />
+                    <span className="truncate font-medium text-[11px] sm:text-xs text-zinc-300">{card.name}</span>
+                    <span className="text-[10px] text-zinc-500 hidden sm:inline">({card.orgName || 'Card'})</span>
+                  </div>
+                  <div className="text-right shrink-0 font-mono text-[11px] sm:text-xs">
+                    <span className="font-semibold text-[#F4F4F5]">
+                      ${cardBal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    </span>
+                    <span className="text-[10px] text-zinc-500 ml-1.5">
+                      ({cardUtil.toFixed(0)}%)
+                    </span>
+                  </div>
+                </div>
+              );
+            })
+          ) : (
+            isSimpleFinConnected ? (
+              <div className="text-[11px] text-zinc-400 py-1 text-center">
+                No credit cards linked in SimpleFIN. 0% credit card debt.
+              </div>
+            ) : (
+              <>
+                <div className="flex justify-between items-center text-[#A1A1AA] text-xs">
+                  <span>Chase Sapphire Preferred</span>
+                  <span className="font-medium text-[#F4F4F5]">$2,150.00 (14%)</span>
+                </div>
+                <div className="flex justify-between items-center text-[#A1A1AA] text-xs">
+                  <span>Amex Gold Card</span>
+                  <span className="font-medium text-[#F4F4F5]">$1,300.00 (13%)</span>
+                </div>
+              </>
+            )
+          )}
+        </div>
+      )}
+    </div>
+  );
+};
+
+// =========================================================================
+// 2. GROUPED INCOME CARD (ov_group_income)
+// Combines verified salary, dividends & passive earnings; FILTERS OUT ZELLE/TRANSFERS
+// =========================================================================
+export const GroupedIncomeCard: React.FC<GroupedCardProps> = ({
+  cardHeight = 2,
+  cardWidth = 'medium',
+  THEME,
+  accounts = [],
+  transactions = [],
+  isSimpleFinConnected = false,
+  setActiveTab,
+}) => {
+  const effectiveHeight: CardHeight = (Number(cardHeight) >= 1 && Number(cardHeight) <= 4) ? (Number(cardHeight) as CardHeight) : 2;
+  const padding = getCardPadding(effectiveHeight);
+  const isH1 = effectiveHeight === 1;
+  const isH2 = effectiveHeight === 2;
+  const isH3 = effectiveHeight === 3;
+  const isH4 = effectiveHeight === 4;
+
+  // Filter true income transactions (Salary, Direct Deposit, Dividends, Interest)
+  // Strictly filter out Zelle, Venmo, CashApp, and internal transfers
+  const trueIncomeTxs = transactions.filter(tx => isTrueIncomeTransaction(tx));
+
+  const verifiedMonthlyIncome = trueIncomeTxs.length > 0
+    ? trueIncomeTxs.reduce((sum, tx) => sum + Number(tx.amount), 0)
+    : (isSimpleFinConnected ? 0 : 6200);
+
+  // Group by source / description
+  const sourceBreakdown = React.useMemo(() => {
+    const grouped: Record<string, number> = {};
+    trueIncomeTxs.forEach((tx) => {
+      const cleanName = cleanTransactionName(tx.description || tx.category || 'Income Stream');
+      grouped[cleanName] = (grouped[cleanName] || 0) + Number(tx.amount);
+    });
+    return Object.entries(grouped)
+      .map(([name, amount]) => ({ name, amount }))
+      .sort((a, b) => b.amount - a.amount);
+  }, [trueIncomeTxs]);
+
+  return (
+    <div className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
+      {/* Header */}
+      <div className="flex items-center justify-between gap-2 shrink-0">
+        <div className="flex items-center gap-2 min-w-0">
+          <div className="w-6 h-6 rounded-lg bg-emerald-500/10 flex items-center justify-center shrink-0">
+            <DollarSign className="w-3.5 h-3.5 text-emerald-400" />
+          </div>
+          <div className="min-w-0">
+            <h4 className="text-xs sm:text-sm font-medium text-[#F4F4F5] truncate">
+              Verified Earned & Passive Income
+            </h4>
+          </div>
+        </div>
+        <div className="flex items-center gap-1.5 shrink-0">
+          <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+            Excludes Zelle/Transfers
+          </span>
+          {setActiveTab && (
+            <button
+              type="button"
+              onClick={() => setActiveTab('income')}
+              className="p-1 text-zinc-400 hover:text-zinc-200 transition-colors"
+              title="View income details"
+            >
+              <ArrowUpRight className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Main Total Metric */}
+      <div className={clsx(isH1 ? "flex items-baseline justify-between gap-2" : "space-y-1 my-1")}>
+        <div>
+          <div className={clsx(isH1 ? "text-xl sm:text-2xl" : isH2 ? "text-2xl sm:text-3xl" : "text-3xl", "font-semibold tracking-tight text-emerald-400")}>
+            +${verifiedMonthlyIncome.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+          </div>
+          <div className="text-[11px] text-[#71717A] mt-0.5">
+            {trueIncomeTxs.length > 0
+              ? `${trueIncomeTxs.length} verified income deposits logged this period`
+              : (isSimpleFinConnected ? 'No verified payroll/dividend deposits recorded' : 'Primary tech payroll + investment yields')}
+          </div>
+        </div>
+      </div>
+
+      {/* Income Streams Breakdown */}
+      {!isH1 && (
+        <div className="pt-2 border-t border-[#27272A]/80 space-y-1.5 text-xs overflow-hidden flex-1 min-h-0 pr-0.5">
+          {sourceBreakdown.length > 0 ? (
+            sourceBreakdown.slice(0, effectiveHeight === 2 ? 2 : effectiveHeight === 3 ? 4 : 8).map((source, i) => (
+              <div key={i} className="flex items-center justify-between text-[#A1A1AA] hover:text-[#F4F4F5] transition-colors py-0.5">
+                <div className="min-w-0 pr-2 flex items-center gap-1.5">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0" />
+                  <span className="truncate font-medium text-[11px] sm:text-xs text-zinc-300">{source.name}</span>
+                </div>
+                <span className="font-semibold text-emerald-400 text-[11px] sm:text-xs font-mono shrink-0">
+                  +${source.amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                </span>
+              </div>
+            ))
+          ) : (
+            isSimpleFinConnected ? (
+              <div className="text-[11px] text-zinc-400 py-1 text-center">
+                No direct payroll or dividend inflows detected. Transfers and peer payments are excluded.
+              </div>
+            ) : (
+              <>
+                <div className="flex justify-between items-center text-[#A1A1AA] text-xs">
+                  <span>Tech Corp Direct Deposit (Salary)</span>
+                  <span className="font-medium text-emerald-400">+$5,800.00</span>
+                </div>
+                <div className="flex justify-between items-center text-[#A1A1AA] text-xs">
+                  <span>Vanguard & HYSA Dividends / Yield</span>
+                  <span className="font-medium text-emerald-400">+$400.00</span>
+                </div>
+              </>
+            )
+          )}
+        </div>
+      )}
+    </div>
+  );
+};
+
+// =========================================================================
+// 3. GROUPED INVESTMENTS CARD (ov_group_investments)
+// Combines all taxable brokerage and non-retirement investment accounts
+// =========================================================================
+export const GroupedInvestmentsCard: React.FC<GroupedCardProps> = ({
+  cardHeight = 2,
+  cardWidth = 'medium',
+  THEME,
+  accounts = [],
+  transactions = [],
+  isSimpleFinConnected = false,
+  classifications = {},
+  setActiveTab,
+}) => {
+  const effectiveHeight: CardHeight = (Number(cardHeight) >= 1 && Number(cardHeight) <= 4) ? (Number(cardHeight) as CardHeight) : 2;
+  const padding = getCardPadding(effectiveHeight);
+  const isH1 = effectiveHeight === 1;
+  const isH2 = effectiveHeight === 2;
+
+  // Filter taxable investment & brokerage accounts (excluding cash & retirement)
+  const investAccounts = accounts.filter((a: any) => {
+    return getAccountCategory(a, classifications) === 'investment_taxable';
+  });
+
+  const totalInvestments = investAccounts.length > 0
+    ? investAccounts.reduce((sum, a) => sum + Math.max(0, Number(a.balance) || 0), 0)
+    : (isSimpleFinConnected ? 0 : 85100);
+
+  return (
+    <div className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
+      {/* Header */}
+      <div className="flex items-center justify-between gap-2 shrink-0">
+        <div className="flex items-center gap-2 min-w-0">
+          <div className="w-6 h-6 rounded-lg bg-blue-500/10 flex items-center justify-center shrink-0">
+            <TrendingUp className="w-3.5 h-3.5 text-blue-400" />
+          </div>
+          <div className="min-w-0">
+            <h4 className="text-xs sm:text-sm font-medium text-[#F4F4F5] truncate">
+              Taxable Brokerage Investments
+            </h4>
+          </div>
+        </div>
+        <div className="flex items-center gap-1.5 shrink-0">
+          <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-blue-500/10 text-blue-400 border border-blue-500/20">
+            {investAccounts.length > 0 ? `${investAccounts.length} Portfolios` : (isSimpleFinConnected ? 'No Portfolios' : '2 Holdings')}
+          </span>
+          {setActiveTab && (
+            <button
+              type="button"
+              onClick={() => setActiveTab('investments')}
+              className="p-1 text-zinc-400 hover:text-zinc-200 transition-colors"
+              title="View investments breakdown"
+            >
+              <ArrowUpRight className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Main Metric */}
+      <div className={clsx(isH1 ? "flex items-baseline justify-between gap-2" : "space-y-1 my-1")}>
+        <div>
+          <div className={clsx(isH1 ? "text-xl sm:text-2xl" : isH2 ? "text-2xl sm:text-3xl" : "text-3xl", "font-semibold tracking-tight text-[#F4F4F5]")}>
+            ${totalInvestments.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+          </div>
+          <div className="text-[11px] text-[#71717A] mt-0.5">
+            {investAccounts.length > 0
+              ? `Combined across ${investAccounts.length} taxable accounts`
+              : (isSimpleFinConnected ? 'No brokerage accounts synced' : 'Taxable equities & ETF portfolios')}
+          </div>
+        </div>
+      </div>
+
+      {/* Breakdown */}
+      {!isH1 && (
+        <div className="pt-2 border-t border-[#27272A]/80 space-y-1.5 text-xs overflow-hidden flex-1 min-h-0 pr-0.5">
+          {investAccounts.length > 0 ? (
+            investAccounts.slice(0, effectiveHeight === 2 ? 2 : effectiveHeight === 3 ? 4 : 8).map((acc: any) => {
+              const bal = Math.max(0, Number(acc.balance) || 0);
+              const pct = totalInvestments > 0 ? (bal / totalInvestments) * 100 : 0;
+              return (
+                <div key={acc.id} className="flex items-center justify-between text-[#A1A1AA] hover:text-[#F4F4F5] transition-colors py-0.5">
+                  <div className="min-w-0 pr-2 flex items-center gap-1.5">
+                    <span className="w-1.5 h-1.5 rounded-full bg-blue-400 shrink-0" />
+                    <span className="truncate font-medium text-[11px] sm:text-xs text-zinc-300">{acc.name}</span>
+                    <span className="text-[10px] text-zinc-500 hidden sm:inline">({acc.orgName || 'Brokerage'})</span>
+                  </div>
+                  <div className="text-right shrink-0 font-mono text-[11px] sm:text-xs">
+                    <span className="font-semibold text-[#F4F4F5]">
+                      ${bal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    </span>
+                    <span className="text-[10px] text-zinc-500 ml-1.5">
+                      ({pct.toFixed(0)}%)
+                    </span>
+                  </div>
+                </div>
+              );
+            })
+          ) : (
+            isSimpleFinConnected ? (
+              <div className="text-[11px] text-zinc-400 py-1 text-center">
+                No taxable brokerage accounts linked in SimpleFIN.
+              </div>
+            ) : (
+              <>
+                <div className="flex justify-between items-center text-[#A1A1AA] text-xs">
+                  <span>Vanguard Taxable Brokerage (VTI / VXUS)</span>
+                  <span className="font-medium text-[#F4F4F5]">$62,500.00 (73%)</span>
+                </div>
+                <div className="flex justify-between items-center text-[#A1A1AA] text-xs">
+                  <span>Fidelity Individual Account</span>
+                  <span className="font-medium text-[#F4F4F5]">$22,600.00 (27%)</span>
+                </div>
+              </>
+            )
+          )}
+        </div>
+      )}
+    </div>
+  );
+};
+
+// =========================================================================
+// 4. GROUPED RETIREMENT CARD (ov_group_retirement)
+// Combines all 401(k), 403(b), Roth IRAs, Traditional IRAs, and HSAs
+// =========================================================================
+export const GroupedRetirementCard: React.FC<GroupedCardProps> = ({
+  cardHeight = 2,
+  cardWidth = 'medium',
+  THEME,
+  accounts = [],
+  isSimpleFinConnected = false,
+  classifications = {},
+  setActiveTab,
+}) => {
+  const effectiveHeight: CardHeight = (Number(cardHeight) >= 1 && Number(cardHeight) <= 4) ? (Number(cardHeight) as CardHeight) : 2;
+  const padding = getCardPadding(effectiveHeight);
+  const isH1 = effectiveHeight === 1;
+  const isH2 = effectiveHeight === 2;
+
+  // Filter retirement accounts
+  const retAccounts = accounts.filter((a: any) => {
+    return getAccountCategory(a, classifications) === 'investment_retirement';
+  });
+
+  const totalRetirement = retAccounts.length > 0
+    ? retAccounts.reduce((sum, a) => sum + Math.max(0, Number(a.balance) || 0), 0)
+    : (isSimpleFinConnected ? 0 : 45000);
+
+  return (
+    <div className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
+      {/* Header */}
+      <div className="flex items-center justify-between gap-2 shrink-0">
+        <div className="flex items-center gap-2 min-w-0">
+          <div className="w-6 h-6 rounded-lg bg-purple-500/10 flex items-center justify-center shrink-0">
+            <PiggyBank className="w-3.5 h-3.5 text-purple-400" />
+          </div>
+          <div className="min-w-0">
+            <h4 className="text-xs sm:text-sm font-medium text-[#F4F4F5] truncate">
+              Tax-Advantaged Retirement Nest Egg
+            </h4>
+          </div>
+        </div>
+        <div className="flex items-center gap-1.5 shrink-0">
+          <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-purple-500/10 text-purple-400 border border-purple-500/20">
+            {retAccounts.length > 0 ? `${retAccounts.length} Plans` : (isSimpleFinConnected ? 'No Plans' : 'Tax-Sheltered')}
+          </span>
+          {setActiveTab && (
+            <button
+              type="button"
+              onClick={() => setActiveTab('investments')}
+              className="p-1 text-zinc-400 hover:text-zinc-200 transition-colors"
+              title="View retirement planning"
+            >
+              <ArrowUpRight className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Main Metric */}
+      <div className={clsx(isH1 ? "flex items-baseline justify-between gap-2" : "space-y-1 my-1")}>
+        <div>
+          <div className={clsx(isH1 ? "text-xl sm:text-2xl" : isH2 ? "text-2xl sm:text-3xl" : "text-3xl", "font-semibold tracking-tight text-[#F4F4F5]")}>
+            ${totalRetirement.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+          </div>
+          <div className="text-[11px] text-[#71717A] mt-0.5">
+            {retAccounts.length > 0
+              ? `Combined across ${retAccounts.length} 401(k) and IRA plans`
+              : (isSimpleFinConnected ? 'No 401(k) or IRA accounts found in SimpleFIN' : '401(k) + Roth IRA long-term nest egg')}
+          </div>
+        </div>
+      </div>
+
+      {/* Breakdown */}
+      {!isH1 && (
+        <div className="pt-2 border-t border-[#27272A]/80 space-y-1.5 text-xs overflow-hidden flex-1 min-h-0 pr-0.5">
+          {retAccounts.length > 0 ? (
+            retAccounts.slice(0, effectiveHeight === 2 ? 2 : effectiveHeight === 3 ? 4 : 8).map((acc: any) => {
+              const bal = Math.max(0, Number(acc.balance) || 0);
+              const pct = totalRetirement > 0 ? (bal / totalRetirement) * 100 : 0;
+              return (
+                <div key={acc.id} className="flex items-center justify-between text-[#A1A1AA] hover:text-[#F4F4F5] transition-colors py-0.5">
+                  <div className="min-w-0 pr-2 flex items-center gap-1.5">
+                    <span className="w-1.5 h-1.5 rounded-full bg-purple-400 shrink-0" />
+                    <span className="truncate font-medium text-[11px] sm:text-xs text-zinc-300">{acc.name}</span>
+                    <span className="text-[10px] text-zinc-500 hidden sm:inline">({acc.orgName || 'Retirement'})</span>
+                  </div>
+                  <div className="text-right shrink-0 font-mono text-[11px] sm:text-xs">
+                    <span className="font-semibold text-[#F4F4F5]">
+                      ${bal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    </span>
+                    <span className="text-[10px] text-zinc-500 ml-1.5">
+                      ({pct.toFixed(0)}%)
+                    </span>
+                  </div>
+                </div>
+              );
+            })
+          ) : (
+            isSimpleFinConnected ? (
+              <div className="text-[11px] text-zinc-400 py-1 text-center">
+                No tax-advantaged retirement accounts connected in SimpleFIN.
+              </div>
+            ) : (
+              <>
+                <div className="flex justify-between items-center text-[#A1A1AA] text-xs">
+                  <span>Fidelity 401(k) (Employer Match)</span>
+                  <span className="font-medium text-[#F4F4F5]">$30,000.00 (67%)</span>
+                </div>
+                <div className="flex justify-between items-center text-[#A1A1AA] text-xs">
+                  <span>Vanguard Roth IRA</span>
+                  <span className="font-medium text-[#F4F4F5]">$15,000.00 (33%)</span>
+                </div>
+              </>
+            )
+          )}
+        </div>
+      )}
+    </div>
+  );
+};
+
+// =========================================================================
+// 5. GROUPED CASH & LIQUIDITY CARD (ov_group_cash)
+// Combines all checking, savings, HYSA, and depository accounts
+// =========================================================================
+export const GroupedCashCard: React.FC<GroupedCardProps> = ({
+  cardHeight = 2,
+  cardWidth = 'medium',
+  THEME,
+  accounts = [],
+  transactions = [],
+  isSimpleFinConnected = false,
+  classifications = {},
+  setActiveTab,
+}) => {
+  const effectiveHeight: CardHeight = (Number(cardHeight) >= 1 && Number(cardHeight) <= 4) ? (Number(cardHeight) as CardHeight) : 2;
+  const padding = getCardPadding(effectiveHeight);
+  const isH1 = effectiveHeight === 1;
+  const isH2 = effectiveHeight === 2;
+
+  // Filter cash accounts
+  const cashAccounts = accounts.filter((a: any) => {
+    return getAccountCategory(a, classifications) === 'cash';
+  });
+
+  const totalCash = cashAccounts.length > 0
+    ? cashAccounts.reduce((sum, a) => sum + Math.max(0, Number(a.balance) || 0), 0)
+    : (isSimpleFinConnected ? 0 : 12400);
+
+  const checkingTotal = cashAccounts
+    .filter(a => (a.type || '').toLowerCase().includes('check') || (a.name || '').toLowerCase().includes('check'))
+    .reduce((sum, a) => sum + Math.max(0, Number(a.balance) || 0), 0);
+
+  const savingsTotal = totalCash - checkingTotal;
+
+  return (
+    <div className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
+      {/* Header */}
+      <div className="flex items-center justify-between gap-2 shrink-0">
+        <div className="flex items-center gap-2 min-w-0">
+          <div className="w-6 h-6 rounded-lg bg-emerald-500/10 flex items-center justify-center shrink-0">
+            <Landmark className="w-3.5 h-3.5 text-emerald-400" />
+          </div>
+          <div className="min-w-0">
+            <h4 className="text-xs sm:text-sm font-medium text-[#F4F4F5] truncate">
+              Liquid Cash & Reserves
+            </h4>
+          </div>
+        </div>
+        <div className="flex items-center gap-1.5 shrink-0">
+          <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+            {cashAccounts.length > 0 ? `${cashAccounts.length} Depository Accounts` : 'Liquid Funds'}
+          </span>
+          {setActiveTab && (
+            <button
+              type="button"
+              onClick={() => setActiveTab('cash')}
+              className="p-1 text-zinc-400 hover:text-zinc-200 transition-colors"
+              title="View cash management"
+            >
+              <ArrowUpRight className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Main Metric */}
+      <div className={clsx(isH1 ? "flex items-baseline justify-between gap-2" : "space-y-1 my-1")}>
+        <div>
+          <div className={clsx(isH1 ? "text-xl sm:text-2xl" : isH2 ? "text-2xl sm:text-3xl" : "text-3xl", "font-semibold tracking-tight text-[#F4F4F5]")}>
+            ${totalCash.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+          </div>
+          <div className="text-[11px] text-[#71717A] mt-0.5">
+            Liquid Cash: ${checkingTotal.toLocaleString(undefined, { maximumFractionDigits: 0 })} · Savings: ${savingsTotal.toLocaleString(undefined, { maximumFractionDigits: 0 })}
+          </div>
+        </div>
+      </div>
+
+      {/* Breakdown */}
+      {!isH1 && (
+        <div className="pt-2 border-t border-[#27272A]/80 space-y-1.5 text-xs overflow-hidden flex-1 min-h-0 pr-0.5">
+          {cashAccounts.length > 0 ? (
+            cashAccounts.slice(0, effectiveHeight === 2 ? 2 : effectiveHeight === 3 ? 4 : 8).map((acc: any) => {
+              const bal = Math.max(0, Number(acc.balance) || 0);
+              return (
+                <div key={acc.id} className="flex items-center justify-between text-[#A1A1AA] hover:text-[#F4F4F5] transition-colors py-0.5">
+                  <div className="min-w-0 pr-2 flex items-center gap-1.5">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0" />
+                    <span className="truncate font-medium text-[11px] sm:text-xs text-zinc-300">{acc.name}</span>
+                    <span className="text-[10px] text-zinc-500 hidden sm:inline">({acc.orgName || acc.type || 'Bank'})</span>
+                  </div>
+                  <span className="font-semibold text-[#F4F4F5] text-[11px] sm:text-xs font-mono shrink-0">
+                    ${bal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  </span>
+                </div>
+              );
+            })
+          ) : (
+            isSimpleFinConnected ? (
+              <div className="text-[11px] text-zinc-400 py-1 text-center">
+                No liquid cash accounts detected in SimpleFIN.
+              </div>
+            ) : (
+              <>
+                <div className="flex justify-between items-center text-[#A1A1AA] text-xs">
+                  <span>Primary Cash Account (Chase)</span>
+                  <span className="font-medium text-[#F4F4F5]">$8,450.00</span>
+                </div>
+                <div className="flex justify-between items-center text-[#A1A1AA] text-xs">
+                  <span>High-Yield Savings (Ally 4.25% APY)</span>
+                  <span className="font-medium text-[#F4F4F5]">$3,950.00</span>
+                </div>
+              </>
+            )
+          )}
+        </div>
+      )}
+    </div>
+  );
+};

@@ -1,0 +1,1075 @@
+import React, { useState, useMemo, useRef, useEffect } from 'react';
+import {
+  Sliders, Eye, Check, Banknote, CreditCard, TrendingUp, PiggyBank, Landmark, SlidersHorizontal, Settings, ChevronDown
+} from 'lucide-react';
+import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip, BarChart, Bar } from 'recharts';
+import clsx from 'clsx';
+import { getAccountCategory, getAccountOwnership, AccountClassificationMap, AccountOwnershipMap } from '../../lib/accountClassification';
+import { CardHeight, CardSize } from '../../layoutConfig';
+
+// Demo datasets
+const DEMO_ASSETS = [
+  { id: 'demo_cash_1', name: 'Chase Checking', balance: 8450, category: 'cash', ownership: 'joint', orgName: 'Chase' },
+  { id: 'demo_cash_2', name: 'Ally Savings', balance: 3950, category: 'cash', ownership: 'joint', orgName: 'Ally Bank' },
+  { id: 'demo_inv_1', name: 'Vanguard Brokerage', balance: 62500, category: 'investment_taxable', ownership: 'saahir', orgName: 'Vanguard' },
+  { id: 'demo_inv_2', name: 'Fidelity Individual', balance: 22600, category: 'investment_taxable', ownership: 'saahir', orgName: 'Fidelity' },
+  { id: 'demo_ret_1', name: 'Fidelity 401(k)', balance: 83200, category: 'investment_retirement', ownership: 'saahir', orgName: 'Fidelity' },
+  { id: 'demo_ret_2', name: 'Vanguard Roth IRA', balance: 26600, category: 'investment_retirement', ownership: 'yasmeen', orgName: 'Vanguard' },
+];
+
+const DEMO_LIABILITIES = [
+  { id: 'demo_liab_1', name: 'Chase Sapphire', balance: -1850, category: 'credit_card', ownership: 'joint', orgName: 'Chase' },
+  { id: 'demo_liab_2', name: 'Amex Gold', balance: -1150, category: 'credit_card', ownership: 'saahir', orgName: 'American Express' },
+];
+
+// Helper to load/save selection
+function getSavedGraphAccounts(cardId: string, defaultIds: string[]): string[] {
+  if (typeof window === 'undefined' || !window.localStorage) return defaultIds;
+  try {
+    const raw = localStorage.getItem(`graph_accounts_filter_${cardId}`);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) return parsed;
+    }
+  } catch {}
+  return defaultIds;
+}
+
+function saveGraphAccounts(cardId: string, ids: string[]) {
+  if (typeof window === 'undefined' || !window.localStorage) return;
+  try {
+    localStorage.setItem(`graph_accounts_filter_${cardId}`, JSON.stringify(ids));
+  } catch {}
+  fetch('/api/account-settings', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      graphAccountFilters: { [cardId]: ids },
+    }),
+  }).catch(() => {});
+}
+
+interface CommonProps {
+  cardHeight: CardHeight;
+  cardWidth: CardSize;
+  THEME: {
+    bg: string;
+    card: string;
+    border: string;
+    textPrimary: string;
+    textSecondary: string;
+    accent: string;
+    alert: string;
+  };
+  accountsList: any[];
+  classifications: AccountClassificationMap;
+  ownership: AccountOwnershipMap;
+  isSimpleFinConnected: boolean;
+  padding: string;
+  isH1: boolean;
+  getTitle: (id: string, fallback: string) => string;
+}
+
+// -------------------------------------------------------------------------
+// 1. Assets & Liabilities History Card
+// -------------------------------------------------------------------------
+interface AssetsLiabilitiesHistoryCardProps extends CommonProps {
+  assetsLiabilitiesMonthlyData: any[];
+  netWorthTimeframe: 'YTD' | '3M' | '6M' | '1Y';
+  setNetWorthTimeframe: (tf: 'YTD' | '3M' | '6M' | '1Y') => void;
+}
+
+export const AssetsLiabilitiesHistoryCard: React.FC<AssetsLiabilitiesHistoryCardProps> = (props) => {
+  const { cardHeight, THEME, accountsList, classifications, isSimpleFinConnected, padding, isH1, getTitle } = props;
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  const hasLiveAccounts = accountsList.length > 0;
+  const candidateAccounts = useMemo(() => {
+    if (hasLiveAccounts) {
+      // Remove loans and mortgages per user request
+      return accountsList.filter((a) => {
+        const bal = Number(a.balance);
+        if (bal < 0) {
+          const t = (a.type || '').toLowerCase();
+          const n = (a.name || '').toLowerCase();
+          if (t.includes('loan') || t.includes('mortgage') || n.includes('loan') || n.includes('mortgage')) {
+            return false;
+          }
+        }
+        return true;
+      });
+    }
+    return [...DEMO_ASSETS, ...DEMO_LIABILITIES];
+  }, [hasLiveAccounts, accountsList]);
+
+  const [selectedIds, setSelectedIds] = useState<string[]>(() => {
+    const defaultIds = candidateAccounts.map(a => a.id);
+    return getSavedGraphAccounts('nw_assets_liabilities_history', defaultIds);
+  });
+
+  const toggleAccount = (id: string) => {
+    const updated = selectedIds.includes(id)
+      ? selectedIds.filter(x => x !== id)
+      : [...selectedIds, id];
+    setSelectedIds(updated);
+    saveGraphAccounts('nw_assets_liabilities_history', updated);
+  };
+
+  const selectAll = () => {
+    const allIds = candidateAccounts.map(a => a.id);
+    setSelectedIds(allIds);
+    saveGraphAccounts('nw_assets_liabilities_history', allIds);
+  };
+
+  const selectNone = () => {
+    setSelectedIds([]);
+    saveGraphAccounts('nw_assets_liabilities_history', []);
+  };
+
+  useEffect(() => {
+    function handleClickOutside(event: MouseEvent) {
+      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
+        setIsSettingsOpen(false);
+      }
+    }
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
+  const scaledData = useMemo(() => {
+    const fullAssets = candidateAccounts.filter(a => Number(a.balance) > 0).reduce((sum, a) => sum + Number(a.balance), 0);
+    const fullLiab = Math.abs(candidateAccounts.filter(a => Number(a.balance) < 0).reduce((sum, a) => sum + Number(a.balance), 0));
+
+    const selectedAssets = candidateAccounts.filter(a => selectedIds.includes(a.id) && Number(a.balance) > 0).reduce((sum, a) => sum + Number(a.balance), 0);
+    const selectedLiab = Math.abs(candidateAccounts.filter(a => selectedIds.includes(a.id) && Number(a.balance) < 0).reduce((sum, a) => sum + Number(a.balance), 0));
+
+    const assetsRatio = fullAssets > 0 ? selectedAssets / fullAssets : 0;
+    const liabRatio = fullLiab > 0 ? selectedLiab / fullLiab : 0;
+
+    return props.assetsLiabilitiesMonthlyData.map(d => ({
+      ...d,
+      assets: Number((d.assets * assetsRatio).toFixed(2)),
+      liabilities: Number((d.liabilities * liabRatio).toFixed(2)),
+    }));
+  }, [selectedIds, candidateAccounts, props.assetsLiabilitiesMonthlyData]);
+
+  const activeAssetsTotal = useMemo(() => {
+    return candidateAccounts.filter(a => selectedIds.includes(a.id) && Number(a.balance) > 0).reduce((sum, a) => sum + Number(a.balance), 0);
+  }, [selectedIds, candidateAccounts]);
+
+  const activeLiabilitiesTotal = useMemo(() => {
+    return Math.abs(candidateAccounts.filter(a => selectedIds.includes(a.id) && Number(a.balance) < 0).reduce((sum, a) => sum + Number(a.balance), 0));
+  }, [selectedIds, candidateAccounts]);
+
+  const activeNetWorth = activeAssetsTotal - activeLiabilitiesTotal;
+
+  const yDomain = useMemo(() => {
+    if (!scaledData || scaledData.length === 0) return ['auto', 'auto'];
+    let minVal = Infinity;
+    let maxVal = -Infinity;
+    scaledData.forEach(d => {
+      if (d.assets !== undefined && d.assets < minVal) minVal = d.assets;
+      if (d.assets !== undefined && d.assets > maxVal) maxVal = d.assets;
+      if (d.liabilities !== undefined && d.liabilities < minVal) minVal = d.liabilities;
+      if (d.liabilities !== undefined && d.liabilities > maxVal) maxVal = d.liabilities;
+    });
+    if (minVal === Infinity || maxVal === -Infinity) return ['auto', 'auto'];
+    const paddingVal = (maxVal - minVal) * 0.05 || maxVal * 0.02 || 1000;
+    const computedMin = Math.max(0, Math.floor(minVal - paddingVal));
+    const computedMax = Math.ceil(maxVal + paddingVal);
+    return [computedMin, computedMax];
+  }, [scaledData]);
+
+  return (
+    <div key="nw_assets_liabilities_history" className={clsx("w-full h-full flex flex-col justify-between select-text relative", padding)}>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-2 shrink-0">
+        <div>
+          <h3 className="font-medium text-sm sm:text-base flex items-center gap-1.5">
+            <span>{getTitle('nw_assets_liabilities_history', 'Assets & Liabilities History')}</span>
+            
+            {/* Account Settings Overlay Dropdown Select Box */}
+            <div className="relative inline-block text-left" ref={containerRef}>
+              <button
+                onClick={() => setIsSettingsOpen(!isSettingsOpen)}
+                className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg text-[11px] text-[#A1A1AA] hover:text-[#F4F4F5] bg-[#27272A]/40 hover:bg-[#27272A]/80 border border-[#3F3F46]/30 transition-all cursor-pointer font-medium"
+                title="Choose displayed accounts"
+              >
+                <span>Accounts ({selectedIds.length}/{candidateAccounts.length})</span>
+                <ChevronDown className="w-3 h-3 opacity-60" />
+              </button>
+              
+              {isSettingsOpen && (
+                <div className="absolute left-0 mt-1.5 w-64 bg-[#18181B] border border-[#27272A] rounded-xl shadow-2xl p-2.5 z-50 flex flex-col gap-1.5">
+                  <div className="flex items-center justify-between border-b border-[#27272A] pb-1.5">
+                    <span className="text-xs font-semibold text-white">Display Accounts</span>
+                    <div className="flex gap-1.5">
+                      <button onClick={selectAll} className="text-[10px] text-blue-400 hover:underline cursor-pointer">All</button>
+                      <span className="text-[10px] text-zinc-600">·</span>
+                      <button onClick={selectNone} className="text-[10px] text-blue-400 hover:underline cursor-pointer">None</button>
+                    </div>
+                  </div>
+                  <div className="max-h-48 overflow-y-auto space-y-1 pr-1">
+                    {candidateAccounts.map(a => (
+                      <label key={a.id} className="flex items-center justify-between p-1.5 rounded hover:bg-[#27272A] cursor-pointer text-xs transition-colors">
+                        <div className="flex items-center gap-2 min-w-0 pr-2">
+                          <input
+                            type="checkbox"
+                            checked={selectedIds.includes(a.id)}
+                            onChange={() => toggleAccount(a.id)}
+                            className="rounded border-[#3F3F46] bg-[#18181B] text-[#10B981] focus:ring-emerald-500/20 cursor-pointer"
+                          />
+                          <div className="truncate">
+                            <span className="font-medium text-[#F4F4F5] truncate block">{a.name}</span>
+                            {a.orgName && <span className="text-[9px] text-zinc-500 block leading-none">{a.orgName}</span>}
+                          </div>
+                        </div>
+                        <span className={clsx("font-mono text-[11px]", Number(a.balance) < 0 ? "text-rose-400" : "text-emerald-400")}>
+                          ${Math.abs(Number(a.balance) || 0).toLocaleString(undefined, { maximumFractionDigits: 0 })}
+                        </span>
+                      </label>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          </h3>
+          <div className="flex items-center gap-3 mt-0.5 text-xs">
+            <span className="flex items-center gap-1">
+              <span className="w-2 h-2 rounded-full bg-[#10B981]" /> Assets (${(activeAssetsTotal / 1000).toFixed(1)}k)
+            </span>
+            <span className="flex items-center gap-1">
+              <span className="w-2 h-2 rounded-full bg-[#F43F5E]" /> Liabilities (${(activeLiabilitiesTotal / 1000).toFixed(1)}k)
+            </span>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
+          <div className="flex items-center bg-[#27272A] p-0.5 rounded-lg border border-[#3F3F46]/60">
+            {(['YTD', '3M', '6M', '1Y'] as const).map((tf) => (
+              <button
+                key={tf}
+                onClick={() => props.setNetWorthTimeframe(tf)}
+                className={clsx(
+                  "px-2 py-0.5 text-xs font-medium rounded-md transition-all",
+                  props.netWorthTimeframe === tf ? "bg-[#10B981] text-[#0A0A0A] font-semibold" : "text-[#A1A1AA] hover:text-[#F4F4F5]"
+                )}
+              >
+                {tf}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {isH1 ? (
+        <div className="grid grid-cols-3 gap-2 my-auto text-center">
+          <div className="bg-[#18181B] p-2 rounded-xl border border-[#27272A]">
+            <span className="text-[10px] text-[#A1A1AA] block">Assets</span>
+            <span className="text-xs sm:text-sm font-semibold text-emerald-400">
+              ${(activeAssetsTotal / 1000).toFixed(1)}k
+            </span>
+          </div>
+          <div className="bg-[#18181B] p-2 rounded-xl border border-[#27272A]">
+            <span className="text-[10px] text-[#A1A1AA] block">Liabilities</span>
+            <span className="text-xs sm:text-sm font-semibold text-rose-400">
+              -${(activeLiabilitiesTotal / 1000).toFixed(1)}k
+            </span>
+          </div>
+          <div className="bg-[#18181B] p-2 rounded-xl border border-[#27272A]">
+            <span className="text-[10px] text-[#A1A1AA] block">Net Worth</span>
+            <span className="text-xs sm:text-sm font-semibold text-[#F4F4F5]">
+              ${(activeNetWorth / 1000).toFixed(1)}k
+            </span>
+          </div>
+        </div>
+      ) : (
+        <div className="w-full flex-1 min-h-0 relative">
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart data={scaledData} margin={{ top: 5, right: 10, left: -15, bottom: 0 }}>
+              <XAxis dataKey="month" stroke="#27272A" tick={{ fill: '#A1A1AA', fontSize: 11 }} axisLine={false} tickLine={false} />
+              <YAxis
+                stroke="#27272A"
+                tick={{ fill: '#A1A1AA', fontSize: 10 }}
+                tickFormatter={(val) => `$${(val / 1000).toFixed(0)}k`}
+                axisLine={false}
+                tickLine={false}
+                domain={yDomain}
+              />
+              <Tooltip
+                contentStyle={{ backgroundColor: '#18181B', border: '1px solid #27272A', borderRadius: '8px', color: '#F4F4F5' }}
+                formatter={(val: number, name: string) => [`$${val.toLocaleString()}`, name === 'assets' ? 'Assets' : 'Liabilities']}
+              />
+              <Bar dataKey="assets" fill="#10B981" radius={[4, 4, 0, 0]} />
+              <Bar dataKey="liabilities" fill="#F43F5E" radius={[4, 4, 0, 0]} />
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
+      )}
+    </div>
+  );
+};
+
+
+// -------------------------------------------------------------------------
+// 2. Cash Monthly Trend Card
+// -------------------------------------------------------------------------
+interface CashMonthlyTrendCardProps extends CommonProps {
+  cashMonthlyData: any[];
+  cashTimeframe: 'YTD' | '3M' | '6M' | '1Y';
+  setCashTimeframe: (tf: 'YTD' | '3M' | '6M' | '1Y') => void;
+}
+
+export const CashMonthlyTrendCard: React.FC<CashMonthlyTrendCardProps> = (props) => {
+  const { cardHeight, THEME, accountsList, classifications, isSimpleFinConnected, padding, isH1, getTitle } = props;
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  const hasLiveAccounts = accountsList.length > 0;
+  const candidateAccounts = useMemo(() => {
+    const raw = hasLiveAccounts ? accountsList : [...DEMO_ASSETS];
+    return raw.filter(a => getAccountCategory(a, classifications) === 'cash');
+  }, [hasLiveAccounts, accountsList, classifications]);
+
+  const [selectedIds, setSelectedIds] = useState<string[]>(() => {
+    const defaultIds = candidateAccounts.map(a => a.id);
+    return getSavedGraphAccounts('cash_monthly_trend', defaultIds);
+  });
+
+  const toggleAccount = (id: string) => {
+    const updated = selectedIds.includes(id)
+      ? selectedIds.filter(x => x !== id)
+      : [...selectedIds, id];
+    setSelectedIds(updated);
+    saveGraphAccounts('cash_monthly_trend', updated);
+  };
+
+  const selectAll = () => {
+    const allIds = candidateAccounts.map(a => a.id);
+    setSelectedIds(allIds);
+    saveGraphAccounts('cash_monthly_trend', allIds);
+  };
+
+  const selectNone = () => {
+    setSelectedIds([]);
+    saveGraphAccounts('cash_monthly_trend', []);
+  };
+
+  useEffect(() => {
+    function handleClickOutside(event: MouseEvent) {
+      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
+        setIsSettingsOpen(false);
+      }
+    }
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
+  const scaledData = useMemo(() => {
+    const fullChecking = candidateAccounts.filter(a => a.name.toLowerCase().includes('check') || a.type === 'checking').reduce((sum, a) => sum + Math.max(0, Number(a.balance) || 0), 0);
+    const fullSavings = candidateAccounts.filter(a => !a.name.toLowerCase().includes('check') && a.type !== 'checking').reduce((sum, a) => sum + Math.max(0, Number(a.balance) || 0), 0);
+
+    const selChecking = candidateAccounts.filter(a => selectedIds.includes(a.id) && (a.name.toLowerCase().includes('check') || a.type === 'checking')).reduce((sum, a) => sum + Math.max(0, Number(a.balance) || 0), 0);
+    const selSavings = candidateAccounts.filter(a => selectedIds.includes(a.id) && !(a.name.toLowerCase().includes('check') || a.type === 'checking')).reduce((sum, a) => sum + Math.max(0, Number(a.balance) || 0), 0);
+
+    const checkingRatio = fullChecking > 0 ? selChecking / fullChecking : 0;
+    const savingsRatio = fullSavings > 0 ? selSavings / fullSavings : 0;
+
+    return props.cashMonthlyData.map(d => {
+      const checking = Number((d.checking * checkingRatio).toFixed(2));
+      const savings = Number((d.savings * savingsRatio).toFixed(2));
+      return {
+        ...d,
+        checking,
+        savings,
+        amount: Number((checking + savings).toFixed(2)),
+      };
+    });
+  }, [selectedIds, candidateAccounts, props.cashMonthlyData]);
+
+  const activeTotal = useMemo(() => {
+    return candidateAccounts.filter(a => selectedIds.includes(a.id)).reduce((sum, a) => sum + Math.max(0, Number(a.balance) || 0), 0);
+  }, [selectedIds, candidateAccounts]);
+
+  const yDomain = useMemo(() => {
+    if (!scaledData || scaledData.length === 0) return ['auto', 'auto'];
+    const values = scaledData.map(d => d.amount).filter(v => typeof v === 'number');
+    if (values.length === 0) return ['auto', 'auto'];
+    const minVal = Math.min(...values);
+    const maxVal = Math.max(...values);
+    const range = maxVal - minVal;
+    const pad = range * 0.03 || maxVal * 0.01 || 500;
+    const computedMin = Math.max(0, Math.floor(minVal - pad));
+    const computedMax = Math.ceil(maxVal + pad);
+    return [computedMin, computedMax];
+  }, [scaledData]);
+
+  return (
+    <div key="cash_monthly_trend" className={clsx("w-full h-full flex flex-col justify-between select-text relative", padding)}>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-2 shrink-0">
+        <div>
+          <h3 className="font-medium text-sm sm:text-base flex items-center gap-1.5">
+            <span>{getTitle('cash_monthly_trend', 'Monthly Cash Balance')}</span>
+            
+            {/* Account Settings Overlay Dropdown Select Box */}
+            <div className="relative inline-block text-left" ref={containerRef}>
+              <button
+                onClick={() => setIsSettingsOpen(!isSettingsOpen)}
+                className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg text-[11px] text-[#A1A1AA] hover:text-[#F4F4F5] bg-[#27272A]/40 hover:bg-[#27272A]/80 border border-[#3F3F46]/30 transition-all cursor-pointer font-medium"
+                title="Choose displayed cash accounts"
+              >
+                <span>Accounts ({selectedIds.length}/{candidateAccounts.length})</span>
+                <ChevronDown className="w-3 h-3 opacity-60" />
+              </button>
+              
+              {isSettingsOpen && (
+                <div className="absolute left-0 mt-1.5 w-64 bg-[#18181B] border border-[#27272A] rounded-xl shadow-2xl p-2.5 z-50 flex flex-col gap-1.5">
+                  <div className="flex items-center justify-between border-b border-[#27272A] pb-1.5">
+                    <span className="text-xs font-semibold text-white">Display Cash Accounts</span>
+                    <div className="flex gap-1.5">
+                      <button onClick={selectAll} className="text-[10px] text-blue-400 hover:underline cursor-pointer">All</button>
+                      <span className="text-[10px] text-zinc-600">·</span>
+                      <button onClick={selectNone} className="text-[10px] text-blue-400 hover:underline cursor-pointer">None</button>
+                    </div>
+                  </div>
+                  <div className="max-h-48 overflow-y-auto space-y-1 pr-1">
+                    {candidateAccounts.map(a => (
+                      <label key={a.id} className="flex items-center justify-between p-1.5 rounded hover:bg-[#27272A] cursor-pointer text-xs transition-colors">
+                        <div className="flex items-center gap-2 min-w-0 pr-2">
+                          <input
+                            type="checkbox"
+                            checked={selectedIds.includes(a.id)}
+                            onChange={() => toggleAccount(a.id)}
+                            className="rounded border-[#3F3F46] bg-[#18181B] text-[#10B981] focus:ring-emerald-500/20 cursor-pointer"
+                          />
+                          <div className="truncate">
+                            <span className="font-medium text-[#F4F4F5] truncate block">{a.name}</span>
+                            {a.orgName && <span className="text-[9px] text-zinc-500 block leading-none">{a.orgName}</span>}
+                          </div>
+                        </div>
+                        <span className="font-mono text-[11px] text-emerald-400">
+                          ${Math.max(0, Number(a.balance) || 0).toLocaleString(undefined, { maximumFractionDigits: 0 })}
+                        </span>
+                      </label>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          </h3>
+          <p className={clsx("text-xs mt-0.5", THEME.textSecondary)}>
+            Liquidity total: ${activeTotal.toLocaleString()}
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
+          <div className="flex items-center bg-[#27272A] p-0.5 rounded-lg border border-[#3F3F46]/60">
+            {(['YTD', '3M', '6M', '1Y'] as const).map((tf) => (
+              <button
+                key={tf}
+                onClick={() => props.setCashTimeframe(tf)}
+                className={clsx(
+                  "px-2 py-0.5 text-xs font-medium rounded-md transition-all",
+                  props.cashTimeframe === tf ? "bg-[#10B981] text-[#0A0A0A] font-semibold" : "text-[#A1A1AA] hover:text-[#F4F4F5]"
+                )}
+              >
+                {tf}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {isH1 ? (
+        <div className="grid grid-cols-2 gap-2 my-auto text-center">
+          <div className="bg-[#18181B] p-2 rounded-xl border border-[#27272A]">
+            <span className="text-[10px] text-[#A1A1AA] block">Total Liquid</span>
+            <span className="text-sm font-semibold text-[#F4F4F5]">
+              ${activeTotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            </span>
+          </div>
+          <div className="bg-[#18181B] p-2 rounded-xl border border-[#27272A]">
+            <span className="text-[10px] text-[#A1A1AA] block">Status</span>
+            <span className="text-sm font-semibold text-emerald-400">Synchronized</span>
+          </div>
+        </div>
+      ) : (
+        <div className="w-full flex-1 min-h-0 relative">
+          <ResponsiveContainer width="100%" height="100%">
+            <AreaChart data={scaledData} margin={{ top: 5, right: 10, left: -15, bottom: 0 }}>
+              <defs>
+                <linearGradient id="cashGradientDynamic" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="5%" stopColor="#10B981" stopOpacity={0.35} />
+                  <stop offset="95%" stopColor="#10B981" stopOpacity={0} />
+                </linearGradient>
+              </defs>
+              <XAxis dataKey="month" stroke="#27272A" tick={{ fill: '#A1A1AA', fontSize: 11 }} axisLine={false} tickLine={false} />
+              <YAxis
+                stroke="#27272A"
+                tick={{ fill: '#A1A1AA', fontSize: 10 }}
+                tickFormatter={(val) => `$${(val / 1000).toFixed(0)}k`}
+                axisLine={false}
+                tickLine={false}
+                domain={yDomain}
+              />
+              <Tooltip
+                contentStyle={{ backgroundColor: '#18181B', border: '1px solid #27272A', borderRadius: '8px', color: '#F4F4F5' }}
+                formatter={(val: number) => [`$${val.toLocaleString()}`, 'Cash Balance']}
+              />
+              <Area type="monotone" dataKey="amount" stroke="#10B981" strokeWidth={2.5} fillOpacity={1} fill="url(#cashGradientDynamic)" />
+            </AreaChart>
+          </ResponsiveContainer>
+        </div>
+      )}
+    </div>
+  );
+};
+
+
+// -------------------------------------------------------------------------
+// 3. Combined Investments Portfolio Trend Card
+// -------------------------------------------------------------------------
+interface InvestPortfolioTrendCardProps extends CommonProps {
+  nonRetirementInvestmentsMonthlyData: any[];
+  investmentsTimeframe: 'YTD' | '3M' | '6M' | '1Y';
+  setInvestmentsTimeframe: (tf: 'YTD' | '3M' | '6M' | '1Y') => void;
+  investmentsViewMode: 'breakout' | 'total' | 'vanguard' | 'fidelity';
+  setInvestmentsViewMode: (mode: 'breakout' | 'total' | 'vanguard' | 'fidelity') => void;
+}
+
+export const InvestPortfolioTrendCard: React.FC<InvestPortfolioTrendCardProps> = (props) => {
+  const { cardHeight, THEME, accountsList, classifications, ownership, isSimpleFinConnected, padding, isH1, getTitle } = props;
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  const hasLiveAccounts = accountsList.length > 0;
+  const candidateAccounts = useMemo(() => {
+    const raw = hasLiveAccounts ? accountsList : [...DEMO_ASSETS];
+    return raw.filter(a =>
+      getAccountCategory(a, classifications) === 'investment_taxable' ||
+      getAccountCategory(a, classifications) === 'investment_retirement'
+    );
+  }, [hasLiveAccounts, accountsList, classifications]);
+
+  const [selectedIds, setSelectedIds] = useState<string[]>(() => {
+    const defaultIds = candidateAccounts.map(a => a.id);
+    return getSavedGraphAccounts('inv_portfolio_trend', defaultIds);
+  });
+
+  const toggleAccount = (id: string) => {
+    const updated = selectedIds.includes(id)
+      ? selectedIds.filter(x => x !== id)
+      : [...selectedIds, id];
+    setSelectedIds(updated);
+    saveGraphAccounts('inv_portfolio_trend', updated);
+  };
+
+  const selectAll = () => {
+    const allIds = candidateAccounts.map(a => a.id);
+    setSelectedIds(allIds);
+    saveGraphAccounts('inv_portfolio_trend', allIds);
+  };
+
+  const selectNone = () => {
+    setSelectedIds([]);
+    saveGraphAccounts('inv_portfolio_trend', []);
+  };
+
+  useEffect(() => {
+    function handleClickOutside(event: MouseEvent) {
+      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
+        setIsSettingsOpen(false);
+      }
+    }
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
+  const fullSaahir = useMemo(() => candidateAccounts.filter(a => getAccountOwnership(a, ownership) === 'saahir').reduce((sum, a) => sum + Math.max(0, Number(a.balance) || 0), 0), [candidateAccounts, ownership]);
+  const fullYasmeen = useMemo(() => candidateAccounts.filter(a => getAccountOwnership(a, ownership) === 'yasmeen').reduce((sum, a) => sum + Math.max(0, Number(a.balance) || 0), 0), [candidateAccounts, ownership]);
+  const fullJoint = useMemo(() => candidateAccounts.filter(a => getAccountOwnership(a, ownership) === 'joint').reduce((sum, a) => sum + Math.max(0, Number(a.balance) || 0), 0), [candidateAccounts, ownership]);
+
+  const currentSaahir = useMemo(() => candidateAccounts.filter(a => selectedIds.includes(a.id) && getAccountOwnership(a, ownership) === 'saahir').reduce((sum, a) => sum + Math.max(0, Number(a.balance) || 0), 0), [selectedIds, candidateAccounts, ownership]);
+  const currentYasmeen = useMemo(() => candidateAccounts.filter(a => selectedIds.includes(a.id) && getAccountOwnership(a, ownership) === 'yasmeen').reduce((sum, a) => sum + Math.max(0, Number(a.balance) || 0), 0), [selectedIds, candidateAccounts, ownership]);
+  const currentJoint = useMemo(() => candidateAccounts.filter(a => selectedIds.includes(a.id) && getAccountOwnership(a, ownership) === 'joint').reduce((sum, a) => sum + Math.max(0, Number(a.balance) || 0), 0), [selectedIds, candidateAccounts, ownership]);
+
+  const displayTrendTotal = currentSaahir + currentYasmeen + currentJoint;
+
+  const scaledData = useMemo(() => {
+    const sRatio = fullSaahir > 0 ? currentSaahir / fullSaahir : 0;
+    const yRatio = fullYasmeen > 0 ? currentYasmeen / fullYasmeen : 0;
+    const jRatio = fullJoint > 0 ? currentJoint / fullJoint : 0;
+
+    return props.nonRetirementInvestmentsMonthlyData.map(d => {
+      const saahir = Number((d.saahir * sRatio).toFixed(2));
+      const yasmeen = Number((d.yasmeen * yRatio).toFixed(2));
+      const joint = Number((d.joint * jRatio).toFixed(2));
+      return {
+        ...d,
+        saahir,
+        yasmeen,
+        joint,
+        total: Number((saahir + yasmeen + joint).toFixed(2)),
+      };
+    });
+  }, [selectedIds, fullSaahir, fullYasmeen, fullJoint, currentSaahir, currentYasmeen, currentJoint, props.nonRetirementInvestmentsMonthlyData]);
+
+  const yDomain = useMemo(() => {
+    if (!scaledData || scaledData.length === 0) return ['auto', 'auto'];
+    let minVal = Infinity;
+    let maxVal = -Infinity;
+    scaledData.forEach(d => {
+      if (props.investmentsViewMode === 'total') {
+        if (d.total < minVal) minVal = d.total;
+        if (d.total > maxVal) maxVal = d.total;
+      } else {
+        if (d.saahir < minVal) minVal = d.saahir;
+        if (d.saahir > maxVal) maxVal = d.saahir;
+        if (d.yasmeen < minVal) minVal = d.yasmeen;
+        if (d.yasmeen > maxVal) maxVal = d.yasmeen;
+        if (currentJoint > 0) {
+          if (d.joint < minVal) minVal = d.joint;
+          if (d.joint > maxVal) maxVal = d.joint;
+        }
+      }
+    });
+    if (minVal === Infinity || maxVal === -Infinity) return ['auto', 'auto'];
+    const range = maxVal - minVal;
+    const pad = range * 0.03 || maxVal * 0.01 || 1000;
+    const computedMin = Math.max(0, Math.floor(minVal - pad));
+    const computedMax = Math.ceil(maxVal + pad);
+    return [computedMin, computedMax];
+  }, [scaledData, props.investmentsViewMode, currentJoint]);
+
+  const trendSubtitle = isSimpleFinConnected
+    ? (candidateAccounts.length > 0
+        ? `Total: $${displayTrendTotal.toLocaleString(undefined, { minimumFractionDigits: 2 })} across selected investment accounts`
+        : `Total: $0.00 · No investment accounts connected`)
+    : `Total: $${displayTrendTotal.toLocaleString(undefined, { minimumFractionDigits: 0 })} across Saahir ($${(currentSaahir/1000).toFixed(1)}k) & Yasmeen ($${(currentYasmeen/1000).toFixed(1)}k)`;
+
+  return (
+    <div key="inv_portfolio_trend" className={clsx("w-full h-full flex flex-col justify-between select-text relative", padding)}>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-2 shrink-0">
+        <div>
+          <h3 className="font-medium text-sm sm:text-base flex items-center gap-1.5">
+            <span>{getTitle('inv_portfolio_trend', 'Investments')}</span>
+            
+            {/* Account Settings Overlay Dropdown Select Box */}
+            <div className="relative inline-block text-left" ref={containerRef}>
+              <button
+                onClick={() => setIsSettingsOpen(!isSettingsOpen)}
+                className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg text-[11px] text-[#A1A1AA] hover:text-[#F4F4F5] bg-[#27272A]/40 hover:bg-[#27272A]/80 border border-[#3F3F46]/30 transition-all cursor-pointer font-medium"
+                title="Choose displayed investment accounts"
+              >
+                <span>Accounts ({selectedIds.length}/{candidateAccounts.length})</span>
+                <ChevronDown className="w-3 h-3 opacity-60" />
+              </button>
+              
+              {isSettingsOpen && (
+                <div className="absolute left-0 mt-1.5 w-64 bg-[#18181B] border border-[#27272A] rounded-xl shadow-2xl p-2.5 z-50 flex flex-col gap-1.5">
+                  <div className="flex items-center justify-between border-b border-[#27272A] pb-1.5">
+                    <span className="text-xs font-semibold text-white">Display Investments</span>
+                    <div className="flex gap-1.5">
+                      <button onClick={selectAll} className="text-[10px] text-blue-400 hover:underline cursor-pointer">All</button>
+                      <span className="text-[10px] text-zinc-600">·</span>
+                      <button onClick={selectNone} className="text-[10px] text-blue-400 hover:underline cursor-pointer">None</button>
+                    </div>
+                  </div>
+                  <div className="max-h-48 overflow-y-auto space-y-1 pr-1">
+                    {candidateAccounts.map(a => (
+                      <label key={a.id} className="flex items-center justify-between p-1.5 rounded hover:bg-[#27272A] cursor-pointer text-xs transition-colors">
+                        <div className="flex items-center gap-2 min-w-0 pr-2">
+                          <input
+                            type="checkbox"
+                            checked={selectedIds.includes(a.id)}
+                            onChange={() => toggleAccount(a.id)}
+                            className="rounded border-[#3F3F46] bg-[#18181B] text-[#10B981] focus:ring-emerald-500/20 cursor-pointer"
+                          />
+                          <div className="truncate">
+                            <span className="font-medium text-[#F4F4F5] truncate block">{a.name}</span>
+                            {a.orgName && <span className="text-[9px] text-zinc-500 block leading-none">{a.orgName}</span>}
+                          </div>
+                        </div>
+                        <span className="font-mono text-[11px] text-emerald-400">
+                          ${Math.max(0, Number(a.balance) || 0).toLocaleString(undefined, { maximumFractionDigits: 0 })}
+                        </span>
+                      </label>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          </h3>
+          <p className={clsx("text-xs mt-0.5", THEME.textSecondary)}>
+            {trendSubtitle}
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1.5 shrink-0 self-end sm:self-center">
+          <div className="flex items-center bg-[#27272A] p-0.5 rounded-lg border border-[#3F3F46]/60">
+            {(['breakout', 'total'] as const).map((mode) => (
+              <button
+                key={mode}
+                onClick={() => props.setInvestmentsViewMode(mode)}
+                className={clsx(
+                  "px-2.5 py-1 text-xs font-medium rounded-md transition-all capitalize",
+                  props.investmentsViewMode === mode ? "bg-[#10B981] text-[#0A0A0A] font-semibold" : "text-[#A1A1AA] hover:text-[#F4F4F5]"
+                )}
+              >
+                {mode}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex items-center bg-[#27272A] p-0.5 rounded-lg border border-[#3F3F46]/60">
+            {(['YTD', '3M', '6M', '1Y'] as const).map((tf) => (
+              <button
+                key={tf}
+                onClick={() => props.setInvestmentsTimeframe(tf)}
+                className={clsx(
+                  "px-2 py-1 text-xs font-medium rounded-md transition-all",
+                  props.investmentsTimeframe === tf ? "bg-white text-[#0A0A0A] font-semibold" : "text-[#A1A1AA] hover:text-[#F4F4F5]"
+                )}
+              >
+                {tf}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {isH1 ? (
+        <div className="grid grid-cols-3 gap-2 my-auto text-center">
+          <div className="bg-[#18181B] p-2 rounded-xl border border-[#27272A]">
+            <span className="text-[10px] text-[#A1A1AA] block">Portfolio Total</span>
+            <span className="text-sm font-semibold text-[#F4F4F5]">${displayTrendTotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+          </div>
+          <div className="bg-[#18181B] p-2 rounded-xl border border-[#27272A]">
+            <span className="text-[10px] text-[#A1A1AA] block">Status</span>
+            <span className="text-sm font-semibold text-emerald-400">{isSimpleFinConnected ? `${candidateAccounts.filter(a => selectedIds.includes(a.id)).length} Active` : '+$10,750'}</span>
+          </div>
+          <div className="bg-[#18181B] p-2 rounded-xl border border-[#27272A]">
+            <span className="text-[10px] text-[#A1A1AA] block">S&P Benchmark</span>
+            <span className="text-sm font-semibold text-blue-400">+13.2%</span>
+          </div>
+        </div>
+      ) : (
+        <div className="w-full flex-1 min-h-0 relative">
+          <ResponsiveContainer width="100%" height="100%">
+            <AreaChart data={scaledData} margin={{ top: 5, right: 10, left: -10, bottom: 0 }}>
+              <defs>
+                <linearGradient id="invNonRetTotalGradDynamic" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="5%" stopColor="#10B981" stopOpacity={0.35} />
+                  <stop offset="95%" stopColor="#10B981" stopOpacity={0.02} />
+                </linearGradient>
+                <linearGradient id="invNonRetSaahirGradDynamic" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="5%" stopColor="#10B981" stopOpacity={0.35} />
+                  <stop offset="95%" stopColor="#10B981" stopOpacity={0.02} />
+                </linearGradient>
+                <linearGradient id="invNonRetYasmeenGradDynamic" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="5%" stopColor="#A855F7" stopOpacity={0.35} />
+                  <stop offset="95%" stopColor="#A855F7" stopOpacity={0.02} />
+                </linearGradient>
+                <linearGradient id="invNonRetJointGradDynamic" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="5%" stopColor="#6366F1" stopOpacity={0.35} />
+                  <stop offset="95%" stopColor="#6366F1" stopOpacity={0.02} />
+                </linearGradient>
+              </defs>
+              <XAxis dataKey="month" stroke="#27272A" tick={{ fill: '#A1A1AA', fontSize: 11 }} axisLine={false} tickLine={false} />
+              <YAxis
+                stroke="#27272A"
+                tick={{ fill: '#A1A1AA', fontSize: 10 }}
+                tickFormatter={(val) => `$${(val / 1000).toFixed(0)}k`}
+                axisLine={false}
+                tickLine={false}
+                domain={yDomain}
+              />
+              <Tooltip
+                contentStyle={{ backgroundColor: '#18181B', border: '1px solid #27272A', borderRadius: '8px', color: '#F4F4F5' }}
+                formatter={(val: number, name: string) => [`$${val.toLocaleString()}`, name]}
+              />
+              {props.investmentsViewMode === 'total' ? (
+                <Area type="monotone" dataKey="total" name="Total Investments" stroke="#10B981" strokeWidth={2.5} fill="url(#invNonRetTotalGradDynamic)" />
+              ) : (
+                <>
+                  <Area type="monotone" dataKey="saahir" name={`Saahir's Investments ($${(currentSaahir/1000).toFixed(1)}k)`} stroke="#10B981" strokeWidth={2} fill="url(#invNonRetSaahirGradDynamic)" />
+                  <Area type="monotone" dataKey="yasmeen" name={`Yasmeen's Investments ($${(currentYasmeen/1000).toFixed(1)}k)`} stroke="#A855F7" strokeWidth={2} fill="url(#invNonRetYasmeenGradDynamic)" />
+                  {currentJoint > 0 && (
+                    <Area type="monotone" dataKey="joint" name={`Joint Investments ($${(currentJoint/1000).toFixed(1)}k)`} stroke="#6366F1" strokeWidth={2} fill="url(#invNonRetJointGradDynamic)" />
+                  )}
+                </>
+              )}
+            </AreaChart>
+          </ResponsiveContainer>
+        </div>
+      )}
+    </div>
+  );
+};
+
+
+// -------------------------------------------------------------------------
+// 4. Retirement Monthly Trend Card
+// -------------------------------------------------------------------------
+interface RetirementMonthlyTrendCardProps extends CommonProps {
+  retirementMonthlyData: any[];
+  retirementTimeframe: 'YTD' | '3M' | '6M' | '1Y';
+  setRetirementTimeframe: (tf: 'YTD' | '3M' | '6M' | '1Y') => void;
+  retirementViewMode: 'breakout' | 'total';
+  setRetirementViewMode: (mode: 'breakout' | 'total') => void;
+  retirementTotalBalance: number;
+  retirementTotalMonthlyContribution: number;
+  retirementPersonFilter: 'combined' | 'me' | 'wife';
+  setRetirementPersonFilter: (filter: 'combined' | 'me' | 'wife') => void;
+}
+
+export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProps> = (props) => {
+  const { cardHeight, THEME, accountsList, classifications, isSimpleFinConnected, padding, isH1, getTitle } = props;
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  const hasLiveAccounts = accountsList.length > 0;
+  const candidateAccounts = useMemo(() => {
+    const raw = hasLiveAccounts ? accountsList : [...DEMO_ASSETS];
+    return raw.filter(a => getAccountCategory(a, classifications) === 'investment_retirement');
+  }, [hasLiveAccounts, accountsList, classifications]);
+
+  const [selectedIds, setSelectedIds] = useState<string[]>(() => {
+    const defaultIds = candidateAccounts.map(a => a.id);
+    return getSavedGraphAccounts('inv_retirement_bento', defaultIds);
+  });
+
+  const toggleAccount = (id: string) => {
+    const updated = selectedIds.includes(id)
+      ? selectedIds.filter(x => x !== id)
+      : [...selectedIds, id];
+    setSelectedIds(updated);
+    saveGraphAccounts('inv_retirement_bento', updated);
+  };
+
+  const selectAll = () => {
+    const allIds = candidateAccounts.map(a => a.id);
+    setSelectedIds(allIds);
+    saveGraphAccounts('inv_retirement_bento', allIds);
+  };
+
+  const selectNone = () => {
+    setSelectedIds([]);
+    saveGraphAccounts('inv_retirement_bento', []);
+  };
+
+  useEffect(() => {
+    function handleClickOutside(event: MouseEvent) {
+      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
+        setIsSettingsOpen(false);
+      }
+    }
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
+  const fullEmp = useMemo(() => candidateAccounts.filter(a => a.type !== 'roth_ira' && !a.name.toLowerCase().includes('roth')).reduce((sum, a) => sum + Math.max(0, Number(a.balance) || 0), 0), [candidateAccounts]);
+  const fullRoth = useMemo(() => candidateAccounts.filter(a => a.type === 'roth_ira' || a.name.toLowerCase().includes('roth')).reduce((sum, a) => sum + Math.max(0, Number(a.balance) || 0), 0), [candidateAccounts]);
+
+  const currentEmp = useMemo(() => candidateAccounts.filter(a => selectedIds.includes(a.id) && (a.type !== 'roth_ira' && !a.name.toLowerCase().includes('roth'))).reduce((sum, a) => sum + Math.max(0, Number(a.balance) || 0), 0), [selectedIds, candidateAccounts]);
+  const currentRoth = useMemo(() => candidateAccounts.filter(a => selectedIds.includes(a.id) && (a.type === 'roth_ira' || a.name.toLowerCase().includes('roth'))).reduce((sum, a) => sum + Math.max(0, Number(a.balance) || 0), 0), [selectedIds, candidateAccounts]);
+
+  const activeTotal = currentEmp + currentRoth;
+
+  const scaledData = useMemo(() => {
+    const empRatio = fullEmp > 0 ? currentEmp / fullEmp : 0;
+    const rothRatio = fullRoth > 0 ? currentRoth / fullRoth : 0;
+
+    return props.retirementMonthlyData.map(d => {
+      const employerPlans = Number((d.employerPlans * empRatio).toFixed(2));
+      const rothIRAs = Number((d.rothIRAs * rothRatio).toFixed(2));
+      return {
+        ...d,
+        employerPlans,
+        rothIRAs,
+        total: Number((employerPlans + rothIRAs).toFixed(2)),
+      };
+    });
+  }, [selectedIds, fullEmp, fullRoth, currentEmp, currentRoth, props.retirementMonthlyData]);
+
+  const yDomain = useMemo(() => {
+    if (!scaledData || scaledData.length === 0) return ['auto', 'auto'];
+    let minVal = Infinity;
+    let maxVal = -Infinity;
+    scaledData.forEach(d => {
+      if (props.retirementViewMode === 'total') {
+        if (d.total < minVal) minVal = d.total;
+        if (d.total > maxVal) maxVal = d.total;
+      } else {
+        if (d.employerPlans < minVal) minVal = d.employerPlans;
+        if (d.employerPlans > maxVal) maxVal = d.employerPlans;
+        if (d.rothIRAs < minVal) minVal = d.rothIRAs;
+        if (d.rothIRAs > maxVal) maxVal = d.rothIRAs;
+      }
+    });
+    if (minVal === Infinity || maxVal === -Infinity) return ['auto', 'auto'];
+    const range = maxVal - minVal;
+    const pad = range * 0.03 || maxVal * 0.01 || 1000;
+    const computedMin = Math.max(0, Math.floor(minVal - pad));
+    const computedMax = Math.ceil(maxVal + pad);
+    return [computedMin, computedMax];
+  }, [scaledData, props.retirementViewMode]);
+
+  const personFilter = props.retirementPersonFilter || 'combined';
+
+  return (
+    <div key="inv_retirement_bento" className={clsx("w-full h-full flex flex-col justify-between select-text relative", padding)}>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-2 shrink-0">
+        <div>
+          <h3 className="font-medium text-sm sm:text-base flex items-center gap-1.5">
+            <span>Retirement</span>
+            
+            {/* Account Settings Overlay Dropdown Select Box */}
+            <div className="relative inline-block text-left" ref={containerRef}>
+              <button
+                onClick={() => setIsSettingsOpen(!isSettingsOpen)}
+                className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg text-[11px] text-[#A1A1AA] hover:text-[#F4F4F5] bg-[#27272A]/40 hover:bg-[#27272A]/80 border border-[#3F3F46]/30 transition-all cursor-pointer font-medium"
+                title="Choose displayed retirement accounts"
+              >
+                <span>Accounts ({selectedIds.length}/{candidateAccounts.length})</span>
+                <ChevronDown className="w-3 h-3 opacity-60" />
+              </button>
+              
+              {isSettingsOpen && (
+                <div className="absolute left-0 mt-1.5 w-64 bg-[#18181B] border border-[#27272A] rounded-xl shadow-2xl p-2.5 z-50 flex flex-col gap-1.5">
+                  <div className="flex items-center justify-between border-b border-[#27272A] pb-1.5">
+                    <span className="text-xs font-semibold text-white">Display Retirement</span>
+                    <div className="flex gap-1.5">
+                      <button onClick={selectAll} className="text-[10px] text-blue-400 hover:underline cursor-pointer">All</button>
+                      <span className="text-[10px] text-zinc-600">·</span>
+                      <button onClick={selectNone} className="text-[10px] text-blue-400 hover:underline cursor-pointer">None</button>
+                    </div>
+                  </div>
+                  <div className="max-h-48 overflow-y-auto space-y-1 pr-1">
+                    {candidateAccounts.map(a => (
+                      <label key={a.id} className="flex items-center justify-between p-1.5 rounded hover:bg-[#27272A] cursor-pointer text-xs transition-colors">
+                        <div className="flex items-center gap-2 min-w-0 pr-2">
+                          <input
+                            type="checkbox"
+                            checked={selectedIds.includes(a.id)}
+                            onChange={() => toggleAccount(a.id)}
+                            className="rounded border-[#3F3F46] bg-[#18181B] text-[#10B981] focus:ring-emerald-500/20 cursor-pointer"
+                          />
+                          <div className="truncate">
+                            <span className="font-medium text-[#F4F4F5] truncate block">{a.name}</span>
+                            {a.orgName && <span className="text-[9px] text-zinc-500 block leading-none">{a.orgName}</span>}
+                          </div>
+                        </div>
+                        <span className="font-mono text-[11px] text-emerald-400">
+                          ${Math.max(0, Number(a.balance) || 0).toLocaleString(undefined, { maximumFractionDigits: 0 })}
+                        </span>
+                      </label>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full border bg-orange-500/10 text-orange-400 border-orange-500/30">
+              Tax-Advantaged
+            </span>
+          </h3>
+          <p className={clsx("text-xs mt-0.5", THEME.textSecondary)}>
+            Total: ${activeTotal.toLocaleString()} · Monthly: +${props.retirementTotalMonthlyContribution}/mo
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1.5 shrink-0 self-end sm:self-center">
+          <div className="flex items-center bg-[#27272A] p-0.5 rounded-lg border border-[#3F3F46]/60">
+            {(['breakout', 'total'] as const).map((mode) => (
+              <button
+                key={mode}
+                onClick={() => props.setRetirementViewMode(mode)}
+                className={clsx(
+                  "px-2.5 py-1 text-xs font-medium rounded-md transition-all capitalize",
+                  props.retirementViewMode === mode ? "bg-orange-500 text-white font-semibold" : "text-[#A1A1AA] hover:text-[#F4F4F5]"
+                )}
+              >
+                {mode}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex items-center bg-[#27272A] p-0.5 rounded-lg border border-[#3F3F46]/60">
+            {(['YTD', '3M', '6M', '1Y'] as const).map((tf) => (
+              <button
+                key={tf}
+                onClick={() => props.setRetirementTimeframe(tf)}
+                className={clsx(
+                  "px-2 py-1 text-xs font-medium rounded-md transition-all",
+                  props.retirementTimeframe === tf ? "bg-white text-[#0A0A0A] font-semibold" : "text-[#A1A1AA] hover:text-[#F4F4F5]"
+                )}
+              >
+                {tf}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {isH1 ? (
+        <div className="grid grid-cols-3 gap-2 my-auto text-center">
+          <div className="bg-[#18181B] p-2 rounded-xl border border-[#27272A]">
+            <span className="text-[10px] text-[#A1A1AA] block">Retirement Total</span>
+            <span className="text-sm font-semibold text-[#F4F4F5]">${activeTotal.toLocaleString()}</span>
+          </div>
+          <div className="bg-[#18181B] p-2 rounded-xl border border-[#27272A]">
+            <span className="text-[10px] text-[#A1A1AA] block">Monthly Savings</span>
+            <span className="text-sm font-semibold text-emerald-400">+${props.retirementTotalMonthlyContribution}/mo</span>
+          </div>
+          <div className="bg-[#18181B] p-2 rounded-xl border border-[#27272A]">
+            <span className="text-[10px] text-[#A1A1AA] block">YTD Gain</span>
+            <span className="text-sm font-semibold text-orange-400">+$13,100</span>
+          </div>
+        </div>
+      ) : (
+        <div className="w-full flex-1 min-h-0 relative">
+          <ResponsiveContainer width="100%" height="100%">
+            <AreaChart data={scaledData} margin={{ top: 5, right: 10, left: -10, bottom: 0 }}>
+              <defs>
+                <linearGradient id="invRetTotalGradDynamic" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="5%" stopColor="#F97316" stopOpacity={0.35} />
+                  <stop offset="95%" stopColor="#F97316" stopOpacity={0.02} />
+                </linearGradient>
+                <linearGradient id="invRetEmployerGradDynamic" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="5%" stopColor="#F97316" stopOpacity={0.35} />
+                  <stop offset="95%" stopColor="#F97316" stopOpacity={0.02} />
+                </linearGradient>
+                <linearGradient id="invRetRothGradDynamic" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="5%" stopColor="#A855F7" stopOpacity={0.35} />
+                  <stop offset="95%" stopColor="#A855F7" stopOpacity={0.02} />
+                </linearGradient>
+              </defs>
+              <XAxis dataKey="month" stroke="#27272A" tick={{ fill: '#A1A1AA', fontSize: 11 }} axisLine={false} tickLine={false} />
+              <YAxis
+                stroke="#27272A"
+                tick={{ fill: '#A1A1AA', fontSize: 10 }}
+                tickFormatter={(val) => `$${(val / 1000).toFixed(0)}k`}
+                axisLine={false}
+                tickLine={false}
+                domain={yDomain}
+              />
+              <Tooltip
+                contentStyle={{ backgroundColor: '#18181B', border: '1px solid #27272A', borderRadius: '8px', color: '#F4F4F5' }}
+                formatter={(val: number, name: string) => [`$${val.toLocaleString()}`, name]}
+              />
+              {props.retirementViewMode === 'total' ? (
+                <Area type="monotone" dataKey="total" name="Total Retirement" stroke="#F97316" strokeWidth={2.5} fill="url(#invRetTotalGradDynamic)" />
+              ) : (
+                <>
+                  <Area type="monotone" dataKey="employerPlans" name={`Employer Plans ($${(currentEmp/1000).toFixed(1)}k)`} stroke="#F97316" strokeWidth={2} fill="url(#invRetEmployerGradDynamic)" />
+                  <Area type="monotone" dataKey="rothIRAs" name={`Roth IRAs ($${(currentRoth/1000).toFixed(1)}k)`} stroke="#A855F7" strokeWidth={2} fill="url(#invRetRothGradDynamic)" />
+                </>
+              )}
+            </AreaChart>
+          </ResponsiveContainer>
+        </div>
+      )}
+    </div>
+  );
+};

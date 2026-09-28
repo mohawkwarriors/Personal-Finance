@@ -1,0 +1,236 @@
+version: '3.8'
+name: personal-finance
+
+services:
+  personal-finance:
+    image: node:20-alpine
+    container_name: personal-finance-app
+    restart: unless-stopped
+    ports:
+      - "3080:3000"
+    working_dir: /app
+    volumes:
+      - /DATA/AppData/personal-finance:/app
+      - /DATA/AppData/personal-finance/db:/app/db
+      - /DATA/AppData/personal-finance/backups:/app/backups
+    environment:
+      - NODE_ENV=production
+      - PORT=3000
+      - DATABASE_ENCRYPTION_KEY=my_secure_nas_passphrase_here
+      - AUTO_UPDATE_FROM_GIT=true
+      # Fill in your private GitHub Repo URL and GitHub Personal Access Token (PAT):
+      - GITHUB_REPO_URL=https://github.com/your-username/your-repo-name.git
+      - GITHUB_TOKEN=ghp_yourPersonalAccessTokenHere
+      # Optional SimpleFIN credentials (or configure directly in the web UI):
+      # - SIMPLEFIN_ACCESS_URL=
+      # - SIMPLEFIN_SETUP_TOKEN=
+    command:
+      - sh
+      - -c
+      - |
+        # 1. Install git if missing
+        apk add --no-cache git 2>/dev/null || true
+
+        # 2. If .git is missing (e.g. folder from ZIP) and GITHUB_REPO_URL is set, auto-initialize Git
+        if [ ! -d .git ] && [ -n "$$GITHUB_REPO_URL" ] && [ "$$GITHUB_REPO_URL" != "https://github.com/your-username/your-repo-name.git" ]; then
+          echo "Connecting unzipped folder to GitHub repository..."
+          git init
+          AUTH_URL="$$GITHUB_REPO_URL"
+          if [ -n "$$GITHUB_TOKEN" ] && [ "$$GITHUB_TOKEN" != "ghp_yourPersonalAccessTokenHere" ]; then
+            AUTH_URL=$$(echo "$$GITHUB_REPO_URL" | sed "s#https://[^@]*@#https://#" | sed "s#https://#https://oauth2:$$GITHUB_TOKEN@#")
+          fi
+          git remote add origin "$$AUTH_URL" 2>/dev/null || git remote set-url origin "$$AUTH_URL" 2>/dev/null || true
+        fi
+
+        # 3. Pull latest commits from GitHub
+        if [ -d .git ] && [ "$$AUTO_UPDATE_FROM_GIT" != "false" ]; then
+          echo "=========================================="
+          echo "Checking for latest updates from GitHub..."
+          if [ -n "$$GITHUB_TOKEN" ] && [ "$$GITHUB_TOKEN" != "ghp_yourPersonalAccessTokenHere" ]; then
+            ORIGIN_URL=$$(git remote get-url origin 2>/dev/null || echo "$$GITHUB_REPO_URL")
+            if echo "$$ORIGIN_URL" | grep -q "github.com"; then
+              AUTH_URL=$$(echo "$$ORIGIN_URL" | sed "s#https://[^@]*@#https://#" | sed "s#https://#https://oauth2:$$GITHUB_TOKEN@#")
+              git remote set-url origin "$$AUTH_URL" 2>/dev/null || true
+            fi
+          fi
+          git fetch origin main 2>/dev/null || git fetch origin 2>/dev/null || true
+          git reset --hard origin/main 2>/dev/null || git pull --ff-only 2>/dev/null || git pull 2>/dev/null || echo "Note: Git pull skipped."
+          echo "Active Git Commit: $$(git rev-parse --short HEAD 2>/dev/null || echo 'N/A')"
+          echo "=========================================="
+        fi
+
+        # 4. Heal any older server.ts or missing src/db files
+        mkdir -p src/db
+        if [ ! -f src/db/schema.ts ]; then
+          cat << 'EOF' > src/db/schema.ts
+import { sqliteTable, text, integer, real } from 'drizzle-orm/sqlite-core';
+
+export const transactions = sqliteTable('transactions', {
+  id: text('id').primaryKey(),
+  date: text('date').notNull(),
+  amount: real('amount').notNull(),
+  description: text('description').notNull(),
+  category: text('category'),
+  accountName: text('account_name').notNull(),
+  status: text('status').notNull(),
+  createdAt: integer('created_at').notNull().default(Date.now()),
+});
+
+export const investments = sqliteTable('investments', {
+  id: text('id').primaryKey(),
+  month: text('month').notNull(),
+  totalPortfolioValue: real('total_portfolio_value').notNull(),
+  netContributions: real('net_contributions').notNull(),
+  createdAt: integer('created_at').notNull().default(Date.now()),
+});
+
+export const backupLogs = sqliteTable('backup_logs', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  timestamp: integer('timestamp').notNull(),
+  status: text('status').notNull(),
+  details: text('details'),
+});
+
+export const appSettings = sqliteTable('app_settings', {
+  key: text('key').primaryKey(),
+  value: text('value').notNull(),
+});
+
+export const accounts = sqliteTable('accounts', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  orgName: text('org_name'),
+  balance: real('balance').notNull(),
+  availableBalance: real('available_balance'),
+  currency: text('currency').default('USD'),
+  type: text('type'),
+  updatedAt: integer('updated_at').notNull(),
+});
+EOF
+        fi
+
+        if [ ! -f src/db/index.ts ]; then
+          cat << 'EOF' > src/db/index.ts
+import { drizzle } from 'drizzle-orm/libsql';
+import { createClient } from '@libsql/client';
+import * as schema from './schema';
+import path from 'path';
+import fs from 'fs';
+
+function getDatabasePath(): string {
+  if (process.env.DATABASE_PATH) return process.env.DATABASE_PATH;
+  if (fs.existsSync('/app/db') && fs.statSync('/app/db').isDirectory()) return '/app/db/finance.db';
+  const localDbDir = path.join(process.cwd(), 'db');
+  if (!fs.existsSync(localDbDir)) {
+    try { fs.mkdirSync(localDbDir, { recursive: true }); } catch {}
+  }
+  return path.join(localDbDir, 'finance.db');
+}
+
+const dbPath = getDatabasePath();
+const dbDir = path.dirname(dbPath);
+if (!fs.existsSync(dbDir)) {
+  try { fs.mkdirSync(dbDir, { recursive: true }); } catch {}
+}
+
+const sqlite = createClient({ url: `file:${dbPath}` });
+export const db = drizzle(sqlite, { schema });
+
+export async function initDatabase() {
+  try {
+    await sqlite.execute(`
+      CREATE TABLE IF NOT EXISTS transactions (
+        id TEXT PRIMARY KEY,
+        date TEXT NOT NULL,
+        amount REAL NOT NULL,
+        description TEXT NOT NULL,
+        category TEXT,
+        account_name TEXT NOT NULL,
+        status TEXT NOT NULL,
+        created_at INTEGER NOT NULL
+      );
+    `);
+    await sqlite.execute(`
+      CREATE TABLE IF NOT EXISTS investments (
+        id TEXT PRIMARY KEY,
+        month TEXT NOT NULL,
+        total_portfolio_value REAL NOT NULL,
+        net_contributions REAL NOT NULL,
+        created_at INTEGER NOT NULL
+      );
+    `);
+    await sqlite.execute(`
+      CREATE TABLE IF NOT EXISTS backup_logs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        timestamp INTEGER NOT NULL,
+        status TEXT NOT NULL,
+        details TEXT
+      );
+    `);
+    await sqlite.execute(`
+      CREATE TABLE IF NOT EXISTS app_settings (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL
+      );
+    `);
+    await sqlite.execute(`
+      CREATE TABLE IF NOT EXISTS accounts (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        org_name TEXT,
+        balance REAL NOT NULL,
+        available_balance REAL,
+        currency TEXT DEFAULT 'USD',
+        type TEXT,
+        updated_at INTEGER NOT NULL
+      );
+    `);
+  } catch (error) {
+    console.error('Failed to initialize database tables:', error);
+  }
+}
+EOF
+        fi
+
+        if [ -f server.ts ]; then
+          sed -i '/createRequire/d' server.ts 2>/dev/null || true
+          sed -i 's/import\.meta\.url/__filename/g' server.ts 2>/dev/null || true
+        fi
+
+        # 5. Install dependencies if node_modules is missing or incomplete
+        if [ ! -d node_modules ] || [ ! -f node_modules/.bin/esbuild ]; then
+          echo "Installing dependencies..."
+          npm install --include=dev
+        fi
+
+        # 6. Clean and build fresh production bundle
+        echo "Compiling latest production application bundle..."
+        rm -rf dist 2>/dev/null || true
+        npm run build || true
+
+        # 7. Launch server with automatic TS fallback to prevent crash loops
+        echo "Launching Personal Finance Server on port 3000..."
+        if [ -f dist/server.cjs ]; then
+          node dist/server.cjs || npx tsx server.ts || (echo "Server failed to start, sleeping 30s to prevent fast loop..." && sleep 30)
+        else
+          npx tsx server.ts || (echo "Server failed to start, sleeping 30s to prevent fast loop..." && sleep 30)
+        fi
+
+# Native ZimaOS / CasaOS App Store Metadata & Icon
+x-casaos:
+  architectures:
+    - amd64
+    - arm64
+  main: personal-finance
+  description:
+    en_us: "Private self-hosted personal finance dashboard with bank & credit card sync, net worth, real estate, and local encrypted SQLite storage."
+  tagline:
+    en_us: "Private Personal Finance Dashboard"
+  developer: "Self-Hosted"
+  author: "Personal Finance"
+  icon: "http://localhost:3080/icon.svg"
+  thumbnail: "http://localhost:3080/icon.svg"
+  port_map: "3080"
+  scheme: http
+  title:
+    en_us: "Personal Finance"

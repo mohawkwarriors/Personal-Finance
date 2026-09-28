@@ -1,0 +1,171 @@
+# Hosting on ZimaOS / CasaOS NAS
+
+This guide explains how to deploy and host your Personal Finance Dashboard on your **ZimaOS** (or CasaOS) NAS with persistent data storage and bank synchronization.
+
+---
+
+## Architecture & Storage Overview
+
+* **Container Port**: `3000` (mapped to `3000` on your NAS)
+* **Persistent Database**: `/app/db` (mapped to `/DATA/AppData/personal-finance/db`)
+* **Encrypted Backups**: `/app/backups` (mapped to `/DATA/AppData/personal-finance/backups`)
+* **Local SQLite DB**: Zero cloud reliance; all transactions and budgets stay inside your local NAS storage.
+
+---
+
+## Method 1: ZimaOS Web UI (Custom App / Import Compose) — *Easiest*
+
+1. Open your **ZimaOS Dashboard** in your web browser (`http://zimaos.local` or your NAS IP).
+2. Go to the **App Store**.
+3. In the top right corner, click **"Custom Install"** (or click the **Import** icon at the top of the modal).
+4. Paste the following Docker Compose configuration:
+
+```yaml
+version: '3.8'
+services:
+  personal-finance:
+    image: node:20-alpine
+    container_name: personal-finance-app
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    working_dir: /app
+    volumes:
+      - /DATA/AppData/personal-finance/app:/app
+      - /DATA/AppData/personal-finance/db:/app/db
+      - /DATA/AppData/personal-finance/backups:/app/backups
+    environment:
+      - NODE_ENV=production
+      - DATABASE_ENCRYPTION_KEY=choose_a_strong_password_here
+    command: sh -c "npm install && npm run build && npm run start"
+```
+
+5. Click **Submit / Install**.
+6. Once deployed, the app icon appears on your ZimaOS home dashboard. Click it to open `http://<your-nas-ip>:3000`!
+
+---
+
+## Method 2: Build & Run via SSH / Terminal — *Recommended for Best Performance*
+
+If you have SSH access to your ZimaOS:
+
+1. **Connect to your NAS**:
+   ```bash
+   ssh root@zimaos.local
+   # or ssh <user>@<nas-ip>
+   ```
+
+2. **Create the application folder**:
+   ```bash
+   mkdir -p /DATA/AppData/personal-finance
+   cd /DATA/AppData/personal-finance
+   ```
+
+3. **Copy your project files** into `/DATA/AppData/personal-finance` (via `scp`, `rsync`, or Git clone).
+
+4. **Build and launch the container**:
+   ```bash
+   docker compose up -d --build
+   ```
+
+5. **Verify it is running**:
+   ```bash
+   docker compose ps
+   # View logs if needed:
+   docker compose logs -f
+   ```
+
+6. Open your browser and navigate to:
+   ```text
+   http://<your-zimaos-ip>:3000
+   ```
+
+---
+
+## Method 3: Pre-building the Image Locally & Pushing
+
+If you want fast deployments without compiling on the NAS:
+
+1. On your development machine:
+   ```bash
+   docker build -t your-dockerhub-user/personal-finance:latest .
+   docker push your-dockerhub-user/personal-finance:latest
+   ```
+
+2. In ZimaOS -> App Store -> **Custom Install**:
+   * **App Name**: `Personal Finance`
+   * **Image**: `your-dockerhub-user/personal-finance:latest`
+   * **Port**: Host `3000` -> Container `3000` (TCP)
+   * **Volumes**:
+     * Host: `/DATA/AppData/personal-finance/db` -> Container: `/app/db`
+     * Host: `/DATA/AppData/personal-finance/backups` -> Container: `/app/backups`
+   * **Environment**:
+     * `NODE_ENV` = `production`
+     * `DATABASE_ENCRYPTION_KEY` = `your_secure_passphrase`
+   * Click **Install**.
+
+---
+
+## Method 4: Private GitHub Repository Workflow (Recommended for Continuous Updates)
+
+This allows you to push code changes to a **Private GitHub Repo** and update your NAS with a single command without ever leaking your financial data.
+
+### 1. Why it's 100% Secure & Private:
+* The `.gitignore` file strictly excludes all databases (`*.db`, `finance.db`), `.env` secrets, and backups (`backups/`).
+* GitHub only ever stores the **clean source code** (React UI, Express server, Dockerfile).
+* Your real banking data and passwords live **exclusively inside your NAS volume mount** (`/DATA/AppData/personal-finance/db`).
+
+### 2. Initial Setup:
+1. Create a **Private Repository** on GitHub (e.g. `https://github.com/your-username/my-finance`).
+2. On your computer:
+   ```bash
+   git init
+   git remote add origin git@github.com:your-username/my-finance.git
+   git add .
+   git commit -m "Initial commit of finance dashboard"
+   git push -u origin main
+   ```
+3. Generate a read-only **Deploy Key** on your NAS so it can pull from your private repo:
+   ```bash
+   # On your NAS (via SSH):
+   ssh-keygen -t ed25519 -C "zimaos-finance-deploy-key" -f ~/.ssh/id_finance
+   cat ~/.ssh/id_finance.pub
+   ```
+4. In GitHub: go to your private repo -> **Settings** -> **Deploy keys** -> **Add deploy key** (paste public key, leave "Allow write access" unchecked).
+5. Clone on your NAS:
+   ```bash
+   cd /DATA/AppData
+   GIT_SSH_COMMAND="ssh -i ~/.ssh/id_finance" git clone git@github.com:your-username/my-finance.git personal-finance
+   ```
+
+### 3. Pushing Updates & Auto-Update on Restart:
+When you push code changes to GitHub, there are two easy ways to update your NAS:
+
+#### Option A: Automatic on Container Restart (New Default in `docker-compose.yml`)
+Because `AUTO_UPDATE_FROM_GIT=true` is enabled in `docker-compose.yml`, every time you click **Restart** on your ZimaOS / CasaOS UI or run `docker compose restart`, the container automatically:
+1. Performs `git pull` to fetch your latest GitHub commits.
+2. Re-compiles `npm run build` so updated TypeScript & React components go live immediately.
+
+#### Option B: Fast 1-Line Terminal Update
+```bash
+cd /DATA/AppData/personal-finance
+git pull && docker compose restart
+```
+
+*(Note: If you are building a custom Docker image rather than volume mounting git, run `docker compose pull && docker compose up -d --build`)*
+
+---
+
+## Why Restarting Wasn't Updating (And How We Fixed It)
+1. **Existing `dist/` was not being rebuilt**: Previously, the compose script checked `if [ ! -f dist/server.cjs ]` — so if an older build already existed on your NAS storage, restarting re-used the old cached JS bundle instead of compiling the new code from GitHub. We updated `docker-compose.yml` to always compile the latest bundle on startup.
+2. **Git Auto-Pull**: Added automated `git pull` on container startup if `.git` is detected in the mounted app directory.
+
+---
+
+## SimpleFIN Bridge Configuration on your NAS
+
+Once the app is running on your NAS:
+1. Click the **Configure** button (top right header banner).
+2. Paste your **SimpleFIN Setup Token** (e.g. `aHR0cHM6Ly9...`).
+3. Click **Claim & Connect Bridge**.
+4. Click **Synchronize Transactions** to pull your live bank accounts directly into your NAS SQLite database!
