@@ -6,6 +6,7 @@ import {
 import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, BarChart, Bar } from 'recharts';
 import clsx from 'clsx';
 import { CardHeight, CardSize, getCardPadding } from '../../layoutConfig';
+import { loadRentalProperties } from '../../lib/rentalStorage';
 
 interface CardProps {
   cardHeight: CardHeight;
@@ -492,20 +493,37 @@ export const FireMilestoneTrackerCard: React.FC<CardProps> = ({
   const isH3 = cardHeight === 3;
   const isH4 = cardHeight === 4;
 
-  const totalAssets = accounts.filter(a => Number(a.balance) > 0).reduce((sum, a) => sum + Number(a.balance), 0);
-  const totalLiab = Math.abs(accounts.filter(a => {
-    const bal = Number(a.balance);
-    if (bal >= 0) return false;
-    const t = (a.type || '').toLowerCase();
-    const n = (a.name || '').toLowerCase();
-    if (t.includes('loan') || t.includes('mortgage') || n.includes('loan') || n.includes('mortgage')) {
-      return false;
-    }
-    return true;
-  }).reduce((sum, a) => sum + Number(a.balance), 0));
-  const realNetWorth = totalAssets - totalLiab;
+  const rentalPropsList = loadRentalProperties();
+  const totalRentalValue = rentalPropsList.reduce((sum: number, p: any) => sum + (Number(p.estimatedMarketValue) || 0), 0);
+  const totalRentalLiabilities = rentalPropsList.reduce((sum: number, p: any) => {
+    const mort = Number(p.mortgageBalance) || 0;
+    if (mort > 0) return sum + mort;
+    const annTax = p.annualPropertyTax !== undefined ? Number(p.annualPropertyTax) : (Number(p.monthlyPropertyTax) || 0) * 12;
+    const annIns = p.annualInsurance !== undefined ? Number(p.annualInsurance) : (Number(p.monthlyInsurance) || 0) * 12;
+    const annHoa = p.annualHoa !== undefined ? Number(p.annualHoa) : (Number(p.monthlyHoa) || 0) * 12;
+    const annMaint = p.annualMaintenance !== undefined ? Number(p.annualMaintenance) : 2400;
+    return sum + (annTax + annIns + annHoa + annMaint) / 12;
+  }, 0);
 
-  const current = isSimpleFinConnected ? realNetWorth : 144500;
+  const hasLiveAccounts = accounts.length > 0;
+  const totalAssets = hasLiveAccounts
+    ? accounts.filter(a => Number(a.balance) > 0).reduce((sum, a) => sum + Number(a.balance), 0) + totalRentalValue
+    : 147500 + totalRentalValue;
+
+  const totalLiab = hasLiveAccounts
+    ? Math.abs(accounts.filter(a => {
+        const bal = Number(a.balance);
+        if (bal >= 0) return false;
+        const t = (a.type || '').toLowerCase();
+        const n = (a.name || '').toLowerCase();
+        if (t.includes('loan') || t.includes('mortgage') || n.includes('loan') || n.includes('mortgage')) {
+          return false;
+        }
+        return true;
+      }).reduce((sum, a) => sum + Number(a.balance), 0)) + totalRentalLiabilities
+    : 4800 + totalRentalLiabilities;
+
+  const current = totalAssets - totalLiab;
   const fireTarget = 1200000;
   const percent = Number(((current / fireTarget) * 100).toFixed(1));
 

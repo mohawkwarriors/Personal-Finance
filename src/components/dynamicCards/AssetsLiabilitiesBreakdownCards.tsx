@@ -1,9 +1,11 @@
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts';
 import {
   Wallet, CreditCard, Building2, PieChart, ChevronDown, ChevronUp,
   ExternalLink, ShieldCheck, PiggyBank, LineChart, Landmark, Users, User,
-  ArrowUpRight, Search, Sliders, Eye, Sparkles, X, CheckCircle2, TrendingUp, TrendingDown, Home
+  ArrowUpRight, Search, Sliders, Eye, Sparkles, X, CheckCircle2, TrendingUp, TrendingDown, Home,
+  Settings2, RefreshCw
 } from 'lucide-react';
 import clsx from 'clsx';
 import { CardHeight, CardSize, getCardPadding } from '../../layoutConfig';
@@ -960,3 +962,322 @@ export const TotalLiabilitiesBreakdownCard: React.FC<CardProps> = ({
     </>
   );
 };
+
+// =========================================================================
+// 3. NET WORTH PROJECTION CARD (nw_projection_10yr)
+// =========================================================================
+export interface NetWorthProjectionCardProps extends CardProps {
+  computedNetWorth?: number;
+  computedTotalAssets?: number;
+  computedTotalLiabilities?: number;
+}
+
+export const NetWorthProjectionCard: React.FC<NetWorthProjectionCardProps> = ({
+  cardHeight,
+  cardWidth,
+  THEME,
+  accounts = [],
+  isSimpleFinConnected = false,
+  customTitles = {},
+  rentalProperties,
+  rentalExpenses,
+  computedNetWorth,
+  computedTotalAssets,
+  computedTotalLiabilities,
+}) => {
+  const [horizonYears, setHorizonYears] = useState<number>(10);
+  const [cagrRate, setCagrRate] = useState<number>(0.07);
+  const [monthlyContribution, setMonthlyContribution] = useState<number>(1000);
+  const [showConfig, setShowConfig] = useState<boolean>(false);
+
+  const padding = getCardPadding(cardHeight);
+  const isH1 = cardHeight === 1;
+  const isH2 = cardHeight === 2;
+
+  // Derive exact current net worth matching Total Assets & Total Liabilities cards
+  const hasLiveAccounts = accounts.length > 0;
+  const assetAccounts = hasLiveAccounts
+    ? accounts.filter((a) => {
+        const bal = Number(a.balance);
+        if (bal <= 0) return false;
+        const t = (a.type || '').toLowerCase();
+        const n = (a.name || '').toLowerCase();
+        const c = (a.category || '').toLowerCase();
+        if (t.includes('credit') || n.includes('credit card') || c === 'credit_card' || t.includes('loan') || t.includes('mortgage') || n.includes('loan') || n.includes('mortgage')) {
+          return false;
+        }
+        return true;
+      })
+    : DEMO_ASSET_ACCOUNTS;
+
+  const rentalPropsList = (rentalProperties && rentalProperties.length > 0)
+    ? rentalProperties
+    : loadRentalProperties();
+  const rentalRealEstateTotal = rentalPropsList.reduce((sum, p) => sum + (Number(p.estimatedMarketValue) || 0), 0);
+
+  const liveAssetsTotal = assetAccounts.reduce((sum, a) => sum + Number(a.balance), 0) + rentalRealEstateTotal;
+
+  const liabilityAccounts = hasLiveAccounts
+    ? accounts.filter((a) => {
+        const bal = Number(a.balance);
+        const t = (a.type || '').toLowerCase();
+        const n = (a.name || '').toLowerCase();
+        const c = (a.category || '').toLowerCase();
+        if (t.includes('loan') || t.includes('mortgage') || n.includes('loan') || n.includes('mortgage')) {
+          return false;
+        }
+        return bal < 0 || t.includes('credit') || n.includes('card') || t.includes('rent') || n.includes('rent') || c.includes('rent');
+      })
+    : DEMO_LIABILITY_ACCOUNTS;
+
+  const rentalMortgagesTotal = rentalPropsList.reduce((sum, p) => sum + (Number(p.mortgageBalance) || 0), 0);
+  const rentalMonthlyExpensesTotal = rentalPropsList.reduce((sum, p) => {
+    const annTax = p.annualPropertyTax !== undefined ? Number(p.annualPropertyTax) : (Number(p.monthlyPropertyTax) || 0) * 12;
+    const annIns = p.annualInsurance !== undefined ? Number(p.annualInsurance) : (Number(p.monthlyInsurance) || 0) * 12;
+    const annHoa = p.annualHoa !== undefined ? Number(p.annualHoa) : (Number(p.monthlyHoa) || 0) * 12;
+    const annMaint = p.annualMaintenance !== undefined ? Number(p.annualMaintenance) : 2400;
+    return sum + (annTax + annIns + annHoa + annMaint) / 12;
+  }, 0);
+  const rentalLiabilitiesTotal = rentalMortgagesTotal > 0 ? rentalMortgagesTotal : rentalMonthlyExpensesTotal;
+
+  const liveLiabilitiesTotal = liabilityAccounts.reduce((sum, a) => sum + Math.abs(Number(a.balance)), 0) + rentalLiabilitiesTotal;
+
+  const exactNetWorth = computedNetWorth !== undefined
+    ? computedNetWorth
+    : (liveAssetsTotal - liveLiabilitiesTotal);
+
+  const exactAssets = computedTotalAssets !== undefined
+    ? computedTotalAssets
+    : liveAssetsTotal;
+
+  const exactLiabilities = computedTotalLiabilities !== undefined
+    ? computedTotalLiabilities
+    : liveLiabilitiesTotal;
+
+  const currentYear = new Date().getFullYear();
+  const annualSavingsContribution = monthlyContribution * 12;
+
+  // Generate Year-by-Year projection trajectory starting from currentNetWorth
+  const dynamicProjectionData: { year: number; value: number; gain: number; contributed: number }[] = [];
+  let runningVal = exactNetWorth;
+  let runningContributed = 0;
+
+  for (let i = 0; i <= horizonYears; i++) {
+    const yr = currentYear + i;
+    const rounded = Math.round(runningVal);
+    dynamicProjectionData.push({
+      year: yr,
+      value: rounded,
+      gain: Math.max(0, rounded - exactNetWorth),
+      contributed: runningContributed,
+    });
+    runningVal = runningVal * (1 + cagrRate) + annualSavingsContribution;
+    runningContributed += annualSavingsContribution;
+  }
+
+  const midpointIndex = Math.floor(horizonYears / 2);
+  const midpointVal = dynamicProjectionData[midpointIndex]?.value || Math.round(exactNetWorth * 1.4);
+  const terminalVal = dynamicProjectionData[horizonYears]?.value || Math.round(exactNetWorth * 2.0);
+  const totalGainPct = exactNetWorth > 0
+    ? Math.round(((terminalVal - exactNetWorth) / exactNetWorth) * 100)
+    : 100;
+  const totalGainDollar = Math.max(0, terminalVal - exactNetWorth);
+
+  return (
+    <div className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
+      {/* Top Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-2 shrink-0">
+        <div className="min-w-0">
+          <div className="flex items-center gap-2 flex-wrap">
+            <h3 className="font-semibold text-sm sm:text-base text-[#F4F4F5]">
+              {customTitles['nw_projection_10yr'] || `${horizonYears}-Year Net Worth Projection`}
+            </h3>
+            <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 font-bold">
+              Now: ${exactNetWorth >= 1000000 ? `${(exactNetWorth / 1000000).toFixed(2)}M` : `${(exactNetWorth / 1000).toFixed(1)}k`}
+            </span>
+          </div>
+          <p className={clsx("text-xs mt-0.5", THEME.textSecondary)}>
+            {(cagrRate * 100).toFixed(0)}% annual CAGR + ${monthlyContribution.toLocaleString()}/mo ongoing additions
+          </p>
+        </div>
+
+        <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
+          {/* Horizon Presets */}
+          <div className="flex items-center bg-[#18181B] p-0.5 rounded-lg border border-[#27272A]">
+            {[5, 10, 15, 20].map((yrs) => (
+              <button
+                key={yrs}
+                onClick={() => setHorizonYears(yrs)}
+                className={clsx(
+                  "px-2 py-0.5 text-[10px] font-medium rounded transition-colors cursor-pointer",
+                  horizonYears === yrs
+                    ? "bg-emerald-500 text-zinc-950 font-bold"
+                    : "text-zinc-400 hover:text-white"
+                )}
+              >
+                {yrs}Y
+              </button>
+            ))}
+          </div>
+
+          <button
+            onClick={() => setShowConfig(!showConfig)}
+            className={clsx(
+              "p-1.5 rounded-lg border text-xs transition-colors cursor-pointer flex items-center gap-1",
+              showConfig
+                ? "bg-emerald-500/20 border-emerald-500/40 text-emerald-400"
+                : "bg-[#18181B] border-[#27272A] text-zinc-400 hover:text-white"
+            )}
+            title="Adjust Growth Rate & Monthly Savings"
+          >
+            <Sliders className="w-3.5 h-3.5" />
+          </button>
+
+          <span className="text-xs px-2.5 py-0.5 rounded-full bg-emerald-500/10 text-[#10B981] font-semibold border border-emerald-500/20">
+            +{totalGainPct}% (+${(totalGainDollar / 1000).toFixed(0)}k in {horizonYears}y)
+          </span>
+        </div>
+      </div>
+
+      {/* Parameter Tuning Bar when opened */}
+      {showConfig && (
+        <motion.div
+          initial={{ opacity: 0, height: 0 }}
+          animate={{ opacity: 1, height: 'auto' }}
+          exit={{ opacity: 0, height: 0 }}
+          className="mb-2 p-2.5 bg-[#121214] border border-[#27272A] rounded-xl flex flex-wrap items-center justify-between gap-3 text-xs shrink-0"
+        >
+          <div className="flex items-center gap-2">
+            <span className="text-zinc-400 text-[11px]">Expected CAGR:</span>
+            {[0.05, 0.07, 0.08, 0.10].map((rate) => (
+              <button
+                key={rate}
+                onClick={() => setCagrRate(rate)}
+                className={clsx(
+                  "px-2 py-0.5 rounded text-[10px] font-semibold transition-colors cursor-pointer",
+                  cagrRate === rate
+                    ? "bg-emerald-500/20 text-emerald-400 border border-emerald-500/40"
+                    : "bg-[#18181B] text-zinc-400 hover:text-zinc-200 border border-[#27272A]"
+                )}
+              >
+                {(rate * 100)}%
+              </button>
+            ))}
+          </div>
+
+          <div className="flex items-center gap-2">
+            <span className="text-zinc-400 text-[11px]">Monthly Savings:</span>
+            {[0, 500, 1000, 1500, 2000].map((amt) => (
+              <button
+                key={amt}
+                onClick={() => setMonthlyContribution(amt)}
+                className={clsx(
+                  "px-2 py-0.5 rounded text-[10px] font-semibold transition-colors cursor-pointer",
+                  monthlyContribution === amt
+                    ? "bg-emerald-500/20 text-emerald-400 border border-emerald-500/40"
+                    : "bg-[#18181B] text-zinc-400 hover:text-zinc-200 border border-[#27272A]"
+                )}
+              >
+                ${amt >= 1000 ? `${amt / 1000}k` : amt}/mo
+              </button>
+            ))}
+          </div>
+        </motion.div>
+      )}
+
+      {isH1 ? (
+        /* Height 1 Summary */
+        <div className="grid grid-cols-3 gap-2 my-auto text-center">
+          <div className="bg-[#18181B] p-2 rounded-xl border border-[#27272A]">
+            <span className="text-[10px] text-[#A1A1AA] block">Current ({currentYear})</span>
+            <span className="text-sm font-semibold text-[#F4F4F5] font-mono">
+              ${(exactNetWorth / 1000).toFixed(1)}k
+            </span>
+          </div>
+          <div className="bg-[#18181B] p-2 rounded-xl border border-[#27272A]">
+            <span className="text-[10px] text-[#A1A1AA] block">Year {midpointIndex} ({currentYear + midpointIndex})</span>
+            <span className="text-sm font-semibold text-emerald-400 font-mono">
+              ${(midpointVal / 1000).toFixed(1)}k
+            </span>
+          </div>
+          <div className="bg-[#18181B] p-2 rounded-xl border border-[#27272A]">
+            <span className="text-[10px] text-[#A1A1AA] block">Year {horizonYears} ({currentYear + horizonYears})</span>
+            <span className="text-sm font-semibold text-emerald-400 font-mono">
+              ${(terminalVal / 1000).toFixed(1)}k
+            </span>
+          </div>
+        </div>
+      ) : (
+        <div className="w-full flex-1 min-h-0 flex flex-col justify-between">
+          <div className="w-full flex-1 min-h-[130px] relative">
+            <ResponsiveContainer width="100%" height="100%">
+              <AreaChart data={dynamicProjectionData} margin={{ top: 8, right: 12, left: -10, bottom: 0 }}>
+                <defs>
+                  <linearGradient id="nwProjGradUnified" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="#10B981" stopOpacity={0.4} />
+                    <stop offset="95%" stopColor="#10B981" stopOpacity={0.02} />
+                  </linearGradient>
+                </defs>
+                <XAxis
+                  dataKey="year"
+                  stroke="#27272A"
+                  tick={{ fill: '#A1A1AA', fontSize: 11 }}
+                  axisLine={false}
+                  tickLine={false}
+                />
+                <YAxis
+                  stroke="#27272A"
+                  tick={{ fill: '#A1A1AA', fontSize: 10 }}
+                  tickFormatter={(val) => val >= 1000000 ? `$${(val / 1000000).toFixed(1)}M` : `$${(val / 1000).toFixed(0)}k`}
+                  axisLine={false}
+                  tickLine={false}
+                />
+                <Tooltip
+                  contentStyle={{ backgroundColor: '#18181B', border: '1px solid #3F3F46', borderRadius: '10px', color: '#F4F4F5', boxShadow: '0 10px 25px rgba(0,0,0,0.5)' }}
+                  itemStyle={{ color: '#10B981' }}
+                  formatter={(value: number, name: string, item: any) => [
+                    `$${value.toLocaleString()} (+${item.payload.gain > 0 ? '$' + item.payload.gain.toLocaleString() : '$0'} growth)`,
+                    'Projected Net Worth'
+                  ]}
+                  labelFormatter={(label) => `Year ${label} (${Number(label) - currentYear === 0 ? 'Current Baseline' : `${Number(label) - currentYear} yrs from now`})`}
+                />
+                <Area
+                  type="monotone"
+                  dataKey="value"
+                  name="Net Worth"
+                  stroke="#10B981"
+                  strokeWidth={2.5}
+                  fillOpacity={1}
+                  fill="url(#nwProjGradUnified)"
+                />
+              </AreaChart>
+            </ResponsiveContainer>
+          </div>
+
+          {/* Milestone Footer */}
+          <div className="grid grid-cols-3 gap-2 pt-2 border-t border-[#27272A]/80 text-center shrink-0 mt-1">
+            <div className="p-1.5 rounded-lg bg-[#18181B]/60 border border-[#27272A]/60">
+              <span className="text-[10px] text-zinc-400 block font-medium">Current Net Worth</span>
+              <span className="text-xs sm:text-sm font-bold text-zinc-100 font-mono">
+                ${exactNetWorth >= 1000000 ? `${(exactNetWorth / 1000000).toFixed(2)}M` : `${(exactNetWorth / 1000).toFixed(1)}k`}
+              </span>
+            </div>
+            <div className="p-1.5 rounded-lg bg-[#18181B]/60 border border-[#27272A]/60">
+              <span className="text-[10px] text-emerald-400/90 block font-medium">{midpointIndex}-Year Milestone</span>
+              <span className="text-xs sm:text-sm font-bold text-emerald-400 font-mono">
+                ${midpointVal >= 1000000 ? `${(midpointVal / 1000000).toFixed(2)}M` : `${(midpointVal / 1000).toFixed(1)}k`}
+              </span>
+            </div>
+            <div className="p-1.5 rounded-lg bg-[#18181B]/60 border border-[#27272A]/60">
+              <span className="text-[10px] text-emerald-400/90 block font-medium">{horizonYears}-Year Target</span>
+              <span className="text-xs sm:text-sm font-bold text-emerald-400 font-mono">
+                ${terminalVal >= 1000000 ? `${(terminalVal / 1000000).toFixed(2)}M` : `${(terminalVal / 1000).toFixed(1)}k`}
+              </span>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+

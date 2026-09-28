@@ -32,12 +32,14 @@ import {
 import {
   TotalAssetsBreakdownCard,
   TotalLiabilitiesBreakdownCard,
+  NetWorthProjectionCard,
 } from './dynamicCards/AssetsLiabilitiesBreakdownCards';
 import {
   AssetsLiabilitiesHistoryCard,
   CashMonthlyTrendCard,
   InvestPortfolioTrendCard,
   RetirementMonthlyTrendCard,
+  RetirementProjectionCard,
 } from './dynamicCards/TrendChartCards';
 import {
   AssetAllocationTargetsCard,
@@ -141,8 +143,8 @@ export interface CardRenderProps {
   retirementChartHorizon: 'trend' | 'projection';
   setRetirementChartHorizon: (horizon: 'trend' | 'projection') => void;
   retirementMonthlyData: any[];
-  retirementPersonFilter: 'combined' | 'me' | 'wife';
-  setRetirementPersonFilter: (filter: any) => void;
+  retirementPersonFilter: 'joint' | 'saahir' | 'yasmeen';
+  setRetirementPersonFilter: (filter: 'joint' | 'saahir' | 'yasmeen') => void;
   retirementAnnualReturn: number;
   setRetirementAnnualReturn: (rate: number) => void;
   retirementTargetYear: number;
@@ -268,22 +270,38 @@ export function renderCardComponent(
       : 0);
 
   // Real Assets and Liabilities from connected accounts + Rental Property Portfolio
-  const realBankAssets = accountsList.filter((a: any) => Number(a.balance) > 0).reduce((sum: number, a: any) => sum + Number(a.balance), 0);
-  const realTotalAssets = realBankAssets + totalRentalValue;
-
-  const realBankLiabilities = Math.abs(accountsList.filter((a: any) => {
+  const realBankAssets = accountsList.filter((a: any) => {
     const bal = Number(a.balance);
-    if (bal >= 0) return false;
+    if (bal <= 0) return false;
     const t = (a.type || '').toLowerCase();
     const n = (a.name || '').toLowerCase();
-    if (t.includes('loan') || t.includes('mortgage') || n.includes('loan') || n.includes('mortgage')) {
+    const c = (a.category || '').toLowerCase();
+    // Exclude liabilities if misclassified
+    if (t.includes('credit') || n.includes('credit card') || c === 'credit_card' || t.includes('loan') || t.includes('mortgage') || n.includes('loan') || n.includes('mortgage')) {
       return false;
     }
     return true;
-  }).reduce((sum: number, a: any) => sum + Number(a.balance), 0));
-  const realTotalLiabilities = realBankLiabilities + totalRentalLiabilities;
+  }).reduce((sum: number, a: any) => sum + Number(a.balance), 0);
 
+  const realBankLiabilities = Math.abs(accountsList.filter((a: any) => {
+    const bal = Number(a.balance);
+    const t = (a.type || '').toLowerCase();
+    const n = (a.name || '').toLowerCase();
+    const c = (a.category || '').toLowerCase();
+    if (t.includes('loan') || t.includes('mortgage') || n.includes('loan') || n.includes('mortgage')) {
+      return false;
+    }
+    return bal < 0 || t.includes('credit') || n.includes('card') || t.includes('rent') || n.includes('rent') || c.includes('rent');
+  }).reduce((sum: number, a: any) => sum + Number(a.balance), 0));
+
+  const realTotalAssets = realBankAssets + totalRentalValue;
+  const realTotalLiabilities = realBankLiabilities + totalRentalLiabilities;
   const realNetWorth = realTotalAssets - realTotalLiabilities;
+
+  // Unified computed metrics matching Breakdown cards across Demo and Live modes
+  const computedTotalAssets = hasLiveAccounts ? realTotalAssets : (147500 + totalRentalValue);
+  const computedTotalLiabilities = hasLiveAccounts ? realTotalLiabilities : (4800 + totalRentalLiabilities);
+  const computedNetWorth = computedTotalAssets - computedTotalLiabilities;
 
   // Real primary checking and secondary savings accounts
   const checkingAcc = liquidAccounts.find((a: any) => (a.type || '').toLowerCase() === 'checking' || (a.name || '').toLowerCase().includes('check')) || liquidAccounts[0] || null;
@@ -314,9 +332,9 @@ export function renderCardComponent(
     // OVERVIEW TAB CARDS
     // ----------------------------------------------------
     case 'ov_stat_networth': {
-      const netWorthVal = isSimpleFinConnected ? realNetWorth : (147500 + totalRentalValue - (3000 + totalRentalLiabilities));
-      const assetsVal = isSimpleFinConnected ? realTotalAssets : (147500 + totalRentalValue);
-      const liabVal = isSimpleFinConnected ? realTotalLiabilities : (3000 + totalRentalLiabilities);
+      const netWorthVal = computedNetWorth;
+      const assetsVal = computedTotalAssets;
+      const liabVal = computedTotalLiabilities;
 
       return (
         <div key="ov_stat_networth" className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
@@ -1484,66 +1502,23 @@ export function renderCardComponent(
         />
       );
 
-    case 'nw_projection_10yr': {
+    case 'nw_projection_10yr':
       return (
-        <div key="nw_projection_10yr" className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-2 shrink-0">
-            <div>
-              <h3 className="font-medium text-sm sm:text-base">
-                {getTitle('nw_projection_10yr', '10-Year Net Worth Projection')}
-              </h3>
-              <p className={clsx("text-xs mt-0.5", THEME.textSecondary)}>
-                Estimated trajectory at 7% annual CAGR
-              </p>
-            </div>
-            <span className="text-xs px-2.5 py-0.5 rounded-full bg-emerald-500/10 text-[#10B981] font-medium border border-emerald-500/20 shrink-0">
-              +102% over 10 yrs
-            </span>
-          </div>
-
-          {isH1 ? (
-            /* Height 1 Summary */
-            <div className="grid grid-cols-3 gap-2 my-auto text-center">
-              <div className="bg-[#18181B] p-2 rounded-xl border border-[#27272A]">
-                <span className="text-[10px] text-[#A1A1AA] block">Current</span>
-                <span className="text-sm font-semibold text-[#F4F4F5]">
-                  ${((hasLiveAccounts ? realNetWorth : 144500) / 1000).toFixed(1)}k
-                </span>
-              </div>
-              <div className="bg-[#18181B] p-2 rounded-xl border border-[#27272A]">
-                <span className="text-[10px] text-[#A1A1AA] block">Year 5</span>
-                <span className="text-sm font-semibold text-emerald-400">$205.0k</span>
-              </div>
-              <div className="bg-[#18181B] p-2 rounded-xl border border-[#27272A]">
-                <span className="text-[10px] text-[#A1A1AA] block">Year 10</span>
-                <span className="text-sm font-semibold text-emerald-400">$288.0k</span>
-              </div>
-            </div>
-          ) : (
-            <div className="w-full flex-1 min-h-0 relative">
-              <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={props.netWorthData} margin={{ top: 5, right: 10, left: -15, bottom: 0 }}>
-                  <defs>
-                    <linearGradient id="colorValue" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#10B981" stopOpacity={0.35} />
-                      <stop offset="95%" stopColor="#10B981" stopOpacity={0} />
-                    </linearGradient>
-                  </defs>
-                  <XAxis dataKey="year" stroke="#27272A" tick={{ fill: '#A1A1AA', fontSize: 11 }} axisLine={false} tickLine={false} />
-                  <YAxis stroke="#27272A" tick={{ fill: '#A1A1AA', fontSize: 10 }} tickFormatter={(val) => `$${(val / 1000).toFixed(0)}k`} axisLine={false} tickLine={false} />
-                  <Tooltip
-                    contentStyle={{ backgroundColor: '#18181B', border: '1px solid #27272A', borderRadius: '8px', color: '#F4F4F5' }}
-                    itemStyle={{ color: '#10B981' }}
-                    formatter={(value: number) => [`$${value.toLocaleString()}`, 'Projected Net Worth']}
-                  />
-                  <Area type="monotone" dataKey="value" stroke="#10B981" strokeWidth={2.5} fillOpacity={1} fill="url(#colorValue)" />
-                </AreaChart>
-              </ResponsiveContainer>
-            </div>
-          )}
-        </div>
+        <NetWorthProjectionCard
+          key="nw_projection_10yr"
+          cardHeight={cardHeight}
+          cardWidth={cardWidth}
+          THEME={THEME}
+          accounts={props.accounts}
+          isSimpleFinConnected={isSimpleFinConnected}
+          customTitles={props.customTitles}
+          rentalProperties={rentalPropsList}
+          rentalExpenses={props.rentalExpenses}
+          computedNetWorth={computedNetWorth}
+          computedTotalAssets={computedTotalAssets}
+          computedTotalLiabilities={computedTotalLiabilities}
+        />
       );
-    }
 
     case 'nw_assets_liabilities_history': {
       return (
@@ -1559,6 +1534,7 @@ export function renderCardComponent(
           padding={padding}
           isH1={isH1}
           getTitle={getTitle}
+          isEditMode={props.isEditMode}
           assetsLiabilitiesMonthlyData={props.assetsLiabilitiesMonthlyData}
           netWorthTimeframe={props.netWorthTimeframe}
           setNetWorthTimeframe={props.setNetWorthTimeframe}
@@ -1674,6 +1650,7 @@ export function renderCardComponent(
           padding={padding}
           isH1={isH1}
           getTitle={getTitle}
+          isEditMode={props.isEditMode}
           cashMonthlyData={props.cashMonthlyData}
           cashTimeframe={props.cashTimeframe}
           setCashTimeframe={props.setCashTimeframe}
@@ -1862,6 +1839,7 @@ export function renderCardComponent(
           padding={padding}
           isH1={isH1}
           getTitle={getTitle}
+          isEditMode={props.isEditMode}
           nonRetirementInvestmentsMonthlyData={props.nonRetirementInvestmentsMonthlyData}
           investmentsTimeframe={props.investmentsTimeframe}
           setInvestmentsTimeframe={props.setInvestmentsTimeframe}
@@ -1871,287 +1849,58 @@ export function renderCardComponent(
       );
     }
 
-    case 'inv_retirement_bento': {
-      const personFilter = props.retirementPersonFilter || 'combined';
-
+    case 'inv_retirement_bento':
       return (
-        <div key="inv_retirement_bento" className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-2 shrink-0">
-            <div>
-              <div className="flex items-center gap-2">
-                <h3 className="font-medium text-sm sm:text-base">Retirement</h3>
-                <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full border bg-orange-500/10 text-orange-400 border-orange-500/30">
-                  Tax-Advantaged
-                </span>
-              </div>
-              <p className={clsx("text-xs mt-0.5", THEME.textSecondary)}>
-                Total: ${props.retirementTotalBalance.toLocaleString()} · Monthly: +${props.retirementTotalMonthlyContribution}/mo
-              </p>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-              {/* Person Filter */}
-              <div className="flex items-center bg-[#27272A] p-0.5 rounded-lg border border-[#3F3F46]/60">
-                {(['combined', 'me', 'wife'] as const).map((filter) => (
-                  <button
-                    key={filter}
-                    onClick={() => props.setRetirementPersonFilter(filter)}
-                    className={clsx(
-                      "px-2 py-1 text-xs font-medium rounded-md transition-all capitalize",
-                      personFilter === filter ? "bg-orange-500 text-white font-semibold" : "text-[#A1A1AA] hover:text-[#F4F4F5]"
-                    )}
-                  >
-                    {filter === 'combined' ? 'Household' : filter}
-                  </button>
-                ))}
-              </div>
-
-              {/* View Mode: Breakout vs Total */}
-              <div className="flex items-center bg-[#27272A] p-0.5 rounded-lg border border-[#3F3F46]/60">
-                {(['breakout', 'total'] as const).map((mode) => (
-                  <button
-                    key={mode}
-                    onClick={() => props.setRetirementViewMode(mode)}
-                    className={clsx(
-                      "px-2.5 py-1 text-xs font-medium rounded-md transition-all capitalize",
-                      props.retirementViewMode === mode ? "bg-orange-500 text-white font-semibold" : "text-[#A1A1AA] hover:text-[#F4F4F5]"
-                    )}
-                  >
-                    {mode}
-                  </button>
-                ))}
-              </div>
-
-              {/* Timeframe */}
-              <div className="flex items-center bg-[#27272A] p-0.5 rounded-lg border border-[#3F3F46]/60">
-                {(['YTD', '3M', '6M', '1Y'] as const).map((tf) => (
-                  <button
-                    key={tf}
-                    onClick={() => props.setRetirementTimeframe(tf)}
-                    className={clsx(
-                      "px-2 py-1 text-xs font-medium rounded-md transition-all",
-                      props.retirementTimeframe === tf ? "bg-white text-[#0A0A0A] font-semibold" : "text-[#A1A1AA] hover:text-[#F4F4F5]"
-                    )}
-                  >
-                    {tf}
-                  </button>
-                ))}
-              </div>
-            </div>
-          </div>
-
-          {isH1 ? (
-            <div className="grid grid-cols-3 gap-2 my-auto text-center">
-              <div className="bg-[#18181B] p-2 rounded-xl border border-[#27272A]">
-                <span className="text-[10px] text-[#A1A1AA] block">Retirement Total</span>
-                <span className="text-sm font-semibold text-[#F4F4F5]">${props.retirementTotalBalance.toLocaleString()}</span>
-              </div>
-              <div className="bg-[#18181B] p-2 rounded-xl border border-[#27272A]">
-                <span className="text-[10px] text-[#A1A1AA] block">Monthly Savings</span>
-                <span className="text-sm font-semibold text-emerald-400">+${props.retirementTotalMonthlyContribution}/mo</span>
-              </div>
-              <div className="bg-[#18181B] p-2 rounded-xl border border-[#27272A]">
-                <span className="text-[10px] text-[#A1A1AA] block">YTD Gain</span>
-                <span className="text-sm font-semibold text-orange-400">+$13,100 (+13.6%)</span>
-              </div>
-            </div>
-          ) : (
-            <div className="w-full flex-1 min-h-0 relative">
-              <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={props.retirementMonthlyData} margin={{ top: 5, right: 10, left: -10, bottom: 0 }}>
-                  <defs>
-                    <linearGradient id="invRetTotalGrad" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#F97316" stopOpacity={0.35} />
-                      <stop offset="95%" stopColor="#F97316" stopOpacity={0.02} />
-                    </linearGradient>
-                    <linearGradient id="invRetEmployerGrad" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#F97316" stopOpacity={0.35} />
-                      <stop offset="95%" stopColor="#F97316" stopOpacity={0.02} />
-                    </linearGradient>
-                    <linearGradient id="invRetRothGrad" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#A855F7" stopOpacity={0.35} />
-                      <stop offset="95%" stopColor="#A855F7" stopOpacity={0.02} />
-                    </linearGradient>
-                  </defs>
-                  <XAxis dataKey="month" stroke="#27272A" tick={{ fill: '#A1A1AA', fontSize: 11 }} axisLine={false} tickLine={false} />
-                  <YAxis stroke="#27272A" tick={{ fill: '#A1A1AA', fontSize: 10 }} tickFormatter={(val) => `$${(val / 1000).toFixed(0)}k`} axisLine={false} tickLine={false} />
-                  <Tooltip
-                    contentStyle={{ backgroundColor: '#18181B', border: '1px solid #27272A', borderRadius: '8px', color: '#F4F4F5' }}
-                    formatter={(val: number, name: string) => [`$${val.toLocaleString()}`, name]}
-                  />
-                  {props.retirementViewMode === 'total' ? (
-                    <Area type="monotone" dataKey="total" name="Total Retirement" stroke="#F97316" strokeWidth={2.5} fill="url(#invRetTotalGrad)" />
-                  ) : (
-                    <>
-                      <Area type="monotone" dataKey="employerPlans" name="401(k) & 403(b) Plans" stroke="#F97316" strokeWidth={2} fill="url(#invRetEmployerGrad)" />
-                      <Area type="monotone" dataKey="rothIRAs" name="Roth IRAs" stroke="#A855F7" strokeWidth={2} fill="url(#invRetRothGrad)" />
-                    </>
-                  )}
-                </AreaChart>
-              </ResponsiveContainer>
-            </div>
-          )}
-
-          {/* Account Summary Strip */}
-          <div className="pt-2 border-t border-[#27272A]/70 flex items-center justify-between text-[11px] text-[#A1A1AA] overflow-x-auto no-scrollbar gap-2 shrink-0">
-            {props.filteredRetirementAccounts.map((acc: any) => (
-              <div key={acc.id} className="flex items-center gap-1.5 shrink-0 px-2 py-0.5 rounded-md bg-[#18181B] border border-[#27272A]">
-                <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: acc.color || '#F97316' }} />
-                <span className="text-[#F4F4F5] font-medium">{acc.name}:</span>
-                <span className="text-orange-400 font-semibold">${acc.balance.toLocaleString()}</span>
-                <span className="text-emerald-400 text-[10px]">(+${acc.monthlyContribution + acc.employerMatchMonthly}/mo)</span>
-              </div>
-            ))}
-          </div>
-        </div>
+        <RetirementMonthlyTrendCard
+          key="inv_retirement_bento"
+          cardHeight={cardHeight}
+          cardWidth={cardWidth}
+          THEME={THEME}
+          accountsList={accountsList}
+          classifications={classifications}
+          ownership={ownership}
+          isSimpleFinConnected={isSimpleFinConnected}
+          padding={padding}
+          isH1={isH1}
+          getTitle={getTitle}
+          isEditMode={props.isEditMode}
+          retirementMonthlyData={props.retirementMonthlyData}
+          retirementTimeframe={props.retirementTimeframe}
+          setRetirementTimeframe={props.setRetirementTimeframe}
+          retirementViewMode={props.retirementViewMode}
+          setRetirementViewMode={props.setRetirementViewMode}
+          retirementChartHorizon={props.retirementChartHorizon}
+          setRetirementChartHorizon={props.setRetirementChartHorizon}
+          retirementTotalBalance={props.retirementTotalBalance}
+          retirementTotalMonthlyContribution={props.retirementTotalMonthlyContribution}
+          retirementPersonFilter={props.retirementPersonFilter}
+          setRetirementPersonFilter={props.setRetirementPersonFilter}
+        />
       );
-    }
 
-    case 'inv_retirement_projection': {
-      const currentYear = new Date().getFullYear();
-      const targetYear = props.retirementTargetYear || 2055;
-      const yearsRemaining = Math.max(1, targetYear - currentYear);
-      const terminalData = props.retirementProjectionData[props.retirementProjectionData.length - 1];
-      const terminalBalance = terminalData?.balance || 0;
-      const totalContributed = terminalData?.contributions || 0;
-      const compoundGrowth = Math.max(0, terminalBalance - totalContributed);
-      // 4% safe withdrawal rule for annual retirement income:
-      const annualSafeWithdrawal = terminalBalance * 0.04;
-      const monthlySafeWithdrawal = annualSafeWithdrawal / 12;
-
+    case 'inv_retirement_projection':
       return (
-        <div key="inv_retirement_projection" className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
-          <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-2 mb-2 shrink-0">
-            <div>
-              <div className="flex items-center gap-2">
-                <h3 className="font-medium text-sm sm:text-base">Retirement Projection</h3>
-                <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full border bg-amber-500/10 text-amber-400 border-amber-500/30">
-                  Target {targetYear}
-                </span>
-                <span className="text-[10px] text-[#A1A1AA]">({yearsRemaining} yrs left)</span>
-              </div>
-              <p className={clsx("text-xs mt-0.5", THEME.textSecondary)}>
-                Projected Target Balance: <span className="text-[#F4F4F5] font-semibold">${terminalBalance.toLocaleString()}</span> · Safe Paycheck: <span className="text-emerald-400 font-semibold">+${Math.round(monthlySafeWithdrawal).toLocaleString()}/mo</span>
-              </p>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-              {/* Year Selector Presets */}
-              <div className="flex items-center bg-[#27272A] p-0.5 rounded-lg border border-[#3F3F46]/60">
-                {[2040, 2045, 2050, 2055, 2060, 2065].map((yr) => (
-                  <button
-                    key={yr}
-                    onClick={() => props.setRetirementTargetYear(yr)}
-                    className={clsx(
-                      "px-2 py-1 text-xs font-medium rounded-md transition-all",
-                      targetYear === yr ? "bg-amber-500 text-[#0A0A0A] font-bold" : "text-[#A1A1AA] hover:text-[#F4F4F5]"
-                    )}
-                  >
-                    {yr}
-                  </button>
-                ))}
-              </div>
-
-              {/* Exact Year Stepper */}
-              <div className="flex items-center bg-[#27272A] rounded-lg border border-[#3F3F46]/60 overflow-hidden text-xs">
-                <button
-                  onClick={() => props.setRetirementTargetYear(Math.max(currentYear + 1, targetYear - 1))}
-                  className="px-2 py-1 text-[#A1A1AA] hover:text-[#F4F4F5] hover:bg-[#3F3F46]/40 transition-all font-semibold"
-                  title="Minus 1 Year"
-                >
-                  -
-                </button>
-                <span className="px-2 py-1 font-semibold text-white bg-[#18181B] border-x border-[#3F3F46]/60 min-w-[42px] text-center">
-                  {targetYear}
-                </span>
-                <button
-                  onClick={() => props.setRetirementTargetYear(Math.min(2075, targetYear + 1))}
-                  className="px-2 py-1 text-[#A1A1AA] hover:text-[#F4F4F5] hover:bg-[#3F3F46]/40 transition-all font-semibold"
-                  title="Plus 1 Year"
-                >
-                  +
-                </button>
-              </div>
-
-              {/* Return Rate Selector */}
-              <div className="flex items-center bg-[#27272A] p-0.5 rounded-lg border border-[#3F3F46]/60">
-                {[6, 7, 8, 10].map((rate) => (
-                  <button
-                    key={rate}
-                    onClick={() => props.setRetirementAnnualReturn(rate)}
-                    className={clsx(
-                      "px-1.5 py-1 text-xs font-medium rounded-md transition-all",
-                      props.retirementAnnualReturn === rate ? "bg-white text-[#0A0A0A] font-semibold" : "text-[#A1A1AA] hover:text-[#F4F4F5]"
-                    )}
-                  >
-                    {rate}%
-                  </button>
-                ))}
-              </div>
-            </div>
-          </div>
-
-          {isH1 ? (
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 my-auto text-center">
-              <div className="bg-[#18181B] p-2 rounded-xl border border-[#27272A]">
-                <span className="text-[10px] text-[#A1A1AA] block">Target Year</span>
-                <span className="text-sm font-semibold text-[#F4F4F5]">{targetYear} ({yearsRemaining} yrs)</span>
-              </div>
-              <div className="bg-[#18181B] p-2 rounded-xl border border-[#27272A]">
-                <span className="text-[10px] text-[#A1A1AA] block">Projected Nest Egg</span>
-                <span className="text-sm font-semibold text-amber-400">${terminalBalance.toLocaleString()}</span>
-              </div>
-              <div className="bg-[#18181B] p-2 rounded-xl border border-[#27272A]">
-                <span className="text-[10px] text-[#A1A1AA] block">Compound Growth</span>
-                <span className="text-sm font-semibold text-emerald-400">+${compoundGrowth.toLocaleString()}</span>
-              </div>
-              <div className="bg-[#18181B] p-2 rounded-xl border border-[#27272A]">
-                <span className="text-[10px] text-[#A1A1AA] block">Monthly 4% Paycheck</span>
-                <span className="text-sm font-semibold text-cyan-400">+${Math.round(monthlySafeWithdrawal).toLocaleString()}/mo</span>
-              </div>
-            </div>
-          ) : (
-            <div className="w-full flex-1 min-h-0 relative">
-              <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={props.retirementProjectionData} margin={{ top: 5, right: 10, left: -10, bottom: 0 }}>
-                  <defs>
-                    <linearGradient id="invRetProjNestGrad" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#F59E0B" stopOpacity={0.4} />
-                      <stop offset="95%" stopColor="#F59E0B" stopOpacity={0.02} />
-                    </linearGradient>
-                    <linearGradient id="invRetProjContribGrad" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#6366F1" stopOpacity={0.35} />
-                      <stop offset="95%" stopColor="#6366F1" stopOpacity={0.02} />
-                    </linearGradient>
-                  </defs>
-                  <XAxis dataKey="year" stroke="#27272A" tick={{ fill: '#A1A1AA', fontSize: 11 }} axisLine={false} tickLine={false} />
-                  <YAxis stroke="#27272A" tick={{ fill: '#A1A1AA', fontSize: 10 }} tickFormatter={(val) => val >= 1000000 ? `$${(val / 1000000).toFixed(1)}M` : `$${(val / 1000).toFixed(0)}k`} axisLine={false} tickLine={false} />
-                  <Tooltip
-                    contentStyle={{ backgroundColor: '#18181B', border: '1px solid #27272A', borderRadius: '8px', color: '#F4F4F5' }}
-                    formatter={(val: number, name: string) => [`$${val.toLocaleString()}`, name]}
-                  />
-                  <Area type="monotone" dataKey="balance" name="Projected Nest Egg" stroke="#F59E0B" strokeWidth={2.5} fill="url(#invRetProjNestGrad)" />
-                  <Area type="monotone" dataKey="contributions" name="Principal Contributions" stroke="#6366F1" strokeWidth={1.5} fill="url(#invRetProjContribGrad)" />
-                </AreaChart>
-              </ResponsiveContainer>
-            </div>
-          )}
-
-          {/* Compounding Multiplier Insights Bar */}
-          <div className="pt-2 border-t border-[#27272A]/70 flex flex-wrap items-center justify-between text-[11px] text-[#A1A1AA] gap-2 shrink-0">
-            <div className="flex items-center gap-2">
-              <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse" />
-              <span>
-                At <span className="text-white font-medium">{props.retirementAnnualReturn}% return</span> with <span className="text-emerald-400 font-medium">+${props.retirementTotalMonthlyContribution}/mo</span> savings, you contribute <span className="text-indigo-400 font-semibold">${totalContributed.toLocaleString()}</span> and gain <span className="text-emerald-400 font-semibold">+${compoundGrowth.toLocaleString()}</span> in compound growth.
-              </span>
-            </div>
-            <div className="text-amber-400 font-medium shrink-0">
-              {(terminalBalance / Math.max(1, totalContributed)).toFixed(1)}x Growth Multiplier
-            </div>
-          </div>
-        </div>
+        <RetirementProjectionCard
+          key="inv_retirement_projection"
+          cardHeight={cardHeight}
+          cardWidth={cardWidth}
+          THEME={THEME}
+          accountsList={accountsList}
+          classifications={classifications}
+          ownership={ownership}
+          isSimpleFinConnected={isSimpleFinConnected}
+          padding={padding}
+          isH1={isH1}
+          getTitle={getTitle}
+          isEditMode={props.isEditMode}
+          retirementProjectionData={props.retirementProjectionData}
+          retirementTargetYear={props.retirementTargetYear}
+          setRetirementTargetYear={props.setRetirementTargetYear}
+          retirementAnnualReturn={props.retirementAnnualReturn}
+          setRetirementAnnualReturn={props.setRetirementAnnualReturn}
+          retirementTotalMonthlyContribution={props.retirementTotalMonthlyContribution}
+        />
       );
-    }
 
     // ----------------------------------------------------
     // DEDICATED RETIREMENT TAB CARDS

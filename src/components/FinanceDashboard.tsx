@@ -6,6 +6,8 @@ import { TrendingUp, Plus, Trash2, Landmark, Wallet, Receipt, TrendingDown, Refr
 import { Asset, Liability } from '../types';
 import { v4 as uuidv4 } from 'uuid';
 import { motion } from 'motion/react';
+import { PWAInstallButton } from './PWAInstallButton';
+import { OfflineIndicator } from './OfflineIndicator';
 
 const containerVariants = {
   hidden: { opacity: 0 },
@@ -498,6 +500,7 @@ export default function FinanceDashboard() {
 
   return (
     <div className="min-h-screen bg-[#0A0A0A] text-stone-300 font-sans p-4 sm:p-8">
+      <OfflineIndicator />
       <div className="max-w-7xl mx-auto space-y-8">
         
         <header className="flex flex-col sm:flex-row justify-between items-start sm:items-center">
@@ -506,6 +509,7 @@ export default function FinanceDashboard() {
             <p className="text-[10px] uppercase tracking-widest text-stone-500 mt-2">Project your financial future and anticipate obligations.</p>
           </div>
           <div className="flex items-center space-x-3 mt-4 sm:mt-0">
+            <PWAInstallButton />
             {data.plaidAccessTokens && data.plaidAccessTokens.length > 0 && (
               <button 
                 onClick={() => syncSimpleFIN()}

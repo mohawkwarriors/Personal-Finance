@@ -1,21 +1,30 @@
 {
+  "id": "/",
   "short_name": "Finance",
   "name": "Personal Finance Dashboard",
+  "description": "Comprehensive personal finance dashboard with real estate rental property tracking, cash flow, investments, and net worth management.",
   "icons": [
     {
-      "src": "/icon.svg",
-      "type": "image/svg+xml",
-      "sizes": "192x192 512x512",
-      "purpose": "any maskable"
+      "src": "/pwa-192x192.png",
+      "type": "image/png",
+      "sizes": "192x192",
+      "purpose": "any"
     },
     {
-      "src": "/favicon.svg",
-      "type": "image/svg+xml",
-      "sizes": "48x48 96x96",
+      "src": "/pwa-512x512.png",
+      "type": "image/png",
+      "sizes": "512x512",
       "purpose": "any"
+    },
+    {
+      "src": "/pwa-maskable-512x512.png",
+      "type": "image/png",
+      "sizes": "512x512",
+      "purpose": "maskable"
     }
   ],
   "start_url": "/",
+  "scope": "/",
   "background_color": "#09090b",
   "theme_color": "#09090b",
   "display": "standalone",

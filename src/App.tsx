@@ -257,7 +257,7 @@ export default function App() {
   };
 
   // Retirement Projection Settings & Filter
-  const [retirementPersonFilter, setRetirementPersonFilter] = useState<'combined' | 'me' | 'wife'>('combined');
+  const [retirementPersonFilter, setRetirementPersonFilter] = useState<'joint' | 'saahir' | 'yasmeen'>('joint');
   const [retirementAnnualReturn, setRetirementAnnualReturn] = useState<number>(7); // 7% annualized
   const [retirementTargetYear, setRetirementTargetYear] = useState<number>(2055);
 
@@ -687,14 +687,54 @@ export default function App() {
   };
 
   const generateProjectionData = () => {
+    const hasLiveAccounts = accounts.length > 0;
+    const realBankAssets = accounts.filter((a: any) => Number(a.balance) > 0).reduce((sum: number, a: any) => sum + Number(a.balance), 0);
+    const rentalValueTotal = rentalProperties.reduce((sum: number, p: any) => sum + (Number(p.estimatedMarketValue) || 0), 0);
+    const currentTotalAssets = hasLiveAccounts ? (realBankAssets + rentalValueTotal) : (147500 + rentalValueTotal);
+
+    const realBankLiabilities = Math.abs(accounts.filter((a: any) => {
+      const bal = Number(a.balance);
+      if (bal >= 0) return false;
+      const t = (a.type || '').toLowerCase();
+      const n = (a.name || '').toLowerCase();
+      if (t.includes('loan') || t.includes('mortgage') || n.includes('loan') || n.includes('mortgage')) {
+        return false;
+      }
+      return true;
+    }).reduce((sum: number, a: any) => sum + Number(a.balance), 0));
+
+    const rentalLiabilitiesTotal = rentalProperties.reduce((sum: number, p: any) => {
+      const mort = Number(p.mortgageBalance) || 0;
+      if (mort > 0) return sum + mort;
+      const annTax = p.annualPropertyTax !== undefined ? Number(p.annualPropertyTax) : (Number(p.monthlyPropertyTax) || 0) * 12;
+      const annIns = p.annualInsurance !== undefined ? Number(p.annualInsurance) : (Number(p.monthlyInsurance) || 0) * 12;
+      const annHoa = p.annualHoa !== undefined ? Number(p.annualHoa) : (Number(p.monthlyHoa) || 0) * 12;
+      const annMaint = p.annualMaintenance !== undefined ? Number(p.annualMaintenance) : 2400;
+      return sum + (annTax + annIns + annHoa + annMaint) / 12;
+    }, 0);
+
+    const currentTotalLiabilities = hasLiveAccounts ? (realBankLiabilities + rentalLiabilitiesTotal) : (3000 + rentalLiabilitiesTotal);
+    const currentNetWorth = Math.max(0, currentTotalAssets - currentTotalLiabilities);
+
+    const currentYear = new Date().getFullYear();
     const data = [];
-    let current = 50000;
+    let runningNetWorth = currentNetWorth;
+    const annualSavingsContribution = 12000;
+    const cagr = 0.07;
+
     for (let i = 0; i <= 10; i++) {
-      data.push({ year: new Date().getFullYear() + i, value: current });
-      current = current * 1.07 + 12000;
+      data.push({
+        year: currentYear + i,
+        value: Math.round(runningNetWorth),
+      });
+      runningNetWorth = runningNetWorth * (1 + cagr) + annualSavingsContribution;
     }
     setNetWorthData(data);
   };
+
+  useEffect(() => {
+    generateProjectionData();
+  }, [accounts, rentalProperties]);
 
   const spendingData = React.useMemo(() => {
     const data = calculateCategorySpending(transactions, 'current_month', visibility);
@@ -847,89 +887,107 @@ export default function App() {
 
   const isSimpleFinConnected = Boolean(simpleFinStatus?.connected || accounts.length > 0);
 
-  // Non-retirement vs. Retirement Accounts Data Structure (Me & Wife) - Demo fallback
+  // Non-retirement vs. Retirement Accounts Data Structure (Saahir & Yasmeen) - Demo fallback
   const retirementAccounts = React.useMemo(() => [
     {
       id: 'ret-1',
       name: 'Fidelity 401(k)',
       institution: 'Fidelity Investments',
       type: 'Traditional 401(k)',
-      owner: 'me' as const,
-      ownerLabel: 'Me',
+      owner: 'saahir' as const,
+      ownerLabel: 'Saahir',
       balance: 45000,
       monthlyContribution: 950, // ~$11,400/yr
       employerMatchMonthly: 450,
-      color: '#3B82F6'
+      color: '#10B981'
     },
     {
       id: 'ret-2',
       name: 'Vanguard Roth IRA',
       institution: 'Vanguard',
       type: 'Roth IRA',
-      owner: 'me' as const,
-      ownerLabel: 'Me',
+      owner: 'saahir' as const,
+      ownerLabel: 'Saahir',
       balance: 14500,
       monthlyContribution: 583, // Max $7,000/yr
       employerMatchMonthly: 0,
-      color: '#60A5FA'
+      color: '#34D399'
     },
     {
       id: 'ret-3',
       name: 'Empower 403(b)',
       institution: 'Empower Retirement',
       type: '403(b) Retirement',
-      owner: 'wife' as const,
-      ownerLabel: 'Wife',
+      owner: 'yasmeen' as const,
+      ownerLabel: 'Yasmeen',
       balance: 38200,
       monthlyContribution: 850,
       employerMatchMonthly: 400,
-      color: '#EC4899'
+      color: '#A855F7'
     },
     {
       id: 'ret-4',
       name: 'Charles Schwab Roth IRA',
       institution: 'Charles Schwab',
       type: 'Roth IRA',
-      owner: 'wife' as const,
-      ownerLabel: 'Wife',
+      owner: 'yasmeen' as const,
+      ownerLabel: 'Yasmeen',
       balance: 12100,
       monthlyContribution: 583, // Max $7,000/yr
       employerMatchMonthly: 0,
-      color: '#F472B6'
+      color: '#C084FC'
     },
   ], []);
 
-  // Filtered Retirement Accounts based on Owner filter
+  // Filtered Retirement Accounts based on Owner filter (joint, saahir, yasmeen)
   const activeRetirementAccounts = React.useMemo(() => {
     const liveRetirementAccs = accounts.filter(a =>
       getAccountCategory(a, classifications) === 'investment_retirement'
     );
     if (liveRetirementAccs.length > 0) {
-      return liveRetirementAccs.map((a, idx) => ({
-        id: a.id,
-        name: a.name,
-        institution: a.orgName || 'Institution',
-        type: a.type || 'Retirement Plan',
-        owner: 'me' as const,
-        ownerLabel: 'Me',
-        balance: Math.max(0, a.balance),
-        monthlyContribution: 500,
-        employerMatchMonthly: 0,
-        color: idx % 2 === 0 ? '#3B82F6' : '#EC4899'
-      }));
+      let filtered = liveRetirementAccs;
+      if (retirementPersonFilter === 'saahir') {
+        filtered = liveRetirementAccs.filter(a => getAccountOwnership(a, ownership) === 'saahir');
+      } else if (retirementPersonFilter === 'yasmeen') {
+        filtered = liveRetirementAccs.filter(a => getAccountOwnership(a, ownership) === 'yasmeen');
+      } else if (retirementPersonFilter === 'joint') {
+        const jointAccs = liveRetirementAccs.filter(a => getAccountOwnership(a, ownership) === 'joint');
+        filtered = jointAccs.length > 0 ? jointAccs : liveRetirementAccs;
+      }
+
+      return filtered.map((a, idx) => {
+        const own = getAccountOwnership(a, ownership);
+        const ownLabel = own === 'saahir' ? 'Saahir' : own === 'yasmeen' ? 'Yasmeen' : 'Joint';
+        return {
+          id: a.id,
+          name: a.name,
+          institution: a.orgName || 'Institution',
+          type: a.type || 'Retirement Plan',
+          owner: own,
+          ownerLabel: ownLabel,
+          balance: Math.max(0, Number(a.balance) || 0),
+          monthlyContribution: 500,
+          employerMatchMonthly: 0,
+          color: own === 'saahir' ? '#10B981' : own === 'yasmeen' ? '#A855F7' : '#6366F1'
+        };
+      });
     }
     // If the user has connected SimpleFIN (live mode), do not show fake demo accounts
     if (isSimpleFinConnected) {
       return [];
     }
-    if (retirementPersonFilter === 'me') {
-      return retirementAccounts.filter(a => a.owner === 'me');
+    if (retirementPersonFilter === 'saahir') {
+      return retirementAccounts.filter(a => a.owner === 'saahir');
     }
-    if (retirementPersonFilter === 'wife') {
-      return retirementAccounts.filter(a => a.owner === 'wife');
+    if (retirementPersonFilter === 'yasmeen') {
+      return retirementAccounts.filter(a => a.owner === 'yasmeen');
+    }
+    if (retirementPersonFilter === 'joint') {
+      const jointOnly = retirementAccounts.filter(a => a.owner === 'joint');
+      return jointOnly.length > 0 ? jointOnly : retirementAccounts;
     }
     return retirementAccounts;
-  }, [accounts, retirementAccounts, retirementPersonFilter, isSimpleFinConnected, classifications]);
+  }, [accounts, retirementAccounts, retirementPersonFilter, isSimpleFinConnected, classifications, ownership]);
 
   const retirementTotalBalance = React.useMemo(() => {
     return activeRetirementAccounts.reduce((acc, a) => acc + a.balance, 0);
@@ -1048,10 +1106,10 @@ export default function App() {
     } else {
       empBase = 83200; // Demo
       rothBase = 26600; // Demo
-      if (retirementPersonFilter === 'me') {
+      if (retirementPersonFilter === 'saahir') {
         empBase = 45000;
         rothBase = 14500;
-      } else if (retirementPersonFilter === 'wife') {
+      } else if (retirementPersonFilter === 'yasmeen') {
         empBase = 38200;
         rothBase = 12100;
       }

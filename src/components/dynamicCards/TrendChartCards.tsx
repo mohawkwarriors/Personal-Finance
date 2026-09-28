@@ -68,6 +68,7 @@ interface CommonProps {
   padding: string;
   isH1: boolean;
   getTitle: (id: string, fallback: string) => string;
+  isEditMode?: boolean;
 }
 
 // -------------------------------------------------------------------------
@@ -188,51 +189,53 @@ export const AssetsLiabilitiesHistoryCard: React.FC<AssetsLiabilitiesHistoryCard
           <h3 className="font-medium text-sm sm:text-base flex items-center gap-1.5">
             <span>{getTitle('nw_assets_liabilities_history', 'Assets & Liabilities History')}</span>
             
-            {/* Account Settings Overlay Dropdown Select Box */}
-            <div className="relative inline-block text-left" ref={containerRef}>
-              <button
-                onClick={() => setIsSettingsOpen(!isSettingsOpen)}
-                className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg text-[11px] text-[#A1A1AA] hover:text-[#F4F4F5] bg-[#27272A]/40 hover:bg-[#27272A]/80 border border-[#3F3F46]/30 transition-all cursor-pointer font-medium"
-                title="Choose displayed accounts"
-              >
-                <span>Accounts ({selectedIds.length}/{candidateAccounts.length})</span>
-                <ChevronDown className="w-3 h-3 opacity-60" />
-              </button>
-              
-              {isSettingsOpen && (
-                <div className="absolute left-0 mt-1.5 w-64 bg-[#18181B] border border-[#27272A] rounded-xl shadow-2xl p-2.5 z-50 flex flex-col gap-1.5">
-                  <div className="flex items-center justify-between border-b border-[#27272A] pb-1.5">
-                    <span className="text-xs font-semibold text-white">Display Accounts</span>
-                    <div className="flex gap-1.5">
-                      <button onClick={selectAll} className="text-[10px] text-blue-400 hover:underline cursor-pointer">All</button>
-                      <span className="text-[10px] text-zinc-600">·</span>
-                      <button onClick={selectNone} className="text-[10px] text-blue-400 hover:underline cursor-pointer">None</button>
+            {/* Account Settings Overlay Dropdown Select Box (Only visible when Settings is on) */}
+            {props.isEditMode && (
+              <div className="relative inline-block text-left" ref={containerRef}>
+                <button
+                  onClick={() => setIsSettingsOpen(!isSettingsOpen)}
+                  className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg text-[11px] text-[#A1A1AA] hover:text-[#F4F4F5] bg-[#27272A]/40 hover:bg-[#27272A]/80 border border-[#3F3F46]/30 transition-all cursor-pointer font-medium"
+                  title="Choose displayed accounts"
+                >
+                  <span>Accounts ({selectedIds.length}/{candidateAccounts.length})</span>
+                  <ChevronDown className="w-3 h-3 opacity-60" />
+                </button>
+                
+                {isSettingsOpen && (
+                  <div className="absolute left-0 mt-1.5 w-64 bg-[#18181B] border border-[#27272A] rounded-xl shadow-2xl p-2.5 z-50 flex flex-col gap-1.5">
+                    <div className="flex items-center justify-between border-b border-[#27272A] pb-1.5">
+                      <span className="text-xs font-semibold text-white">Display Accounts</span>
+                      <div className="flex gap-1.5">
+                        <button onClick={selectAll} className="text-[10px] text-blue-400 hover:underline cursor-pointer">All</button>
+                        <span className="text-[10px] text-zinc-600">·</span>
+                        <button onClick={selectNone} className="text-[10px] text-blue-400 hover:underline cursor-pointer">None</button>
+                      </div>
+                    </div>
+                    <div className="max-h-48 overflow-y-auto space-y-1 pr-1">
+                      {candidateAccounts.map(a => (
+                        <label key={a.id} className="flex items-center justify-between p-1.5 rounded hover:bg-[#27272A] cursor-pointer text-xs transition-colors">
+                          <div className="flex items-center gap-2 min-w-0 pr-2">
+                            <input
+                              type="checkbox"
+                              checked={selectedIds.includes(a.id)}
+                              onChange={() => toggleAccount(a.id)}
+                              className="rounded border-[#3F3F46] bg-[#18181B] text-[#10B981] focus:ring-emerald-500/20 cursor-pointer"
+                            />
+                            <div className="truncate">
+                              <span className="font-medium text-[#F4F4F5] truncate block">{a.name}</span>
+                              {a.orgName && <span className="text-[9px] text-zinc-500 block leading-none">{a.orgName}</span>}
+                            </div>
+                          </div>
+                          <span className={clsx("font-mono text-[11px]", Number(a.balance) < 0 ? "text-rose-400" : "text-emerald-400")}>
+                            ${Math.abs(Number(a.balance) || 0).toLocaleString(undefined, { maximumFractionDigits: 0 })}
+                          </span>
+                        </label>
+                      ))}
                     </div>
                   </div>
-                  <div className="max-h-48 overflow-y-auto space-y-1 pr-1">
-                    {candidateAccounts.map(a => (
-                      <label key={a.id} className="flex items-center justify-between p-1.5 rounded hover:bg-[#27272A] cursor-pointer text-xs transition-colors">
-                        <div className="flex items-center gap-2 min-w-0 pr-2">
-                          <input
-                            type="checkbox"
-                            checked={selectedIds.includes(a.id)}
-                            onChange={() => toggleAccount(a.id)}
-                            className="rounded border-[#3F3F46] bg-[#18181B] text-[#10B981] focus:ring-emerald-500/20 cursor-pointer"
-                          />
-                          <div className="truncate">
-                            <span className="font-medium text-[#F4F4F5] truncate block">{a.name}</span>
-                            {a.orgName && <span className="text-[9px] text-zinc-500 block leading-none">{a.orgName}</span>}
-                          </div>
-                        </div>
-                        <span className={clsx("font-mono text-[11px]", Number(a.balance) < 0 ? "text-rose-400" : "text-emerald-400")}>
-                          ${Math.abs(Number(a.balance) || 0).toLocaleString(undefined, { maximumFractionDigits: 0 })}
-                        </span>
-                      </label>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
+                )}
+              </div>
+            )}
           </h3>
           <div className="flex items-center gap-3 mt-0.5 text-xs">
             <span className="flex items-center gap-1">
@@ -411,51 +414,53 @@ export const CashMonthlyTrendCard: React.FC<CashMonthlyTrendCardProps> = (props)
           <h3 className="font-medium text-sm sm:text-base flex items-center gap-1.5">
             <span>{getTitle('cash_monthly_trend', 'Monthly Cash Balance')}</span>
             
-            {/* Account Settings Overlay Dropdown Select Box */}
-            <div className="relative inline-block text-left" ref={containerRef}>
-              <button
-                onClick={() => setIsSettingsOpen(!isSettingsOpen)}
-                className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg text-[11px] text-[#A1A1AA] hover:text-[#F4F4F5] bg-[#27272A]/40 hover:bg-[#27272A]/80 border border-[#3F3F46]/30 transition-all cursor-pointer font-medium"
-                title="Choose displayed cash accounts"
-              >
-                <span>Accounts ({selectedIds.length}/{candidateAccounts.length})</span>
-                <ChevronDown className="w-3 h-3 opacity-60" />
-              </button>
-              
-              {isSettingsOpen && (
-                <div className="absolute left-0 mt-1.5 w-64 bg-[#18181B] border border-[#27272A] rounded-xl shadow-2xl p-2.5 z-50 flex flex-col gap-1.5">
-                  <div className="flex items-center justify-between border-b border-[#27272A] pb-1.5">
-                    <span className="text-xs font-semibold text-white">Display Cash Accounts</span>
-                    <div className="flex gap-1.5">
-                      <button onClick={selectAll} className="text-[10px] text-blue-400 hover:underline cursor-pointer">All</button>
-                      <span className="text-[10px] text-zinc-600">·</span>
-                      <button onClick={selectNone} className="text-[10px] text-blue-400 hover:underline cursor-pointer">None</button>
+            {/* Account Settings Overlay Dropdown Select Box (Only visible when Settings is on) */}
+            {props.isEditMode && (
+              <div className="relative inline-block text-left" ref={containerRef}>
+                <button
+                  onClick={() => setIsSettingsOpen(!isSettingsOpen)}
+                  className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg text-[11px] text-[#A1A1AA] hover:text-[#F4F4F5] bg-[#27272A]/40 hover:bg-[#27272A]/80 border border-[#3F3F46]/30 transition-all cursor-pointer font-medium"
+                  title="Choose displayed cash accounts"
+                >
+                  <span>Accounts ({selectedIds.length}/{candidateAccounts.length})</span>
+                  <ChevronDown className="w-3 h-3 opacity-60" />
+                </button>
+                
+                {isSettingsOpen && (
+                  <div className="absolute left-0 mt-1.5 w-64 bg-[#18181B] border border-[#27272A] rounded-xl shadow-2xl p-2.5 z-50 flex flex-col gap-1.5">
+                    <div className="flex items-center justify-between border-b border-[#27272A] pb-1.5">
+                      <span className="text-xs font-semibold text-white">Display Cash Accounts</span>
+                      <div className="flex gap-1.5">
+                        <button onClick={selectAll} className="text-[10px] text-blue-400 hover:underline cursor-pointer">All</button>
+                        <span className="text-[10px] text-zinc-600">·</span>
+                        <button onClick={selectNone} className="text-[10px] text-blue-400 hover:underline cursor-pointer">None</button>
+                      </div>
+                    </div>
+                    <div className="max-h-48 overflow-y-auto space-y-1 pr-1">
+                      {candidateAccounts.map(a => (
+                        <label key={a.id} className="flex items-center justify-between p-1.5 rounded hover:bg-[#27272A] cursor-pointer text-xs transition-colors">
+                          <div className="flex items-center gap-2 min-w-0 pr-2">
+                            <input
+                              type="checkbox"
+                              checked={selectedIds.includes(a.id)}
+                              onChange={() => toggleAccount(a.id)}
+                              className="rounded border-[#3F3F46] bg-[#18181B] text-[#10B981] focus:ring-emerald-500/20 cursor-pointer"
+                            />
+                            <div className="truncate">
+                              <span className="font-medium text-[#F4F4F5] truncate block">{a.name}</span>
+                              {a.orgName && <span className="text-[9px] text-zinc-500 block leading-none">{a.orgName}</span>}
+                            </div>
+                          </div>
+                          <span className="font-mono text-[11px] text-emerald-400">
+                            ${Math.max(0, Number(a.balance) || 0).toLocaleString(undefined, { maximumFractionDigits: 0 })}
+                          </span>
+                        </label>
+                      ))}
                     </div>
                   </div>
-                  <div className="max-h-48 overflow-y-auto space-y-1 pr-1">
-                    {candidateAccounts.map(a => (
-                      <label key={a.id} className="flex items-center justify-between p-1.5 rounded hover:bg-[#27272A] cursor-pointer text-xs transition-colors">
-                        <div className="flex items-center gap-2 min-w-0 pr-2">
-                          <input
-                            type="checkbox"
-                            checked={selectedIds.includes(a.id)}
-                            onChange={() => toggleAccount(a.id)}
-                            className="rounded border-[#3F3F46] bg-[#18181B] text-[#10B981] focus:ring-emerald-500/20 cursor-pointer"
-                          />
-                          <div className="truncate">
-                            <span className="font-medium text-[#F4F4F5] truncate block">{a.name}</span>
-                            {a.orgName && <span className="text-[9px] text-zinc-500 block leading-none">{a.orgName}</span>}
-                          </div>
-                        </div>
-                        <span className="font-mono text-[11px] text-emerald-400">
-                          ${Math.max(0, Number(a.balance) || 0).toLocaleString(undefined, { maximumFractionDigits: 0 })}
-                        </span>
-                      </label>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
+                )}
+              </div>
+            )}
           </h3>
           <p className={clsx("text-xs mt-0.5", THEME.textSecondary)}>
             Liquidity total: ${activeTotal.toLocaleString()}
@@ -654,51 +659,53 @@ export const InvestPortfolioTrendCard: React.FC<InvestPortfolioTrendCardProps> =
           <h3 className="font-medium text-sm sm:text-base flex items-center gap-1.5">
             <span>{getTitle('inv_portfolio_trend', 'Investments')}</span>
             
-            {/* Account Settings Overlay Dropdown Select Box */}
-            <div className="relative inline-block text-left" ref={containerRef}>
-              <button
-                onClick={() => setIsSettingsOpen(!isSettingsOpen)}
-                className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg text-[11px] text-[#A1A1AA] hover:text-[#F4F4F5] bg-[#27272A]/40 hover:bg-[#27272A]/80 border border-[#3F3F46]/30 transition-all cursor-pointer font-medium"
-                title="Choose displayed investment accounts"
-              >
-                <span>Accounts ({selectedIds.length}/{candidateAccounts.length})</span>
-                <ChevronDown className="w-3 h-3 opacity-60" />
-              </button>
-              
-              {isSettingsOpen && (
-                <div className="absolute left-0 mt-1.5 w-64 bg-[#18181B] border border-[#27272A] rounded-xl shadow-2xl p-2.5 z-50 flex flex-col gap-1.5">
-                  <div className="flex items-center justify-between border-b border-[#27272A] pb-1.5">
-                    <span className="text-xs font-semibold text-white">Display Investments</span>
-                    <div className="flex gap-1.5">
-                      <button onClick={selectAll} className="text-[10px] text-blue-400 hover:underline cursor-pointer">All</button>
-                      <span className="text-[10px] text-zinc-600">·</span>
-                      <button onClick={selectNone} className="text-[10px] text-blue-400 hover:underline cursor-pointer">None</button>
+            {/* Account Settings Overlay Dropdown Select Box (Only visible when Settings is on) */}
+            {props.isEditMode && (
+              <div className="relative inline-block text-left" ref={containerRef}>
+                <button
+                  onClick={() => setIsSettingsOpen(!isSettingsOpen)}
+                  className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg text-[11px] text-[#A1A1AA] hover:text-[#F4F4F5] bg-[#27272A]/40 hover:bg-[#27272A]/80 border border-[#3F3F46]/30 transition-all cursor-pointer font-medium"
+                  title="Choose displayed investment accounts"
+                >
+                  <span>Accounts ({selectedIds.length}/{candidateAccounts.length})</span>
+                  <ChevronDown className="w-3 h-3 opacity-60" />
+                </button>
+                
+                {isSettingsOpen && (
+                  <div className="absolute left-0 mt-1.5 w-64 bg-[#18181B] border border-[#27272A] rounded-xl shadow-2xl p-2.5 z-50 flex flex-col gap-1.5">
+                    <div className="flex items-center justify-between border-b border-[#27272A] pb-1.5">
+                      <span className="text-xs font-semibold text-white">Display Investments</span>
+                      <div className="flex gap-1.5">
+                        <button onClick={selectAll} className="text-[10px] text-blue-400 hover:underline cursor-pointer">All</button>
+                        <span className="text-[10px] text-zinc-600">·</span>
+                        <button onClick={selectNone} className="text-[10px] text-blue-400 hover:underline cursor-pointer">None</button>
+                      </div>
+                    </div>
+                    <div className="max-h-48 overflow-y-auto space-y-1 pr-1">
+                      {candidateAccounts.map(a => (
+                        <label key={a.id} className="flex items-center justify-between p-1.5 rounded hover:bg-[#27272A] cursor-pointer text-xs transition-colors">
+                          <div className="flex items-center gap-2 min-w-0 pr-2">
+                            <input
+                              type="checkbox"
+                              checked={selectedIds.includes(a.id)}
+                              onChange={() => toggleAccount(a.id)}
+                              className="rounded border-[#3F3F46] bg-[#18181B] text-[#10B981] focus:ring-emerald-500/20 cursor-pointer"
+                            />
+                            <div className="truncate">
+                              <span className="font-medium text-[#F4F4F5] truncate block">{a.name}</span>
+                              {a.orgName && <span className="text-[9px] text-zinc-500 block leading-none">{a.orgName}</span>}
+                            </div>
+                          </div>
+                          <span className="font-mono text-[11px] text-emerald-400">
+                            ${Math.max(0, Number(a.balance) || 0).toLocaleString(undefined, { maximumFractionDigits: 0 })}
+                          </span>
+                        </label>
+                      ))}
                     </div>
                   </div>
-                  <div className="max-h-48 overflow-y-auto space-y-1 pr-1">
-                    {candidateAccounts.map(a => (
-                      <label key={a.id} className="flex items-center justify-between p-1.5 rounded hover:bg-[#27272A] cursor-pointer text-xs transition-colors">
-                        <div className="flex items-center gap-2 min-w-0 pr-2">
-                          <input
-                            type="checkbox"
-                            checked={selectedIds.includes(a.id)}
-                            onChange={() => toggleAccount(a.id)}
-                            className="rounded border-[#3F3F46] bg-[#18181B] text-[#10B981] focus:ring-emerald-500/20 cursor-pointer"
-                          />
-                          <div className="truncate">
-                            <span className="font-medium text-[#F4F4F5] truncate block">{a.name}</span>
-                            {a.orgName && <span className="text-[9px] text-zinc-500 block leading-none">{a.orgName}</span>}
-                          </div>
-                        </div>
-                        <span className="font-mono text-[11px] text-emerald-400">
-                          ${Math.max(0, Number(a.balance) || 0).toLocaleString(undefined, { maximumFractionDigits: 0 })}
-                        </span>
-                      </label>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
+                )}
+              </div>
+            )}
           </h3>
           <p className={clsx("text-xs mt-0.5", THEME.textSecondary)}>
             {trendSubtitle}
@@ -819,13 +826,14 @@ interface RetirementMonthlyTrendCardProps extends CommonProps {
   setRetirementViewMode: (mode: 'breakout' | 'total') => void;
   retirementTotalBalance: number;
   retirementTotalMonthlyContribution: number;
-  retirementPersonFilter: 'combined' | 'me' | 'wife';
-  setRetirementPersonFilter: (filter: 'combined' | 'me' | 'wife') => void;
+  retirementPersonFilter: 'joint' | 'saahir' | 'yasmeen';
+  setRetirementPersonFilter: (filter: 'joint' | 'saahir' | 'yasmeen') => void;
 }
 
 export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProps> = (props) => {
   const { cardHeight, THEME, accountsList, classifications, isSimpleFinConnected, padding, isH1, getTitle } = props;
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [isOptionsOpen, setIsOptionsOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
   const hasLiveAccounts = accountsList.length > 0;
@@ -915,7 +923,7 @@ export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProp
     return [computedMin, computedMax];
   }, [scaledData, props.retirementViewMode]);
 
-  const personFilter = props.retirementPersonFilter || 'combined';
+  const personFilter = props.retirementPersonFilter || 'joint';
 
   return (
     <div key="inv_retirement_bento" className={clsx("w-full h-full flex flex-col justify-between select-text relative", padding)}>
@@ -924,51 +932,53 @@ export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProp
           <h3 className="font-medium text-sm sm:text-base flex items-center gap-1.5">
             <span>Retirement</span>
             
-            {/* Account Settings Overlay Dropdown Select Box */}
-            <div className="relative inline-block text-left" ref={containerRef}>
-              <button
-                onClick={() => setIsSettingsOpen(!isSettingsOpen)}
-                className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg text-[11px] text-[#A1A1AA] hover:text-[#F4F4F5] bg-[#27272A]/40 hover:bg-[#27272A]/80 border border-[#3F3F46]/30 transition-all cursor-pointer font-medium"
-                title="Choose displayed retirement accounts"
-              >
-                <span>Accounts ({selectedIds.length}/{candidateAccounts.length})</span>
-                <ChevronDown className="w-3 h-3 opacity-60" />
-              </button>
-              
-              {isSettingsOpen && (
-                <div className="absolute left-0 mt-1.5 w-64 bg-[#18181B] border border-[#27272A] rounded-xl shadow-2xl p-2.5 z-50 flex flex-col gap-1.5">
-                  <div className="flex items-center justify-between border-b border-[#27272A] pb-1.5">
-                    <span className="text-xs font-semibold text-white">Display Retirement</span>
-                    <div className="flex gap-1.5">
-                      <button onClick={selectAll} className="text-[10px] text-blue-400 hover:underline cursor-pointer">All</button>
-                      <span className="text-[10px] text-zinc-600">·</span>
-                      <button onClick={selectNone} className="text-[10px] text-blue-400 hover:underline cursor-pointer">None</button>
+            {/* Account Settings Overlay Dropdown Select Box (Only visible when Settings is on) */}
+            {props.isEditMode && (
+              <div className="relative inline-block text-left" ref={containerRef}>
+                <button
+                  onClick={() => setIsSettingsOpen(!isSettingsOpen)}
+                  className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg text-[11px] text-[#A1A1AA] hover:text-[#F4F4F5] bg-[#27272A]/40 hover:bg-[#27272A]/80 border border-[#3F3F46]/30 transition-all cursor-pointer font-medium"
+                  title="Choose displayed retirement accounts"
+                >
+                  <span>Accounts ({selectedIds.length}/{candidateAccounts.length})</span>
+                  <ChevronDown className="w-3 h-3 opacity-60" />
+                </button>
+                
+                {isSettingsOpen && (
+                  <div className="absolute left-0 mt-1.5 w-64 bg-[#18181B] border border-[#27272A] rounded-xl shadow-2xl p-2.5 z-50 flex flex-col gap-1.5">
+                    <div className="flex items-center justify-between border-b border-[#27272A] pb-1.5">
+                      <span className="text-xs font-semibold text-white">Display Retirement</span>
+                      <div className="flex gap-1.5">
+                        <button onClick={selectAll} className="text-[10px] text-blue-400 hover:underline cursor-pointer">All</button>
+                        <span className="text-[10px] text-zinc-600">·</span>
+                        <button onClick={selectNone} className="text-[10px] text-blue-400 hover:underline cursor-pointer">None</button>
+                      </div>
+                    </div>
+                    <div className="max-h-48 overflow-y-auto space-y-1 pr-1">
+                      {candidateAccounts.map(a => (
+                        <label key={a.id} className="flex items-center justify-between p-1.5 rounded hover:bg-[#27272A] cursor-pointer text-xs transition-colors">
+                          <div className="flex items-center gap-2 min-w-0 pr-2">
+                            <input
+                              type="checkbox"
+                              checked={selectedIds.includes(a.id)}
+                              onChange={() => toggleAccount(a.id)}
+                              className="rounded border-[#3F3F46] bg-[#18181B] text-[#10B981] focus:ring-emerald-500/20 cursor-pointer"
+                            />
+                            <div className="truncate">
+                              <span className="font-medium text-[#F4F4F5] truncate block">{a.name}</span>
+                              {a.orgName && <span className="text-[9px] text-zinc-500 block leading-none">{a.orgName}</span>}
+                            </div>
+                          </div>
+                          <span className="font-mono text-[11px] text-emerald-400">
+                            ${Math.max(0, Number(a.balance) || 0).toLocaleString(undefined, { maximumFractionDigits: 0 })}
+                          </span>
+                        </label>
+                      ))}
                     </div>
                   </div>
-                  <div className="max-h-48 overflow-y-auto space-y-1 pr-1">
-                    {candidateAccounts.map(a => (
-                      <label key={a.id} className="flex items-center justify-between p-1.5 rounded hover:bg-[#27272A] cursor-pointer text-xs transition-colors">
-                        <div className="flex items-center gap-2 min-w-0 pr-2">
-                          <input
-                            type="checkbox"
-                            checked={selectedIds.includes(a.id)}
-                            onChange={() => toggleAccount(a.id)}
-                            className="rounded border-[#3F3F46] bg-[#18181B] text-[#10B981] focus:ring-emerald-500/20 cursor-pointer"
-                          />
-                          <div className="truncate">
-                            <span className="font-medium text-[#F4F4F5] truncate block">{a.name}</span>
-                            {a.orgName && <span className="text-[9px] text-zinc-500 block leading-none">{a.orgName}</span>}
-                          </div>
-                        </div>
-                        <span className="font-mono text-[11px] text-emerald-400">
-                          ${Math.max(0, Number(a.balance) || 0).toLocaleString(undefined, { maximumFractionDigits: 0 })}
-                        </span>
-                      </label>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
+                )}
+              </div>
+            )}
 
             <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full border bg-orange-500/10 text-orange-400 border-orange-500/30">
               Tax-Advantaged
@@ -979,29 +989,15 @@ export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProp
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5 shrink-0 self-end sm:self-center">
-          <div className="flex items-center bg-[#27272A] p-0.5 rounded-lg border border-[#3F3F46]/60">
-            {(['breakout', 'total'] as const).map((mode) => (
-              <button
-                key={mode}
-                onClick={() => props.setRetirementViewMode(mode)}
-                className={clsx(
-                  "px-2.5 py-1 text-xs font-medium rounded-md transition-all capitalize",
-                  props.retirementViewMode === mode ? "bg-orange-500 text-white font-semibold" : "text-[#A1A1AA] hover:text-[#F4F4F5]"
-                )}
-              >
-                {mode}
-              </button>
-            ))}
-          </div>
-
+        <div className="flex items-center gap-1.5 shrink-0 self-end sm:self-center">
+          {/* Timeframe Presets (Year / Horizon Buttons) */}
           <div className="flex items-center bg-[#27272A] p-0.5 rounded-lg border border-[#3F3F46]/60">
             {(['YTD', '3M', '6M', '1Y'] as const).map((tf) => (
               <button
                 key={tf}
                 onClick={() => props.setRetirementTimeframe(tf)}
                 className={clsx(
-                  "px-2 py-1 text-xs font-medium rounded-md transition-all",
+                  "px-2 py-1 text-xs font-medium rounded-md transition-all cursor-pointer",
                   props.retirementTimeframe === tf ? "bg-white text-[#0A0A0A] font-semibold" : "text-[#A1A1AA] hover:text-[#F4F4F5]"
                 )}
               >
@@ -1009,8 +1005,68 @@ export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProp
               </button>
             ))}
           </div>
+
+          {/* Options Dropdown Toggle Button */}
+          <button
+            onClick={() => setIsOptionsOpen(!isOptionsOpen)}
+            className={clsx(
+              "p-1.5 text-xs font-medium rounded-lg border transition-all flex items-center justify-center cursor-pointer",
+              isOptionsOpen
+                ? "bg-orange-500/20 border-orange-500/40 text-orange-400 font-semibold"
+                : "bg-[#27272A] border-[#3F3F46]/60 text-[#A1A1AA] hover:text-white"
+            )}
+            title="Toggle Options"
+          >
+            <ChevronDown className={clsx("w-3.5 h-3.5 transition-transform", isOptionsOpen && "rotate-180")} />
+          </button>
         </div>
       </div>
+
+      {/* Dynamic Collapsible Options Panel (Shifts the graph) */}
+      {isOptionsOpen && (
+        <div className="mb-2 p-2 bg-[#18181B]/95 border border-[#27272A] rounded-xl flex flex-wrap items-center justify-between gap-2.5 text-xs shrink-0">
+          {/* Ownership Filter */}
+          <div className="flex items-center gap-1.5">
+            <span className="text-zinc-400 text-[11px] font-medium">Ownership:</span>
+            <div className="flex items-center bg-[#27272A] p-0.5 rounded-lg border border-[#3F3F46]/60">
+              {(['joint', 'saahir', 'yasmeen'] as const).map((filter) => {
+                const label = filter === 'joint' ? 'Joint' : filter === 'saahir' ? 'Saahir' : 'Yasmeen';
+                return (
+                  <button
+                    key={filter}
+                    onClick={() => props.setRetirementPersonFilter && props.setRetirementPersonFilter(filter)}
+                    className={clsx(
+                      "px-2 py-0.5 text-xs font-medium rounded-md transition-all capitalize cursor-pointer",
+                      personFilter === filter ? "bg-orange-500 text-white font-semibold" : "text-[#A1A1AA] hover:text-[#F4F4F5]"
+                    )}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* View Mode: Breakout vs Total */}
+          <div className="flex items-center gap-1.5">
+            <span className="text-zinc-400 text-[11px] font-medium">View Mode:</span>
+            <div className="flex items-center bg-[#27272A] p-0.5 rounded-lg border border-[#3F3F46]/60">
+              {(['breakout', 'total'] as const).map((mode) => (
+                <button
+                  key={mode}
+                  onClick={() => props.setRetirementViewMode(mode)}
+                  className={clsx(
+                    "px-2.5 py-0.5 text-xs font-medium rounded-md transition-all capitalize cursor-pointer",
+                    props.retirementViewMode === mode ? "bg-orange-500 text-white font-semibold" : "text-[#A1A1AA] hover:text-[#F4F4F5]"
+                  )}
+                >
+                  {mode}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
 
       {isH1 ? (
         <div className="grid grid-cols-3 gap-2 my-auto text-center">
@@ -1066,6 +1122,182 @@ export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProp
                   <Area type="monotone" dataKey="rothIRAs" name={`Roth IRAs ($${(currentRoth/1000).toFixed(1)}k)`} stroke="#A855F7" strokeWidth={2} fill="url(#invRetRothGradDynamic)" />
                 </>
               )}
+            </AreaChart>
+          </ResponsiveContainer>
+        </div>
+      )}
+    </div>
+  );
+};
+
+// =========================================================================
+// 5. Retirement Projection Card
+// =========================================================================
+export interface RetirementProjectionCardProps extends CommonProps {
+  retirementProjectionData: any[];
+  retirementTargetYear: number;
+  setRetirementTargetYear: (yr: number) => void;
+  retirementAnnualReturn: number;
+  setRetirementAnnualReturn: (rate: number) => void;
+  retirementTotalMonthlyContribution: number;
+}
+
+export const RetirementProjectionCard: React.FC<RetirementProjectionCardProps> = (props) => {
+  const { cardHeight, THEME, padding, isH1 } = props;
+  const [isOptionsOpen, setIsOptionsOpen] = useState(false);
+
+  const currentYear = new Date().getFullYear();
+  const targetYear = props.retirementTargetYear || 2055;
+  const yearsRemaining = Math.max(1, targetYear - currentYear);
+  const terminalData = props.retirementProjectionData && props.retirementProjectionData.length > 0
+    ? props.retirementProjectionData[props.retirementProjectionData.length - 1]
+    : null;
+  const terminalBalance = terminalData?.balance || 0;
+  const totalContributed = terminalData?.contributions || 0;
+  const compoundGrowth = Math.max(0, terminalBalance - totalContributed);
+  // 4% safe withdrawal rule for annual retirement income:
+  const annualSafeWithdrawal = terminalBalance * 0.04;
+  const monthlySafeWithdrawal = annualSafeWithdrawal / 12;
+
+  return (
+    <div key="inv_retirement_projection" className={clsx("w-full h-full flex flex-col justify-between select-text relative", padding)}>
+      {/* Header */}
+      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-2 mb-2 shrink-0">
+        <div>
+          <div className="flex items-center gap-2">
+            <h3 className="font-medium text-sm sm:text-base">Retirement Projection</h3>
+            <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-400 border border-amber-500/20">
+              {yearsRemaining} yrs left
+            </span>
+          </div>
+          <p className={clsx("text-xs mt-0.5", THEME.textSecondary)}>
+            Projected Target Balance: <span className="text-[#F4F4F5] font-semibold">${terminalBalance.toLocaleString()}</span> · Safe Paycheck: <span className="text-emerald-400 font-semibold">+${Math.round(monthlySafeWithdrawal).toLocaleString()}/mo</span>
+          </p>
+        </div>
+
+        <div className="flex items-center gap-1.5 shrink-0 self-end sm:self-center">
+          {/* Year Buttons (Only Year shown as buttons as requested) */}
+          <div className="flex items-center bg-[#27272A] p-0.5 rounded-lg border border-[#3F3F46]/60">
+            {[2055, 2060, 2065].map((yr) => (
+              <button
+                key={yr}
+                onClick={() => props.setRetirementTargetYear(yr)}
+                className={clsx(
+                  "px-2 py-1 text-xs font-medium rounded-md transition-all cursor-pointer",
+                  targetYear === yr ? "bg-amber-500 text-[#0A0A0A] font-bold" : "text-[#A1A1AA] hover:text-[#F4F4F5]"
+                )}
+              >
+                {yr}
+              </button>
+            ))}
+          </div>
+
+          {/* Options Dropdown Toggle Button */}
+          <button
+            onClick={() => setIsOptionsOpen(!isOptionsOpen)}
+            className={clsx(
+              "p-1.5 text-xs font-medium rounded-lg border transition-all flex items-center justify-center cursor-pointer",
+              isOptionsOpen
+                ? "bg-amber-500/20 border-amber-500/40 text-amber-400 font-semibold"
+                : "bg-[#27272A] border-[#3F3F46]/60 text-[#A1A1AA] hover:text-white"
+            )}
+            title="Toggle Options"
+          >
+            <ChevronDown className={clsx("w-3.5 h-3.5 transition-transform", isOptionsOpen && "rotate-180")} />
+          </button>
+        </div>
+      </div>
+
+      {/* Dynamic Collapsible Options Panel (Shifts the graph down dynamically) */}
+      {isOptionsOpen && (
+        <div className="mb-2 p-2 bg-[#18181B]/95 border border-[#27272A] rounded-xl flex flex-wrap items-center justify-between gap-3 text-xs shrink-0">
+          {/* Fine Tuning Exact Year */}
+          <div className="flex items-center gap-2">
+            <span className="text-zinc-400 text-[11px] font-medium">Exact Year:</span>
+            <div className="flex items-center bg-[#27272A] rounded-lg border border-[#3F3F46]/60 overflow-hidden text-xs">
+              <button
+                onClick={() => props.setRetirementTargetYear(Math.max(currentYear + 1, targetYear - 1))}
+                className="px-2.5 py-1 text-[#A1A1AA] hover:text-[#F4F4F5] hover:bg-[#3F3F46]/40 transition-all font-semibold cursor-pointer"
+                title="Minus 1 Year"
+              >
+                -
+              </button>
+              <span className="px-2.5 py-1 font-semibold text-amber-400 bg-[#18181B] border-x border-[#3F3F46]/60 min-w-[46px] text-center">
+                {targetYear}
+              </span>
+              <button
+                onClick={() => props.setRetirementTargetYear(Math.min(2075, targetYear + 1))}
+                className="px-2.5 py-1 text-[#A1A1AA] hover:text-[#F4F4F5] hover:bg-[#3F3F46]/40 transition-all font-semibold cursor-pointer"
+                title="Plus 1 Year"
+              >
+                +
+              </button>
+            </div>
+          </div>
+
+          {/* Investment Rate of Return */}
+          <div className="flex items-center gap-2">
+            <span className="text-zinc-400 text-[11px] font-medium">Expected Return:</span>
+            <div className="flex items-center bg-[#27272A] p-0.5 rounded-lg border border-[#3F3F46]/60">
+              {[5, 6, 7, 8, 10].map((rate) => (
+                <button
+                  key={rate}
+                  onClick={() => props.setRetirementAnnualReturn(rate)}
+                  className={clsx(
+                    "px-2 py-0.5 text-xs font-medium rounded-md transition-all cursor-pointer",
+                    props.retirementAnnualReturn === rate ? "bg-amber-500 text-black font-bold" : "text-[#A1A1AA] hover:text-[#F4F4F5]"
+                  )}
+                >
+                  {rate}%
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Content Chart / Metrics */}
+      {isH1 ? (
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 my-auto text-center">
+          <div className="bg-[#18181B] p-2 rounded-xl border border-[#27272A]">
+            <span className="text-[10px] text-[#A1A1AA] block">Target Year</span>
+            <span className="text-sm font-semibold text-[#F4F4F5]">{targetYear} ({yearsRemaining} yrs)</span>
+          </div>
+          <div className="bg-[#18181B] p-2 rounded-xl border border-[#27272A]">
+            <span className="text-[10px] text-[#A1A1AA] block">Projected Nest Egg</span>
+            <span className="text-sm font-semibold text-amber-400">${terminalBalance.toLocaleString()}</span>
+          </div>
+          <div className="bg-[#18181B] p-2 rounded-xl border border-[#27272A]">
+            <span className="text-[10px] text-[#A1A1AA] block">Compound Growth</span>
+            <span className="text-sm font-semibold text-emerald-400">+${compoundGrowth.toLocaleString()}</span>
+          </div>
+          <div className="bg-[#18181B] p-2 rounded-xl border border-[#27272A]">
+            <span className="text-[10px] text-[#A1A1AA] block">Monthly 4% Paycheck</span>
+            <span className="text-sm font-semibold text-cyan-400">+${Math.round(monthlySafeWithdrawal).toLocaleString()}/mo</span>
+          </div>
+        </div>
+      ) : (
+        <div className="w-full flex-1 min-h-0 relative">
+          <ResponsiveContainer width="100%" height="100%">
+            <AreaChart data={props.retirementProjectionData} margin={{ top: 5, right: 10, left: -10, bottom: 0 }}>
+              <defs>
+                <linearGradient id="invRetProjNestGrad" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="5%" stopColor="#F59E0B" stopOpacity={0.4} />
+                  <stop offset="95%" stopColor="#F59E0B" stopOpacity={0.02} />
+                </linearGradient>
+                <linearGradient id="invRetProjContribGrad" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="5%" stopColor="#6366F1" stopOpacity={0.35} />
+                  <stop offset="95%" stopColor="#6366F1" stopOpacity={0.02} />
+                </linearGradient>
+              </defs>
+              <XAxis dataKey="year" stroke="#27272A" tick={{ fill: '#A1A1AA', fontSize: 11 }} axisLine={false} tickLine={false} />
+              <YAxis stroke="#27272A" tick={{ fill: '#A1A1AA', fontSize: 10 }} tickFormatter={(val) => val >= 1000000 ? `$${(val / 1000000).toFixed(1)}M` : `$${(val / 1000).toFixed(0)}k`} axisLine={false} tickLine={false} />
+              <Tooltip
+                contentStyle={{ backgroundColor: '#18181B', border: '1px solid #27272A', borderRadius: '8px', color: '#F4F4F5' }}
+                formatter={(val: number, name: string) => [`$${val.toLocaleString()}`, name]}
+              />
+              <Area type="monotone" dataKey="balance" name="Projected Nest Egg" stroke="#F59E0B" strokeWidth={2.5} fill="url(#invRetProjNestGrad)" />
+              <Area type="monotone" dataKey="contributions" name="Principal Contributions" stroke="#6366F1" strokeWidth={1.5} fill="url(#invRetProjContribGrad)" />
             </AreaChart>
           </ResponsiveContainer>
         </div>
