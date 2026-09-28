@@ -3,9 +3,14 @@ name: Build and Publish Docker Image
 on:
   push:
     branches: [ "main", "master" ]
+  workflow_dispatch:
 
 env:
   REGISTRY: ghcr.io
+
+permissions:
+  contents: read
+  packages: write
 
 jobs:
   build-and-push:
