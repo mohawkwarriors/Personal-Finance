@@ -8,7 +8,7 @@ import {
   Gauge, Percent, Compass, Receipt, Flame, Layers, Award, Scale, Zap, Sliders,
   ShoppingBag, GitFork, ArrowUpRight, Check
 } from 'lucide-react';
-import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, BarChart, Bar } from 'recharts';
+import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, BarChart, Bar, ReferenceLine } from 'recharts';
 import clsx from 'clsx';
 import { format } from 'date-fns';
 import { cleanTransactionName, formatSmartDate } from '../lib/transactionUtils';
@@ -214,6 +214,302 @@ function getCardPadding(height: CardHeight) {
       return 'p-4 sm:p-5';
   }
 }
+
+const SpendTrendOverlaysCard: React.FC<{
+  props: CardRenderProps;
+  cardHeight: CardHeight;
+  cardWidth: CardSize;
+  padding: string;
+  THEME: any;
+  getTitle: (id: string, fallback: string) => string;
+}> = ({ props, cardHeight, cardWidth, padding, THEME, getTitle }) => {
+  const [showAverageLine, setShowAverageLine] = React.useState<boolean>(true);
+
+  const isH1 = cardHeight === 1;
+
+  return (
+    <div className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-2 shrink-0">
+        <div>
+          <h3 className="font-medium text-sm sm:text-base">{getTitle('spend_trend_overlays', 'Monthly Spending Trend')}</h3>
+          <p className={clsx("text-xs mt-0.5", THEME.textSecondary)}>
+            Average: ${Math.round(props.avgMonthlySpend).toLocaleString()} / mo
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
+          {/* Average Line Toggle Button */}
+          {!isH1 && (
+            <button
+              onClick={() => setShowAverageLine(!showAverageLine)}
+              className={clsx(
+                "px-2 py-1 text-[10px] sm:text-xs font-medium rounded-lg border transition-all flex items-center gap-1 cursor-pointer select-none",
+                showAverageLine
+                  ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-400 font-semibold"
+                  : "bg-[#1C1C1E] border-[#2C2C2E] text-stone-500 hover:text-stone-300"
+              )}
+            >
+              <TrendingUp className="w-3 h-3" />
+              <span>Average</span>
+            </button>
+          )}
+
+          <div className="flex items-center bg-[#27272A] p-0.5 rounded-lg border border-[#3F3F46]/60">
+            {(['YTD', '3M', '6M', '1Y'] as const).map((tf) => (
+              <button
+                key={tf}
+                onClick={() => props.setSpendingTimeframe(tf)}
+                className={clsx(
+                  "px-2 py-0.5 text-xs font-medium rounded-md transition-all cursor-pointer",
+                  props.spendingTimeframe === tf ? "bg-[#10B981] text-[#0A0A0A] font-semibold" : "text-[#A1A1AA] hover:text-[#F4F4F5]"
+                )}
+              >
+                {tf}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {isH1 ? (
+        <div className="grid grid-cols-3 gap-2 my-auto text-center">
+          <div className="bg-[#18181B] p-2 rounded-xl border border-[#27272A]">
+            <span className="text-[10px] text-[#A1A1AA] block">Current Spend</span>
+            <span className="text-sm font-semibold text-[#F43F5E]">${props.totalSpending.toLocaleString()}</span>
+          </div>
+          <div className="bg-[#18181B] p-2 rounded-xl border border-[#27272A]">
+            <span className="text-[10px] text-[#A1A1AA] block">Monthly Avg</span>
+            <span className="text-sm font-semibold text-sky-400">${Math.round(props.avgMonthlySpend).toLocaleString()}</span>
+          </div>
+          <div className="bg-[#18181B] p-2 rounded-xl border border-[#27272A]">
+            <span className="text-[10px] text-[#A1A1AA] block">YoY Variance</span>
+            <span className="text-sm font-semibold text-emerald-400">{props.totalYoYDiff.pct}%</span>
+          </div>
+        </div>
+      ) : (
+        <div className="w-full flex-1 min-h-0 relative">
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart data={props.filteredSpendingMonthlyData} margin={{ top: 15, right: 10, left: -15, bottom: 0 }}>
+              <XAxis dataKey="month" stroke="#27272A" tick={{ fill: '#A1A1AA', fontSize: 11 }} axisLine={false} tickLine={false} />
+              <YAxis stroke="#27272A" tick={{ fill: '#A1A1AA', fontSize: 10 }} tickFormatter={(val) => `$${(val / 1000).toFixed(0)}k`} axisLine={false} tickLine={false} />
+              <Tooltip
+                contentStyle={{ backgroundColor: '#18181B', border: '1px solid #27272A', borderRadius: '8px', color: '#F4F4F5' }}
+                formatter={(val: number) => [`$${val.toLocaleString()}`, 'Total Spend']}
+              />
+              <Bar dataKey="current" fill="#F43F5E" radius={[4, 4, 0, 0]} />
+              
+              {showAverageLine && (
+                <ReferenceLine
+                  y={props.avgMonthlySpend}
+                  stroke="#10B981"
+                  strokeDasharray="4 4"
+                  strokeWidth={2}
+                  label={{
+                    value: `Avg: $${Math.round(props.avgMonthlySpend).toLocaleString()}`,
+                    position: 'top',
+                    fill: '#10B981',
+                    fontSize: 10,
+                    fontWeight: 'semibold'
+                  }}
+                />
+              )}
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
+      )}
+    </div>
+  );
+};
+
+const STANDARD_CATEGORIES = [
+  'Groceries',
+  'Restaurants',
+  'Utilities',
+  'Housing',
+  'Subscriptions',
+  'Entertainment',
+  'Transport',
+  'General Shopping',
+  'Insurance',
+  'Health',
+  'Income',
+  'Transfers',
+  'Other',
+];
+
+const SpendRecentExpensesCard: React.FC<{
+  props: CardRenderProps;
+  cardHeight: CardHeight;
+  cardWidth: CardSize;
+  padding: string;
+}> = ({ props, cardHeight, cardWidth, padding }) => {
+  const [selectedMonthIdx, setSelectedMonthIdx] = React.useState<number>(-1);
+  const [updatingTxId, setUpdatingTxId] = React.useState<string | null>(null);
+
+  const monthsList = React.useMemo(() => {
+    const dates = new Set<string>();
+    (props.transactions || []).forEach((t: any) => {
+      if (t.date) {
+        dates.add(t.date.slice(0, 7));
+      }
+    });
+    if (dates.size === 0) {
+      dates.add(new Date().toISOString().slice(0, 7));
+    }
+    return Array.from(dates).sort((a, b) => a.localeCompare(b)); // Ascending (older first, newer last)
+  }, [props.transactions]);
+
+  React.useEffect(() => {
+    if (selectedMonthIdx === -1 || selectedMonthIdx >= monthsList.length) {
+      setSelectedMonthIdx(monthsList.length - 1);
+    }
+  }, [monthsList]);
+
+  const handlePrevMonth = () => {
+    setSelectedMonthIdx((prev) => Math.max(0, prev - 1));
+  };
+
+  const handleNextMonth = () => {
+    setSelectedMonthIdx((prev) => Math.min(monthsList.length - 1, prev + 1));
+  };
+
+  const currentMonthStr = monthsList[selectedMonthIdx] || new Date().toISOString().slice(0, 7);
+  
+  const monthlyTransactions = React.useMemo(() => {
+    return (props.transactions || []).filter((t: any) => t.date && t.date.startsWith(currentMonthStr));
+  }, [props.transactions, currentMonthStr]);
+
+  const formatMonthYear = (yearMonthStr: string) => {
+    if (!yearMonthStr) return '';
+    const [year, month] = yearMonthStr.split('-');
+    const date = new Date(Number(year), Number(month) - 1, 1);
+    return date.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+  };
+
+  const handleCategoryChange = async (txId: string, newCategory: string) => {
+    setUpdatingTxId(txId);
+    try {
+      const res = await fetch(`/api/transactions/${txId}/category`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ category: newCategory }),
+      });
+      if (res.ok) {
+        if ((props as any).fetchTransactions) {
+          await (props as any).fetchTransactions();
+        }
+        if ((props as any).fetchAccounts) {
+          await (props as any).fetchAccounts();
+        }
+      }
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setUpdatingTxId(null);
+    }
+  };
+
+  return (
+    <div className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
+      {/* Header */}
+      <div className="flex items-center justify-between gap-3 mb-2 shrink-0 border-b border-[#27272A]/60 pb-2">
+        <div className="min-w-0">
+          <h3 className="font-semibold text-xs sm:text-sm text-[#F4F4F5] uppercase tracking-wider leading-tight">
+            Monthly Ledger
+          </h3>
+          <p className="text-[10px] text-[#A1A1AA] mt-0.5 font-mono">
+            {monthlyTransactions.length} items • {currentMonthStr}
+          </p>
+        </div>
+
+        {/* Month Selector Buttons */}
+        <div className="flex items-center gap-1.5 bg-[#27272A] p-1 rounded-lg border border-[#3F3F46]/60 text-xs shrink-0 select-none">
+          <button
+            onClick={handlePrevMonth}
+            disabled={selectedMonthIdx <= 0}
+            className="p-1 hover:text-white text-[#A1A1AA] transition-colors disabled:opacity-30 cursor-pointer disabled:cursor-not-allowed"
+            title="Previous Month"
+          >
+            <ChevronLeft className="w-3.5 h-3.5" />
+          </button>
+          <span className="font-semibold text-[#F4F4F5] px-1 font-mono text-[10px] sm:text-xs">
+            {formatMonthYear(currentMonthStr)}
+          </span>
+          <button
+            onClick={handleNextMonth}
+            disabled={selectedMonthIdx >= monthsList.length - 1}
+            className="p-1 hover:text-white text-[#A1A1AA] transition-colors disabled:opacity-30 cursor-pointer disabled:cursor-not-allowed"
+            title="Next Month"
+          >
+            <ChevronRight className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      </div>
+
+      {/* Transaction List with Scroll */}
+      <div className="flex-1 min-h-0 overflow-y-auto pr-1 space-y-1.5">
+        {monthlyTransactions.length === 0 ? (
+          <div className="text-center py-6 text-xs text-[#A1A1AA]">
+            No transactions found for this month.
+          </div>
+        ) : (
+          monthlyTransactions.map((tx: any, idx: number) => {
+            const isPositive = Number(tx.amount) > 0;
+            const isUpdating = updatingTxId === tx.id;
+            return (
+              <div
+                key={tx.id || idx}
+                className="flex items-center justify-between p-2 rounded-xl bg-[#18181B]/80 border border-[#27272A] hover:border-[#3F3F46] transition-colors"
+              >
+                <div className="min-w-0 pr-3 flex-1">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <span className="font-semibold text-xs text-[#F4F4F5] truncate block">
+                      {tx.description || tx.name}
+                    </span>
+                    {isUpdating && (
+                      <span className="text-[10px] text-amber-400 font-mono animate-pulse">
+                        Saving...
+                      </span>
+                    )}
+                  </div>
+                  <span className="text-[10px] text-[#A1A1AA] block font-mono">
+                    {tx.date} • {tx.accountName || 'Sync Wallet'}
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-3 shrink-0">
+                  {/* Amount */}
+                  <span
+                    className={clsx(
+                      "font-mono font-bold text-xs shrink-0",
+                      isPositive ? "text-emerald-400" : "text-[#F43F5E]"
+                    )}
+                  >
+                    {isPositive ? '+' : ''}${Math.abs(Number(tx.amount)).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  </span>
+
+                  {/* Category Dropdown */}
+                  <select
+                    value={tx.category || 'Other'}
+                    onChange={(e) => handleCategoryChange(tx.id, e.target.value)}
+                    disabled={isUpdating}
+                    className="text-[10px] sm:text-xs bg-[#1F1F23] border border-[#27272A] rounded-lg px-2 py-1 text-[#F4F4F5] focus:outline-none focus:border-[#10B981] cursor-pointer"
+                  >
+                    {STANDARD_CATEGORIES.map((cat) => (
+                      <option key={cat} value={cat}>
+                        {cat}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+            );
+          })
+        )}
+      </div>
+    </div>
+  );
+};
 
 export function renderCardComponent(
   cardId: string,
@@ -2057,62 +2353,15 @@ export function renderCardComponent(
 
     case 'spend_trend_overlays': {
       return (
-        <div key="spend_trend_overlays" className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-2 shrink-0">
-            <div>
-              <h3 className="font-medium text-sm sm:text-base">{getTitle('spend_trend_overlays', 'Monthly Spending Trend')}</h3>
-              <p className={clsx("text-xs mt-0.5", THEME.textSecondary)}>
-                Average: ${Math.round(props.avgMonthlySpend).toLocaleString()} / mo
-              </p>
-            </div>
-
-            <div className="flex items-center bg-[#27272A] p-0.5 rounded-lg border border-[#3F3F46]/60 shrink-0">
-              {(['YTD', '3M', '6M', '1Y'] as const).map((tf) => (
-                <button
-                  key={tf}
-                  onClick={() => props.setSpendingTimeframe(tf)}
-                  className={clsx(
-                    "px-2 py-0.5 text-xs font-medium rounded-md transition-all",
-                    props.spendingTimeframe === tf ? "bg-[#10B981] text-[#0A0A0A] font-semibold" : "text-[#A1A1AA] hover:text-[#F4F4F5]"
-                  )}
-                >
-                  {tf}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {isH1 ? (
-            <div className="grid grid-cols-3 gap-2 my-auto text-center">
-              <div className="bg-[#18181B] p-2 rounded-xl border border-[#27272A]">
-                <span className="text-[10px] text-[#A1A1AA] block">Current Spend</span>
-                <span className="text-sm font-semibold text-[#F43F5E]">${props.totalSpending.toLocaleString()}</span>
-              </div>
-              <div className="bg-[#18181B] p-2 rounded-xl border border-[#27272A]">
-                <span className="text-[10px] text-[#A1A1AA] block">Monthly Avg</span>
-                <span className="text-sm font-semibold text-sky-400">${Math.round(props.avgMonthlySpend).toLocaleString()}</span>
-              </div>
-              <div className="bg-[#18181B] p-2 rounded-xl border border-[#27272A]">
-                <span className="text-[10px] text-[#A1A1AA] block">YoY Variance</span>
-                <span className="text-sm font-semibold text-emerald-400">{props.totalYoYDiff.pct}%</span>
-              </div>
-            </div>
-          ) : (
-            <div className="w-full flex-1 min-h-0 relative">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={props.filteredSpendingMonthlyData} margin={{ top: 5, right: 10, left: -15, bottom: 0 }}>
-                  <XAxis dataKey="month" stroke="#27272A" tick={{ fill: '#A1A1AA', fontSize: 11 }} axisLine={false} tickLine={false} />
-                  <YAxis stroke="#27272A" tick={{ fill: '#A1A1AA', fontSize: 10 }} tickFormatter={(val) => `$${(val / 1000).toFixed(0)}k`} axisLine={false} tickLine={false} />
-                  <Tooltip
-                    contentStyle={{ backgroundColor: '#18181B', border: '1px solid #27272A', borderRadius: '8px', color: '#F4F4F5' }}
-                    formatter={(val: number) => [`$${val.toLocaleString()}`, 'Total Spend']}
-                  />
-                  <Bar dataKey="current" fill="#F43F5E" radius={[4, 4, 0, 0]} />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-          )}
-        </div>
+        <SpendTrendOverlaysCard
+          key="spend_trend_overlays"
+          props={props}
+          cardHeight={cardHeight}
+          cardWidth={cardWidth}
+          padding={padding}
+          THEME={THEME}
+          getTitle={getTitle}
+        />
       );
     }
 
@@ -2242,7 +2491,15 @@ export function renderCardComponent(
     }
 
     case 'spend_recent_expenses': {
-      return renderCardComponent('ov_recent_activity', props, cardHeight, cardWidth);
+      return (
+        <SpendRecentExpensesCard
+          key="spend_recent_expenses"
+          props={props}
+          cardHeight={cardHeight}
+          cardWidth={cardWidth}
+          padding={padding}
+        />
+      );
     }
 
     // ----------------------------------------------------

@@ -1525,6 +1525,8 @@ export default function App() {
     isEditMode: isEditLayoutMode,
     isSimpleFinConnected,
     classifications,
+    fetchTransactions,
+    fetchAccounts,
   } as any;
 
   return (

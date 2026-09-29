@@ -7,6 +7,7 @@ import {
 import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, BarChart, Bar, Cell } from 'recharts';
 import clsx from 'clsx';
 import { CardHeight, CardSize, getCardPadding } from '../../layoutConfig';
+import { isTransferTransaction } from '../../lib/transactionUtils';
 
 interface CardProps {
   cardHeight: CardHeight;
@@ -275,7 +276,7 @@ export const EmergencyRunwayCard: React.FC<CardProps> = ({ cardHeight, THEME, ac
   const isSingleAccountMode = Boolean(selectedAccount);
   const selectedAccountLabel = selectedAccount ? selectedAccount.name : 'All Liquid Accounts Combined';
 
-  const expenseTxs = transactions.filter(t => t.amount < 0);
+  const expenseTxs = transactions.filter(t => t.amount < 0 && !isTransferTransaction(t));
   const totalExpenses = expenseTxs.reduce((sum, t) => sum + Math.abs(t.amount), 0);
   const monthsCount = Math.max(1, new Set(expenseTxs.map(t => t.date?.slice(0, 7))).size);
   const actualMonthlyBurn = totalExpenses > 0 ? Number((totalExpenses / monthsCount).toFixed(2)) : 3850;
