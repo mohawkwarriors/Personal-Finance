@@ -661,7 +661,7 @@ const SpendRecentExpensesCard: React.FC<{
       {/* Quick Tagging Center Modal */}
       {isBulkTaggingOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4">
-          <div className="w-full max-w-2xl rounded-2xl bg-[#121214] border border-[#27272A] p-6 shadow-2xl flex flex-col max-h-[80vh] space-y-4">
+          <div className="w-full max-w-4xl rounded-2xl bg-[#121214] border border-[#27272A] p-6 shadow-2xl flex flex-col max-h-[80vh] space-y-4">
             
             {/* Modal Header */}
             <div className="flex items-center justify-between border-b border-[#27272A] pb-3 shrink-0">

@@ -212,9 +212,39 @@ export function isTransferTransaction(tx: { description?: string; name?: string;
     'payment received',
     'transfer',
     'payoff',
+    'mutual fund',
+    'security purchase',
+    'fidelity purchase',
+    'vanguard purchase',
+    'schwab purchase',
+    'buy stock',
+    'stock purchase',
+    'investment purchase',
+    'purchase of stock',
+    'reinvest',
+    're-invest',
+    'reinvestment',
+    'buy asset',
+    'buy share',
+    'share purchase',
+    'purchase of share',
+    'share buy',
+    'security buy',
+    'buy security',
+    'purchase security',
+    'fidelity investment',
+    'vanguard investment',
+    'schwab investment',
   ];
 
-  if (cat.includes('transfer') || cat.includes('payment') || cat.includes('transfers')) {
+  if (
+    cat.includes('transfer') ||
+    cat.includes('payment') ||
+    cat.includes('transfers') ||
+    cat.includes('investment') ||
+    cat.includes('brokerage') ||
+    cat.includes('securities')
+  ) {
     return true;
   }
 

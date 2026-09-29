@@ -8,6 +8,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { motion } from 'motion/react';
 import { PWAInstallButton } from './PWAInstallButton';
 import { OfflineIndicator } from './OfflineIndicator';
+import clsx from 'clsx';
 
 const containerVariants = {
   hidden: { opacity: 0 },
@@ -34,6 +35,15 @@ export default function FinanceDashboard() {
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [simpleFinToken, setSimpleFinToken] = useState('');
   const [settingsError, setSettingsError] = useState<string | null>(null);
+
+  const hasDemoData = useMemo(() => {
+    const hasDemoTxs = (data.transactions || []).some(t => {
+      const id = t.id || t.transaction_id;
+      return id && (id.startsWith('demo-') || id.startsWith('salary') || id.startsWith('t') || id.startsWith('h-') || id.startsWith('seed_') || id.startsWith('tx_'));
+    });
+    const hasDemoAccs = (data.plaidAccounts || []).some((a: any) => a.account_id && a.account_id.startsWith('demo-'));
+    return hasDemoTxs || hasDemoAccs;
+  }, [data.transactions, data.plaidAccounts]);
 
   const incomeType = data.incomeType || 'single';
   const person1Income = data.person1Income !== undefined ? data.person1Income : data.monthlyIncome;
@@ -1408,11 +1418,56 @@ export default function FinanceDashboard() {
                 />
                 <button 
                   onClick={() => fileInputRef.current?.click()}
-                  className="w-full bg-stone-900 border border-stone-700 text-stone-300 py-3 rounded text-[10px] uppercase tracking-widest hover:bg-stone-800 transition-colors flex items-center justify-center"
+                  className="w-full bg-stone-900 border border-stone-700 text-stone-300 py-3 rounded text-[10px] uppercase tracking-widest hover:bg-stone-800 transition-colors flex items-center justify-center cursor-pointer"
                 >
                   <Upload size={14} className="mr-2" />
                   Select Local CSV
                 </button>
+              </div>
+
+              {/* Demo Data Sandbox Toggle */}
+              <div className="space-y-3 pt-6 border-t border-stone-800">
+                <div className="flex justify-between items-center">
+                  <div>
+                    <h3 className="text-xs uppercase tracking-widest text-stone-400">Demo Data Sandbox</h3>
+                    <p className="text-[9px] text-[#A1A1AA] uppercase tracking-wider mt-1 font-semibold">
+                      {hasDemoData ? 'Active (Click to purge)' : 'Inactive (Click to enable)'}
+                    </p>
+                  </div>
+                  {/* Styled Switch / Toggle Button */}
+                  <button
+                    onClick={async () => {
+                      if (hasDemoData) {
+                        try {
+                          await fetch('/api/transactions/demo', { method: 'DELETE' });
+                          updatePlaidAccounts([]);
+                          updatePlaidTransactions([]);
+                          // Reload cleanly to clear all internal memory caches
+                          window.location.reload();
+                        } catch (e) {
+                          console.error(e);
+                        }
+                      } else {
+                        loadDemoBankData();
+                        setIsSettingsOpen(false);
+                      }
+                    }}
+                    className={clsx(
+                      "w-12 h-6 rounded-full p-1 transition-colors duration-200 focus:outline-none cursor-pointer flex items-center",
+                      hasDemoData ? "bg-emerald-500" : "bg-stone-800"
+                    )}
+                  >
+                    <div
+                      className={clsx(
+                        "bg-[#0f0f0f] w-4 h-4 rounded-full shadow-md transform transition-transform duration-200",
+                        hasDemoData ? "translate-x-6" : "translate-x-0"
+                      )}
+                    />
+                  </button>
+                </div>
+                <p className="text-[10px] text-stone-500 leading-relaxed">
+                  Toggle simulated bank connections, assets, and historical paycheck flows to instantly showcase full dashboard capabilities.
+                </p>
               </div>
             </div>
           </div>
