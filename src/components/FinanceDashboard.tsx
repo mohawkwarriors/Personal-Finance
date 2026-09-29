@@ -55,7 +55,7 @@ export default function FinanceDashboard() {
 
   const allDirectDeposits = useMemo(() => {
     if (!data.transactions) return [];
-    return data.transactions.filter(t => t.amount < 0);
+    return data.transactions.filter(t => t.amount > 0);
   }, [data.transactions]);
 
   const parsedSalaryStreams = useMemo(() => {
@@ -63,7 +63,7 @@ export default function FinanceDashboard() {
     
     // Filter transactions representing direct deposit salary
     const salaryTxs = data.transactions.filter(t => {
-      if (t.amount >= 0) return false;
+      if (t.amount <= 0) return false;
       const lowerName = t.name.toLowerCase();
       const lowerCat = t.category.toLowerCase();
       return (
@@ -166,9 +166,9 @@ export default function FinanceDashboard() {
       const d = new Date(t.date);
       if (d.getTime() < cutoffTime) return;
 
-      // Inflow/Deposit is negative
-      if (t.amount < 0) {
-        const amt = Math.abs(t.amount);
+      // Inflow/Deposit is positive
+      if (t.amount > 0) {
+        const amt = t.amount;
         total += amt;
 
         const moStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
@@ -206,15 +206,16 @@ export default function FinanceDashboard() {
       const d = new Date(t.date);
       if (d.getTime() < cutoffTime) return;
 
-      // Assuming Plaid amounts: positive is an expense
-      if (t.amount > 0) {
-        total += t.amount;
-        byCat[t.category] = (byCat[t.category] || 0) + t.amount;
+      // Ledger amount: negative is an expense
+      if (t.amount < 0) {
+        const absVal = Math.abs(t.amount);
+        total += absVal;
+        byCat[t.category] = (byCat[t.category] || 0) + absVal;
 
         const moStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
         if (!byMo[moStr]) byMo[moStr] = { month: moStr, spent: 0 };
-        byMo[moStr][t.category] = (byMo[moStr][t.category] || 0) + t.amount;
-        byMo[moStr].spent += t.amount;
+        byMo[moStr][t.category] = (byMo[moStr][t.category] || 0) + absVal;
+        byMo[moStr].spent += absVal;
         
         uniqueCategories.add(t.category);
       }
@@ -427,14 +428,14 @@ export default function FinanceDashboard() {
     const d3Str = d3.toISOString();
 
     const mockTransactions = [
-      { transaction_id: 't1', name: 'Whole Foods', amount: 125.50, date: d1.split('T')[0], category: ['Groceries'] },
-      { transaction_id: 't2', name: 'Con Edison', amount: 85.00, date: d1.split('T')[0], category: ['Utilities'] },
-      { transaction_id: 't3', name: 'Starbucks', amount: 8.40, date: d1.split('T')[0], category: ['Restaurants'] },
-      { transaction_id: 't4', name: 'Amazon', amount: 89.99, date: d2Str.split('T')[0], category: ['Shopping'] },
-      { transaction_id: 't5', name: 'Verizon', amount: 65.00, date: d2Str.split('T')[0], category: ['Bills'] },
-      { transaction_id: 't6', name: 'Property Management', amount: 2100.00, date: d3Str.split('T')[0], category: ['Rent'] },
-      { transaction_id: 't7', name: 'Uber Eats', amount: 45.00, date: d3Str.split('T')[0], category: ['Restaurants'] },
-      { transaction_id: 't8', name: 'Trader Joe\'s', amount: 95.20, date: d3Str.split('T')[0], category: ['Groceries'] },
+      { transaction_id: 't1', name: 'Whole Foods', amount: -125.50, date: d1.split('T')[0], category: ['Groceries'] },
+      { transaction_id: 't2', name: 'Con Edison', amount: -85.00, date: d1.split('T')[0], category: ['Utilities'] },
+      { transaction_id: 't3', name: 'Starbucks', amount: -8.40, date: d1.split('T')[0], category: ['Restaurants'] },
+      { transaction_id: 't4', name: 'Amazon', amount: -89.99, date: d2Str.split('T')[0], category: ['Shopping'] },
+      { transaction_id: 't5', name: 'Verizon', amount: -65.00, date: d2Str.split('T')[0], category: ['Bills'] },
+      { transaction_id: 't6', name: 'Property Management', amount: -2100.00, date: d3Str.split('T')[0], category: ['Rent'] },
+      { transaction_id: 't7', name: 'Uber Eats', amount: -45.00, date: d3Str.split('T')[0], category: ['Restaurants'] },
+      { transaction_id: 't8', name: 'Trader Joe\'s', amount: -95.20, date: d3Str.split('T')[0], category: ['Groceries'] },
     ];
 
     // Programmatically generate 12 months of W-2 salary direct deposits (semi-monthly, twice per month on the 10th and 25th)
@@ -446,7 +447,7 @@ export default function FinanceDashboard() {
         mockTransactions.push({
           transaction_id: `salary-1-${i}`,
           name: 'SUPERTECH CORP PAYROLL DIRECT DEPOSIT',
-          amount: -3450.00, // Negative indicates direct deposit credit
+          amount: 3450.00, // Positive indicates credit/income
           date: date1.toISOString().split('T')[0],
           category: ['Salary']
         });
@@ -455,7 +456,7 @@ export default function FinanceDashboard() {
         mockTransactions.push({
           transaction_id: `salary-2-${i}`,
           name: 'SUPERTECH CORP PAYROLL DIRECT DEPOSIT',
-          amount: -3450.00,
+          amount: 3450.00, // Positive indicates credit/income
           date: date2.toISOString().split('T')[0],
           category: ['Salary']
         });
@@ -467,28 +468,28 @@ export default function FinanceDashboard() {
         mockTransactions.push({
           transaction_id: `h-rent-${i}`,
           name: 'Property Management',
-          amount: 2100.00,
+          amount: -2100.00,
           date: expDate.toISOString().split('T')[0],
           category: ['Rent']
         });
         mockTransactions.push({
           transaction_id: `h-groceries-${i}`,
           name: 'Whole Foods',
-          amount: Math.floor(Math.random() * 80) + 120,
+          amount: -(Math.floor(Math.random() * 80) + 120),
           date: expDate.toISOString().split('T')[0],
           category: ['Groceries']
         });
         mockTransactions.push({
           transaction_id: `h-util-${i}`,
           name: 'Con Edison',
-          amount: Math.floor(Math.random() * 40) + 70,
+          amount: -(Math.floor(Math.random() * 40) + 70),
           date: expDate.toISOString().split('T')[0],
           category: ['Utilities']
         });
         mockTransactions.push({
           transaction_id: `h-restaurants-${i}`,
           name: 'Starbucks / Restaurants',
-          amount: Math.floor(Math.random() * 50) + 30,
+          amount: -(Math.floor(Math.random() * 50) + 30),
           date: expDate.toISOString().split('T')[0],
           category: ['Restaurants']
         });

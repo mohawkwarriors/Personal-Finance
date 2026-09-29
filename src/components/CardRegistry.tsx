@@ -2107,7 +2107,7 @@ export function renderCardComponent(
                     contentStyle={{ backgroundColor: '#18181B', border: '1px solid #27272A', borderRadius: '8px', color: '#F4F4F5' }}
                     formatter={(val: number) => [`$${val.toLocaleString()}`, 'Total Spend']}
                   />
-                  <Bar dataKey="spend" fill="#F43F5E" radius={[4, 4, 0, 0]} />
+                  <Bar dataKey="current" fill="#F43F5E" radius={[4, 4, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
             </div>
