@@ -6,12 +6,12 @@ import {
   CreditCard, ChevronLeft, ChevronRight, Repeat, Calendar, ShieldCheck, CheckCircle2,
   PieChart as PieIcon, Activity, Sparkles, Clock, DollarSign, Target, HeartPulse,
   Gauge, Percent, Compass, Receipt, Flame, Layers, Award, Scale, Zap, Sliders,
-  ShoppingBag, GitFork, ArrowUpRight, Check
+  ShoppingBag, GitFork, ArrowUpRight, Check, X
 } from 'lucide-react';
 import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, BarChart, Bar, ReferenceLine } from 'recharts';
 import clsx from 'clsx';
 import { format } from 'date-fns';
-import { cleanTransactionName, formatSmartDate } from '../lib/transactionUtils';
+import { cleanTransactionName, formatSmartDate, isTransferTransaction } from '../lib/transactionUtils';
 import { CardHeight, CardSize } from '../layoutConfig';
 import { getAccountCategory, getAccountOwnership, AccountClassificationMap, AccountOwnershipMap } from '../lib/accountClassification';
 import {
@@ -344,6 +344,7 @@ const SpendRecentExpensesCard: React.FC<{
   padding: string;
 }> = ({ props, cardHeight, cardWidth, padding }) => {
   const [selectedMonthIdx, setSelectedMonthIdx] = React.useState<number>(-1);
+  const [selectedTx, setSelectedTx] = React.useState<any | null>(null);
   const [updatingTxId, setUpdatingTxId] = React.useState<string | null>(null);
 
   const monthsList = React.useMemo(() => {
@@ -376,8 +377,47 @@ const SpendRecentExpensesCard: React.FC<{
   const currentMonthStr = monthsList[selectedMonthIdx] || new Date().toISOString().slice(0, 7);
   
   const monthlyTransactions = React.useMemo(() => {
-    return (props.transactions || []).filter((t: any) => t.date && t.date.startsWith(currentMonthStr));
+    const rawTxs = (props.transactions || []).filter((t: any) => t.date && t.date.startsWith(currentMonthStr));
+    
+    // Deduplicate matching transfer pairs (done between accounts)
+    const toExclude = new Set<string>();
+    for (let i = 0; i < rawTxs.length; i++) {
+      const tx1 = rawTxs[i];
+      if (toExclude.has(tx1.id)) continue;
+      
+      const isTx1Transfer = isTransferTransaction(tx1) || tx1.category === 'Transfers';
+      if (!isTx1Transfer) continue;
+
+      for (let j = i + 1; j < rawTxs.length; j++) {
+        const tx2 = rawTxs[j];
+        if (toExclude.has(tx2.id)) continue;
+
+        const isTx2Transfer = isTransferTransaction(tx2) || tx2.category === 'Transfers';
+        if (!isTx2Transfer) continue;
+
+        // Check if same absolute amount and opposite signs, and date matches exactly
+        const sameAmount = Math.abs(Number(tx1.amount)) === Math.abs(Number(tx2.amount));
+        const oppositeSigns = Number(tx1.amount) * Number(tx2.amount) < 0;
+        const sameDate = tx1.date === tx2.date;
+
+        if (sameAmount && oppositeSigns && sameDate) {
+          // Exclude the positive leg (the credit/deposit leg) of the internal transfer to avoid duplication
+          const positiveLegId = Number(tx1.amount) > 0 ? tx1.id : tx2.id;
+          toExclude.add(positiveLegId);
+          break;
+        }
+      }
+    }
+
+    return rawTxs.filter(t => !toExclude.has(t.id));
   }, [props.transactions, currentMonthStr]);
+
+  const formatMonthNameOnly = (yearMonthStr: string) => {
+    if (!yearMonthStr) return '';
+    const [year, month] = yearMonthStr.split('-');
+    const date = new Date(Number(year), Number(month) - 1, 1);
+    return date.toLocaleDateString('en-US', { month: 'long' });
+  };
 
   const formatMonthYear = (yearMonthStr: string) => {
     if (!yearMonthStr) return '';
@@ -401,6 +441,9 @@ const SpendRecentExpensesCard: React.FC<{
         if ((props as any).fetchAccounts) {
           await (props as any).fetchAccounts();
         }
+        
+        // Dynamically update the selectedTx visual representation in the modal
+        setSelectedTx(prev => prev && prev.id === txId ? { ...prev, category: newCategory } : prev);
       }
     } catch (e) {
       console.error(e);
@@ -409,13 +452,15 @@ const SpendRecentExpensesCard: React.FC<{
     }
   };
 
+  const headerTitle = `${formatMonthNameOnly(currentMonthStr)} Transactions`;
+
   return (
     <div className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
       {/* Header */}
       <div className="flex items-center justify-between gap-3 mb-2 shrink-0 border-b border-[#27272A]/60 pb-2">
         <div className="min-w-0">
-          <h3 className="font-semibold text-xs sm:text-sm text-[#F4F4F5] uppercase tracking-wider leading-tight">
-            Monthly Ledger
+          <h3 className="font-semibold text-xs sm:text-sm text-[#F4F4F5] uppercase tracking-wider leading-tight truncate">
+            {headerTitle}
           </h3>
           <p className="text-[10px] text-[#A1A1AA] mt-0.5 font-mono">
             {monthlyTransactions.length} items • {currentMonthStr}
@@ -423,22 +468,19 @@ const SpendRecentExpensesCard: React.FC<{
         </div>
 
         {/* Month Selector Buttons */}
-        <div className="flex items-center gap-1.5 bg-[#27272A] p-1 rounded-lg border border-[#3F3F46]/60 text-xs shrink-0 select-none">
+        <div className="flex items-center gap-1 shrink-0 select-none">
           <button
             onClick={handlePrevMonth}
             disabled={selectedMonthIdx <= 0}
-            className="p-1 hover:text-white text-[#A1A1AA] transition-colors disabled:opacity-30 cursor-pointer disabled:cursor-not-allowed"
+            className="p-1 rounded-md bg-[#27272A] text-[#A1A1AA] hover:text-[#F4F4F5] disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed transition-colors"
             title="Previous Month"
           >
             <ChevronLeft className="w-3.5 h-3.5" />
           </button>
-          <span className="font-semibold text-[#F4F4F5] px-1 font-mono text-[10px] sm:text-xs">
-            {formatMonthYear(currentMonthStr)}
-          </span>
           <button
             onClick={handleNextMonth}
             disabled={selectedMonthIdx >= monthsList.length - 1}
-            className="p-1 hover:text-white text-[#A1A1AA] transition-colors disabled:opacity-30 cursor-pointer disabled:cursor-not-allowed"
+            className="p-1 rounded-md bg-[#27272A] text-[#A1A1AA] hover:text-[#F4F4F5] disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed transition-colors"
             title="Next Month"
           >
             <ChevronRight className="w-3.5 h-3.5" />
@@ -455,29 +497,22 @@ const SpendRecentExpensesCard: React.FC<{
         ) : (
           monthlyTransactions.map((tx: any, idx: number) => {
             const isPositive = Number(tx.amount) > 0;
-            const isUpdating = updatingTxId === tx.id;
             return (
               <div
                 key={tx.id || idx}
-                className="flex items-center justify-between p-2 rounded-xl bg-[#18181B]/80 border border-[#27272A] hover:border-[#3F3F46] transition-colors"
+                onClick={() => setSelectedTx(tx)}
+                className="flex items-center justify-between p-2 rounded-xl bg-[#18181B]/80 border border-[#27272A] hover:bg-[#27272A]/40 hover:border-[#3F3F46] transition-all cursor-pointer"
               >
                 <div className="min-w-0 pr-3 flex-1">
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <span className="font-semibold text-xs text-[#F4F4F5] truncate block">
-                      {tx.description || tx.name}
-                    </span>
-                    {isUpdating && (
-                      <span className="text-[10px] text-amber-400 font-mono animate-pulse">
-                        Saving...
-                      </span>
-                    )}
-                  </div>
+                  <span className="font-semibold text-xs text-[#F4F4F5] truncate block">
+                    {tx.description || tx.name}
+                  </span>
                   <span className="text-[10px] text-[#A1A1AA] block font-mono">
-                    {tx.date} • {tx.accountName || 'Sync Wallet'}
+                    {tx.date} • {tx.category || 'Other'}
                   </span>
                 </div>
 
-                <div className="flex items-center gap-3 shrink-0">
+                <div className="flex items-center gap-2 shrink-0">
                   {/* Amount */}
                   <span
                     className={clsx(
@@ -487,26 +522,94 @@ const SpendRecentExpensesCard: React.FC<{
                   >
                     {isPositive ? '+' : ''}${Math.abs(Number(tx.amount)).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                   </span>
-
-                  {/* Category Dropdown */}
-                  <select
-                    value={tx.category || 'Other'}
-                    onChange={(e) => handleCategoryChange(tx.id, e.target.value)}
-                    disabled={isUpdating}
-                    className="text-[10px] sm:text-xs bg-[#1F1F23] border border-[#27272A] rounded-lg px-2 py-1 text-[#F4F4F5] focus:outline-none focus:border-[#10B981] cursor-pointer"
-                  >
-                    {STANDARD_CATEGORIES.map((cat) => (
-                      <option key={cat} value={cat}>
-                        {cat}
-                      </option>
-                    ))}
-                  </select>
                 </div>
               </div>
             );
           })
         )}
       </div>
+
+      {/* Detailed View Modal */}
+      {selectedTx && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+          <div className="w-full max-w-sm rounded-2xl bg-[#18181B] border border-[#27272A] p-5 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between border-b border-[#27272A] pb-3">
+              <h4 className="text-sm font-semibold text-white uppercase tracking-wider">
+                Transaction Detail
+              </h4>
+              <button
+                onClick={() => setSelectedTx(null)}
+                className="text-stone-400 hover:text-white transition-colors cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-3 text-xs">
+              <div>
+                <span className="text-[#A1A1AA] block uppercase tracking-wider text-[9px]">Merchant</span>
+                <span className="text-[#F4F4F5] text-sm font-medium">{selectedTx.description || selectedTx.name}</span>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <span className="text-[#A1A1AA] block uppercase tracking-wider text-[9px]">Date</span>
+                  <span className="text-[#F4F4F5] font-mono">{selectedTx.date}</span>
+                </div>
+                <div>
+                  <span className="text-[#A1A1AA] block uppercase tracking-wider text-[9px]">Account</span>
+                  <span className="text-[#F4F4F5]">{selectedTx.accountName || 'Sync Wallet'}</span>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <span className="text-[#A1A1AA] block uppercase tracking-wider text-[9px]">Amount</span>
+                  <span className={clsx("font-mono font-bold text-sm", Number(selectedTx.amount) > 0 ? "text-emerald-400" : "text-[#F43F5E]")}>
+                    {Number(selectedTx.amount) > 0 ? '+' : ''}${Math.abs(Number(selectedTx.amount)).toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-[#A1A1AA] block uppercase tracking-wider text-[9px]">Status</span>
+                  <span className="text-[#F4F4F5] font-mono">{selectedTx.status || 'POSTED'}</span>
+                </div>
+              </div>
+
+              <div className="border-t border-[#27272A] pt-3">
+                <label className="text-[#A1A1AA] block uppercase tracking-wider text-[9px] mb-1.5">
+                  Category Label
+                </label>
+                <select
+                  value={selectedTx.category || 'Other'}
+                  onChange={(e) => handleCategoryChange(selectedTx.id, e.target.value)}
+                  disabled={updatingTxId === selectedTx.id}
+                  className="w-full text-xs bg-[#1F1F23] border border-[#27272A] rounded-xl px-3 py-2 text-[#F4F4F5] focus:outline-none focus:border-[#10B981] cursor-pointer"
+                >
+                  {STANDARD_CATEGORIES.map((cat) => (
+                    <option key={cat} value={cat}>
+                      {cat}
+                    </option>
+                  ))}
+                </select>
+                {updatingTxId === selectedTx.id && (
+                  <span className="text-[10px] text-amber-400 mt-1 block font-mono animate-pulse">
+                    Learning smart rules and re-categorizing related transactions...
+                  </span>
+                )}
+              </div>
+            </div>
+
+            <div className="pt-2">
+              <button
+                onClick={() => setSelectedTx(null)}
+                className="w-full rounded-xl bg-[#27272A] hover:bg-[#3F3F46] py-2 text-xs font-medium text-[#F4F4F5] transition-colors cursor-pointer"
+              >
+                Close Detail
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
