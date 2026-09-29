@@ -1,14 +1,26 @@
-import {StrictMode} from 'react';
-import {createRoot} from 'react-dom/client';
+import { StrictMode } from 'react';
+import { createRoot } from 'react-dom/client';
 import App from './App.tsx';
 import './index.css';
-import { registerSW } from 'virtual:pwa-register';
 
-// Register PWA service worker with automatic reloading/updates
-registerSW({ immediate: true });
+const rootEl = document.getElementById('root');
+if (rootEl) {
+  createRoot(rootEl).render(
+    <StrictMode>
+      <App />
+    </StrictMode>,
+  );
+}
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
-);
+// Safe deferred PWA registration only in standalone production (never in iframe / dev)
+if (import.meta.env.PROD && typeof window !== 'undefined' && 'serviceWorker' in navigator && window.self === window.top) {
+  import('virtual:pwa-register')
+    .then(({ registerSW }) => {
+      try {
+        registerSW({ immediate: true });
+      } catch (e) {
+        console.warn('PWA registration skipped:', e);
+      }
+    })
+    .catch(() => {});
+}

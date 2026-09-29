@@ -360,8 +360,8 @@ export default function App() {
 
         if (data.layoutConfig && typeof data.layoutConfig === 'object' && Object.keys(data.layoutConfig).length > 0) {
           // If server layout is valid:
-          // Update client ONLY if server timestamp is NEWER or client has no recorded local edits
-          if (serverTimestamp >= localTimestamp && localTimestamp > 0) {
+          // Update client if server is newer or client has no recorded local edits (e.g. after container restart or fresh session)
+          if (localTimestamp === 0 || serverTimestamp >= localTimestamp) {
             const merged = parseLayoutConfigObject(data.layoutConfig);
             setLayoutConfig(merged);
             try {
@@ -939,9 +939,9 @@ export default function App() {
     },
   ], []);
 
-  // Filtered Retirement Accounts based on Owner filter (joint, saahir, yasmeen)
+  // Filtered Retirement Accounts based on Owner filter (joint/combined, saahir, yasmeen)
   const activeRetirementAccounts = React.useMemo(() => {
-    const liveRetirementAccs = accounts.filter(a =>
+    const liveRetirementAccs = activeVisibleAccounts.filter(a =>
       getAccountCategory(a, classifications) === 'investment_retirement'
     );
     if (liveRetirementAccs.length > 0) {
@@ -950,9 +950,9 @@ export default function App() {
         filtered = liveRetirementAccs.filter(a => getAccountOwnership(a, ownership) === 'saahir');
       } else if (retirementPersonFilter === 'yasmeen') {
         filtered = liveRetirementAccs.filter(a => getAccountOwnership(a, ownership) === 'yasmeen');
-      } else if (retirementPersonFilter === 'joint') {
-        const jointAccs = liveRetirementAccs.filter(a => getAccountOwnership(a, ownership) === 'joint');
-        filtered = jointAccs.length > 0 ? jointAccs : liveRetirementAccs;
+      } else {
+        // 'joint' represents the combined household view: shows all retirement accounts (Saahir, Yasmeen, Joint)
+        filtered = liveRetirementAccs;
       }
 
       return filtered.map((a, idx) => {
@@ -982,12 +982,8 @@ export default function App() {
     if (retirementPersonFilter === 'yasmeen') {
       return retirementAccounts.filter(a => a.owner === 'yasmeen');
     }
-    if (retirementPersonFilter === 'joint') {
-      const jointOnly = retirementAccounts.filter(a => a.owner === 'joint');
-      return jointOnly.length > 0 ? jointOnly : retirementAccounts;
-    }
     return retirementAccounts;
-  }, [accounts, retirementAccounts, retirementPersonFilter, isSimpleFinConnected, classifications, ownership]);
+  }, [activeVisibleAccounts, retirementAccounts, retirementPersonFilter, isSimpleFinConnected, classifications, ownership]);
 
   const retirementTotalBalance = React.useMemo(() => {
     return activeRetirementAccounts.reduce((acc, a) => acc + a.balance, 0);
@@ -1821,99 +1817,77 @@ export default function App() {
                 )}
               </div>
 
-              {/* Last Synced Timestamp & How Long Ago Info Card */}
+              {/* Sync & Data Management Action Panel */}
               {(() => {
                 const syncInfo = getSyncTimestampInfo(simpleFinStatus?.lastSyncedAt);
                 return (
-                  <div className="bg-[#0A0A0A] border border-[#27272A] rounded-xl p-3.5 mb-5 text-xs space-y-2">
-                    <div className="flex items-center justify-between">
-                      <span className="text-zinc-400 font-medium flex items-center gap-1.5">
-                        <Clock className="w-3.5 h-3.5 text-blue-400" />
-                        <span>Last Synced:</span>
-                      </span>
-                      <span className="text-white font-semibold font-mono text-[11px]">
-                        {syncInfo.formatted}
-                      </span>
+                  <div className="bg-[#0A0A0A] border border-[#27272A] rounded-xl p-4 mb-5 space-y-3">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div>
+                        <div className="text-xs font-semibold text-white flex items-center gap-1.5 mb-1">
+                          <RefreshCw className="w-3.5 h-3.5 text-emerald-400" />
+                          <span>Synchronize Transactions</span>
+                        </div>
+                        
+                        {/* Integrated compact Last Synced indicator */}
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-1 text-[10px] text-zinc-400 font-mono">
+                          <span>Last Synced: <strong className="text-zinc-200 font-medium">{syncInfo.formatted}</strong></span>
+                          <span>•</span>
+                          <span className="text-emerald-400 font-semibold bg-emerald-500/10 px-1.5 py-0.2 rounded border border-emerald-500/20">{syncInfo.relative}</span>
+                          <span>•</span>
+                          <span>Auto-syncs hourly</span>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          id="modal-sync-btn"
+                          onClick={handleSync}
+                          disabled={isSyncing}
+                          className={clsx(
+                            "px-3.5 py-2 rounded-xl text-xs font-medium border shrink-0 flex items-center gap-2 transition-all",
+                            isSyncing
+                              ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-400 cursor-wait"
+                              : "border-[#27272A] text-white bg-[#18181B] hover:bg-[#27272A] hover:border-[#3F3F46]"
+                          )}
+                        >
+                          <RefreshCw className={clsx("w-3.5 h-3.5", isSyncing && "animate-spin text-emerald-400")} />
+                          <span>{isSyncing ? "Syncing..." : "Sync Now"}</span>
+                        </button>
+
+                        {transactions.some(t => t.id.startsWith('seed_') || t.id.startsWith('tx_')) && (
+                          <button
+                            type="button"
+                            onClick={handleClearDemoData}
+                            disabled={isClearingDemo}
+                            className="px-3 py-2 rounded-xl text-xs font-medium border border-rose-500/30 bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 transition-all flex items-center gap-1.5 shrink-0"
+                            title="Remove sample and demo transactions from SQLite"
+                          >
+                            <Trash2 className="w-3.5 h-3.5 text-rose-400" />
+                            <span>{isClearingDemo ? "Clearing..." : "Clear Demo Data"}</span>
+                          </button>
+                        )}
+                      </div>
                     </div>
 
-                    <div className="flex items-center justify-between text-[11px] pt-1.5 border-t border-[#1E1E22]">
-                      <span className="text-zinc-400">Time Elapsed:</span>
-                      <span className="text-emerald-400 font-semibold bg-emerald-500/10 px-2.5 py-0.5 rounded-md border border-emerald-500/20">
-                        {syncInfo.relative}
-                      </span>
-                    </div>
-
-                    <div className="flex items-center justify-between text-[11px] text-zinc-400 pt-0.5">
-                      <span>Automated Schedule:</span>
-                      <span className="text-zinc-300 font-medium flex items-center gap-1.5">
-                        <RefreshCw className="w-3 h-3 text-blue-400 animate-spin" />
-                        <span>Auto-syncs every 1 hour</span>
-                      </span>
-                    </div>
+                    {syncFeedback && (
+                      <motion.div
+                        initial={{ opacity: 0, y: 2 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        className={clsx(
+                          "text-xs inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border mt-2",
+                          syncFeedback.isError
+                            ? "border-rose-500/30 text-rose-400 bg-rose-500/10"
+                            : "border-emerald-500/30 text-emerald-400 bg-emerald-500/10"
+                        )}
+                      >
+                        {!syncFeedback.isError && <CheckCircle2 className="w-3.5 h-3.5" />}
+                        <span>{syncFeedback.message}</span>
+                      </motion.div>
+                    )}
                   </div>
                 );
               })()}
-
-              {/* Sync & Data Management Action Panel */}
-              <div className="bg-[#0A0A0A] border border-[#27272A] rounded-xl p-4 mb-5 space-y-3">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div>
-                    <div className="text-xs font-semibold text-white flex items-center gap-1.5 mb-1">
-                      <RefreshCw className="w-3.5 h-3.5 text-emerald-400" />
-                      <span>Synchronize Transactions</span>
-                    </div>
-                    <p className="text-[11px] text-[#A1A1AA]">
-                      Pull live balances and transactions from your connected banks into your local NAS database.
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    <button
-                      type="button"
-                      id="modal-sync-btn"
-                      onClick={handleSync}
-                      disabled={isSyncing}
-                      className={clsx(
-                        "px-3.5 py-2 rounded-xl text-xs font-medium border shrink-0 flex items-center gap-2 transition-all",
-                        isSyncing
-                          ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-400 cursor-wait"
-                          : "border-[#27272A] text-white bg-[#18181B] hover:bg-[#27272A] hover:border-[#3F3F46]"
-                      )}
-                    >
-                      <RefreshCw className={clsx("w-3.5 h-3.5", isSyncing && "animate-spin text-emerald-400")} />
-                      <span>{isSyncing ? "Syncing..." : "Sync Now"}</span>
-                    </button>
-
-                    {transactions.some(t => t.id.startsWith('seed_') || t.id.startsWith('tx_')) && (
-                      <button
-                        type="button"
-                        onClick={handleClearDemoData}
-                        disabled={isClearingDemo}
-                        className="px-3 py-2 rounded-xl text-xs font-medium border border-rose-500/30 bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 transition-all flex items-center gap-1.5 shrink-0"
-                        title="Remove sample and demo transactions from SQLite"
-                      >
-                        <Trash2 className="w-3.5 h-3.5 text-rose-400" />
-                        <span>{isClearingDemo ? "Clearing..." : "Clear Demo Data"}</span>
-                      </button>
-                    )}
-                  </div>
-                </div>
-
-                {syncFeedback && (
-                  <motion.div
-                    initial={{ opacity: 0, y: 2 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    className={clsx(
-                      "text-xs inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border",
-                      syncFeedback.isError
-                        ? "border-rose-500/30 text-rose-400 bg-rose-500/10"
-                        : "border-emerald-500/30 text-emerald-400 bg-emerald-500/10"
-                    )}
-                  >
-                    {!syncFeedback.isError && <CheckCircle2 className="w-3.5 h-3.5" />}
-                    <span>{syncFeedback.message}</span>
-                  </motion.div>
-                )}
-              </div>
 
               {/* Connected Accounts List (if any synced) */}
               {accounts.length > 0 && (

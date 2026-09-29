@@ -192,19 +192,22 @@ export function saveAccountClassifications(map: AccountClassificationMap) {
  * Resolves the effective category for an account.
  * Uses explicit user classification if set, or falls back to automatic detection heuristics.
  */
-export function getAccountCategory(account: any, customMap: AccountClassificationMap = {}): AccountCategory {
-  if (account && account.id && customMap[account.id]) {
-    return customMap[account.id];
+export function getAccountCategory(account: any, customMap?: AccountClassificationMap): AccountCategory {
+  const map = (customMap && Object.keys(customMap).length > 0) ? customMap : loadAccountClassifications();
+  if (account && account.id && map[account.id]) {
+    return map[account.id];
   }
 
   const t = (account.type || '').toLowerCase();
   const n = (account.name || '').toLowerCase();
   const bal = Number(account.balance) || 0;
 
-  // 1. Retirement heuristic (401k, IRA, Roth, Pension, Retirement)
+  // 1. Retirement heuristic (401k, 403b, 457, IRA, Roth, SEP, Simple IRA, TSP, Pension, Retirement)
   if (
-    t.includes('retirement') || t.includes('401') || t.includes('403') || t.includes('ira') || t.includes('roth') ||
-    n.includes('401') || n.includes('403') || n.includes('ira') || n.includes('roth') || n.includes('pension') || n.includes('457')
+    t.includes('retirement') || t.includes('retire') || t.includes('401') || t.includes('403') || t.includes('457') ||
+    t.includes('ira') || t.includes('roth') || t.includes('pension') || t.includes('sep') || t.includes('tsp') ||
+    n.includes('retirement') || n.includes('retire') || n.includes('401') || n.includes('403') || n.includes('457') ||
+    n.includes('ira') || n.includes('roth') || n.includes('pension') || n.includes('sep') || n.includes('tsp') || n.includes('thrift')
   ) {
     return 'investment_retirement';
   }

@@ -2038,6 +2038,7 @@ export function renderCardComponent(
           isSimpleFinConnected={isSimpleFinConnected}
           customTitles={props.customTitles}
           rentalProperties={rentalPropsList}
+          classifications={classifications}
         />
       );
 
@@ -2053,6 +2054,7 @@ export function renderCardComponent(
           customTitles={props.customTitles}
           rentalProperties={rentalPropsList}
           rentalExpenses={props.rentalExpenses}
+          classifications={classifications}
         />
       );
 

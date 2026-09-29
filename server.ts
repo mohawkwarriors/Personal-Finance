@@ -7,6 +7,9 @@ import { db, initDatabase } from './src/db';
 import { transactions, investments, backupLogs, appSettings, accounts } from './src/db/schema';
 import { eq, desc, like } from 'drizzle-orm';
 import fs from 'fs';
+import { exec } from 'child_process';
+import util from 'util';
+const execAsync = util.promisify(exec);
 import * as archiverModule from 'archiver';
 const archiver: any = (archiverModule as any).default || archiverModule;
 
@@ -508,8 +511,9 @@ async function fetchFromSimpleFin(accessUrl: string): Promise<{ transactions: an
   const targetUrl = new URL(`${baseUrl}/accounts`);
 
   // SimpleFIN recommends fetching historical data by specifying start-date (unix epoch seconds)
-  const ninetyDaysAgo = Math.floor((Date.now() - 90 * 24 * 60 * 60 * 1000) / 1000);
-  targetUrl.searchParams.set('start-date', String(ninetyDaysAgo));
+  // Safely use 85 days ago to avoid triggering the strict 90-day HTTP 403 cap limits on some SimpleFIN Bridges
+  const eightyFiveDaysAgo = Math.floor((Date.now() - 85 * 24 * 60 * 60 * 1000) / 1000);
+  targetUrl.searchParams.set('start-date', String(eightyFiveDaysAgo));
 
   const headers: Record<string, string> = {
     'Accept': 'application/json',

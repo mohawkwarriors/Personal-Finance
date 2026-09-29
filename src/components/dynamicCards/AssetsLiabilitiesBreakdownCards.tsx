@@ -9,7 +9,7 @@ import {
 } from 'lucide-react';
 import clsx from 'clsx';
 import { CardHeight, CardSize, getCardPadding } from '../../layoutConfig';
-import { getAccountCategory, CATEGORY_LABELS, OWNERSHIP_CONFIG, AccountOwnership } from '../../lib/accountClassification';
+import { getAccountCategory, CATEGORY_LABELS, OWNERSHIP_CONFIG, AccountOwnership, AccountClassificationMap } from '../../lib/accountClassification';
 import { loadRentalProperties, loadMaintenanceExpenses } from '../../lib/rentalStorage';
 import { RentalProperty, MaintenanceExpense } from '../../types/rental';
 
@@ -30,6 +30,7 @@ interface CardProps {
   customTitles?: Record<string, string>;
   rentalProperties?: RentalProperty[];
   rentalExpenses?: MaintenanceExpense[];
+  classifications?: AccountClassificationMap;
 }
 
 // Demo fallback data when no live bank accounts are connected
@@ -58,6 +59,7 @@ export const TotalAssetsBreakdownCard: React.FC<CardProps> = ({
   isSimpleFinConnected = false,
   customTitles = {},
   rentalProperties,
+  classifications = {},
 }) => {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
@@ -76,29 +78,23 @@ export const TotalAssetsBreakdownCard: React.FC<CardProps> = ({
     : loadRentalProperties();
   const rentalRealEstateTotal = rentalPropsList.reduce((sum, p) => sum + (Number(p.estimatedMarketValue) || 0), 0);
 
-  // Split liquid & invested assets into distinct categories: Cash, Investments, Retirement, Rentals, and Other
+  // Split liquid & invested assets into distinct categories strictly matching Cash, Investments, and Retirement tabs:
   const cashAssets = assetAccounts.filter((a) => {
-    const cat = getAccountCategory(a);
-    const t = (a.type || '').toLowerCase();
-    return cat === 'cash' || t === 'checking' || t === 'savings' || t === 'cash';
+    return getAccountCategory(a, classifications) === 'cash';
   });
 
   const investmentAssets = assetAccounts.filter((a) => {
-    const cat = getAccountCategory(a);
-    const t = (a.type || '').toLowerCase();
-    const n = (a.name || '').toLowerCase();
-    const isRetirement = cat === 'investment_retirement' || t.includes('401') || t.includes('ira') || t.includes('retire') || t.includes('pension') || n.includes('401') || n.includes('ira') || n.includes('roth');
-    return !isRetirement && (cat === 'investment_taxable' || t.includes('brokerage') || t.includes('stock') || t.includes('invest') || n.includes('brokerage') || n.includes('taxable') || n.includes('vanguard') || n.includes('fidelity'));
+    return getAccountCategory(a, classifications) === 'investment_taxable';
   });
 
   const retirementAssets = assetAccounts.filter((a) => {
-    const cat = getAccountCategory(a);
-    const t = (a.type || '').toLowerCase();
-    const n = (a.name || '').toLowerCase();
-    return cat === 'investment_retirement' || t.includes('401') || t.includes('ira') || t.includes('retire') || t.includes('pension') || n.includes('401') || n.includes('ira') || n.includes('roth');
+    return getAccountCategory(a, classifications) === 'investment_retirement';
   });
 
-  const otherAssets = assetAccounts.filter((a) => !cashAssets.includes(a) && !investmentAssets.includes(a) && !retirementAssets.includes(a));
+  const otherAssets = assetAccounts.filter((a) => {
+    const cat = getAccountCategory(a, classifications);
+    return cat !== 'cash' && cat !== 'investment_taxable' && cat !== 'investment_retirement';
+  });
 
   const cashTotal = cashAssets.reduce((sum, a) => sum + Number(a.balance), 0);
   const investmentsTotal = investmentAssets.reduce((sum, a) => sum + Number(a.balance), 0);

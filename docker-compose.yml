@@ -17,6 +17,7 @@ services:
       - NODE_ENV=production
       - PORT=3000
       - DATABASE_ENCRYPTION_KEY=my_secure_nas_passphrase_here
+      # Optional: Pull latest code from Git when the container is manually restarted:
       - AUTO_UPDATE_FROM_GIT=true
       # Fill in your private GitHub Repo URL and GitHub Personal Access Token (PAT):
       - GITHUB_REPO_URL=https://github.com/your-username/your-repo-name.git
