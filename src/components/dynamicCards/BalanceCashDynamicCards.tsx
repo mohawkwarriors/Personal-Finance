@@ -7,7 +7,7 @@ import {
 import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, BarChart, Bar, Cell } from 'recharts';
 import clsx from 'clsx';
 import { CardHeight, CardSize, getCardPadding } from '../../layoutConfig';
-import { isTransferTransaction } from '../../lib/transactionUtils';
+import { isTransferTransaction, identifyInternalTransfersAndDuplicates } from '../../lib/transactionUtils';
 
 interface CardProps {
   cardHeight: CardHeight;
@@ -276,8 +276,31 @@ export const EmergencyRunwayCard: React.FC<CardProps> = ({ cardHeight, THEME, ac
   const isSingleAccountMode = Boolean(selectedAccount);
   const selectedAccountLabel = selectedAccount ? selectedAccount.name : 'All Liquid Accounts Combined';
 
-  const expenseTxs = transactions.filter(t => t.amount < 0 && !isTransferTransaction(t));
-  const totalExpenses = expenseTxs.reduce((sum, t) => sum + Math.abs(t.amount), 0);
+  const internalTransferIds = identifyInternalTransfersAndDuplicates(transactions);
+  const expenseTxs = (transactions || []).filter(t => {
+    const tId = t.id || t.transaction_id;
+    const isTransfer = isTransferTransaction(t) || (tId && internalTransferIds.has(tId));
+    return t.amount < 0 && !isTransfer;
+  });
+
+  const refundTxs = (transactions || []).filter(t => {
+    const tId = t.id || t.transaction_id;
+    const isTransfer = isTransferTransaction(t) || (tId && internalTransferIds.has(tId));
+    if (isTransfer || t.amount <= 0) return false;
+
+    const desc = (t.description || t.name || '').toLowerCase();
+    return (
+      desc.includes('refund') ||
+      desc.includes('reimburse') ||
+      desc.includes('returned') ||
+      desc.includes('return') ||
+      desc.includes('cashback') ||
+      desc.includes('credit') ||
+      (t.accountName && (t.accountName.toLowerCase().includes('credit') || t.accountName.toLowerCase().includes('card')))
+    );
+  });
+
+  const totalExpenses = Math.max(0, expenseTxs.reduce((sum, t) => sum + Math.abs(t.amount), 0) - refundTxs.reduce((sum, t) => sum + t.amount, 0));
   const monthsCount = Math.max(1, new Set(expenseTxs.map(t => t.date?.slice(0, 7))).size);
   const actualMonthlyBurn = totalExpenses > 0 ? Number((totalExpenses / monthsCount).toFixed(2)) : 3850;
   

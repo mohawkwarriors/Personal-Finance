@@ -108,9 +108,9 @@ export function cleanTransactionName(raw: string): string {
  * Determines if an inflow transaction is true earned/passive income (salary, payroll, dividends, interest, consulting)
  * versus an internal transfer, Zelle transfer, Venmo/CashApp, or refund.
  */
-export function isTrueIncomeTransaction(tx: { amount: number; description?: string; category?: string }): boolean {
+export function isTrueIncomeTransaction(tx: { amount: number; description?: string; name?: string; category?: string }): boolean {
   if (Number(tx.amount) <= 0) return false;
-  const desc = (tx.description || '').toLowerCase();
+  const desc = (tx.description || tx.name || '').toLowerCase();
   const cat = (tx.category || '').toLowerCase();
 
   // Explicitly exclude Zelle, Venmo, CashApp, PayPal peer transfers, internal transfers, refunds
@@ -182,8 +182,8 @@ export function isTrueIncomeTransaction(tx: { amount: number; description?: stri
  * Determines if a transaction is an internal transfer or credit card payoff
  * (which shouldn't count as real consumer category spending).
  */
-export function isTransferTransaction(tx: { description?: string; category?: string }): boolean {
-  const desc = (tx.description || '').toLowerCase();
+export function isTransferTransaction(tx: { description?: string; name?: string; category?: string }): boolean {
+  const desc = (tx.description || tx.name || '').toLowerCase();
   const cat = (tx.category || '').toLowerCase();
 
   const transferKeywords = [
@@ -210,9 +210,11 @@ export function isTransferTransaction(tx: { description?: string; category?: str
     'credit card payoff',
     'stripe payout',
     'payment received',
+    'transfer',
+    'payoff',
   ];
 
-  if (cat.includes('transfer') || cat.includes('payment')) {
+  if (cat.includes('transfer') || cat.includes('payment') || cat.includes('transfers')) {
     return true;
   }
 
@@ -221,6 +223,99 @@ export function isTransferTransaction(tx: { description?: string; category?: str
   }
 
   return false;
+}
+
+/**
+ * Automatically scans all transactions for matching opposite-sign pairs on close dates
+ * or with related transaction IDs to identify internal transfers (e.g. transfers between accounts, credit card payments, brokerage cash moves).
+ * Hardened with strict safety boundaries to prevent false positives for unrelated consumer transactions.
+ */
+export function identifyInternalTransfersAndDuplicates(transactions: any[]): Set<string> {
+  const transferIds = new Set<string>();
+  const rawTxs = [...(transactions || [])];
+
+  const getBaseId = (id: string) => {
+    if (!id) return '';
+    return String(id).replace(/_(?:checking|savings|investment|credit|depository|brokerage|local|import|cc)$/i, '');
+  };
+
+  // Strong indicators that a transaction is an external consumer transaction (NEVER an internal transfer)
+  const consumerMerchants = [
+    'starbucks', 'whole foods', 'trader joe', 'netflix', 'amazon', 'target', 'walmart', 'costco',
+    'mcdonald', 'uber', 'lyft', 'chevron', 'shell', 'con edison', 'verizon', 'comcast', 'spotify',
+    'itunes', 'apple.com', 'hulu', 'google', 'sweetgreen', 'chipotle', 'eats', 'shop', 'store', 'pub',
+    'cafe', 'restaurant', 'diner', 'pizza', 'taxi', 'market', 'grocer', 'gas', 'station', 'bill'
+  ];
+
+  // Positive transfer / payroll descriptors
+  const transferIndicators = [
+    'transfer', 'tfr', 'xfer', 'payoff', 'payment', 'payout', 'brokerage', 'fidelity', 'vanguard',
+    'schwab', 'investment', 'deposit', 'withdrawal', 'ira', '401k', 'payroll', 'direct dep', 'internal'
+  ];
+
+  for (let i = 0; i < rawTxs.length; i++) {
+    const tx1 = rawTxs[i];
+    const id1 = tx1.id || tx1.transaction_id;
+    if (!id1) continue;
+    const amount1 = Number(tx1.amount);
+    if (isNaN(amount1) || amount1 === 0) continue;
+
+    const desc1 = (tx1.description || tx1.name || '').toLowerCase();
+    const cat1 = (tx1.category || '').toLowerCase();
+
+    // Skip if it is clearly an external consumer transaction
+    const isConsumer1 = consumerMerchants.some(m => desc1.includes(m));
+
+    for (let j = i + 1; j < rawTxs.length; j++) {
+      const tx2 = rawTxs[j];
+      const id2 = tx2.id || tx2.transaction_id;
+      if (!id2) continue;
+      const amount2 = Number(tx2.amount);
+      if (isNaN(amount2) || amount2 === 0) continue;
+
+      const desc2 = (tx2.description || tx2.name || '').toLowerCase();
+      const cat2 = (tx2.category || '').toLowerCase();
+
+      // Skip if either leg is clearly an external consumer transaction
+      const isConsumer2 = consumerMerchants.some(m => desc2.includes(m));
+      if (isConsumer1 || isConsumer2) continue;
+
+      // 1. Check if they are opposite signs of the same absolute value
+      const isOppositeSignSameAmount = Math.abs(amount1) === Math.abs(amount2) && (amount1 * amount2 < 0);
+      if (!isOppositeSignSameAmount) continue;
+      
+      // 2. Check if dates are within 2 days of each other
+      let isCloseDate = false;
+      if (tx1.date && tx2.date) {
+        const d1 = new Date(tx1.date);
+        const d2 = new Date(tx2.date);
+        if (!isNaN(d1.getTime()) && !isNaN(d2.getTime())) {
+          const diffDays = Math.abs(d1.getTime() - d2.getTime()) / (1000 * 60 * 60 * 24);
+          isCloseDate = diffDays <= 2;
+        }
+      }
+
+      // 3. Compare Transaction IDs
+      const baseId1 = getBaseId(id1);
+      const baseId2 = getBaseId(id2);
+      const hasRelatedIds = baseId1 && baseId2 && (baseId1 === baseId2 || String(id1).includes(String(id2)) || String(id2).includes(String(id1)));
+
+      // 4. Category and name indicators
+      const hasTransferCategory = cat1.includes('transfer') || cat2.includes('transfer') || cat1.includes('payment') || cat2.includes('payment') || cat1.includes('transfers') || cat2.includes('transfers');
+      const hasTransferKeywords = transferIndicators.some(k => desc1.includes(k) || desc2.includes(k));
+
+      // We only consider it an internal transfer if:
+      // A. They share a related/similar transaction ID (highly secure bank-matching!)
+      // B. OR they have a transfer category or transfer keywords AND their dates are close
+      // This strictly prevents matching random unrelated consumer transactions of the same amount (e.g., $10 coffee vs $10 refund)
+      if (hasRelatedIds || (isCloseDate && (hasTransferCategory || hasTransferKeywords))) {
+        transferIds.add(id1);
+        transferIds.add(id2);
+      }
+    }
+  }
+
+  return transferIds;
 }
 
 export function calculateCategorySpending(
@@ -232,17 +327,19 @@ export function calculateCategorySpending(
   const currentMonth = now.getMonth();
   const currentYear = now.getFullYear();
 
-  const filtered = transactions.filter((tx) => {
-    // 1. Must be an expense (amount < 0)
-    if (Number(tx.amount) >= 0) return false;
+  // Find all internal transfers using our utility
+  const internalTransferIds = identifyInternalTransfersAndDuplicates(transactions);
 
-    // 2. Exclude hidden accounts
+  const filtered = (transactions || []).filter((tx) => {
+    const txId = tx.id || tx.transaction_id;
+
+    // 1. Exclude hidden accounts
     if (tx.accountId && hiddenAccountsMap[tx.accountId]) return false;
 
-    // 3. Exclude internal transfers and credit card payments
-    if (isTransferTransaction(tx)) return false;
+    // 2. Exclude known transfers or smart-detected internal transfer pairs
+    if (isTransferTransaction(tx) || (txId && internalTransferIds.has(txId))) return false;
 
-    // 4. Date filtering based on timeframe
+    // 3. Date filtering based on timeframe
     if (!tx.date) return true;
     const txDate = new Date(tx.date.includes('T') ? tx.date : `${tx.date}T12:00:00`);
     if (isNaN(txDate.getTime())) return true;
@@ -265,16 +362,37 @@ export function calculateCategorySpending(
     return true;
   });
 
-  // Group by category
+  // Group by category, supporting negative values for expenses and positive values for refunds
   const grouped: Record<string, number> = {};
   for (const tx of filtered) {
     const rawCat = tx.category || 'Other';
     const cat = rawCat.trim() || 'Other';
-    grouped[cat] = (grouped[cat] || 0) + Math.abs(Number(tx.amount));
+    const amt = Number(tx.amount);
+    if (isNaN(amt)) continue;
+
+    const desc = (tx.description || tx.name || '').toLowerCase();
+    const isRefund = amt > 0 && (
+      desc.includes('refund') ||
+      desc.includes('reimburse') ||
+      desc.includes('returned') ||
+      desc.includes('return') ||
+      desc.includes('cashback') ||
+      desc.includes('credit') ||
+      (tx.accountName && (tx.accountName.toLowerCase().includes('credit') || tx.accountName.toLowerCase().includes('card')))
+    );
+
+    if (amt < 0) {
+      // Regular expense: add absolute amount to category total
+      grouped[cat] = (grouped[cat] || 0) + Math.abs(amt);
+    } else if (isRefund) {
+      // Refund: subtract/deduct the refund amount from this spending category
+      grouped[cat] = (grouped[cat] || 0) - amt;
+    }
   }
 
   return Object.entries(grouped)
     .map(([name, value]) => ({ name, value: Number(value.toFixed(2)) }))
+    .filter(item => item.value > 0) // Only display positive net spending categories
     .sort((a, b) => b.value - a.value);
 }
 
