@@ -831,19 +831,35 @@ interface RetirementMonthlyTrendCardProps extends CommonProps {
 }
 
 export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProps> = (props) => {
-  const { cardHeight, THEME, accountsList, classifications, isSimpleFinConnected, padding, isH1, getTitle } = props;
+  const { cardHeight, THEME, accountsList, classifications, ownership, isSimpleFinConnected, padding, isH1, getTitle } = props;
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isOptionsOpen, setIsOptionsOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
+  // Local card-only ownership filter so toggling it changes only this card's graph while other cards remain as is
+  const [cardPersonFilter, setCardPersonFilter] = useState<'joint' | 'saahir' | 'yasmeen'>('joint');
+
   const hasLiveAccounts = accountsList.length > 0;
-  const candidateAccounts = useMemo(() => {
+  
+  // All household retirement accounts
+  const allRetirementAccounts = useMemo(() => {
     const raw = hasLiveAccounts ? accountsList : [...DEMO_ASSETS];
     return raw.filter(a => getAccountCategory(a, classifications) === 'investment_retirement');
   }, [hasLiveAccounts, accountsList, classifications]);
 
+  // Candidate accounts filtered by THIS card's ownership toggle
+  const candidateAccounts = useMemo(() => {
+    if (cardPersonFilter === 'saahir') {
+      return allRetirementAccounts.filter(a => getAccountOwnership(a, ownership) === 'saahir');
+    }
+    if (cardPersonFilter === 'yasmeen') {
+      return allRetirementAccounts.filter(a => getAccountOwnership(a, ownership) === 'yasmeen');
+    }
+    return allRetirementAccounts;
+  }, [allRetirementAccounts, cardPersonFilter, ownership]);
+
   const [selectedIds, setSelectedIds] = useState<string[]>(() => {
-    const defaultIds = candidateAccounts.map(a => a.id);
+    const defaultIds = allRetirementAccounts.map(a => a.id);
     return getSavedGraphAccounts('inv_retirement_bento', defaultIds);
   });
 
@@ -876,15 +892,50 @@ export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProp
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  const fullEmp = useMemo(() => candidateAccounts.filter(a => a.type !== 'roth_ira' && !a.name.toLowerCase().includes('roth')).reduce((sum, a) => sum + Math.max(0, Number(a.balance) || 0), 0), [candidateAccounts]);
-  const fullRoth = useMemo(() => candidateAccounts.filter(a => a.type === 'roth_ira' || a.name.toLowerCase().includes('roth')).reduce((sum, a) => sum + Math.max(0, Number(a.balance) || 0), 0), [candidateAccounts]);
+  const fullEmp = useMemo(() => allRetirementAccounts.filter(a => a.type !== 'roth_ira' && !a.name.toLowerCase().includes('roth')).reduce((sum, a) => sum + Math.max(0, Number(a.balance) || 0), 0), [allRetirementAccounts]);
+  const fullRoth = useMemo(() => allRetirementAccounts.filter(a => a.type === 'roth_ira' || a.name.toLowerCase().includes('roth')).reduce((sum, a) => sum + Math.max(0, Number(a.balance) || 0), 0), [allRetirementAccounts]);
 
-  const currentEmp = useMemo(() => candidateAccounts.filter(a => selectedIds.includes(a.id) && (a.type !== 'roth_ira' && !a.name.toLowerCase().includes('roth'))).reduce((sum, a) => sum + Math.max(0, Number(a.balance) || 0), 0), [selectedIds, candidateAccounts]);
-  const currentRoth = useMemo(() => candidateAccounts.filter(a => selectedIds.includes(a.id) && (a.type === 'roth_ira' || a.name.toLowerCase().includes('roth'))).reduce((sum, a) => sum + Math.max(0, Number(a.balance) || 0), 0), [selectedIds, candidateAccounts]);
+  const currentEmp = useMemo(() => candidateAccounts.filter(a => (selectedIds.length === 0 || selectedIds.includes(a.id)) && (a.type !== 'roth_ira' && !a.name.toLowerCase().includes('roth'))).reduce((sum, a) => sum + Math.max(0, Number(a.balance) || 0), 0), [selectedIds, candidateAccounts]);
+  const currentRoth = useMemo(() => candidateAccounts.filter(a => (selectedIds.length === 0 || selectedIds.includes(a.id)) && (a.type === 'roth_ira' || a.name.toLowerCase().includes('roth'))).reduce((sum, a) => sum + Math.max(0, Number(a.balance) || 0), 0), [selectedIds, candidateAccounts]);
 
   const activeTotal = currentEmp + currentRoth;
 
+  const cardMonthlyContribution = useMemo(() => {
+    if (!hasLiveAccounts) {
+      if (cardPersonFilter === 'saahir') return 1400;
+      if (cardPersonFilter === 'yasmeen') return 1250;
+      return 2650;
+    }
+    const fullTotal = allRetirementAccounts.reduce((sum, a) => sum + Math.max(0, Number(a.balance) || 0), 0);
+    const ratio = fullTotal > 0 ? activeTotal / fullTotal : 1;
+    return Math.round(props.retirementTotalMonthlyContribution * ratio);
+  }, [hasLiveAccounts, cardPersonFilter, allRetirementAccounts, activeTotal, props.retirementTotalMonthlyContribution]);
+
   const scaledData = useMemo(() => {
+    if (!hasLiveAccounts) {
+      let empDemo = 83200;
+      let rothDemo = 26600;
+      if (cardPersonFilter === 'saahir') {
+        empDemo = 45000;
+        rothDemo = 14500;
+      } else if (cardPersonFilter === 'yasmeen') {
+        empDemo = 38200;
+        rothDemo = 12100;
+      }
+      return props.retirementMonthlyData.map(d => {
+        const empRatio = empDemo / 83200;
+        const rothRatio = rothDemo / 26600;
+        const employerPlans = Number((d.employerPlans * empRatio).toFixed(2));
+        const rothIRAs = Number((d.rothIRAs * rothRatio).toFixed(2));
+        return {
+          ...d,
+          employerPlans,
+          rothIRAs,
+          total: Number((employerPlans + rothIRAs).toFixed(2)),
+        };
+      });
+    }
+
     const empRatio = fullEmp > 0 ? currentEmp / fullEmp : 0;
     const rothRatio = fullRoth > 0 ? currentRoth / fullRoth : 0;
 
@@ -898,7 +949,7 @@ export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProp
         total: Number((employerPlans + rothIRAs).toFixed(2)),
       };
     });
-  }, [selectedIds, fullEmp, fullRoth, currentEmp, currentRoth, props.retirementMonthlyData]);
+  }, [cardPersonFilter, hasLiveAccounts, fullEmp, fullRoth, currentEmp, currentRoth, props.retirementMonthlyData]);
 
   const yDomain = useMemo(() => {
     if (!scaledData || scaledData.length === 0) return ['auto', 'auto'];
@@ -922,8 +973,6 @@ export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProp
     const computedMax = Math.ceil(maxVal + pad);
     return [computedMin, computedMax];
   }, [scaledData, props.retirementViewMode]);
-
-  const personFilter = props.retirementPersonFilter || 'joint';
 
   return (
     <div key="inv_retirement_bento" className={clsx("w-full h-full flex flex-col justify-between select-text relative", padding)}>
@@ -1034,10 +1083,10 @@ export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProp
                 return (
                   <button
                     key={filter}
-                    onClick={() => props.setRetirementPersonFilter && props.setRetirementPersonFilter(filter)}
+                    onClick={() => setCardPersonFilter(filter)}
                     className={clsx(
                       "px-2 py-0.5 text-xs font-medium rounded-md transition-all capitalize cursor-pointer",
-                      personFilter === filter ? "bg-orange-500 text-white font-semibold" : "text-[#A1A1AA] hover:text-[#F4F4F5]"
+                      cardPersonFilter === filter ? "bg-orange-500 text-white font-semibold" : "text-[#A1A1AA] hover:text-[#F4F4F5]"
                     )}
                   >
                     {label}

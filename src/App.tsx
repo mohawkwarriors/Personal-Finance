@@ -51,7 +51,7 @@ import {
 } from './hooks/useFinanceData';
 import { calculateCategorySpending, detectRecurringObligations } from './lib/transactionUtils';
 
-type Transaction = { id: string; date: string; amount: number; description: string; category: string; status: string; accountName: string; };
+type Transaction = { id: string; date: string; amount: number; description: string; category: string; status: string; accountName: string; accountId?: string; };
 type TimeframeOption = 'YTD' | '3M' | '6M' | '1Y';
 
 const THEME = {
@@ -740,10 +740,10 @@ export default function App() {
     const data = calculateCategorySpending(transactions, 'current_month', visibility);
     if (data.length === 0) {
       return [
-        { name: 'Housing', value: 2100 },
-        { name: 'Food', value: 650 },
-        { name: 'Transport', value: 320 },
-        { name: 'Utilities', value: 180 },
+        { name: 'Rent', value: 2100 },
+        { name: 'Groceries', value: 650 },
+        { name: 'Car', value: 320 },
+        { name: 'Subscriptions', value: 180 },
         { name: 'Other', value: 500 }
       ];
     }
@@ -939,23 +939,13 @@ export default function App() {
     },
   ], []);
 
-  // Filtered Retirement Accounts based on Owner filter (joint/combined, saahir, yasmeen)
+  // Full Household Retirement Accounts (Saahir, Yasmeen, Joint) - other cards remain as is
   const activeRetirementAccounts = React.useMemo(() => {
     const liveRetirementAccs = activeVisibleAccounts.filter(a =>
       getAccountCategory(a, classifications) === 'investment_retirement'
     );
     if (liveRetirementAccs.length > 0) {
-      let filtered = liveRetirementAccs;
-      if (retirementPersonFilter === 'saahir') {
-        filtered = liveRetirementAccs.filter(a => getAccountOwnership(a, ownership) === 'saahir');
-      } else if (retirementPersonFilter === 'yasmeen') {
-        filtered = liveRetirementAccs.filter(a => getAccountOwnership(a, ownership) === 'yasmeen');
-      } else {
-        // 'joint' represents the combined household view: shows all retirement accounts (Saahir, Yasmeen, Joint)
-        filtered = liveRetirementAccs;
-      }
-
-      return filtered.map((a, idx) => {
+      return liveRetirementAccs.map((a) => {
         const own = getAccountOwnership(a, ownership);
         const ownLabel = own === 'saahir' ? 'Saahir' : own === 'yasmeen' ? 'Yasmeen' : 'Joint';
         return {
@@ -976,14 +966,8 @@ export default function App() {
     if (isSimpleFinConnected) {
       return [];
     }
-    if (retirementPersonFilter === 'saahir') {
-      return retirementAccounts.filter(a => a.owner === 'saahir');
-    }
-    if (retirementPersonFilter === 'yasmeen') {
-      return retirementAccounts.filter(a => a.owner === 'yasmeen');
-    }
     return retirementAccounts;
-  }, [activeVisibleAccounts, retirementAccounts, retirementPersonFilter, isSimpleFinConnected, classifications, ownership]);
+  }, [activeVisibleAccounts, retirementAccounts, isSimpleFinConnected, classifications, ownership]);
 
   const retirementTotalBalance = React.useMemo(() => {
     return activeRetirementAccounts.reduce((acc, a) => acc + a.balance, 0);
@@ -1102,13 +1086,6 @@ export default function App() {
     } else {
       empBase = 83200; // Demo
       rothBase = 26600; // Demo
-      if (retirementPersonFilter === 'saahir') {
-        empBase = 45000;
-        rothBase = 14500;
-      } else if (retirementPersonFilter === 'yasmeen') {
-        empBase = 38200;
-        rothBase = 12100;
-      }
     }
 
     return months.map((m, idx) => {
@@ -1129,7 +1106,7 @@ export default function App() {
         total,
       };
     });
-  }, [retirementTimeframe, retirementPersonFilter, activeRetirementAccounts, isSimpleFinConnected, retirementTotalBalance]);
+  }, [retirementTimeframe, activeRetirementAccounts, isSimpleFinConnected, retirementTotalBalance]);
 
   // Combined Investments Monthly Data (Taxable Brokerage + Retirement Accounts)
   const combinedPortfolioMonthlyData = React.useMemo(() => {
@@ -1276,19 +1253,19 @@ export default function App() {
     },
     {
       id: 'cc-2',
-      name: 'Amex Blue Cash Preferred',
+      name: 'Amex Gold',
       owner: 'wife' as const,
-      ownerLabel: 'Wife',
-      last4: '9104',
+      ownerLabel: 'Saahir',
+      last4: '1005',
       network: 'American Express',
-      balance: 890.20,
-      limit: 12000,
+      balance: 1150.00,
+      limit: 15000,
       apr: '19.99%',
       dueDate: 'Oct 18',
       closingDate: 'Sep 26',
-      cashback: '6% Supermarkets, 6% Streaming',
-      gradient: 'from-cyan-950 via-sky-950 to-zinc-950',
-      accentColor: '#06B6D4'
+      cashback: '4x Dining, 4x Supermarkets',
+      gradient: 'from-amber-950 via-yellow-950 to-zinc-950',
+      accentColor: '#F59E0B'
     },
     {
       id: 'cc-3',

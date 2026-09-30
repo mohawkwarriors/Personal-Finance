@@ -7,6 +7,7 @@ export const transactions = sqliteTable('transactions', {
   description: text('description').notNull(),
   category: text('category'), // e.g. Utilities, Groceries, Rent, Restaurants, General Shopping, Other
   accountName: text('account_name').notNull(),
+  accountId: text('account_id'),
   status: text('status').notNull(), // 'PENDING' or 'POSTED'
   createdAt: integer('created_at').notNull().default(Date.now()),
 });

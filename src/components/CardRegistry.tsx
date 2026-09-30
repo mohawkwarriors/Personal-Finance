@@ -11,7 +11,7 @@ import {
 import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, BarChart, Bar, ReferenceLine } from 'recharts';
 import clsx from 'clsx';
 import { format } from 'date-fns';
-import { cleanTransactionName, formatSmartDate, isTransferTransaction } from '../lib/transactionUtils';
+import { cleanTransactionName, formatSmartDate, isTransferTransaction, isTransactionMatchForAccount, isEligibleSpendTransaction, normalizeCategory } from '../lib/transactionUtils';
 import { CardHeight, CardSize } from '../layoutConfig';
 import { getAccountCategory, getAccountOwnership, AccountClassificationMap, AccountOwnershipMap } from '../lib/accountClassification';
 import {
@@ -324,15 +324,13 @@ const SpendTrendOverlaysCard: React.FC<{
 const STANDARD_CATEGORIES = [
   'Groceries',
   'Restaurants',
-  'Utilities',
-  'Housing',
+  'Rent',
   'Subscriptions',
   'Entertainment',
-  'Transport',
-  'General Shopping',
-  'Insurance',
+  'Car',
+  'Travel',
+  'Shopping',
   'Health',
-  'Income',
   'Transfers',
   'Other',
 ];
@@ -375,9 +373,17 @@ const SpendRecentExpensesCard: React.FC<{
     }
   };
 
+  // User requirement: For the transactions card, only include zelle / venmo transfers and credit card expenses.
+  // Not transfers to buy stocks or dividends (that should go under income tab).
+  const eligibleTransactions = React.useMemo(() => {
+    return (props.transactions || []).filter((tx: any) =>
+      isEligibleSpendTransaction(tx, props.accounts, props.classifications)
+    );
+  }, [props.transactions, props.accounts, props.classifications]);
+
   const monthsList = React.useMemo(() => {
     const dates = new Set<string>();
-    (props.transactions || []).forEach((t: any) => {
+    eligibleTransactions.forEach((t: any) => {
       if (t.date) {
         dates.add(t.date.slice(0, 7));
       }
@@ -386,7 +392,7 @@ const SpendRecentExpensesCard: React.FC<{
       dates.add(new Date().toISOString().slice(0, 7));
     }
     return Array.from(dates).sort((a, b) => a.localeCompare(b)); // Ascending (older first, newer last)
-  }, [props.transactions]);
+  }, [eligibleTransactions]);
 
   React.useEffect(() => {
     if (selectedMonthIdx === -1 || selectedMonthIdx >= monthsList.length) {
@@ -405,7 +411,7 @@ const SpendRecentExpensesCard: React.FC<{
   const currentMonthStr = monthsList[selectedMonthIdx] || new Date().toISOString().slice(0, 7);
   
   const monthlyTransactions = React.useMemo(() => {
-    const rawTxs = (props.transactions || []).filter((t: any) => t.date && t.date.startsWith(currentMonthStr));
+    const rawTxs = eligibleTransactions.filter((t: any) => t.date && t.date.startsWith(currentMonthStr));
     
     // Deduplicate matching transfer pairs (done between accounts)
     const toExclude = new Set<string>();
@@ -437,8 +443,10 @@ const SpendRecentExpensesCard: React.FC<{
       }
     }
 
-    return rawTxs.filter(t => !toExclude.has(t.id));
-  }, [props.transactions, currentMonthStr]);
+    return rawTxs
+      .filter(t => !toExclude.has(t.id))
+      .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+  }, [eligibleTransactions, currentMonthStr]);
 
   const formatMonthNameOnly = (yearMonthStr: string) => {
     if (!yearMonthStr) return '';
@@ -555,7 +563,7 @@ const SpendRecentExpensesCard: React.FC<{
                     {tx.description || tx.name}
                   </span>
                   <span className="text-[10px] text-[#A1A1AA] block font-mono">
-                    {tx.date} • {tx.category || 'Other'}
+                    {tx.date} • {tx.accountName ? `${tx.accountName} • ` : ''}{normalizeCategory(tx.category)}
                   </span>
                 </div>
 
@@ -627,7 +635,7 @@ const SpendRecentExpensesCard: React.FC<{
                   Category Label
                 </label>
                 <select
-                  value={selectedTx.category || 'Other'}
+                  value={normalizeCategory(selectedTx.category)}
                   onChange={(e) => handleCategoryChange(selectedTx.id, e.target.value)}
                   disabled={updatingTxId === selectedTx.id}
                   className="w-full text-xs bg-[#1F1F23] border border-[#27272A] rounded-xl px-3 py-2 text-[#F4F4F5] focus:outline-none focus:border-[#10B981] cursor-pointer"
@@ -722,7 +730,7 @@ const SpendRecentExpensesCard: React.FC<{
                           {/* Selector */}
                           <div className="relative w-44">
                             <select
-                              value={tx.category || 'Other'}
+                              value={normalizeCategory(tx.category)}
                               onChange={(e) => handleCategoryChange(tx.id, e.target.value)}
                               disabled={isUpdating}
                               className={clsx(
@@ -2649,6 +2657,12 @@ export function renderCardComponent(
           </div>
         );
       }
+
+      // Filter transactions for this credit card
+      const cardTxs = (props.transactions || []).filter((tx: any) =>
+        isTransactionMatchForAccount(tx, card)
+      );
+
       return (
         <div key="spend_credit_card_snapshot" className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
           <div className="flex items-center justify-between gap-2 mb-2 shrink-0">
@@ -2681,16 +2695,16 @@ export function renderCardComponent(
             </div>
           </div>
 
-          <div className="bg-gradient-to-r from-blue-900/40 via-zinc-900 to-zinc-900 p-3 rounded-xl border border-blue-500/30 flex-1 min-h-0 flex flex-col justify-between my-auto">
+          <div className="bg-gradient-to-r from-blue-900/40 via-zinc-900 to-zinc-900 p-3 rounded-xl border border-blue-500/30 shrink-0">
             <div className="flex items-center justify-between">
-              <span className="font-bold text-xs text-white tracking-wide">{card.bank}</span>
+              <span className="font-bold text-xs text-white tracking-wide">{card.name || card.bank}</span>
               <span className="text-[10px] font-mono text-zinc-300">•••• {card.last4}</span>
             </div>
 
             <div className="flex items-end justify-between mt-2">
               <div>
                 <span className="text-[10px] text-zinc-400 block">Balance</span>
-                <span className="text-base sm:text-lg font-bold text-white">${card.balance.toLocaleString()}</span>
+                <span className="text-base sm:text-lg font-bold text-white">${card.balance.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
               </div>
               <div className="text-right">
                 <span className="text-[10px] text-zinc-400 block">Due Date</span>
@@ -2698,6 +2712,38 @@ export function renderCardComponent(
               </div>
             </div>
           </div>
+
+          {/* Recent Card Transactions for H2, H3, H4 */}
+          {!isH1 && (
+            <div className="mt-2 pt-2 border-t border-[#27272A]/80 space-y-1 text-xs overflow-hidden flex-1 min-h-0 flex flex-col justify-start">
+              <div className="flex items-center justify-between text-[10px] uppercase font-bold text-zinc-500 tracking-wider mb-0.5 shrink-0">
+                <span>Recent Card Activity</span>
+                <span className="font-mono text-zinc-400 font-normal">{cardTxs.length} items</span>
+              </div>
+              {cardTxs.length > 0 ? (
+                <div className="space-y-1 overflow-y-auto no-scrollbar flex-1 min-h-0 pr-0.5">
+                  {cardTxs.slice(0, isH4 ? 6 : isH3 ? 4 : 2).map((tx: any) => (
+                    <div key={tx.id} className="flex items-center justify-between text-zinc-300 py-0.5 hover:text-white transition-colors">
+                      <div className="min-w-0 pr-2">
+                        <span className="text-xs truncate block font-medium">{cleanTransactionName(tx.description)}</span>
+                        <span className="text-[10px] text-zinc-500 font-mono">{formatSmartDate(tx.date)} • {normalizeCategory(tx.category)}</span>
+                      </div>
+                      <span className={clsx(
+                        "text-xs font-mono font-semibold shrink-0",
+                        Number(tx.amount) > 0 ? "text-emerald-400" : "text-zinc-200"
+                      )}>
+                        {Number(tx.amount) > 0 ? '+' : ''}${Math.abs(Number(tx.amount)).toFixed(2)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="text-[11px] text-zinc-500 italic py-1">
+                  No recent transactions recorded for this card.
+                </div>
+              )}
+            </div>
+          )}
         </div>
       );
     }

@@ -396,7 +396,7 @@ export function calculateCategorySpending(
   const grouped: Record<string, number> = {};
   for (const tx of filtered) {
     const rawCat = tx.category || 'Other';
-    const cat = rawCat.trim() || 'Other';
+    const cat = normalizeCategory(rawCat);
     const amt = Number(tx.amount);
     if (isNaN(amt)) continue;
 
@@ -444,11 +444,11 @@ export function detectRecurringObligations(
   hiddenAccountsMap: Record<string, boolean> = {}
 ): RecurringObligation[] {
   const RECURRING_KEYWORDS = [
-    { pattern: /rent|lease|housing|apartment|mortgage/i, category: 'Housing', defaultName: 'Housing / Rent / Mortgage' },
-    { pattern: /electric|power|pge|pg&e|utility|water|gas|con edison|sewer|trash/i, category: 'Utilities', defaultName: 'Electric & Utilities' },
-    { pattern: /comcast|xfinity|spectrum|internet|fiber|verizon|at&t|t-mobile|mobile|wifi/i, category: 'Utilities', defaultName: 'Internet & Phone' },
+    { pattern: /rent|lease|housing|apartment|mortgage/i, category: 'Rent', defaultName: 'Housing / Rent / Mortgage' },
+    { pattern: /electric|power|pge|pg&e|utility|water|gas|con edison|sewer|trash/i, category: 'Subscriptions', defaultName: 'Electric & Utilities' },
+    { pattern: /comcast|xfinity|spectrum|internet|fiber|verizon|at&t|t-mobile|mobile|wifi/i, category: 'Subscriptions', defaultName: 'Internet & Phone' },
     { pattern: /netflix|spotify|hbo|hulu|disney|apple\.com|youtube|prime|paramount|peacock|nyt|max/i, category: 'Entertainment', defaultName: 'Streaming & Media' },
-    { pattern: /geico|state farm|allstate|progressive|insurance|kaiser|anthem/i, category: 'Insurance', defaultName: 'Insurance Premium' },
+    { pattern: /geico|state farm|allstate|progressive|insurance|kaiser|anthem/i, category: 'Car', defaultName: 'Auto Insurance Premium' },
     { pattern: /gym|equinox|fitness|planet fitness|24 hour|ymca|peloton|orange theory/i, category: 'Health', defaultName: 'Fitness Membership' },
     { pattern: /icloud|google storage|dropbox|chatgpt|openai|github|adobe|microsoft|aws/i, category: 'Subscriptions', defaultName: 'Cloud & Software' },
   ];
@@ -536,7 +536,7 @@ export function detectRecurringObligations(
         frequency: 'Monthly',
         dueDay: ordinal,
         paidFrom: group.accountName,
-        logoBg: category === 'Housing' ? 'bg-emerald-500/10 text-emerald-400' : category === 'Utilities' ? 'bg-cyan-500/10 text-cyan-400' : 'bg-purple-500/10 text-purple-400',
+        logoBg: category === 'Rent' ? 'bg-emerald-500/10 text-emerald-400' : category === 'Subscriptions' ? 'bg-cyan-500/10 text-cyan-400' : 'bg-purple-500/10 text-purple-400',
         isUpcoming: dayOfMonth >= new Date().getDate(),
         isAutoDetected: true,
       });
@@ -569,3 +569,354 @@ export function formatSmartDate(dateStr: string): string {
     return dateStr;
   }
 }
+
+/**
+ * Smart matching algorithm to determine if a transaction belongs to a given account or credit card.
+ * Handles:
+ * - Direct accountId match
+ * - Transaction ID prefix containing account ID (e.g. sfin_<accountId>_...)
+ * - Exact name / customTitle / orgName match
+ * - Full equivalence between 'Amex', 'AMEX', and 'American Express'
+ * - Last 4 digits match between account and transaction/memo
+ * - Substring and token overlap (e.g. 'Amex Gold' matching 'American Express® Gold Card')
+ */
+export function isTransactionMatchForAccount(tx: any, account: any, customTitle?: string): boolean {
+  if (!tx || !account) return false;
+
+  const accId = String(account.id || '').trim();
+  const txAccId = tx.accountId ? String(tx.accountId).trim() : '';
+
+  // 1. Direct account ID match
+  if (accId && txAccId && accId === txAccId) {
+    return true;
+  }
+
+  // 2. Transaction ID prefix / contains account ID (e.g. sfin_12345_...)
+  if (accId && tx.id && (tx.id.startsWith(`sfin_${accId}_`) || tx.id.includes(accId))) {
+    return true;
+  }
+
+  const rawTxAcc = String(tx.accountName || '').trim();
+  const rawAccName = String(account.name || '').trim();
+  const rawOrgName = String(account.orgName || account.bank || '').trim();
+  const rawCustomTitle = String(customTitle || '').trim();
+
+  // If no account name is present on the transaction
+  if (!rawTxAcc) {
+    return false;
+  }
+
+  // 3. Exact case-insensitive match
+  const txAccLower = rawTxAcc.toLowerCase();
+  if (
+    (rawAccName && txAccLower === rawAccName.toLowerCase()) ||
+    (rawCustomTitle && txAccLower === rawCustomTitle.toLowerCase()) ||
+    (rawOrgName && txAccLower === rawOrgName.toLowerCase())
+  ) {
+    return true;
+  }
+
+  // 4. Normalization helper:
+  // - Replaces 'american express' with 'amex'
+  // - Strips common words: 'card', 'cards', 'account', 'accounts', 'preferred', 'credit', 'rewards', 'bank', 'the'
+  // - Strips punctuation and symbols: ®, ™, -, _, *, (, ), #, etc.
+  const normalize = (str: string) => {
+    return str
+      .toLowerCase()
+      .replace(/american\s+express/gi, 'amex')
+      .replace(/[®™\-_*()#.,/]/g, ' ')
+      .replace(/\b(card|cards|account|accounts|preferred|rewards|credit|bank|the)\b/gi, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+  };
+
+  const normTx = normalize(rawTxAcc);
+  const normAcc = normalize(rawAccName);
+  const normTitle = rawCustomTitle ? normalize(rawCustomTitle) : '';
+  const normOrg = rawOrgName ? normalize(rawOrgName) : '';
+
+  if (normTx && normAcc && (normTx === normAcc || normTx.includes(normAcc) || normAcc.includes(normTx))) {
+    return true;
+  }
+
+  if (normTx && normTitle && (normTx === normTitle || normTx.includes(normTitle) || normTitle.includes(normTx))) {
+    return true;
+  }
+
+  // 5. Check last 4 digits if present
+  const extractLast4 = (s: string) => {
+    const m = s.match(/\b\d{4}\b/);
+    return m ? m[0] : null;
+  };
+  const cardLast4 = account.last4 || extractLast4(rawAccName) || extractLast4(rawCustomTitle);
+  const txLast4 = extractLast4(rawTxAcc) || extractLast4(tx.description || '');
+  if (cardLast4 && txLast4 && cardLast4 === txLast4) {
+    if (
+      (normTx.includes('amex') && (normAcc.includes('amex') || normOrg.includes('amex'))) ||
+      (normTx.includes('chase') && (normAcc.includes('chase') || normOrg.includes('chase'))) ||
+      (normTx.includes('fidelity') && (normAcc.includes('fidelity') || normOrg.includes('fidelity'))) ||
+      (normTx.includes('vanguard') && (normAcc.includes('vanguard') || normOrg.includes('vanguard'))) ||
+      (normTx.includes('citi') && (normAcc.includes('citi') || normOrg.includes('citi'))) ||
+      (normTx.includes('capital') && (normAcc.includes('capital') || normOrg.includes('capital')))
+    ) {
+      return true;
+    }
+  }
+
+  // 6. Token overlap matching for Amex / American Express specifically
+  // Handles: 'Amex Gold', 'American Express® Gold Card', 'AMEX Gold', 'Premier Rewards Gold Card'
+  const isAmexAccount =
+    normAcc.includes('amex') ||
+    normOrg.includes('amex') ||
+    normTitle.includes('amex') ||
+    rawAccName.toLowerCase().includes('amex') ||
+    rawAccName.toLowerCase().includes('american express');
+
+  const isAmexTx =
+    normTx.includes('amex') ||
+    rawTxAcc.toLowerCase().includes('amex') ||
+    rawTxAcc.toLowerCase().includes('american express');
+
+  if (isAmexAccount && isAmexTx) {
+    const accHasGold = normAcc.includes('gold') || normTitle.includes('gold') || rawAccName.toLowerCase().includes('gold');
+    const txHasGold = normTx.includes('gold') || rawTxAcc.toLowerCase().includes('gold') || (tx.description || '').toLowerCase().includes('gold');
+    if (accHasGold && txHasGold) {
+      return true;
+    }
+    const accHasBlue = normAcc.includes('blue') || normTitle.includes('blue');
+    const txHasBlue = normTx.includes('blue') || rawTxAcc.toLowerCase().includes('blue');
+    if (accHasBlue && txHasBlue) {
+      return true;
+    }
+    const accHasPlat = normAcc.includes('plat') || normTitle.includes('plat');
+    const txHasPlat = normTx.includes('plat') || rawTxAcc.toLowerCase().includes('plat');
+    if (accHasPlat && txHasPlat) {
+      return true;
+    }
+    // If account has gold and tx has generic amex account name with no other specific flavor
+    if (accHasGold && (normTx === 'amex' || rawTxAcc.toLowerCase() === 'american express')) {
+      return true;
+    }
+  }
+
+  // 7. General token intersection (at least 2 meaningful tokens match, or 1 special brand token like 'gold')
+  const getTokens = (s: string) => s.split(/\s+/).filter(w => w.length > 2);
+  const accTokens = getTokens(normAcc + ' ' + normTitle);
+  const txTokens = getTokens(normTx);
+  const common = accTokens.filter(t => txTokens.includes(t));
+  if (common.length >= 2) {
+    return true;
+  }
+  if (common.length === 1 && (common[0] === 'gold' || common[0] === 'sapphire' || common[0] === 'platinum')) {
+    return true;
+  }
+
+  return false;
+}
+
+/**
+ * The standard allowed categories for spending analysis and transaction classification:
+ * groceries, restaurants, rent, subscriptions, entertainment, car, travel, shopping, health, transfers, other
+ */
+export const APP_CATEGORIES = [
+  'Groceries',
+  'Restaurants',
+  'Rent',
+  'Subscriptions',
+  'Entertainment',
+  'Car',
+  'Travel',
+  'Shopping',
+  'Health',
+  'Transfers',
+  'Other',
+] as const;
+
+export type AppCategory = typeof APP_CATEGORIES[number];
+
+/**
+ * Normalizes any category string into one of the 11 standard allowed categories.
+ */
+export function normalizeCategory(cat: string | null | undefined): AppCategory {
+  if (!cat) return 'Other';
+  const c = cat.trim().toLowerCase();
+  if (c === 'groceries' || c === 'grocery' || c === 'supermarket') return 'Groceries';
+  if (c === 'restaurants' || c === 'restaurant' || c === 'resturants' || c === 'dining' || c === 'food' || c === 'food & drink' || c === 'cafe' || c === 'coffee') return 'Restaurants';
+  if (c === 'rent' || c === 'housing' || c === 'mortgage' || c === 'apartment') return 'Rent';
+  if (c === 'subscriptions' || c === 'subscription' || c === 'recurring' || c === 'utilities' || c === 'utility' || c === 'bills' || c === 'bill') return 'Subscriptions';
+  if (c === 'entertainment' || c === 'movies' || c === 'gaming' || c === 'recreation') return 'Entertainment';
+  if (c === 'car' || c === 'transport' || c === 'auto' || c === 'gas' || c === 'automotive' || c === 'fuel' || c === 'transit' || c === 'parking') return 'Car';
+  if (c === 'travel' || c === 'flights' || c === 'flight' || c === 'hotel' || c === 'vacation' || c === 'lodging' || c === 'airline') return 'Travel';
+  if (c === 'shopping' || c === 'general shopping' || c === 'retail' || c === 'clothing' || c === 'merchandise' || c === 'electronics') return 'Shopping';
+  if (c === 'health' || c === 'fitness' || c === 'medical' || c === 'pharmacy' || c === 'wellness') return 'Health';
+  if (c === 'transfers' || c === 'transfer' || c === 'zelle' || c === 'venmo' || c === 'p2p') return 'Transfers';
+  return 'Other';
+}
+
+/**
+ * Determines whether a transaction should be shown in the Spending Transactions Card.
+ * User requirement:
+ * "for the transactions card, only include zelle / venmo transfers and credit card expenses. not transfers to buy stocks or dividends (that should go under income tab)"
+ */
+export function isEligibleSpendTransaction(
+  tx: any,
+  accounts: any[] = [],
+  classifications: Record<string, string> = {}
+): boolean {
+  if (!tx) return false;
+
+  const desc = (tx.description || tx.name || '').toLowerCase();
+  const rawCat = (tx.category || '').toLowerCase();
+  const rawAcc = (tx.accountName || '').toLowerCase();
+
+  // 1. Exclude dividends, passive yield, and direct income (these belong under the Income tab)
+  if (
+    desc.includes('dividend') ||
+    desc.includes('interest paid') ||
+    desc.includes('interest earned') ||
+    desc.includes('interest credit') ||
+    desc.includes('yield') ||
+    desc.includes('distribution') ||
+    desc.includes('capital gain') ||
+    rawCat === 'income' ||
+    rawCat === 'dividend' ||
+    rawCat === 'dividends' ||
+    rawCat === 'interest' ||
+    desc.includes('payroll') ||
+    desc.includes('salary') ||
+    desc.includes('direct dep') ||
+    desc.includes('paycheck') ||
+    desc.includes('employer')
+  ) {
+    return false;
+  }
+
+  // 2. Exclude transfers to buy stocks / investment brokerages
+  if (
+    desc.includes('vanguard') ||
+    desc.includes('fidelity') ||
+    desc.includes('schwab') ||
+    desc.includes('charles schwab') ||
+    desc.includes('robinhood') ||
+    desc.includes('coinbase') ||
+    desc.includes('brokerage') ||
+    desc.includes('buy stock') ||
+    desc.includes('stock purchase') ||
+    desc.includes('stocks') ||
+    desc.includes('investment transfer') ||
+    desc.includes('etrade') ||
+    desc.includes('e*trade') ||
+    desc.includes('merrill') ||
+    desc.includes('crypto') ||
+    desc.includes('kraken') ||
+    desc.includes('webull') ||
+    desc.includes('interactive broker') ||
+    desc.includes('ibkr') ||
+    desc.includes('td ameritrade') ||
+    desc.includes('wealthfront') ||
+    desc.includes('betterment') ||
+    desc.includes('acorns') ||
+    desc.includes('stash') ||
+    desc.includes('m1 finance') ||
+    desc.includes('treasury') ||
+    desc.includes('tbill') ||
+    desc.includes('t-bill') ||
+    desc.includes('bond purchase') ||
+    rawCat === 'investment' ||
+    rawCat === 'investments' ||
+    rawCat === 'brokerage'
+  ) {
+    return false;
+  }
+
+  // Check if the account itself is classified as an investment or retirement account
+  if (accounts && accounts.length > 0) {
+    const matchedAccount = accounts.find((a: any) =>
+      isTransactionMatchForAccount(tx, a)
+    );
+    if (matchedAccount) {
+      const accCategory = classifications[matchedAccount.id] || matchedAccount.category || matchedAccount.type;
+      if (
+        accCategory === 'investment_taxable' ||
+        accCategory === 'investment_retirement' ||
+        accCategory === 'retirement' ||
+        accCategory === 'brokerage' ||
+        matchedAccount.type === 'investment'
+      ) {
+        return false;
+      }
+    }
+  }
+
+  // 3. Include Zelle / Venmo transfers
+  const isZelleVenmo =
+    desc.includes('zelle') ||
+    desc.includes('venmo') ||
+    ((rawCat === 'transfers' || rawCat === 'transfer') && (desc.includes('zelle') || desc.includes('venmo')));
+
+  if (isZelleVenmo) {
+    return true;
+  }
+
+  // 4. Include Credit Card expenses
+  // Check if account is a credit card
+  let isCreditCard = false;
+  if (accounts && accounts.length > 0) {
+    const matchedAccount = accounts.find((a: any) =>
+      isTransactionMatchForAccount(tx, a)
+    );
+    if (matchedAccount) {
+      const accCategory = classifications[matchedAccount.id] || matchedAccount.category || matchedAccount.type;
+      if (accCategory === 'credit_card' || accCategory === 'credit' || matchedAccount.type === 'credit') {
+        isCreditCard = true;
+      }
+    }
+  }
+
+  if (!isCreditCard) {
+    if (
+      (tx.accountId && String(tx.accountId).startsWith('demo_liab_')) ||
+      rawAcc.includes('credit') ||
+      rawAcc.includes('card') ||
+      rawAcc.includes('amex') ||
+      rawAcc.includes('american express') ||
+      rawAcc.includes('visa') ||
+      rawAcc.includes('mastercard') ||
+      rawAcc.includes('sapphire') ||
+      rawAcc.includes('gold') ||
+      rawAcc.includes('platinum') ||
+      rawAcc.includes('discover') ||
+      rawAcc.includes('apple card') ||
+      rawAcc.includes('chase credit') ||
+      rawAcc.includes('capital one') ||
+      rawAcc.includes('venture') ||
+      rawAcc.includes('citi')
+    ) {
+      isCreditCard = true;
+    }
+  }
+
+  // If it's a credit card transaction, exclude autopay/bill payments TO the credit card from checking
+  const isCardPaymentTransfer =
+    desc.includes('autopay') ||
+    desc.includes('payment thank you') ||
+    desc.includes('payment - thank you') ||
+    desc.includes('payment received') ||
+    desc.includes('online payment to') ||
+    desc.includes('online payment') ||
+    desc.includes('mobile payment') ||
+    desc.includes('bill pay') ||
+    desc.includes('payment to chase') ||
+    desc.includes('payment to amex') ||
+    desc.includes('credit card payment') ||
+    desc.includes('epay') ||
+    (desc.includes('payment') && (desc.includes('thank') || desc.includes('auto')));
+
+  if (isCreditCard && !isCardPaymentTransfer) {
+    return true;
+  }
+
+  return false;
+}
+
+

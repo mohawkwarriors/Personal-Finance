@@ -128,10 +128,15 @@ export function useFinanceData() {
         const str = cats.join(' ').toLowerCase();
         if (str.includes('grocer') || str.includes('supermarket')) return 'Groceries';
         if (str.includes('restaurant') || str.includes('food') || str.includes('drink') || str.includes('dining')) return 'Restaurants';
-        if (str.includes('rent') || str.includes('mortgage')) return 'Rent';
-        if (str.includes('util') || str.includes('electric') || str.includes('water') || str.includes('gas')) return 'Utilities';
-        if (str.includes('bill') || str.includes('payment') || str.includes('loan')) return 'Bills';
-        return 'Shopping';
+        if (str.includes('rent') || str.includes('mortgage') || str.includes('housing')) return 'Rent';
+        if (str.includes('util') || str.includes('electric') || str.includes('water') || str.includes('gas') || str.includes('subscri') || str.includes('recurring')) return 'Subscriptions';
+        if (str.includes('entertain') || str.includes('movie') || str.includes('stream')) return 'Entertainment';
+        if (str.includes('car') || str.includes('auto') || str.includes('gas') || str.includes('uber') || str.includes('lyft')) return 'Car';
+        if (str.includes('travel') || str.includes('flight') || str.includes('hotel')) return 'Travel';
+        if (str.includes('health') || str.includes('medical') || str.includes('fitness') || str.includes('gym')) return 'Health';
+        if (str.includes('transfer') || str.includes('zelle') || str.includes('venmo')) return 'Transfers';
+        if (str.includes('shop') || str.includes('store') || str.includes('cloth')) return 'Shopping';
+        return 'Other';
       };
 
       const formattedTxs = plaidTransactions.map(t => ({

@@ -6,7 +6,7 @@ import {
 } from 'lucide-react';
 import clsx from 'clsx';
 import { CardHeight, CardSize, getCardPadding } from '../../layoutConfig';
-import { cleanTransactionName, formatSmartDate } from '../../lib/transactionUtils';
+import { cleanTransactionName, formatSmartDate, isTransactionMatchForAccount } from '../../lib/transactionUtils';
 
 export interface DynamicAccountCardProps {
   cardId: string;
@@ -62,9 +62,7 @@ export const DynamicAccountCard: React.FC<DynamicAccountCardProps> = ({
 
   // Filter transactions for this specific account
   const accountTxs = transactions.filter((tx) => {
-    const txAcc = (tx.accountName || '').toLowerCase();
-    const target = accName.toLowerCase();
-    return txAcc === target || txAcc.includes(target) || target.includes(txAcc);
+    return isTransactionMatchForAccount(tx, account, customTitle);
   });
 
   // Pick Icon & Color scheme

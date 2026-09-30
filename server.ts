@@ -3,9 +3,9 @@ import path from 'path';
 import { createServer as createViteServer } from 'vite';
 import bodyParser from 'body-parser';
 import dotenv from 'dotenv';
-import { db, initDatabase } from './src/db';
+import { db, initDatabase, seedDemoTransactionsIfEmpty } from './src/db';
 import { transactions, investments, backupLogs, appSettings, accounts } from './src/db/schema';
-import { eq, desc, like } from 'drizzle-orm';
+import { eq, desc, like, or } from 'drizzle-orm';
 import fs from 'fs';
 import { exec } from 'child_process';
 import util from 'util';
@@ -106,11 +106,9 @@ async function startServer() {
 // --- 1. Database Endpoints ---
 app.get('/api/transactions', async (req, res) => {
   try {
-    const accessUrl = await getStoredSimpleFinAccessUrl();
-    if (accessUrl && accessUrl.startsWith('http')) {
-      // Unconditionally purge any leftover demo/seed transactions when live sync is enabled
-      await db.delete(transactions).where(like(transactions.id, 'seed_%'));
-      await db.delete(transactions).where(like(transactions.id, 'tx_%'));
+    const existing = await db.select().from(transactions).limit(1);
+    if (existing.length === 0) {
+      await seedDemoTransactionsIfEmpty();
     }
     const allTxs = await db.select().from(transactions).orderBy(desc(transactions.date));
     res.json(allTxs);
@@ -162,9 +160,13 @@ app.patch('/api/accounts/:id', async (req, res) => {
       const oldName = existing[0].name;
       // Update account name
       await db.update(accounts).set({ name: newName }).where(eq(accounts.id, id));
-      // Update transactions referencing old name
+      // Update transactions referencing old name or matching accountId
       if (oldName && oldName !== newName) {
-        await db.update(transactions).set({ accountName: newName }).where(eq(transactions.accountName, oldName));
+        await db.update(transactions).set({ accountName: newName }).where(
+          or(eq(transactions.accountId, id), eq(transactions.accountName, oldName))
+        );
+      } else {
+        await db.update(transactions).set({ accountName: newName }).where(eq(transactions.accountId, id));
       }
     } else {
       // If not in DB yet, insert placeholder
@@ -236,29 +238,62 @@ function extractMerchantKeyword(description: string): string {
   return clean.length >= 2 ? clean.toLowerCase() : description.trim().toLowerCase();
 }
 
+function normalizeCategory(cat: string | null | undefined): string {
+  if (!cat) return 'Other';
+  const c = cat.trim().toLowerCase();
+  if (c === 'groceries' || c === 'grocery' || c === 'supermarket') return 'Groceries';
+  if (c === 'restaurants' || c === 'restaurant' || c === 'resturants' || c === 'dining' || c === 'food' || c === 'food & drink' || c === 'cafe' || c === 'coffee') return 'Restaurants';
+  if (c === 'rent' || c === 'housing' || c === 'mortgage' || c === 'apartment') return 'Rent';
+  if (c === 'subscriptions' || c === 'subscription' || c === 'recurring' || c === 'utilities' || c === 'utility' || c === 'bills' || c === 'bill') return 'Subscriptions';
+  if (c === 'entertainment' || c === 'movies' || c === 'gaming' || c === 'recreation') return 'Entertainment';
+  if (c === 'car' || c === 'transport' || c === 'auto' || c === 'gas' || c === 'automotive' || c === 'fuel' || c === 'transit' || c === 'parking') return 'Car';
+  if (c === 'travel' || c === 'flights' || c === 'flight' || c === 'hotel' || c === 'vacation' || c === 'lodging' || c === 'airline') return 'Travel';
+  if (c === 'shopping' || c === 'general shopping' || c === 'retail' || c === 'clothing' || c === 'merchandise' || c === 'electronics') return 'Shopping';
+  if (c === 'health' || c === 'fitness' || c === 'medical' || c === 'pharmacy' || c === 'wellness') return 'Health';
+  if (c === 'transfers' || c === 'transfer' || c === 'zelle' || c === 'venmo' || c === 'p2p') return 'Transfers';
+  return 'Other';
+}
+
 function categorizeTransactionWithRules(description: string, learnedRules: LearnedCategoryRule[] = []): string {
   const desc = (description || '').toLowerCase();
 
   // Priority 1: Check user-learned rules first
   for (const rule of learnedRules) {
     if (rule.keyword && desc.includes(rule.keyword.toLowerCase())) {
-      return rule.category;
+      return normalizeCategory(rule.category);
     }
   }
 
-  // Priority 2: Built-in heuristics for bank/credit card merchant patterns
-  if (/(electric|water|gas utility|pge|pg&e|utility|con edison|sewer|trash|power|utility payment)/.test(desc)) return 'Utilities';
-  if (/(comcast|xfinity|spectrum|internet|fiber|verizon|at&t|att\b|t-mobile|tmobile|wifi|phone bill)/.test(desc)) return 'Utilities';
-  if (/(kroger|publix|safeway|whole foods|trader joe|grocery|heb|h-e-b|walmart|target|costco|market|supermarket|aldi|food lion|instacart|sprouts|wegmans)/.test(desc)) return 'Groceries';
-  if (/(rent|mortgage|apartment|lease|housing|hoa fee|housing payment)/.test(desc)) return 'Housing';
-  if (/(restaurant|cafe|coffee|starbucks|mcdonald|doordash|uber eat|dining|burger|pizza|chipotle|dunkin|subway|taco bell|panera|grubhub|sweetgreen|shake shack|in-n-out|philz|blue bottle|peet)/.test(desc)) return 'Restaurants';
-  if (/(netflix|spotify|hbo|hulu|disney|apple\.com|youtube|prime video|paramount|peacock|nyt|chatgpt|openai|icloud|dropbox|github|adobe|microsoft|patreon)/.test(desc)) return 'Subscriptions';
-  if (/(geico|state farm|allstate|progressive|insurance|kaiser|anthem|blue cross|liberty mutual)/.test(desc)) return 'Insurance';
-  if (/(gym|equinox|fitness|planet fitness|24 hour|ymca|peloton|orange theory|crossfit|health club)/.test(desc)) return 'Health';
-  if (/(amazon|amzn|best buy|apple store|shopping|mall|clothing|nordstrom|nike|adidas|gap|zara|target|sephora|ulta)/.test(desc)) return 'General Shopping';
-  if (/(payroll|salary|direct dep|dir dep|stripe payout|employer|paycheck|wages|income|dividend|interest paid)/.test(desc)) return 'Income';
-  if (/(uber|lyft|gas|shell|chevron|exxon|mobil|transit|parking|bp|speedway|7-eleven|chevron|valero|arco)/.test(desc)) return 'Transport';
-  if (/(transfer|credit card payment|autopay|online payment|zelle|venmo|cash app|internal transfer|acct xfer|payment to chase|payment to amex|payment to citi|payment to discover)/.test(desc)) return 'Transfers';
+  // Priority 2: Built-in heuristics for the 11 target categories
+  // Groceries
+  if (/(kroger|publix|safeway|whole foods|trader joe|grocery|heb|h-e-b|walmart|target grocery|costco|market|supermarket|aldi|food lion|instacart|sprouts|wegmans)/.test(desc)) return 'Groceries';
+
+  // Restaurants
+  if (/(restaurant|cafe|coffee|starbucks|mcdonald|doordash|uber eat|dining|burger|pizza|chipotle|dunkin|subway|taco bell|panera|grubhub|sweetgreen|shake shack|in-n-out|philz|blue bottle|peet|nobu|sushi|bakery|bar & grill|bistro)/.test(desc)) return 'Restaurants';
+
+  // Rent
+  if (/(rent|apartment|lease|landlord|housing|hoa fee|property management)/.test(desc)) return 'Rent';
+
+  // Subscriptions
+  if (/(netflix|spotify|hbo|hulu|disney|apple\.com\/bill|youtube premium|prime video|paramount|peacock|nyt|chatgpt|openai|icloud|dropbox|github|adobe|microsoft|patreon|audible|gym membership|membership)/.test(desc)) return 'Subscriptions';
+
+  // Entertainment
+  if (/(amc|regal|cinema|theatre|theater|ticketmaster|concert|eventbrite|bowling|golf|steam|playstation|nintendo|xbox|museum|zoo|aquarium|festival|arcade)/.test(desc)) return 'Entertainment';
+
+  // Car
+  if (/(uber\b|lyft\b|gas|shell|chevron|exxon|mobil|bp\b|speedway|valero|arco|parking|toll|ezpass|dmv|auto repair|oil change|jiffy lube|tesla supercharg|car wash|toyota|honda|ford|mechanic)/.test(desc)) return 'Car';
+
+  // Travel
+  if (/(airline|air lines|delta|united airlines|american airlines|southwest|jetblue|alaska air|hotel|marriott|hilton|hyatt|airbnb|vrbo|expedia|booking\.com|kayak|hertz|avis|enterprise rent|car rental|resort|flight)/.test(desc)) return 'Travel';
+
+  // Shopping
+  if (/(amazon|amzn|best buy|apple store|target|walmart\.com|shopping|mall|clothing|nordstrom|nike|adidas|gap|zara|sephora|ulta|home depot|lowes|ikea|ebay|etsy)/.test(desc)) return 'Shopping';
+
+  // Health
+  if (/(pharmacy|cvs|walgreens|rite aid|doctor|dental|dentist|optometry|eyecare|clinic|hospital|urgent care|labcorp|quest diag|health|fitness|gym|equinox|planet fitness|orangetheory)/.test(desc)) return 'Health';
+
+  // Transfers
+  if (/(zelle|venmo|cash app|p2p transfer)/.test(desc)) return 'Transfers';
 
   return 'Other';
 }
@@ -280,7 +315,7 @@ app.patch('/api/transactions/:id/category', async (req, res) => {
     }
 
     const tx = target[0];
-    const newCategory = category.trim();
+    const newCategory = normalizeCategory(category.trim());
 
     // Update target transaction
     await db.update(transactions).set({ category: newCategory }).where(eq(transactions.id, id));
@@ -362,7 +397,7 @@ app.post('/api/categories/rules', async (req, res) => {
     }
 
     const cleanKw = keyword.trim().toLowerCase();
-    const cleanCat = category.trim();
+    const cleanCat = normalizeCategory(category.trim());
 
     const rules = await getLearnedCategoryRules();
     const existingIndex = rules.findIndex((r) => r.keyword === cleanKw);
@@ -511,9 +546,9 @@ async function fetchFromSimpleFin(accessUrl: string): Promise<{ transactions: an
   const targetUrl = new URL(`${baseUrl}/accounts`);
 
   // SimpleFIN recommends fetching historical data by specifying start-date (unix epoch seconds)
-  // Safely use 85 days ago to avoid triggering the strict 90-day HTTP 403 cap limits on some SimpleFIN Bridges
-  const eightyFiveDaysAgo = Math.floor((Date.now() - 85 * 24 * 60 * 60 * 1000) / 1000);
-  targetUrl.searchParams.set('start-date', String(eightyFiveDaysAgo));
+  // Safely use 40 days ago to avoid triggering the strict 45-day HTTP 403 cap limits on beta-bridge
+  const fortyDaysAgo = Math.floor((Date.now() - 40 * 24 * 60 * 60 * 1000) / 1000);
+  targetUrl.searchParams.set('start-date', String(fortyDaysAgo));
 
   const headers: Record<string, string> = {
     'Accept': 'application/json',
@@ -543,8 +578,16 @@ async function fetchFromSimpleFin(accessUrl: string): Promise<{ transactions: an
   const normalizedTransactions: any[] = [];
   const normalizedAccounts: any[] = [];
 
+  // Check for custom names stored in appSettings
+  const customNamesSetting = await db.select().from(appSettings).where(eq(appSettings.key, 'custom_names')).limit(1);
+  let customNamesMap: Record<string, string> = {};
+  if (customNamesSetting.length > 0 && customNamesSetting[0].value) {
+    try { customNamesMap = JSON.parse(customNamesSetting[0].value); } catch {}
+  }
+
   for (const account of rawAccounts) {
-    const accountName = account.name || (account.org?.name ? `${account.org.name} Account` : 'Bank Account');
+    const rawAccountName = account.name || (account.org?.name ? `${account.org.name} Account` : 'Bank Account');
+    const accountName = customNamesMap[String(account.id)] || rawAccountName;
     const balance = typeof account.balance === 'string' ? parseFloat(account.balance) : Number(account.balance || 0);
     const avail = typeof account['available-balance'] === 'string'
       ? parseFloat(account['available-balance'])
@@ -576,6 +619,7 @@ async function fetchFromSimpleFin(accessUrl: string): Promise<{ transactions: an
         amount: isNaN(parsedAmount) ? 0 : parsedAmount,
         description: tx.description || tx.payee || tx.memo || 'Bank Transaction',
         accountName: accountName,
+        accountId: String(account.id),
         status: tx.pending ? 'PENDING' : 'POSTED',
       });
     }
@@ -586,10 +630,17 @@ async function fetchFromSimpleFin(accessUrl: string): Promise<{ transactions: an
 
 // --- 4. Smart Transaction & Account Ingestion ---
 async function processAccounts(incomingAccounts: any[]) {
+  const customNamesSetting = await db.select().from(appSettings).where(eq(appSettings.key, 'custom_names')).limit(1);
+  let customNamesMap: Record<string, string> = {};
+  if (customNamesSetting.length > 0 && customNamesSetting[0].value) {
+    try { customNamesMap = JSON.parse(customNamesSetting[0].value); } catch {}
+  }
+
   for (const acc of incomingAccounts) {
+    const finalName = customNamesMap[acc.id] || acc.name;
     await db.insert(accounts).values({
       id: acc.id,
-      name: acc.name,
+      name: finalName,
       orgName: acc.orgName,
       balance: acc.balance,
       availableBalance: acc.availableBalance,
@@ -599,7 +650,7 @@ async function processAccounts(incomingAccounts: any[]) {
     }).onConflictDoUpdate({
       target: accounts.id,
       set: {
-        name: acc.name,
+        name: finalName,
         orgName: acc.orgName,
         balance: acc.balance,
         availableBalance: acc.availableBalance,
@@ -623,6 +674,7 @@ async function processTransactions(incomingTxs: any[]) {
       description: tx.description,
       category,
       accountName: tx.accountName,
+      accountId: tx.accountId || null,
       status: tx.status,
       createdAt: Date.now()
     }).onConflictDoUpdate({
@@ -631,7 +683,9 @@ async function processTransactions(incomingTxs: any[]) {
         amount: tx.amount,
         description: tx.description,
         status: tx.status,
-        category
+        category,
+        accountName: tx.accountName,
+        accountId: tx.accountId || null
       }
     });
   }
@@ -778,9 +832,12 @@ app.post('/api/sync', async (req, res) => {
     // Demo Mode fallback when SimpleFIN is not yet configured
     console.log("SimpleFIN Bridge credentials not configured in environment or database. Using simulated transaction feed (Demo Mode).");
     const mockIncomingTxs = [
-      { id: `tx_${Date.now()}_1`, date: new Date().toISOString().split('T')[0], amount: -45.50, description: 'UBER EATS', accountName: 'Chase Checking', status: 'POSTED' },
-      { id: `tx_${Date.now()}_2`, date: new Date().toISOString().split('T')[0], amount: -120.00, description: 'Amazon.com', accountName: 'Chase Credit', status: 'PENDING' },
-      { id: `tx_${Date.now()}_3`, date: new Date().toISOString().split('T')[0], amount: -60.00, description: 'COMCAST INTERNET', accountName: 'Chase Checking', status: 'POSTED' }
+      { id: `tx_${Date.now()}_1`, date: new Date().toISOString().split('T')[0], amount: -45.50, description: 'UBER EATS', accountName: 'Chase Checking', accountId: 'acc_cash_1', status: 'POSTED' },
+      { id: `tx_${Date.now()}_2`, date: new Date().toISOString().split('T')[0], amount: -120.00, description: 'Amazon.com', accountName: 'Chase Credit', accountId: 'demo_liab_1', status: 'PENDING' },
+      { id: `tx_${Date.now()}_3`, date: new Date().toISOString().split('T')[0], amount: -60.00, description: 'COMCAST INTERNET', accountName: 'Chase Checking', accountId: 'acc_cash_1', status: 'POSTED' },
+      { id: `tx_${Date.now()}_4`, date: new Date().toISOString().split('T')[0], amount: -82.40, description: "Trader Joe's", accountName: 'Amex Gold', accountId: 'demo_liab_2', status: 'POSTED' },
+      { id: `tx_${Date.now()}_5`, date: new Date().toISOString().split('T')[0], amount: -128.50, description: 'Nobu Restaurant', accountName: 'Amex Gold', accountId: 'demo_liab_2', status: 'POSTED' },
+      { id: `tx_${Date.now()}_6`, date: new Date().toISOString().split('T')[0], amount: -240.00, description: 'Delta Air Lines', accountName: 'Amex Gold', accountId: 'demo_liab_2', status: 'POSTED' },
     ];
 
     await processTransactions(mockIncomingTxs);
