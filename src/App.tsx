@@ -9,6 +9,8 @@ import { renderCardComponent, CardRenderProps } from './components/CardRegistry'
 import { TabCardRenderer } from './components/TabCardRenderer';
 import { RentalPropertyToolbar } from './components/RentalPropertyToolbar';
 import { BrandIcon } from './components/BrandIcon';
+import { PWAInstallButton } from './components/PWAInstallButton';
+import { OfflineIndicator } from './components/OfflineIndicator';
 import { AccountCategorizationModal } from './components/AccountCategorizationModal';
 import { SmartCategorizationRulesModal } from './components/SmartCategorizationRulesModal';
 import {
@@ -1525,6 +1527,7 @@ export default function App() {
             
             {/* Mobile Actions (Sync Status & Customize Gear) */}
             <div className="flex items-center gap-1.5 md:hidden">
+              <PWAInstallButton />
               <button
                 onClick={() => { setIsConfigModalOpen(true); setConfigError(null); setConfigSuccess(null); }}
                 className={clsx(
@@ -1699,6 +1702,8 @@ export default function App() {
               )}
               <span>{simpleFinStatus?.connected ? 'Connected' : 'Configure'}</span>
             </button>
+
+            <PWAInstallButton />
 
             {/* Settings Gear Toggle Button */}
             <button
@@ -2007,6 +2012,8 @@ export default function App() {
         onClose={() => setIsSmartRulesModalOpen(false)}
         onRulesUpdated={fetchTransactions}
       />
+
+      <OfflineIndicator />
     </div>
   );
 }

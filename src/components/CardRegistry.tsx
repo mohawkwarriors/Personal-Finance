@@ -1569,9 +1569,9 @@ export function renderCardComponent(
               /* MOBILE VIEW Height 3 & 4: Categories on Top + Horizontal Segmented Breakdown Bar at Bottom */
               <div className="flex flex-col w-full flex-1 min-h-0 justify-between gap-3 py-1">
                 {/* Categories at Top: 2-column side by side arrangement */}
-                <div className="w-full flex-1 min-h-0 overflow-y-auto pr-0.5 space-y-2">
+                <div className="w-full flex-1 min-h-0 overflow-hidden pr-0.5 space-y-2">
                   <div className="w-full grid grid-cols-2 gap-2">
-                    {props.spendingData.map((entry, idx) => {
+                    {props.spendingData.slice(0, isH4 ? 10 : isH3 ? 6 : props.spendingData.length).map((entry, idx) => {
                       const color = props.PIE_COLORS[idx % props.PIE_COLORS.length];
                       const percentage = props.totalSpending > 0 ? ((entry.value / props.totalSpending) * 100).toFixed(1) : '0';
                       const isHovered = props.hoveredCategory === entry.name;
@@ -1734,7 +1734,7 @@ export function renderCardComponent(
             ) : isH2 ? (
               <div className="w-full flex-1 min-h-0 flex flex-row items-center justify-between gap-3 py-1">
                 {/* Categories on the Left Side - Single Column */}
-                <div className="w-1/2 h-full flex flex-col justify-center overflow-y-auto pr-1">
+                <div className="w-1/2 h-full flex flex-col justify-center overflow-hidden pr-1">
                   <div className="flex flex-col gap-1.5 w-full">
                     {props.spendingData.slice(0, 5).map((entry, idx) => {
                       const color = props.PIE_COLORS[idx % props.PIE_COLORS.length];
@@ -1838,9 +1838,9 @@ export function renderCardComponent(
               /* Height 3 & 4: Categories on LEFT (Single Column) + Classic Pie Chart on RIGHT */
               <div className="w-full flex-1 min-h-0 flex flex-row items-center justify-between gap-4 py-1">
                 {/* Categories on the Left Side: Single Column scrollable list with percentage & value */}
-                <div className="w-1/2 h-full min-h-0 overflow-y-auto pr-1.5 flex flex-col justify-center">
+                <div className="w-1/2 h-full min-h-0 overflow-hidden pr-1.5 flex flex-col justify-start py-2">
                   <div className="flex flex-col gap-2 w-full">
-                    {props.spendingData.map((entry, idx) => {
+                    {props.spendingData.slice(0, isH4 ? 8 : isH3 ? 5 : props.spendingData.length).map((entry, idx) => {
                       const color = props.PIE_COLORS[idx % props.PIE_COLORS.length];
                       const percentage = props.totalSpending > 0 ? ((entry.value / props.totalSpending) * 100).toFixed(1) : '0';
                       const isHovered = props.hoveredCategory === entry.name;
