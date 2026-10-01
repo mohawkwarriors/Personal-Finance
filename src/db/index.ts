@@ -4,26 +4,12 @@ import * as schema from './schema';
 import path from 'path';
 import fs from 'fs';
 
-// Resolve the database file path with persistent volume and legacy fallback support
+// Resolve the database file path inside the persistent project directory
 function getDatabasePath(): string {
   if (process.env.DATABASE_PATH) {
     return process.env.DATABASE_PATH;
   }
-  if (fs.existsSync('/app/db') && fs.statSync('/app/db').isDirectory()) {
-    return '/app/db/finance.db';
-  }
-  if (process.env.NODE_ENV === 'production') {
-    const prodDbDir = '/app/db';
-    try {
-      if (!fs.existsSync(prodDbDir)) {
-        fs.mkdirSync(prodDbDir, { recursive: true });
-      }
-      return '/app/db/finance.db';
-    } catch {
-      // Fallback to local db folder if /app/db is not writable
-    }
-  }
-  // Store database in a dedicated 'db/' directory
+  // Store database in a dedicated 'db/' directory inside the project root to guarantee persistence
   const localDbDir = path.join(process.cwd(), 'db');
   if (!fs.existsSync(localDbDir)) {
     try {

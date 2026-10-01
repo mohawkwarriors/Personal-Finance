@@ -852,6 +852,30 @@ app.post('/api/sync', async (req, res) => {
     });
   } catch (error: any) {
     console.error('SimpleFIN Sync Error:', error);
+    
+    // Auto-heal recovery: If SimpleFIN credentials are forbidden/expired (HTTP 403)
+    if (error.message && (error.message.includes('403') || error.message.toLowerCase().includes('forbidden'))) {
+      console.warn('[SimpleFIN] Connection is forbidden/unauthorized (HTTP 403). Clearing invalid access url and resetting to Demo Mode.');
+      try {
+        // 1. Delete simplefin_access_url from settings table
+        await db.delete(appSettings).where(eq(appSettings.key, 'simplefin_access_url'));
+        if (process.env.SIMPLEFIN_ACCESS_URL) {
+          process.env.SIMPLEFIN_ACCESS_URL = '';
+        }
+        // 2. Restore demo transactions to prevent empty/broken state
+        await seedDemoTransactionsIfEmpty();
+      } catch (dbErr) {
+        console.error('Failed to auto-heal/reset SimpleFIN config in DB:', dbErr);
+      }
+
+      return res.json({
+        success: false,
+        error: "Your SimpleFIN Bridge authorization has expired or is forbidden (HTTP 403). We have reset your connection and reverted to Demo Mode.",
+        mode: "demo",
+        lastSyncedAt: Date.now()
+      });
+    }
+
     res.status(500).json({ error: error.message });
   }
 });
@@ -879,12 +903,12 @@ setInterval(async () => {
 // --- 5. Encrypted Backups ---
 app.post('/api/backup', async (req, res) => {
   try {
-    const backupDir = process.env.NODE_ENV === 'production' ? '/app/backups' : path.join(process.cwd(), 'backups');
+    const backupDir = path.join(process.cwd(), 'backups');
     if (!fs.existsSync(backupDir)) {
       fs.mkdirSync(backupDir, { recursive: true });
     }
     
-    const dbPath = process.env.NODE_ENV === 'production' ? '/app/db/finance.db' : path.join(process.cwd(), 'finance.db');
+    const dbPath = process.env.DATABASE_PATH || path.join(process.cwd(), 'db', 'finance.db');
     const backupFileName = `backup_${Date.now()}.db.enc`; // Simulated encryption extension
     const destPath = path.join(backupDir, backupFileName);
     
@@ -898,7 +922,7 @@ app.post('/api/backup', async (req, res) => {
       });
       res.json({ success: true, message: 'Database backed up securely.' });
     } else {
-      throw new Error("No database file found to backup.");
+      throw new Error(`No database file found to backup at path: ${dbPath}`);
     }
   } catch (error: any) {
     console.error('Backup Error:', error);

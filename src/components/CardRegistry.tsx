@@ -2817,17 +2817,71 @@ export function renderCardComponent(
         const c = (t.category || '').toLowerCase();
         return Number(t.amount) > 0 && (c.includes('income') || d.includes('payroll') || d.includes('salary') || d.includes('direct dep') || d.includes('employer') || d.includes('stripe'));
       });
-      const realSalary = salaryTxs.reduce((sum: number, t: any) => sum + Number(t.amount), 0);
-      const displaySalary = isSimpleFinConnected ? realSalary : 5800.0;
-      const salaryTitle = getTitle('income_card_salary', 'Primary Salary');
+
+      const getTransactionOwner = (tx: any) => {
+        if (tx.accountId && accountsList.length > 0) {
+          const acc = accountsList.find((a: any) => String(a.id) === String(tx.accountId));
+          if (acc) {
+            const own = getAccountOwnership(acc, ownership);
+            if (own === 'saahir' || own === 'yasmeen') return own;
+          }
+        }
+        const desc = (tx.description || tx.name || '').toLowerCase();
+        if (desc.includes('saahir') || desc.includes('tech corp')) return 'saahir';
+        if (desc.includes('yasmeen') || desc.includes('medical') || desc.includes('health') || desc.includes('hospital') || desc.includes('clinic')) return 'yasmeen';
+        return 'saahir'; // Default fallback
+      };
+
+      const currentYear = new Date().getFullYear();
+      const currentMonthIndex = new Date().getMonth(); // 0-11
+      const activeMonthsCount = currentMonthIndex + 1; // 1-12
+
+      let saahirYtd = 0;
+      let saahirMonthlyAvg = 0;
+      let yasmeenYtd = 0;
+      let yasmeenMonthlyAvg = 0;
+
+      if (salaryTxs.length > 0) {
+        const saahirPayrollTxs = salaryTxs.filter(t => getTransactionOwner(t) === 'saahir');
+        const yasmeenPayrollTxs = salaryTxs.filter(t => getTransactionOwner(t) === 'yasmeen');
+
+        const saahirYtdTxs = saahirPayrollTxs.filter((t: any) => t.date && new Date(t.date).getFullYear() === currentYear);
+        const yasmeenYtdTxs = yasmeenPayrollTxs.filter((t: any) => t.date && new Date(t.date).getFullYear() === currentYear);
+
+        saahirYtd = saahirYtdTxs.reduce((sum, t) => sum + Number(t.amount), 0);
+        yasmeenYtd = yasmeenYtdTxs.reduce((sum, t) => sum + Number(t.amount), 0);
+
+        const getMonthsWithPay = (txs: any[]) => {
+          const months = new Set(txs.map(t => t.date ? t.date.slice(0, 7) : ''));
+          return Math.max(1, months.size);
+        };
+
+        saahirMonthlyAvg = saahirPayrollTxs.reduce((sum, t) => sum + Number(t.amount), 0) / getMonthsWithPay(saahirPayrollTxs);
+        yasmeenMonthlyAvg = yasmeenPayrollTxs.reduce((sum, t) => sum + Number(t.amount), 0) / getMonthsWithPay(yasmeenPayrollTxs);
+      } else {
+        // High fidelity Demo Mode fallback
+        saahirMonthlyAvg = 5800.00;
+        yasmeenMonthlyAvg = 5300.00;
+        saahirYtd = saahirMonthlyAvg * activeMonthsCount;
+        yasmeenYtd = yasmeenMonthlyAvg * activeMonthsCount;
+      }
+
+      const totalYtdPayrolls = saahirYtd + yasmeenYtd;
+      const combinedMonthlyAvg = saahirMonthlyAvg + yasmeenMonthlyAvg;
+      const saahirSharePct = combinedMonthlyAvg > 0 ? (saahirMonthlyAvg / combinedMonthlyAvg) * 100 : 50;
+      const yasmeenSharePct = combinedMonthlyAvg > 0 ? (yasmeenMonthlyAvg / combinedMonthlyAvg) * 100 : 50;
+
+      const cardTitle = getTitle('income_card_salary', 'Household Payroll Inflows');
 
       return (
         <div key="income_card_salary" className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
-          <div className="flex items-center justify-between gap-2">
-            <div>
-              <span className={clsx("text-xs md:text-sm font-medium", THEME.textSecondary)}>{salaryTitle}</span>
-              <div className={clsx(isH1 ? "text-xl sm:text-2xl" : isH2 ? "text-2xl sm:text-3xl" : "text-3xl sm:text-4xl", "font-semibold text-emerald-400 mt-0.5")}>
-                +${displaySalary.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+          {/* Header */}
+          <div className="flex items-center justify-between gap-2 shrink-0">
+            <div className="min-w-0">
+              <span className={clsx("text-xs md:text-sm font-medium block truncate", THEME.textSecondary)}>{cardTitle}</span>
+              <div className={clsx(isH1 ? "text-xl sm:text-2xl" : isH2 ? "text-2xl sm:text-3xl" : "text-3xl sm:text-4xl", "font-bold text-emerald-400 mt-0.5 tracking-tight")}>
+                +${totalYtdPayrolls.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                <span className="text-xs font-semibold text-zinc-500 ml-1.5 uppercase tracking-wider">YTD</span>
               </div>
             </div>
             <div className="w-8 h-8 rounded-xl bg-emerald-500/10 flex items-center justify-center shrink-0">
@@ -2835,34 +2889,61 @@ export function renderCardComponent(
             </div>
           </div>
 
-          {isH1 ? (
-            <div className="text-[11px] text-[#A1A1AA] truncate">
-              {isSimpleFinConnected
-                ? (salaryTxs.length > 0 ? `${salaryTxs.length} salary deposit${salaryTxs.length > 1 ? 's' : ''} recorded` : 'No salary deposits detected')
-                : 'Bi-weekly direct deposit · Next: Friday'}
+          {/* Comparison Progress Bar */}
+          <div className="space-y-1.5 shrink-0 my-1">
+            <div className="flex justify-between text-[10px] text-[#A1A1AA] font-semibold uppercase tracking-wider">
+              <span className="text-emerald-400">Saahir ({saahirSharePct.toFixed(0)}%)</span>
+              <span className="text-purple-400">Yasmeen ({yasmeenSharePct.toFixed(0)}%)</span>
+            </div>
+            <div className="w-full h-2 rounded-full overflow-hidden flex bg-[#27272A] p-0.5 border border-zinc-850">
+              <div className="h-full bg-emerald-500 rounded-l" style={{ width: `${saahirSharePct}%` }} />
+              <div className="h-full bg-purple-500 rounded-r" style={{ width: `${yasmeenSharePct}%` }} />
+            </div>
+          </div>
+
+          {/* Profiles Breakdown (Hidden on H1) */}
+          {!isH1 ? (
+            <div className="grid grid-cols-2 gap-2 pt-2.5 border-t border-[#27272A]/80 flex-1 min-h-0">
+              {/* Saahir Profile */}
+              <div className="space-y-1 bg-[#18181B]/40 p-2 rounded-xl border border-zinc-850 hover:bg-[#18181B]/80 transition-all flex flex-col justify-center">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
+                  <span className="font-bold text-xs text-white truncate">Saahir</span>
+                </div>
+                <div className="space-y-0.5">
+                  <div className="text-[10px] text-zinc-400">YTD Income:</div>
+                  <div className="font-semibold font-mono text-emerald-400 text-xs sm:text-sm">
+                    +${saahirYtd.toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 0 })}
+                  </div>
+                  <div className="text-[10px] text-zinc-400 mt-0.5">Monthly Avg:</div>
+                  <div className="font-bold font-mono text-[#F4F4F5] text-xs">
+                    +${saahirMonthlyAvg.toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 0 })}/mo
+                  </div>
+                </div>
+              </div>
+
+              {/* Yasmeen Profile */}
+              <div className="space-y-1 bg-[#18181B]/40 p-2 rounded-xl border border-zinc-850 hover:bg-[#18181B]/80 transition-all flex flex-col justify-center">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <span className="w-2 h-2 rounded-full bg-purple-500 shrink-0" />
+                  <span className="font-bold text-xs text-white truncate">Yasmeen</span>
+                </div>
+                <div className="space-y-0.5">
+                  <div className="text-[10px] text-zinc-400">YTD Income:</div>
+                  <div className="font-semibold font-mono text-purple-400 text-xs sm:text-sm">
+                    +${yasmeenYtd.toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 0 })}
+                  </div>
+                  <div className="text-[10px] text-zinc-400 mt-0.5">Monthly Avg:</div>
+                  <div className="font-bold font-mono text-[#F4F4F5] text-xs">
+                    +${yasmeenMonthlyAvg.toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 0 })}/mo
+                  </div>
+                </div>
+              </div>
             </div>
           ) : (
-            <div className="space-y-1.5 pt-2 border-t border-[#27272A]/80 text-xs">
-              <div className="flex justify-between items-center text-[#A1A1AA]">
-                <span>{isSimpleFinConnected ? 'Recorded Payroll' : 'Gross Monthly'}</span>
-                <span className="text-[#F4F4F5] font-medium">
-                  {isSimpleFinConnected ? `+$${displaySalary.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : '$7,500.00'}
-                </span>
-              </div>
-              <div className="flex justify-between items-center text-[#A1A1AA]">
-                <span>Status</span>
-                <span className="text-emerald-400 font-medium">
-                  {isSimpleFinConnected ? (salaryTxs.length > 0 ? 'Active & Synced' : 'No Transactions') : 'Active'}
-                </span>
-              </div>
-              {(isH3 || isH4) && (
-                <div className="flex justify-between items-center text-[#A1A1AA]">
-                  <span>Annualized Net</span>
-                  <span className="text-emerald-400 font-medium">
-                    ${(displaySalary * 12).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                  </span>
-                </div>
-              )}
+            <div className="text-[10px] text-[#A1A1AA] flex items-center justify-between mt-1 pt-1 border-t border-[#27272A]/50">
+              <span>Combined Avg Inflows</span>
+              <span className="font-bold font-mono text-[#F4F4F5]">+${combinedMonthlyAvg.toLocaleString(undefined, { minimumFractionDigits: 0 })}/mo</span>
             </div>
           )}
         </div>

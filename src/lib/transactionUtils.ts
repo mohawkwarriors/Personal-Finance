@@ -48,60 +48,104 @@ export function cleanTransactionName(raw: string): string {
   name = name.replace(/\b\d{1,2}\/\d{1,2}(?:\/\d{2,4})?\b/g, '');
   name = name.replace(/\b\d{4}-\d{2}-\d{2}\b/g, '');
 
-  // Strip trailing state codes or country codes (e.g. CA, NY, TX, US, USA)
-  name = name.replace(/\s+[A-Z]{2}\s*$/i, '');
-  name = name.replace(/\s+(?:USA|US)\s*$/i, '');
+  // Smart Location & City/State Extraction (CAMPBELL CA -> Campbell, CA)
+  let city = '';
+  let state = '';
+  // Match standard 2-letter US state code at the end
+  const stateRegex = /\s+([A-Z]{2})\b\s*(?:USA|US)?\s*$/i;
+  const stateMatch = name.match(stateRegex);
+  if (stateMatch) {
+    state = stateMatch[1].toUpperCase();
+    const beforeState = name.substring(0, stateMatch.index).trim();
+    // Look for a city name right before the state (e.g. 0CAMPBELL, NEW YORK, SAN JOSE)
+    // Supports leading numbers/zeros or store numbers like "10033 0CAMPBELL"
+    const cityRegex = /(?:[0-9O]+\s+)?(?:[0-9O]+)?([A-Za-z]{3,}(?:\s+[A-Za-z]{3,})?)$/;
+    const cityMatch = beforeState.match(cityRegex);
+    if (cityMatch) {
+      city = cityMatch[1].trim();
+      city = city.split(/\s+/).map(w => w.charAt(0).toUpperCase() + w.substring(1).toLowerCase()).join(' ');
+      name = beforeState.substring(0, beforeState.length - cityMatch[0].length).trim();
+    } else {
+      name = beforeState;
+    }
+  }
 
-  // Strip trailing or leading punctuation (asterisks, hyphens, colons, slashes)
+  // Strip generic trailing or leading punctuation (asterisks, hyphens, colons, slashes, spaces)
   name = name.replace(/^[\s*#\-_:;/]+|[\s*#\-_:;/]+$/g, '');
   name = name.replace(/\s{2,}/g, ' ').trim();
 
-  // Common brand recognitions & cleanups
+  // If the merchant part became completely empty, fallback gracefully
+  if (name.length === 0) {
+    if (city) {
+      name = city;
+      city = '';
+      state = '';
+    } else {
+      name = 'Bank Transaction';
+    }
+  }
+
+  // Common brand recognitions & cleanups (stored as brandName to append city/state later)
   const lower = name.toLowerCase();
-  if (lower.includes('wholefd') || lower.includes('whole foods')) return 'Whole Foods Market';
-  if (lower.includes('trader joe')) return "Trader Joe's";
-  if (lower.includes('starbucks')) return 'Starbucks';
-  if (lower.includes('blue bottle')) return 'Blue Bottle Coffee';
-  if (lower.includes('philz')) return 'Philz Coffee';
-  if (lower.includes('peet')) return "Peet's Coffee";
-  if (lower.includes('amazon') || lower.includes('amzn')) return 'Amazon';
-  if (lower.includes('netflix')) return 'Netflix';
-  if (lower.includes('spotify')) return 'Spotify';
-  if (lower.includes('uber eat')) return 'Uber Eats';
-  if (lower.includes('uber') && !lower.includes('eat')) return 'Uber';
-  if (lower.includes('lyft')) return 'Lyft';
-  if (lower.includes('doordash')) return 'DoorDash';
-  if (lower.includes('instacart')) return 'Instacart';
-  if (lower.includes('target')) return 'Target';
-  if (lower.includes('walmart') || lower.includes('wal-mart')) return 'Walmart';
-  if (lower.includes('costco')) return 'Costco';
-  if (lower.includes('chevron')) return 'Chevron';
-  if (lower.includes('shell')) return 'Shell';
-  if (lower.includes('exxon') || lower.includes('mobil')) return 'ExxonMobil';
-  if (lower.includes('mcdonald')) return "McDonald's";
-  if (lower.includes('chipotle')) return 'Chipotle';
-  if (lower.includes('sweetgreen')) return 'Sweetgreen';
-  if (lower.includes('payroll') || lower.includes('direct dep') || lower.includes('paycheck') || lower.includes('tech corp')) return 'Payroll / Direct Deposit';
-  if (lower.includes('venmo')) return 'Venmo Transfer';
-  if (lower.includes('zelle')) return 'Zelle Transfer';
-  if (lower.includes('pg&e') || lower.includes('pge')) return 'PG&E Electric & Gas';
-  if (lower.includes('con ed')) return 'Con Edison';
-  if (lower.includes('verizon')) return 'Verizon Wireless';
-  if (lower.includes('at&t') || lower.includes('att')) return 'AT&T';
-  if (lower.includes('t-mobile') || lower.includes('tmobile')) return 'T-Mobile';
-  if (lower.includes('comcast') || lower.includes('xfinity')) return 'Xfinity / Comcast';
+  let brandName = '';
+  if (lower.includes('wholefd') || lower.includes('whole foods')) brandName = 'Whole foods';
+  else if (lower.includes('trader joe')) brandName = "Trader Joe's";
+  else if (lower.includes('starbucks')) brandName = 'Starbucks';
+  else if (lower.includes('blue bottle')) brandName = 'Blue Bottle Coffee';
+  else if (lower.includes('philz')) brandName = 'Philz Coffee';
+  else if (lower.includes('peet')) brandName = "Peet's Coffee";
+  else if (lower.includes('amazon') || lower.includes('amzn')) brandName = 'Amazon';
+  else if (lower.includes('netflix')) brandName = 'Netflix';
+  else if (lower.includes('spotify')) brandName = 'Spotify';
+  else if (lower.includes('uber eat')) brandName = 'Uber Eats';
+  else if (lower.includes('uber') && !lower.includes('eat')) brandName = 'Uber';
+  else if (lower.includes('lyft')) brandName = 'Lyft';
+  else if (lower.includes('doordash')) brandName = 'DoorDash';
+  else if (lower.includes('instacart')) brandName = 'Instacart';
+  else if (lower.includes('target')) brandName = 'Target';
+  else if (lower.includes('walmart') || lower.includes('wal-mart')) brandName = 'Walmart';
+  else if (lower.includes('costco')) brandName = 'Costco';
+  else if (lower.includes('chevron')) brandName = 'Chevron';
+  else if (lower.includes('shell')) brandName = 'Shell';
+  else if (lower.includes('exxon') || lower.includes('mobil')) brandName = 'ExxonMobil';
+  else if (lower.includes('mcdonald')) brandName = "McDonald's";
+  else if (lower.includes('chipotle')) brandName = 'Chipotle';
+  else if (lower.includes('sweetgreen')) brandName = 'Sweetgreen';
+  else if (lower.includes('payroll') || lower.includes('direct dep') || lower.includes('paycheck') || lower.includes('tech corp')) brandName = 'Payroll / Direct Deposit';
+  else if (lower.includes('venmo')) brandName = 'Venmo Transfer';
+  else if (lower.includes('zelle')) brandName = 'Zelle Transfer';
+  else if (lower.includes('pg&e') || lower.includes('pge')) brandName = 'PG&E Electric & Gas';
+  else if (lower.includes('con ed')) brandName = 'Con Edison';
+  else if (lower.includes('verizon')) brandName = 'Verizon Wireless';
+  else if (lower.includes('at&t') || lower.includes('att')) brandName = 'AT&T';
+  else if (lower.includes('t-mobile') || lower.includes('tmobile')) brandName = 'T-Mobile';
+  else if (lower.includes('comcast') || lower.includes('xfinity')) brandName = 'Xfinity / Comcast';
 
-  // If name became empty after stripping codes, give clean fallback
-  if (!name || name.length < 2) {
-    return 'Bank Transaction';
+  if (brandName) {
+    name = brandName;
+  } else {
+    // Strip bank code residues like CBL, POS, DBT, ATM, TST, SQ
+    name = name.replace(/\b(?:CBL|POS|DBT|ATM|ACH|DEBIT|CREDIT|CARD|WITHDRAWAL|TST|SQ|PAYPAL)\b/gi, '').trim();
+    name = name.replace(/^[\s*#\-_:;/]+|[\s*#\-_:;/]+$/g, '').trim();
+    name = name.replace(/\s{2,}/g, ' ').trim();
+
+    if (!name || name.length < 2) {
+      name = 'Bank Transaction';
+    }
+
+    // Capitalize nicely if all uppercase or lowercase
+    if (name === name.toUpperCase() || name === name.toLowerCase()) {
+      name = name.replace(/\w\S*/g, (txt) => txt.charAt(0).toUpperCase() + txt.substring(1).toLowerCase());
+    }
   }
 
-  // Capitalize nicely if all uppercase or lowercase
-  if (name === name.toUpperCase() || name === name.toLowerCase()) {
-    name = name.replace(/\w\S*/g, (txt) => txt.charAt(0).toUpperCase() + txt.substring(1).toLowerCase());
+  // Combine merchant with city/state if available
+  let finalName = name.trim();
+  if (city && state) {
+    finalName = `${finalName} - ${city}, ${state}`;
   }
 
-  return name.trim() || 'Bank Transaction';
+  return finalName || 'Bank Transaction';
 }
 
 /**
