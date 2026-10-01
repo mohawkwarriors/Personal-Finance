@@ -895,63 +895,23 @@ export function renderCardComponent(
     // ----------------------------------------------------
     case 'ov_stat_networth': {
       const netWorthVal = computedNetWorth;
-      const assetsVal = computedTotalAssets;
-      const liabVal = computedTotalLiabilities;
 
       return (
-        <div key="ov_stat_networth" className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 min-w-0">
-              <div className="w-6 h-6 rounded-lg bg-emerald-500/10 flex items-center justify-center shrink-0">
-                <Wallet className="w-3.5 h-3.5 text-[#10B981]" />
-              </div>
-              <span className={clsx("text-xs md:text-sm font-medium truncate", THEME.textSecondary)}>
-                {getTitle('ov_stat_networth', 'Net Worth')}
-              </span>
+        <div key="ov_stat_networth" className={clsx("w-full h-full flex flex-col justify-center select-text", padding)}>
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="w-6 h-6 rounded-lg bg-emerald-500/10 flex items-center justify-center shrink-0">
+              <Wallet className="w-3.5 h-3.5 text-[#10B981]" />
             </div>
-            <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/10 text-[#10B981] border border-emerald-500/20 shrink-0">
-              {isSimpleFinConnected ? (hasLiveAccounts ? 'Live Balance' : 'SimpleFIN Connected') : '+4.2% MoM'}
+            <span className={clsx("text-xs md:text-sm font-medium truncate", THEME.textSecondary)}>
+              {getTitle('ov_stat_networth', 'Net Worth')}
             </span>
           </div>
 
-          <div className={clsx(isWide && isH1 ? "flex items-baseline justify-between" : "space-y-1")}>
+          <div className="mt-2.5">
             <div className={clsx(isH1 ? "text-xl sm:text-2xl" : isH2 ? "text-2xl sm:text-3xl" : "text-3xl sm:text-4xl", "font-semibold tracking-tight text-[#F4F4F5]")}>
               ${netWorthVal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
             </div>
-            {isH1 ? (
-              <div className={clsx("text-[11px] truncate", THEME.textSecondary)}>
-                Assets: ${assetsVal.toLocaleString(undefined, { maximumFractionDigits: 0 })} · Liab: -${liabVal.toLocaleString(undefined, { maximumFractionDigits: 0 })}
-              </div>
-            ) : null}
           </div>
-
-          {!isH1 && (
-            <div className="pt-2 border-t border-[#27272A]/80 space-y-1.5 text-xs">
-              <div className="flex justify-between items-center text-[#A1A1AA]">
-                <span>Total Assets (incl. Real Estate)</span>
-                <span className="font-medium text-emerald-400">
-                  ${assetsVal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                </span>
-              </div>
-              <div className="flex justify-between items-center text-[#A1A1AA]">
-                <span>Total Liabilities & Expenses</span>
-                <span className="font-medium text-[#F43F5E]">
-                  -${liabVal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                </span>
-              </div>
-              {isH3 || isH4 ? (
-                <div className="pt-1.5 space-y-1">
-                  <div className="flex justify-between text-[10px] text-[#71717A]">
-                    <span>Goal: $600k</span>
-                    <span>{Math.min(100, Math.max(0, (netWorthVal / 600000) * 100)).toFixed(1)}% achieved</span>
-                  </div>
-                  <div className="w-full h-1.5 rounded-full bg-[#27272A] overflow-hidden">
-                    <div className="h-full bg-emerald-500 rounded-full" style={{ width: `${Math.min(100, Math.max(0, (netWorthVal / 600000) * 100))}%` }} />
-                  </div>
-                </div>
-              ) : null}
-            </div>
-          )}
         </div>
       );
     }
@@ -960,85 +920,21 @@ export function renderCardComponent(
       const cashVal = isSimpleFinConnected ? realLiquidCash : 12400;
 
       return (
-        <div key="ov_stat_cash" className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 min-w-0">
-              <div className="w-6 h-6 rounded-lg bg-blue-500/10 flex items-center justify-center shrink-0">
-                <Banknote className="w-3.5 h-3.5 text-blue-400" />
-              </div>
-              <span className={clsx("text-xs md:text-sm font-medium truncate", THEME.textSecondary)}>
-                {getTitle('ov_stat_cash', 'Cash Balance')}
-              </span>
+        <div key="ov_stat_cash" className={clsx("w-full h-full flex flex-col justify-center select-text", padding)}>
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="w-6 h-6 rounded-lg bg-blue-500/10 flex items-center justify-center shrink-0">
+              <Banknote className="w-3.5 h-3.5 text-blue-400" />
             </div>
-            <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-blue-500/10 text-blue-400 border border-blue-500/20 shrink-0">
-              Liquid
+            <span className={clsx("text-xs md:text-sm font-medium truncate", THEME.textSecondary)}>
+              {getTitle('ov_stat_cash', 'Cash Balance')}
             </span>
           </div>
 
-          <div className={clsx(isWide && isH1 ? "flex items-baseline justify-between" : "space-y-1")}>
+          <div className="mt-2.5">
             <div className={clsx(isH1 ? "text-xl sm:text-2xl" : isH2 ? "text-2xl sm:text-3xl" : "text-3xl sm:text-4xl", "font-semibold tracking-tight text-[#F4F4F5]")}>
               ${cashVal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
             </div>
-            {isH1 ? (
-              <div className={clsx("text-[11px] truncate", THEME.textSecondary)}>
-                {hasLiveAccounts && checkingAcc ? (
-                  `${checkingAcc.name}: $${checkingAcc.balance.toLocaleString(undefined, { maximumFractionDigits: 0 })}` +
-                  (savingsAcc ? ` · ${savingsAcc.name}: $${savingsAcc.balance.toLocaleString(undefined, { maximumFractionDigits: 0 })}` : '')
-                ) : (
-                  isSimpleFinConnected ? 'No liquid cash accounts detected' : 'Connected Cash Accounts'
-                )}
-              </div>
-            ) : null}
           </div>
-
-          {!isH1 && (
-            <div className="pt-2 border-t border-[#27272A]/80 space-y-1.5 text-xs">
-              {hasLiveAccounts ? (
-                <>
-                  {checkingAcc && (
-                    <div className="flex justify-between items-center text-[#A1A1AA]">
-                      <span className="truncate max-w-[180px]">{checkingAcc.name}</span>
-                      <span className="font-medium text-[#F4F4F5]">
-                        ${checkingAcc.balance.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                      </span>
-                    </div>
-                  )}
-                  {savingsAcc ? (
-                    <div className="flex justify-between items-center text-[#A1A1AA]">
-                      <span className="truncate max-w-[180px]">{savingsAcc.name}</span>
-                      <span className="font-medium text-[#F4F4F5]">
-                        ${savingsAcc.balance.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                      </span>
-                    </div>
-                  ) : (
-                    <div className="flex justify-between items-center text-[#71717A] text-[11px]">
-                      <span>Secondary Savings</span>
-                      <span>Not linked</span>
-                    </div>
-                  )}
-                </>
-              ) : (
-                <>
-                  <div className="flex justify-between items-center text-[#A1A1AA]">
-                    <span>Primary Cash Account</span>
-                    <span className="font-medium text-[#F4F4F5]">$0.00</span>
-                  </div>
-                  <div className="flex justify-between items-center text-[#71717A] text-[11px]">
-                    <span>Secondary Savings</span>
-                    <span>Not linked</span>
-                  </div>
-                </>
-              )}
-              {isH3 || isH4 ? (
-                <div className="pt-1.5 flex items-center justify-between text-[11px] text-blue-300/80 bg-blue-500/10 px-2.5 py-1.5 rounded-lg border border-blue-500/20">
-                  <span>Emergency Runway</span>
-                  <span className="font-semibold">
-                    {realSpending > 0 ? (cashVal / (realSpending || 1)).toFixed(1) : '—'} Months
-                  </span>
-                </div>
-              ) : null}
-            </div>
-          )}
         </div>
       );
     }
@@ -1047,130 +943,45 @@ export function renderCardComponent(
       const displayTotal = isSimpleFinConnected ? investTotal : 85100;
 
       return (
-        <div key="ov_stat_investments" className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 min-w-0">
-              <div className="w-6 h-6 rounded-lg bg-emerald-500/10 flex items-center justify-center shrink-0">
-                <LineChart className="w-3.5 h-3.5 text-emerald-400" />
-              </div>
-              <span className={clsx("text-xs md:text-sm font-medium truncate", THEME.textSecondary)}>
-                {getTitle('ov_stat_investments', 'Investments')}
-              </span>
+        <div key="ov_stat_investments" className={clsx("w-full h-full flex flex-col justify-center select-text", padding)}>
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="w-6 h-6 rounded-lg bg-emerald-500/10 flex items-center justify-center shrink-0">
+              <LineChart className="w-3.5 h-3.5 text-emerald-400" />
             </div>
-            <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 shrink-0">
-              {isSimpleFinConnected ? (investAccounts.length > 0 ? `${investAccounts.length} Connected` : 'Not Linked') : '+14.5% YTD'}
+            <span className={clsx("text-xs md:text-sm font-medium truncate", THEME.textSecondary)}>
+              {getTitle('ov_stat_investments', 'Investments')}
             </span>
           </div>
 
-          <div className={clsx(isWide && isH1 ? "flex items-baseline justify-between" : "space-y-1")}>
+          <div className="mt-2.5">
             <div className={clsx(isH1 ? "text-xl sm:text-2xl" : isH2 ? "text-2xl sm:text-3xl" : "text-3xl sm:text-4xl", "font-semibold tracking-tight text-[#F4F4F5]")}>
               ${displayTotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
             </div>
-            {isH1 ? (
-              <div className={clsx("text-[11px] truncate", THEME.textSecondary)}>
-                {isSimpleFinConnected
-                  ? (investAccounts.length > 0 ? investAccounts.map(a => `${a.name}: $${(a.balance/1000).toFixed(1)}k`).join(' · ') : 'No investment accounts connected')
-                  : 'Vanguard: $62.5k · Fidelity: $22.6k'}
-              </div>
-            ) : null}
           </div>
-
-          {!isH1 && (
-            <div className="pt-2 border-t border-[#27272A]/80 space-y-1.5 text-xs">
-              {isSimpleFinConnected ? (
-                investAccounts.length > 0 ? (
-                  investAccounts.slice(0, 3).map(a => (
-                    <div key={a.id} className="flex justify-between items-center text-[#A1A1AA]">
-                      <span className="truncate max-w-[180px]">{a.name}</span>
-                      <span className="font-medium text-[#F4F4F5]">${Number(a.balance).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
-                    </div>
-                  ))
-                ) : (
-                  <div className="text-[11px] text-zinc-400 py-1">
-                    No brokerage or investment accounts linked in SimpleFIN.
-                  </div>
-                )
-              ) : (
-                <>
-                  <div className="flex justify-between items-center text-[#A1A1AA]">
-                    <span>Vanguard Brokerage</span>
-                    <span className="font-medium text-[#F4F4F5]">$62,500.00</span>
-                  </div>
-                  <div className="flex justify-between items-center text-[#A1A1AA]">
-                    <span>Fidelity Individual</span>
-                    <span className="font-medium text-[#F4F4F5]">$22,600.00</span>
-                  </div>
-                </>
-              )}
-            </div>
-          )}
         </div>
       );
     }
 
     case 'ov_stat_retirement': {
-      const retAccounts = props.filteredRetirementAccounts || [];
       const retTotal = props.retirementTotalBalance || 0;
       const displayTotal = isSimpleFinConnected ? retTotal : 45000;
 
       return (
-        <div key="ov_stat_retirement" className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 min-w-0">
-              <div className="w-6 h-6 rounded-lg bg-purple-500/10 flex items-center justify-center shrink-0">
-                <PiggyBank className="w-3.5 h-3.5 text-purple-400" />
-              </div>
-              <span className={clsx("text-xs md:text-sm font-medium truncate", THEME.textSecondary)}>
-                {getTitle('ov_stat_retirement', 'Retirement')}
-              </span>
+        <div key="ov_stat_retirement" className={clsx("w-full h-full flex flex-col justify-center select-text", padding)}>
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="w-6 h-6 rounded-lg bg-purple-500/10 flex items-center justify-center shrink-0">
+              <PiggyBank className="w-3.5 h-3.5 text-purple-400" />
             </div>
-            <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-purple-500/10 text-purple-400 border border-purple-500/20 shrink-0">
-              {isSimpleFinConnected ? (retAccounts.length > 0 ? `${retAccounts.length} Linked` : 'Not Linked') : 'Tax-Advantaged'}
+            <span className={clsx("text-xs md:text-sm font-medium truncate", THEME.textSecondary)}>
+              {getTitle('ov_stat_retirement', 'Retirement')}
             </span>
           </div>
 
-          <div className={clsx(isWide && isH1 ? "flex items-baseline justify-between" : "space-y-1")}>
+          <div className="mt-2.5">
             <div className={clsx(isH1 ? "text-xl sm:text-2xl" : isH2 ? "text-2xl sm:text-3xl" : "text-3xl sm:text-4xl", "font-semibold tracking-tight text-[#F4F4F5]")}>
               ${displayTotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
             </div>
-            {isH1 ? (
-              <div className={clsx("text-[11px] truncate", THEME.textSecondary)}>
-                {isSimpleFinConnected
-                  ? (retAccounts.length > 0 ? retAccounts.map((a: any) => `${a.name}: $${(a.balance/1000).toFixed(1)}k`).join(' · ') : 'No retirement accounts connected')
-                  : '401(k): $30k · IRA: $12k · HSA: $3k'}
-              </div>
-            ) : null}
           </div>
-
-          {!isH1 && (
-            <div className="pt-2 border-t border-[#27272A]/80 space-y-1.5 text-xs">
-              {isSimpleFinConnected ? (
-                retAccounts.length > 0 ? (
-                  retAccounts.slice(0, 3).map((a: any) => (
-                    <div key={a.id} className="flex justify-between items-center text-[#A1A1AA]">
-                      <span className="truncate max-w-[180px]">{a.name}</span>
-                      <span className="font-medium text-[#F4F4F5]">${Number(a.balance).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
-                    </div>
-                  ))
-                ) : (
-                  <div className="text-[11px] text-zinc-400 py-1">
-                    No 401(k), 403(b), or IRA accounts found in SimpleFIN.
-                  </div>
-                )
-              ) : (
-                <>
-                  <div className="flex justify-between items-center text-[#A1A1AA]">
-                    <span>Employer 401(k)</span>
-                    <span className="font-medium text-[#F4F4F5]">$30,000.00</span>
-                  </div>
-                  <div className="flex justify-between items-center text-[#A1A1AA]">
-                    <span>Roth IRA</span>
-                    <span className="font-medium text-[#F4F4F5]">$12,000.00</span>
-                  </div>
-                </>
-              )}
-            </div>
-          )}
         </div>
       );
     }
@@ -1179,109 +990,42 @@ export function renderCardComponent(
       const inflowVal = isSimpleFinConnected ? realInflow : (6200 + totalRentalMonthlyIncome);
 
       return (
-        <div key="ov_stat_inflow" className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 min-w-0">
-              <div className="w-6 h-6 rounded-lg bg-emerald-500/10 flex items-center justify-center shrink-0">
-                <ArrowDownCircle className="w-3.5 h-3.5 text-[#10B981]" />
-              </div>
-              <span className={clsx("text-xs md:text-sm font-medium truncate", THEME.textSecondary)}>
-                {getTitle('ov_stat_inflow', 'Monthly Inflow')}
-              </span>
+        <div key="ov_stat_inflow" className={clsx("w-full h-full flex flex-col justify-center select-text", padding)}>
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="w-6 h-6 rounded-lg bg-emerald-500/10 flex items-center justify-center shrink-0">
+              <ArrowDownCircle className="w-3.5 h-3.5 text-[#10B981]" />
             </div>
-            <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/10 text-[#10B981] border border-emerald-500/20 shrink-0">
-              Salary + Rental Income
+            <span className={clsx("text-xs md:text-sm font-medium truncate", THEME.textSecondary)}>
+              {getTitle('ov_stat_inflow', 'Monthly Inflow')}
             </span>
           </div>
 
-          <div className={clsx(isWide && isH1 ? "flex items-baseline justify-between" : "space-y-1")}>
+          <div className="mt-2.5">
             <div className={clsx(isH1 ? "text-xl sm:text-2xl" : isH2 ? "text-2xl sm:text-3xl" : "text-3xl sm:text-4xl", "font-semibold tracking-tight text-[#10B981]")}>
               +${inflowVal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
             </div>
-            {isH1 ? (
-              <div className={clsx("text-[11px] truncate", THEME.textSecondary)}>
-                Includes ${totalRentalMonthlyIncome.toLocaleString()}/mo gross rental property income
-              </div>
-            ) : null}
           </div>
-
-          {!isH1 && (
-            <div className="pt-2 border-t border-[#27272A]/80 space-y-1.5 text-xs">
-              <div className="flex justify-between items-center text-[#A1A1AA]">
-                <span>Total Monthly Inflow</span>
-                <span className="font-medium text-emerald-400">
-                  +${inflowVal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                </span>
-              </div>
-              <div className="flex justify-between items-center text-[#A1A1AA]">
-                <span>Rental Property Income</span>
-                <span className="font-medium text-sky-400">
-                  +${totalRentalMonthlyIncome.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}/mo
-                </span>
-              </div>
-            </div>
-          )}
         </div>
       );
     }
 
     case 'ov_stat_spending': {
-      const topCat1 = props.spendingData[0];
-      const topCat2 = props.spendingData[1];
-
       return (
-        <div key="ov_stat_spending" className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 min-w-0">
-              <div className="w-6 h-6 rounded-lg bg-rose-500/10 flex items-center justify-center shrink-0">
-                <ArrowUpCircle className="w-3.5 h-3.5 text-[#F43F5E]" />
-              </div>
-              <span className={clsx("text-xs md:text-sm font-medium truncate", THEME.textSecondary)}>
-                {getTitle('ov_stat_spending', 'Monthly Spending')}
-              </span>
+        <div key="ov_stat_spending" className={clsx("w-full h-full flex flex-col justify-center select-text", padding)}>
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="w-6 h-6 rounded-lg bg-rose-500/10 flex items-center justify-center shrink-0">
+              <ArrowUpCircle className="w-3.5 h-3.5 text-[#F43F5E]" />
             </div>
-            <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-rose-500/10 text-[#F43F5E] border border-rose-500/20 shrink-0">
-              Expenses
+            <span className={clsx("text-xs md:text-sm font-medium truncate", THEME.textSecondary)}>
+              {getTitle('ov_stat_spending', 'Monthly Spending')}
             </span>
           </div>
 
-          <div className={clsx(isWide && isH1 ? "flex items-baseline justify-between" : "space-y-1")}>
+          <div className="mt-2.5">
             <div className={clsx(isH1 ? "text-xl sm:text-2xl" : isH2 ? "text-2xl sm:text-3xl" : "text-3xl sm:text-4xl", "font-semibold tracking-tight text-[#F43F5E]")}>
               -${realSpending.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
             </div>
-            {isH1 ? (
-              <div className={clsx("text-[11px] truncate", THEME.textSecondary)}>
-                {topCat1 ? `${topCat1.name}: -$${topCat1.value.toLocaleString(undefined, { maximumFractionDigits: 0 })}` : 'Current Month Spending'}
-              </div>
-            ) : null}
           </div>
-
-          {!isH1 && (
-            <div className="pt-2 border-t border-[#27272A]/80 space-y-1.5 text-xs">
-              {topCat1 && (
-                <div className="flex justify-between items-center text-[#A1A1AA]">
-                  <span className="truncate max-w-[180px]">{topCat1.name}</span>
-                  <span className="font-medium text-[#F43F5E]">
-                    -${topCat1.value.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                  </span>
-                </div>
-              )}
-              {topCat2 && (
-                <div className="flex justify-between items-center text-[#A1A1AA]">
-                  <span className="truncate max-w-[180px]">{topCat2.name}</span>
-                  <span className="font-medium text-[#F43F5E]">
-                    -${topCat2.value.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                  </span>
-                </div>
-              )}
-              {!topCat1 && (
-                <div className="flex justify-between items-center text-[#71717A] text-[11px]">
-                  <span>Tracked Outflows</span>
-                  <span>$0.00</span>
-                </div>
-              )}
-            </div>
-          )}
         </div>
       );
     }
@@ -1736,7 +1480,7 @@ export function renderCardComponent(
                 {/* Categories on the Left Side - Single Column */}
                 <div className="w-1/2 h-full flex flex-col justify-center overflow-hidden pr-1">
                   <div className="flex flex-col gap-1.5 w-full">
-                    {props.spendingData.slice(0, 5).map((entry, idx) => {
+                    {props.spendingData.slice(0, 3).map((entry, idx) => {
                       const color = props.PIE_COLORS[idx % props.PIE_COLORS.length];
                       const percentage = props.totalSpending > 0 ? ((entry.value / props.totalSpending) * 100).toFixed(1) : '0';
                       const isHovered = props.hoveredCategory === entry.name;
@@ -1840,7 +1584,7 @@ export function renderCardComponent(
                 {/* Categories on the Left Side: Single Column scrollable list with percentage & value */}
                 <div className="w-1/2 h-full min-h-0 overflow-hidden pr-1.5 flex flex-col justify-start py-2">
                   <div className="flex flex-col gap-2 w-full">
-                    {props.spendingData.slice(0, isH4 ? 8 : isH3 ? 5 : props.spendingData.length).map((entry, idx) => {
+                    {props.spendingData.slice(0, isH4 ? 6 : isH3 ? 4 : props.spendingData.length).map((entry, idx) => {
                       const color = props.PIE_COLORS[idx % props.PIE_COLORS.length];
                       const percentage = props.totalSpending > 0 ? ((entry.value / props.totalSpending) * 100).toFixed(1) : '0';
                       const isHovered = props.hoveredCategory === entry.name;
@@ -2809,9 +2553,24 @@ export function renderCardComponent(
     }
 
     // ----------------------------------------------------
-    // INCOME TAB CARDS
+    // INCOME TAB CARDS - SEPARATED BY EARNER (SAAHIR & YASMEEN)
     // ----------------------------------------------------
-    case 'income_card_salary': {
+    case 'income_card_salary_saahir':
+    case 'income_card_salary_yasmeen': {
+      const isSaahir = cardId === 'income_card_salary_saahir';
+      const earnerKey = isSaahir ? 'saahir' : 'yasmeen';
+      const earnerName = isSaahir ? 'Saahir' : 'Yasmeen';
+      const orgName = isSaahir ? 'Tech Corp' : 'Medical Group';
+      const themeColor = isSaahir ? '#10B981' : '#A855F7';
+      const badgeClass = isSaahir
+        ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
+        : 'bg-purple-500/10 text-purple-400 border-purple-500/20';
+      const iconClass = isSaahir
+        ? 'bg-emerald-500/10 text-emerald-400'
+        : 'bg-purple-500/10 text-purple-400';
+      const textAccent = isSaahir ? 'text-emerald-400' : 'text-purple-400';
+
+      const accountsList = props.accounts || [];
       const salaryTxs = props.transactions.filter((t: any) => {
         const d = (t.description || '').toLowerCase();
         const c = (t.category || '').toLowerCase();
@@ -2829,123 +2588,144 @@ export function renderCardComponent(
         const desc = (tx.description || tx.name || '').toLowerCase();
         if (desc.includes('saahir') || desc.includes('tech corp')) return 'saahir';
         if (desc.includes('yasmeen') || desc.includes('medical') || desc.includes('health') || desc.includes('hospital') || desc.includes('clinic')) return 'yasmeen';
-        return 'saahir'; // Default fallback
+        return 'saahir';
       };
 
       const currentYear = new Date().getFullYear();
-      const currentMonthIndex = new Date().getMonth(); // 0-11
-      const activeMonthsCount = currentMonthIndex + 1; // 1-12
+      const currentMonthIndex = new Date().getMonth();
+      const activeMonthsCount = currentMonthIndex + 1;
 
-      let saahirYtd = 0;
-      let saahirMonthlyAvg = 0;
-      let yasmeenYtd = 0;
-      let yasmeenMonthlyAvg = 0;
+      const earnerTxs = salaryTxs.filter(t => getTransactionOwner(t) === earnerKey);
+      const earnerYtdTxs = earnerTxs.filter((t: any) => t.date && new Date(t.date).getFullYear() === currentYear);
 
-      if (salaryTxs.length > 0) {
-        const saahirPayrollTxs = salaryTxs.filter(t => getTransactionOwner(t) === 'saahir');
-        const yasmeenPayrollTxs = salaryTxs.filter(t => getTransactionOwner(t) === 'yasmeen');
+      let monthlyAvg = isSaahir ? 5800.00 : 5300.00;
+      let ytdAmount = monthlyAvg * activeMonthsCount;
 
-        const saahirYtdTxs = saahirPayrollTxs.filter((t: any) => t.date && new Date(t.date).getFullYear() === currentYear);
-        const yasmeenYtdTxs = yasmeenPayrollTxs.filter((t: any) => t.date && new Date(t.date).getFullYear() === currentYear);
-
-        saahirYtd = saahirYtdTxs.reduce((sum, t) => sum + Number(t.amount), 0);
-        yasmeenYtd = yasmeenYtdTxs.reduce((sum, t) => sum + Number(t.amount), 0);
-
-        const getMonthsWithPay = (txs: any[]) => {
-          const months = new Set(txs.map(t => t.date ? t.date.slice(0, 7) : ''));
-          return Math.max(1, months.size);
-        };
-
-        saahirMonthlyAvg = saahirPayrollTxs.reduce((sum, t) => sum + Number(t.amount), 0) / getMonthsWithPay(saahirPayrollTxs);
-        yasmeenMonthlyAvg = yasmeenPayrollTxs.reduce((sum, t) => sum + Number(t.amount), 0) / getMonthsWithPay(yasmeenPayrollTxs);
-      } else {
-        // High fidelity Demo Mode fallback
-        saahirMonthlyAvg = 5800.00;
-        yasmeenMonthlyAvg = 5300.00;
-        saahirYtd = saahirMonthlyAvg * activeMonthsCount;
-        yasmeenYtd = yasmeenMonthlyAvg * activeMonthsCount;
+      if (earnerTxs.length > 0) {
+        const monthsWithPay = Math.max(1, new Set(earnerTxs.map(t => t.date ? t.date.slice(0, 7) : '')).size);
+        monthlyAvg = earnerTxs.reduce((sum, t) => sum + Number(t.amount), 0) / monthsWithPay;
+        ytdAmount = earnerYtdTxs.length > 0
+          ? earnerYtdTxs.reduce((sum, t) => sum + Number(t.amount), 0)
+          : monthlyAvg * activeMonthsCount;
       }
 
-      const totalYtdPayrolls = saahirYtd + yasmeenYtd;
-      const combinedMonthlyAvg = saahirMonthlyAvg + yasmeenMonthlyAvg;
-      const saahirSharePct = combinedMonthlyAvg > 0 ? (saahirMonthlyAvg / combinedMonthlyAvg) * 100 : 50;
-      const yasmeenSharePct = combinedMonthlyAvg > 0 ? (yasmeenMonthlyAvg / combinedMonthlyAvg) * 100 : 50;
+      const cardTitle = getTitle(cardId, `${earnerName}'s Payroll Inflows`);
 
-      const cardTitle = getTitle('income_card_salary', 'Household Payroll Inflows');
+      // Generate 6-month monthly trend data for this earner
+      const monthlyDataMap: Record<string, { month: string; amount: number }> = {};
+      const last6Months: string[] = [];
+      const tempDate = new Date();
+      for (let i = 5; i >= 0; i--) {
+        const d = new Date(tempDate.getFullYear(), tempDate.getMonth() - i, 1);
+        const monthKey = d.toISOString().slice(0, 7);
+        const monthName = d.toLocaleDateString('en-US', { month: 'short' });
+        monthlyDataMap[monthKey] = { month: monthName, amount: 0 };
+        last6Months.push(monthKey);
+      }
+
+      earnerTxs.forEach((t: any) => {
+        if (!t.date) return;
+        const monthKey = t.date.slice(0, 7);
+        if (monthlyDataMap[monthKey]) {
+          monthlyDataMap[monthKey].amount += Number(t.amount);
+        }
+      });
+
+      const chartData = last6Months.map(key => {
+        const data = monthlyDataMap[key];
+        if (data.amount === 0) {
+          // Fallback realistic baseline for visual consistency
+          return {
+            month: data.month,
+            amount: isSaahir ? 5800 : 5300
+          };
+        }
+        return data;
+      });
+
+      const recentEarnerTx = earnerTxs.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())[0];
 
       return (
-        <div key="income_card_salary" className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
+        <div key={cardId} className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
           {/* Header */}
           <div className="flex items-center justify-between gap-2 shrink-0">
             <div className="min-w-0">
-              <span className={clsx("text-xs md:text-sm font-medium block truncate", THEME.textSecondary)}>{cardTitle}</span>
-              <div className={clsx(isH1 ? "text-xl sm:text-2xl" : isH2 ? "text-2xl sm:text-3xl" : "text-3xl sm:text-4xl", "font-bold text-emerald-400 mt-0.5 tracking-tight")}>
-                +${totalYtdPayrolls.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                <span className="text-xs font-semibold text-zinc-500 ml-1.5 uppercase tracking-wider">YTD</span>
+              <div className="flex items-center gap-2">
+                <span className={clsx("text-xs md:text-sm font-semibold truncate text-[#F4F4F5]")}>
+                  {cardTitle}
+                </span>
+                <span className={clsx("text-[10px] font-semibold px-2 py-0.5 rounded-full border shrink-0", badgeClass)}>
+                  {orgName}
+                </span>
+              </div>
+              <div className="flex items-baseline gap-2 mt-1">
+                <div className={clsx(isH1 ? "text-xl sm:text-2xl" : isH2 ? "text-2xl sm:text-3xl" : "text-3xl sm:text-4xl", "font-bold tracking-tight text-[#F4F4F5]")}>
+                  +${monthlyAvg.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  <span className="text-xs font-normal text-zinc-400 ml-1">/mo</span>
+                </div>
+                <span className={clsx("text-xs font-semibold font-mono", textAccent)}>
+                  +${ytdAmount.toLocaleString(undefined, { maximumFractionDigits: 0 })} YTD
+                </span>
               </div>
             </div>
-            <div className="w-8 h-8 rounded-xl bg-emerald-500/10 flex items-center justify-center shrink-0">
-              <Briefcase className="w-4 h-4 text-emerald-400" />
+            <div className={clsx("w-9 h-9 rounded-xl flex items-center justify-center shrink-0 border border-zinc-800", iconClass)}>
+              <Briefcase className="w-4 h-4" />
             </div>
           </div>
 
-          {/* Comparison Progress Bar */}
-          <div className="space-y-1.5 shrink-0 my-1">
-            <div className="flex justify-between text-[10px] text-[#A1A1AA] font-semibold uppercase tracking-wider">
-              <span className="text-emerald-400">Saahir ({saahirSharePct.toFixed(0)}%)</span>
-              <span className="text-purple-400">Yasmeen ({yasmeenSharePct.toFixed(0)}%)</span>
-            </div>
-            <div className="w-full h-2 rounded-full overflow-hidden flex bg-[#27272A] p-0.5 border border-zinc-850">
-              <div className="h-full bg-emerald-500 rounded-l" style={{ width: `${saahirSharePct}%` }} />
-              <div className="h-full bg-purple-500 rounded-r" style={{ width: `${yasmeenSharePct}%` }} />
-            </div>
-          </div>
-
-          {/* Profiles Breakdown (Hidden on H1) */}
-          {!isH1 ? (
-            <div className="grid grid-cols-2 gap-2 pt-2.5 border-t border-[#27272A]/80 flex-1 min-h-0">
-              {/* Saahir Profile */}
-              <div className="space-y-1 bg-[#18181B]/40 p-2 rounded-xl border border-zinc-850 hover:bg-[#18181B]/80 transition-all flex flex-col justify-center">
-                <div className="flex items-center gap-1.5 min-w-0">
-                  <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
-                  <span className="font-bold text-xs text-white truncate">Saahir</span>
-                </div>
-                <div className="space-y-0.5">
-                  <div className="text-[10px] text-zinc-400">YTD Income:</div>
-                  <div className="font-semibold font-mono text-emerald-400 text-xs sm:text-sm">
-                    +${saahirYtd.toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 0 })}
-                  </div>
-                  <div className="text-[10px] text-zinc-400 mt-0.5">Monthly Avg:</div>
-                  <div className="font-bold font-mono text-[#F4F4F5] text-xs">
-                    +${saahirMonthlyAvg.toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 0 })}/mo
-                  </div>
-                </div>
-              </div>
-
-              {/* Yasmeen Profile */}
-              <div className="space-y-1 bg-[#18181B]/40 p-2 rounded-xl border border-zinc-850 hover:bg-[#18181B]/80 transition-all flex flex-col justify-center">
-                <div className="flex items-center gap-1.5 min-w-0">
-                  <span className="w-2 h-2 rounded-full bg-purple-500 shrink-0" />
-                  <span className="font-bold text-xs text-white truncate">Yasmeen</span>
-                </div>
-                <div className="space-y-0.5">
-                  <div className="text-[10px] text-zinc-400">YTD Income:</div>
-                  <div className="font-semibold font-mono text-purple-400 text-xs sm:text-sm">
-                    +${yasmeenYtd.toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 0 })}
-                  </div>
-                  <div className="text-[10px] text-zinc-400 mt-0.5">Monthly Avg:</div>
-                  <div className="font-bold font-mono text-[#F4F4F5] text-xs">
-                    +${yasmeenMonthlyAvg.toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 0 })}/mo
-                  </div>
-                </div>
-              </div>
-            </div>
-          ) : (
-            <div className="text-[10px] text-[#A1A1AA] flex items-center justify-between mt-1 pt-1 border-t border-[#27272A]/50">
-              <span>Combined Avg Inflows</span>
-              <span className="font-bold font-mono text-[#F4F4F5]">+${combinedMonthlyAvg.toLocaleString(undefined, { minimumFractionDigits: 0 })}/mo</span>
+          {/* Graphical Inflow Trend */}
+          {!isH1 && (
+            <div className="w-full flex-1 min-h-[65px] relative my-2">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={chartData} margin={{ top: 8, right: 6, left: -22, bottom: 0 }}>
+                  <XAxis dataKey="month" stroke="#27272A" tick={{ fill: '#A1A1AA', fontSize: 10 }} axisLine={false} tickLine={false} />
+                  <YAxis stroke="#27272A" tick={{ fill: '#71717A', fontSize: 9 }} tickFormatter={(val) => `$${(val / 1000).toFixed(0)}k`} axisLine={false} tickLine={false} />
+                  <Tooltip
+                    contentStyle={{ backgroundColor: '#18181B', border: '1px solid #27272A', borderRadius: '8px', color: '#F4F4F5' }}
+                    formatter={(val: number) => [`$${Number(val).toLocaleString()}`, `${earnerName} Inflow`]}
+                  />
+                  <Bar dataKey="amount" fill={themeColor} radius={[4, 4, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
             </div>
           )}
+
+          {/* Footer Metrics */}
+          {isH1 ? (
+            <div className="text-[11px] text-[#A1A1AA] flex items-center justify-between pt-1 border-t border-[#27272A]/50">
+              <span>{orgName} Direct Deposit</span>
+              <span className={clsx("font-semibold font-mono", textAccent)}>Bi-weekly Schedule</span>
+            </div>
+          ) : (
+            <div className="grid grid-cols-3 gap-2 pt-2 border-t border-[#27272A]/80 text-[11px] shrink-0">
+              <div>
+                <span className="text-zinc-500 block text-[10px] uppercase font-medium">Frequency</span>
+                <span className="font-semibold text-zinc-300">Bi-weekly (24x)</span>
+              </div>
+              <div>
+                <span className="text-zinc-500 block text-[10px] uppercase font-medium">Annualized</span>
+                <span className={clsx("font-semibold font-mono", textAccent)}>
+                  +${(monthlyAvg * 12).toLocaleString(undefined, { maximumFractionDigits: 0 })}/yr
+                </span>
+              </div>
+              <div className="text-right">
+                <span className="text-zinc-500 block text-[10px] uppercase font-medium">Last Deposit</span>
+                <span className="font-semibold text-zinc-300 truncate block">
+                  {recentEarnerTx ? recentEarnerTx.date : 'Semi-monthly'}
+                </span>
+              </div>
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    case 'income_card_salary': {
+      // Legacy or combined fallback: renders both earner cards side by side
+      return (
+        <div key="income_card_salary" className="w-full h-full grid grid-cols-1 md:grid-cols-2 gap-3">
+          {renderCardComponent('income_card_salary_saahir', props, cardHeight, 'medium')}
+          {renderCardComponent('income_card_salary_yasmeen', props, cardHeight, 'medium')}
         </div>
       );
     }

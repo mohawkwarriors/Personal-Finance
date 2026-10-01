@@ -121,43 +121,6 @@ export async function initDatabase() {
     const settingsResult = await sqlite.execute("SELECT value FROM app_settings WHERE key = 'simplefin_access_url' LIMIT 1;");
     const hasSimpleFin = settingsResult.rows.length > 0 && String(settingsResult.rows[0]?.value || '').startsWith('http');
 
-    const now = new Date();
-    const formatDate = (daysAgo: number) => {
-      const d = new Date(now.getTime() - daysAgo * 24 * 60 * 60 * 1000);
-      return d.toISOString().split('T')[0];
-    };
-
-    const initialTransactions = [
-      // Credit Card Expenses - Amex Gold
-      { id: 'seed_amex_1', date: formatDate(1), amount: -82.40, description: "Trader Joe's", category: 'Groceries', accountName: 'Amex Gold', accountId: 'demo_liab_2', status: 'POSTED' },
-      { id: 'seed_amex_2', date: formatDate(2), amount: -128.50, description: 'Nobu Restaurant', category: 'Restaurants', accountName: 'Amex Gold', accountId: 'demo_liab_2', status: 'POSTED' },
-      { id: 'seed_amex_3', date: formatDate(3), amount: -35.20, description: 'Uber Eats', category: 'Restaurants', accountName: 'Amex Gold', accountId: 'demo_liab_2', status: 'POSTED' },
-      { id: 'seed_amex_4', date: formatDate(5), amount: -240.00, description: 'Delta Air Lines', category: 'Travel', accountName: 'Amex Gold', accountId: 'demo_liab_2', status: 'POSTED' },
-      { id: 'seed_amex_5', date: formatDate(7), amount: -65.10, description: 'Sweetgreen', category: 'Restaurants', accountName: 'Amex Gold', accountId: 'demo_liab_2', status: 'POSTED' },
-      { id: 'seed_amex_6', date: formatDate(9), amount: -129.00, description: 'Apple Store', category: 'Shopping', accountName: 'Amex Gold', accountId: 'demo_liab_2', status: 'POSTED' },
-
-      // Credit Card Expenses - Chase Credit Card
-      { id: 'seed_chase_1', date: formatDate(1), amount: -145.20, description: 'Whole Foods Market', category: 'Groceries', accountName: 'Chase Credit', accountId: 'demo_liab_1', status: 'POSTED' },
-      { id: 'seed_chase_2', date: formatDate(2), amount: -15.49, description: 'Netflix Subscription', category: 'Subscriptions', accountName: 'Chase Credit', accountId: 'demo_liab_1', status: 'POSTED' },
-      { id: 'seed_chase_3', date: formatDate(4), amount: -24.50, description: 'Uber Rides', category: 'Car', accountName: 'Chase Credit', accountId: 'demo_liab_1', status: 'POSTED' },
-      { id: 'seed_chase_4', date: formatDate(6), amount: -18.75, description: 'Blue Bottle Coffee', category: 'Restaurants', accountName: 'Chase Credit', accountId: 'demo_liab_1', status: 'POSTED' },
-      { id: 'seed_chase_5', date: formatDate(8), amount: -58.20, description: 'Chevron Gas Station', category: 'Car', accountName: 'Chase Credit', accountId: 'demo_liab_1', status: 'POSTED' },
-      { id: 'seed_chase_6', date: formatDate(11), amount: -85.00, description: 'Equinox Gym & Fitness', category: 'Health', accountName: 'Chase Credit', accountId: 'demo_liab_1', status: 'POSTED' },
-      { id: 'seed_chase_7', date: formatDate(14), amount: -42.00, description: 'AMC Theatres Movies', category: 'Entertainment', accountName: 'Chase Credit', accountId: 'demo_liab_1', status: 'POSTED' },
-
-      // Zelle & Venmo Transfers (from Checking)
-      { id: 'seed_transfer_1', date: formatDate(2), amount: -42.50, description: 'Venmo to Alex (Dinner split)', category: 'Transfers', accountName: 'Chase Checking', accountId: 'acc_cash_1', status: 'POSTED' },
-      { id: 'seed_transfer_2', date: formatDate(4), amount: -120.00, description: 'Zelle to Sarah (Utilities reimbursement)', category: 'Transfers', accountName: 'Chase Checking', accountId: 'acc_cash_1', status: 'POSTED' },
-      { id: 'seed_transfer_3', date: formatDate(6), amount: 85.00, description: 'Venmo from Dave (Concert ticket)', category: 'Transfers', accountName: 'Chase Checking', accountId: 'acc_cash_1', status: 'POSTED' },
-      { id: 'seed_transfer_4', date: formatDate(8), amount: -75.00, description: 'Zelle to Landlord (Monthly Rent part)', category: 'Rent', accountName: 'Chase Checking', accountId: 'acc_cash_1', status: 'POSTED' },
-
-      // Stock Transfers & Dividends / Income (should be excluded from spending transactions card)
-      { id: 'seed_stock_1', date: formatDate(5), amount: -1000.00, description: 'Transfer to Vanguard S&P 500 Index Fund', category: 'Other', accountName: 'Chase Checking', accountId: 'acc_cash_1', status: 'POSTED' },
-      { id: 'seed_stock_2', date: formatDate(10), amount: -500.00, description: 'Fidelity Brokerage Account Transfer', category: 'Other', accountName: 'Chase Checking', accountId: 'acc_cash_1', status: 'POSTED' },
-      { id: 'seed_income_1', date: formatDate(3), amount: 2900.00, description: 'Tech Corp Payroll Direct Deposit', category: 'Other', accountName: 'Chase Checking', accountId: 'acc_cash_1', status: 'POSTED' },
-      { id: 'seed_income_2', date: formatDate(7), amount: 48.20, description: 'Apple Inc Dividend Distribution', category: 'Other', accountName: 'Chase Checking', accountId: 'acc_cash_1', status: 'POSTED' },
-    ];
-
     if (count === 0 && !hasSimpleFin && !process.env.SIMPLEFIN_ACCESS_URL) {
       await seedDemoTransactionsIfEmpty();
     }
@@ -181,24 +144,24 @@ export async function seedDemoTransactionsIfEmpty(): Promise<boolean> {
     const initialTransactions = [
       // Credit Card Expenses - Amex Gold
       { id: 'seed_amex_1', date: formatDate(1), amount: -82.40, description: "Trader Joe's", category: 'Groceries', accountName: 'Amex Gold', accountId: 'demo_liab_2', status: 'POSTED' },
-      { id: 'seed_amex_2', date: formatDate(2), amount: -128.50, description: 'Nobu Restaurant', category: 'Restaurants', accountName: 'Amex Gold', accountId: 'demo_liab_2', status: 'POSTED' },
-      { id: 'seed_amex_3', date: formatDate(3), amount: -35.20, description: 'Uber Eats', category: 'Restaurants', accountName: 'Amex Gold', accountId: 'demo_liab_2', status: 'POSTED' },
+      { id: 'seed_amex_2', date: formatDate(2), amount: -128.50, description: 'Nobu Restaurant', category: 'Dining', accountName: 'Amex Gold', accountId: 'demo_liab_2', status: 'POSTED' },
+      { id: 'seed_amex_3', date: formatDate(3), amount: -35.20, description: 'Uber Eats', category: 'Dining', accountName: 'Amex Gold', accountId: 'demo_liab_2', status: 'POSTED' },
       { id: 'seed_amex_4', date: formatDate(5), amount: -240.00, description: 'Delta Air Lines', category: 'Travel', accountName: 'Amex Gold', accountId: 'demo_liab_2', status: 'POSTED' },
-      { id: 'seed_amex_5', date: formatDate(7), amount: -65.10, description: 'Sweetgreen', category: 'Restaurants', accountName: 'Amex Gold', accountId: 'demo_liab_2', status: 'POSTED' },
+      { id: 'seed_amex_5', date: formatDate(7), amount: -65.10, description: 'Sweetgreen', category: 'Dining', accountName: 'Amex Gold', accountId: 'demo_liab_2', status: 'POSTED' },
       { id: 'seed_amex_6', date: formatDate(9), amount: -129.00, description: 'Apple Store', category: 'Shopping', accountName: 'Amex Gold', accountId: 'demo_liab_2', status: 'POSTED' },
 
       // Credit Card Expenses - Chase Credit Card
       { id: 'seed_chase_1', date: formatDate(1), amount: -145.20, description: 'Whole Foods Market', category: 'Groceries', accountName: 'Chase Credit', accountId: 'demo_liab_1', status: 'POSTED' },
       { id: 'seed_chase_2', date: formatDate(2), amount: -15.49, description: 'Netflix Subscription', category: 'Subscriptions', accountName: 'Chase Credit', accountId: 'demo_liab_1', status: 'POSTED' },
-      { id: 'seed_chase_3', date: formatDate(4), amount: -24.50, description: 'Uber Rides', category: 'Car', accountName: 'Chase Credit', accountId: 'demo_liab_1', status: 'POSTED' },
-      { id: 'seed_chase_4', date: formatDate(6), amount: -18.75, description: 'Blue Bottle Coffee', category: 'Restaurants', accountName: 'Chase Credit', accountId: 'demo_liab_1', status: 'POSTED' },
-      { id: 'seed_chase_5', date: formatDate(8), amount: -58.20, description: 'Chevron Gas Station', category: 'Car', accountName: 'Chase Credit', accountId: 'demo_liab_1', status: 'POSTED' },
+      { id: 'seed_chase_3', date: formatDate(4), amount: -24.50, description: 'Uber Rides', category: 'Transportation', accountName: 'Chase Credit', accountId: 'demo_liab_1', status: 'POSTED' },
+      { id: 'seed_chase_4', date: formatDate(6), amount: -18.75, description: 'Blue Bottle Coffee', category: 'Dining', accountName: 'Chase Credit', accountId: 'demo_liab_1', status: 'POSTED' },
+      { id: 'seed_chase_5', date: formatDate(8), amount: -58.20, description: 'Chevron Gas Station', category: 'Transportation', accountName: 'Chase Credit', accountId: 'demo_liab_1', status: 'POSTED' },
       { id: 'seed_chase_6', date: formatDate(11), amount: -85.00, description: 'Equinox Gym & Fitness', category: 'Health', accountName: 'Chase Credit', accountId: 'demo_liab_1', status: 'POSTED' },
       { id: 'seed_chase_7', date: formatDate(14), amount: -42.00, description: 'AMC Theatres Movies', category: 'Entertainment', accountName: 'Chase Credit', accountId: 'demo_liab_1', status: 'POSTED' },
 
       // Zelle & Venmo Transfers (from Checking)
       { id: 'seed_transfer_1', date: formatDate(2), amount: -42.50, description: 'Venmo to Alex (Dinner split)', category: 'Transfers', accountName: 'Chase Checking', accountId: 'acc_cash_1', status: 'POSTED' },
-      { id: 'seed_transfer_2', date: formatDate(4), amount: -120.00, description: 'Zelle to Sarah (Utilities reimbursement)', category: 'Transfers', accountName: 'Chase Checking', accountId: 'acc_cash_1', status: 'POSTED' },
+      { id: 'seed_transfer_2', date: formatDate(4), amount: -120.00, description: 'Zelle to Sarah (Utilities reimbursement)', category: 'Utilities', accountName: 'Chase Checking', accountId: 'acc_cash_1', status: 'POSTED' },
       { id: 'seed_transfer_3', date: formatDate(6), amount: 85.00, description: 'Venmo from Dave (Concert ticket)', category: 'Transfers', accountName: 'Chase Checking', accountId: 'acc_cash_1', status: 'POSTED' },
       { id: 'seed_transfer_4', date: formatDate(8), amount: -75.00, description: 'Zelle to Landlord (Monthly Rent part)', category: 'Rent', accountName: 'Chase Checking', accountId: 'acc_cash_1', status: 'POSTED' },
 

@@ -126,6 +126,8 @@ export const DEFAULT_CARD_SIZES: Record<CardId, CardSize> = {
   spend_kpi_cards: 'large', // Legacy fallback
 
   // Income Tab Cards
+  income_card_salary_saahir: 'medium',
+  income_card_salary_yasmeen: 'medium',
   income_card_salary: 'medium',
   income_card_dividends: 'medium',
   income_recent_inflows: 'medium',
@@ -249,7 +251,9 @@ export const DEFAULT_CARD_HEIGHTS: Record<CardId, CardHeight> = {
   spend_weekend_velocity_meter: 2,
 
   // Income Tab Cards
-  income_card_salary: 1,
+  income_card_salary_saahir: 2,
+  income_card_salary_yasmeen: 2,
+  income_card_salary: 2,
   income_card_dividends: 1,
   income_recent_inflows: 2,
   income_tax_withholding_tracker: 2,
@@ -604,7 +608,8 @@ export const DEFAULT_LAYOUT: LayoutConfig = {
   },
   income: {
     cardOrder: [
-      'income_card_salary',
+      'income_card_salary_saahir',
+      'income_card_salary_yasmeen',
       'income_card_dividends',
       'income_recent_inflows',
       'income_tax_withholding_tracker',
@@ -617,6 +622,8 @@ export const DEFAULT_LAYOUT: LayoutConfig = {
       'income_paycheck_splitter',
     ],
     cardSizes: {
+      income_card_salary_saahir: 'medium',
+      income_card_salary_yasmeen: 'medium',
       income_card_salary: 'medium',
       income_card_dividends: 'medium',
       income_recent_inflows: 'medium',
@@ -625,7 +632,9 @@ export const DEFAULT_LAYOUT: LayoutConfig = {
       income_paycheck_splitter: 'medium',
     },
     cardHeights: {
-      income_card_salary: 1,
+      income_card_salary_saahir: 2,
+      income_card_salary_yasmeen: 2,
+      income_card_salary: 2,
       income_card_dividends: 1,
       income_recent_inflows: 3,
       income_tax_withholding_tracker: 2,
@@ -1130,10 +1139,22 @@ export const TAB_CARD_DEFINITIONS: Record<string, CardDefinition[]> = {
   ],
   income: [
     {
-      id: 'income_card_salary',
-      title: 'Primary Salary (Tech Corp)',
+      id: 'income_card_salary_saahir',
+      title: "Saahir's Payroll Inflows",
       category: 'Inflow',
-      description: 'Bi-weekly tech payroll direct deposit inflow card ($5,800.00/mo)',
+      description: 'Tech payroll direct deposit inflow card for Saahir ($5,800.00/mo)',
+    },
+    {
+      id: 'income_card_salary_yasmeen',
+      title: "Yasmeen's Payroll Inflows",
+      category: 'Inflow',
+      description: 'Medical & health payroll direct deposit inflow card for Yasmeen ($5,300.00/mo)',
+    },
+    {
+      id: 'income_card_salary',
+      title: 'Household Payroll Inflows',
+      category: 'Inflow',
+      description: 'Combined bi-weekly tech & medical payroll direct deposit inflow card',
     },
     {
       id: 'income_card_dividends',
@@ -1312,7 +1333,8 @@ const LEGACY_GROUP_MIGRATION: Record<string, string[]> = {
   nw_assets_liabilities_summary: ['nw_card_total_assets', 'nw_card_total_liabilities'],
   cash_accounts_summary: ['cash_card_chase_checking', 'cash_card_ally_savings'],
   inv_taxable_quick_cards: ['inv_card_vanguard', 'inv_card_fidelity'],
-  income_sources_summary: ['income_card_salary', 'income_card_dividends'],
+  income_sources_summary: ['income_card_salary_saahir', 'income_card_salary_yasmeen', 'income_card_dividends'],
+  income_card_salary: ['income_card_salary_saahir', 'income_card_salary_yasmeen'],
 };
 
 export function parseLayoutConfigObject(parsed: any): LayoutConfig {

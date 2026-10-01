@@ -760,36 +760,38 @@ export function isTransactionMatchForAccount(tx: any, account: any, customTitle?
 
 /**
  * The standard allowed categories for spending analysis and transaction classification:
- * groceries, restaurants, rent, subscriptions, entertainment, car, travel, shopping, health, transfers, other
+ * groceries, dining, rent, subscriptions, entertainment, transportation, travel, shopping, health, transfers, utilities, other
  */
 export const APP_CATEGORIES = [
   'Groceries',
-  'Restaurants',
+  'Dining',
   'Rent',
   'Subscriptions',
   'Entertainment',
-  'Car',
+  'Transportation',
   'Travel',
   'Shopping',
   'Health',
   'Transfers',
+  'Utilities',
   'Other',
 ] as const;
 
 export type AppCategory = typeof APP_CATEGORIES[number];
 
 /**
- * Normalizes any category string into one of the 11 standard allowed categories.
+ * Normalizes any category string into one of the 12 standard allowed categories.
  */
 export function normalizeCategory(cat: string | null | undefined): AppCategory {
   if (!cat) return 'Other';
   const c = cat.trim().toLowerCase();
   if (c === 'groceries' || c === 'grocery' || c === 'supermarket') return 'Groceries';
-  if (c === 'restaurants' || c === 'restaurant' || c === 'resturants' || c === 'dining' || c === 'food' || c === 'food & drink' || c === 'cafe' || c === 'coffee') return 'Restaurants';
+  if (c === 'restaurants' || c === 'restaurant' || c === 'resturants' || c === 'dining' || c === 'food' || c === 'food & drink' || c === 'cafe' || c === 'coffee') return 'Dining';
   if (c === 'rent' || c === 'housing' || c === 'mortgage' || c === 'apartment') return 'Rent';
-  if (c === 'subscriptions' || c === 'subscription' || c === 'recurring' || c === 'utilities' || c === 'utility' || c === 'bills' || c === 'bill') return 'Subscriptions';
+  if (c === 'subscriptions' || c === 'subscription' || c === 'recurring') return 'Subscriptions';
+  if (c === 'utilities' || c === 'utility' || c === 'bills' || c === 'bill' || c === 'pge' || c === 'pg&e' || c === 'electric' || c === 'electricity' || c === 'gas bill' || c === 'water bill') return 'Utilities';
   if (c === 'entertainment' || c === 'movies' || c === 'gaming' || c === 'recreation') return 'Entertainment';
-  if (c === 'car' || c === 'transport' || c === 'auto' || c === 'gas' || c === 'automotive' || c === 'fuel' || c === 'transit' || c === 'parking') return 'Car';
+  if (c === 'car' || c === 'transport' || c === 'auto' || c === 'gas' || c === 'automotive' || c === 'fuel' || c === 'transit' || c === 'parking' || c === 'transportation') return 'Transportation';
   if (c === 'travel' || c === 'flights' || c === 'flight' || c === 'hotel' || c === 'vacation' || c === 'lodging' || c === 'airline') return 'Travel';
   if (c === 'shopping' || c === 'general shopping' || c === 'retail' || c === 'clothing' || c === 'merchandise' || c === 'electronics') return 'Shopping';
   if (c === 'health' || c === 'fitness' || c === 'medical' || c === 'pharmacy' || c === 'wellness') return 'Health';

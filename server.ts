@@ -1,3 +1,7 @@
+if (typeof (globalThis as any).__dirname === 'string' && (globalThis as any).__dirname === '.') {
+  (globalThis as any).__dirname = process.cwd();
+}
+
 import express from 'express';
 import path from 'path';
 import { createServer as createViteServer } from 'vite';
@@ -242,11 +246,12 @@ function normalizeCategory(cat: string | null | undefined): string {
   if (!cat) return 'Other';
   const c = cat.trim().toLowerCase();
   if (c === 'groceries' || c === 'grocery' || c === 'supermarket') return 'Groceries';
-  if (c === 'restaurants' || c === 'restaurant' || c === 'resturants' || c === 'dining' || c === 'food' || c === 'food & drink' || c === 'cafe' || c === 'coffee') return 'Restaurants';
+  if (c === 'restaurants' || c === 'restaurant' || c === 'resturants' || c === 'dining' || c === 'food' || c === 'food & drink' || c === 'cafe' || c === 'coffee') return 'Dining';
   if (c === 'rent' || c === 'housing' || c === 'mortgage' || c === 'apartment') return 'Rent';
-  if (c === 'subscriptions' || c === 'subscription' || c === 'recurring' || c === 'utilities' || c === 'utility' || c === 'bills' || c === 'bill') return 'Subscriptions';
+  if (c === 'subscriptions' || c === 'subscription' || c === 'recurring') return 'Subscriptions';
+  if (c === 'utilities' || c === 'utility' || c === 'bills' || c === 'bill' || c === 'pge' || c === 'pg&e' || c === 'electric' || c === 'electricity' || c === 'gas bill' || c === 'water bill') return 'Utilities';
   if (c === 'entertainment' || c === 'movies' || c === 'gaming' || c === 'recreation') return 'Entertainment';
-  if (c === 'car' || c === 'transport' || c === 'auto' || c === 'gas' || c === 'automotive' || c === 'fuel' || c === 'transit' || c === 'parking') return 'Car';
+  if (c === 'car' || c === 'transport' || c === 'auto' || c === 'gas' || c === 'automotive' || c === 'fuel' || c === 'transit' || c === 'parking' || c === 'transportation') return 'Transportation';
   if (c === 'travel' || c === 'flights' || c === 'flight' || c === 'hotel' || c === 'vacation' || c === 'lodging' || c === 'airline') return 'Travel';
   if (c === 'shopping' || c === 'general shopping' || c === 'retail' || c === 'clothing' || c === 'merchandise' || c === 'electronics') return 'Shopping';
   if (c === 'health' || c === 'fitness' || c === 'medical' || c === 'pharmacy' || c === 'wellness') return 'Health';
@@ -264,12 +269,12 @@ function categorizeTransactionWithRules(description: string, learnedRules: Learn
     }
   }
 
-  // Priority 2: Built-in heuristics for the 11 target categories
+  // Priority 2: Built-in heuristics for the 12 target categories
   // Groceries
   if (/(kroger|publix|safeway|whole foods|trader joe|grocery|heb|h-e-b|walmart|target grocery|costco|market|supermarket|aldi|food lion|instacart|sprouts|wegmans)/.test(desc)) return 'Groceries';
 
-  // Restaurants
-  if (/(restaurant|cafe|coffee|starbucks|mcdonald|doordash|uber eat|dining|burger|pizza|chipotle|dunkin|subway|taco bell|panera|grubhub|sweetgreen|shake shack|in-n-out|philz|blue bottle|peet|nobu|sushi|bakery|bar & grill|bistro)/.test(desc)) return 'Restaurants';
+  // Dining
+  if (/(restaurant|cafe|coffee|starbucks|mcdonald|doordash|uber eat|dining|burger|pizza|chipotle|dunkin|subway|taco bell|panera|grubhub|sweetgreen|shake shack|in-n-out|philz|blue bottle|peet|nobu|sushi|bakery|bar & grill|bistro)/.test(desc)) return 'Dining';
 
   // Rent
   if (/(rent|apartment|lease|landlord|housing|hoa fee|property management)/.test(desc)) return 'Rent';
@@ -277,11 +282,14 @@ function categorizeTransactionWithRules(description: string, learnedRules: Learn
   // Subscriptions
   if (/(netflix|spotify|hbo|hulu|disney|apple\.com\/bill|youtube premium|prime video|paramount|peacock|nyt|chatgpt|openai|icloud|dropbox|github|adobe|microsoft|patreon|audible|gym membership|membership)/.test(desc)) return 'Subscriptions';
 
+  // Utilities
+  if (/(electric|power|pge|pg&e|utility|utilities|water|gas bill|con edison|sewer|trash|verizon|at&t|att|t-mobile|tmobile|comcast|xfinity|wifi|internet)/.test(desc)) return 'Utilities';
+
   // Entertainment
   if (/(amc|regal|cinema|theatre|theater|ticketmaster|concert|eventbrite|bowling|golf|steam|playstation|nintendo|xbox|museum|zoo|aquarium|festival|arcade)/.test(desc)) return 'Entertainment';
 
-  // Car
-  if (/(uber\b|lyft\b|gas|shell|chevron|exxon|mobil|bp\b|speedway|valero|arco|parking|toll|ezpass|dmv|auto repair|oil change|jiffy lube|tesla supercharg|car wash|toyota|honda|ford|mechanic)/.test(desc)) return 'Car';
+  // Transportation
+  if (/(uber\b|lyft\b|gas|shell|chevron|exxon|mobil|bp\b|speedway|valero|arco|parking|toll|ezpass|dmv|auto repair|oil change|jiffy lube|tesla supercharg|car wash|toyota|honda|ford|mechanic)/.test(desc)) return 'Transportation';
 
   // Travel
   if (/(airline|air lines|delta|united airlines|american airlines|southwest|jetblue|alaska air|hotel|marriott|hilton|hyatt|airbnb|vrbo|expedia|booking\.com|kayak|hertz|avis|enterprise rent|car rental|resort|flight)/.test(desc)) return 'Travel';
@@ -935,8 +943,35 @@ app.post('/api/backup', async (req, res) => {
 
 app.get('/api/layout', async (req, res) => {
   try {
-    const savedLayout = await db.select().from(appSettings).where(eq(appSettings.key, 'layout_config')).limit(1);
-    const savedTime = await db.select().from(appSettings).where(eq(appSettings.key, 'layout_config_updated_at')).limit(1);
+    let savedLayout = await db.select().from(appSettings).where(eq(appSettings.key, 'layout_config')).limit(1);
+    let savedTime = await db.select().from(appSettings).where(eq(appSettings.key, 'layout_config_updated_at')).limit(1);
+
+    // Auto-restore layout from persistent JSON backup file if SQLite database was reset or reinitialized
+    const backupPath = path.join(process.cwd(), 'db', 'layout_backup.json');
+    if (savedLayout.length === 0 && fs.existsSync(backupPath)) {
+      try {
+        const backupData = JSON.parse(fs.readFileSync(backupPath, 'utf-8'));
+        if (backupData && backupData.layoutConfig) {
+          console.log('[Auto-Restore] Restoring layout config from persistent backup file:', backupPath);
+          await db.insert(appSettings).values({
+            key: 'layout_config',
+            value: JSON.stringify(backupData.layoutConfig),
+          }).onConflictDoUpdate({ target: appSettings.key, set: { value: JSON.stringify(backupData.layoutConfig) } });
+
+          const tVal = String(backupData.updatedAt || Date.now());
+          await db.insert(appSettings).values({
+            key: 'layout_config_updated_at',
+            value: tVal,
+          }).onConflictDoUpdate({ target: appSettings.key, set: { value: tVal } });
+
+          savedLayout = [{ key: 'layout_config', value: JSON.stringify(backupData.layoutConfig) }];
+          savedTime = [{ key: 'layout_config_updated_at', value: tVal }];
+        }
+      } catch (backupErr) {
+        console.error('Failed to restore layout config from backup file:', backupErr);
+      }
+    }
+
     if (savedLayout.length > 0 && savedLayout[0].value) {
       try {
         const config = JSON.parse(savedLayout[0].value);
@@ -978,6 +1013,17 @@ app.post('/api/layout', async (req, res) => {
       set: { value: timeVal }
     });
 
+    // Write persistent backup file to guarantee data survival across container resets
+    const backupDir = path.join(process.cwd(), 'db');
+    if (!fs.existsSync(backupDir)) {
+      fs.mkdirSync(backupDir, { recursive: true });
+    }
+    fs.writeFileSync(
+      path.join(backupDir, 'layout_backup.json'),
+      JSON.stringify({ layoutConfig, updatedAt: Number(timeVal) }, null, 2),
+      'utf-8'
+    );
+
     res.json({ success: true, updatedAt: Number(timeVal) });
   } catch (error: any) {
     res.status(500).json({ error: error.message });
@@ -986,18 +1032,64 @@ app.post('/api/layout', async (req, res) => {
 
 app.get('/api/account-settings', async (req, res) => {
   try {
-    const customNames = await db.select().from(appSettings).where(eq(appSettings.key, 'custom_account_names')).limit(1);
-    const classifications = await db.select().from(appSettings).where(eq(appSettings.key, 'account_classifications')).limit(1);
-    const visibility = await db.select().from(appSettings).where(eq(appSettings.key, 'account_visibility')).limit(1);
-    const ownership = await db.select().from(appSettings).where(eq(appSettings.key, 'account_ownership')).limit(1);
-    const showZakat = await db.select().from(appSettings).where(eq(appSettings.key, 'show_zakat_tab')).limit(1);
-    const zakatSettings = await db.select().from(appSettings).where(eq(appSettings.key, 'zakat_settings')).limit(1);
-    const rentalProps = await db.select().from(appSettings).where(eq(appSettings.key, 'rental_properties')).limit(1);
-    const rentalExp = await db.select().from(appSettings).where(eq(appSettings.key, 'rental_expenses')).limit(1);
-    const rentalUpg = await db.select().from(appSettings).where(eq(appSettings.key, 'rental_upgrades')).limit(1);
-    const finTrackerData = await db.select().from(appSettings).where(eq(appSettings.key, 'finance_tracker_data')).limit(1);
-    const graphFilters = await db.select().from(appSettings).where(eq(appSettings.key, 'graph_account_filters')).limit(1);
-    const settingsTime = await db.select().from(appSettings).where(eq(appSettings.key, 'settings_updated_at')).limit(1);
+    let customNames = await db.select().from(appSettings).where(eq(appSettings.key, 'custom_account_names')).limit(1);
+    let classifications = await db.select().from(appSettings).where(eq(appSettings.key, 'account_classifications')).limit(1);
+    let visibility = await db.select().from(appSettings).where(eq(appSettings.key, 'account_visibility')).limit(1);
+    let ownership = await db.select().from(appSettings).where(eq(appSettings.key, 'account_ownership')).limit(1);
+    let showZakat = await db.select().from(appSettings).where(eq(appSettings.key, 'show_zakat_tab')).limit(1);
+    let zakatSettings = await db.select().from(appSettings).where(eq(appSettings.key, 'zakat_settings')).limit(1);
+    let rentalProps = await db.select().from(appSettings).where(eq(appSettings.key, 'rental_properties')).limit(1);
+    let rentalExp = await db.select().from(appSettings).where(eq(appSettings.key, 'rental_expenses')).limit(1);
+    let rentalUpg = await db.select().from(appSettings).where(eq(appSettings.key, 'rental_upgrades')).limit(1);
+    let finTrackerData = await db.select().from(appSettings).where(eq(appSettings.key, 'finance_tracker_data')).limit(1);
+    let graphFilters = await db.select().from(appSettings).where(eq(appSettings.key, 'graph_account_filters')).limit(1);
+    let settingsTime = await db.select().from(appSettings).where(eq(appSettings.key, 'settings_updated_at')).limit(1);
+
+    // Auto-restore settings from persistent JSON backup file if SQLite database was reset or reinitialized
+    const backupPath = path.join(process.cwd(), 'db', 'settings_backup.json');
+    if (customNames.length === 0 && classifications.length === 0 && fs.existsSync(backupPath)) {
+      try {
+        const backupData = JSON.parse(fs.readFileSync(backupPath, 'utf-8'));
+        console.log('[Auto-Restore] Restoring account-settings from persistent backup file:', backupPath);
+        if (backupData) {
+          const insertSetting = async (key: string, val: any) => {
+            if (val === undefined || val === null) return;
+            const strVal = typeof val === 'string' ? val : JSON.stringify(val);
+            await db.insert(appSettings).values({ key, value: strVal }).onConflictDoUpdate({ target: appSettings.key, set: { value: strVal } });
+          };
+
+          await insertSetting('custom_account_names', backupData.customNames);
+          await insertSetting('account_classifications', backupData.classifications);
+          await insertSetting('account_visibility', backupData.visibility);
+          await insertSetting('account_ownership', backupData.ownership);
+          if (backupData.showZakatTab !== undefined && backupData.showZakatTab !== null) {
+            await insertSetting('show_zakat_tab', String(backupData.showZakatTab));
+          }
+          await insertSetting('zakat_settings', backupData.zakatSettings);
+          await insertSetting('rental_properties', backupData.rentalProperties);
+          await insertSetting('rental_expenses', backupData.rentalExpenses);
+          await insertSetting('rental_upgrades', backupData.rentalUpgrades);
+          await insertSetting('finance_tracker_data', backupData.financeTrackerData);
+          await insertSetting('graph_account_filters', backupData.graphAccountFilters);
+          await insertSetting('settings_updated_at', String(backupData.updatedAt || Date.now()));
+
+          customNames = await db.select().from(appSettings).where(eq(appSettings.key, 'custom_account_names')).limit(1);
+          classifications = await db.select().from(appSettings).where(eq(appSettings.key, 'account_classifications')).limit(1);
+          visibility = await db.select().from(appSettings).where(eq(appSettings.key, 'account_visibility')).limit(1);
+          ownership = await db.select().from(appSettings).where(eq(appSettings.key, 'account_ownership')).limit(1);
+          showZakat = await db.select().from(appSettings).where(eq(appSettings.key, 'show_zakat_tab')).limit(1);
+          zakatSettings = await db.select().from(appSettings).where(eq(appSettings.key, 'zakat_settings')).limit(1);
+          rentalProps = await db.select().from(appSettings).where(eq(appSettings.key, 'rental_properties')).limit(1);
+          rentalExp = await db.select().from(appSettings).where(eq(appSettings.key, 'rental_expenses')).limit(1);
+          rentalUpg = await db.select().from(appSettings).where(eq(appSettings.key, 'rental_upgrades')).limit(1);
+          finTrackerData = await db.select().from(appSettings).where(eq(appSettings.key, 'finance_tracker_data')).limit(1);
+          graphFilters = await db.select().from(appSettings).where(eq(appSettings.key, 'graph_account_filters')).limit(1);
+          settingsTime = await db.select().from(appSettings).where(eq(appSettings.key, 'settings_updated_at')).limit(1);
+        }
+      } catch (backupErr) {
+        console.error('Failed to restore settings from backup file:', backupErr);
+      }
+    }
 
     res.json({
       customNames: customNames[0]?.value ? JSON.parse(customNames[0].value) : {},
@@ -1119,10 +1211,57 @@ app.post('/api/account-settings', async (req, res) => {
       value: timeVal,
     }).onConflictDoUpdate({ target: appSettings.key, set: { value: timeVal } });
 
+    // Backup to persistent JSON file to survive any container restarts / resets
+    const backupDir = path.join(process.cwd(), 'db');
+    if (!fs.existsSync(backupDir)) {
+      fs.mkdirSync(backupDir, { recursive: true });
+    }
+    const backupPath = path.join(backupDir, 'settings_backup.json');
+    let existingBackup: any = {};
+    if (fs.existsSync(backupPath)) {
+      try { existingBackup = JSON.parse(fs.readFileSync(backupPath, 'utf-8')); } catch {}
+    }
+    const mergedBackup = {
+      customNames: customNames !== undefined ? customNames : existingBackup.customNames,
+      classifications: classifications !== undefined ? classifications : existingBackup.classifications,
+      visibility: visibility !== undefined ? visibility : existingBackup.visibility,
+      ownership: ownership !== undefined ? ownership : existingBackup.ownership,
+      showZakatTab: showZakatTab !== undefined ? showZakatTab : existingBackup.showZakatTab,
+      zakatSettings: zakatSettings !== undefined ? zakatSettings : existingBackup.zakatSettings,
+      rentalProperties: rentalProperties !== undefined ? rentalProperties : existingBackup.rentalProperties,
+      rentalExpenses: rentalExpenses !== undefined ? rentalExpenses : existingBackup.rentalExpenses,
+      rentalUpgrades: rentalUpgrades !== undefined ? rentalUpgrades : existingBackup.rentalUpgrades,
+      financeTrackerData: financeTrackerData !== undefined ? financeTrackerData : existingBackup.financeTrackerData,
+      graphAccountFilters: graphAccountFilters !== undefined ? graphAccountFilters : existingBackup.graphAccountFilters,
+      updatedAt: Number(timeVal),
+    };
+    fs.writeFileSync(backupPath, JSON.stringify(mergedBackup, null, 2), 'utf-8');
+
     res.json({ success: true, updatedAt: Number(timeVal) });
   } catch (error: any) {
     res.status(500).json({ error: error.message });
   }
+});
+
+app.get(['/manifest.json', '/manifest.webmanifest', '/api/manifest.json'], (req, res) => {
+  const manifestPath = path.join(process.cwd(), 'public', 'manifest.json');
+  if (fs.existsSync(manifestPath)) {
+    res.setHeader('Content-Type', 'application/manifest+json');
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    return res.sendFile(manifestPath);
+  }
+  res.status(404).send('Manifest not found');
+});
+
+app.get(['/apple-touch-icon.png', '/api/apple-touch-icon.png', '/pwa-192x192.png', '/pwa-512x512.png', '/pwa-maskable-512x512.png'], (req, res) => {
+  const filename = path.basename(req.path);
+  const iconPath = path.join(process.cwd(), 'public', filename);
+  if (fs.existsSync(iconPath)) {
+    res.setHeader('Content-Type', 'image/png');
+    res.setHeader('Cache-Control', 'public, max-age=86400');
+    return res.sendFile(iconPath);
+  }
+  res.status(404).send('Icon not found');
 });
 
 app.get(['/icon.svg', '/api/icon.svg'], (req, res) => {
