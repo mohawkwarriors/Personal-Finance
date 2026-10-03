@@ -9,10 +9,10 @@ import { renderCardComponent, CardRenderProps } from './components/CardRegistry'
 import { TabCardRenderer } from './components/TabCardRenderer';
 import { RentalPropertyToolbar } from './components/RentalPropertyToolbar';
 import { BrandIcon } from './components/BrandIcon';
-import { PWAInstallButton } from './components/PWAInstallButton';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { AccountCategorizationModal } from './components/AccountCategorizationModal';
 import { SmartCategorizationRulesModal } from './components/SmartCategorizationRulesModal';
+import { MobileBottomNav } from './components/MobileBottomNav';
 import {
   AccountCategory,
   AccountOwnership,
@@ -78,6 +78,17 @@ const SECTION_TABS = [
   { id: 'zakat', label: 'Zakat' },
 ] as const;
 
+const DEMO_FALLBACK_ACCOUNTS = [
+  { id: 'demo_cash_1', name: 'Chase Checking', balance: 8450, category: 'cash', ownership: 'joint', orgName: 'Chase' },
+  { id: 'demo_cash_2', name: 'High Yield Savings', balance: 24200, category: 'cash', ownership: 'joint', orgName: 'Marcus by Goldman' },
+  { id: 'demo_inv_1', name: 'Vanguard Index Fund', balance: 68500, category: 'investment_taxable', ownership: 'saahir', orgName: 'Vanguard' },
+  { id: 'demo_inv_2', name: 'Fidelity Brokerage', balance: 46350, category: 'investment_taxable', ownership: 'yasmeen', orgName: 'Fidelity' },
+  { id: 'demo_ret_1', name: 'Tech 401(k)', balance: 94800, category: 'retirement_tax_sheltered', ownership: 'saahir', orgName: 'Empower' },
+  { id: 'demo_ret_2', name: 'Roth IRA', balance: 38200, category: 'retirement_tax_sheltered', ownership: 'yasmeen', orgName: 'Vanguard' },
+  { id: 'demo_liab_1', name: 'Chase Sapphire Reserve', balance: -2450, category: 'credit_card', ownership: 'joint', orgName: 'Chase' },
+  { id: 'demo_liab_2', name: 'Amex Gold Card', balance: -1850, category: 'credit_card', ownership: 'joint', orgName: 'American Express' },
+];
+
 export default function App() {
   const [showZakatTab, setShowZakatTab] = useState<boolean>(() => {
     return localStorage.getItem('finance_show_zakat_tab') === 'true'; // false by default
@@ -86,8 +97,10 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<'overview' | 'networth' | 'cash' | 'investments' | 'retirement' | 'spending' | 'income' | 'rentals' | 'zakat'>('overview');
 
   // Touch swipe states
-  const [touchStart, setTouchStart] = useState<number | null>(null);
-  const [touchEnd, setTouchEnd] = useState<number | null>(null);
+  const [touchStartX, setTouchStartX] = useState<number | null>(null);
+  const [touchStartY, setTouchStartY] = useState<number | null>(null);
+  const [touchEndX, setTouchEndX] = useState<number | null>(null);
+  const [touchEndY, setTouchEndY] = useState<number | null>(null);
 
   // Linked Account Custom Classifications, Visibility & Ownership (Dynamic tab routing)
   const [classifications, setClassifications] = useState<AccountClassificationMap>(() => loadAccountClassifications());
@@ -191,21 +204,32 @@ export default function App() {
   }, [showZakatTab]);
 
   const handleTouchStart = (e: React.TouchEvent) => {
-    setTouchEnd(null);
-    setTouchStart(e.targetTouches[0].clientX);
+    const target = e.target as HTMLElement | null;
+    if (target?.closest('button, input, select, textarea, [role="slider"], .recharts-responsive-container, canvas, a')) {
+      return;
+    }
+    setTouchEndX(null);
+    setTouchEndY(null);
+    setTouchStartX(e.targetTouches[0].clientX);
+    setTouchStartY(e.targetTouches[0].clientY);
   };
 
   const handleTouchMove = (e: React.TouchEvent) => {
-    setTouchEnd(e.targetTouches[0].clientX);
+    if (touchStartX === null) return;
+    setTouchEndX(e.targetTouches[0].clientX);
+    setTouchEndY(e.targetTouches[0].clientY);
   };
 
   const handleTouchEnd = () => {
-    if (touchStart === null || touchEnd === null) return;
-    const distance = touchStart - touchEnd;
-    const isLeftSwipe = distance > 75; // Swipe Left -> Next Tab
-    const isRightSwipe = distance < -75; // Swipe Right -> Previous Tab
+    if (touchStartX === null || touchEndX === null || touchStartY === null || touchEndY === null) return;
+    const distanceX = touchStartX - touchEndX;
+    const distanceY = touchStartY - touchEndY;
 
-    if (isLeftSwipe || isRightSwipe) {
+    // Only switch tabs if swipe was primarily horizontal and exceeded 60px
+    if (Math.abs(distanceX) > Math.abs(distanceY) * 1.4 && Math.abs(distanceX) > 60) {
+      const isLeftSwipe = distanceX > 0; // Swipe Left -> Next Tab
+      const isRightSwipe = distanceX < 0; // Swipe Right -> Previous Tab
+
       const currentIndex = visibleTabs.findIndex((t) => t.id === activeTab);
       if (currentIndex !== -1) {
         if (isLeftSwipe && currentIndex < visibleTabs.length - 1) {
@@ -215,24 +239,67 @@ export default function App() {
         }
       }
     }
+    setTouchStartX(null);
+    setTouchStartY(null);
+    setTouchEndX(null);
+    setTouchEndY(null);
   };
   const [isSyncing, setIsSyncing] = useState(false);
   const [syncFeedback, setSyncFeedback] = useState<{ message: string; isError?: boolean } | null>(null);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [accounts, setAccounts] = useState<any[]>([]);
 
+  // Real Data vs Demo Data mode toggle state
+  const [dataSourceMode, setDataSourceMode] = useState<'real' | 'demo'>(() => {
+    if (typeof window !== 'undefined') {
+      const saved = localStorage.getItem('personal_finance_data_source_mode');
+      if (saved === 'real' || saved === 'demo') return saved;
+    }
+    return 'demo'; // Default to demo so starter dashboard is rich, but toggleable to real live data anytime
+  });
+
+  const handleSetDataSourceMode = async (mode: 'real' | 'demo') => {
+    setDataSourceMode(mode);
+    if (typeof window !== 'undefined') {
+      localStorage.setItem('personal_finance_data_source_mode', mode);
+    }
+    if (mode === 'demo') {
+      if (!transactions.some((t) => t.id.startsWith('seed_'))) {
+        try {
+          await fetch('/api/transactions/seed-demo', { method: 'POST' });
+          await fetchTransactions();
+        } catch (err) {
+          console.error('Failed to load demo transactions', err);
+        }
+      }
+    }
+  };
+
+  const effectiveAccounts = React.useMemo(() => {
+    if (dataSourceMode === 'real') {
+      return accounts.filter((a) => !a.id.startsWith('demo_'));
+    }
+    return accounts.length > 0 ? accounts : DEMO_FALLBACK_ACCOUNTS;
+  }, [accounts, dataSourceMode]);
+
+  const effectiveTransactions = React.useMemo(() => {
+    if (dataSourceMode === 'real') {
+      return transactions.filter((t) => !t.id.startsWith('seed_') && !t.id.startsWith('demo_'));
+    }
+    return transactions;
+  }, [transactions, dataSourceMode]);
+
   const enrichedAccounts = React.useMemo(() => {
-    return accounts.map((acc) => ({
+    return effectiveAccounts.map((acc) => ({
       ...acc,
       isHidden: isAccountHidden(acc, visibility),
       ownership: getAccountOwnership(acc, ownership),
     }));
-  }, [accounts, visibility, ownership]);
+  }, [effectiveAccounts, visibility, ownership]);
 
   const activeVisibleAccounts = React.useMemo(() => {
     return enrichedAccounts.filter((acc) => !acc.isHidden);
   }, [enrichedAccounts]);
-  const [isClearingDemo, setIsClearingDemo] = useState(false);
   const [netWorthData, setNetWorthData] = useState<any[]>([]);
   const [netWorthTimeframe, setNetWorthTimeframe] = useState<TimeframeOption>('1Y');
   const [cashTimeframe, setCashTimeframe] = useState<TimeframeOption>('1Y');
@@ -583,26 +650,6 @@ export default function App() {
     }
   };
 
-  const handleClearDemoData = async () => {
-    if (!window.confirm('Are you sure you want to remove all sample / demo transactions?')) return;
-    setIsClearingDemo(true);
-    try {
-      const res = await fetch('/api/transactions/demo', { method: 'DELETE' });
-      if (res.ok) {
-        await fetchTransactions();
-        setSyncFeedback({
-          message: 'Sample demo transactions removed.',
-          isError: false,
-        });
-      }
-    } catch (e) {
-      console.error('Failed to clear demo transactions', e);
-    } finally {
-      setIsClearingDemo(false);
-      setTimeout(() => setSyncFeedback(null), 4000);
-    }
-  };
-
   const fetchSimpleFinStatus = async () => {
     try {
       const res = await fetch('/api/simplefin/status');
@@ -750,10 +797,10 @@ export default function App() {
       ];
     }
     return data;
-  }, [transactions, visibility]);
+  }, [effectiveTransactions, visibility]);
 
   const currentMonthName = React.useMemo(() => {
-    const expenses = transactions.filter(t => t.amount < 0);
+    const expenses = effectiveTransactions.filter(t => t.amount < 0);
     if (expenses.length > 0) {
       const latestDate = new Date(expenses[0].date);
       if (!isNaN(latestDate.getTime())) {
@@ -761,7 +808,7 @@ export default function App() {
       }
     }
     return format(new Date(), 'MMMM');
-  }, [transactions]);
+  }, [effectiveTransactions]);
 
   const totalSpending = React.useMemo(() => {
     return spendingData.reduce((acc, curr) => acc + curr.value, 0);
@@ -828,7 +875,7 @@ export default function App() {
 
   const spendingBarData = React.useMemo(() => {
     const months = getMonthsForTimeframe(spendingTimeframe);
-    const expenses = transactions.filter(t => t.amount < 0);
+    const expenses = effectiveTransactions.filter(t => t.amount < 0);
 
     const monthlyTotals: Record<string, number> = {};
     expenses.forEach(tx => {
@@ -1421,10 +1468,11 @@ export default function App() {
     THEME,
     accounts: activeVisibleAccounts,
     allAccounts: enrichedAccounts,
+    dataSourceMode,
     visibility,
     ownership,
     customTitles: layoutConfig[activeTab]?.customTitles || {},
-    transactions,
+    transactions: effectiveTransactions,
     netWorthData,
     netWorthTimeframe,
     setNetWorthTimeframe,
@@ -1526,17 +1574,17 @@ export default function App() {
             </div>
             
             {/* Mobile Actions (Sync Status & Customize Gear) */}
-            <div className="flex items-center gap-1.5 md:hidden">
-              <PWAInstallButton />
+            <div className="flex items-center gap-2 md:hidden">
               <button
                 onClick={() => { setIsConfigModalOpen(true); setConfigError(null); setConfigSuccess(null); }}
                 className={clsx(
-                  "p-2 rounded-lg border transition-all duration-200 cursor-pointer flex items-center justify-center",
+                  "min-h-[44px] min-w-[44px] p-2.5 rounded-xl border transition-all duration-200 cursor-pointer flex items-center justify-center active:scale-95",
                   simpleFinStatus?.connected
-                    ? "border-emerald-500/40 text-emerald-400 bg-emerald-500/10"
-                    : "border-red-500/40 text-red-400 bg-red-500/10"
+                    ? "border-emerald-500/40 text-emerald-400 bg-emerald-500/10 active:bg-emerald-500/20"
+                    : "border-red-500/40 text-red-400 bg-red-500/10 active:bg-red-500/20"
                 )}
                 title={simpleFinStatus?.connected ? "SimpleFIN Bridge: Connected" : "Configure SimpleFIN Bridge"}
+                aria-label={simpleFinStatus?.connected ? "SimpleFIN Bridge: Connected" : "Configure SimpleFIN Bridge"}
               >
                 <RefreshCw className={clsx("w-4 h-4", isSyncing && "animate-spin")} />
               </button>
@@ -1544,14 +1592,15 @@ export default function App() {
               <button
                 onClick={() => setIsEditLayoutMode(!isEditLayoutMode)}
                 className={clsx(
-                  "p-2 rounded-lg border transition-all duration-200 cursor-pointer flex items-center justify-center",
+                  "min-h-[44px] min-w-[44px] p-2.5 rounded-xl border transition-all duration-200 cursor-pointer flex items-center justify-center active:scale-95",
                   isEditLayoutMode
                     ? "bg-blue-600 border-blue-400 text-white shadow-md shadow-blue-500/20"
-                    : "bg-[#18181B] border-[#27272A] text-[#A1A1AA]"
+                    : "bg-[#18181B] border-[#27272A] text-[#A1A1AA] active:bg-[#27272A]"
                 )}
                 title="Customize Layout"
+                aria-label="Customize Layout"
               >
-                <Settings className={clsx("w-4 h-4 transition-transform duration-300", isEditLayoutMode && "rotate-90")} />
+                <Settings className={clsx("w-4 h-4 transition-transform duration-300", isEditLayoutMode && "rotate-90 text-white")} />
               </button>
             </div>
           </div>
@@ -1703,8 +1752,6 @@ export default function App() {
               <span>{simpleFinStatus?.connected ? 'Connected' : 'Configure'}</span>
             </button>
 
-            <PWAInstallButton />
-
             {/* Settings Gear Toggle Button */}
             <button
               id="layout-settings-toggle-btn"
@@ -1727,7 +1774,7 @@ export default function App() {
         </div>
       </nav>
 
-      <main className="max-w-7xl mx-auto px-4 py-8">
+      <main className="max-w-7xl mx-auto px-3 sm:px-4 py-6 sm:py-8 pb-28 md:pb-8">
         {activeTab === 'rentals' && currentRentalProperty && (
           <RentalPropertyToolbar
             properties={rentalProperties}
@@ -1756,16 +1803,17 @@ export default function App() {
       {/* SimpleFIN Bridge Modal */}
       <AnimatePresence>
         {isConfigModalOpen && (
-          <div className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
             <motion.div 
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.95 }}
-              className="bg-[#18181B] border border-[#27272A] rounded-2xl w-full max-w-lg p-6 shadow-2xl relative text-[#F4F4F5]"
+              className="bg-[#18181B] border border-[#27272A] rounded-2xl sm:rounded-3xl w-full max-w-lg p-5 sm:p-6 shadow-2xl relative text-[#F4F4F5] max-h-[88vh] overflow-y-auto"
             >
               <button 
                 onClick={() => setIsConfigModalOpen(false)}
-                className="absolute top-5 right-5 text-[#A1A1AA] hover:text-[#F4F4F5] p-1 rounded-lg hover:bg-[#27272A] transition-colors"
+                className="absolute top-4 right-4 sm:top-5 sm:right-5 text-[#A1A1AA] hover:text-[#F4F4F5] min-h-[44px] min-w-[44px] rounded-xl hover:bg-[#27272A] flex items-center justify-center transition-colors"
+                aria-label="Close modal"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -1780,23 +1828,71 @@ export default function App() {
                 </div>
               </div>
 
-              <div className={clsx(
-                "p-3.5 rounded-xl border mb-3 text-xs flex items-center justify-between",
-                simpleFinStatus?.connected 
-                  ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-300"
-                  : "bg-red-500/10 border-red-500/30 text-red-300"
-              )}>
-                <div className="flex items-center gap-2">
-                  <span className={clsx("w-2 h-2 rounded-full", simpleFinStatus?.connected ? "bg-emerald-400 animate-pulse" : "bg-red-500")} />
-                  <span>
-                    Status: <strong className="text-white font-medium">{simpleFinStatus?.connected ? 'Connected (Live Sync Active)' : 'Not Configured (Demo Mode)'}</strong>
+              {/* Data Source Mode Toggle Under Syncing Setting */}
+              <div className="bg-[#0A0A0A] border border-[#27272A] rounded-xl p-3.5 mb-4 space-y-2.5">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <div className="text-xs font-semibold text-white flex items-center gap-1.5">
+                      <Sliders className="w-3.5 h-3.5 text-emerald-400" />
+                      <span>Data Source Mode</span>
+                    </div>
+                    <p className="text-[11px] text-zinc-400 mt-0.5">
+                      Toggle whether the dashboard reflects real live bank feeds or sample demo figures
+                    </p>
+                  </div>
+
+                  {/* Toggle button under syncing setting */}
+                  <div className="inline-flex items-center p-1 bg-[#18181B] border border-[#27272A] rounded-xl self-start sm:self-auto shrink-0 shadow-inner">
+                    <button
+                      type="button"
+                      id="modal-toggle-real-data-btn"
+                      onClick={() => handleSetDataSourceMode('real')}
+                      className={clsx(
+                        "px-3 py-1.5 rounded-lg text-xs font-medium transition-all flex items-center gap-1.5 cursor-pointer",
+                        dataSourceMode === 'real'
+                          ? "bg-emerald-500 text-black font-semibold shadow-md shadow-emerald-500/25"
+                          : "text-zinc-400 hover:text-white hover:bg-white/5"
+                      )}
+                    >
+                      <ShieldCheck className={clsx("w-3.5 h-3.5", dataSourceMode === 'real' ? "text-black" : "text-emerald-400")} />
+                      <span>Real Data</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      id="modal-toggle-demo-data-btn"
+                      onClick={() => handleSetDataSourceMode('demo')}
+                      className={clsx(
+                        "px-3 py-1.5 rounded-lg text-xs font-medium transition-all flex items-center gap-1.5 cursor-pointer",
+                        dataSourceMode === 'demo'
+                          ? "bg-blue-600 text-white font-semibold shadow-md shadow-blue-500/25"
+                          : "text-zinc-400 hover:text-white hover:bg-white/5"
+                      )}
+                    >
+                      <Sparkles className={clsx("w-3.5 h-3.5", dataSourceMode === 'demo' ? "text-white" : "text-blue-400")} />
+                      <span>Demo Data</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div className="pt-2 border-t border-[#27272A]/70 flex items-center justify-between text-[11px]">
+                  <span className="text-zinc-400 flex items-center gap-1.5">
+                    <span>Active mode:</span>
+                    <span className={clsx(
+                      "font-semibold px-2 py-0.5 rounded-md border text-[10px]",
+                      dataSourceMode === 'real'
+                        ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-400"
+                        : "bg-blue-500/10 border-blue-500/30 text-blue-400"
+                    )}>
+                      {dataSourceMode === 'real' ? '● Real Live Data' : '★ Demo Sample Data'}
+                    </span>
+                  </span>
+                  <span className="text-[10px] text-zinc-500 hidden sm:inline">
+                    {dataSourceMode === 'real'
+                      ? (simpleFinStatus?.connected ? 'Live synced SimpleFIN transactions & accounts' : 'Showing real empty state (no sample data)')
+                      : 'Sample transactions, accounts & payroll models'}
                   </span>
                 </div>
-                {simpleFinStatus?.maskedUrl && (
-                  <span className="font-mono text-[10px] text-zinc-400 max-w-[220px] text-right" title={simpleFinStatus.maskedUrl}>
-                    {simpleFinStatus.maskedUrl}
-                  </span>
-                )}
               </div>
 
               {/* Sync & Data Management Action Panel */}
@@ -1836,19 +1932,6 @@ export default function App() {
                           <RefreshCw className={clsx("w-3.5 h-3.5", isSyncing && "animate-spin text-emerald-400")} />
                           <span>{isSyncing ? "Syncing..." : "Sync Now"}</span>
                         </button>
-
-                        {transactions.some(t => t.id.startsWith('seed_') || t.id.startsWith('tx_')) && (
-                          <button
-                            type="button"
-                            onClick={handleClearDemoData}
-                            disabled={isClearingDemo}
-                            className="px-3 py-2 rounded-xl text-xs font-medium border border-rose-500/30 bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 transition-all flex items-center gap-1.5 shrink-0"
-                            title="Remove sample and demo transactions from SQLite"
-                          >
-                            <Trash2 className="w-3.5 h-3.5 text-rose-400" />
-                            <span>{isClearingDemo ? "Clearing..." : "Clear Demo Data"}</span>
-                          </button>
-                        )}
                       </div>
                     </div>
 
@@ -2011,6 +2094,21 @@ export default function App() {
         isOpen={isSmartRulesModalOpen}
         onClose={() => setIsSmartRulesModalOpen(false)}
         onRulesUpdated={fetchTransactions}
+      />
+
+      {/* Mobile Bottom Dock Navigation (Thumb Zone Anchor) */}
+      <MobileBottomNav
+        activeTab={activeTab}
+        onSelectTab={(tabId) => setActiveTab(tabId as any)}
+        visibleTabs={visibleTabs}
+        onOpenSyncModal={() => { setIsConfigModalOpen(true); setConfigError(null); setConfigSuccess(null); }}
+        onOpenCategorizationModal={() => setIsCategorizationModalOpen(true)}
+        onOpenSmartRulesModal={() => setIsSmartRulesModalOpen(true)}
+        onToggleLayoutMode={() => setIsEditLayoutMode(!isEditLayoutMode)}
+        isEditLayoutMode={isEditLayoutMode}
+        isSimpleFinConnected={Boolean(simpleFinStatus?.connected)}
+        isSyncing={isSyncing}
+        accountCount={accounts.length}
       />
 
       <OfflineIndicator />

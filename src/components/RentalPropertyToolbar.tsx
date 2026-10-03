@@ -75,12 +75,12 @@ export function RentalPropertyToolbar({
               )}
             </div>
 
-            <div className="flex items-center gap-2 mt-1">
+            <div className="flex items-center gap-2 mt-1 w-full sm:w-auto">
               <select
                 id="rental-property-selector"
                 value={selectedProperty?.id || ''}
                 onChange={(e) => onSelectProperty(e.target.value)}
-                className="bg-[#27272A] border border-[#3F3F46] hover:border-emerald-500/50 rounded-xl px-3 py-1.5 text-sm font-semibold text-[#F4F4F5] focus:outline-none focus:border-emerald-500 cursor-pointer max-w-[280px] sm:max-w-md truncate transition"
+                className="bg-[#27272A] border border-[#3F3F46] hover:border-emerald-500/50 rounded-xl px-3 py-2 text-sm font-semibold text-[#F4F4F5] focus:outline-none focus:border-emerald-500 cursor-pointer min-h-[44px] w-full sm:max-w-md truncate transition"
               >
                 {properties.map((prop) => (
                   <option key={prop.id} value={prop.id}>

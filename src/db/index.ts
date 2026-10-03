@@ -129,11 +129,13 @@ export async function initDatabase() {
   }
 }
 
-export async function seedDemoTransactionsIfEmpty(): Promise<boolean> {
+export async function seedDemoTransactions(force: boolean = false): Promise<boolean> {
   try {
-    const countResult = await sqlite.execute('SELECT COUNT(*) as count FROM transactions;');
-    const count = Number(countResult.rows[0]?.count ?? 0);
-    if (count > 0) return false;
+    if (!force) {
+      const countResult = await sqlite.execute('SELECT COUNT(*) as count FROM transactions;');
+      const count = Number(countResult.rows[0]?.count ?? 0);
+      if (count > 0) return false;
+    }
 
     const now = new Date();
     const formatDate = (daysAgo: number) => {
@@ -185,3 +187,6 @@ export async function seedDemoTransactionsIfEmpty(): Promise<boolean> {
     return false;
   }
 }
+
+export const seedDemoTransactionsIfEmpty = () => seedDemoTransactions(false);
+

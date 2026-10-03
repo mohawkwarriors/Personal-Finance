@@ -7,7 +7,7 @@ import path from 'path';
 import { createServer as createViteServer } from 'vite';
 import bodyParser from 'body-parser';
 import dotenv from 'dotenv';
-import { db, initDatabase, seedDemoTransactionsIfEmpty } from './src/db';
+import { db, initDatabase, seedDemoTransactionsIfEmpty, seedDemoTransactions } from './src/db';
 import { transactions, investments, backupLogs, appSettings, accounts } from './src/db/schema';
 import { eq, desc, like, or } from 'drizzle-orm';
 import fs from 'fs';
@@ -126,6 +126,16 @@ app.delete('/api/transactions/demo', async (req, res) => {
     await db.delete(transactions).where(like(transactions.id, 'seed_%'));
     await db.delete(transactions).where(like(transactions.id, 'tx_%'));
     res.json({ success: true, message: 'Sample and demo transactions cleared.' });
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+app.post('/api/transactions/seed-demo', async (req, res) => {
+  try {
+    await seedDemoTransactions(true);
+    const allTxs = await db.select().from(transactions).orderBy(desc(transactions.date));
+    res.json({ success: true, message: 'Demo transactions loaded.', transactions: allTxs });
   } catch (error: any) {
     res.status(500).json({ error: error.message });
   }
@@ -1241,6 +1251,41 @@ app.post('/api/account-settings', async (req, res) => {
   } catch (error: any) {
     res.status(500).json({ error: error.message });
   }
+});
+
+app.get(['/sw.js', '/api/sw.js'], (req, res) => {
+  const distSw = path.join(process.cwd(), 'dist', 'sw.js');
+  const pubSw = path.join(process.cwd(), 'public', 'sw.js');
+  const targetPath = (process.env.NODE_ENV === 'production' && fs.existsSync(distSw)) ? distSw : pubSw;
+  if (fs.existsSync(targetPath)) {
+    res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+    res.setHeader('Service-Worker-Allowed', '/');
+    res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+    return res.sendFile(targetPath);
+  }
+  res.status(404).send('Service worker not found');
+});
+
+app.get(['/registerSW.js', '/api/registerSW.js'], (req, res) => {
+  const distFile = path.join(process.cwd(), 'dist', 'registerSW.js');
+  if (fs.existsSync(distFile)) {
+    res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+    return res.sendFile(distFile);
+  }
+  res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+  res.send('// registerSW no-op');
+});
+
+app.get(/^\/workbox-[a-zA-Z0-9_-]+\.js$/, (req, res) => {
+  const filename = path.basename(req.path);
+  const distFile = path.join(process.cwd(), 'dist', filename);
+  if (fs.existsSync(distFile)) {
+    res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+    return res.sendFile(distFile);
+  }
+  res.status(404).send('Workbox script not found');
 });
 
 app.get(['/manifest.json', '/manifest.webmanifest', '/api/manifest.json'], (req, res) => {

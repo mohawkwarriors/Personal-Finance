@@ -109,6 +109,7 @@ export interface CardRenderProps {
     alert: string;
   };
   accounts?: any[];
+  dataSourceMode?: 'real' | 'demo';
   customTitles?: Record<string, string>;
   classifications?: AccountClassificationMap;
   ownership?: AccountOwnershipMap;
@@ -797,7 +798,8 @@ export function renderCardComponent(
   const getTitle = (id: string, fallback: string) => props.customTitles?.[id] || fallback;
 
   const accountsList = props.accounts || [];
-  const hasLiveAccounts = accountsList.length > 0;
+  const isDemoMode = props.dataSourceMode === 'demo';
+  const hasLiveAccounts = !isDemoMode && accountsList.length > 0;
   const isSimpleFinConnected = Boolean(props.isSimpleFinConnected || hasLiveAccounts);
 
   const classifications = props.classifications || {};
@@ -861,8 +863,8 @@ export function renderCardComponent(
   const realNetWorth = realTotalAssets - realTotalLiabilities;
 
   // Unified computed metrics matching Breakdown cards across Demo and Live modes
-  const computedTotalAssets = hasLiveAccounts ? realTotalAssets : (147500 + totalRentalValue);
-  const computedTotalLiabilities = hasLiveAccounts ? realTotalLiabilities : (4800 + totalRentalLiabilities);
+  const computedTotalAssets = isDemoMode ? (147500 + totalRentalValue) : realTotalAssets;
+  const computedTotalLiabilities = isDemoMode ? (4800 + totalRentalLiabilities) : realTotalLiabilities;
   const computedNetWorth = computedTotalAssets - computedTotalLiabilities;
 
   // Real primary checking and secondary savings accounts

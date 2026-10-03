@@ -12,15 +12,22 @@ if (rootEl) {
   );
 }
 
-// Safe deferred PWA registration only in standalone production (never in iframe / dev)
-if (import.meta.env.PROD && typeof window !== 'undefined' && 'serviceWorker' in navigator && window.self === window.top) {
-  import('virtual:pwa-register')
-    .then(({ registerSW }) => {
-      try {
-        registerSW({ immediate: true });
-      } catch (e) {
-        console.warn('PWA registration skipped:', e);
-      }
-    })
-    .catch(() => {});
+// Safe deferred PWA service worker registration in top-level browsing context (never inside iframe)
+if (typeof window !== 'undefined' && 'serviceWorker' in navigator && window.self === window.top) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js', { scope: '/' })
+      .then((reg) => {
+        // Service worker registered successfully
+        if (reg.installing) {
+          console.log('PWA ServiceWorker installing');
+        } else if (reg.waiting) {
+          console.log('PWA ServiceWorker waiting');
+        } else if (reg.active) {
+          console.log('PWA ServiceWorker active');
+        }
+      })
+      .catch((err) => {
+        console.warn('PWA registration skipped or failed:', err);
+      });
+  });
 }
