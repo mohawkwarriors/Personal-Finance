@@ -255,6 +255,22 @@ function extractMerchantKeyword(description: string): string {
 function normalizeCategory(cat: string | null | undefined): string {
   if (!cat) return 'Other';
   const c = cat.trim().toLowerCase();
+  if (
+    c === 'rental property expenses' ||
+    c === 'rental property expense' ||
+    c === 'rental expenses' ||
+    c === 'rental expense' ||
+    c === 'rental property' ||
+    c === 'rental repairs' ||
+    c === 'rental repair' ||
+    c === 'rental maintenance' ||
+    c === 'rental property maintenance' ||
+    c === 'rental unit expense' ||
+    c === 'rental' ||
+    c === 'landlord expense' ||
+    c === 'property management' ||
+    c === 'schedule e expense'
+  ) return 'Rental Property Expenses';
   if (c === 'groceries' || c === 'grocery' || c === 'supermarket') return 'Groceries';
   if (c === 'restaurants' || c === 'restaurant' || c === 'resturants' || c === 'dining' || c === 'food' || c === 'food & drink' || c === 'cafe' || c === 'coffee') return 'Dining';
   if (c === 'rent' || c === 'housing' || c === 'mortgage' || c === 'apartment') return 'Rent';
@@ -279,7 +295,10 @@ function categorizeTransactionWithRules(description: string, learnedRules: Learn
     }
   }
 
-  // Priority 2: Built-in heuristics for the 12 target categories
+  // Priority 2: Built-in heuristics for categories
+  // Rental Property Expenses (Priority before personal Rent)
+  if (/(rental property|rental expense|rental repair|rental maint|schedule e|tenant turnover|landlord|appfolio|buildium|yardi|rentpayment|turbo tenant|hvac rental|plumbing repair rental)/.test(desc)) return 'Rental Property Expenses';
+
   // Groceries
   if (/(kroger|publix|safeway|whole foods|trader joe|grocery|heb|h-e-b|walmart|target grocery|costco|market|supermarket|aldi|food lion|instacart|sprouts|wegmans)/.test(desc)) return 'Groceries';
 
@@ -287,7 +306,7 @@ function categorizeTransactionWithRules(description: string, learnedRules: Learn
   if (/(restaurant|cafe|coffee|starbucks|mcdonald|doordash|uber eat|dining|burger|pizza|chipotle|dunkin|subway|taco bell|panera|grubhub|sweetgreen|shake shack|in-n-out|philz|blue bottle|peet|nobu|sushi|bakery|bar & grill|bistro)/.test(desc)) return 'Dining';
 
   // Rent
-  if (/(rent|apartment|lease|landlord|housing|hoa fee|property management)/.test(desc)) return 'Rent';
+  if (/(rent\b|apartment|lease|housing|hoa fee)/.test(desc)) return 'Rent';
 
   // Subscriptions
   if (/(netflix|spotify|hbo|hulu|disney|apple\.com\/bill|youtube premium|prime video|paramount|peacock|nyt|chatgpt|openai|icloud|dropbox|github|adobe|microsoft|patreon|audible|gym membership|membership)/.test(desc)) return 'Subscriptions';

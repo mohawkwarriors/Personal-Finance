@@ -492,6 +492,7 @@ export function detectRecurringObligations(
     { pattern: /electric|power|pge|pg&e|utility|water|gas|con edison|sewer|trash/i, category: 'Subscriptions', defaultName: 'Electric & Utilities' },
     { pattern: /comcast|xfinity|spectrum|internet|fiber|verizon|at&t|t-mobile|mobile|wifi/i, category: 'Subscriptions', defaultName: 'Internet & Phone' },
     { pattern: /netflix|spotify|hbo|hulu|disney|apple\.com|youtube|prime|paramount|peacock|nyt|max/i, category: 'Entertainment', defaultName: 'Streaming & Media' },
+    { pattern: /rental insurance|landlord insurance|property management|yardi|appfolio|buildium|turbo tenant/i, category: 'Rental Property Expenses', defaultName: 'Rental Property Management / Expense' },
     { pattern: /geico|state farm|allstate|progressive|insurance|kaiser|anthem/i, category: 'Car', defaultName: 'Auto Insurance Premium' },
     { pattern: /gym|equinox|fitness|planet fitness|24 hour|ymca|peloton|orange theory/i, category: 'Health', defaultName: 'Fitness Membership' },
     { pattern: /icloud|google storage|dropbox|chatgpt|openai|github|adobe|microsoft|aws/i, category: 'Subscriptions', defaultName: 'Cloud & Software' },
@@ -580,7 +581,7 @@ export function detectRecurringObligations(
         frequency: 'Monthly',
         dueDay: ordinal,
         paidFrom: group.accountName,
-        logoBg: category === 'Rent' ? 'bg-emerald-500/10 text-emerald-400' : category === 'Subscriptions' ? 'bg-cyan-500/10 text-cyan-400' : 'bg-purple-500/10 text-purple-400',
+        logoBg: category === 'Rent' ? 'bg-emerald-500/10 text-emerald-400' : category === 'Rental Property Expenses' ? 'bg-amber-500/10 text-amber-400' : category === 'Subscriptions' ? 'bg-cyan-500/10 text-cyan-400' : 'bg-purple-500/10 text-purple-400',
         isUpcoming: dayOfMonth >= new Date().getDate(),
         isAutoDetected: true,
       });
@@ -766,6 +767,7 @@ export const APP_CATEGORIES = [
   'Groceries',
   'Dining',
   'Rent',
+  'Rental Property Expenses',
   'Subscriptions',
   'Entertainment',
   'Transportation',
@@ -780,11 +782,27 @@ export const APP_CATEGORIES = [
 export type AppCategory = typeof APP_CATEGORIES[number];
 
 /**
- * Normalizes any category string into one of the 12 standard allowed categories.
+ * Normalizes any category string into one of the standard allowed categories.
  */
 export function normalizeCategory(cat: string | null | undefined): AppCategory {
   if (!cat) return 'Other';
   const c = cat.trim().toLowerCase();
+  if (
+    c === 'rental property expenses' ||
+    c === 'rental property expense' ||
+    c === 'rental expenses' ||
+    c === 'rental expense' ||
+    c === 'rental property' ||
+    c === 'rental repairs' ||
+    c === 'rental repair' ||
+    c === 'rental maintenance' ||
+    c === 'rental property maintenance' ||
+    c === 'rental unit expense' ||
+    c === 'rental' ||
+    c === 'landlord expense' ||
+    c === 'property management' ||
+    c === 'schedule e expense'
+  ) return 'Rental Property Expenses';
   if (c === 'groceries' || c === 'grocery' || c === 'supermarket') return 'Groceries';
   if (c === 'restaurants' || c === 'restaurant' || c === 'resturants' || c === 'dining' || c === 'food' || c === 'food & drink' || c === 'cafe' || c === 'coffee') return 'Dining';
   if (c === 'rent' || c === 'housing' || c === 'mortgage' || c === 'apartment') return 'Rent';

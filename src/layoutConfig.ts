@@ -1250,9 +1250,9 @@ export const TAB_CARD_DEFINITIONS: Record<string, CardDefinition[]> = {
     },
     {
       id: 'rental_upgrades_receipts',
-      title: 'Property Upgrades & Tax Receipts Ledger',
+      title: 'Rental Expenses',
       category: 'Tax & CapEx',
-      description: 'Capital improvements tracker with receipt attachments, adjusted cost basis, and Schedule E export packet for CPA',
+      description: 'Capital improvements and rental expense tracker with receipt attachments, adjusted cost basis, and Schedule E export packet for CPA',
     },
     {
       id: 'rental_cashflow_trend',

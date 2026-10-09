@@ -208,7 +208,7 @@ ${upgrades
             <Hammer className="w-4 h-4" />
           </div>
           <div className="min-w-0">
-            <h3 className="font-bold text-xs sm:text-base text-[#F4F4F5] truncate">Upgrades & Receipts</h3>
+            <h3 className="font-bold text-xs sm:text-base text-[#F4F4F5] truncate">Rental Expenses</h3>
             <p className="text-[11px] sm:text-xs text-[#A1A1AA] truncate">
               {summary.upgradesCount} improvements · ${summary.totalSpent.toLocaleString()} total spent
             </p>

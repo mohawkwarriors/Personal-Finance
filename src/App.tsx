@@ -790,8 +790,9 @@ export default function App() {
     if (data.length === 0) {
       return [
         { name: 'Rent', value: 2100 },
+        { name: 'Rental Property Expenses', value: 450 },
         { name: 'Groceries', value: 650 },
-        { name: 'Car', value: 320 },
+        { name: 'Transportation', value: 320 },
         { name: 'Subscriptions', value: 180 },
         { name: 'Other', value: 500 }
       ];
@@ -814,7 +815,10 @@ export default function App() {
     return spendingData.reduce((acc, curr) => acc + curr.value, 0);
   }, [spendingData]);
 
-  const PIE_COLORS = ['#10B981', '#3B82F6', '#8B5CF6', '#F59E0B', '#EC4899', '#64748B'];
+  const PIE_COLORS = [
+    '#10B981', '#3B82F6', '#8B5CF6', '#F59E0B', '#EC4899', '#06B6D4',
+    '#F97316', '#14B8A6', '#6366F1', '#E11D48', '#84CC16', '#64748B'
+  ];
 
   const getMonthsForTimeframe = (timeframe: TimeframeOption) => {
     const now = new Date();

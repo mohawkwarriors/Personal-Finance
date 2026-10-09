@@ -162,6 +162,7 @@ export async function seedDemoTransactions(force: boolean = false): Promise<bool
       { id: 'seed_chase_5', date: formatDate(8), amount: -58.20, description: 'Chevron Gas Station', category: 'Transportation', accountName: 'Chase Credit', accountId: 'demo_liab_1', status: 'POSTED' },
       { id: 'seed_chase_6', date: formatDate(11), amount: -85.00, description: 'Equinox Gym & Fitness', category: 'Health', accountName: 'Chase Credit', accountId: 'demo_liab_1', status: 'POSTED' },
       { id: 'seed_chase_7', date: formatDate(14), amount: -42.00, description: 'AMC Theatres Movies', category: 'Entertainment', accountName: 'Chase Credit', accountId: 'demo_liab_1', status: 'POSTED' },
+      { id: 'seed_rental_exp_1', date: formatDate(12), amount: -285.00, description: 'Home Depot - Rental Property Water Heater Valve Repair', category: 'Rental Property Expenses', accountName: 'Chase Credit', accountId: 'demo_liab_1', status: 'POSTED' },
 
       // Zelle & Venmo Transfers (from Checking)
       { id: 'seed_transfer_1', date: formatDate(2), amount: -42.50, description: 'Venmo to Alex (Dinner split)', category: 'Transfers', accountName: 'Chase Checking', accountId: 'acc_cash_1', status: 'POSTED' },

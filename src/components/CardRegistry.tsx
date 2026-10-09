@@ -11,7 +11,7 @@ import {
 import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, BarChart, Bar, ReferenceLine } from 'recharts';
 import clsx from 'clsx';
 import { format } from 'date-fns';
-import { cleanTransactionName, formatSmartDate, isTransferTransaction, isTransactionMatchForAccount, isEligibleSpendTransaction, normalizeCategory } from '../lib/transactionUtils';
+import { cleanTransactionName, formatSmartDate, isTransferTransaction, isTransactionMatchForAccount, isEligibleSpendTransaction, normalizeCategory, APP_CATEGORIES } from '../lib/transactionUtils';
 import { CardHeight, CardSize } from '../layoutConfig';
 import { getAccountCategory, getAccountOwnership, AccountClassificationMap, AccountOwnershipMap } from '../lib/accountClassification';
 import {
@@ -322,19 +322,7 @@ const SpendTrendOverlaysCard: React.FC<{
   );
 };
 
-const STANDARD_CATEGORIES = [
-  'Groceries',
-  'Restaurants',
-  'Rent',
-  'Subscriptions',
-  'Entertainment',
-  'Car',
-  'Travel',
-  'Shopping',
-  'Health',
-  'Transfers',
-  'Other',
-];
+const STANDARD_CATEGORIES = APP_CATEGORIES;
 
 const SpendRecentExpensesCard: React.FC<{
   props: CardRenderProps;

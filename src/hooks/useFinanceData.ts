@@ -126,8 +126,9 @@ export function useFinanceData() {
       const mapCategory = (cats: string[]) => {
         if (!cats || cats.length === 0) return 'Shopping';
         const str = cats.join(' ').toLowerCase();
+        if (str.includes('rental') || str.includes('tenant') || str.includes('property manage')) return 'Rental Property Expenses';
         if (str.includes('grocer') || str.includes('supermarket')) return 'Groceries';
-        if (str.includes('restaurant') || str.includes('food') || str.includes('drink') || str.includes('dining')) return 'Restaurants';
+        if (str.includes('restaurant') || str.includes('food') || str.includes('drink') || str.includes('dining')) return 'Dining';
         if (str.includes('rent') || str.includes('mortgage') || str.includes('housing')) return 'Rent';
         if (str.includes('util') || str.includes('electric') || str.includes('water') || str.includes('gas') || str.includes('subscri') || str.includes('recurring')) return 'Subscriptions';
         if (str.includes('entertain') || str.includes('movie') || str.includes('stream')) return 'Entertainment';

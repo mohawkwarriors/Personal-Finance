@@ -20,19 +20,9 @@ interface SmartCategorizationRulesModalProps {
   onRulesUpdated?: () => void;
 }
 
-export const STANDARD_CATEGORIES = [
-  'Groceries',
-  'Restaurants',
-  'Rent',
-  'Subscriptions',
-  'Entertainment',
-  'Car',
-  'Travel',
-  'Shopping',
-  'Health',
-  'Transfers',
-  'Other',
-];
+import { APP_CATEGORIES } from '../lib/transactionUtils';
+
+export const STANDARD_CATEGORIES = APP_CATEGORIES;
 
 export const SmartCategorizationRulesModal: React.FC<SmartCategorizationRulesModalProps> = ({
   isOpen,
