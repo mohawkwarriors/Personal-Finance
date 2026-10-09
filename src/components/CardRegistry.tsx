@@ -11,7 +11,7 @@ import {
 import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, BarChart, Bar, ReferenceLine } from 'recharts';
 import clsx from 'clsx';
 import { format } from 'date-fns';
-import { cleanTransactionName, formatSmartDate, isTransferTransaction, isTransactionMatchForAccount, isEligibleSpendTransaction, normalizeCategory, APP_CATEGORIES, getCategoryStyle, getCategoryPieColor, isTaxDeductibleCategory } from '../lib/transactionUtils';
+import { cleanTransactionName, formatSmartDate, isTransferTransaction, isTransactionMatchForAccount, isEligibleSpendTransaction, normalizeCategory, APP_CATEGORIES, getCategoryStyle, getCategoryPieColor, isTaxDeductibleCategory, isUnsureTransaction } from '../lib/transactionUtils';
 import { MonthlyExpenseTaggingModal } from './modals/MonthlyExpenseTaggingModal';
 import { CardHeight, CardSize } from '../layoutConfig';
 import { getAccountCategory, getAccountOwnership, AccountClassificationMap, AccountOwnershipMap } from '../lib/accountClassification';
@@ -510,9 +510,9 @@ const SpendRecentExpensesCard: React.FC<{
             <Tag className="w-3.5 h-3.5 text-emerald-400" />
             <span className="hidden sm:inline">Tag Expenses</span>
             <span className="sm:hidden">Tag</span>
-            {monthlyTransactions.filter((t: any) => !t.category || t.category === 'Uncategorized' || t.category === 'Needs Review').length > 0 && (
+            {monthlyTransactions.filter((t: any) => isUnsureTransaction(t, [], monthlyTransactions)).length > 0 && (
               <span className="px-1.5 py-0.2 rounded-full text-[9px] bg-amber-500/30 text-amber-300 font-bold font-mono">
-                {monthlyTransactions.filter((t: any) => !t.category || t.category === 'Uncategorized' || t.category === 'Needs Review').length}
+                {monthlyTransactions.filter((t: any) => isUnsureTransaction(t, [], monthlyTransactions)).length}
               </span>
             )}
           </button>
@@ -574,7 +574,7 @@ const SpendRecentExpensesCard: React.FC<{
                       {tx.date} • {tx.accountName ? `${tx.accountName} • ` : ''}
                     </span>
                     <span className={clsx("px-1.5 py-0.2 rounded text-[9px] font-medium border", catStyle.bg, catStyle.text, catStyle.border)}>
-                      {(!tx.category || tx.category === 'Uncategorized' || tx.category === 'Needs Review') ? '⚠️ Needs Tag' : cat}
+                      {isUnsureTransaction(tx, [], monthlyTransactions) ? '⚠️ Needs Review' : cat}
                     </span>
                   </div>
                 </div>

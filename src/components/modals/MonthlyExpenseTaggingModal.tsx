@@ -34,6 +34,7 @@ import {
   AppCategory,
   normalizeCategory,
   getAutoTagMetadata,
+  isUnsureTransaction,
   isTaxDeductibleCategory,
   getCategoryStyle,
   cleanTransactionName,
@@ -286,12 +287,12 @@ export const MonthlyExpenseTaggingModal: React.FC<MonthlyExpenseTaggingModalProp
         totalExpenseAmount += Math.abs(amt);
       }
       const cat = normalizeCategory(tx.category);
-      const meta = getAutoTagMetadata(tx, learnedRules);
+      const meta = getAutoTagMetadata(tx, learnedRules, monthlyTransactions);
 
       if (meta.isAutoTagged) {
         autoTaggedCount++;
       }
-      if (!tx.category || tx.category === 'Uncategorized' || tx.category === 'Needs Review') {
+      if (isUnsureTransaction(tx, learnedRules, monthlyTransactions) || cat === 'Needs Review') {
         needsReviewCount++;
       }
       if (cat === 'Rental Property Expenses') {
@@ -337,9 +338,9 @@ export const MonthlyExpenseTaggingModal: React.FC<MonthlyExpenseTaggingModalProp
 
     // Filter Tabs
     if (filterTab === 'auto') {
-      result = result.filter((t) => getAutoTagMetadata(t, learnedRules).isAutoTagged);
+      result = result.filter((t) => getAutoTagMetadata(t, learnedRules, monthlyTransactions).isAutoTagged);
     } else if (filterTab === 'review') {
-      result = result.filter((t) => !t.category || t.category === 'Uncategorized' || t.category === 'Needs Review');
+      result = result.filter((t) => isUnsureTransaction(t, learnedRules, monthlyTransactions) || normalizeCategory(t.category) === 'Needs Review');
     } else if (filterTab === 'rental') {
       result = result.filter((t) => normalizeCategory(t.category) === 'Rental Property Expenses');
     } else if (filterTab === 'tax') {
@@ -949,7 +950,7 @@ export const MonthlyExpenseTaggingModal: React.FC<MonthlyExpenseTaggingModalProp
                   const isUpdating = updatingTxId === tx.id;
                   const currentCategory = normalizeCategory(tx.category);
                   const catStyle = getCategoryStyle(currentCategory);
-                  const autoTagMeta = getAutoTagMetadata(tx, learnedRules);
+                  const autoTagMeta = getAutoTagMetadata(tx, learnedRules, monthlyTransactions);
                   const taxInfo = isTaxDeductibleCategory(currentCategory);
                   const isPositive = Number(tx.amount) > 0;
                   const desc = tx.description || tx.name || 'Expense';
@@ -962,7 +963,7 @@ export const MonthlyExpenseTaggingModal: React.FC<MonthlyExpenseTaggingModalProp
                         "transition-colors group",
                         isSelected
                           ? "bg-emerald-950/20"
-                          : (!tx.category || tx.category === 'Uncategorized' || tx.category === 'Needs Review')
+                          : (isUnsureTransaction(tx, learnedRules, monthlyTransactions) || currentCategory === 'Needs Review')
                           ? "bg-amber-950/10 hover:bg-[#1A1A1E]"
                           : "hover:bg-[#18181B]"
                       )}

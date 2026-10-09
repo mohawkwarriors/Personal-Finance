@@ -88,21 +88,21 @@ export function cleanTransactionName(raw: string): string {
   // Common brand recognitions & cleanups (stored as brandName to append city/state later)
   const lower = name.toLowerCase();
   let brandName = '';
-  if (lower.includes('wholefd') || lower.includes('whole foods')) brandName = 'Whole foods';
-  else if (lower.includes('trader joe')) brandName = "Trader Joe's";
-  else if (lower.includes('starbucks')) brandName = 'Starbucks';
-  else if (lower.includes('blue bottle')) brandName = 'Blue Bottle Coffee';
-  else if (lower.includes('philz')) brandName = 'Philz Coffee';
-  else if (lower.includes('peet')) brandName = "Peet's Coffee";
-  else if (lower.includes('amazon') || lower.includes('amzn')) brandName = 'Amazon';
-  else if (lower.includes('netflix')) brandName = 'Netflix';
-  else if (lower.includes('spotify')) brandName = 'Spotify';
   const isFuel = /(?:gas|gasoline|fuel|pump|petrol|diesel|whse gas|stn gas|gas station)\b/i.test(lower);
   const isEats = /(?:eats|food delivery)\b/i.test(lower);
   const isPharm = /(?:pharmacy|rx\b|minuteclinic|optometry|optical)\b/i.test(lower);
 
-  if (lower.includes('wholefd') || lower.includes('whole foods')) brandName = 'Whole Foods';
+  if (lower.includes('philz')) brandName = 'Philz Coffee';
+  else if (lower.includes('starbucks')) brandName = 'Starbucks';
+  else if (lower.includes('blue bottle')) brandName = 'Blue Bottle Coffee';
+  else if (lower.includes('peet')) brandName = "Peet's Coffee";
+  else if (lower.includes('dunkin')) brandName = "Dunkin'";
+  else if (lower.includes('dutch bros')) brandName = 'Dutch Bros Coffee';
+  else if (lower.includes('wholefd') || lower.includes('whole foods')) brandName = 'Whole Foods';
   else if (lower.includes('trader joe')) brandName = "Trader Joe's";
+  else if (lower.includes('amazon') || lower.includes('amzn')) brandName = 'Amazon';
+  else if (lower.includes('netflix')) brandName = 'Netflix';
+  else if (lower.includes('spotify')) brandName = 'Spotify';
   else if (lower.includes('costco') && isFuel) brandName = 'Costco Gas';
   else if (lower.includes('costco')) brandName = 'Costco Wholesale';
   else if ((lower.includes('sams club') || lower.includes("sam's club")) && isFuel) brandName = "Sam's Club Gas";
@@ -142,7 +142,7 @@ export function cleanTransactionName(raw: string): string {
   else if (lower.includes('instacart')) brandName = 'Instacart';
   else if (lower.includes('chevron')) brandName = 'Chevron';
   else if (lower.includes('shell')) brandName = 'Shell';
-  else if (lower.includes('exxon') || lower.includes('mobil')) brandName = 'ExxonMobil';
+  else if (lower.includes('exxon') || (/\bmobil\b/i.test(lower) && !/\bmobile\b/i.test(lower))) brandName = 'ExxonMobil';
   else if (lower.includes('speedway')) brandName = 'Speedway Gas';
   else if (lower.includes('valero')) brandName = 'Valero Gas';
   else if (lower.includes('arco')) brandName = 'Arco Gas';
@@ -817,6 +817,7 @@ export const APP_CATEGORIES = [
   'Health',
   'Transfers',
   'Utilities',
+  'Needs Review',
   'Other',
 ] as const;
 
@@ -828,6 +829,7 @@ export type AppCategory = typeof APP_CATEGORIES[number];
 export function normalizeCategory(cat: string | null | undefined): AppCategory {
   if (!cat) return 'Other';
   const c = cat.trim().toLowerCase();
+  if (c === 'needs review' || c === 'needs_review' || c === 'needs tag' || c === 'unsure' || c === 'pending tag') return 'Needs Review';
   if (
     c === 'rental property expenses' ||
     c === 'rental property expense' ||
@@ -1084,9 +1086,116 @@ export function matchesMerchantKeyword(description: string, keyword: string): bo
   return false;
 }
 
+export function isRepeatTransferCadence(tx: any, allTransactions: any[] = []): boolean {
+  if (!tx || !allTransactions || allTransactions.length < 2) return false;
+
+  const txAmount = Math.abs(Number(tx.amount) || 0);
+  if (txAmount === 0) return false;
+
+  const desc = (tx.description || tx.name || '').toLowerCase();
+  const cleanName = cleanTransactionName(tx.description || tx.name || '');
+
+  // Find all other matching transfers with similar amount and similar description/recipient
+  const matches = allTransactions.filter((t) => {
+    if (t.id === tx.id) return false;
+    const amt = Math.abs(Number(t.amount) || 0);
+    // Amount match: exact or within $1.00 / 2%
+    const isSameAmount = Math.abs(amt - txAmount) <= 1.00 || Math.abs(amt - txAmount) / Math.max(txAmount, 1) <= 0.02;
+    if (!isSameAmount) return false;
+
+    const tDesc = (t.description || t.name || '').toLowerCase();
+    const tCleanName = cleanTransactionName(t.description || t.name || '');
+
+    // Description or name match
+    const nameMatch =
+      cleanName === tCleanName ||
+      desc.includes(tCleanName.toLowerCase()) ||
+      tDesc.includes(cleanName.toLowerCase()) ||
+      (cleanName.length > 3 && tCleanName.length > 3 && cleanName.slice(0, 5) === tCleanName.slice(0, 5));
+
+    return nameMatch;
+  });
+
+  if (matches.length === 0) return false;
+
+  // Collect dates
+  const dates = [tx, ...matches]
+    .map((t) => (t.date ? new Date(t.date.includes('T') ? t.date : `${t.date}T12:00:00`) : null))
+    .filter((d): d is Date => d !== null && !isNaN(d.getTime()))
+    .sort((a, b) => a.getTime() - b.getTime());
+
+  if (dates.length < 2) return false;
+
+  // 1. Occurs across 2 or more distinct months
+  const distinctMonths = new Set(dates.map((d) => `${d.getFullYear()}-${d.getMonth()}`)).size;
+  if (distinctMonths >= 2) return true;
+
+  // 2. Regular cadence intervals (5-9 days, 12-16 days, or 25-35 days apart)
+  for (let i = 1; i < dates.length; i++) {
+    const diffDays = Math.abs(dates[i].getTime() - dates[i - 1].getTime()) / (1000 * 60 * 60 * 24);
+    if ((diffDays >= 5 && diffDays <= 9) || (diffDays >= 12 && diffDays <= 16) || (diffDays >= 25 && diffDays <= 35)) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+export function isUnsureTransaction(
+  tx: any,
+  learnedRules: Array<{ keyword: string; category: string }> = [],
+  allTransactions: any[] = []
+): boolean {
+  if (!tx) return true;
+
+  const rawCat = (tx.category || '').trim().toLowerCase();
+
+  // 1. Explicitly missing or marked as needing review/uncategorized/unsure
+  if (!tx.category || rawCat === 'uncategorized' || rawCat === 'needs review' || rawCat === 'needs_review' || rawCat === 'needs tag' || rawCat === 'unsure' || rawCat === 'pending tag') {
+    return true;
+  }
+
+  if (tx.needsReview || tx.isUnsure) {
+    return true;
+  }
+
+  const desc = (tx.description || tx.name || '').toLowerCase().trim();
+
+  // 2. If it matches a user-learned rule, the system was trained by the user -> High confidence (Learning algorithm applied!)
+  const sortedRules = [...learnedRules].sort((a, b) => (b.keyword?.length || 0) - (a.keyword?.length || 0));
+  const matchedRule = sortedRules.find((r) => r.keyword && matchesMerchantKeyword(desc, r.keyword));
+  if (matchedRule) {
+    return false;
+  }
+
+  // 3. User requirement: Transfers require manual tagging UNLESS they are repeat transfers of same amount in roughly same cadence
+  const isTransfer = isTransferTransaction(tx) || /(?:zelle|venmo|cash app|paypal|p2p|wire transfer|ach transfer|online transfer)/i.test(desc);
+  if (isTransfer) {
+    const isRepeatCadence = isRepeatTransferCadence(tx, allTransactions);
+    if (isRepeatCadence) {
+      return false; // Repeat transfer on regular cadence -> confident!
+    } else {
+      // Unverified or one-off transfer -> Requires manual tagging (Needs Review)
+      return true;
+    }
+  }
+
+  // 4. Ambiguous descriptions where heuristic category assignment is uncertain / low-confidence
+  const isAmbiguousDescription =
+    /^(?:square|toast pos|clover|stripe|check\s*#?\d*|atm|cash withdrawal|ach debit|pos purchase|pos charge|point of sale|online payment|draft|misc fee|vendor payment|purchase|debit|debit charge)$/i.test(desc) ||
+    /(?:square inc|toast pos|check #|atm withdrawal|counter cash|cash withdrawal|draft payment|pos purchase|unknown merchant)/i.test(desc);
+
+  if (isAmbiguousDescription && rawCat === 'uncategorized') {
+    return true;
+  }
+
+  return false;
+}
+
 export function getAutoTagMetadata(
   tx: any,
-  learnedRules: Array<{ keyword: string; category: string }> = []
+  learnedRules: Array<{ keyword: string; category: string }> = [],
+  allTransactions: any[] = []
 ): AutoTagInfo {
   if (!tx) {
     return {
@@ -1101,7 +1210,7 @@ export function getAutoTagMetadata(
   const desc = (tx.description || tx.name || '').toLowerCase();
   const category = normalizeCategory(tx.category);
 
-  // 1. Check if it matches any user-learned rule (sort by keyword length descending so more specific rules like 'kroger fuel' or 'costco gas' match first)
+  // 1. Check if it matches any user-learned rule
   const sortedRules = [...learnedRules].sort((a, b) => (b.keyword?.length || 0) - (a.keyword?.length || 0));
   const matchedRule = sortedRules.find((r) => r.keyword && matchesMerchantKeyword(desc, r.keyword));
 
@@ -1116,15 +1225,14 @@ export function getAutoTagMetadata(
     };
   }
 
-  // 2. Unclassified check (only if category is completely missing or explicitly 'Uncategorized' / 'Needs Review')
-  const rawCat = (tx.category || '').trim().toLowerCase();
-  if (!tx.category || rawCat === 'uncategorized' || rawCat === 'needs review' || rawCat === 'needs tag') {
+  // 2. Unsure / Needs Review check (Unclassified, one-off transfer, ambiguous description, or explicitly Needs Review)
+  if (isUnsureTransaction(tx, learnedRules, allTransactions) || category === 'Needs Review') {
     return {
       isAutoTagged: false,
       type: 'needs_review',
       label: 'Needs Review',
       badgeClass: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
-      details: 'Unclassified expense requiring category assignment.',
+      details: 'Transfers and uncertain expenses requiring review or manual category verification.',
     };
   }
 
@@ -1139,7 +1247,7 @@ export function getAutoTagMetadata(
     };
   }
 
-  // 3. Otherwise, it was auto-tagged by built-in pattern heuristics
+  // 4. Otherwise, it was auto-tagged by built-in pattern heuristics
   let heuristicDetails = `Intelligently auto-tagged by smart merchant pattern heuristics as ${category}`;
   if (/(?:gas|gasoline|fuel|pump|petrol|diesel|whse gas|stn gas|gas station)\b/i.test(desc)) {
     heuristicDetails = `Intelligently differentiated as Fuel & Gas Station purchase (Transportation)`;

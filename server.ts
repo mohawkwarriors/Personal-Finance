@@ -463,6 +463,7 @@ function normalizeCategory(cat: string | null | undefined): string {
   if (c === 'travel' || c === 'flights' || c === 'flight' || c === 'hotel' || c === 'vacation' || c === 'lodging' || c === 'airline') return 'Travel';
   if (c === 'shopping' || c === 'general shopping' || c === 'retail' || c === 'clothing' || c === 'merchandise' || c === 'electronics') return 'Shopping';
   if (c === 'health' || c === 'fitness' || c === 'medical' || c === 'pharmacy' || c === 'wellness') return 'Health';
+  if (c === 'needs review' || c === 'needs_review' || c === 'needs tag' || c === 'unsure' || c === 'pending tag') return 'Needs Review';
   if (c === 'transfers' || c === 'transfer' || c === 'zelle' || c === 'venmo' || c === 'p2p') return 'Transfers';
   return 'Other';
 }
@@ -485,7 +486,7 @@ function categorizeTransactionWithRules(description: string, learnedRules: Learn
   // DYNAMIC RETAIL FUEL & GAS STATION RULE (Applies to ALL stores with gas pumps: Costco, Sam's Club, Kroger, Safeway, Walmart, HEB, Meijer, BJ's, Giant, Fry's, Fred Meyer, Wawa, Buc-ee's, Circle K, 7-Eleven, etc.)
   // Evaluated BEFORE Groceries & Shopping so fuel at any retail chain is dynamically classified as Transportation!
   if (/(?:gas|gasoline|fuel|pump|petrol|diesel|whse gas|stn gas|gas station|service station|oil co|fuel stop|truck stop)\b/i.test(desc) ||
-      /(?:shell|chevron|exxon|mobil|bp\b|speedway|valero|arco|sunoco|texaco|citgo|marathon|circle k|quiktrip|\bqt\b|wawa|sheetz|casey's|cumberland farms|buc-ee|murphy usa|pilot flying)/i.test(desc)) {
+      /(?:shell|chevron|exxon|\bmobil\b|bp\b|speedway|valero|arco|sunoco|texaco|citgo|marathon|circle k|quiktrip|\bqt\b|wawa|sheetz|casey's|cumberland farms|buc-ee|murphy usa|pilot flying)/i.test(desc)) {
     return 'Transportation';
   }
 
@@ -518,7 +519,7 @@ function categorizeTransactionWithRules(description: string, learnedRules: Learn
   if (/(amc|regal|cinema|theatre|theater|ticketmaster|concert|eventbrite|bowling|golf|steam|playstation|nintendo|xbox|museum|zoo|aquarium|festival|arcade)/.test(desc)) return 'Entertainment';
 
   // Transportation
-  if (/(uber\b|lyft\b|gas|shell|chevron|exxon|mobil|bp\b|speedway|valero|arco|parking|toll|ezpass|dmv|auto repair|oil change|jiffy lube|tesla supercharg|car wash|toyota|honda|ford|mechanic)/.test(desc)) return 'Transportation';
+  if (/(uber\b|lyft\b|gas|shell|chevron|exxon|\bmobil\b|bp\b|speedway|valero|arco|parking|toll|ezpass|dmv|auto repair|oil change|jiffy lube|tesla supercharg|car wash|toyota|honda|ford|mechanic)/.test(desc)) return 'Transportation';
 
   // Travel
   if (/(airline|air lines|delta|united airlines|american airlines|southwest|jetblue|alaska air|hotel|marriott|hilton|hyatt|airbnb|vrbo|expedia|booking\.com|kayak|hertz|avis|enterprise rent|car rental|resort|flight)/.test(desc)) return 'Travel';
@@ -529,8 +530,8 @@ function categorizeTransactionWithRules(description: string, learnedRules: Learn
   // Health
   if (/(pharmacy|cvs|walgreens|rite aid|doctor|dental|dentist|optometry|eyecare|clinic|hospital|urgent care|labcorp|quest diag|health|fitness|gym|equinox|planet fitness|orangetheory)/.test(desc)) return 'Health';
 
-  // Transfers
-  if (/(zelle|venmo|cash app|p2p transfer)/.test(desc)) return 'Transfers';
+  // Transfers - require manual tagging ('Needs Review') unless matched by learned rule above
+  if (/(zelle|venmo|cash app|p2p transfer)/.test(desc)) return 'Needs Review';
 
   return 'Other';
 }
