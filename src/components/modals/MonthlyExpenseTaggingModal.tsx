@@ -97,6 +97,10 @@ export const MonthlyExpenseTaggingModal: React.FC<MonthlyExpenseTaggingModalProp
   // Inline updating state
   const [updatingTxId, setUpdatingTxId] = useState<string | null>(null);
 
+  // Algorithm tag collapsible visibility state (hidden by default)
+  const [showAllAlgorithmTags, setShowAllAlgorithmTags] = useState(false);
+  const [expandedAlgorithmRowId, setExpandedAlgorithmRowId] = useState<string | null>(null);
+
   // Real-time algorithm feedback toast / message
   const [algorithmNotification, setAlgorithmNotification] = useState<{
     title: string;
@@ -432,7 +436,7 @@ export const MonthlyExpenseTaggingModal: React.FC<MonthlyExpenseTaggingModalProp
   const handleExportCSV = () => {
     if (filteredTransactions.length === 0) return;
 
-    const headers = ['Date', 'Merchant / Description', 'Category', 'Amount', 'Account', 'Tax Deductibility Schedule', 'Algorithm Status'];
+    const headers = ['Date', 'Merchant / Description', 'Category', 'Amount', 'Account', 'Tax Deductibility Schedule', 'Auto-Tag Info'];
     const rows = filteredTransactions.map((tx) => {
       const cat = normalizeCategory(tx.category);
       const taxInfo = isTaxDeductibleCategory(cat);
@@ -671,11 +675,11 @@ export const MonthlyExpenseTaggingModal: React.FC<MonthlyExpenseTaggingModalProp
           )}
         </AnimatePresence>
 
-        {/* --- Streamlined Metrics Strip --- */}
+        {/* --- Top Metrics & Quick Action Strip --- */}
         <div className="px-4 py-2.5 bg-[#141416] border-b border-[#27272A] shrink-0 flex items-center justify-between flex-wrap gap-2 text-xs">
           <div className="flex items-center gap-4 sm:gap-6 flex-wrap">
             <div>
-              <span className="text-[10px] uppercase font-semibold tracking-wider text-[#A1A1AA] block">Total Expenses</span>
+              <span className="text-[10px] uppercase font-semibold tracking-wider text-[#A1A1AA] block">Total Expenditures</span>
               <span className="text-sm sm:text-base font-bold font-mono text-[#F43F5E]">
                 ${monthlyStats.totalExpenseAmount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
               </span>
@@ -696,158 +700,54 @@ export const MonthlyExpenseTaggingModal: React.FC<MonthlyExpenseTaggingModalProp
 
             <div className="h-7 w-px bg-[#27272A] hidden sm:block" />
 
-            <button
-              onClick={() => setFilterTab(filterTab === 'auto' ? 'all' : 'auto')}
-              className={clsx(
-                "text-left transition cursor-pointer group",
-                filterTab === 'auto' ? "opacity-100" : "opacity-80 hover:opacity-100"
-              )}
-            >
-              <span className="text-[10px] uppercase font-semibold tracking-wider text-purple-300 flex items-center gap-1">
-                <Zap className="w-3 h-3 text-purple-400" />
-                <span>Auto-Tagged</span>
-              </span>
-              <span className="text-xs sm:text-sm font-bold font-mono text-purple-300">
-                {monthlyStats.autoTaggedCount}
-              </span>
-            </button>
-
-            <div className="h-7 w-px bg-[#27272A] hidden sm:block" />
-
+            {/* Moved Needs Review Button Up Here */}
             <button
               onClick={() => setFilterTab(filterTab === 'review' ? 'all' : 'review')}
               className={clsx(
-                "text-left transition cursor-pointer group",
-                filterTab === 'review' ? "opacity-100" : "opacity-80 hover:opacity-100"
+                "px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer shadow-sm select-none",
+                filterTab === 'review'
+                  ? "bg-amber-500 text-black font-bold ring-1 ring-amber-400"
+                  : "bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 border border-amber-500/30"
               )}
             >
-              <span className="text-[10px] uppercase font-semibold tracking-wider text-amber-300 flex items-center gap-1">
-                <AlertCircle className="w-3 h-3 text-amber-400" />
-                <span>Needs Review</span>
-              </span>
-              <span className={clsx("text-xs sm:text-sm font-bold font-mono", monthlyStats.needsReviewCount > 0 ? "text-amber-300" : "text-[#71717A]")}>
+              <AlertCircle className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+              <span>Needs Review</span>
+              <span className={clsx(
+                "px-1.5 py-0.2 rounded-full text-[10px] font-mono font-bold",
+                filterTab === 'review' ? "bg-black/20 text-black" : "bg-amber-500/25 text-amber-300"
+              )}>
                 {monthlyStats.needsReviewCount}
-              </span>
-            </button>
-
-            <div className="h-7 w-px bg-[#27272A] hidden sm:block" />
-
-            <button
-              onClick={() => setFilterTab(filterTab === 'rental' ? 'all' : 'rental')}
-              className={clsx(
-                "text-left transition cursor-pointer group",
-                filterTab === 'rental' ? "opacity-100" : "opacity-80 hover:opacity-100"
-              )}
-            >
-              <span className="text-[10px] uppercase font-semibold tracking-wider text-amber-400 flex items-center gap-1">
-                <Building className="w-3 h-3 text-amber-400" />
-                <span>Rental Expenses</span>
-              </span>
-              <span className="text-xs sm:text-sm font-bold font-mono text-amber-300">
-                ${monthlyStats.rentalExpenseTotal.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}
               </span>
             </button>
           </div>
         </div>
 
-        {/* --- Filters & Search Controls --- */}
-        <div className="px-4 py-2.5 border-b border-[#27272A] bg-[#161619] flex flex-col md:flex-row items-stretch md:items-center justify-between gap-2.5 shrink-0">
-          {/* Filter Pills */}
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-            <button
-              onClick={() => setFilterTab('all')}
-              className={clsx(
-                "px-2.5 py-1 rounded-lg text-xs font-semibold whitespace-nowrap transition cursor-pointer",
-                filterTab === 'all'
-                  ? "bg-white text-black shadow-sm"
-                  : "bg-[#1F1F23] text-[#A1A1AA] hover:text-white border border-[#27272A]"
-              )}
-            >
-              All ({monthlyTransactions.length})
-            </button>
-
-            <button
-              onClick={() => setFilterTab('review')}
-              className={clsx(
-                "px-2.5 py-1 rounded-lg text-xs font-semibold whitespace-nowrap transition flex items-center gap-1.5 cursor-pointer",
-                filterTab === 'review'
-                  ? "bg-amber-500 text-black shadow-sm"
-                  : "bg-[#1F1F23] text-amber-300 hover:text-white border border-amber-500/30"
-              )}
-            >
-              <span>Needs Review</span>
-              {monthlyStats.needsReviewCount > 0 && (
-                <span className={clsx("px-1.5 py-0.2 rounded-full text-[9px] font-mono font-bold", filterTab === 'review' ? "bg-black/20 text-black" : "bg-amber-500/30 text-amber-300")}>
-                  {monthlyStats.needsReviewCount}
-                </span>
-              )}
-            </button>
-
-            <button
-              onClick={() => setFilterTab('auto')}
-              className={clsx(
-                "px-2.5 py-1 rounded-lg text-xs font-semibold whitespace-nowrap transition flex items-center gap-1.5 cursor-pointer",
-                filterTab === 'auto'
-                  ? "bg-purple-500 text-white shadow-sm"
-                  : "bg-[#1F1F23] text-purple-300 hover:text-white border border-purple-500/30"
-              )}
-            >
-              <span>Auto-Tagged</span>
-              <span className={clsx("px-1.5 py-0.2 rounded-full text-[9px] font-mono font-bold", filterTab === 'auto' ? "bg-white/20 text-white" : "bg-purple-500/30 text-purple-300")}>
-                {monthlyStats.autoTaggedCount}
-              </span>
-            </button>
-
-            <button
-              onClick={() => setFilterTab('rental')}
-              className={clsx(
-                "px-2.5 py-1 rounded-lg text-xs font-semibold whitespace-nowrap transition flex items-center gap-1.5 cursor-pointer",
-                filterTab === 'rental'
-                  ? "bg-amber-600 text-white shadow-sm"
-                  : "bg-[#1F1F23] text-amber-400 hover:text-white border border-amber-500/30"
-              )}
-            >
-              <span>Rental (Sched E)</span>
-            </button>
-
-            <button
-              onClick={() => setFilterTab('tax')}
-              className={clsx(
-                "px-2.5 py-1 rounded-lg text-xs font-semibold whitespace-nowrap transition flex items-center gap-1.5 cursor-pointer",
-                filterTab === 'tax'
-                  ? "bg-emerald-600 text-white shadow-sm"
-                  : "bg-[#1F1F23] text-emerald-300 hover:text-white border border-emerald-500/30"
-              )}
-            >
-              <span>Tax Deductible</span>
-            </button>
+        {/* --- Search & Controls Bar (Filter row removed as requested) --- */}
+        <div className="px-4 py-2.5 border-b border-[#27272A] bg-[#161619] flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 shrink-0">
+          <div className="relative flex-1 sm:max-w-xs">
+            <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-[#71717A]" />
+            <input
+              type="text"
+              placeholder="Search expenses..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="w-full bg-[#1A1A1E] border border-[#27272A] rounded-lg pl-8 pr-7 py-1.5 text-xs text-[#F4F4F5] placeholder-[#71717A] focus:outline-none focus:border-emerald-500 transition"
+            />
+            {searchQuery && (
+              <button
+                onClick={() => setSearchQuery('')}
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-[#71717A] hover:text-white"
+              >
+                <X className="w-3 h-3" />
+              </button>
+            )}
           </div>
 
-          {/* Search & Selectors */}
-          <div className="flex items-center gap-2">
-            <div className="relative flex-1 sm:w-52">
-              <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-[#71717A]" />
-              <input
-                type="text"
-                placeholder="Search..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full bg-[#1A1A1E] border border-[#27272A] rounded-lg pl-8 pr-7 py-1 text-xs text-[#F4F4F5] placeholder-[#71717A] focus:outline-none focus:border-emerald-500 transition"
-              />
-              {searchQuery && (
-                <button
-                  onClick={() => setSearchQuery('')}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 text-[#71717A] hover:text-white"
-                >
-                  <X className="w-3 h-3" />
-                </button>
-              )}
-            </div>
-
+          <div className="flex items-center gap-2 flex-wrap">
             <select
               value={categoryFilter}
               onChange={(e) => setCategoryFilter(e.target.value)}
-              className="bg-[#1A1A1E] border border-[#27272A] rounded-lg px-2 py-1 text-xs text-[#F4F4F5] focus:outline-none focus:border-emerald-500 cursor-pointer"
+              className="bg-[#1A1A1E] border border-[#27272A] rounded-lg px-2.5 py-1.5 text-xs text-[#F4F4F5] focus:outline-none focus:border-emerald-500 cursor-pointer"
             >
               <option value="all">All Categories</option>
               {APP_CATEGORIES.map((cat) => (
@@ -860,7 +760,7 @@ export const MonthlyExpenseTaggingModal: React.FC<MonthlyExpenseTaggingModalProp
             <select
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value as any)}
-              className="bg-[#1A1A1E] border border-[#27272A] rounded-lg px-2 py-1 text-xs text-[#A1A1AA] focus:outline-none focus:border-emerald-500 cursor-pointer"
+              className="bg-[#1A1A1E] border border-[#27272A] rounded-lg px-2.5 py-1.5 text-xs text-[#A1A1AA] focus:outline-none focus:border-emerald-500 cursor-pointer"
               title="Sort"
             >
               <option value="date-desc">Newest</option>
@@ -869,6 +769,20 @@ export const MonthlyExpenseTaggingModal: React.FC<MonthlyExpenseTaggingModalProp
               <option value="amount-asc">Amount: Low-High</option>
               <option value="name">Merchant A-Z</option>
             </select>
+
+            <button
+              onClick={() => setShowAllAlgorithmTags(!showAllAlgorithmTags)}
+              className={clsx(
+                "px-2.5 py-1.5 rounded-lg text-xs font-medium border transition cursor-pointer flex items-center gap-1.5 shrink-0 select-none",
+                showAllAlgorithmTags
+                  ? "bg-purple-500/20 text-purple-300 border-purple-500/40 ring-1 ring-purple-500/30"
+                  : "bg-[#1A1A1E] text-[#A1A1AA] hover:text-white border-[#27272A]"
+              )}
+              title="Toggle visibility of all algorithm tags"
+            >
+              <Sparkles className="w-3.5 h-3.5 text-purple-400" />
+              <span>{showAllAlgorithmTags ? "Hide Tags" : "Algorithm Tags"}</span>
+            </button>
           </div>
         </div>
 
@@ -978,8 +892,7 @@ export const MonthlyExpenseTaggingModal: React.FC<MonthlyExpenseTaggingModalProp
                   <th className="py-2.5 px-3">Merchant / Description</th>
                   <th className="py-2.5 px-3 w-32">Account</th>
                   <th className="py-2.5 px-3 text-right w-28">Amount</th>
-                  <th className="py-2.5 px-3 w-48">Category Tag</th>
-                  <th className="py-2.5 px-3 w-44">Algorithm Status</th>
+                  <th className="py-2.5 px-3 w-52">Category Tag</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#27272A]/40 font-normal">
@@ -987,10 +900,12 @@ export const MonthlyExpenseTaggingModal: React.FC<MonthlyExpenseTaggingModalProp
                   const isSelected = selectedIds.has(tx.id);
                   const isUpdating = updatingTxId === tx.id;
                   const currentCategory = normalizeCategory(tx.category);
+                  const catStyle = getCategoryStyle(currentCategory);
                   const autoTagMeta = getAutoTagMetadata(tx, learnedRules);
                   const taxInfo = isTaxDeductibleCategory(currentCategory);
                   const isPositive = Number(tx.amount) > 0;
                   const desc = tx.description || tx.name || 'Expense';
+                  const isAlgorithmExpanded = expandedAlgorithmRowId === tx.id || showAllAlgorithmTags;
 
                   return (
                     <tr
@@ -1049,66 +964,84 @@ export const MonthlyExpenseTaggingModal: React.FC<MonthlyExpenseTaggingModalProp
                         </span>
                       </td>
 
-                      {/* Category Selector with live status */}
+                      {/* Category Selector with Collapsible Tag Info */}
                       <td className="py-2.5 px-3 whitespace-nowrap align-middle">
-                        <div className="relative w-44">
-                          <select
-                            value={currentCategory}
-                            onChange={(e) => handleTagTransaction(tx.id, e.target.value)}
-                            disabled={isUpdating}
-                            className={clsx(
-                              "w-full text-xs font-semibold rounded-lg px-2.5 py-1.5 border appearance-none transition cursor-pointer pr-6",
-                              isUpdating
-                                ? "border-amber-500/50 text-amber-400 bg-[#1A1A1E]"
-                                : currentCategory === 'Rental Property Expenses'
-                                ? "border-amber-500/50 bg-amber-500/10 text-amber-300"
-                                : currentCategory === 'Other'
-                                ? "border-amber-500/30 bg-amber-500/10 text-amber-300"
-                                : "border-[#27272A] bg-[#1A1A1E] text-white hover:border-[#3F3F46] focus:border-emerald-500"
-                            )}
-                          >
-                            {APP_CATEGORIES.map((cat) => (
-                              <option key={cat} value={cat} className="bg-[#18181B] text-white">
-                                {cat}
-                              </option>
-                            ))}
-                          </select>
-                          <ChevronDown className="w-3 h-3 absolute right-2 top-1/2 -translate-y-1/2 text-[#71717A] pointer-events-none" />
-
-                          {isUpdating && (
-                            <span className="absolute -top-3.5 right-0 text-[8px] text-amber-400 font-mono animate-pulse">
-                              Learning Rule...
-                            </span>
-                          )}
-                        </div>
-                      </td>
-
-                      {/* Algorithm Status Badge */}
-                      <td className="py-2.5 px-3 whitespace-nowrap align-middle">
-                        <div className="flex items-center gap-1.5">
-                          <span
-                            className={clsx(
-                              "px-2 py-0.5 rounded-full text-[10px] font-medium border flex items-center gap-1",
-                              autoTagMeta.badgeClass
-                            )}
-                            title={autoTagMeta.details}
-                          >
-                            {autoTagMeta.type === 'learned' && <Brain className="w-3 h-3 text-purple-400" />}
-                            {autoTagMeta.type === 'heuristic' && <Zap className="w-3 h-3 text-emerald-400" />}
-                            {autoTagMeta.type === 'needs_review' && <AlertCircle className="w-3 h-3 text-amber-400" />}
-                            <span>{autoTagMeta.label}</span>
-                          </span>
-
-                          {/* Tax Tag Badge if deductible */}
-                          {taxInfo.isTaxDeductible && (
-                            <span
-                              className="px-1.5 py-0.5 rounded text-[9px] font-mono font-bold bg-amber-500/10 text-amber-400 border border-amber-500/30"
-                              title={taxInfo.label}
+                        <div className="flex items-center gap-2">
+                          <div className="relative w-44">
+                            <select
+                              value={currentCategory}
+                              onChange={(e) => handleTagTransaction(tx.id, e.target.value)}
+                              disabled={isUpdating}
+                              className={clsx(
+                                "w-full text-xs font-semibold rounded-lg px-2.5 py-1.5 border appearance-none transition cursor-pointer pr-6 font-mono",
+                                isUpdating
+                                  ? "border-amber-500/50 text-amber-400 bg-[#1A1A1E]"
+                                  : clsx(catStyle.bg, catStyle.text, catStyle.border, "hover:brightness-125 focus:ring-1 focus:ring-emerald-500")
+                              )}
                             >
-                              {taxInfo.schedule}
-                            </span>
-                          )}
+                              {APP_CATEGORIES.map((cat) => (
+                                <option key={cat} value={cat} className="bg-[#18181B] text-white">
+                                  {cat}
+                                </option>
+                              ))}
+                            </select>
+                            <ChevronDown className="w-3 h-3 absolute right-2 top-1/2 -translate-y-1/2 text-[#71717A] pointer-events-none" />
+
+                            {isUpdating && (
+                              <span className="absolute -top-3.5 right-0 text-[8px] text-amber-400 font-mono animate-pulse">
+                                Learning Rule...
+                              </span>
+                            )}
+                          </div>
+
+                          {/* Row Collapsible Toggle Button */}
+                          <button
+                            onClick={() => setExpandedAlgorithmRowId(expandedAlgorithmRowId === tx.id ? null : tx.id)}
+                            className={clsx(
+                              "p-1.5 rounded-lg transition cursor-pointer shrink-0",
+                              isAlgorithmExpanded
+                                ? "bg-purple-500/20 text-purple-300 border border-purple-500/40"
+                                : "text-[#71717A] hover:text-white hover:bg-[#27272A]"
+                            )}
+                            title={isAlgorithmExpanded ? "Hide Tag Info" : "Show Tag Info"}
+                          >
+                            <Sparkles className="w-3.5 h-3.5" />
+                          </button>
                         </div>
+
+                        {/* Collapsible Algorithm Tag Badge (Hidden by default) */}
+                        <AnimatePresence>
+                          {isAlgorithmExpanded && (
+                            <motion.div
+                              initial={{ opacity: 0, height: 0 }}
+                              animate={{ opacity: 1, height: 'auto' }}
+                              exit={{ opacity: 0, height: 0 }}
+                              className="mt-1.5 flex items-center gap-1.5 overflow-hidden"
+                            >
+                              <span
+                                className={clsx(
+                                  "px-2 py-0.5 rounded-full text-[10px] font-medium border flex items-center gap-1",
+                                  autoTagMeta.badgeClass
+                                )}
+                                title={autoTagMeta.details}
+                              >
+                                {autoTagMeta.type === 'learned' && <Brain className="w-3 h-3 text-purple-400" />}
+                                {autoTagMeta.type === 'heuristic' && <Zap className="w-3 h-3 text-emerald-400" />}
+                                {autoTagMeta.type === 'needs_review' && <AlertCircle className="w-3 h-3 text-amber-400" />}
+                                <span>{autoTagMeta.label}</span>
+                              </span>
+
+                              {taxInfo.isTaxDeductible && (
+                                <span
+                                  className="px-1.5 py-0.5 rounded text-[9px] font-mono font-bold bg-amber-500/10 text-amber-400 border border-amber-500/30"
+                                  title={taxInfo.label}
+                                >
+                                  {taxInfo.schedule}
+                                </span>
+                              )}
+                            </motion.div>
+                          )}
+                        </AnimatePresence>
                       </td>
                     </tr>
                   );

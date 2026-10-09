@@ -1225,5 +1225,10 @@ export function getCategoryStyle(category: string | null | undefined): {
   }
 }
 
+export function getCategoryPieColor(categoryName: string, fallbackIdx: number = 0): string {
+  const style = getCategoryStyle(categoryName);
+  return style ? style.dot : '#71717A';
+}
+
 
 

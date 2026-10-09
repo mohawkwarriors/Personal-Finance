@@ -11,7 +11,7 @@ import {
 import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, BarChart, Bar, ReferenceLine } from 'recharts';
 import clsx from 'clsx';
 import { format } from 'date-fns';
-import { cleanTransactionName, formatSmartDate, isTransferTransaction, isTransactionMatchForAccount, isEligibleSpendTransaction, normalizeCategory, APP_CATEGORIES, getCategoryStyle, isTaxDeductibleCategory } from '../lib/transactionUtils';
+import { cleanTransactionName, formatSmartDate, isTransferTransaction, isTransactionMatchForAccount, isEligibleSpendTransaction, normalizeCategory, APP_CATEGORIES, getCategoryStyle, getCategoryPieColor, isTaxDeductibleCategory } from '../lib/transactionUtils';
 import { MonthlyExpenseTaggingModal } from './modals/MonthlyExpenseTaggingModal';
 import { CardHeight, CardSize } from '../layoutConfig';
 import { getAccountCategory, getAccountOwnership, AccountClassificationMap, AccountOwnershipMap } from '../lib/accountClassification';
@@ -1068,7 +1068,7 @@ export function renderCardComponent(
         : null;
 
       const hoveredIndex = hoveredItem ? props.spendingData.indexOf(hoveredItem) : -1;
-      const hoveredColor = hoveredIndex !== -1 ? props.PIE_COLORS[hoveredIndex % props.PIE_COLORS.length] : '#10B981';
+      const hoveredColor = hoveredItem ? getCategoryPieColor(hoveredItem.name, hoveredIndex) : '#10B981';
 
       // Optimized padding to maximize chart and text viewing area without clipping
       const effectivePadding = isH4
@@ -1114,7 +1114,7 @@ export function renderCardComponent(
                         <div className="flex items-center gap-1.5 min-w-0 w-full">
                           <span
                             className="w-1.5 h-1.5 rounded-full shrink-0"
-                            style={{ backgroundColor: props.PIE_COLORS[idx % props.PIE_COLORS.length] }}
+                            style={{ backgroundColor: getCategoryPieColor(entry.name, idx) }}
                           />
                           <span className="text-[#A1A1AA] text-[11px] truncate font-medium">{entry.name}</span>
                         </div>
@@ -1133,7 +1133,7 @@ export function renderCardComponent(
                     return (
                       <div
                         key={entry.name}
-                        style={{ width: `${pct}%`, backgroundColor: props.PIE_COLORS[idx % props.PIE_COLORS.length] }}
+                        style={{ width: `${pct}%`, backgroundColor: getCategoryPieColor(entry.name, idx) }}
                         className="h-full hover:opacity-80 transition-opacity cursor-pointer"
                         title={`${entry.name}: $${entry.value} (${pct.toFixed(0)}%)`}
                         onMouseEnter={() => props.setHoveredCategory(entry.name)}
@@ -1147,7 +1147,7 @@ export function renderCardComponent(
               <div className="flex flex-col w-full flex-1 min-h-0 justify-between gap-2.5 py-1">
                 <div className="w-full grid grid-cols-2 gap-1.5 shrink-0">
                   {props.spendingData.slice(0, 4).map((entry, idx) => {
-                    const color = props.PIE_COLORS[idx % props.PIE_COLORS.length];
+                    const color = getCategoryPieColor(entry.name, idx);
                     const percentage = props.totalSpending > 0 ? ((entry.value / props.totalSpending) * 100).toFixed(1) : '0';
                     const isHovered = props.hoveredCategory === entry.name;
                     return (
@@ -1233,7 +1233,7 @@ export function renderCardComponent(
                 <div className="w-full flex-1 min-h-0 overflow-hidden pr-0.5 space-y-2">
                   <div className="w-full grid grid-cols-2 gap-2">
                     {props.spendingData.slice(0, isH4 ? 10 : isH3 ? 6 : props.spendingData.length).map((entry, idx) => {
-                      const color = props.PIE_COLORS[idx % props.PIE_COLORS.length];
+                      const color = getCategoryPieColor(entry.name, idx);
                       const percentage = props.totalSpending > 0 ? ((entry.value / props.totalSpending) * 100).toFixed(1) : '0';
                       const isHovered = props.hoveredCategory === entry.name;
                       return (
@@ -1339,7 +1339,7 @@ export function renderCardComponent(
                         <div className="flex items-center gap-1.5 min-w-0 flex-1">
                           <span
                             className="w-1.5 h-1.5 rounded-full shrink-0"
-                            style={{ backgroundColor: props.PIE_COLORS[idx % props.PIE_COLORS.length] }}
+                            style={{ backgroundColor: getCategoryPieColor(entry.name, idx) }}
                           />
                           <span className="text-[#A1A1AA] text-[11px] truncate font-medium">{entry.name}</span>
                         </div>
@@ -1374,7 +1374,7 @@ export function renderCardComponent(
                         {props.spendingData.map((entry, index) => (
                           <Cell
                             key={`cell-h1-${index}`}
-                            fill={props.PIE_COLORS[index % props.PIE_COLORS.length]}
+                            fill={getCategoryPieColor(entry.name, index)}
                             opacity={props.hoveredCategory && props.hoveredCategory !== entry.name ? 0.35 : 1}
                           />
                         ))}
@@ -1398,7 +1398,7 @@ export function renderCardComponent(
                 <div className="w-1/2 h-full flex flex-col justify-center overflow-hidden pr-1">
                   <div className="flex flex-col gap-1.5 w-full">
                     {props.spendingData.slice(0, 3).map((entry, idx) => {
-                      const color = props.PIE_COLORS[idx % props.PIE_COLORS.length];
+                      const color = getCategoryPieColor(entry.name, idx);
                       const percentage = props.totalSpending > 0 ? ((entry.value / props.totalSpending) * 100).toFixed(1) : '0';
                       const isHovered = props.hoveredCategory === entry.name;
                       return (
@@ -1449,7 +1449,7 @@ export function renderCardComponent(
                         {props.spendingData.map((entry, index) => (
                           <Cell
                             key={`cell-h2-${index}`}
-                            fill={props.PIE_COLORS[index % props.PIE_COLORS.length]}
+                            fill={getCategoryPieColor(entry.name, index)}
                             opacity={props.hoveredCategory && props.hoveredCategory !== entry.name ? 0.35 : 1}
                             stroke={props.hoveredCategory === entry.name ? '#FFFFFF' : '#18181B'}
                             strokeWidth={props.hoveredCategory === entry.name ? 2 : 1}
@@ -1502,7 +1502,7 @@ export function renderCardComponent(
                 <div className="w-1/2 h-full min-h-0 overflow-hidden pr-1.5 flex flex-col justify-start py-2">
                   <div className="flex flex-col gap-2 w-full">
                     {props.spendingData.slice(0, isH4 ? 6 : isH3 ? 4 : props.spendingData.length).map((entry, idx) => {
-                      const color = props.PIE_COLORS[idx % props.PIE_COLORS.length];
+                      const color = getCategoryPieColor(entry.name, idx);
                       const percentage = props.totalSpending > 0 ? ((entry.value / props.totalSpending) * 100).toFixed(1) : '0';
                       const isHovered = props.hoveredCategory === entry.name;
                       return (
@@ -1555,7 +1555,7 @@ export function renderCardComponent(
                         {props.spendingData.map((entry, index) => (
                           <Cell
                             key={`cell-${index}`}
-                            fill={props.PIE_COLORS[index % props.PIE_COLORS.length]}
+                            fill={getCategoryPieColor(entry.name, index)}
                             opacity={props.hoveredCategory && props.hoveredCategory !== entry.name ? 0.35 : 1}
                             stroke={props.hoveredCategory === entry.name ? '#FFFFFF' : '#18181B'}
                             strokeWidth={props.hoveredCategory === entry.name ? 2.5 : 1.5}
