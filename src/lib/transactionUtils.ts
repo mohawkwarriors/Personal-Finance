@@ -97,17 +97,58 @@ export function cleanTransactionName(raw: string): string {
   else if (lower.includes('amazon') || lower.includes('amzn')) brandName = 'Amazon';
   else if (lower.includes('netflix')) brandName = 'Netflix';
   else if (lower.includes('spotify')) brandName = 'Spotify';
-  else if (lower.includes('uber eat')) brandName = 'Uber Eats';
-  else if (lower.includes('uber') && !lower.includes('eat')) brandName = 'Uber';
+  const isFuel = /(?:gas|gasoline|fuel|pump|petrol|diesel|whse gas|stn gas|gas station)\b/i.test(lower);
+  const isEats = /(?:eats|food delivery)\b/i.test(lower);
+  const isPharm = /(?:pharmacy|rx\b|minuteclinic|optometry|optical)\b/i.test(lower);
+
+  if (lower.includes('wholefd') || lower.includes('whole foods')) brandName = 'Whole Foods';
+  else if (lower.includes('trader joe')) brandName = "Trader Joe's";
+  else if (lower.includes('costco') && isFuel) brandName = 'Costco Gas';
+  else if (lower.includes('costco')) brandName = 'Costco Wholesale';
+  else if ((lower.includes('sams club') || lower.includes("sam's club")) && isFuel) brandName = "Sam's Club Gas";
+  else if (lower.includes('sams club') || lower.includes("sam's club")) brandName = "Sam's Club";
+  else if (lower.includes('kroger') && isFuel) brandName = 'Kroger Fuel';
+  else if (lower.includes('kroger')) brandName = 'Kroger';
+  else if (lower.includes('safeway') && isFuel) brandName = 'Safeway Gas';
+  else if (lower.includes('safeway')) brandName = 'Safeway';
+  else if (lower.includes('walmart') && isFuel) brandName = 'Walmart Fuel';
+  else if (lower.includes('walmart') || lower.includes('wal-mart')) brandName = 'Walmart';
+  else if ((lower.includes('h-e-b') || lower.includes('heb')) && isFuel) brandName = 'H-E-B Fuel';
+  else if (lower.includes('h-e-b') || lower.includes('heb')) brandName = 'H-E-B';
+  else if (lower.includes('meijer') && isFuel) brandName = 'Meijer Gas';
+  else if (lower.includes('meijer')) brandName = 'Meijer';
+  else if ((lower.includes("bj's") || lower.includes('bjs')) && isFuel) brandName = "BJ's Gas";
+  else if (lower.includes("bj's") || lower.includes('bjs')) brandName = "BJ's Wholesale";
+  else if (lower.includes('fred meyer') && isFuel) brandName = 'Fred Meyer Fuel';
+  else if (lower.includes('fred meyer')) brandName = 'Fred Meyer';
+  else if (lower.includes('wawa') && isFuel) brandName = 'Wawa Fuel';
+  else if (lower.includes('wawa')) brandName = 'Wawa';
+  else if (lower.includes('sheetz') && isFuel) brandName = 'Sheetz Fuel';
+  else if (lower.includes('sheetz')) brandName = 'Sheetz';
+  else if (lower.includes('circle k') && isFuel) brandName = 'Circle K Fuel';
+  else if (lower.includes('circle k')) brandName = 'Circle K';
+  else if ((lower.includes('7-eleven') || lower.includes('7-11')) && isFuel) brandName = '7-Eleven Gas';
+  else if (lower.includes('7-eleven') || lower.includes('7-11')) brandName = '7-Eleven';
+  else if (lower.includes('target') && isPharm) brandName = 'Target Pharmacy';
+  else if (lower.includes('target')) brandName = 'Target';
+  else if (lower.includes('cvs') && isPharm) brandName = 'CVS Pharmacy';
+  else if (lower.includes('cvs')) brandName = 'CVS';
+  else if (lower.includes('walgreens') && isPharm) brandName = 'Walgreens Pharmacy';
+  else if (lower.includes('walgreens')) brandName = 'Walgreens';
+  else if (lower.includes('uber') && isEats) brandName = 'Uber Eats';
+  else if (lower.includes('uber')) brandName = 'Uber';
   else if (lower.includes('lyft')) brandName = 'Lyft';
   else if (lower.includes('doordash')) brandName = 'DoorDash';
   else if (lower.includes('instacart')) brandName = 'Instacart';
-  else if (lower.includes('target')) brandName = 'Target';
-  else if (lower.includes('walmart') || lower.includes('wal-mart')) brandName = 'Walmart';
-  else if (lower.includes('costco')) brandName = 'Costco';
   else if (lower.includes('chevron')) brandName = 'Chevron';
   else if (lower.includes('shell')) brandName = 'Shell';
   else if (lower.includes('exxon') || lower.includes('mobil')) brandName = 'ExxonMobil';
+  else if (lower.includes('speedway')) brandName = 'Speedway Gas';
+  else if (lower.includes('valero')) brandName = 'Valero Gas';
+  else if (lower.includes('arco')) brandName = 'Arco Gas';
+  else if (lower.includes('bp') && isFuel) brandName = 'BP Gas';
+  else if (lower.includes('quiktrip') || lower.includes('qt')) brandName = 'QuikTrip Gas';
+  else if (lower.includes('buc-ee') || lower.includes('bucees')) brandName = "Buc-ee's";
   else if (lower.includes('mcdonald')) brandName = "McDonald's";
   else if (lower.includes('chipotle')) brandName = 'Chipotle';
   else if (lower.includes('sweetgreen')) brandName = 'Sweetgreen';
@@ -982,5 +1023,207 @@ export function isEligibleSpendTransaction(
 
   return false;
 }
+
+export interface AutoTagInfo {
+  isAutoTagged: boolean;
+  type: 'learned' | 'heuristic' | 'manual' | 'needs_review';
+  label: string;
+  badgeClass: string;
+  matchedKeyword?: string;
+  details: string;
+}
+
+export function matchesMerchantKeyword(description: string, keyword: string): boolean {
+  const desc = (description || '').toLowerCase();
+  const kw = (keyword || '').toLowerCase().trim();
+  if (!desc || !kw) return false;
+
+  // Check which department modifiers exist on transaction description
+  const isGasDesc = /(?:gas|gasoline|fuel|pump|petrol|diesel|whse gas|stn gas|gas station|service station)/i.test(desc);
+  const isEatsDesc = /(?:eats|food delivery)/i.test(desc);
+  const isPharmDesc = /(?:pharmacy|rx\b|minuteclinic|optical|optometry)/i.test(desc);
+  const isCarwashDesc = /(?:car wash|carwash|oil change|lube)/i.test(desc);
+
+  // Check which department modifier is targeted by the rule keyword
+  const kwHasGas = /(?:gas|gasoline|fuel|pump|petrol|diesel)/i.test(kw);
+  const kwHasEats = /(?:eats)/i.test(kw);
+  const kwHasPharm = /(?:pharmacy|rx\b|minuteclinic|optical|optometry)/i.test(kw);
+  const kwHasCarwash = /(?:car wash|carwash|oil change|lube)/i.test(kw);
+
+  // 1. If rule keyword specifically targets a sub-department:
+  if (kwHasGas) {
+    const baseKw = kw.replace(/(?:gas|gasoline|fuel|pump|petrol|diesel)/gi, '').trim();
+    return (baseKw ? desc.includes(baseKw) : true) && isGasDesc;
+  }
+  if (kwHasEats) {
+    const baseKw = kw.replace(/(?:eats)/gi, '').trim();
+    return (baseKw ? desc.includes(baseKw) : true) && isEatsDesc;
+  }
+  if (kwHasPharm) {
+    const baseKw = kw.replace(/(?:pharmacy|rx\b|minuteclinic|optical|optometry)/gi, '').trim();
+    return (baseKw ? desc.includes(baseKw) : true) && isPharmDesc;
+  }
+  if (kwHasCarwash) {
+    const baseKw = kw.replace(/(?:car wash|carwash|oil change|lube)/gi, '').trim();
+    return (baseKw ? desc.includes(baseKw) : true) && isCarwashDesc;
+  }
+
+  // 2. If rule keyword is a base merchant WITHOUT a sub-department modifier:
+  // (e.g. 'costco', 'kroger', 'safeway', 'sams club', 'walmart', 'uber', 'target', 'cvs')
+  // Dynamic rule: A base merchant rule MUST NOT match transactions that belong to a distinct specialized sub-department!
+  if (desc.includes(kw)) {
+    // If the transaction has a fuel modifier, do NOT match the general store rule
+    if (isGasDesc) return false;
+    // If the transaction has an 'eats' modifier, do NOT match the general rideshare rule
+    if (isEatsDesc) return false;
+    // If the transaction has pharmacy modifier, do NOT match general retail rule if base is big-box
+    if (isPharmDesc && /(?:target|walmart|kroger|costco|safeway)/i.test(kw)) return false;
+    return true;
+  }
+
+  return false;
+}
+
+export function getAutoTagMetadata(
+  tx: any,
+  learnedRules: Array<{ keyword: string; category: string }> = []
+): AutoTagInfo {
+  if (!tx) {
+    return {
+      isAutoTagged: false,
+      type: 'needs_review',
+      label: 'Needs Review',
+      badgeClass: 'bg-zinc-500/10 text-zinc-400 border-zinc-500/20',
+      details: 'Unclassified transaction',
+    };
+  }
+
+  const desc = (tx.description || tx.name || '').toLowerCase();
+  const category = normalizeCategory(tx.category);
+
+  // 1. Check if it matches any user-learned rule (sort by keyword length descending so more specific rules like 'kroger fuel' or 'costco gas' match first)
+  const sortedRules = [...learnedRules].sort((a, b) => (b.keyword?.length || 0) - (a.keyword?.length || 0));
+  const matchedRule = sortedRules.find((r) => r.keyword && matchesMerchantKeyword(desc, r.keyword));
+
+  if (matchedRule) {
+    return {
+      isAutoTagged: true,
+      type: 'learned',
+      label: `Learned: ${matchedRule.keyword}`,
+      matchedKeyword: matchedRule.keyword,
+      badgeClass: 'bg-purple-500/15 text-purple-300 border-purple-500/30',
+      details: `Intelligently tagged by your learned algorithm rule for "${matchedRule.keyword}"`,
+    };
+  }
+
+  // 2. If category is 'Other' or undefined
+  if (category === 'Other') {
+    return {
+      isAutoTagged: false,
+      type: 'needs_review',
+      label: 'Needs Review',
+      badgeClass: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
+      details: 'Currently tagged as Other. Tag this expense to train the algorithm.',
+    };
+  }
+
+  // 3. Otherwise, it was auto-tagged by built-in pattern heuristics
+  let heuristicDetails = `Intelligently auto-tagged by smart merchant pattern heuristics as ${category}`;
+  if (/(?:gas|gasoline|fuel|pump|petrol|diesel|whse gas|stn gas|gas station)\b/i.test(desc)) {
+    heuristicDetails = `Intelligently differentiated as Fuel & Gas Station purchase (Transportation)`;
+  } else if (/(?:uber\s*eats|doordash|grubhub|postmates)/i.test(desc)) {
+    heuristicDetails = `Intelligently differentiated as Food Delivery & Dining (Dining)`;
+  } else if (/(?:pharmacy|rx\b|minuteclinic|optical)/i.test(desc)) {
+    heuristicDetails = `Intelligently differentiated as Pharmacy & Healthcare (Health)`;
+  }
+
+  return {
+    isAutoTagged: true,
+    type: 'heuristic',
+    label: 'Auto-Tagged',
+    badgeClass: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
+    details: heuristicDetails,
+  };
+}
+
+export function isTaxDeductibleCategory(category: string | null | undefined): {
+  isTaxDeductible: boolean;
+  schedule: string;
+  label: string;
+} {
+  const cat = normalizeCategory(category);
+  if (cat === 'Rental Property Expenses') {
+    return {
+      isTaxDeductible: true,
+      schedule: 'Schedule E',
+      label: 'Rental Expense (100% Deductible on Schedule E)',
+    };
+  }
+  if (cat === 'Utilities') {
+    return {
+      isTaxDeductible: true,
+      schedule: 'Sched E / Office',
+      label: 'Utilities (Deductible for Rental Units / Home Office)',
+    };
+  }
+  if (cat === 'Transportation') {
+    return {
+      isTaxDeductible: true,
+      schedule: 'Sched C / Mileage',
+      label: 'Transportation & Business Mileage',
+    };
+  }
+  if (cat === 'Health') {
+    return {
+      isTaxDeductible: true,
+      schedule: 'Schedule A',
+      label: 'Medical Expenses (Deductible > 7.5% AGI)',
+    };
+  }
+  return {
+    isTaxDeductible: false,
+    schedule: 'Personal',
+    label: 'Personal Non-Deductible Expense',
+  };
+}
+
+export function getCategoryStyle(category: string | null | undefined): {
+  bg: string;
+  text: string;
+  border: string;
+  dot: string;
+} {
+  const cat = normalizeCategory(category);
+  switch (cat) {
+    case 'Groceries':
+      return { bg: 'bg-emerald-500/10', text: 'text-emerald-400', border: 'border-emerald-500/20', dot: '#10B981' };
+    case 'Dining':
+      return { bg: 'bg-orange-500/10', text: 'text-orange-400', border: 'border-orange-500/20', dot: '#F97316' };
+    case 'Rent':
+      return { bg: 'bg-blue-500/10', text: 'text-blue-400', border: 'border-blue-500/20', dot: '#3B82F6' };
+    case 'Rental Property Expenses':
+      return { bg: 'bg-amber-500/10', text: 'text-amber-400', border: 'border-amber-500/20', dot: '#F59E0B' };
+    case 'Subscriptions':
+      return { bg: 'bg-cyan-500/10', text: 'text-cyan-400', border: 'border-cyan-500/20', dot: '#06B6D4' };
+    case 'Entertainment':
+      return { bg: 'bg-purple-500/10', text: 'text-purple-400', border: 'border-purple-500/20', dot: '#A855F7' };
+    case 'Transportation':
+      return { bg: 'bg-indigo-500/10', text: 'text-indigo-400', border: 'border-indigo-500/20', dot: '#6366F1' };
+    case 'Travel':
+      return { bg: 'bg-sky-500/10', text: 'text-sky-400', border: 'border-sky-500/20', dot: '#0EA5E9' };
+    case 'Shopping':
+      return { bg: 'bg-rose-500/10', text: 'text-rose-400', border: 'border-rose-500/20', dot: '#F43F5E' };
+    case 'Health':
+      return { bg: 'bg-teal-500/10', text: 'text-teal-400', border: 'border-teal-500/20', dot: '#14B8A6' };
+    case 'Transfers':
+      return { bg: 'bg-violet-500/10', text: 'text-violet-400', border: 'border-violet-500/20', dot: '#8B5CF6' };
+    case 'Utilities':
+      return { bg: 'bg-yellow-500/10', text: 'text-yellow-400', border: 'border-yellow-500/20', dot: '#EAB308' };
+    case 'Other':
+    default:
+      return { bg: 'bg-zinc-500/10', text: 'text-zinc-400', border: 'border-zinc-500/20', dot: '#71717A' };
+  }
+}
+
 
 

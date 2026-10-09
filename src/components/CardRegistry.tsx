@@ -6,12 +6,13 @@ import {
   CreditCard, ChevronLeft, ChevronRight, Repeat, Calendar, ShieldCheck, CheckCircle2,
   PieChart as PieIcon, Activity, Sparkles, Clock, DollarSign, Target, HeartPulse,
   Gauge, Percent, Compass, Receipt, Flame, Layers, Award, Scale, Zap, Sliders,
-  ShoppingBag, GitFork, ArrowUpRight, Check, X
+  ShoppingBag, GitFork, ArrowUpRight, Check, X, Tag, Brain
 } from 'lucide-react';
 import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, BarChart, Bar, ReferenceLine } from 'recharts';
 import clsx from 'clsx';
 import { format } from 'date-fns';
-import { cleanTransactionName, formatSmartDate, isTransferTransaction, isTransactionMatchForAccount, isEligibleSpendTransaction, normalizeCategory, APP_CATEGORIES } from '../lib/transactionUtils';
+import { cleanTransactionName, formatSmartDate, isTransferTransaction, isTransactionMatchForAccount, isEligibleSpendTransaction, normalizeCategory, APP_CATEGORIES, getCategoryStyle, isTaxDeductibleCategory } from '../lib/transactionUtils';
+import { MonthlyExpenseTaggingModal } from './modals/MonthlyExpenseTaggingModal';
 import { CardHeight, CardSize } from '../layoutConfig';
 import { getAccountCategory, getAccountOwnership, AccountClassificationMap, AccountOwnershipMap } from '../lib/accountClassification';
 import {
@@ -500,14 +501,20 @@ const SpendRecentExpensesCard: React.FC<{
 
         {/* Month & Smart Actions Selector */}
         <div className="flex items-center gap-2 shrink-0 select-none">
-          {/* Analysis / Bulk Categorize Button */}
+          {/* Robust Tag Expenses Center Button */}
           <button
             onClick={() => setIsBulkTaggingOpen(true)}
-            className="text-xs text-[#A1A1AA] hover:text-[#F4F4F5] transition-colors flex items-center gap-1 shrink-0 cursor-pointer select-none font-medium"
-            title="Open quick tagging center to review and assign categories"
+            className="px-2.5 py-1 rounded-lg text-xs font-semibold bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 flex items-center gap-1.5 shrink-0 cursor-pointer select-none transition-all shadow-sm"
+            title="Open robust monthly expense tagging center and algorithm manager"
           >
-            <span>Analysis</span>
-            <ExternalLink className="w-3 h-3" />
+            <Tag className="w-3.5 h-3.5 text-emerald-400" />
+            <span className="hidden sm:inline">Tag Expenses</span>
+            <span className="sm:hidden">Tag</span>
+            {monthlyTransactions.filter((t: any) => normalizeCategory(t.category) === 'Other').length > 0 && (
+              <span className="px-1.5 py-0.2 rounded-full text-[9px] bg-amber-500/30 text-amber-300 font-bold font-mono">
+                {monthlyTransactions.filter((t: any) => normalizeCategory(t.category) === 'Other').length}
+              </span>
+            )}
           </button>
 
           {/* Month Selector Buttons */}
@@ -541,19 +548,35 @@ const SpendRecentExpensesCard: React.FC<{
         ) : (
           monthlyTransactions.map((tx: any, idx: number) => {
             const isPositive = Number(tx.amount) > 0;
+            const cat = normalizeCategory(tx.category);
+            const catStyle = getCategoryStyle(cat);
+            const taxInfo = isTaxDeductibleCategory(cat);
+
             return (
               <div
                 key={tx.id || idx}
                 onClick={() => setSelectedTx(tx)}
-                className="flex items-center justify-between p-2 rounded-xl bg-[#18181B]/80 border border-[#27272A] hover:bg-[#27272A]/40 hover:border-[#3F3F46] transition-all cursor-pointer"
+                className="flex items-center justify-between p-2 rounded-xl bg-[#18181B]/80 border border-[#27272A] hover:bg-[#27272A]/40 hover:border-[#3F3F46] transition-all cursor-pointer group"
               >
                 <div className="min-w-0 pr-3 flex-1">
-                  <span className="font-semibold text-xs text-[#F4F4F5] truncate block">
-                    {tx.description || tx.name}
-                  </span>
-                  <span className="text-[10px] text-[#A1A1AA] block font-mono">
-                    {tx.date} • {tx.accountName ? `${tx.accountName} • ` : ''}{normalizeCategory(tx.category)}
-                  </span>
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <span className="font-semibold text-xs text-[#F4F4F5] truncate block">
+                      {tx.description || tx.name}
+                    </span>
+                    {taxInfo.isTaxDeductible && (
+                      <span className="px-1 py-0.2 rounded text-[8px] font-mono font-bold bg-amber-500/10 text-amber-400 border border-amber-500/30 shrink-0">
+                        {taxInfo.schedule}
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-1.5 mt-0.5">
+                    <span className="text-[10px] text-[#A1A1AA] font-mono">
+                      {tx.date} • {tx.accountName ? `${tx.accountName} • ` : ''}
+                    </span>
+                    <span className={clsx("px-1.5 py-0.2 rounded text-[9px] font-medium border", catStyle.bg, catStyle.text, catStyle.border)}>
+                      {cat === 'Other' ? '⚠️ Needs Tag' : cat}
+                    </span>
+                  </div>
                 </div>
 
                 <div className="flex items-center gap-2 shrink-0">
@@ -655,113 +678,17 @@ const SpendRecentExpensesCard: React.FC<{
         </div>
       )}
 
-      {/* Quick Tagging Center Modal */}
-      {isBulkTaggingOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4">
-          <div className="w-full max-w-4xl rounded-2xl bg-[#121214] border border-[#27272A] p-6 shadow-2xl flex flex-col max-h-[80vh] space-y-4">
-            
-            {/* Modal Header */}
-            <div className="flex items-center justify-between border-b border-[#27272A] pb-3 shrink-0">
-              <div>
-                <h4 className="text-sm font-semibold text-white uppercase tracking-wider">
-                  Quick Tagging Center
-                </h4>
-                <p className="text-[10px] text-[#A1A1AA] mt-1 font-mono">
-                  {formatMonthYear(currentMonthStr)} • {monthlyTransactions.length} items to review
-                </p>
-              </div>
-              <button
-                onClick={() => setIsBulkTaggingOpen(false)}
-                className="text-stone-400 hover:text-white transition-colors cursor-pointer text-xs uppercase tracking-widest bg-stone-900 border border-stone-800 px-3 py-1 rounded-md"
-              >
-                Close
-              </button>
-            </div>
-
-            {/* Modal Content - Scrollable List */}
-            <div className="flex-1 min-h-0 overflow-y-auto pr-1 space-y-2">
-              {monthlyTransactions.length === 0 ? (
-                <div className="text-center py-12 text-xs text-[#A1A1AA]">
-                  No transactions found for this month to tag.
-                </div>
-              ) : (
-                <div className="divide-y divide-[#27272A]/40">
-                  {monthlyTransactions.map((tx: any, idx: number) => {
-                    const isPositive = Number(tx.amount) > 0;
-                    const isUpdating = updatingTxId === tx.id;
-                    return (
-                      <div
-                        key={tx.id || idx}
-                        className="flex flex-col sm:flex-row sm:items-center justify-between py-3 gap-2 first:pt-0"
-                      >
-                        {/* Transaction info */}
-                        <div className="min-w-0 flex-1">
-                          <span className="font-semibold text-xs text-[#F4F4F5] truncate block">
-                            {tx.description || tx.name}
-                          </span>
-                          <span className="text-[10px] text-[#A1A1AA] block font-mono mt-0.5">
-                            {tx.date} • {tx.accountName || 'Sync Wallet'}
-                          </span>
-                        </div>
-
-                        {/* Amount & Category Selector */}
-                        <div className="flex items-center gap-3 shrink-0 self-end sm:self-center">
-                          {/* Amount */}
-                          <span
-                            className={clsx(
-                              "font-mono font-bold text-xs shrink-0 w-24 text-right",
-                              isPositive ? "text-emerald-400" : "text-[#F43F5E]"
-                            )}
-                          >
-                            {isPositive ? '+' : ''}${Math.abs(Number(tx.amount)).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                          </span>
-
-                          {/* Selector */}
-                          <div className="relative w-44">
-                            <select
-                              value={normalizeCategory(tx.category)}
-                              onChange={(e) => handleCategoryChange(tx.id, e.target.value)}
-                              disabled={isUpdating}
-                              className={clsx(
-                                "w-full text-[11px] bg-[#1A1A1E] border rounded-lg px-2 py-1.5 text-[#F4F4F5] focus:outline-none cursor-pointer transition-colors",
-                                isUpdating ? "border-amber-500/50 text-amber-400" : "border-[#27272A] hover:border-[#3F3F46] focus:border-[#10B981]"
-                              )}
-                            >
-                              {STANDARD_CATEGORIES.map((cat) => (
-                                <option key={cat} value={cat}>
-                                  {cat}
-                                </option>
-                              ))}
-                            </select>
-                            {isUpdating && (
-                              <span className="absolute -top-3.5 right-1 text-[8px] text-amber-400 font-mono animate-pulse">
-                                Learning...
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-
-            {/* Modal Footer */}
-            <div className="flex items-center justify-between border-t border-[#27272A] pt-3 shrink-0">
-              <span className="text-[9px] text-[#71717A] max-w-[70%]">
-                Pro Tip: Changing a category automatically updates other matching transactions using our smart pattern learning engine!
-              </span>
-              <button
-                onClick={() => setIsBulkTaggingOpen(false)}
-                className="rounded-xl bg-[#10B981] hover:bg-emerald-500 px-4 py-2 text-xs font-semibold text-[#0A0A0A] transition-colors cursor-pointer"
-              >
-                Done Tagging
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      {/* Robust Monthly Expense Tagging Center Modal */}
+      <MonthlyExpenseTaggingModal
+        isOpen={isBulkTaggingOpen}
+        onClose={() => setIsBulkTaggingOpen(false)}
+        transactions={props.transactions || []}
+        accounts={props.accounts || []}
+        classifications={props.classifications || {}}
+        initialMonth={currentMonthStr}
+        fetchTransactions={(props as any).fetchTransactions}
+        fetchAccounts={(props as any).fetchAccounts}
+      />
     </div>
   );
 };

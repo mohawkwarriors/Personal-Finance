@@ -242,14 +242,105 @@ async function saveLearnedCategoryRules(rules: LearnedCategoryRule[]) {
   }
 }
 
+// Dynamic Sub-Department / Modifier patterns for multi-channel merchants (e.g. Costco Gas, Kroger Fuel, Safeway Gas, Uber Eats, Target Pharmacy)
+const DYNAMIC_DEPARTMENT_MODIFIERS = [
+  { type: 'fuel', regex: /\b(?:gas|gasoline|fuel|pump|petrol|diesel|whse gas|stn gas|gas station|service station)\b/i, suffix: 'gas' },
+  { type: 'delivery', regex: /\b(?:eats|food delivery|dashpass)\b/i, suffix: 'eats' },
+  { type: 'pharmacy', regex: /\b(?:pharmacy|rx\b|minuteclinic|optometry|optical|care clinic)\b/i, suffix: 'pharmacy' },
+  { type: 'carwash', regex: /\b(?:car wash|carwash|oil change|lube)\b/i, suffix: 'car wash' },
+];
+
 function extractMerchantKeyword(description: string): string {
   if (!description) return '';
+  const lower = description.toLowerCase();
+
+  // Detect dynamic department / sub-entity modifier
+  let detectedModifier: string | null = null;
+  for (const mod of DYNAMIC_DEPARTMENT_MODIFIERS) {
+    if (mod.regex.test(lower)) {
+      detectedModifier = mod.suffix;
+      break;
+    }
+  }
+
+  // Strip POS noise and numbers to isolate core merchant name
   let clean = description
     .replace(/(SQ \*|TST\*|SP \*|PY \*|PAYPAL \*|INC|LLC|CORP|CO|STORE|POS|DEBIT|CREDIT|PURCHASE|CHECK|WITHDRAWAL|CARD)/gi, ' ')
     .replace(/[#\d\-]+/g, ' ')
     .trim();
-  clean = clean.split(/\s+/).slice(0, 3).join(' ').trim();
-  return clean.length >= 2 ? clean.toLowerCase() : description.trim().toLowerCase();
+
+  // If a modifier was detected, remove modifier words from candidate brand name
+  let baseCandidate = clean;
+  if (detectedModifier) {
+    baseCandidate = baseCandidate.replace(/\b(?:gas|gasoline|fuel|pump|petrol|diesel|whse gas|stn gas|gas station|service station|eats|food delivery|dashpass|pharmacy|rx|minuteclinic|optometry|optical|care clinic|car wash|carwash|oil change|lube)\b/gi, ' ');
+  }
+
+  baseCandidate = baseCandidate.replace(/\s+/g, ' ').trim();
+  const baseWords = baseCandidate.split(/\s+/).filter(Boolean).slice(0, 2).join(' ').trim().toLowerCase();
+
+  if (baseWords.length >= 2) {
+    if (detectedModifier) {
+      return `${baseWords} ${detectedModifier}`;
+    }
+    return baseWords;
+  }
+
+  const fallback = clean.split(/\s+/).filter(Boolean).slice(0, 2).join(' ').trim().toLowerCase();
+  if (detectedModifier && !fallback.includes(detectedModifier)) {
+    return `${fallback} ${detectedModifier}`.trim();
+  }
+  return fallback.length >= 2 ? fallback : description.trim().toLowerCase();
+}
+
+function matchesMerchantKeyword(description: string, keyword: string): boolean {
+  const desc = (description || '').toLowerCase();
+  const kw = (keyword || '').toLowerCase().trim();
+  if (!desc || !kw) return false;
+
+  // Check which department modifiers exist on transaction description
+  const isGasDesc = /(?:gas|gasoline|fuel|pump|petrol|diesel|whse gas|stn gas|gas station|service station)/i.test(desc);
+  const isEatsDesc = /(?:eats|food delivery)/i.test(desc);
+  const isPharmDesc = /(?:pharmacy|rx\b|minuteclinic|optical|optometry)/i.test(desc);
+  const isCarwashDesc = /(?:car wash|carwash|oil change|lube)/i.test(desc);
+
+  // Check which department modifier is targeted by the rule keyword
+  const kwHasGas = /(?:gas|gasoline|fuel|pump|petrol|diesel)/i.test(kw);
+  const kwHasEats = /(?:eats)/i.test(kw);
+  const kwHasPharm = /(?:pharmacy|rx\b|minuteclinic|optical|optometry)/i.test(kw);
+  const kwHasCarwash = /(?:car wash|carwash|oil change|lube)/i.test(kw);
+
+  // 1. If rule keyword specifically targets a sub-department:
+  if (kwHasGas) {
+    const baseKw = kw.replace(/(?:gas|gasoline|fuel|pump|petrol|diesel)/gi, '').trim();
+    return (baseKw ? desc.includes(baseKw) : true) && isGasDesc;
+  }
+  if (kwHasEats) {
+    const baseKw = kw.replace(/(?:eats)/gi, '').trim();
+    return (baseKw ? desc.includes(baseKw) : true) && isEatsDesc;
+  }
+  if (kwHasPharm) {
+    const baseKw = kw.replace(/(?:pharmacy|rx\b|minuteclinic|optical|optometry)/gi, '').trim();
+    return (baseKw ? desc.includes(baseKw) : true) && isPharmDesc;
+  }
+  if (kwHasCarwash) {
+    const baseKw = kw.replace(/(?:car wash|carwash|oil change|lube)/gi, '').trim();
+    return (baseKw ? desc.includes(baseKw) : true) && isCarwashDesc;
+  }
+
+  // 2. If rule keyword is a base merchant WITHOUT a sub-department modifier:
+  // (e.g. 'costco', 'kroger', 'safeway', 'sams club', 'walmart', 'uber', 'target', 'cvs')
+  // Dynamic rule: A base merchant rule MUST NOT match transactions that belong to a distinct specialized sub-department!
+  if (desc.includes(kw)) {
+    // If the transaction has a fuel modifier, do NOT match the general store rule
+    if (isGasDesc) return false;
+    // If the transaction has an 'eats' modifier, do NOT match the general rideshare rule
+    if (isEatsDesc) return false;
+    // If the transaction has pharmacy modifier, do NOT match general retail rule if base is big-box
+    if (isPharmDesc && /(?:target|walmart|kroger|costco|safeway)/i.test(kw)) return false;
+    return true;
+  }
+
+  return false;
 }
 
 function normalizeCategory(cat: string | null | undefined): string {
@@ -288,9 +379,10 @@ function normalizeCategory(cat: string | null | undefined): string {
 function categorizeTransactionWithRules(description: string, learnedRules: LearnedCategoryRule[] = []): string {
   const desc = (description || '').toLowerCase();
 
-  // Priority 1: Check user-learned rules first
-  for (const rule of learnedRules) {
-    if (rule.keyword && desc.includes(rule.keyword.toLowerCase())) {
+  // Priority 1: Check user-learned rules first (sort by keyword length descending so more specific patterns like "kroger fuel" or "costco gas" take precedence over base "kroger" or "costco")
+  const sortedRules = [...learnedRules].sort((a, b) => (b.keyword?.length || 0) - (a.keyword?.length || 0));
+  for (const rule of sortedRules) {
+    if (rule.keyword && matchesMerchantKeyword(desc, rule.keyword)) {
       return normalizeCategory(rule.category);
     }
   }
@@ -299,8 +391,25 @@ function categorizeTransactionWithRules(description: string, learnedRules: Learn
   // Rental Property Expenses (Priority before personal Rent)
   if (/(rental property|rental expense|rental repair|rental maint|schedule e|tenant turnover|landlord|appfolio|buildium|yardi|rentpayment|turbo tenant|hvac rental|plumbing repair rental)/.test(desc)) return 'Rental Property Expenses';
 
-  // Groceries
-  if (/(kroger|publix|safeway|whole foods|trader joe|grocery|heb|h-e-b|walmart|target grocery|costco|market|supermarket|aldi|food lion|instacart|sprouts|wegmans)/.test(desc)) return 'Groceries';
+  // DYNAMIC RETAIL FUEL & GAS STATION RULE (Applies to ALL stores with gas pumps: Costco, Sam's Club, Kroger, Safeway, Walmart, HEB, Meijer, BJ's, Giant, Fry's, Fred Meyer, Wawa, Buc-ee's, Circle K, 7-Eleven, etc.)
+  // Evaluated BEFORE Groceries & Shopping so fuel at any retail chain is dynamically classified as Transportation!
+  if (/(?:gas|gasoline|fuel|pump|petrol|diesel|whse gas|stn gas|gas station|service station|oil co|fuel stop|truck stop)\b/i.test(desc) ||
+      /(?:shell|chevron|exxon|mobil|bp\b|speedway|valero|arco|sunoco|texaco|citgo|marathon|circle k|quiktrip|\bqt\b|wawa|sheetz|casey's|cumberland farms|buc-ee|murphy usa|pilot flying)/i.test(desc)) {
+    return 'Transportation';
+  }
+
+  // DYNAMIC FOOD DELIVERY & DINING RULE (Evaluated BEFORE rideshare Transportation)
+  if (/(?:uber\s*eats|doordash|grubhub|postmates|seamless|caviar|instacart\s*eats)/i.test(desc)) {
+    return 'Dining';
+  }
+
+  // DYNAMIC PHARMACY & CLINIC RULE (Evaluated BEFORE general retail Shopping/Groceries)
+  if (/(?:pharmacy|rx\b|minuteclinic|optometry|optical)\b/i.test(desc) && /(?:cvs|walgreens|rite aid|target|kroger|walmart|costco|safeway)/i.test(desc)) {
+    return 'Health';
+  }
+
+  // Groceries (Supermarkets and warehouse stores without gas)
+  if (/(kroger|publix|safeway|whole foods|trader joe|grocery|heb|h-e-b|walmart|target grocery|costco|sams club|sam's club|bjs wholesale|bj's|market|supermarket|aldi|food lion|instacart|sprouts|wegmans|meijer|giant|stop & shop|fry's|fred meyer)/i.test(desc)) return 'Groceries';
 
   // Dining
   if (/(restaurant|cafe|coffee|starbucks|mcdonald|doordash|uber eat|dining|burger|pizza|chipotle|dunkin|subway|taco bell|panera|grubhub|sweetgreen|shake shack|in-n-out|philz|blue bottle|peet|nobu|sushi|bakery|bar & grill|bistro)/.test(desc)) return 'Dining';
@@ -384,7 +493,7 @@ app.patch('/api/transactions/:id/category', async (req, res) => {
       const allTxs = await db.select().from(transactions);
       const matchingIds: string[] = [];
       for (const item of allTxs) {
-        if (item.id !== id && item.description.toLowerCase().includes(keyword)) {
+        if (item.id !== id && matchesMerchantKeyword(item.description, keyword)) {
           matchingIds.push(item.id);
         }
       }
@@ -410,13 +519,82 @@ app.patch('/api/transactions/:id/category', async (req, res) => {
   }
 });
 
+app.post('/api/transactions/bulk-category', async (req, res) => {
+  try {
+    const { ids, category, applyToAllMatchingMerchants = true } = req.body;
+    if (!Array.isArray(ids) || ids.length === 0 || !category) {
+      return res.status(400).json({ error: 'ids array and category string are required' });
+    }
+
+    const newCategory = normalizeCategory(category.trim());
+    const allTxs = await db.select().from(transactions);
+    const existingRules = await getLearnedCategoryRules();
+    const updatedTxIds = new Set<string>();
+    const learnedKeywords: string[] = [];
+
+    for (const id of ids) {
+      const target = allTxs.find((t) => t.id === id);
+      if (!target) continue;
+
+      // Update the target
+      await db.update(transactions).set({ category: newCategory }).where(eq(transactions.id, id));
+      updatedTxIds.add(id);
+
+      if (applyToAllMatchingMerchants) {
+        const keyword = extractMerchantKeyword(target.description).toLowerCase().trim();
+        if (keyword && keyword.length >= 2) {
+          if (!learnedKeywords.includes(keyword)) {
+            learnedKeywords.push(keyword);
+            const existingIndex = existingRules.findIndex((r) => r.keyword === keyword);
+            const newRule: LearnedCategoryRule = {
+              id: `rule_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+              keyword,
+              category: newCategory,
+              learnedAt: Date.now(),
+            };
+            if (existingIndex >= 0) {
+              existingRules[existingIndex] = newRule;
+            } else {
+              existingRules.unshift(newRule);
+            }
+
+            // Find and update all past transactions with this keyword
+            for (const item of allTxs) {
+              if (matchesMerchantKeyword(item.description, keyword)) {
+                if (!updatedTxIds.has(item.id)) {
+                  await db.update(transactions).set({ category: newCategory }).where(eq(transactions.id, item.id));
+                  updatedTxIds.add(item.id);
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+
+    if (learnedKeywords.length > 0) {
+      await saveLearnedCategoryRules(existingRules);
+    }
+
+    res.json({
+      success: true,
+      updatedCount: updatedTxIds.size,
+      category: newCategory,
+      learnedKeywords,
+      message: `Tagged ${updatedTxIds.size} transaction${updatedTxIds.size > 1 ? 's' : ''} as '${newCategory}' and learned rules for ${learnedKeywords.join(', ') || 'selected items'}.`,
+    });
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
 app.get('/api/categories/rules', async (req, res) => {
   try {
     const rules = await getLearnedCategoryRules();
     const allTxs = await db.select().from(transactions);
 
     const enrichedRules = rules.map((r) => {
-      const matchCount = allTxs.filter((t) => t.description.toLowerCase().includes(r.keyword.toLowerCase())).length;
+      const matchCount = allTxs.filter((t) => matchesMerchantKeyword(t.description, r.keyword)).length;
       return { ...r, matchCount };
     });
 
@@ -457,7 +635,7 @@ app.post('/api/categories/rules', async (req, res) => {
     const allTxs = await db.select().from(transactions);
     let appliedCount = 0;
     for (const tx of allTxs) {
-      if (tx.description.toLowerCase().includes(cleanKw)) {
+      if (matchesMerchantKeyword(tx.description, cleanKw)) {
         await db.update(transactions).set({ category: cleanCat }).where(eq(transactions.id, tx.id));
         appliedCount++;
       }
@@ -735,7 +913,8 @@ async function processAccounts(incomingAccounts: any[]) {
 async function processTransactions(incomingTxs: any[]) {
   const learnedRules = await getLearnedCategoryRules();
   for (const tx of incomingTxs) {
-    const category = tx.category || categorizeTransactionWithRules(tx.description, learnedRules);
+    const smartCategory = categorizeTransactionWithRules(tx.description, learnedRules);
+    const category = (smartCategory && smartCategory !== 'Other') ? smartCategory : (normalizeCategory(tx.category) || 'Other');
     
     await db.insert(transactions).values({
       id: tx.id,

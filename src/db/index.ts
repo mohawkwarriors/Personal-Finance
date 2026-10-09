@@ -125,6 +125,28 @@ export async function initDatabase() {
 
     if (count === 0 && !hasSimpleFin) {
       await seedDemoTransactionsIfEmpty();
+    } else if (!hasSimpleFin) {
+      // Ensure multi-brand retail & fuel demo items are present (Costco, Kroger, Safeway) to showcase dynamic rule engine
+      const now = new Date();
+      const formatDate = (daysAgo: number) => {
+        const d = new Date(now.getTime() - daysAgo * 24 * 60 * 60 * 1000);
+        return d.toISOString().split('T')[0];
+      };
+      await sqlite.execute({
+        sql: `INSERT OR IGNORE INTO transactions (id, date, amount, description, category, account_name, account_id, status, created_at)
+              VALUES ('seed_costco_whse_1', ?, -186.40, 'Costco Wholesale #471', 'Groceries', 'Chase Credit', 'demo_liab_1', 'POSTED', ?),
+                     ('seed_costco_gas_1', ?, -54.30, 'Costco Whse #471 Gas', 'Transportation', 'Chase Credit', 'demo_liab_1', 'POSTED', ?),
+                     ('seed_kroger_store_1', ?, -94.20, 'Kroger Supermarket #1234', 'Groceries', 'Chase Credit', 'demo_liab_1', 'POSTED', ?),
+                     ('seed_kroger_fuel_1', ?, -48.50, 'Kroger Fuel #1234', 'Transportation', 'Chase Credit', 'demo_liab_1', 'POSTED', ?),
+                     ('seed_safeway_gas_1', ?, -52.10, 'Safeway Gas Station #501', 'Transportation', 'Chase Credit', 'demo_liab_1', 'POSTED', ?);`,
+        args: [
+          formatDate(3), Date.now(),
+          formatDate(5), Date.now(),
+          formatDate(4), Date.now(),
+          formatDate(6), Date.now(),
+          formatDate(7), Date.now(),
+        ],
+      });
     }
   } catch (error) {
     console.error('Failed to initialize database tables:', error);
@@ -157,7 +179,12 @@ export async function seedDemoTransactions(force: boolean = false): Promise<bool
       // Credit Card Expenses - Chase Credit Card
       { id: 'seed_chase_1', date: formatDate(1), amount: -145.20, description: 'Whole Foods Market', category: 'Groceries', accountName: 'Chase Credit', accountId: 'demo_liab_1', status: 'POSTED' },
       { id: 'seed_chase_2', date: formatDate(2), amount: -15.49, description: 'Netflix Subscription', category: 'Subscriptions', accountName: 'Chase Credit', accountId: 'demo_liab_1', status: 'POSTED' },
+      { id: 'seed_costco_whse_1', date: formatDate(3), amount: -186.40, description: 'Costco Wholesale #471', category: 'Groceries', accountName: 'Chase Credit', accountId: 'demo_liab_1', status: 'POSTED' },
       { id: 'seed_chase_3', date: formatDate(4), amount: -24.50, description: 'Uber Rides', category: 'Transportation', accountName: 'Chase Credit', accountId: 'demo_liab_1', status: 'POSTED' },
+      { id: 'seed_costco_gas_1', date: formatDate(5), amount: -54.30, description: 'Costco Whse #471 Gas', category: 'Transportation', accountName: 'Chase Credit', accountId: 'demo_liab_1', status: 'POSTED' },
+      { id: 'seed_kroger_store_1', date: formatDate(4), amount: -94.20, description: 'Kroger Supermarket #1234', category: 'Groceries', accountName: 'Chase Credit', accountId: 'demo_liab_1', status: 'POSTED' },
+      { id: 'seed_kroger_fuel_1', date: formatDate(6), amount: -48.50, description: 'Kroger Fuel #1234', category: 'Transportation', accountName: 'Chase Credit', accountId: 'demo_liab_1', status: 'POSTED' },
+      { id: 'seed_safeway_gas_1', date: formatDate(7), amount: -52.10, description: 'Safeway Gas Station #501', category: 'Transportation', accountName: 'Chase Credit', accountId: 'demo_liab_1', status: 'POSTED' },
       { id: 'seed_chase_4', date: formatDate(6), amount: -18.75, description: 'Blue Bottle Coffee', category: 'Dining', accountName: 'Chase Credit', accountId: 'demo_liab_1', status: 'POSTED' },
       { id: 'seed_chase_5', date: formatDate(8), amount: -58.20, description: 'Chevron Gas Station', category: 'Transportation', accountName: 'Chase Credit', accountId: 'demo_liab_1', status: 'POSTED' },
       { id: 'seed_chase_6', date: formatDate(11), amount: -85.00, description: 'Equinox Gym & Fitness', category: 'Health', accountName: 'Chase Credit', accountId: 'demo_liab_1', status: 'POSTED' },
