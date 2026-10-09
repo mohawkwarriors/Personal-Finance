@@ -495,7 +495,32 @@ app.post('/api/categories/apply-rules', async (req, res) => {
   }
 });
 
+async function markSimpleFinInvalid() {
+  try {
+    await db.insert(appSettings).values({
+      key: 'simplefin_invalid_status',
+      value: 'true',
+    }).onConflictDoUpdate({
+      target: appSettings.key,
+      set: { value: 'true' }
+    });
+    await db.delete(appSettings).where(eq(appSettings.key, 'simplefin_access_url'));
+  } catch (err) {
+    console.warn('Failed to update simplefin_invalid_status in db:', err);
+  }
+  process.env.SIMPLEFIN_ACCESS_URL = '';
+  process.env.SIMPLEFIN_SETUP_TOKEN = '';
+}
+
 async function getStoredSimpleFinAccessUrl(): Promise<string | null> {
+  // If flagged as invalid/expired, do not use
+  try {
+    const invalidCheck = await db.select().from(appSettings).where(eq(appSettings.key, 'simplefin_invalid_status')).limit(1);
+    if (invalidCheck.length > 0 && invalidCheck[0].value === 'true') {
+      return null;
+    }
+  } catch {}
+
   // 1. Direct environment variable
   const envUrl = process.env.SIMPLEFIN_ACCESS_URL?.trim();
   if (envUrl && envUrl.length > 0 && !envUrl.includes('your_simplefin_access_url')) {
@@ -505,10 +530,16 @@ async function getStoredSimpleFinAccessUrl(): Promise<string | null> {
   // 2. Setup Token from environment (base64 claim URL)
   const envToken = process.env.SIMPLEFIN_SETUP_TOKEN?.trim();
   if (envToken && envToken.length > 0 && !envToken.includes('your_simplefin_setup_token')) {
-    const claimed = await claimSimpleFinSetupToken(envToken);
-    if (claimed) {
-      process.env.SIMPLEFIN_ACCESS_URL = claimed;
-      return claimed;
+    try {
+      const claimed = await claimSimpleFinSetupToken(envToken);
+      if (claimed) {
+        process.env.SIMPLEFIN_ACCESS_URL = claimed;
+        return claimed;
+      }
+    } catch (claimErr: any) {
+      console.warn('Notice: SIMPLEFIN_SETUP_TOKEN could not be claimed:', claimErr.message);
+      await markSimpleFinInvalid();
+      return null;
     }
   }
 
@@ -519,7 +550,7 @@ async function getStoredSimpleFinAccessUrl(): Promise<string | null> {
       return saved[0].value;
     }
   } catch (err) {
-    console.error('Error reading simplefin_access_url from db:', err);
+    console.warn('Error reading simplefin_access_url from db:', err);
   }
 
   return null;
@@ -584,7 +615,9 @@ async function fetchFromSimpleFin(accessUrl: string): Promise<{ transactions: an
   const response = await fetch(targetUrl.toString(), { headers });
   if (!response.ok) {
     const errText = await response.text();
-    throw new Error(`SimpleFIN Bridge returned HTTP ${response.status}: ${errText}`);
+    const err: any = new Error(`SimpleFIN Bridge returned HTTP ${response.status}: ${errText}`);
+    err.status = response.status;
+    throw err;
   }
 
   const payload = await response.json();
@@ -770,6 +803,17 @@ app.post('/api/simplefin/setup', async (req, res) => {
       return res.status(400).json({ error: 'Please provide a valid SimpleFIN Setup Token or Access URL.' });
     }
 
+    // Clear invalid flag first so newly submitted token can be attempted
+    try {
+      await db.insert(appSettings).values({
+        key: 'simplefin_invalid_status',
+        value: 'false'
+      }).onConflictDoUpdate({
+        target: appSettings.key,
+        set: { value: 'false' }
+      });
+    } catch {}
+
     let accessUrl = tokenOrUrl.trim();
     if (!accessUrl.startsWith('http')) {
       // It's a setup token - claim it
@@ -812,8 +856,8 @@ app.post('/api/simplefin/setup', async (req, res) => {
       lastSyncedAt,
     });
   } catch (error: any) {
-    console.error('SimpleFIN Setup Error:', error);
-    res.status(500).json({ error: error.message });
+    console.warn('SimpleFIN Setup Error:', error.message);
+    res.status(400).json({ error: error.message });
   }
 });
 
@@ -823,32 +867,58 @@ app.post('/api/sync', async (req, res) => {
 
     if (accessUrl) {
       console.log("Connecting to live SimpleFIN Bridge...");
-      const result = await fetchFromSimpleFin(accessUrl);
-      // Unconditionally clear any leftover sample/demo data
-      await db.delete(transactions).where(like(transactions.id, 'seed_%'));
-      await db.delete(transactions).where(like(transactions.id, 'tx_%'));
+      try {
+        const result = await fetchFromSimpleFin(accessUrl);
+        // Unconditionally clear any leftover sample/demo data
+        await db.delete(transactions).where(like(transactions.id, 'seed_%'));
+        await db.delete(transactions).where(like(transactions.id, 'tx_%'));
 
-      if (result.accounts.length > 0) {
-        await processAccounts(result.accounts);
+        if (result.accounts.length > 0) {
+          await processAccounts(result.accounts);
+        }
+        if (result.transactions.length > 0) {
+          await processTransactions(result.transactions);
+        }
+
+        const lastSyncedAt = await recordSyncTimestamp();
+
+        return res.json({
+          success: true,
+          message: `Synced ${result.transactions.length} transactions across ${result.accountsCount} accounts via SimpleFIN Bridge.`,
+          syncedCount: result.transactions.length,
+          accountsCount: result.accountsCount,
+          mode: 'live',
+          lastSyncedAt,
+        });
+      } catch (bridgeErr: any) {
+        const isAuthError = bridgeErr.status === 401 || bridgeErr.status === 403 ||
+          String(bridgeErr.message).includes('403') || String(bridgeErr.message).includes('Forbidden');
+
+        if (isAuthError) {
+          console.warn('[SimpleFIN] Connection credentials expired/forbidden (HTTP 403). Clearing invalid access url and resetting to Demo Mode.');
+          await markSimpleFinInvalid();
+          await seedDemoTransactionsIfEmpty();
+
+          return res.json({
+            success: true,
+            mode: 'demo',
+            message: "Your SimpleFIN Bridge authorization has expired or is forbidden (HTTP 403). We have reset your connection and reverted to Demo Mode.",
+            warning: "Your SimpleFIN Bridge authorization has expired or is forbidden (HTTP 403). We have reset your connection and reverted to Demo Mode.",
+            lastSyncedAt: Date.now()
+          });
+        }
+
+        console.warn('[SimpleFIN Sync Notice]:', bridgeErr.message);
+        return res.json({
+          success: false,
+          error: bridgeErr.message,
+          mode: 'live'
+        });
       }
-      if (result.transactions.length > 0) {
-        await processTransactions(result.transactions);
-      }
-
-      const lastSyncedAt = await recordSyncTimestamp();
-
-      return res.json({
-        success: true,
-        message: `Synced ${result.transactions.length} transactions across ${result.accountsCount} accounts via SimpleFIN Bridge.`,
-        syncedCount: result.transactions.length,
-        accountsCount: result.accountsCount,
-        mode: 'live',
-        lastSyncedAt,
-      });
     }
 
-    // Demo Mode fallback when SimpleFIN is not yet configured
-    console.log("SimpleFIN Bridge credentials not configured in environment or database. Using simulated transaction feed (Demo Mode).");
+    // Demo Mode fallback when SimpleFIN is not yet configured or disabled
+    console.log("SimpleFIN Bridge credentials not configured or inactive. Using simulated transaction feed (Demo Mode).");
     const mockIncomingTxs = [
       { id: `tx_${Date.now()}_1`, date: new Date().toISOString().split('T')[0], amount: -45.50, description: 'UBER EATS', accountName: 'Chase Checking', accountId: 'acc_cash_1', status: 'POSTED' },
       { id: `tx_${Date.now()}_2`, date: new Date().toISOString().split('T')[0], amount: -120.00, description: 'Amazon.com', accountName: 'Chase Credit', accountId: 'demo_liab_1', status: 'PENDING' },
@@ -869,32 +939,8 @@ app.post('/api/sync', async (req, res) => {
       lastSyncedAt,
     });
   } catch (error: any) {
-    console.error('SimpleFIN Sync Error:', error);
-    
-    // Auto-heal recovery: If SimpleFIN credentials are forbidden/expired (HTTP 403)
-    if (error.message && (error.message.includes('403') || error.message.toLowerCase().includes('forbidden'))) {
-      console.warn('[SimpleFIN] Connection is forbidden/unauthorized (HTTP 403). Clearing invalid access url and resetting to Demo Mode.');
-      try {
-        // 1. Delete simplefin_access_url from settings table
-        await db.delete(appSettings).where(eq(appSettings.key, 'simplefin_access_url'));
-        if (process.env.SIMPLEFIN_ACCESS_URL) {
-          process.env.SIMPLEFIN_ACCESS_URL = '';
-        }
-        // 2. Restore demo transactions to prevent empty/broken state
-        await seedDemoTransactionsIfEmpty();
-      } catch (dbErr) {
-        console.error('Failed to auto-heal/reset SimpleFIN config in DB:', dbErr);
-      }
-
-      return res.json({
-        success: false,
-        error: "Your SimpleFIN Bridge authorization has expired or is forbidden (HTTP 403). We have reset your connection and reverted to Demo Mode.",
-        mode: "demo",
-        lastSyncedAt: Date.now()
-      });
-    }
-
-    res.status(500).json({ error: error.message });
+    console.warn('Sync handler notice:', error.message);
+    res.json({ success: false, error: error.message, mode: 'demo' });
   }
 });
 
@@ -904,16 +950,28 @@ setInterval(async () => {
     const accessUrl = await getStoredSimpleFinAccessUrl();
     if (accessUrl && accessUrl.startsWith('http')) {
       console.log('[Auto-Sync] Initiating hourly automated bank sync...');
-      const result = await fetchFromSimpleFin(accessUrl);
-      await db.delete(transactions).where(like(transactions.id, 'seed_%'));
-      await db.delete(transactions).where(like(transactions.id, 'tx_%'));
-      if (result.accounts.length > 0) await processAccounts(result.accounts);
-      if (result.transactions.length > 0) await processTransactions(result.transactions);
-      await recordSyncTimestamp();
-      console.log(`[Auto-Sync] Hourly bank sync completed successfully.`);
+      try {
+        const result = await fetchFromSimpleFin(accessUrl);
+        await db.delete(transactions).where(like(transactions.id, 'seed_%'));
+        await db.delete(transactions).where(like(transactions.id, 'tx_%'));
+        if (result.accounts.length > 0) await processAccounts(result.accounts);
+        if (result.transactions.length > 0) await processTransactions(result.transactions);
+        await recordSyncTimestamp();
+        console.log(`[Auto-Sync] Hourly bank sync completed successfully.`);
+      } catch (syncErr: any) {
+        const isAuthError = syncErr.status === 401 || syncErr.status === 403 ||
+          String(syncErr.message).includes('403') || String(syncErr.message).includes('Forbidden');
+        if (isAuthError) {
+          console.warn('[Auto-Sync] SimpleFIN Bridge token is forbidden or expired (HTTP 403). Deactivating auto-sync until reconfigured.');
+          await markSimpleFinInvalid();
+          await seedDemoTransactionsIfEmpty();
+        } else {
+          console.warn('[Auto-Sync] Notice during hourly auto-sync:', syncErr.message);
+        }
+      }
     }
-  } catch (e) {
-    console.error('[Auto-Sync] Error during hourly auto-sync:', e);
+  } catch (e: any) {
+    console.warn('[Auto-Sync] Notice during background cron check:', e?.message || e);
   }
 }, 60 * 60 * 1000);
 

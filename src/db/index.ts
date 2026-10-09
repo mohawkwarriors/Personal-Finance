@@ -115,13 +115,15 @@ export async function initDatabase() {
       );
     `);
 
-    // Check if transactions table is empty; if so, seed starter transactions only if SimpleFIN is not configured
+    // Check if transactions table is empty; if so, seed starter transactions only if SimpleFIN is not configured or marked invalid
     const countResult = await sqlite.execute('SELECT COUNT(*) as count FROM transactions;');
     const count = Number(countResult.rows[0]?.count ?? 0);
     const settingsResult = await sqlite.execute("SELECT value FROM app_settings WHERE key = 'simplefin_access_url' LIMIT 1;");
-    const hasSimpleFin = settingsResult.rows.length > 0 && String(settingsResult.rows[0]?.value || '').startsWith('http');
+    const invalidResult = await sqlite.execute("SELECT value FROM app_settings WHERE key = 'simplefin_invalid_status' LIMIT 1;");
+    const isInvalid = invalidResult.rows.length > 0 && String(invalidResult.rows[0]?.value) === 'true';
+    const hasSimpleFin = !isInvalid && settingsResult.rows.length > 0 && String(settingsResult.rows[0]?.value || '').startsWith('http');
 
-    if (count === 0 && !hasSimpleFin && !process.env.SIMPLEFIN_ACCESS_URL) {
+    if (count === 0 && !hasSimpleFin) {
       await seedDemoTransactionsIfEmpty();
     }
   } catch (error) {

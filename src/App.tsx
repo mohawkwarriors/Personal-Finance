@@ -658,7 +658,7 @@ export default function App() {
         setSimpleFinStatus(data);
       }
     } catch (e) {
-      console.error('Failed to load SimpleFIN status', e);
+      console.warn('Failed to load SimpleFIN status', e);
     }
   };
 
@@ -699,7 +699,7 @@ export default function App() {
         setTransactions(data);
       }
     } catch (e) {
-      console.error(e);
+      console.warn('Failed to fetch transactions', e);
     }
   };
 
@@ -724,7 +724,7 @@ export default function App() {
         });
       }
     } catch (e) {
-      console.error(e);
+      console.warn('Sync connection warning', e);
       setSyncFeedback({
         message: 'Sync connection error',
         isError: true
