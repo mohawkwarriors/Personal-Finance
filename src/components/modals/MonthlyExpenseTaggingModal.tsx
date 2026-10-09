@@ -118,13 +118,45 @@ export const MonthlyExpenseTaggingModal: React.FC<MonthlyExpenseTaggingModalProp
   const loadLearnedRules = async () => {
     setIsLoadingRules(true);
     try {
-      const res = await fetch('/api/categories/rules');
-      if (res.ok) {
-        const data = await res.json();
-        setLearnedRules(data);
+      let localRules: LearnedCategoryRule[] = [];
+      let localOverrides: Record<string, string> = {};
+      if (typeof window !== 'undefined' && window.localStorage) {
+        try { localRules = JSON.parse(localStorage.getItem('finance_learned_category_rules') || '[]'); } catch {}
+        try { localOverrides = JSON.parse(localStorage.getItem('finance_transaction_category_overrides') || '{}'); } catch {}
+      }
+
+      const syncRes = await fetch('/api/categories/rules/sync', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ rules: localRules, overrides: localOverrides }),
+      });
+
+      if (syncRes.ok) {
+        const data = await syncRes.json();
+        if (data.rules) {
+          setLearnedRules(data.rules);
+          if (typeof window !== 'undefined' && window.localStorage) {
+            localStorage.setItem('finance_learned_category_rules', JSON.stringify(data.rules));
+          }
+        }
+      } else {
+        const res = await fetch('/api/categories/rules');
+        if (res.ok) {
+          const data = await res.json();
+          setLearnedRules(data);
+          if (typeof window !== 'undefined' && window.localStorage) {
+            localStorage.setItem('finance_learned_category_rules', JSON.stringify(data));
+          }
+        }
       }
     } catch (e) {
       console.error('Failed to load learned rules', e);
+      if (typeof window !== 'undefined' && window.localStorage) {
+        try {
+          const local = JSON.parse(localStorage.getItem('finance_learned_category_rules') || '[]');
+          if (Array.isArray(local)) setLearnedRules(local);
+        } catch {}
+      }
     } finally {
       setIsLoadingRules(false);
     }
@@ -259,7 +291,7 @@ export const MonthlyExpenseTaggingModal: React.FC<MonthlyExpenseTaggingModalProp
       if (meta.isAutoTagged) {
         autoTaggedCount++;
       }
-      if (cat === 'Other') {
+      if (!tx.category || tx.category === 'Uncategorized' || tx.category === 'Needs Review') {
         needsReviewCount++;
       }
       if (cat === 'Rental Property Expenses') {
@@ -307,7 +339,7 @@ export const MonthlyExpenseTaggingModal: React.FC<MonthlyExpenseTaggingModalProp
     if (filterTab === 'auto') {
       result = result.filter((t) => getAutoTagMetadata(t, learnedRules).isAutoTagged);
     } else if (filterTab === 'review') {
-      result = result.filter((t) => normalizeCategory(t.category) === 'Other');
+      result = result.filter((t) => !t.category || t.category === 'Uncategorized' || t.category === 'Needs Review');
     } else if (filterTab === 'rental') {
       result = result.filter((t) => normalizeCategory(t.category) === 'Rental Property Expenses');
     } else if (filterTab === 'tax') {
@@ -351,6 +383,14 @@ export const MonthlyExpenseTaggingModal: React.FC<MonthlyExpenseTaggingModalProp
   const handleTagTransaction = async (txId: string, newCategory: string) => {
     setUpdatingTxId(txId);
     try {
+      if (typeof window !== 'undefined' && window.localStorage) {
+        try {
+          const overrides = JSON.parse(localStorage.getItem('finance_transaction_category_overrides') || '{}');
+          overrides[txId] = newCategory;
+          localStorage.setItem('finance_transaction_category_overrides', JSON.stringify(overrides));
+        } catch {}
+      }
+
       const res = await fetch(`/api/transactions/${txId}/category`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
@@ -384,6 +424,14 @@ export const MonthlyExpenseTaggingModal: React.FC<MonthlyExpenseTaggingModalProp
     if (selectedIds.size === 0) return;
     setIsBulkSubmitting(true);
     try {
+      if (typeof window !== 'undefined' && window.localStorage) {
+        try {
+          const overrides = JSON.parse(localStorage.getItem('finance_transaction_category_overrides') || '{}');
+          selectedIds.forEach((id) => { overrides[id] = bulkCategory; });
+          localStorage.setItem('finance_transaction_category_overrides', JSON.stringify(overrides));
+        } catch {}
+      }
+
       const res = await fetch('/api/transactions/bulk-category', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -914,7 +962,7 @@ export const MonthlyExpenseTaggingModal: React.FC<MonthlyExpenseTaggingModalProp
                         "transition-colors group",
                         isSelected
                           ? "bg-emerald-950/20"
-                          : currentCategory === 'Other'
+                          : (!tx.category || tx.category === 'Uncategorized' || tx.category === 'Needs Review')
                           ? "bg-amber-950/10 hover:bg-[#1A1A1E]"
                           : "hover:bg-[#18181B]"
                       )}

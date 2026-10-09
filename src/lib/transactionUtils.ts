@@ -1116,14 +1116,26 @@ export function getAutoTagMetadata(
     };
   }
 
-  // 2. If category is 'Other' or undefined
-  if (category === 'Other') {
+  // 2. Unclassified check (only if category is completely missing or explicitly 'Uncategorized' / 'Needs Review')
+  const rawCat = (tx.category || '').trim().toLowerCase();
+  if (!tx.category || rawCat === 'uncategorized' || rawCat === 'needs review' || rawCat === 'needs tag') {
     return {
       isAutoTagged: false,
       type: 'needs_review',
       label: 'Needs Review',
       badgeClass: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
-      details: 'Currently tagged as Other. Tag this expense to train the algorithm.',
+      details: 'Unclassified expense requiring category assignment.',
+    };
+  }
+
+  // 3. 'Other' category (Valid category for non-recurring costs like CPA, legal fees, or misc expenses)
+  if (category === 'Other') {
+    return {
+      isAutoTagged: true,
+      type: 'heuristic',
+      label: 'Other',
+      badgeClass: 'bg-zinc-500/15 text-zinc-300 border-zinc-500/30',
+      details: 'Categorized as Other (Non-recurring costs, CPA fees, or misc expenses)',
     };
   }
 

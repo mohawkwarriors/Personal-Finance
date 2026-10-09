@@ -510,9 +510,9 @@ const SpendRecentExpensesCard: React.FC<{
             <Tag className="w-3.5 h-3.5 text-emerald-400" />
             <span className="hidden sm:inline">Tag Expenses</span>
             <span className="sm:hidden">Tag</span>
-            {monthlyTransactions.filter((t: any) => normalizeCategory(t.category) === 'Other').length > 0 && (
+            {monthlyTransactions.filter((t: any) => !t.category || t.category === 'Uncategorized' || t.category === 'Needs Review').length > 0 && (
               <span className="px-1.5 py-0.2 rounded-full text-[9px] bg-amber-500/30 text-amber-300 font-bold font-mono">
-                {monthlyTransactions.filter((t: any) => normalizeCategory(t.category) === 'Other').length}
+                {monthlyTransactions.filter((t: any) => !t.category || t.category === 'Uncategorized' || t.category === 'Needs Review').length}
               </span>
             )}
           </button>
@@ -574,7 +574,7 @@ const SpendRecentExpensesCard: React.FC<{
                       {tx.date} • {tx.accountName ? `${tx.accountName} • ` : ''}
                     </span>
                     <span className={clsx("px-1.5 py-0.2 rounded text-[9px] font-medium border", catStyle.bg, catStyle.text, catStyle.border)}>
-                      {cat === 'Other' ? '⚠️ Needs Tag' : cat}
+                      {(!tx.category || tx.category === 'Uncategorized' || tx.category === 'Needs Review') ? '⚠️ Needs Tag' : cat}
                     </span>
                   </div>
                 </div>

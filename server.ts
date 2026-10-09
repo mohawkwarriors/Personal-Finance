@@ -107,6 +107,29 @@ async function startServer() {
     }
   });
 
+async function applyStoredRulesAndOverridesToDatabase() {
+  try {
+    const rules = await getLearnedCategoryRules();
+    const overrides = getCategoryOverridesFromDisk();
+    const allTxs = await db.select().from(transactions);
+
+    for (const tx of allTxs) {
+      if (overrides[tx.id]) {
+        if (tx.category !== overrides[tx.id]) {
+          await db.update(transactions).set({ category: overrides[tx.id] }).where(eq(transactions.id, tx.id));
+        }
+        continue;
+      }
+      const ruleCat = categorizeTransactionWithRules(tx.description, rules);
+      if (ruleCat && ruleCat !== 'Other' && tx.category !== ruleCat) {
+        await db.update(transactions).set({ category: ruleCat }).where(eq(transactions.id, tx.id));
+      }
+    }
+  } catch (e) {
+    console.error('Failed to apply stored rules and overrides to DB:', e);
+  }
+}
+
 // --- 1. Database Endpoints ---
 app.get('/api/transactions', async (req, res) => {
   try {
@@ -114,6 +137,7 @@ app.get('/api/transactions', async (req, res) => {
     if (existing.length === 0) {
       await seedDemoTransactionsIfEmpty();
     }
+    await applyStoredRulesAndOverridesToDatabase();
     const allTxs = await db.select().from(transactions).orderBy(desc(transactions.date));
     res.json(allTxs);
   } catch (error: any) {
@@ -216,14 +240,38 @@ interface LearnedCategoryRule {
   learnedAt: number;
 }
 
+const RULES_BACKUP_PATH = path.join(process.cwd(), 'db', 'learned_rules_backup.json');
+const OVERRIDES_BACKUP_PATH = path.join(process.cwd(), 'db', 'category_overrides_backup.json');
+
 async function getLearnedCategoryRules(): Promise<LearnedCategoryRule[]> {
   try {
     const saved = await db.select().from(appSettings).where(eq(appSettings.key, 'finance_learned_category_rules')).limit(1);
     if (saved.length > 0 && saved[0].value) {
-      return JSON.parse(saved[0].value);
+      const parsed = JSON.parse(saved[0].value);
+      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
     }
   } catch (e) {
     console.error('Error loading learned category rules from DB', e);
+  }
+
+  // Persistent disk backup fallback
+  try {
+    if (fs.existsSync(RULES_BACKUP_PATH)) {
+      const raw = fs.readFileSync(RULES_BACKUP_PATH, 'utf-8');
+      const rules = JSON.parse(raw);
+      if (Array.isArray(rules) && rules.length > 0) {
+        await db.insert(appSettings).values({
+          key: 'finance_learned_category_rules',
+          value: JSON.stringify(rules),
+        }).onConflictDoUpdate({
+          target: appSettings.key,
+          set: { value: JSON.stringify(rules) },
+        });
+        return rules;
+      }
+    }
+  } catch (e) {
+    console.error('Error loading learned category rules from backup file', e);
   }
   return [];
 }
@@ -239,6 +287,49 @@ async function saveLearnedCategoryRules(rules: LearnedCategoryRule[]) {
     });
   } catch (e) {
     console.error('Error saving learned category rules to DB', e);
+  }
+  try {
+    const dbDir = path.dirname(RULES_BACKUP_PATH);
+    if (!fs.existsSync(dbDir)) fs.mkdirSync(dbDir, { recursive: true });
+    fs.writeFileSync(RULES_BACKUP_PATH, JSON.stringify(rules, null, 2), 'utf-8');
+  } catch (e) {
+    console.error('Error saving learned category rules to disk backup', e);
+  }
+}
+
+function getCategoryOverridesFromDisk(): Record<string, string> {
+  try {
+    if (fs.existsSync(OVERRIDES_BACKUP_PATH)) {
+      const raw = fs.readFileSync(OVERRIDES_BACKUP_PATH, 'utf-8');
+      return JSON.parse(raw) || {};
+    }
+  } catch (e) {
+    console.error('Error loading category overrides from disk', e);
+  }
+  return {};
+}
+
+function saveCategoryOverrideToDisk(txId: string, category: string) {
+  try {
+    const current = getCategoryOverridesFromDisk();
+    current[txId] = category;
+    const dbDir = path.dirname(OVERRIDES_BACKUP_PATH);
+    if (!fs.existsSync(dbDir)) fs.mkdirSync(dbDir, { recursive: true });
+    fs.writeFileSync(OVERRIDES_BACKUP_PATH, JSON.stringify(current, null, 2), 'utf-8');
+  } catch (e) {
+    console.error('Error saving category override to disk', e);
+  }
+}
+
+function saveBulkCategoryOverridesToDisk(overridesMap: Record<string, string>) {
+  try {
+    const current = getCategoryOverridesFromDisk();
+    Object.assign(current, overridesMap);
+    const dbDir = path.dirname(OVERRIDES_BACKUP_PATH);
+    if (!fs.existsSync(dbDir)) fs.mkdirSync(dbDir, { recursive: true });
+    fs.writeFileSync(OVERRIDES_BACKUP_PATH, JSON.stringify(current, null, 2), 'utf-8');
+  } catch (e) {
+    console.error('Error saving bulk category overrides to disk', e);
   }
 }
 
@@ -465,6 +556,7 @@ app.patch('/api/transactions/:id/category', async (req, res) => {
 
     // Update target transaction
     await db.update(transactions).set({ category: newCategory }).where(eq(transactions.id, id));
+    saveCategoryOverrideToDisk(id, newCategory);
 
     // Extract keyword & learn rule
     const keyword = (keywordOverride || extractMerchantKeyword(tx.description)).toLowerCase().trim();
@@ -576,6 +668,10 @@ app.post('/api/transactions/bulk-category', async (req, res) => {
       await saveLearnedCategoryRules(existingRules);
     }
 
+    const bulkOverridesMap: Record<string, string> = {};
+    updatedTxIds.forEach((uId) => { bulkOverridesMap[uId] = newCategory; });
+    saveBulkCategoryOverridesToDisk(bulkOverridesMap);
+
     res.json({
       success: true,
       updatedCount: updatedTxIds.size,
@@ -583,6 +679,41 @@ app.post('/api/transactions/bulk-category', async (req, res) => {
       learnedKeywords,
       message: `Tagged ${updatedTxIds.size} transaction${updatedTxIds.size > 1 ? 's' : ''} as '${newCategory}' and learned rules for ${learnedKeywords.join(', ') || 'selected items'}.`,
     });
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+app.post('/api/categories/rules/sync', async (req, res) => {
+  try {
+    const { rules, overrides } = req.body;
+    let hasChanges = false;
+
+    if (Array.isArray(rules) && rules.length > 0) {
+      const existingRules = await getLearnedCategoryRules();
+      const mergedMap = new Map<string, LearnedCategoryRule>();
+      for (const r of [...existingRules, ...rules]) {
+        if (r && r.keyword && r.category) {
+          mergedMap.set(r.keyword.toLowerCase().trim(), r);
+        }
+      }
+      const mergedRules = Array.from(mergedMap.values());
+      await saveLearnedCategoryRules(mergedRules);
+      hasChanges = true;
+    }
+
+    if (overrides && typeof overrides === 'object' && Object.keys(overrides).length > 0) {
+      saveBulkCategoryOverridesToDisk(overrides);
+      hasChanges = true;
+    }
+
+    if (hasChanges) {
+      await applyStoredRulesAndOverridesToDatabase();
+    }
+
+    const currentRules = await getLearnedCategoryRules();
+    const currentOverrides = getCategoryOverridesFromDisk();
+    res.json({ success: true, rules: currentRules, overrides: currentOverrides });
   } catch (error: any) {
     res.status(500).json({ error: error.message });
   }
