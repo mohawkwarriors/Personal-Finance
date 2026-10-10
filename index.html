@@ -23,6 +23,21 @@
     <meta property="og:title" content="Personal Finance" />
     <meta property="og:description" content="Comprehensive personal finance dashboard with real estate rental property tracking, cash flow, investments, and net worth management." />
     <meta property="og:image" content="/icon.svg" />
+    <script>
+      // Suppress benign Vite dev WebSocket disconnection errors in Cloud Run iframe/proxy environment
+      window.addEventListener('error', function(e) {
+        if (e && e.message && (e.message.includes('WebSocket closed without opened') || e.message.includes('WebSocket'))) {
+          e.stopImmediatePropagation();
+          e.preventDefault();
+        }
+      });
+      window.addEventListener('unhandledrejection', function(e) {
+        if (e && e.reason && String(e.reason).includes('WebSocket')) {
+          e.stopImmediatePropagation();
+          e.preventDefault();
+        }
+      });
+    </script>
   </head>
   <body>
     <div id="root"></div>

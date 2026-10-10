@@ -134,7 +134,8 @@ export function useFinanceData() {
         if (str.includes('entertain') || str.includes('movie') || str.includes('stream')) return 'Entertainment';
         if (str.includes('car') || str.includes('auto') || str.includes('gas') || str.includes('uber') || str.includes('lyft')) return 'Car';
         if (str.includes('travel') || str.includes('flight') || str.includes('hotel')) return 'Travel';
-        if (str.includes('health') || str.includes('medical') || str.includes('fitness') || str.includes('gym')) return 'Health';
+        if (str.includes('health') || str.includes('beauty') || str.includes('medical') || str.includes('fitness') || str.includes('gym') || str.includes('salon') || str.includes('spa')) return 'Health / Beauty';
+        if (str.includes('tax') || str.includes('irs') || str.includes('ftb')) return 'Taxes';
         if (str.includes('transfer') || str.includes('zelle') || str.includes('venmo')) return 'Transfers';
         if (str.includes('shop') || str.includes('store') || str.includes('cloth')) return 'Shopping';
         return 'Other';

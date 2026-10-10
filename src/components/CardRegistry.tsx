@@ -11,7 +11,7 @@ import {
 import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, BarChart, Bar, ReferenceLine } from 'recharts';
 import clsx from 'clsx';
 import { format } from 'date-fns';
-import { cleanTransactionName, formatSmartDate, isTransferTransaction, isTransactionMatchForAccount, isEligibleSpendTransaction, normalizeCategory, APP_CATEGORIES, getCategoryStyle, getCategoryPieColor, isTaxDeductibleCategory, isUnsureTransaction } from '../lib/transactionUtils';
+import { cleanTransactionName, formatSmartDate, isTransferTransaction, isTransactionMatchForAccount, isEligibleSpendTransaction, normalizeCategory, APP_CATEGORIES, getCategoryStyle, getCategoryPieColor, isTaxDeductibleCategory, isUnsureTransaction, getCategoryEmoji } from '../lib/transactionUtils';
 import { MonthlyExpenseTaggingModal } from './modals/MonthlyExpenseTaggingModal';
 import { CardHeight, CardSize } from '../layoutConfig';
 import { getAccountCategory, getAccountOwnership, AccountClassificationMap, AccountOwnershipMap } from '../lib/accountClassification';
@@ -337,6 +337,7 @@ const SpendRecentExpensesCard: React.FC<{
   const [isBulkCategorizing, setIsBulkCategorizing] = React.useState(false);
   const [bulkMessage, setBulkMessage] = React.useState<string | null>(null);
   const [isBulkTaggingOpen, setIsBulkTaggingOpen] = React.useState(false);
+  const [bulkTaggingInitialMode, setBulkTaggingInitialMode] = React.useState<'table' | 'rapid'>('table');
 
   const handleBulkCategorize = async () => {
     setIsBulkCategorizing(true);
@@ -500,18 +501,20 @@ const SpendRecentExpensesCard: React.FC<{
         </div>
 
         {/* Month & Smart Actions Selector */}
-        <div className="flex items-center gap-2 shrink-0 select-none">
-          {/* Robust Tag Expenses Center Button */}
+        <div className="flex items-center gap-3 shrink-0 select-none">
+          {/* Analysis Button matching Spending by Category card */}
           <button
-            onClick={() => setIsBulkTaggingOpen(true)}
-            className="px-2.5 py-1 rounded-lg text-xs font-semibold bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 flex items-center gap-1.5 shrink-0 cursor-pointer select-none transition-all shadow-sm"
-            title="Open robust monthly expense tagging center and algorithm manager"
+            onClick={() => {
+              setBulkTaggingInitialMode('table');
+              setIsBulkTaggingOpen(true);
+            }}
+            className="text-xs text-[#A1A1AA] hover:text-[#F4F4F5] transition-colors flex items-center gap-1 shrink-0 cursor-pointer"
+            title="Open expense analysis & tagging center"
           >
-            <Tag className="w-3.5 h-3.5 text-emerald-400" />
-            <span className="hidden sm:inline">Tag Expenses</span>
-            <span className="sm:hidden">Tag</span>
+            <span>Analysis</span>
+            <ExternalLink className="w-3 h-3" />
             {monthlyTransactions.filter((t: any) => isUnsureTransaction(t, [], monthlyTransactions)).length > 0 && (
-              <span className="px-1.5 py-0.2 rounded-full text-[9px] bg-amber-500/30 text-amber-300 font-bold font-mono">
+              <span className="px-1.5 py-0.2 rounded-full text-[9px] bg-amber-500/25 text-amber-300 font-bold font-mono">
                 {monthlyTransactions.filter((t: any) => isUnsureTransaction(t, [], monthlyTransactions)).length}
               </span>
             )}
@@ -574,7 +577,7 @@ const SpendRecentExpensesCard: React.FC<{
                       {tx.date} • {tx.accountName ? `${tx.accountName} • ` : ''}
                     </span>
                     <span className={clsx("px-1.5 py-0.2 rounded text-[9px] font-medium border", catStyle.bg, catStyle.text, catStyle.border)}>
-                      {isUnsureTransaction(tx, [], monthlyTransactions) ? '⚠️ Needs Review' : cat}
+                      {isUnsureTransaction(tx, [], monthlyTransactions) ? '⚠️ Needs Review' : `${getCategoryEmoji(cat)} ${cat}`}
                     </span>
                   </div>
                 </div>
@@ -654,7 +657,7 @@ const SpendRecentExpensesCard: React.FC<{
                 >
                   {STANDARD_CATEGORIES.map((cat) => (
                     <option key={cat} value={cat}>
-                      {cat}
+                      {getCategoryEmoji(cat)} {cat}
                     </option>
                   ))}
                 </select>
@@ -686,6 +689,7 @@ const SpendRecentExpensesCard: React.FC<{
         accounts={props.accounts || []}
         classifications={props.classifications || {}}
         initialMonth={currentMonthStr}
+        initialMode={bulkTaggingInitialMode}
         fetchTransactions={(props as any).fetchTransactions}
         fetchAccounts={(props as any).fetchAccounts}
       />

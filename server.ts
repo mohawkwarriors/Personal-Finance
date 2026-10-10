@@ -463,10 +463,46 @@ function normalizeCategory(cat: string | null | undefined): string {
   if (c === 'car' || c === 'transport' || c === 'auto' || c === 'gas' || c === 'automotive' || c === 'fuel' || c === 'transit' || c === 'parking' || c === 'transportation') return 'Transportation';
   if (c === 'travel' || c === 'flights' || c === 'flight' || c === 'hotel' || c === 'vacation' || c === 'lodging' || c === 'airline') return 'Travel';
   if (c === 'shopping' || c === 'general shopping' || c === 'retail' || c === 'clothing' || c === 'merchandise' || c === 'electronics') return 'Shopping';
-  if (c === 'health' || c === 'fitness' || c === 'medical' || c === 'pharmacy' || c === 'wellness') return 'Health';
+  if (
+    c === 'health / beauty' ||
+    c === 'health & beauty' ||
+    c === 'health/beauty' ||
+    c === 'health' ||
+    c === 'beauty' ||
+    c === 'fitness' ||
+    c === 'medical' ||
+    c === 'pharmacy' ||
+    c === 'wellness' ||
+    c === 'salon' ||
+    c === 'spa' ||
+    c === 'haircut' ||
+    c === 'barber' ||
+    c === 'skincare' ||
+    c === 'cosmetics'
+  ) return 'Health / Beauty';
+  if (
+    c === 'taxes' ||
+    c === 'tax' ||
+    c === 'property tax' ||
+    c === 'property taxes' ||
+    c === 'income tax' ||
+    c === 'income taxes' ||
+    c === 'irs' ||
+    c === 'state tax' ||
+    c === 'federal tax' ||
+    c === 'ftb' ||
+    c === 'franchise tax' ||
+    c === 'county tax' ||
+    c === 'tax payment' ||
+    c === 'tax prep' ||
+    c === 'turbotax' ||
+    c === 'h&r block' ||
+    c === 'estimated tax' ||
+    c === 'tax return'
+  ) return 'Taxes';
   if (c === 'transfers' || c === 'transfer' || c === 'zelle' || c === 'venmo' || c === 'p2p') return 'Transfers';
   if (c === 'income' || c === 'payroll' || c === 'salary' || c === 'paycheck' || c === 'dividend' || c === 'dividends' || c === 'interest') return 'Income';
-  if (c === 'other' || c === 'cpa' || c === 'accounting' || c === 'tax' || c === 'tax prep' || c === 'legal' || c === 'consulting' || c === 'misc' || c === 'miscellaneous') return 'Other';
+  if (c === 'other' || c === 'cpa' || c === 'accounting' || c === 'legal' || c === 'consulting' || c === 'misc' || c === 'miscellaneous') return 'Other';
   return 'Needs Review';
 }
 
@@ -485,6 +521,11 @@ function categorizeTransactionWithRules(description: string, learnedRules: Learn
   // Income / Dividends / Payroll
   if (/(payroll|salary|direct dep|paycheck|dividend|yield distribution|interest paid)/i.test(desc)) return 'Income';
 
+  // Taxes (Federal, State, Property, Tax preparation)
+  if (/(?:irs\b|internal revenue|state tax|ftb\b|franchise tax|property tax|county tax|tax payment|estimated tax|turbotax|h&r block|tax collector)/i.test(desc)) {
+    return 'Taxes';
+  }
+
   // Rental Property Expenses (Priority before personal Rent)
   if (/(rental property|rental expense|rental repair|rental maint|schedule e|tenant turnover|landlord|appfolio|buildium|yardi|rentpayment|turbo tenant|hvac rental|plumbing repair rental)/.test(desc)) return 'Rental Property Expenses';
 
@@ -502,7 +543,7 @@ function categorizeTransactionWithRules(description: string, learnedRules: Learn
 
   // DYNAMIC PHARMACY & CLINIC RULE (Evaluated BEFORE general retail Shopping/Groceries)
   if (/(?:pharmacy|rx\b|minuteclinic|optometry|optical)\b/i.test(desc) && /(?:cvs|walgreens|rite aid|target|kroger|walmart|costco|safeway)/i.test(desc)) {
-    return 'Health';
+    return 'Health / Beauty';
   }
 
   // Groceries (Supermarkets and warehouse stores without gas)
@@ -530,13 +571,13 @@ function categorizeTransactionWithRules(description: string, learnedRules: Learn
   if (/(airline|air lines|delta|united airlines|american airlines|southwest|jetblue|alaska air|hotel|marriott|hilton|hyatt|airbnb|vrbo|expedia|booking\.com|kayak|hertz|avis|enterprise rent|car rental|resort|flight)/.test(desc)) return 'Travel';
 
   // Shopping
-  if (/(amazon|amzn|best buy|apple store|target|walmart\.com|shopping|mall|clothing|nordstrom|nike|adidas|gap|zara|sephora|ulta|home depot|lowes|ikea|ebay|etsy)/.test(desc)) return 'Shopping';
+  if (/(amazon|amzn|best buy|apple store|target|walmart\.com|shopping|mall|clothing|nordstrom|nike|adidas|gap|zara|home depot|lowes|ikea|ebay|etsy)/.test(desc)) return 'Shopping';
 
-  // Health
-  if (/(pharmacy|cvs|walgreens|rite aid|doctor|dental|dentist|optometry|eyecare|clinic|hospital|urgent care|labcorp|quest diag|health|fitness|gym|equinox|planet fitness|orangetheory)/.test(desc)) return 'Health';
+  // Health / Beauty
+  if (/(pharmacy|cvs|walgreens|rite aid|doctor|dental|dentist|optometry|eyecare|clinic|hospital|urgent care|labcorp|quest diag|health|fitness|gym|equinox|planet fitness|orangetheory|salon|spa|sephora|ulta|haircut|barber|barbershop|cosmetics|skincare|beauty)/.test(desc)) return 'Health / Beauty';
 
-  // Non-recurring costs: CPA, Tax Preparation, Legal, Advisory (Valid 'Other' category)
-  if (/(cpa\b|accounting|accountant|tax prep|turbotax|h&r block|legal fee|attorney|lawyer|notary|consulting fee|advisory fee)/i.test(desc)) {
+  // Non-recurring costs: CPA, Accounting, Legal, Advisory (Valid 'Other' category)
+  if (/(cpa\b|accounting|accountant|legal fee|attorney|lawyer|notary|consulting fee|advisory fee)/i.test(desc)) {
     return 'Other';
   }
 
@@ -1731,8 +1772,12 @@ app.get(['/favicon.svg', '/api/favicon.svg'], (req, res) => {
   // Vite middleware for development
 
   if (process.env.NODE_ENV !== "production") {
+    const isHmrDisabled = process.env.DISABLE_HMR === 'true';
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: true,
+        hmr: isHmrDisabled ? false : undefined,
+      },
       appType: "spa",
     });
     app.use(vite.middlewares);

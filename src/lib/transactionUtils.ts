@@ -570,7 +570,7 @@ export function detectRecurringObligations(
     { pattern: /netflix|spotify|hbo|hulu|disney|apple\.com|youtube|prime|paramount|peacock|nyt|max/i, category: 'Entertainment', defaultName: 'Streaming & Media' },
     { pattern: /rental insurance|landlord insurance|property management|yardi|appfolio|buildium|turbo tenant/i, category: 'Rental Property Expenses', defaultName: 'Rental Property Management / Expense' },
     { pattern: /geico|state farm|allstate|progressive|insurance|kaiser|anthem/i, category: 'Car', defaultName: 'Auto Insurance Premium' },
-    { pattern: /gym|equinox|fitness|planet fitness|24 hour|ymca|peloton|orange theory/i, category: 'Health', defaultName: 'Fitness Membership' },
+    { pattern: /gym|equinox|fitness|planet fitness|24 hour|ymca|peloton|orange theory/i, category: 'Health / Beauty', defaultName: 'Fitness Membership' },
     { pattern: /icloud|google storage|dropbox|chatgpt|openai|github|adobe|microsoft|aws/i, category: 'Subscriptions', defaultName: 'Cloud & Software' },
   ];
 
@@ -849,14 +849,55 @@ export const APP_CATEGORIES = [
   'Transportation',
   'Travel',
   'Shopping',
-  'Health',
+  'Health / Beauty',
   'Transfers',
   'Utilities',
+  'Taxes',
   'Needs Review',
   'Other',
 ] as const;
 
 export type AppCategory = typeof APP_CATEGORIES[number];
+
+/**
+ * Returns a recognizable, high-clarity emoji for every category tag.
+ */
+export function getCategoryEmoji(category: string | null | undefined): string {
+  const cat = normalizeCategory(category);
+  switch (cat) {
+    case 'Groceries':
+      return '🛒';
+    case 'Dining':
+      return '🍽️';
+    case 'Rent':
+      return '🏠';
+    case 'Rental Property Expenses':
+      return '🏢';
+    case 'Subscriptions':
+      return '📱';
+    case 'Entertainment':
+      return '🎟️';
+    case 'Transportation':
+      return '🚗';
+    case 'Travel':
+      return '✈️';
+    case 'Shopping':
+      return '🛍️';
+    case 'Health / Beauty':
+      return '💄';
+    case 'Transfers':
+      return '🔁';
+    case 'Utilities':
+      return '⚡';
+    case 'Taxes':
+      return '🏛️';
+    case 'Needs Review':
+      return '⚠️';
+    case 'Other':
+    default:
+      return '📦';
+  }
+}
 
 /**
  * Normalizes any category string into one of the standard allowed categories.
@@ -890,9 +931,45 @@ export function normalizeCategory(cat: string | null | undefined): AppCategory {
   if (c === 'car' || c === 'transport' || c === 'auto' || c === 'gas' || c === 'automotive' || c === 'fuel' || c === 'transit' || c === 'parking' || c === 'transportation') return 'Transportation';
   if (c === 'travel' || c === 'flights' || c === 'flight' || c === 'hotel' || c === 'vacation' || c === 'lodging' || c === 'airline') return 'Travel';
   if (c === 'shopping' || c === 'general shopping' || c === 'retail' || c === 'clothing' || c === 'merchandise' || c === 'electronics') return 'Shopping';
-  if (c === 'health' || c === 'fitness' || c === 'medical' || c === 'pharmacy' || c === 'wellness') return 'Health';
+  if (
+    c === 'health / beauty' ||
+    c === 'health & beauty' ||
+    c === 'health/beauty' ||
+    c === 'health' ||
+    c === 'beauty' ||
+    c === 'fitness' ||
+    c === 'medical' ||
+    c === 'pharmacy' ||
+    c === 'wellness' ||
+    c === 'salon' ||
+    c === 'spa' ||
+    c === 'haircut' ||
+    c === 'barber' ||
+    c === 'skincare' ||
+    c === 'cosmetics'
+  ) return 'Health / Beauty';
+  if (
+    c === 'taxes' ||
+    c === 'tax' ||
+    c === 'property tax' ||
+    c === 'property taxes' ||
+    c === 'income tax' ||
+    c === 'income taxes' ||
+    c === 'irs' ||
+    c === 'state tax' ||
+    c === 'federal tax' ||
+    c === 'ftb' ||
+    c === 'franchise tax' ||
+    c === 'county tax' ||
+    c === 'tax payment' ||
+    c === 'tax prep' ||
+    c === 'turbotax' ||
+    c === 'h&r block' ||
+    c === 'estimated tax' ||
+    c === 'tax return'
+  ) return 'Taxes';
   if (c === 'transfers' || c === 'transfer' || c === 'zelle' || c === 'venmo' || c === 'p2p') return 'Transfers';
-  if (c === 'other' || c === 'cpa' || c === 'accounting' || c === 'tax' || c === 'tax prep' || c === 'legal' || c === 'consulting' || c === 'misc' || c === 'miscellaneous') return 'Other';
+  if (c === 'other' || c === 'cpa' || c === 'accounting' || c === 'legal' || c === 'consulting' || c === 'misc' || c === 'miscellaneous') return 'Other';
   return 'Needs Review';
 }
 
@@ -1336,7 +1413,14 @@ export function isTaxDeductibleCategory(category: string | null | undefined): {
       label: 'Transportation & Business Mileage',
     };
   }
-  if (cat === 'Health') {
+  if (cat === 'Taxes') {
+    return {
+      isTaxDeductible: true,
+      schedule: 'Sched A / Sched E',
+      label: 'Taxes (State, Local, Property Taxes / SALT or Sched E)',
+    };
+  }
+  if (cat === 'Health / Beauty') {
     return {
       isTaxDeductible: true,
       schedule: 'Schedule A',
@@ -1376,12 +1460,15 @@ export function getCategoryStyle(category: string | null | undefined): {
       return { bg: 'bg-sky-500/10', text: 'text-sky-400', border: 'border-sky-500/20', dot: '#0EA5E9' };
     case 'Shopping':
       return { bg: 'bg-rose-500/10', text: 'text-rose-400', border: 'border-rose-500/20', dot: '#F43F5E' };
-    case 'Health':
+    case 'Health / Beauty':
+    case 'Health' as any:
       return { bg: 'bg-teal-500/10', text: 'text-teal-400', border: 'border-teal-500/20', dot: '#14B8A6' };
     case 'Transfers':
       return { bg: 'bg-violet-500/10', text: 'text-violet-400', border: 'border-violet-500/20', dot: '#8B5CF6' };
     case 'Utilities':
       return { bg: 'bg-yellow-500/10', text: 'text-yellow-400', border: 'border-yellow-500/20', dot: '#EAB308' };
+    case 'Taxes':
+      return { bg: 'bg-red-500/10', text: 'text-red-400', border: 'border-red-500/20', dot: '#EF4444' };
     case 'Needs Review':
       return { bg: 'bg-amber-500/10', text: 'text-amber-400', border: 'border-amber-500/20', dot: '#F59E0B' };
     case 'Other':

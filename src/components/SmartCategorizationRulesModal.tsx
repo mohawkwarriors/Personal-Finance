@@ -20,7 +20,7 @@ interface SmartCategorizationRulesModalProps {
   onRulesUpdated?: () => void;
 }
 
-import { APP_CATEGORIES } from '../lib/transactionUtils';
+import { APP_CATEGORIES, getCategoryEmoji } from '../lib/transactionUtils';
 
 export const STANDARD_CATEGORIES = APP_CATEGORIES;
 
@@ -201,7 +201,7 @@ export const SmartCategorizationRulesModal: React.FC<SmartCategorizationRulesMod
                 >
                   {STANDARD_CATEGORIES.map((cat) => (
                     <option key={cat} value={cat}>
-                      {cat}
+                      {getCategoryEmoji(cat)} {cat}
                     </option>
                   ))}
                 </select>
@@ -278,8 +278,9 @@ export const SmartCategorizationRulesModal: React.FC<SmartCategorizationRulesMod
                       "{rule.keyword}"
                     </div>
                     <span className="text-zinc-500">→</span>
-                    <span className="px-2.5 py-0.5 bg-purple-500/10 border border-purple-500/30 text-purple-300 font-semibold rounded-full text-[11px]">
-                      {rule.category}
+                    <span className="px-2.5 py-0.5 bg-purple-500/10 border border-purple-500/30 text-purple-300 font-semibold rounded-full text-[11px] flex items-center gap-1">
+                      <span>{getCategoryEmoji(rule.category)}</span>
+                      <span>{rule.category}</span>
                     </span>
                     {rule.matchCount !== undefined && rule.matchCount > 0 && (
                       <span className="text-[10px] text-zinc-400 bg-zinc-800/60 px-2 py-0.5 rounded-md">
