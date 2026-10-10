@@ -1183,7 +1183,7 @@ export function renderCardComponent(
                   <div className="w-full h-7 sm:h-8 rounded-xl overflow-hidden flex bg-[#27272A] gap-0.5 p-0.5 border border-[#3F3F46]/50">
                     {props.spendingData.map((entry, idx) => {
                       const pct = props.totalSpending > 0 ? (entry.value / props.totalSpending) * 100 : 0;
-                      const color = props.PIE_COLORS[idx % props.PIE_COLORS.length];
+                      const color = getCategoryPieColor(entry.name, idx);
                       const isHovered = props.hoveredCategory === entry.name;
                       return (
                         <div
@@ -1276,7 +1276,7 @@ export function renderCardComponent(
                   )}>
                     {props.spendingData.map((entry, idx) => {
                       const pct = props.totalSpending > 0 ? (entry.value / props.totalSpending) * 100 : 0;
-                      const color = props.PIE_COLORS[idx % props.PIE_COLORS.length];
+                      const color = getCategoryPieColor(entry.name, idx);
                       const isHovered = props.hoveredCategory === entry.name;
                       return (
                         <div

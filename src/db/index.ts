@@ -198,10 +198,10 @@ export async function seedDemoTransactions(force: boolean = false): Promise<bool
       { id: 'seed_transfer_4', date: formatDate(8), amount: -75.00, description: 'Zelle to Landlord (Monthly Rent part)', category: 'Rent', accountName: 'Chase Checking', accountId: 'acc_cash_1', status: 'POSTED' },
 
       // Stock Transfers & Dividends / Income (should be excluded from spending transactions card)
-      { id: 'seed_stock_1', date: formatDate(5), amount: -1000.00, description: 'Transfer to Vanguard S&P 500 Index Fund', category: 'Other', accountName: 'Chase Checking', accountId: 'acc_cash_1', status: 'POSTED' },
-      { id: 'seed_stock_2', date: formatDate(10), amount: -500.00, description: 'Fidelity Brokerage Account Transfer', category: 'Other', accountName: 'Chase Checking', accountId: 'acc_cash_1', status: 'POSTED' },
-      { id: 'seed_income_1', date: formatDate(3), amount: 2900.00, description: 'Tech Corp Payroll Direct Deposit', category: 'Other', accountName: 'Chase Checking', accountId: 'acc_cash_1', status: 'POSTED' },
-      { id: 'seed_income_2', date: formatDate(7), amount: 48.20, description: 'Apple Inc Dividend Distribution', category: 'Other', accountName: 'Chase Checking', accountId: 'acc_cash_1', status: 'POSTED' },
+      { id: 'seed_stock_1', date: formatDate(5), amount: -1000.00, description: 'Transfer to Vanguard S&P 500 Index Fund', category: 'Transfers', accountName: 'Chase Checking', accountId: 'acc_cash_1', status: 'POSTED' },
+      { id: 'seed_stock_2', date: formatDate(10), amount: -500.00, description: 'Fidelity Brokerage Account Transfer', category: 'Transfers', accountName: 'Chase Checking', accountId: 'acc_cash_1', status: 'POSTED' },
+      { id: 'seed_income_1', date: formatDate(3), amount: 2900.00, description: 'Tech Corp Payroll Direct Deposit', category: 'Income', accountName: 'Chase Checking', accountId: 'acc_cash_1', status: 'POSTED' },
+      { id: 'seed_income_2', date: formatDate(7), amount: 48.20, description: 'Apple Inc Dividend Distribution', category: 'Income', accountName: 'Chase Checking', accountId: 'acc_cash_1', status: 'POSTED' },
     ];
 
     for (const tx of initialTransactions) {

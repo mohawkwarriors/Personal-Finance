@@ -439,8 +439,30 @@ export function calculateCategorySpending(
   hiddenAccountsMap: Record<string, boolean> = {}
 ) {
   const now = new Date();
-  const currentMonth = now.getMonth();
-  const currentYear = now.getFullYear();
+  let targetMonth = now.getMonth();
+  let targetYear = now.getFullYear();
+
+  // If timeframe is current_month, check if there are transactions in this month;
+  // if not (e.g. data is from latest synced month), dynamically target the latest active month of transactions
+  if (timeframe === 'current_month') {
+    const hasCurrentMonthData = (transactions || []).some((tx) => {
+      if (!tx.date || Number(tx.amount) >= 0) return false;
+      const d = new Date(tx.date.includes('T') ? tx.date : `${tx.date}T12:00:00`);
+      return !isNaN(d.getTime()) && d.getMonth() === targetMonth && d.getFullYear() === targetYear;
+    });
+
+    if (!hasCurrentMonthData) {
+      for (const tx of transactions || []) {
+        if (!tx.date || Number(tx.amount) >= 0) continue;
+        const d = new Date(tx.date.includes('T') ? tx.date : `${tx.date}T12:00:00`);
+        if (!isNaN(d.getTime())) {
+          targetMonth = d.getMonth();
+          targetYear = d.getFullYear();
+          break;
+        }
+      }
+    }
+  }
 
   // Find all internal transfers using our utility
   const internalTransferIds = identifyInternalTransfersAndDuplicates(transactions);
@@ -454,24 +476,36 @@ export function calculateCategorySpending(
     // 2. Exclude known transfers or smart-detected internal transfer pairs
     if (isTransferTransaction(tx) || (txId && internalTransferIds.has(txId))) return false;
 
+    // 2b. Exclude investment transfers to Vanguard/Fidelity/brokerage, dividends, and payroll direct deposits
+    const desc = (tx.description || tx.name || '').toLowerCase();
+    const rawCat = (tx.category || '').toLowerCase();
+    if (
+      desc.includes('vanguard') || desc.includes('fidelity') || desc.includes('schwab') ||
+      desc.includes('brokerage') || desc.includes('buy stock') || desc.includes('stock purchase') ||
+      desc.includes('payroll') || desc.includes('direct dep') || desc.includes('dividend') ||
+      rawCat === 'income' || rawCat === 'dividend' || rawCat === 'investment' || rawCat === 'brokerage'
+    ) {
+      return false;
+    }
+
     // 3. Date filtering based on timeframe
     if (!tx.date) return true;
     const txDate = new Date(tx.date.includes('T') ? tx.date : `${tx.date}T12:00:00`);
     if (isNaN(txDate.getTime())) return true;
 
     if (timeframe === 'current_month') {
-      return txDate.getMonth() === currentMonth && txDate.getFullYear() === currentYear;
+      return txDate.getMonth() === targetMonth && txDate.getFullYear() === targetYear;
     } else if (timeframe === '3M') {
-      const threeMonthsAgo = new Date(currentYear, currentMonth - 3, 1);
+      const threeMonthsAgo = new Date(targetYear, targetMonth - 3, 1);
       return txDate >= threeMonthsAgo;
     } else if (timeframe === '6M') {
-      const sixMonthsAgo = new Date(currentYear, currentMonth - 6, 1);
+      const sixMonthsAgo = new Date(targetYear, targetMonth - 6, 1);
       return txDate >= sixMonthsAgo;
     } else if (timeframe === '1Y') {
-      const oneYearAgo = new Date(currentYear - 1, currentMonth, 1);
+      const oneYearAgo = new Date(targetYear - 1, targetMonth, 1);
       return txDate >= oneYearAgo;
     } else if (timeframe === 'YTD') {
-      return txDate.getFullYear() === currentYear;
+      return txDate.getFullYear() === targetYear;
     }
 
     return true;
@@ -480,8 +514,9 @@ export function calculateCategorySpending(
   // Group by category, supporting negative values for expenses and positive values for refunds
   const grouped: Record<string, number> = {};
   for (const tx of filtered) {
-    const rawCat = tx.category || 'Other';
-    const cat = normalizeCategory(rawCat);
+    const cat = normalizeCategory(tx.category);
+    // If unsure or Needs Review:
+    const assignedCat = (cat === 'Needs Review' || !tx.category || isUnsureTransaction(tx)) ? 'Needs Review' : cat;
     const amt = Number(tx.amount);
     if (isNaN(amt)) continue;
 
@@ -498,10 +533,10 @@ export function calculateCategorySpending(
 
     if (amt < 0) {
       // Regular expense: add absolute amount to category total
-      grouped[cat] = (grouped[cat] || 0) + Math.abs(amt);
+      grouped[assignedCat] = (grouped[assignedCat] || 0) + Math.abs(amt);
     } else if (isRefund) {
       // Refund: subtract/deduct the refund amount from this spending category
-      grouped[cat] = (grouped[cat] || 0) - amt;
+      grouped[assignedCat] = (grouped[assignedCat] || 0) - amt;
     }
   }
 
@@ -827,9 +862,9 @@ export type AppCategory = typeof APP_CATEGORIES[number];
  * Normalizes any category string into one of the standard allowed categories.
  */
 export function normalizeCategory(cat: string | null | undefined): AppCategory {
-  if (!cat) return 'Other';
+  if (!cat) return 'Needs Review';
   const c = cat.trim().toLowerCase();
-  if (c === 'needs review' || c === 'needs_review' || c === 'needs tag' || c === 'unsure' || c === 'pending tag') return 'Needs Review';
+  if (c === 'needs review' || c === 'needs_review' || c === 'needs tag' || c === 'unsure' || c === 'pending tag' || c === 'uncategorized' || c === '') return 'Needs Review';
   if (
     c === 'rental property expenses' ||
     c === 'rental property expense' ||
@@ -857,7 +892,8 @@ export function normalizeCategory(cat: string | null | undefined): AppCategory {
   if (c === 'shopping' || c === 'general shopping' || c === 'retail' || c === 'clothing' || c === 'merchandise' || c === 'electronics') return 'Shopping';
   if (c === 'health' || c === 'fitness' || c === 'medical' || c === 'pharmacy' || c === 'wellness') return 'Health';
   if (c === 'transfers' || c === 'transfer' || c === 'zelle' || c === 'venmo' || c === 'p2p') return 'Transfers';
-  return 'Other';
+  if (c === 'other' || c === 'cpa' || c === 'accounting' || c === 'tax' || c === 'tax prep' || c === 'legal' || c === 'consulting' || c === 'misc' || c === 'miscellaneous') return 'Other';
+  return 'Needs Review';
 }
 
 /**
@@ -1020,6 +1056,13 @@ export function isEligibleSpendTransaction(
     (desc.includes('payment') && (desc.includes('thank') || desc.includes('auto')));
 
   if (isCreditCard && !isCardPaymentTransfer) {
+    return true;
+  }
+
+  // 5. Checking / Cash account expenses (e.g. debit card purchases, ACH bills, rent, checks, CPA fees)
+  // Include real expenditures from checking while excluding internal transfers between own accounts
+  const amt = Number(tx.amount);
+  if (amt < 0 && !isCardPaymentTransfer && !isTransferTransaction(tx)) {
     return true;
   }
 
@@ -1339,6 +1382,8 @@ export function getCategoryStyle(category: string | null | undefined): {
       return { bg: 'bg-violet-500/10', text: 'text-violet-400', border: 'border-violet-500/20', dot: '#8B5CF6' };
     case 'Utilities':
       return { bg: 'bg-yellow-500/10', text: 'text-yellow-400', border: 'border-yellow-500/20', dot: '#EAB308' };
+    case 'Needs Review':
+      return { bg: 'bg-amber-500/10', text: 'text-amber-400', border: 'border-amber-500/20', dot: '#F59E0B' };
     case 'Other':
     default:
       return { bg: 'bg-zinc-500/10', text: 'text-zinc-400', border: 'border-zinc-500/20', dot: '#71717A' };

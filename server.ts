@@ -435,8 +435,9 @@ function matchesMerchantKeyword(description: string, keyword: string): boolean {
 }
 
 function normalizeCategory(cat: string | null | undefined): string {
-  if (!cat) return 'Other';
+  if (!cat) return 'Needs Review';
   const c = cat.trim().toLowerCase();
+  if (c === 'needs review' || c === 'needs_review' || c === 'needs tag' || c === 'unsure' || c === 'pending tag' || c === 'uncategorized' || c === '') return 'Needs Review';
   if (
     c === 'rental property expenses' ||
     c === 'rental property expense' ||
@@ -463,9 +464,10 @@ function normalizeCategory(cat: string | null | undefined): string {
   if (c === 'travel' || c === 'flights' || c === 'flight' || c === 'hotel' || c === 'vacation' || c === 'lodging' || c === 'airline') return 'Travel';
   if (c === 'shopping' || c === 'general shopping' || c === 'retail' || c === 'clothing' || c === 'merchandise' || c === 'electronics') return 'Shopping';
   if (c === 'health' || c === 'fitness' || c === 'medical' || c === 'pharmacy' || c === 'wellness') return 'Health';
-  if (c === 'needs review' || c === 'needs_review' || c === 'needs tag' || c === 'unsure' || c === 'pending tag') return 'Needs Review';
   if (c === 'transfers' || c === 'transfer' || c === 'zelle' || c === 'venmo' || c === 'p2p') return 'Transfers';
-  return 'Other';
+  if (c === 'income' || c === 'payroll' || c === 'salary' || c === 'paycheck' || c === 'dividend' || c === 'dividends' || c === 'interest') return 'Income';
+  if (c === 'other' || c === 'cpa' || c === 'accounting' || c === 'tax' || c === 'tax prep' || c === 'legal' || c === 'consulting' || c === 'misc' || c === 'miscellaneous') return 'Other';
+  return 'Needs Review';
 }
 
 function categorizeTransactionWithRules(description: string, learnedRules: LearnedCategoryRule[] = []): string {
@@ -480,6 +482,9 @@ function categorizeTransactionWithRules(description: string, learnedRules: Learn
   }
 
   // Priority 2: Built-in heuristics for categories
+  // Income / Dividends / Payroll
+  if (/(payroll|salary|direct dep|paycheck|dividend|yield distribution|interest paid)/i.test(desc)) return 'Income';
+
   // Rental Property Expenses (Priority before personal Rent)
   if (/(rental property|rental expense|rental repair|rental maint|schedule e|tenant turnover|landlord|appfolio|buildium|yardi|rentpayment|turbo tenant|hvac rental|plumbing repair rental)/.test(desc)) return 'Rental Property Expenses';
 
@@ -530,10 +535,16 @@ function categorizeTransactionWithRules(description: string, learnedRules: Learn
   // Health
   if (/(pharmacy|cvs|walgreens|rite aid|doctor|dental|dentist|optometry|eyecare|clinic|hospital|urgent care|labcorp|quest diag|health|fitness|gym|equinox|planet fitness|orangetheory)/.test(desc)) return 'Health';
 
-  // Transfers - require manual tagging ('Needs Review') unless matched by learned rule above
-  if (/(zelle|venmo|cash app|p2p transfer)/.test(desc)) return 'Needs Review';
+  // Non-recurring costs: CPA, Tax Preparation, Legal, Advisory (Valid 'Other' category)
+  if (/(cpa\b|accounting|accountant|tax prep|turbotax|h&r block|legal fee|attorney|lawyer|notary|consulting fee|advisory fee)/i.test(desc)) {
+    return 'Other';
+  }
 
-  return 'Other';
+  // Transfers - require manual tagging ('Needs Review') unless matched by learned rule above
+  if (/(zelle|venmo|cash app|p2p transfer|wire transfer|ach transfer)/.test(desc)) return 'Needs Review';
+
+  // Unsure transactions default to 'Needs Review' (never blindly dumped into 'Other')
+  return 'Needs Review';
 }
 
 // --- 2.1. Smart Categorization & Rules Endpoints ---
