@@ -97,6 +97,8 @@ import {
 } from './dynamicCards/OverviewGroupedCards';
 import { DynamicAccountCard } from './dynamicCards/DynamicAccountCard';
 import { AccountHistoryDeepDiveCard } from './dynamicCards/AccountHistoryDeepDiveCard';
+import { RecurringSubscriptionsCard } from './dynamicCards/RecurringSubscriptionsCard';
+import { HomeResidenceSpendingCard } from './dynamicCards/HomeResidenceSpendingCard';
 import { RentalProperty, MaintenanceExpense, PropertyUpgrade } from '../types/rental';
 import { loadRentalProperties, calculateRentalMetrics } from '../lib/rentalStorage';
 
@@ -2415,50 +2417,37 @@ export function renderCardComponent(
     }
 
     case 'spend_recurring_expenses': {
-      const isAutoDetected = props.recurringExpensesList.some((e: any) => e.isAutoDetected);
       return (
-        <div key="spend_recurring_expenses" className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
-          <div className="flex items-center justify-between gap-2 mb-2 shrink-0">
-            <div className="flex items-center gap-2">
-              <div className="w-6 h-6 rounded-lg bg-purple-500/10 flex items-center justify-center shrink-0">
-                <Repeat className="w-3.5 h-3.5 text-purple-400" />
-              </div>
-              <div>
-                <h3 className="font-semibold text-xs sm:text-sm text-[#F4F4F5] leading-tight">{getTitle('spend_recurring_expenses', 'Recurring Obligations')}</h3>
-                <span className="text-[10px] text-[#A1A1AA]">${props.totalMonthlyRecurring.toFixed(2)}/mo total</span>
-              </div>
-            </div>
-            <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-purple-500/10 text-purple-400 border border-purple-500/20 shrink-0">
-              {isAutoDetected ? 'Bank Detected' : 'Scheduled'}
-            </span>
-          </div>
+        <RecurringSubscriptionsCard
+          key="spend_recurring_expenses"
+          cardId="spend_recurring_expenses"
+          cardHeight={cardHeight}
+          cardWidth={cardWidth}
+          THEME={THEME}
+          accounts={props.accounts}
+          transactions={props.transactions}
+          recurringExpensesList={props.recurringExpensesList}
+          totalMonthlyRecurring={props.totalMonthlyRecurring}
+          isSimpleFinConnected={props.isSimpleFinConnected}
+          getTitle={getTitle}
+        />
+      );
+    }
 
-          {isH1 ? (
-            <div className="space-y-1 my-auto">
-              <div className="flex justify-between text-xs text-[#A1A1AA]">
-                <span>Top Obligation</span>
-                <span className="font-semibold text-white">${props.recurringExpensesList[0]?.amount.toFixed(2)}/mo</span>
-              </div>
-              <div className="text-[11px] text-zinc-400 truncate">
-                {props.recurringExpensesList.slice(0, 3).map((e: any) => e.name).join(' · ')}
-              </div>
-            </div>
-          ) : (
-            <div className="space-y-1.5 flex-1 min-h-0 overflow-hidden my-auto">
-              {props.recurringExpensesList.slice(0, isH2 ? 3 : 6).map((exp: any) => (
-                <div key={exp.id} className="flex items-center justify-between p-2 rounded-xl bg-[#18181B] border border-[#27272A] hover:border-[#3F3F46] transition-colors">
-                  <div className="min-w-0 pr-2">
-                    <span className="font-semibold text-xs text-[#F4F4F5] block truncate">{exp.name}</span>
-                    <span className="text-[10px] text-[#A1A1AA] block truncate">
-                      {exp.category} {exp.paidFrom ? `· ${exp.paidFrom}` : ''} {exp.dueDay ? `(Due ${exp.dueDay})` : ''}
-                    </span>
-                  </div>
-                  <span className="font-mono font-semibold text-xs text-purple-300 shrink-0">${exp.amount.toFixed(2)}</span>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
+    case 'spend_home_residence_spending': {
+      return (
+        <HomeResidenceSpendingCard
+          key="spend_home_residence_spending"
+          cardId="spend_home_residence_spending"
+          cardHeight={cardHeight}
+          cardWidth={cardWidth}
+          THEME={THEME}
+          accounts={props.accounts}
+          transactions={props.transactions}
+          recurringExpensesList={props.recurringExpensesList}
+          isSimpleFinConnected={props.isSimpleFinConnected}
+          getTitle={getTitle}
+        />
       );
     }
 
@@ -2907,15 +2896,18 @@ export function renderCardComponent(
     // Spending Cards
     case 'spend_subscriptions_optimizer':
       return (
-        <SubscriptionsOptimizerCard
+        <RecurringSubscriptionsCard
           key="spend_subscriptions_optimizer"
+          cardId="spend_subscriptions_optimizer"
           cardHeight={cardHeight}
           cardWidth={cardWidth}
           THEME={THEME}
           accounts={props.accounts}
           transactions={props.transactions}
+          recurringExpensesList={props.recurringExpensesList}
+          totalMonthlyRecurring={props.totalMonthlyRecurring}
           isSimpleFinConnected={props.isSimpleFinConnected}
-          totalSpending={props.totalSpending}
+          getTitle={getTitle}
         />
       );
 
