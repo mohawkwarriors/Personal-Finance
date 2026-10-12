@@ -6,6 +6,13 @@ import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip, BarChart, 
 import clsx from 'clsx';
 import { getAccountCategory, getAccountOwnership, AccountClassificationMap, AccountOwnershipMap } from '../../lib/accountClassification';
 import { CardHeight, CardSize } from '../../layoutConfig';
+import {
+  PlotGranularity,
+  PlotGranularityBar,
+  getSavedPlotGranularity,
+  savePlotGranularity,
+  generateAccountTrajectory
+} from '../../lib/chartPlottingUtils';
 
 // Demo datasets
 const DEMO_ASSETS = [
@@ -339,6 +346,15 @@ export const CashMonthlyTrendCard: React.FC<CashMonthlyTrendCardProps> = (props)
     return getSavedGraphAccounts('cash_monthly_trend', defaultIds);
   });
 
+  const [granularity, setGranularity] = useState<PlotGranularity>(() => {
+    return getSavedPlotGranularity('cash_monthly_trend', 'monthly');
+  });
+
+  const handleSelectGranularity = (opt: PlotGranularity) => {
+    setGranularity(opt);
+    savePlotGranularity('cash_monthly_trend', opt);
+  };
+
   const toggleAccount = (id: string) => {
     const updated = selectedIds.includes(id)
       ? selectedIds.filter(x => x !== id)
@@ -368,7 +384,15 @@ export const CashMonthlyTrendCard: React.FC<CashMonthlyTrendCardProps> = (props)
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
+  const activeTotal = useMemo(() => {
+    return candidateAccounts.filter(a => selectedIds.includes(a.id)).reduce((sum, a) => sum + Math.max(0, Number(a.balance) || 0), 0);
+  }, [selectedIds, candidateAccounts]);
+
   const scaledData = useMemo(() => {
+    if (granularity !== 'monthly') {
+      return generateAccountTrajectory(activeTotal, props.cashTimeframe, granularity, 'cash');
+    }
+
     const fullChecking = candidateAccounts.filter(a => a.name.toLowerCase().includes('check') || a.type === 'checking').reduce((sum, a) => sum + Math.max(0, Number(a.balance) || 0), 0);
     const fullSavings = candidateAccounts.filter(a => !a.name.toLowerCase().includes('check') && a.type !== 'checking').reduce((sum, a) => sum + Math.max(0, Number(a.balance) || 0), 0);
 
@@ -388,11 +412,7 @@ export const CashMonthlyTrendCard: React.FC<CashMonthlyTrendCardProps> = (props)
         amount: Number((checking + savings).toFixed(2)),
       };
     });
-  }, [selectedIds, candidateAccounts, props.cashMonthlyData]);
-
-  const activeTotal = useMemo(() => {
-    return candidateAccounts.filter(a => selectedIds.includes(a.id)).reduce((sum, a) => sum + Math.max(0, Number(a.balance) || 0), 0);
-  }, [selectedIds, candidateAccounts]);
+  }, [granularity, activeTotal, props.cashTimeframe, selectedIds, candidateAccounts, props.cashMonthlyData]);
 
   const yDomain = useMemo(() => {
     if (!scaledData || scaledData.length === 0) return ['auto', 'auto'];
@@ -485,6 +505,15 @@ export const CashMonthlyTrendCard: React.FC<CashMonthlyTrendCardProps> = (props)
         </div>
       </div>
 
+      {/* Plotting Resolution Granularity Selector when Settings is ON */}
+      {props.isEditMode && (
+        <PlotGranularityBar
+          granularity={granularity}
+          onChange={handleSelectGranularity}
+          className="mb-2"
+        />
+      )}
+
       {isH1 ? (
         <div className="grid grid-cols-2 gap-2 my-auto text-center">
           <div className="bg-[#18181B] p-2 rounded-xl border border-[#27272A]">
@@ -508,7 +537,7 @@ export const CashMonthlyTrendCard: React.FC<CashMonthlyTrendCardProps> = (props)
                   <stop offset="95%" stopColor="#10B981" stopOpacity={0} />
                 </linearGradient>
               </defs>
-              <XAxis dataKey="month" stroke="#27272A" tick={{ fill: '#A1A1AA', fontSize: 11 }} axisLine={false} tickLine={false} />
+              <XAxis dataKey={granularity === 'monthly' ? 'month' : 'label'} stroke="#27272A" tick={{ fill: '#A1A1AA', fontSize: 11 }} axisLine={false} tickLine={false} minTickGap={20} />
               <YAxis
                 stroke="#27272A"
                 tick={{ fill: '#A1A1AA', fontSize: 10 }}
@@ -521,7 +550,16 @@ export const CashMonthlyTrendCard: React.FC<CashMonthlyTrendCardProps> = (props)
                 contentStyle={{ backgroundColor: '#18181B', border: '1px solid #27272A', borderRadius: '8px', color: '#F4F4F5' }}
                 formatter={(val: number) => [`$${val.toLocaleString()}`, 'Cash Balance']}
               />
-              <Area type="monotone" dataKey="amount" stroke="#10B981" strokeWidth={2.5} fillOpacity={1} fill="url(#cashGradientDynamic)" />
+              <Area
+                type="monotone"
+                dataKey="amount"
+                stroke="#10B981"
+                strokeWidth={2.5}
+                fillOpacity={1}
+                fill="url(#cashGradientDynamic)"
+                dot={false}
+                activeDot={{ r: 4, stroke: '#10B981', strokeWidth: 2, fill: '#18181B' }}
+              />
             </AreaChart>
           </ResponsiveContainer>
         </div>
@@ -560,6 +598,15 @@ export const InvestPortfolioTrendCard: React.FC<InvestPortfolioTrendCardProps> =
     const defaultIds = candidateAccounts.map(a => a.id);
     return getSavedGraphAccounts('inv_portfolio_trend', defaultIds);
   });
+
+  const [granularity, setGranularity] = useState<PlotGranularity>(() => {
+    return getSavedPlotGranularity('inv_portfolio_trend', 'monthly');
+  });
+
+  const handleSelectGranularity = (opt: PlotGranularity) => {
+    setGranularity(opt);
+    savePlotGranularity('inv_portfolio_trend', opt);
+  };
 
   const toggleAccount = (id: string) => {
     const updated = selectedIds.includes(id)
@@ -601,6 +648,21 @@ export const InvestPortfolioTrendCard: React.FC<InvestPortfolioTrendCardProps> =
   const displayTrendTotal = currentSaahir + currentYasmeen + currentJoint;
 
   const scaledData = useMemo(() => {
+    if (granularity !== 'monthly') {
+      const basePoints = generateAccountTrajectory(displayTrendTotal, props.investmentsTimeframe, granularity, 'aggressive');
+      const sRatio = displayTrendTotal > 0 ? currentSaahir / displayTrendTotal : 0;
+      const yRatio = displayTrendTotal > 0 ? currentYasmeen / displayTrendTotal : 0;
+      const jRatio = displayTrendTotal > 0 ? currentJoint / displayTrendTotal : 0;
+      return basePoints.map(pt => ({
+        ...pt,
+        month: pt.label,
+        total: pt.amount,
+        saahir: Number((pt.amount * sRatio).toFixed(2)),
+        yasmeen: Number((pt.amount * yRatio).toFixed(2)),
+        joint: Number((pt.amount * jRatio).toFixed(2)),
+      }));
+    }
+
     const sRatio = fullSaahir > 0 ? currentSaahir / fullSaahir : 0;
     const yRatio = fullYasmeen > 0 ? currentYasmeen / fullYasmeen : 0;
     const jRatio = fullJoint > 0 ? currentJoint / fullJoint : 0;
@@ -617,7 +679,7 @@ export const InvestPortfolioTrendCard: React.FC<InvestPortfolioTrendCardProps> =
         total: Number((saahir + yasmeen + joint).toFixed(2)),
       };
     });
-  }, [selectedIds, fullSaahir, fullYasmeen, fullJoint, currentSaahir, currentYasmeen, currentJoint, props.nonRetirementInvestmentsMonthlyData]);
+  }, [granularity, displayTrendTotal, props.investmentsTimeframe, selectedIds, fullSaahir, fullYasmeen, fullJoint, currentSaahir, currentYasmeen, currentJoint, props.nonRetirementInvestmentsMonthlyData]);
 
   const yDomain = useMemo(() => {
     if (!scaledData || scaledData.length === 0) return ['auto', 'auto'];
@@ -745,6 +807,15 @@ export const InvestPortfolioTrendCard: React.FC<InvestPortfolioTrendCardProps> =
         </div>
       </div>
 
+      {/* Plotting Resolution Granularity Selector when Settings is ON */}
+      {props.isEditMode && (
+        <PlotGranularityBar
+          granularity={granularity}
+          onChange={handleSelectGranularity}
+          className="mb-2"
+        />
+      )}
+
       {isH1 ? (
         <div className="grid grid-cols-3 gap-2 my-auto text-center">
           <div className="bg-[#18181B] p-2 rounded-xl border border-[#27272A]">
@@ -782,7 +853,7 @@ export const InvestPortfolioTrendCard: React.FC<InvestPortfolioTrendCardProps> =
                   <stop offset="95%" stopColor="#6366F1" stopOpacity={0.02} />
                 </linearGradient>
               </defs>
-              <XAxis dataKey="month" stroke="#27272A" tick={{ fill: '#A1A1AA', fontSize: 11 }} axisLine={false} tickLine={false} />
+              <XAxis dataKey={granularity === 'monthly' ? 'month' : 'label'} stroke="#27272A" tick={{ fill: '#A1A1AA', fontSize: 11 }} axisLine={false} tickLine={false} minTickGap={20} />
               <YAxis
                 stroke="#27272A"
                 tick={{ fill: '#A1A1AA', fontSize: 10 }}
@@ -796,13 +867,49 @@ export const InvestPortfolioTrendCard: React.FC<InvestPortfolioTrendCardProps> =
                 formatter={(val: number, name: string) => [`$${val.toLocaleString()}`, name]}
               />
               {props.investmentsViewMode === 'total' ? (
-                <Area type="monotone" dataKey="total" name="Total Investments" stroke="#10B981" strokeWidth={2.5} fill="url(#invNonRetTotalGradDynamic)" />
+                <Area
+                  type="monotone"
+                  dataKey="total"
+                  name="Total Investments"
+                  stroke="#10B981"
+                  strokeWidth={2.5}
+                  fill="url(#invNonRetTotalGradDynamic)"
+                  dot={false}
+                  activeDot={{ r: 4, stroke: '#10B981', strokeWidth: 2, fill: '#18181B' }}
+                />
               ) : (
                 <>
-                  <Area type="monotone" dataKey="saahir" name={`Saahir's Investments ($${(currentSaahir/1000).toFixed(1)}k)`} stroke="#10B981" strokeWidth={2} fill="url(#invNonRetSaahirGradDynamic)" />
-                  <Area type="monotone" dataKey="yasmeen" name={`Yasmeen's Investments ($${(currentYasmeen/1000).toFixed(1)}k)`} stroke="#A855F7" strokeWidth={2} fill="url(#invNonRetYasmeenGradDynamic)" />
+                  <Area
+                    type="monotone"
+                    dataKey="saahir"
+                    name={`Saahir's Investments ($${(currentSaahir/1000).toFixed(1)}k)`}
+                    stroke="#10B981"
+                    strokeWidth={2}
+                    fill="url(#invNonRetSaahirGradDynamic)"
+                    dot={false}
+                    activeDot={{ r: 4, stroke: '#10B981', strokeWidth: 2, fill: '#18181B' }}
+                  />
+                  <Area
+                    type="monotone"
+                    dataKey="yasmeen"
+                    name={`Yasmeen's Investments ($${(currentYasmeen/1000).toFixed(1)}k)`}
+                    stroke="#A855F7"
+                    strokeWidth={2}
+                    fill="url(#invNonRetYasmeenGradDynamic)"
+                    dot={false}
+                    activeDot={{ r: 4, stroke: '#A855F7', strokeWidth: 2, fill: '#18181B' }}
+                  />
                   {currentJoint > 0 && (
-                    <Area type="monotone" dataKey="joint" name={`Joint Investments ($${(currentJoint/1000).toFixed(1)}k)`} stroke="#6366F1" strokeWidth={2} fill="url(#invNonRetJointGradDynamic)" />
+                    <Area
+                      type="monotone"
+                      dataKey="joint"
+                      name={`Joint Investments ($${(currentJoint/1000).toFixed(1)}k)`}
+                      stroke="#6366F1"
+                      strokeWidth={2}
+                      fill="url(#invNonRetJointGradDynamic)"
+                      dot={false}
+                      activeDot={{ r: 4, stroke: '#6366F1', strokeWidth: 2, fill: '#18181B' }}
+                    />
                   )}
                 </>
               )}
@@ -863,6 +970,15 @@ export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProp
     return getSavedGraphAccounts('inv_retirement_bento', defaultIds);
   });
 
+  const [granularity, setGranularity] = useState<PlotGranularity>(() => {
+    return getSavedPlotGranularity('inv_retirement_bento', 'monthly');
+  });
+
+  const handleSelectGranularity = (opt: PlotGranularity) => {
+    setGranularity(opt);
+    savePlotGranularity('inv_retirement_bento', opt);
+  };
+
   const toggleAccount = (id: string) => {
     const updated = selectedIds.includes(id)
       ? selectedIds.filter(x => x !== id)
@@ -912,6 +1028,19 @@ export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProp
   }, [hasLiveAccounts, cardPersonFilter, allRetirementAccounts, activeTotal, props.retirementTotalMonthlyContribution]);
 
   const scaledData = useMemo(() => {
+    if (granularity !== 'monthly') {
+      const basePoints = generateAccountTrajectory(activeTotal, props.retirementTimeframe, granularity, 'moderate');
+      const empRatio = activeTotal > 0 ? currentEmp / activeTotal : 0;
+      const rothRatio = activeTotal > 0 ? currentRoth / activeTotal : 0;
+      return basePoints.map(pt => ({
+        ...pt,
+        month: pt.label,
+        total: pt.amount,
+        employerPlans: Number((pt.amount * empRatio).toFixed(2)),
+        rothIRAs: Number((pt.amount * rothRatio).toFixed(2)),
+      }));
+    }
+
     if (!hasLiveAccounts) {
       let empDemo = 83200;
       let rothDemo = 26600;
@@ -949,7 +1078,7 @@ export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProp
         total: Number((employerPlans + rothIRAs).toFixed(2)),
       };
     });
-  }, [cardPersonFilter, hasLiveAccounts, fullEmp, fullRoth, currentEmp, currentRoth, props.retirementMonthlyData]);
+  }, [granularity, activeTotal, props.retirementTimeframe, cardPersonFilter, hasLiveAccounts, fullEmp, fullRoth, currentEmp, currentRoth, props.retirementMonthlyData]);
 
   const yDomain = useMemo(() => {
     if (!scaledData || scaledData.length === 0) return ['auto', 'auto'];
@@ -1117,6 +1246,15 @@ export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProp
         </div>
       )}
 
+      {/* Plotting Resolution Granularity Selector when Settings is ON */}
+      {props.isEditMode && (
+        <PlotGranularityBar
+          granularity={granularity}
+          onChange={handleSelectGranularity}
+          className="mb-2"
+        />
+      )}
+
       {isH1 ? (
         <div className="grid grid-cols-3 gap-2 my-auto text-center">
           <div className="bg-[#18181B] p-2 rounded-xl border border-[#27272A]">
@@ -1150,7 +1288,7 @@ export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProp
                   <stop offset="95%" stopColor="#A855F7" stopOpacity={0.02} />
                 </linearGradient>
               </defs>
-              <XAxis dataKey="month" stroke="#27272A" tick={{ fill: '#A1A1AA', fontSize: 11 }} axisLine={false} tickLine={false} />
+              <XAxis dataKey={granularity === 'monthly' ? 'month' : 'label'} stroke="#27272A" tick={{ fill: '#A1A1AA', fontSize: 11 }} axisLine={false} tickLine={false} minTickGap={20} />
               <YAxis
                 stroke="#27272A"
                 tick={{ fill: '#A1A1AA', fontSize: 10 }}
@@ -1164,11 +1302,38 @@ export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProp
                 formatter={(val: number, name: string) => [`$${val.toLocaleString()}`, name]}
               />
               {props.retirementViewMode === 'total' ? (
-                <Area type="monotone" dataKey="total" name="Total Retirement" stroke="#F97316" strokeWidth={2.5} fill="url(#invRetTotalGradDynamic)" />
+                <Area
+                  type="monotone"
+                  dataKey="total"
+                  name="Total Retirement"
+                  stroke="#F97316"
+                  strokeWidth={2.5}
+                  fill="url(#invRetTotalGradDynamic)"
+                  dot={false}
+                  activeDot={{ r: 4, stroke: '#F97316', strokeWidth: 2, fill: '#18181B' }}
+                />
               ) : (
                 <>
-                  <Area type="monotone" dataKey="employerPlans" name={`Employer Plans ($${(currentEmp/1000).toFixed(1)}k)`} stroke="#F97316" strokeWidth={2} fill="url(#invRetEmployerGradDynamic)" />
-                  <Area type="monotone" dataKey="rothIRAs" name={`Roth IRAs ($${(currentRoth/1000).toFixed(1)}k)`} stroke="#A855F7" strokeWidth={2} fill="url(#invRetRothGradDynamic)" />
+                  <Area
+                    type="monotone"
+                    dataKey="employerPlans"
+                    name={`Employer Plans ($${(currentEmp/1000).toFixed(1)}k)`}
+                    stroke="#F97316"
+                    strokeWidth={2}
+                    fill="url(#invRetEmployerGradDynamic)"
+                    dot={false}
+                    activeDot={{ r: 4, stroke: '#F97316', strokeWidth: 2, fill: '#18181B' }}
+                  />
+                  <Area
+                    type="monotone"
+                    dataKey="rothIRAs"
+                    name={`Roth IRAs ($${(currentRoth/1000).toFixed(1)}k)`}
+                    stroke="#A855F7"
+                    strokeWidth={2}
+                    fill="url(#invRetRothGradDynamic)"
+                    dot={false}
+                    activeDot={{ r: 4, stroke: '#A855F7', strokeWidth: 2, fill: '#18181B' }}
+                  />
                 </>
               )}
             </AreaChart>
@@ -1345,8 +1510,26 @@ export const RetirementProjectionCard: React.FC<RetirementProjectionCardProps> =
                 contentStyle={{ backgroundColor: '#18181B', border: '1px solid #27272A', borderRadius: '8px', color: '#F4F4F5' }}
                 formatter={(val: number, name: string) => [`$${val.toLocaleString()}`, name]}
               />
-              <Area type="monotone" dataKey="balance" name="Projected Nest Egg" stroke="#F59E0B" strokeWidth={2.5} fill="url(#invRetProjNestGrad)" />
-              <Area type="monotone" dataKey="contributions" name="Principal Contributions" stroke="#6366F1" strokeWidth={1.5} fill="url(#invRetProjContribGrad)" />
+              <Area
+                type="monotone"
+                dataKey="balance"
+                name="Projected Nest Egg"
+                stroke="#F59E0B"
+                strokeWidth={2.5}
+                fill="url(#invRetProjNestGrad)"
+                dot={false}
+                activeDot={{ r: 4, stroke: '#F59E0B', strokeWidth: 2, fill: '#18181B' }}
+              />
+              <Area
+                type="monotone"
+                dataKey="contributions"
+                name="Principal Contributions"
+                stroke="#6366F1"
+                strokeWidth={1.5}
+                fill="url(#invRetProjContribGrad)"
+                dot={false}
+                activeDot={{ r: 4, stroke: '#6366F1', strokeWidth: 2, fill: '#18181B' }}
+              />
             </AreaChart>
           </ResponsiveContainer>
         </div>

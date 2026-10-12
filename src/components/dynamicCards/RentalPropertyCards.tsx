@@ -1645,6 +1645,8 @@ export function RentalCashflowTrendCard({
                 strokeWidth={2.5}
                 fillOpacity={1}
                 fill="url(#colorCashflow)"
+                dot={false}
+                activeDot={{ r: 4, stroke: '#10b981', strokeWidth: 2, fill: '#18181B' }}
               />
             </AreaChart>
           ) : (
@@ -1892,6 +1894,8 @@ export function RentalEquityOverTimeCard({
               strokeWidth={2.5}
               fillOpacity={1}
               fill="url(#colorEquity)"
+              dot={false}
+              activeDot={{ r: 4, stroke: '#3b82f6', strokeWidth: 2, fill: '#18181B' }}
             />
             {!isCash && currentLoan > 0 && (
               <Area
@@ -1903,6 +1907,8 @@ export function RentalEquityOverTimeCard({
                 strokeDasharray="4 4"
                 fillOpacity={1}
                 fill="url(#colorLoan)"
+                dot={false}
+                activeDot={{ r: 4, stroke: '#f43f5e', strokeWidth: 2, fill: '#18181B' }}
               />
             )}
           </AreaChart>

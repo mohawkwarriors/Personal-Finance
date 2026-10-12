@@ -96,6 +96,7 @@ import {
   GroupedCashCard,
 } from './dynamicCards/OverviewGroupedCards';
 import { DynamicAccountCard } from './dynamicCards/DynamicAccountCard';
+import { AccountHistoryDeepDiveCard } from './dynamicCards/AccountHistoryDeepDiveCard';
 import { RentalProperty, MaintenanceExpense, PropertyUpgrade } from '../types/rental';
 import { loadRentalProperties, calculateRentalMetrics } from '../lib/rentalStorage';
 
@@ -782,9 +783,9 @@ export function renderCardComponent(
   const realNetWorth = realTotalAssets - realTotalLiabilities;
 
   // Unified computed metrics matching Breakdown cards across Demo and Live modes
-  const computedTotalAssets = isDemoMode ? (147500 + totalRentalValue) : realTotalAssets;
-  const computedTotalLiabilities = isDemoMode ? (4800 + totalRentalLiabilities) : realTotalLiabilities;
-  const computedNetWorth = computedTotalAssets - computedTotalLiabilities;
+  const computedTotalAssets = realTotalAssets;
+  const computedTotalLiabilities = realTotalLiabilities;
+  const computedNetWorth = realNetWorth;
 
   // Real primary checking and secondary savings accounts
   const checkingAcc = liquidAccounts.find((a: any) => (a.type || '').toLowerCase() === 'checking' || (a.name || '').toLowerCase().includes('check')) || liquidAccounts[0] || null;
@@ -838,7 +839,7 @@ export function renderCardComponent(
     }
 
     case 'ov_stat_cash': {
-      const cashVal = isSimpleFinConnected ? realLiquidCash : 12400;
+      const cashVal = realLiquidCash;
 
       return (
         <div key="ov_stat_cash" className={clsx("w-full h-full flex flex-col justify-center select-text", padding)}>
@@ -861,7 +862,7 @@ export function renderCardComponent(
     }
 
     case 'ov_stat_investments': {
-      const displayTotal = isSimpleFinConnected ? investTotal : 85100;
+      const displayTotal = investTotal;
 
       return (
         <div key="ov_stat_investments" className={clsx("w-full h-full flex flex-col justify-center select-text", padding)}>
@@ -884,8 +885,8 @@ export function renderCardComponent(
     }
 
     case 'ov_stat_retirement': {
-      const retTotal = props.retirementTotalBalance || 0;
-      const displayTotal = isSimpleFinConnected ? retTotal : 45000;
+      const retTotal = props.retirementTotalBalance || retirementTotal;
+      const displayTotal = retTotal;
 
       return (
         <div key="ov_stat_retirement" className={clsx("w-full h-full flex flex-col justify-center select-text", padding)}>
@@ -908,7 +909,7 @@ export function renderCardComponent(
     }
 
     case 'ov_stat_inflow': {
-      const inflowVal = isSimpleFinConnected ? realInflow : (6200 + totalRentalMonthlyIncome);
+      const inflowVal = realInflow;
 
       return (
         <div key="ov_stat_inflow" className={clsx("w-full h-full flex flex-col justify-center select-text", padding)}>
@@ -953,11 +954,11 @@ export function renderCardComponent(
 
     // Legacy grouped fallback
     case 'ov_metrics': {
-      const netWorthVal = isSimpleFinConnected ? realNetWorth : 144500;
-      const cashVal = isSimpleFinConnected ? realLiquidCash : 12400;
-      const displayInvest = isSimpleFinConnected ? investTotal : 85100;
-      const displayRet = isSimpleFinConnected ? props.retirementTotalBalance : 45000;
-      const displayInflow = isSimpleFinConnected ? realInflow : 6200;
+      const netWorthVal = computedNetWorth;
+      const cashVal = realLiquidCash;
+      const displayInvest = investTotal;
+      const displayRet = props.retirementTotalBalance || retirementTotal;
+      const displayInflow = realInflow;
 
       return (
         <div key="ov_metrics" className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
@@ -2838,6 +2839,7 @@ export function renderCardComponent(
           transactions={props.transactions}
           isSimpleFinConnected={props.isSimpleFinConnected}
           totalSpending={props.totalSpending}
+          computedNetWorth={computedNetWorth}
         />
       );
 
@@ -3354,6 +3356,45 @@ export function renderCardComponent(
           isMobile={isMobile}
         />
       );
+
+    // ----------------------------------------------------
+    // ACCOUNT BALANCE & PERFORMANCE INSPECTOR CARDS (PER TAB)
+    // ----------------------------------------------------
+    case 'ov_account_balance_history':
+    case 'nw_account_balance_history':
+    case 'cash_account_balance_history':
+    case 'inv_account_balance_history':
+    case 'ret_account_balance_history':
+    case 'spend_account_balance_history':
+    case 'income_account_balance_history':
+    case 'rental_account_balance_history':
+    case 'zakat_account_balance_history': {
+      const prefix = cardId.split('_')[0];
+      const tabKey =
+        prefix === 'ov' ? 'overview' :
+        prefix === 'nw' ? 'networth' :
+        prefix === 'inv' ? 'investments' :
+        prefix === 'ret' ? 'retirement' :
+        prefix === 'spend' ? 'spending' :
+        prefix === 'rental' ? 'rentals' : prefix;
+      return (
+        <AccountHistoryDeepDiveCard
+          key={cardId}
+          cardId={cardId}
+          tabKey={tabKey}
+          accountsList={accountsList}
+          classifications={classifications}
+          ownership={ownership}
+          isSimpleFinConnected={isSimpleFinConnected}
+          cardHeight={cardHeight}
+          cardWidth={cardWidth}
+          THEME={THEME}
+          isEditMode={props.isEditMode}
+          customTitles={props.customTitles}
+          getTitle={getTitle}
+        />
+      );
+    }
 
     default: {
       // Dynamic Individual Account Cards (e.g. acc_cash_123, acc_inv_456, acc_ret_789, acc_credit_012, acc_debt_345)

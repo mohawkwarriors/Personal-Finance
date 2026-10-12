@@ -69,7 +69,17 @@ export const TotalAssetsBreakdownCard: React.FC<CardProps> = ({
 
   const hasLiveAccounts = accounts.length > 0;
   const assetAccounts = hasLiveAccounts
-    ? accounts.filter((a) => Number(a.balance) > 0)
+    ? accounts.filter((a) => {
+        const bal = Number(a.balance);
+        if (bal <= 0) return false;
+        const t = (a.type || '').toLowerCase();
+        const n = (a.name || '').toLowerCase();
+        const c = (a.category || '').toLowerCase();
+        if (t.includes('credit') || n.includes('credit card') || c === 'credit_card' || t.includes('loan') || t.includes('mortgage') || n.includes('loan') || n.includes('mortgage')) {
+          return false;
+        }
+        return true;
+      })
     : DEMO_ASSET_ACCOUNTS;
 
   // Rental real estate properties
@@ -1245,6 +1255,8 @@ export const NetWorthProjectionCard: React.FC<NetWorthProjectionCardProps> = ({
                   strokeWidth={2.5}
                   fillOpacity={1}
                   fill="url(#nwProjGradUnified)"
+                  dot={false}
+                  activeDot={{ r: 4, stroke: '#10B981', strokeWidth: 2, fill: '#18181B' }}
                 />
               </AreaChart>
             </ResponsiveContainer>

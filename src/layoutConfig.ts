@@ -43,6 +43,17 @@ export type LayoutConfig = Record<string, TabCardsConfig>;
 // 'medium' = 6 cols (1/2 width)
 // 'large' = 12 cols (Full width)
 export const DEFAULT_CARD_SIZES: Record<CardId, CardSize> = {
+  // Account History Deep Dive Inspector Cards (Per Tab)
+  ov_account_balance_history: 'large',
+  nw_account_balance_history: 'large',
+  cash_account_balance_history: 'large',
+  inv_account_balance_history: 'large',
+  ret_account_balance_history: 'large',
+  spend_account_balance_history: 'large',
+  income_account_balance_history: 'large',
+  rental_account_balance_history: 'large',
+  zakat_account_balance_history: 'large',
+
   // Overview Tab Cards
   ov_stat_networth: 'small',
   ov_stat_cash: 'small',
@@ -345,6 +356,7 @@ export const DEFAULT_LAYOUT: LayoutConfig = {
       'ov_group_investments',
       'ov_group_retirement',
       'ov_group_cash',
+      'ov_account_balance_history',
       'ov_spending_category',
       'ov_recent_activity',
       'ov_financial_health_score',
@@ -413,6 +425,7 @@ export const DEFAULT_LAYOUT: LayoutConfig = {
     cardOrder: [
       'nw_card_total_assets',
       'nw_card_total_liabilities',
+      'nw_account_balance_history',
       'nw_projection_10yr',
       'nw_assets_liabilities_history',
       'nw_debt_payoff_snowball',
@@ -427,6 +440,7 @@ export const DEFAULT_LAYOUT: LayoutConfig = {
     cardSizes: {
       nw_card_total_assets: 'medium',
       nw_card_total_liabilities: 'medium',
+      nw_account_balance_history: 'large',
       nw_projection_10yr: 'medium',
       nw_assets_liabilities_history: 'large',
       nw_debt_payoff_snowball: 'medium',
@@ -436,6 +450,7 @@ export const DEFAULT_LAYOUT: LayoutConfig = {
     cardHeights: {
       nw_card_total_assets: 2,
       nw_card_total_liabilities: 2,
+      nw_account_balance_history: 3,
       nw_projection_10yr: 3,
       nw_assets_liabilities_history: 3,
       nw_debt_payoff_snowball: 2,
@@ -446,6 +461,7 @@ export const DEFAULT_LAYOUT: LayoutConfig = {
   cash: {
     cardOrder: [
       'cash_stat_total_balance',
+      'cash_account_balance_history',
       'cash_card_chase_checking',
       'cash_card_ally_savings',
       'cash_monthly_trend',
@@ -461,6 +477,7 @@ export const DEFAULT_LAYOUT: LayoutConfig = {
     ],
     cardSizes: {
       cash_stat_total_balance: 'small',
+      cash_account_balance_history: 'large',
       cash_card_chase_checking: 'medium',
       cash_card_ally_savings: 'medium',
       cash_monthly_trend: 'medium',
@@ -471,6 +488,7 @@ export const DEFAULT_LAYOUT: LayoutConfig = {
     },
     cardHeights: {
       cash_stat_total_balance: 1,
+      cash_account_balance_history: 3,
       cash_card_chase_checking: 1,
       cash_card_ally_savings: 1,
       cash_monthly_trend: 3,
@@ -483,6 +501,7 @@ export const DEFAULT_LAYOUT: LayoutConfig = {
   investments: {
     cardOrder: [
       'inv_stat_total_balance',
+      'inv_account_balance_history',
       'inv_card_vanguard',
       'inv_card_fidelity',
       'inv_portfolio_trend',
@@ -497,6 +516,7 @@ export const DEFAULT_LAYOUT: LayoutConfig = {
     ],
     cardSizes: {
       inv_stat_total_balance: 'small',
+      inv_account_balance_history: 'large',
       inv_card_vanguard: 'medium',
       inv_card_fidelity: 'medium',
       inv_portfolio_trend: 'large',
@@ -506,6 +526,7 @@ export const DEFAULT_LAYOUT: LayoutConfig = {
     },
     cardHeights: {
       inv_stat_total_balance: 1,
+      inv_account_balance_history: 3,
       inv_card_vanguard: 1,
       inv_card_fidelity: 1,
       inv_portfolio_trend: 3,
@@ -519,6 +540,7 @@ export const DEFAULT_LAYOUT: LayoutConfig = {
       'ret_stat_total_balance',
       'ret_stat_projected_fire',
       'ret_stat_annual_contributions',
+      'ret_account_balance_history',
       'ret_portfolio_trend',
       'ret_projection_calculator',
       'ret_withdrawal_4percent_rule',
@@ -530,6 +552,7 @@ export const DEFAULT_LAYOUT: LayoutConfig = {
       ret_stat_total_balance: 'small',
       ret_stat_projected_fire: 'small',
       ret_stat_annual_contributions: 'small',
+      ret_account_balance_history: 'large',
       ret_portfolio_trend: 'large',
       ret_projection_calculator: 'large',
       ret_withdrawal_4percent_rule: 'medium',
@@ -538,6 +561,7 @@ export const DEFAULT_LAYOUT: LayoutConfig = {
       ret_stat_total_balance: 1,
       ret_stat_projected_fire: 1,
       ret_stat_annual_contributions: 1,
+      ret_account_balance_history: 3,
       ret_portfolio_trend: 3,
       ret_projection_calculator: 3,
       ret_withdrawal_4percent_rule: 2,
@@ -545,6 +569,7 @@ export const DEFAULT_LAYOUT: LayoutConfig = {
   },
   spending: {
     cardOrder: [
+      'spend_account_balance_history',
       'spend_kpi_anomalous',
       'spend_kpi_top_category',
       'spend_category_pie',
@@ -572,6 +597,7 @@ export const DEFAULT_LAYOUT: LayoutConfig = {
       'spend_weekend_velocity_meter',
     ],
     cardSizes: {
+      spend_account_balance_history: 'large',
       spend_kpi_anomalous: 'medium',
       spend_kpi_top_category: 'medium',
       spend_category_pie: 'medium',
@@ -589,6 +615,7 @@ export const DEFAULT_LAYOUT: LayoutConfig = {
       spend_weekend_velocity_meter: 'medium',
     },
     cardHeights: {
+      spend_account_balance_history: 3,
       spend_kpi_anomalous: 1,
       spend_kpi_top_category: 1,
       spend_category_pie: 3,
@@ -608,6 +635,7 @@ export const DEFAULT_LAYOUT: LayoutConfig = {
   },
   income: {
     cardOrder: [
+      'income_account_balance_history',
       'income_card_salary_saahir',
       'income_card_salary_yasmeen',
       'income_card_dividends',
@@ -622,6 +650,7 @@ export const DEFAULT_LAYOUT: LayoutConfig = {
       'income_paycheck_splitter',
     ],
     cardSizes: {
+      income_account_balance_history: 'large',
       income_card_salary_saahir: 'medium',
       income_card_salary_yasmeen: 'medium',
       income_card_salary: 'medium',
@@ -632,6 +661,7 @@ export const DEFAULT_LAYOUT: LayoutConfig = {
       income_paycheck_splitter: 'medium',
     },
     cardHeights: {
+      income_account_balance_history: 3,
       income_card_salary_saahir: 2,
       income_card_salary_yasmeen: 2,
       income_card_salary: 2,
@@ -644,6 +674,7 @@ export const DEFAULT_LAYOUT: LayoutConfig = {
   },
   rentals: {
     cardOrder: [
+      'rental_account_balance_history',
       'rental_stat_cashflow',
       'rental_stat_equity',
       'rental_stat_upgrades_tax',
@@ -664,6 +695,7 @@ export const DEFAULT_LAYOUT: LayoutConfig = {
       'rental_tax_depreciation',
     ],
     cardSizes: {
+      rental_account_balance_history: 'large',
       rental_stat_cashflow: 'small',
       rental_stat_equity: 'small',
       rental_stat_upgrades_tax: 'small',
@@ -680,6 +712,7 @@ export const DEFAULT_LAYOUT: LayoutConfig = {
       rental_tax_depreciation: 'medium',
     },
     cardHeights: {
+      rental_account_balance_history: 3,
       rental_stat_cashflow: 1,
       rental_stat_equity: 1,
       rental_stat_upgrades_tax: 1,
@@ -698,6 +731,7 @@ export const DEFAULT_LAYOUT: LayoutConfig = {
   },
   zakat: {
     cardOrder: [
+      'zakat_account_balance_history',
       'zakat_stat_obligation',
       'zakat_stat_net_zakatable',
       'zakat_stat_nisab',
@@ -708,6 +742,7 @@ export const DEFAULT_LAYOUT: LayoutConfig = {
     ],
     hiddenCards: [],
     cardSizes: {
+      zakat_account_balance_history: 'large',
       zakat_stat_obligation: 'small',
       zakat_stat_net_zakatable: 'small',
       zakat_stat_nisab: 'small',
@@ -717,6 +752,7 @@ export const DEFAULT_LAYOUT: LayoutConfig = {
       zakat_asset_breakdown_chart: 'medium',
     },
     cardHeights: {
+      zakat_account_balance_history: 3,
       zakat_stat_obligation: 1,
       zakat_stat_net_zakatable: 1,
       zakat_stat_nisab: 1,
@@ -730,6 +766,12 @@ export const DEFAULT_LAYOUT: LayoutConfig = {
 
 export const TAB_CARD_DEFINITIONS: Record<string, CardDefinition[]> = {
   overview: [
+    {
+      id: 'ov_account_balance_history',
+      title: 'Account Balance & Performance Inspector',
+      category: 'Account Deep Dive',
+      description: 'Select any linked account via dropdown with YTD, 3M, 6M, 1Y timeframe buttons and clean graph plotting controls',
+    },
     {
       id: 'ov_stat_networth',
       title: 'Net Worth Stat Card',
@@ -859,6 +901,12 @@ export const TAB_CARD_DEFINITIONS: Record<string, CardDefinition[]> = {
   ],
   networth: [
     {
+      id: 'nw_account_balance_history',
+      title: 'Net Worth Account Balance Inspector',
+      category: 'Account Deep Dive',
+      description: 'Dropdown inspector for all net worth accounts with YTD, 3M, 6M, 1Y timeframe buttons and plot controls',
+    },
+    {
       id: 'nw_card_total_assets',
       title: 'Total Assets Breakdown',
       category: 'Balance Sheet',
@@ -902,6 +950,12 @@ export const TAB_CARD_DEFINITIONS: Record<string, CardDefinition[]> = {
     },
   ],
   cash: [
+    {
+      id: 'cash_account_balance_history',
+      title: 'Cash Account Balance & Performance Inspector',
+      category: 'Account Deep Dive',
+      description: 'Dropdown inspector for checking & savings accounts with YTD, 3M, 6M, 1Y timeframe buttons and plot controls',
+    },
     {
       id: 'cash_stat_total_balance',
       title: 'Total Cash Balance Stat Card',
@@ -959,6 +1013,12 @@ export const TAB_CARD_DEFINITIONS: Record<string, CardDefinition[]> = {
   ],
   investments: [
     {
+      id: 'inv_account_balance_history',
+      title: 'Investment Account Balance Inspector',
+      category: 'Account Deep Dive',
+      description: 'Dropdown inspector for taxable brokerage & investment accounts with YTD, 3M, 6M, 1Y timeframe buttons and plot controls',
+    },
+    {
       id: 'inv_stat_total_balance',
       title: 'Total Taxable Investments Stat Card',
       category: 'Metrics',
@@ -1009,6 +1069,12 @@ export const TAB_CARD_DEFINITIONS: Record<string, CardDefinition[]> = {
   ],
   retirement: [
     {
+      id: 'ret_account_balance_history',
+      title: 'Retirement Account Balance Inspector',
+      category: 'Account Deep Dive',
+      description: 'Dropdown inspector for 401(k), Roth IRA, & retirement accounts with YTD, 3M, 6M, 1Y timeframe buttons and plot controls',
+    },
+    {
       id: 'ret_stat_total_balance',
       title: 'Total Retirement Balance Stat Card',
       category: 'Metrics',
@@ -1046,6 +1112,12 @@ export const TAB_CARD_DEFINITIONS: Record<string, CardDefinition[]> = {
     },
   ],
   spending: [
+    {
+      id: 'spend_account_balance_history',
+      title: 'Spending Account Balance Inspector',
+      category: 'Account Deep Dive',
+      description: 'Dropdown inspector for checking & credit card accounts with YTD, 3M, 6M, 1Y timeframe buttons and plot controls',
+    },
     {
       id: 'spend_kpi_anomalous',
       title: 'Anomalous Spend KPI',
@@ -1139,6 +1211,12 @@ export const TAB_CARD_DEFINITIONS: Record<string, CardDefinition[]> = {
   ],
   income: [
     {
+      id: 'income_account_balance_history',
+      title: 'Income Account Balance Inspector',
+      category: 'Account Deep Dive',
+      description: 'Dropdown inspector for income direct deposit accounts with YTD, 3M, 6M, 1Y timeframe buttons and plot controls',
+    },
+    {
       id: 'income_card_salary_saahir',
       title: "Saahir's Payroll Inflows",
       category: 'Inflow',
@@ -1188,6 +1266,12 @@ export const TAB_CARD_DEFINITIONS: Record<string, CardDefinition[]> = {
     },
   ],
   rentals: [
+    {
+      id: 'rental_account_balance_history',
+      title: 'Rental Property Account Inspector',
+      category: 'Account Deep Dive',
+      description: 'Dropdown inspector for rental property accounts with YTD, 3M, 6M, 1Y timeframe buttons and plot controls',
+    },
     {
       id: 'rental_stat_cashflow',
       title: 'Net Rental Cashflow Stat Card',
@@ -1274,6 +1358,12 @@ export const TAB_CARD_DEFINITIONS: Record<string, CardDefinition[]> = {
     },
   ],
   zakat: [
+    {
+      id: 'zakat_account_balance_history',
+      title: 'Zakat Portfolio Account Inspector',
+      category: 'Account Deep Dive',
+      description: 'Dropdown inspector for zakatable accounts with YTD, 3M, 6M, 1Y timeframe buttons and plot controls',
+    },
     {
       id: 'zakat_stat_obligation',
       title: 'Annual Zakat Obligation Stat',

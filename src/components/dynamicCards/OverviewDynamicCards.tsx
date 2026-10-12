@@ -24,6 +24,7 @@ interface CardProps {
   transactions?: any[];
   isSimpleFinConnected?: boolean;
   totalSpending?: number;
+  computedNetWorth?: number;
 }
 
 // Custom dark tooltip
@@ -287,8 +288,8 @@ export const BudgetPacingMeterCard: React.FC<CardProps> = ({
                 <XAxis dataKey="day" tick={{ fill: '#A1A1AA', fontSize: 10 }} axisLine={false} tickLine={false} />
                 <YAxis tick={{ fill: '#71717A', fontSize: 9 }} axisLine={false} tickLine={false} />
                 <Tooltip content={<CustomTooltip />} />
-                <Area type="monotone" dataKey="budget" stroke="#71717A" strokeDasharray="3 3" fill="transparent" />
-                <Area type="monotone" dataKey="spend" stroke="#6366F1" fill="#6366F1" fillOpacity={0.2} />
+                <Area type="monotone" dataKey="budget" stroke="#71717A" strokeDasharray="3 3" fill="transparent" dot={false} />
+                <Area type="monotone" dataKey="spend" stroke="#6366F1" fill="#6366F1" fillOpacity={0.2} dot={false} activeDot={{ r: 4, stroke: '#6366F1', strokeWidth: 2, fill: '#18181B' }} />
               </AreaChart>
             </ResponsiveContainer>
           </div>
@@ -486,6 +487,7 @@ export const FireMilestoneTrackerCard: React.FC<CardProps> = ({
   THEME,
   accounts = [],
   isSimpleFinConnected = false,
+  computedNetWorth,
 }) => {
   const padding = getCardPadding(cardHeight);
   const isH1 = cardHeight === 1;
@@ -507,23 +509,33 @@ export const FireMilestoneTrackerCard: React.FC<CardProps> = ({
 
   const hasLiveAccounts = accounts.length > 0;
   const totalAssets = hasLiveAccounts
-    ? accounts.filter(a => Number(a.balance) > 0).reduce((sum, a) => sum + Number(a.balance), 0) + totalRentalValue
+    ? accounts.filter(a => {
+        const bal = Number(a.balance);
+        if (bal <= 0) return false;
+        const t = (a.type || '').toLowerCase();
+        const n = (a.name || '').toLowerCase();
+        const c = (a.category || '').toLowerCase();
+        if (t.includes('credit') || n.includes('credit card') || c === 'credit_card' || t.includes('loan') || t.includes('mortgage') || n.includes('loan') || n.includes('mortgage')) {
+          return false;
+        }
+        return true;
+      }).reduce((sum, a) => sum + Number(a.balance), 0) + totalRentalValue
     : 147500 + totalRentalValue;
 
   const totalLiab = hasLiveAccounts
     ? Math.abs(accounts.filter(a => {
         const bal = Number(a.balance);
-        if (bal >= 0) return false;
         const t = (a.type || '').toLowerCase();
         const n = (a.name || '').toLowerCase();
+        const c = (a.category || '').toLowerCase();
         if (t.includes('loan') || t.includes('mortgage') || n.includes('loan') || n.includes('mortgage')) {
           return false;
         }
-        return true;
+        return bal < 0 || t.includes('credit') || n.includes('card') || t.includes('rent') || n.includes('rent') || c.includes('rent');
       }).reduce((sum, a) => sum + Number(a.balance), 0)) + totalRentalLiabilities
     : 4800 + totalRentalLiabilities;
 
-  const current = totalAssets - totalLiab;
+  const current = computedNetWorth !== undefined ? computedNetWorth : (totalAssets - totalLiab);
   const fireTarget = 1200000;
   const percent = Number(((current / fireTarget) * 100).toFixed(1));
 

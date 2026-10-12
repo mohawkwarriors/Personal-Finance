@@ -1,0 +1,377 @@
+import React, { useState } from 'react';
+import {
+  Download,
+  Smartphone,
+  GitBranch,
+  RefreshCw,
+  Share2,
+  CheckCircle2,
+  ExternalLink,
+  X,
+  Layers,
+  ShieldCheck,
+  Check,
+  Copy
+} from 'lucide-react';
+import clsx from 'clsx';
+import { usePWAInstall } from './usePWAInstall';
+
+const GithubIcon: React.FC<{ className?: string }> = ({ className = "w-4 h-4" }) => (
+  <svg className={className} fill="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+    <path fillRule="evenodd" d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0022 12.017C22 6.484 17.522 2 12 2z" clipRule="evenodd" />
+  </svg>
+);
+
+interface PWAInstallModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+}
+
+export const PWAInstallModal: React.FC<PWAInstallModalProps> = ({ isOpen, onClose }) => {
+  const { isInstallable, isInstalled, isIOS, isAndroid, install } = usePWAInstall();
+  const [activeTab, setActiveTab] = useState<'pwa' | 'apk' | 'ios'>(isIOS ? 'ios' : 'pwa');
+  const [hasCopiedWorkflow, setHasCopiedWorkflow] = useState(false);
+  const [installStatus, setInstallStatus] = useState<string | null>(null);
+
+  if (!isOpen) return null;
+
+  const currentAppUrl = typeof window !== 'undefined' ? window.location.origin : '';
+  const pwaBuilderUrl = `https://www.pwabuilder.com/?url=${encodeURIComponent(currentAppUrl || 'https://ais-pre-lc36to6x5wa35gb2utyeub-393379263483.us-west1.run.app')}`;
+
+  const handleInstallClick = async () => {
+    if (isInstallable) {
+      setInstallStatus('Prompting Android install...');
+      const accepted = await install();
+      if (accepted) {
+        setInstallStatus('Installed successfully!');
+        setTimeout(() => onClose(), 1500);
+      } else {
+        setInstallStatus('Prompt dismissed. You can also use the Chrome menu.');
+      }
+    } else {
+      setInstallStatus('To install on Android: Tap Chrome menu (⋮) -> Install App / Add to Home screen.');
+    }
+  };
+
+  const sampleWorkflowCode = `name: Build Android APK (TWA) with OTA Updates
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+      - name: Install Bubblewrap CLI
+        run: npm install -g @bubblewrap/cli
+      - name: Build TWA APK
+        run: |
+          bubblewrap build --skipPwaValidation
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: personal-finance-android-apk
+          path: '*.apk'`;
+
+  const copyWorkflow = () => {
+    navigator.clipboard.writeText(sampleWorkflowCode);
+    setHasCopiedWorkflow(true);
+    setTimeout(() => setHasCopiedWorkflow(false), 2000);
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm animate-in fade-in duration-200">
+      <div 
+        className="w-full max-w-xl bg-[#121214] border border-[#27272A] rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* Header */}
+        <div className="p-4 sm:p-5 border-b border-[#27272A] flex items-center justify-between shrink-0 bg-[#18181B]/50">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400 shrink-0">
+              <Smartphone className="w-5 h-5" />
+            </div>
+            <div>
+              <h2 className="text-base sm:text-lg font-bold text-zinc-100 flex items-center gap-2">
+                Install as Android App
+                {isInstalled && (
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
+                    Installed
+                  </span>
+                )}
+              </h2>
+              <p className="text-xs text-zinc-400">
+                PWA WebAPK & Standalone APK with GitHub Over-The-Air (OTA) Updates
+              </p>
+            </div>
+          </div>
+          <button
+            onClick={onClose}
+            className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-100 hover:bg-[#27272A] transition cursor-pointer"
+            aria-label="Close"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        {/* Navigation Tabs */}
+        <div className="flex border-b border-[#27272A] px-4 sm:px-5 bg-[#18181B]/30 shrink-0">
+          <button
+            onClick={() => setActiveTab('pwa')}
+            className={clsx(
+              "py-3 px-3 text-xs sm:text-sm font-medium border-b-2 transition flex items-center gap-2 cursor-pointer",
+              activeTab === 'pwa'
+                ? "border-emerald-500 text-emerald-400 font-semibold"
+                : "border-transparent text-zinc-400 hover:text-zinc-200"
+            )}
+          >
+            <Smartphone className="w-4 h-4" />
+            <span>1. Android Web App (WebAPK)</span>
+          </button>
+
+          <button
+            onClick={() => setActiveTab('apk')}
+            className={clsx(
+              "py-3 px-3 text-xs sm:text-sm font-medium border-b-2 transition flex items-center gap-2 cursor-pointer",
+              activeTab === 'apk'
+                ? "border-emerald-500 text-emerald-400 font-semibold"
+                : "border-transparent text-zinc-400 hover:text-zinc-200"
+            )}
+          >
+            <GithubIcon className="w-4 h-4" />
+            <span>2. APK + GitHub OTA</span>
+          </button>
+
+          <button
+            onClick={() => setActiveTab('ios')}
+            className={clsx(
+              "py-3 px-3 text-xs sm:text-sm font-medium border-b-2 transition flex items-center gap-2 cursor-pointer",
+              activeTab === 'ios'
+                ? "border-emerald-500 text-emerald-400 font-semibold"
+                : "border-transparent text-zinc-400 hover:text-zinc-200"
+            )}
+          >
+            <Share2 className="w-4 h-4" />
+            <span>3. iOS Safari</span>
+          </button>
+        </div>
+
+        {/* Tab Body */}
+        <div className="p-4 sm:p-6 overflow-y-auto space-y-4 flex-1">
+          {/* TAB 1: Android PWA (WebAPK) */}
+          {activeTab === 'pwa' && (
+            <div className="space-y-4">
+              <div className="p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-xs sm:text-sm text-emerald-200 flex items-start gap-3">
+                <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" />
+                <div>
+                  <strong className="text-emerald-300 block font-semibold mb-0.5">
+                    Recommended for Android: Google WebAPK with Auto OTA Updates
+                  </strong>
+                  Installing via Chrome on Android automatically mints a native <strong>WebAPK</strong>.
+                  It sits in your Android App Drawer, supports Android notifications, runs full screen without a browser URL bar, and <strong>automatically updates over the air</strong> whenever you push code changes!
+                </div>
+              </div>
+
+              {/* Direct Install Button */}
+              <div className="p-4 rounded-xl bg-[#18181B] border border-[#27272A] space-y-3">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <span className="text-sm font-medium text-zinc-200 block">Direct Installation</span>
+                    <span className="text-xs text-zinc-400">Install onto your Android home screen right now</span>
+                  </div>
+                  <button
+                    onClick={handleInstallClick}
+                    className="px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 active:scale-95 text-zinc-950 font-bold text-xs sm:text-sm transition flex items-center justify-center gap-2 shadow-lg shadow-emerald-500/20 cursor-pointer shrink-0"
+                  >
+                    <Download className="w-4 h-4" />
+                    <span>{isInstallable ? 'Install Web App (WebAPK)' : 'Install on Android'}</span>
+                  </button>
+                </div>
+
+                {installStatus && (
+                  <div className="text-xs text-amber-300 bg-amber-500/10 p-2.5 rounded-lg border border-amber-500/20">
+                    {installStatus}
+                  </div>
+                )}
+              </div>
+
+              {/* Manual Chrome Menu Instructions */}
+              <div className="space-y-2">
+                <h4 className="text-xs font-semibold text-zinc-300 uppercase tracking-wider">
+                  If the browser prompt does not pop up automatically:
+                </h4>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+                  <div className="p-3 rounded-xl bg-[#18181B] border border-[#27272A]">
+                    <span className="w-5 h-5 rounded-full bg-zinc-800 text-zinc-300 flex items-center justify-center font-bold text-[10px] mb-2">1</span>
+                    <span className="font-medium text-zinc-200 block mb-1">Open Chrome Menu</span>
+                    <span className="text-zinc-400">Tap the <strong>three dots (⋮)</strong> in Chrome's top-right corner.</span>
+                  </div>
+                  <div className="p-3 rounded-xl bg-[#18181B] border border-[#27272A]">
+                    <span className="w-5 h-5 rounded-full bg-zinc-800 text-zinc-300 flex items-center justify-center font-bold text-[10px] mb-2">2</span>
+                    <span className="font-medium text-zinc-200 block mb-1">Tap Install</span>
+                    <span className="text-zinc-400">Tap <strong>"Install App"</strong> or <strong>"Add to Home screen"</strong>.</span>
+                  </div>
+                  <div className="p-3 rounded-xl bg-[#18181B] border border-[#27272A]">
+                    <span className="w-5 h-5 rounded-full bg-zinc-800 text-zinc-300 flex items-center justify-center font-bold text-[10px] mb-2">3</span>
+                    <span className="font-medium text-zinc-200 block mb-1">Enjoy WebAPK</span>
+                    <span className="text-zinc-400">Android creates the native WebAPK with full OTA updates.</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* TAB 2: Android APK tied to GitHub for OTA */}
+          {activeTab === 'apk' && (
+            <div className="space-y-4 text-xs sm:text-sm">
+              <div className="p-3.5 rounded-xl bg-blue-500/10 border border-blue-500/20 text-blue-200 flex items-start gap-3">
+                <RefreshCw className="w-5 h-5 text-blue-400 shrink-0 mt-0.5" />
+                <div>
+                  <strong className="text-blue-300 block font-semibold mb-0.5">
+                    How APKs with GitHub Over-The-Air (OTA) Updates Work
+                  </strong>
+                  Android Trusted Web Activity (TWA) wraps your web application into a signed <code className="px-1 py-0.5 rounded bg-blue-900/50 text-blue-300 font-mono text-xs">.apk</code> file.
+                  Because the APK loads the web shell, <strong>every GitHub commit or deployment instantly updates the app on Android over the air</strong> with zero re-installations needed.
+                </div>
+              </div>
+
+              {/* Option A: Direct Android Project & APK Package Download */}
+              <div className="p-4 rounded-xl bg-[#18181B] border border-[#27272A] space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Download className="w-4 h-4 text-emerald-400" />
+                    <span className="font-bold text-zinc-200">Option A: Download Android Project Package (.zip)</span>
+                  </div>
+                  <span className="text-[10px] px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-400 font-semibold">Direct Download</span>
+                </div>
+                <p className="text-xs text-zinc-400">
+                  Includes complete Gradle structure, AndroidManifest.xml, icons, and preconfigured GitHub Actions workflow. Ready to open in Android Studio or push directly to GitHub for automated OTA builds.
+                </p>
+                <a
+                  href="/api/export/android-project-zip"
+                  download="personal-finance-android-twa.zip"
+                  className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs sm:text-sm transition cursor-pointer"
+                >
+                  <Download className="w-4 h-4" />
+                  <span>Download Android TWA Project (.zip)</span>
+                </a>
+              </div>
+
+              {/* Option B: PWABuilder 1-click APK */}
+              <div className="p-4 rounded-xl bg-[#18181B] border border-[#27272A] space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <ShieldCheck className="w-4 h-4 text-blue-400" />
+                    <span className="font-bold text-zinc-200">Option B: 1-Click APK Generator (PWABuilder)</span>
+                  </div>
+                  <span className="text-[10px] px-2 py-0.5 rounded bg-blue-500/20 text-blue-400 font-semibold">Fastest (30 sec)</span>
+                </div>
+                <p className="text-xs text-zinc-400">
+                  Microsoft & Google's official PWABuilder inspects this app's manifest and generates a signed Android APK (`.apk` & `.aab`) ready for sideloading or Google Play.
+                </p>
+                <a
+                  href={pwaBuilderUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-semibold text-xs sm:text-sm transition cursor-pointer"
+                >
+                  <span>Generate Signed Android APK on PWABuilder</span>
+                  <ExternalLink className="w-4 h-4" />
+                </a>
+              </div>
+
+              {/* Option C: GitHub Actions Automated CI/CD */}
+              <div className="p-4 rounded-xl bg-[#18181B] border border-[#27272A] space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <GithubIcon className="w-4 h-4 text-purple-400" />
+                    <span className="font-bold text-zinc-200">Option C: Automated GitHub Actions CI/CD</span>
+                  </div>
+                  <span className="text-[10px] px-2 py-0.5 rounded bg-purple-500/20 text-purple-400 font-semibold">Automated</span>
+                </div>
+                <p className="text-xs text-zinc-400">
+                  Configured in <code className="px-1 py-0.5 rounded bg-zinc-800 text-zinc-300 font-mono text-[11px]">.github/workflows/build-apk.yml</code>. Whenever you push commits to GitHub, GitHub Actions compiles the Android APK and attaches it to Releases/Artifacts!
+                </p>
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={copyWorkflow}
+                    className="px-3 py-1.5 rounded-lg bg-[#27272A] hover:bg-zinc-700 text-zinc-200 font-medium text-xs flex items-center gap-1.5 transition cursor-pointer"
+                  >
+                    {hasCopiedWorkflow ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                    <span>{hasCopiedWorkflow ? 'Copied Workflow YAML' : 'Copy GitHub Workflow YAML'}</span>
+                  </button>
+                  <span className="text-[11px] text-zinc-400">Configured in <code className="text-zinc-300">.github/workflows/</code></span>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* TAB 3: iOS Safari */}
+          {activeTab === 'ios' && (
+            <div className="space-y-4">
+              <div className="p-3.5 rounded-xl bg-purple-500/10 border border-purple-500/20 text-xs sm:text-sm text-purple-200">
+                <strong className="text-purple-300 block font-semibold mb-1">
+                  Apple iOS Safari Installation (iPhone & iPad)
+                </strong>
+                iOS does not support WebAPK file downloads or automated install popups, but allows full PWA standalone installation via Safari toolbar:
+              </div>
+
+              <div className="space-y-3 text-xs sm:text-sm">
+                <div className="p-3.5 rounded-xl bg-[#18181B] border border-[#27272A] flex items-start gap-3">
+                  <span className="w-6 h-6 rounded-full bg-purple-500/20 text-purple-400 flex items-center justify-center font-bold text-xs shrink-0 mt-0.5">1</span>
+                  <div>
+                    <span className="font-semibold text-zinc-200 block mb-0.5">Tap the Share Icon</span>
+                    <span className="text-zinc-400">In Safari's bottom toolbar, tap the <strong>Share</strong> button (the square with an arrow pointing up).</span>
+                  </div>
+                </div>
+
+                <div className="p-3.5 rounded-xl bg-[#18181B] border border-[#27272A] flex items-start gap-3">
+                  <span className="w-6 h-6 rounded-full bg-purple-500/20 text-purple-400 flex items-center justify-center font-bold text-xs shrink-0 mt-0.5">2</span>
+                  <div>
+                    <span className="font-semibold text-zinc-200 block mb-0.5">Add to Home Screen</span>
+                    <span className="text-zinc-400">Scroll down in the share sheet and tap <strong>"Add to Home Screen"</strong>, then tap <strong>Add</strong> in the top right.</span>
+                  </div>
+                </div>
+
+                <div className="p-3.5 rounded-xl bg-[#18181B] border border-[#27272A] flex items-start gap-3">
+                  <span className="w-6 h-6 rounded-full bg-purple-500/20 text-purple-400 flex items-center justify-center font-bold text-xs shrink-0 mt-0.5">3</span>
+                  <div>
+                    <span className="font-semibold text-zinc-200 block mb-0.5">Launch Like Native App</span>
+                    <span className="text-zinc-400">The app icon will appear on your home screen and run standalone with full offline caching.</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Footer */}
+        <div className="p-4 border-t border-[#27272A] bg-[#18181B]/40 flex items-center justify-between shrink-0">
+          <div className="flex items-center gap-2 text-xs text-zinc-400">
+            <Layers className="w-4 h-4 text-emerald-400" />
+            <span>Standalone PWA & WebAPK Ready</span>
+          </div>
+          <button
+            onClick={onClose}
+            className="px-4 py-2 rounded-xl bg-[#27272A] hover:bg-zinc-700 text-zinc-200 text-xs font-semibold transition cursor-pointer"
+          >
+            Done
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};

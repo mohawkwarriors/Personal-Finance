@@ -19,6 +19,7 @@ export default defineConfig(() => {
       tailwindcss(),
       VitePWA({
         registerType: 'autoUpdate',
+        manifestFilename: 'manifest.json',
         includeAssets: ['favicon.svg', 'icon.svg', 'apple-touch-icon.png'],
         manifest: {
           id: '/',
@@ -60,7 +61,7 @@ export default defineConfig(() => {
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
         },
         devOptions: {
-          enabled: false,
+          enabled: true,
         }
       })
     ],

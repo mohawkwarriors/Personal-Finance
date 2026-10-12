@@ -20,6 +20,7 @@ import {
   CheckCircle2,
 } from 'lucide-react';
 import clsx from 'clsx';
+import { PWAInstallButton } from './PWAInstallButton';
 
 interface MobileBottomNavProps {
   activeTab: string;
@@ -349,6 +350,17 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
                       {isEditLayoutMode ? 'ON' : 'OFF'}
                     </span>
                   </button>
+
+                  {/* Install App: only shown when settings is toggled on */}
+                  {isEditLayoutMode && (
+                    <div className="p-3 rounded-2xl border border-emerald-500/30 bg-emerald-500/5 flex items-center justify-between min-h-[56px] transition-all">
+                      <div>
+                        <div className="text-sm font-semibold text-emerald-400 leading-tight">Install App</div>
+                        <div className="text-[11px] text-zinc-400 mt-0.5">Android APK, GitHub OTA or Web App</div>
+                      </div>
+                      <PWAInstallButton variant="full" />
+                    </div>
+                  )}
                 </div>
               </div>
             </motion.div>

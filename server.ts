@@ -15,7 +15,24 @@ import { exec } from 'child_process';
 import util from 'util';
 const execAsync = util.promisify(exec);
 import * as archiverModule from 'archiver';
-const archiver: any = (archiverModule as any).default || archiverModule;
+
+function createZipArchive(options: any = {}) {
+  const mod: any = archiverModule;
+  if (typeof mod === 'function') return mod('zip', options);
+  if (mod.default && typeof mod.default === 'function') return mod.default('zip', options);
+  if (mod.ZipArchive) return new mod.ZipArchive(options);
+  if (mod.Archiver) return new mod.Archiver('zip', options);
+  throw new Error('Unsupported zip archive engine');
+}
+
+function createTarArchive(options: any = {}) {
+  const mod: any = archiverModule;
+  if (typeof mod === 'function') return mod('tar', options);
+  if (mod.default && typeof mod.default === 'function') return mod.default('tar', options);
+  if (mod.TarArchive) return new mod.TarArchive(options);
+  if (mod.Archiver) return new mod.Archiver('tar', options);
+  throw new Error('Unsupported tar archive engine');
+}
 
 // Load .env if it exists
 dotenv.config();
@@ -30,7 +47,7 @@ async function startServer() {
   // --- 0. Project Download / NAS Export Endpoints ---
   app.get('/api/export/project-zip', (req, res) => {
     try {
-      const archive = archiver('zip', { zlib: { level: 9 } });
+      const archive = createZipArchive({ zlib: { level: 9 } });
 
       res.setHeader('Content-Type', 'application/zip');
       res.setHeader('Content-Disposition', 'attachment; filename="personal-finance-dashboard.zip"');
@@ -70,7 +87,7 @@ async function startServer() {
 
   app.get('/api/export/project-tar', (req, res) => {
     try {
-      const archive = archiver('tar', { gzip: true, gzipOptions: { level: 9 } });
+      const archive = createTarArchive({ gzip: true, gzipOptions: { level: 9 } });
 
       res.setHeader('Content-Type', 'application/gzip');
       res.setHeader('Content-Disposition', 'attachment; filename="personal-finance-dashboard.tar.gz"');
@@ -100,6 +117,227 @@ async function startServer() {
         ],
         dot: true,
       });
+
+      archive.finalize();
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  app.get('/api/export/android-project-zip', (req, res) => {
+    try {
+      const archive = createZipArchive({ zlib: { level: 9 } });
+
+      res.setHeader('Content-Type', 'application/zip');
+      res.setHeader('Content-Disposition', 'attachment; filename="personal-finance-android-twa.zip"');
+
+      archive.on('error', (err: any) => {
+        console.error('Android Archiver error:', err);
+        if (!res.headersSent) {
+          res.status(500).json({ error: err.message });
+        }
+      });
+
+      archive.pipe(res);
+
+      const twaManifestPath = path.join(process.cwd(), 'twa-manifest.json');
+      let host = 'ais-pre-lc36to6x5wa35gb2utyeub-393379263483.us-west1.run.app';
+      if (fs.existsSync(twaManifestPath)) {
+        try {
+          const raw = JSON.parse(fs.readFileSync(twaManifestPath, 'utf-8'));
+          if (raw.host) host = raw.host;
+        } catch (_) {}
+      }
+
+      // Root build.gradle
+      const rootBuildGradle = `buildscript {
+    repositories {
+        google()
+        mavenCentral()
+    }
+    dependencies {
+        classpath 'com.android.tools.build:gradle:8.2.2'
+    }
+}
+
+allprojects {
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+
+task clean(type: Delete) {
+    delete rootProject.buildDir
+}
+`;
+
+      // app/build.gradle
+      const appBuildGradle = `plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.personalfinance.dashboard'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId "com.personalfinance.dashboard"
+        minSdk 21
+        targetSdk 34
+        versionCode 1
+        versionName "1.0.0"
+
+        manifestPlaceholders = [
+            hostName: "${host}",
+            defaultUrl: "https://${host}/",
+            launcherName: "Finance",
+            assetStatements: '[{ \\"relation\\": [\\"delegate_permission/common.handle_all_urls\\"], \\"target\\": {\\"namespace\\": \\"android_app\\", \\"package_name\\": \\"com.personalfinance.dashboard\\", \\"sha256_cert_fingerprints\\": [\\"\\"]}}]'
+        ]
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation 'androidx.browser:browser:1.8.0'
+    implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.5.0'
+}
+`;
+
+      // settings.gradle
+      const settingsGradle = `rootProject.name = "Personal Finance"
+include ':app'
+`;
+
+      // AndroidManifest.xml
+      const androidManifest = `<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.personalfinance.dashboard">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <application
+        android:allowBackup="true"
+        android:icon="@mipmap/ic_launcher"
+        android:label="\${launcherName}"
+        android:roundIcon="@mipmap/ic_launcher"
+        android:supportsRtl="true"
+        android:theme="@android:style/Theme.NoTitleBar">
+
+        <activity
+            android:name="com.google.androidbrowserhelper.trusted.LauncherActivity"
+            android:label="\${launcherName}"
+            android:exported="true">
+
+            <meta-data
+                android:name="android.support.customtabs.trusted.DEFAULT_URL"
+                android:value="\${defaultUrl}" />
+
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:scheme="https"
+                    android:host="\${hostName}"
+                    android:pathPrefix="/" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>
+`;
+
+      // GitHub CI/CD Workflow
+      const githubWorkflow = `name: Build Android APK (TWA) with OTA Updates
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-android-apk:
+    name: Build Signed Android APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Build APK with Gradle
+        run: |
+          chmod +x ./gradlew || true
+          ./gradlew assembleRelease || ./gradlew assembleDebug
+
+      - name: Upload APK Artifact to GitHub
+        uses: actions/upload-artifact@v4
+        with:
+          name: personal-finance-android-apk
+          path: app/build/outputs/apk/**/*.apk
+          if-no-files-found: warn
+`;
+
+      // Readme instructions
+      const readmeText = `# Personal Finance Android App (TWA + OTA Updates)
+
+This Android project is configured using Google's **Trusted Web Activity (TWA)** architecture.
+
+## Why TWA is Ideal for GitHub OTA Updates
+1. The native APK wraps your secure production web application (https://${host}/).
+2. When users install this APK on Android, **every change you push to GitHub or deploy to the web automatically updates inside the app over the air (OTA)**!
+3. No manual APK re-installations are required for routine UI updates, new features, or bug fixes.
+
+## How to Build the APK
+### Method 1: Automated via GitHub Actions (Recommended)
+1. Push this project to your GitHub repository on main or master.
+2. Go to the Actions tab in GitHub.
+3. The workflow "Build Android APK (TWA) with OTA Updates" will automatically compile the APK and upload it as a downloadable release artifact!
+
+### Method 2: Local Build via Android Studio
+1. Open this directory in Android Studio.
+2. Select Build > Build Bundle(s) / APK(s) > Build APK(s).
+3. Install the generated .apk on your Android device.
+`;
+
+      archive.append(rootBuildGradle, { name: 'build.gradle' });
+      archive.append(appBuildGradle, { name: 'app/build.gradle' });
+      archive.append(settingsGradle, { name: 'settings.gradle' });
+      archive.append(androidManifest, { name: 'app/src/main/AndroidManifest.xml' });
+      archive.append(githubWorkflow, { name: '.github/workflows/build-apk.yml' });
+      archive.append(readmeText, { name: 'README.md' });
+
+      if (fs.existsSync(twaManifestPath)) {
+        archive.file(twaManifestPath, { name: 'twa-manifest.json' });
+      }
+
+      const iconPath = path.join(process.cwd(), 'public', 'pwa-512x512.png');
+      if (fs.existsSync(iconPath)) {
+        archive.file(iconPath, { name: 'app/src/main/res/mipmap-xxxhdpi/ic_launcher.png' });
+      }
 
       archive.finalize();
     } catch (err: any) {
@@ -1736,6 +1974,15 @@ app.get(['/manifest.json', '/manifest.webmanifest', '/api/manifest.json'], (req,
     return res.sendFile(manifestPath);
   }
   res.status(404).send('Manifest not found');
+});
+
+app.get('/twa-manifest.json', (req, res) => {
+  const twaPath = path.join(process.cwd(), 'twa-manifest.json');
+  if (fs.existsSync(twaPath)) {
+    res.setHeader('Content-Type', 'application/json');
+    return res.sendFile(twaPath);
+  }
+  res.status(404).send('TWA manifest not found');
 });
 
 app.get(['/apple-touch-icon.png', '/api/apple-touch-icon.png', '/pwa-192x192.png', '/pwa-512x512.png', '/pwa-maskable-512x512.png'], (req, res) => {

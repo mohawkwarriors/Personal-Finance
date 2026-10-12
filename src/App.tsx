@@ -10,6 +10,7 @@ import { TabCardRenderer } from './components/TabCardRenderer';
 import { RentalPropertyToolbar } from './components/RentalPropertyToolbar';
 import { BrandIcon } from './components/BrandIcon';
 import { OfflineIndicator } from './components/OfflineIndicator';
+import { PWAInstallButton } from './components/PWAInstallButton';
 import { AccountCategorizationModal } from './components/AccountCategorizationModal';
 import { SmartCategorizationRulesModal } from './components/SmartCategorizationRulesModal';
 import { MobileBottomNav } from './components/MobileBottomNav';
@@ -736,20 +737,29 @@ export default function App() {
   };
 
   const generateProjectionData = () => {
-    const hasLiveAccounts = accounts.length > 0;
-    const realBankAssets = accounts.filter((a: any) => Number(a.balance) > 0).reduce((sum: number, a: any) => sum + Number(a.balance), 0);
-    const rentalValueTotal = rentalProperties.reduce((sum: number, p: any) => sum + (Number(p.estimatedMarketValue) || 0), 0);
-    const currentTotalAssets = hasLiveAccounts ? (realBankAssets + rentalValueTotal) : (147500 + rentalValueTotal);
-
-    const realBankLiabilities = Math.abs(accounts.filter((a: any) => {
+    const realBankAssets = activeVisibleAccounts.filter((a: any) => {
       const bal = Number(a.balance);
-      if (bal >= 0) return false;
+      if (bal <= 0) return false;
       const t = (a.type || '').toLowerCase();
       const n = (a.name || '').toLowerCase();
-      if (t.includes('loan') || t.includes('mortgage') || n.includes('loan') || n.includes('mortgage')) {
+      const c = (a.category || '').toLowerCase();
+      if (t.includes('credit') || n.includes('credit card') || c === 'credit_card' || t.includes('loan') || t.includes('mortgage') || n.includes('loan') || n.includes('mortgage')) {
         return false;
       }
       return true;
+    }).reduce((sum: number, a: any) => sum + Number(a.balance), 0);
+    const rentalValueTotal = rentalProperties.reduce((sum: number, p: any) => sum + (Number(p.estimatedMarketValue) || 0), 0);
+    const currentTotalAssets = realBankAssets + rentalValueTotal;
+
+    const realBankLiabilities = Math.abs(activeVisibleAccounts.filter((a: any) => {
+      const bal = Number(a.balance);
+      const t = (a.type || '').toLowerCase();
+      const n = (a.name || '').toLowerCase();
+      const c = (a.category || '').toLowerCase();
+      if (t.includes('loan') || t.includes('mortgage') || n.includes('loan') || n.includes('mortgage')) {
+        return false;
+      }
+      return bal < 0 || t.includes('credit') || n.includes('card') || t.includes('rent') || n.includes('rent') || c.includes('rent');
     }).reduce((sum: number, a: any) => sum + Number(a.balance), 0));
 
     const rentalLiabilitiesTotal = rentalProperties.reduce((sum: number, p: any) => {
@@ -762,7 +772,7 @@ export default function App() {
       return sum + (annTax + annIns + annHoa + annMaint) / 12;
     }, 0);
 
-    const currentTotalLiabilities = hasLiveAccounts ? (realBankLiabilities + rentalLiabilitiesTotal) : (3000 + rentalLiabilitiesTotal);
+    const currentTotalLiabilities = realBankLiabilities + rentalLiabilitiesTotal;
     const currentNetWorth = Math.max(0, currentTotalAssets - currentTotalLiabilities);
 
     const currentYear = new Date().getFullYear();
@@ -783,7 +793,7 @@ export default function App() {
 
   useEffect(() => {
     generateProjectionData();
-  }, [accounts, rentalProperties]);
+  }, [activeVisibleAccounts, rentalProperties]);
 
   const spendingData = React.useMemo(() => {
     const data = calculateCategorySpending(transactions, 'current_month', visibility);
@@ -1429,19 +1439,43 @@ export default function App() {
 
   const assetsLiabilitiesMonthlyData = React.useMemo(() => {
     const months = getMonthsForTimeframe(netWorthTimeframe);
-    const hasLiveAccounts = accounts.length > 0;
-    const realAssets = accounts.filter(a => a.balance > 0).reduce((sum, a) => sum + a.balance, 0);
-    const realLiabilities = accounts.filter(a => {
-      if (a.balance >= 0) return false;
+    const realAssets = activeVisibleAccounts.filter(a => {
+      const bal = Number(a.balance);
+      if (bal <= 0) return false;
       const t = (a.type || '').toLowerCase();
       const n = (a.name || '').toLowerCase();
-      if (t.includes('loan') || t.includes('mortgage') || n.includes('loan') || n.includes('mortgage')) {
+      const c = (a.category || '').toLowerCase();
+      if (t.includes('credit') || n.includes('credit card') || c === 'credit_card' || t.includes('loan') || t.includes('mortgage') || n.includes('loan') || n.includes('mortgage')) {
         return false;
       }
       return true;
-    }).reduce((sum, a) => sum + Math.abs(a.balance), 0);
-    const currentAssets = hasLiveAccounts ? realAssets : 147500;
-    const currentLiabilities = hasLiveAccounts ? realLiabilities : 4800;
+    }).reduce((sum, a) => sum + Number(a.balance), 0);
+
+    const rentalValueTotal = rentalProperties.reduce((sum: number, p: any) => sum + (Number(p.estimatedMarketValue) || 0), 0);
+    const currentAssets = realAssets + rentalValueTotal;
+
+    const realLiabilities = activeVisibleAccounts.filter(a => {
+      const bal = Number(a.balance);
+      const t = (a.type || '').toLowerCase();
+      const n = (a.name || '').toLowerCase();
+      const c = (a.category || '').toLowerCase();
+      if (t.includes('loan') || t.includes('mortgage') || n.includes('loan') || n.includes('mortgage')) {
+        return false;
+      }
+      return bal < 0 || t.includes('credit') || n.includes('card') || t.includes('rent') || n.includes('rent') || c.includes('rent');
+    }).reduce((sum, a) => sum + Math.abs(Number(a.balance)), 0);
+
+    const rentalLiabilitiesTotal = rentalProperties.reduce((sum: number, p: any) => {
+      const mort = Number(p.mortgageBalance) || 0;
+      if (mort > 0) return sum + mort;
+      const annTax = p.annualPropertyTax !== undefined ? Number(p.annualPropertyTax) : (Number(p.monthlyPropertyTax) || 0) * 12;
+      const annIns = p.annualInsurance !== undefined ? Number(p.annualInsurance) : (Number(p.monthlyInsurance) || 0) * 12;
+      const annHoa = p.annualHoa !== undefined ? Number(p.annualHoa) : (Number(p.monthlyHoa) || 0) * 12;
+      const annMaint = p.annualMaintenance !== undefined ? Number(p.annualMaintenance) : 2400;
+      return sum + (annTax + annIns + annHoa + annMaint) / 12;
+    }, 0);
+
+    const currentLiabilities = realLiabilities + rentalLiabilitiesTotal;
 
     return months.map((m, idx) => {
       const distance = months.length - 1 - idx;
@@ -1460,7 +1494,7 @@ export default function App() {
         netWorth,
       };
     });
-  }, [netWorthTimeframe, accounts]);
+  }, [netWorthTimeframe, activeVisibleAccounts, rentalProperties]);
 
   const pageVariants = {
     initial: { opacity: 0, x: 20 },
@@ -1577,7 +1611,7 @@ export default function App() {
               </span>
             </div>
             
-            {/* Mobile Actions (Sync Status & Customize Gear) */}
+            {/* Mobile Actions (Sync Status & Settings Gear) */}
             <div className="flex items-center gap-2 md:hidden">
               <button
                 onClick={() => { setIsConfigModalOpen(true); setConfigError(null); setConfigSuccess(null); }}
@@ -1663,9 +1697,10 @@ export default function App() {
             </div>
           </div>
 
-          {/* Sub-bar on Mobile when Customize Mode is ON */}
+          {/* Sub-bar on Mobile when Customize Mode / Settings is ON */}
           {isEditLayoutMode && (
             <div className="flex md:hidden items-center justify-center gap-1.5 w-full py-2 border-t border-[#27272A]/50 mt-1 select-none overflow-x-auto">
+              <PWAInstallButton variant="compact" />
               <button
                 onClick={() => setIsCategorizationModalOpen(true)}
                 className="px-2.5 py-1 rounded-full text-[10px] font-medium border border-blue-500/40 bg-blue-500/10 text-blue-300 hover:bg-blue-500/20 transition-all flex items-center gap-1 shrink-0 cursor-pointer"
@@ -1736,6 +1771,8 @@ export default function App() {
                     {showZakatTab ? 'Shown' : 'Hidden'}
                   </span>
                 </button>
+
+                <PWAInstallButton variant="full" />
               </>
             )}
 
