@@ -730,14 +730,17 @@ const SpendRecentExpensesCard: React.FC<{
   );
 };
 
-export function renderCardComponent(
-  cardId: string,
-  props: CardRenderProps,
-  cardHeight: CardHeight = 3,
-  cardWidth: CardSize = 'large'
-): React.ReactNode {
-  const { THEME } = props;
-  const padding = getCardPadding(cardHeight);
+const SpendCategoryBreakdownCardComponent: React.FC<{
+  props: CardRenderProps;
+  cardHeight: CardHeight;
+  cardWidth: CardSize;
+  padding: string;
+  THEME: any;
+}> = ({ props, cardHeight, cardWidth, padding, THEME }) => {
+  const [isCategoryFilterOpen, setIsCategoryFilterOpen] = React.useState(false);
+  const allAvailableCategories = React.useMemo(() => {
+    return APP_CATEGORIES.filter((c) => c !== 'Transfers');
+  }, []);
   const isH1 = cardHeight === 1;
   const isH2 = cardHeight === 2;
   const isH3 = cardHeight === 3;
@@ -746,378 +749,16 @@ export function renderCardComponent(
   const isMedium = cardWidth === 'medium';
   const isSmall = cardWidth === 'small';
   const isMobile = Boolean(props.isMobile ?? (typeof window !== 'undefined' ? window.innerWidth < 768 : false));
-
-  const getTitle = (id: string, fallback: string) => props.customTitles?.[id] || fallback;
-
-  const accountsList = props.accounts || [];
-  const isDemoMode = props.dataSourceMode === 'demo';
-  const hasLiveAccounts = !isDemoMode && accountsList.length > 0;
-  const isSimpleFinConnected = Boolean(props.isSimpleFinConnected || hasLiveAccounts);
-
-  const classifications = props.classifications || {};
-  const ownership = props.ownership || {};
-
-  // Rental properties calculation for net worth, assets, liabilities, and income
-  const rentalPropsList = props.rentalProperties && props.rentalProperties.length > 0
-    ? props.rentalProperties
-    : (props.rentalProperty ? [props.rentalProperty] : loadRentalProperties());
-
-  const totalRentalValue = rentalPropsList.reduce((sum: number, p: any) => sum + (Number(p.estimatedMarketValue) || 0), 0);
-  const totalRentalMonthlyIncome = rentalPropsList.reduce((sum: number, p: any) => sum + calculateRentalMetrics(p).grossMonthlyRent, 0);
-  const totalRentalLiabilities = rentalPropsList.reduce((sum: number, p: any) => {
-    const mort = Number(p.mortgageBalance) || 0;
-    if (mort > 0) return sum + mort;
-    const annTax = p.annualPropertyTax !== undefined ? Number(p.annualPropertyTax) : (Number(p.monthlyPropertyTax) || 0) * 12;
-    const annIns = p.annualInsurance !== undefined ? Number(p.annualInsurance) : (Number(p.monthlyInsurance) || 0) * 12;
-    const annHoa = p.annualHoa !== undefined ? Number(p.annualHoa) : (Number(p.monthlyHoa) || 0) * 12;
-    const annMaint = p.annualMaintenance !== undefined ? Number(p.annualMaintenance) : 2400;
-    return sum + (annTax + annIns + annHoa + annMaint) / 12;
-  }, 0);
-
-  // Real liquid cash accounts (checking, savings, depository, cash)
-  const liquidAccounts = accountsList.filter((a: any) => {
-    return getAccountCategory(a, classifications) === 'cash';
-  });
-
-  const realLiquidCash = liquidAccounts.length > 0
-    ? liquidAccounts.reduce((sum: number, a: any) => sum + (Number(a.balance) || 0), 0)
-    : (accountsList.some((a: any) => getAccountCategory(a, classifications) === 'cash')
-      ? accountsList.filter((a: any) => getAccountCategory(a, classifications) === 'cash').reduce((sum: number, a: any) => sum + Number(a.balance), 0)
-      : 0);
-
-  // Real Assets and Liabilities from connected accounts + Rental Property Portfolio
-  const realBankAssets = accountsList.filter((a: any) => {
-    const bal = Number(a.balance);
-    if (bal <= 0) return false;
-    const t = (a.type || '').toLowerCase();
-    const n = (a.name || '').toLowerCase();
-    const c = (a.category || '').toLowerCase();
-    // Exclude liabilities if misclassified
-    if (t.includes('credit') || n.includes('credit card') || c === 'credit_card' || t.includes('loan') || t.includes('mortgage') || n.includes('loan') || n.includes('mortgage')) {
-      return false;
-    }
-    return true;
-  }).reduce((sum: number, a: any) => sum + Number(a.balance), 0);
-
-  const realBankLiabilities = Math.abs(accountsList.filter((a: any) => {
-    const bal = Number(a.balance);
-    const t = (a.type || '').toLowerCase();
-    const n = (a.name || '').toLowerCase();
-    const c = (a.category || '').toLowerCase();
-    if (t.includes('loan') || t.includes('mortgage') || n.includes('loan') || n.includes('mortgage')) {
-      return false;
-    }
-    return bal < 0 || t.includes('credit') || n.includes('card') || t.includes('rent') || n.includes('rent') || c.includes('rent');
-  }).reduce((sum: number, a: any) => sum + Number(a.balance), 0));
-
-  const realTotalAssets = realBankAssets + totalRentalValue;
-  const realTotalLiabilities = realBankLiabilities + totalRentalLiabilities;
-  const realNetWorth = realTotalAssets - realTotalLiabilities;
-
-  // Unified computed metrics matching Breakdown cards across Demo and Live modes
-  const computedTotalAssets = realTotalAssets;
-  const computedTotalLiabilities = realTotalLiabilities;
-  const computedNetWorth = realNetWorth;
-
-  // Real primary checking and secondary savings accounts
-  const checkingAcc = liquidAccounts.find((a: any) => (a.type || '').toLowerCase() === 'checking' || (a.name || '').toLowerCase().includes('check')) || liquidAccounts[0] || null;
-  const savingsAcc = liquidAccounts.find((a: any) => ((a.type || '').toLowerCase() === 'savings' || (a.name || '').toLowerCase().includes('sav')) && a.id !== checkingAcc?.id) ||
-    (liquidAccounts.length > 1 ? liquidAccounts.find((a: any) => a.id !== checkingAcc?.id) : null) || null;
-
-  // Real investments accounts (Taxable brokerage only - excludes cash and retirement)
-  const investAccounts = accountsList.filter((a: any) => {
-    return getAccountCategory(a, classifications) === 'investment_taxable';
-  });
-  const investTotal = investAccounts.reduce((sum: number, a: any) => sum + Math.max(0, Number(a.balance) || 0), 0);
-
-  // Real retirement accounts (Tax-sheltered 401k, IRA, Roth, Pension only)
-  const retirementAccounts = accountsList.filter((a: any) => {
-    return getAccountCategory(a, classifications) === 'investment_retirement';
-  });
-  const retirementTotal = props.retirementTotalBalance || retirementAccounts.reduce((sum: number, a: any) => sum + Math.max(0, Number(a.balance) || 0), 0);
-
-  // Real monthly inflow (including rental property gross rent)
-  const bankInflow = props.transactions.filter((t: any) => Number(t.amount) > 0).reduce((sum: number, t: any) => sum + Number(t.amount), 0);
-  const realInflow = bankInflow + totalRentalMonthlyIncome;
-
-  // Real spending
-  const realSpending = props.totalSpending || Math.abs(props.transactions.filter((t: any) => Number(t.amount) < 0).reduce((sum: number, t: any) => sum + Number(t.amount), 0));
-
-  switch (cardId) {
-    // ----------------------------------------------------
-    // OVERVIEW TAB CARDS
-    // ----------------------------------------------------
-    case 'ov_stat_networth': {
-      const netWorthVal = computedNetWorth;
-
-      return (
-        <div key="ov_stat_networth" className={clsx("w-full h-full flex flex-col justify-center select-text", padding)}>
-          <div className="flex items-center gap-2 min-w-0">
-            <div className="w-6 h-6 rounded-lg bg-emerald-500/10 flex items-center justify-center shrink-0">
-              <Wallet className="w-3.5 h-3.5 text-[#10B981]" />
-            </div>
-            <span className={clsx("text-xs md:text-sm font-medium truncate", THEME.textSecondary)}>
-              {getTitle('ov_stat_networth', 'Net Worth')}
-            </span>
-          </div>
-
-          <div className="mt-2.5">
-            <div className={clsx(isH1 ? "text-xl sm:text-2xl" : isH2 ? "text-2xl sm:text-3xl" : "text-3xl sm:text-4xl", "font-semibold tracking-tight text-[#F4F4F5]")}>
-              ${netWorthVal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-            </div>
-          </div>
-        </div>
-      );
-    }
-
-    case 'ov_stat_cash': {
-      const cashVal = realLiquidCash;
-
-      return (
-        <div key="ov_stat_cash" className={clsx("w-full h-full flex flex-col justify-center select-text", padding)}>
-          <div className="flex items-center gap-2 min-w-0">
-            <div className="w-6 h-6 rounded-lg bg-blue-500/10 flex items-center justify-center shrink-0">
-              <Banknote className="w-3.5 h-3.5 text-blue-400" />
-            </div>
-            <span className={clsx("text-xs md:text-sm font-medium truncate", THEME.textSecondary)}>
-              {getTitle('ov_stat_cash', 'Cash Balance')}
-            </span>
-          </div>
-
-          <div className="mt-2.5">
-            <div className={clsx(isH1 ? "text-xl sm:text-2xl" : isH2 ? "text-2xl sm:text-3xl" : "text-3xl sm:text-4xl", "font-semibold tracking-tight text-[#F4F4F5]")}>
-              ${cashVal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-            </div>
-          </div>
-        </div>
-      );
-    }
-
-    case 'ov_stat_investments': {
-      const displayTotal = investTotal;
-
-      return (
-        <div key="ov_stat_investments" className={clsx("w-full h-full flex flex-col justify-center select-text", padding)}>
-          <div className="flex items-center gap-2 min-w-0">
-            <div className="w-6 h-6 rounded-lg bg-emerald-500/10 flex items-center justify-center shrink-0">
-              <LineChart className="w-3.5 h-3.5 text-emerald-400" />
-            </div>
-            <span className={clsx("text-xs md:text-sm font-medium truncate", THEME.textSecondary)}>
-              {getTitle('ov_stat_investments', 'Investments')}
-            </span>
-          </div>
-
-          <div className="mt-2.5">
-            <div className={clsx(isH1 ? "text-xl sm:text-2xl" : isH2 ? "text-2xl sm:text-3xl" : "text-3xl sm:text-4xl", "font-semibold tracking-tight text-[#F4F4F5]")}>
-              ${displayTotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-            </div>
-          </div>
-        </div>
-      );
-    }
-
-    case 'ov_stat_retirement': {
-      const retTotal = props.retirementTotalBalance || retirementTotal;
-      const displayTotal = retTotal;
-
-      return (
-        <div key="ov_stat_retirement" className={clsx("w-full h-full flex flex-col justify-center select-text", padding)}>
-          <div className="flex items-center gap-2 min-w-0">
-            <div className="w-6 h-6 rounded-lg bg-purple-500/10 flex items-center justify-center shrink-0">
-              <PiggyBank className="w-3.5 h-3.5 text-purple-400" />
-            </div>
-            <span className={clsx("text-xs md:text-sm font-medium truncate", THEME.textSecondary)}>
-              {getTitle('ov_stat_retirement', 'Retirement')}
-            </span>
-          </div>
-
-          <div className="mt-2.5">
-            <div className={clsx(isH1 ? "text-xl sm:text-2xl" : isH2 ? "text-2xl sm:text-3xl" : "text-3xl sm:text-4xl", "font-semibold tracking-tight text-[#F4F4F5]")}>
-              ${displayTotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-            </div>
-          </div>
-        </div>
-      );
-    }
-
-    case 'ov_stat_inflow': {
-      const inflowVal = realInflow;
-
-      return (
-        <div key="ov_stat_inflow" className={clsx("w-full h-full flex flex-col justify-center select-text", padding)}>
-          <div className="flex items-center gap-2 min-w-0">
-            <div className="w-6 h-6 rounded-lg bg-emerald-500/10 flex items-center justify-center shrink-0">
-              <ArrowDownCircle className="w-3.5 h-3.5 text-[#10B981]" />
-            </div>
-            <span className={clsx("text-xs md:text-sm font-medium truncate", THEME.textSecondary)}>
-              {getTitle('ov_stat_inflow', 'Monthly Inflow')}
-            </span>
-          </div>
-
-          <div className="mt-2.5">
-            <div className={clsx(isH1 ? "text-xl sm:text-2xl" : isH2 ? "text-2xl sm:text-3xl" : "text-3xl sm:text-4xl", "font-semibold tracking-tight text-[#10B981]")}>
-              +${inflowVal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-            </div>
-          </div>
-        </div>
-      );
-    }
-
-    case 'ov_stat_spending': {
-      return (
-        <div key="ov_stat_spending" className={clsx("w-full h-full flex flex-col justify-center select-text", padding)}>
-          <div className="flex items-center gap-2 min-w-0">
-            <div className="w-6 h-6 rounded-lg bg-rose-500/10 flex items-center justify-center shrink-0">
-              <ArrowUpCircle className="w-3.5 h-3.5 text-[#F43F5E]" />
-            </div>
-            <span className={clsx("text-xs md:text-sm font-medium truncate", THEME.textSecondary)}>
-              {getTitle('ov_stat_spending', 'Monthly Spending')}
-            </span>
-          </div>
-
-          <div className="mt-2.5">
-            <div className={clsx(isH1 ? "text-xl sm:text-2xl" : isH2 ? "text-2xl sm:text-3xl" : "text-3xl sm:text-4xl", "font-semibold tracking-tight text-[#F43F5E]")}>
-              -${realSpending.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-            </div>
-          </div>
-        </div>
-      );
-    }
-
-    // Legacy grouped fallback
-    case 'ov_metrics': {
-      const netWorthVal = computedNetWorth;
-      const cashVal = realLiquidCash;
-      const displayInvest = investTotal;
-      const displayRet = props.retirementTotalBalance || retirementTotal;
-      const displayInflow = realInflow;
-
-      return (
-        <div key="ov_metrics" className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 w-full h-full">
-            <div className="bg-[#18181B] p-2.5 rounded-xl border border-[#27272A] flex flex-col justify-between">
-              <span className="text-[11px] text-[#A1A1AA]">Net Worth</span>
-              <span className="text-base font-semibold text-[#F4F4F5]">${(netWorthVal / 1000).toFixed(1)}k</span>
-            </div>
-            <div className="bg-[#18181B] p-2.5 rounded-xl border border-[#27272A] flex flex-col justify-between">
-              <span className="text-[11px] text-[#A1A1AA]">Cash</span>
-              <span className="text-base font-semibold text-[#F4F4F5]">${(cashVal / 1000).toFixed(1)}k</span>
-            </div>
-            <div className="bg-[#18181B] p-2.5 rounded-xl border border-[#27272A] flex flex-col justify-between">
-              <span className="text-[11px] text-[#A1A1AA]">Investments</span>
-              <span className="text-base font-semibold text-[#F4F4F5]">${(displayInvest / 1000).toFixed(1)}k</span>
-            </div>
-            <div className="bg-[#18181B] p-2.5 rounded-xl border border-[#27272A] flex flex-col justify-between">
-              <span className="text-[11px] text-[#A1A1AA]">Retirement</span>
-              <span className="text-base font-semibold text-[#F4F4F5]">${(displayRet / 1000).toFixed(1)}k</span>
-            </div>
-            <div className="bg-[#18181B] p-2.5 rounded-xl border border-[#27272A] flex flex-col justify-between">
-              <span className="text-[11px] text-[#A1A1AA]">Inflow</span>
-              <span className="text-base font-semibold text-emerald-400">+${(displayInflow / 1000).toFixed(1)}k</span>
-            </div>
-            <div className="bg-[#18181B] p-2.5 rounded-xl border border-[#27272A] flex flex-col justify-between">
-              <span className="text-[11px] text-[#A1A1AA]">Spending</span>
-              <span className="text-base font-semibold text-[#F43F5E]">-${(realSpending / 1000).toFixed(1)}k</span>
-            </div>
-          </div>
-        </div>
-      );
-    }
-
-    // Combined Grouped Overview Cards
-    case 'ov_group_credit_cards':
-      return (
-        <GroupedCreditCardsCard
-          key="ov_group_credit_cards"
-          cardHeight={cardHeight}
-          cardWidth={cardWidth}
-          THEME={THEME}
-          accounts={props.accounts}
-          transactions={props.transactions}
-          isSimpleFinConnected={isSimpleFinConnected}
-          classifications={classifications}
-          setActiveTab={props.setActiveTab}
-        />
-      );
-
-    case 'ov_group_income':
-      return (
-        <GroupedIncomeCard
-          key="ov_group_income"
-          cardHeight={cardHeight}
-          cardWidth={cardWidth}
-          THEME={THEME}
-          accounts={props.accounts}
-          transactions={props.transactions}
-          isSimpleFinConnected={isSimpleFinConnected}
-          classifications={classifications}
-          setActiveTab={props.setActiveTab}
-          rentalProperties={rentalPropsList}
-        />
-      );
-
-    case 'ov_group_investments':
-      return (
-        <GroupedInvestmentsCard
-          key="ov_group_investments"
-          cardHeight={cardHeight}
-          cardWidth={cardWidth}
-          THEME={THEME}
-          accounts={props.accounts}
-          isSimpleFinConnected={isSimpleFinConnected}
-          classifications={classifications}
-          setActiveTab={props.setActiveTab}
-        />
-      );
-
-    case 'ov_group_retirement':
-      return (
-        <GroupedRetirementCard
-          key="ov_group_retirement"
-          cardHeight={cardHeight}
-          cardWidth={cardWidth}
-          THEME={THEME}
-          accounts={props.accounts}
-          isSimpleFinConnected={isSimpleFinConnected}
-          classifications={classifications}
-          setActiveTab={props.setActiveTab}
-        />
-      );
-
-    case 'ov_group_cash':
-      return (
-        <GroupedCashCard
-          key="ov_group_cash"
-          cardHeight={cardHeight}
-          cardWidth={cardWidth}
-          THEME={THEME}
-          accounts={props.accounts}
-          transactions={props.transactions}
-          isSimpleFinConnected={isSimpleFinConnected}
-          classifications={classifications}
-          setActiveTab={props.setActiveTab}
-        />
-      );
-
-    case 'ov_spending_category': {
-      const [isCategoryFilterOpen, setIsCategoryFilterOpen] = React.useState(false);
-      const allAvailableCategories = React.useMemo(() => {
-        return APP_CATEGORIES.filter((c) => c !== 'Transfers');
-      }, []);
-      const hoveredItem = props.hoveredCategory
-        ? props.spendingData.find((d) => d.name === props.hoveredCategory)
-        : null;
-
-      const hoveredIndex = hoveredItem ? props.spendingData.indexOf(hoveredItem) : -1;
-      const hoveredColor = hoveredItem ? getCategoryPieColor(hoveredItem.name, hoveredIndex) : '#10B981';
-
-      // Optimized padding to maximize chart and text viewing area without clipping
-      const effectivePadding = isH4
-        ? "p-4 sm:p-5"
-        : isH3
-        ? "p-3.5 sm:p-4"
-        : padding;
-
+  const hoveredItem = props.hoveredCategory
+    ? props.spendingData.find((d) => d.name === props.hoveredCategory)
+    : null;
+  const hoveredIndex = hoveredItem ? props.spendingData.indexOf(hoveredItem) : -1;
+  const hoveredColor = hoveredItem ? getCategoryPieColor(hoveredItem.name, hoveredIndex) : '#10B981';
+  const effectivePadding = isH4
+    ? "p-4 sm:p-5"
+    : isH3
+    ? "p-3.5 sm:p-4"
+    : padding;
       return (
         <div
           key="ov_spending_category"
@@ -1228,11 +869,6 @@ export function renderCardComponent(
               </div>
               <p className={clsx("text-xs mt-0.5", THEME.textSecondary)}>
                 Total Spend: ${props.totalSpending.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                {(props.spendingHiddenCategories?.length || 0) > 0 && (
-                  <span className="ml-1.5 text-[10px] text-amber-400 font-mono bg-amber-500/10 px-1.5 py-0.5 rounded border border-amber-500/20">
-                    ({props.spendingHiddenCategories?.length} category filter active)
-                  </span>
-                )}
               </p>
             </div>
             <button
@@ -1785,8 +1421,389 @@ export function renderCardComponent(
           )}
         </div>
       );
+};
+
+export function renderCardComponent(
+  cardId: string,
+  props: CardRenderProps,
+  cardHeight: CardHeight = 3,
+  cardWidth: CardSize = 'large'
+): React.ReactNode {
+  const { THEME } = props;
+  const padding = getCardPadding(cardHeight);
+  const isH1 = cardHeight === 1;
+  const isH2 = cardHeight === 2;
+  const isH3 = cardHeight === 3;
+  const isH4 = cardHeight === 4;
+  const isWide = cardWidth === 'large';
+  const isMedium = cardWidth === 'medium';
+  const isSmall = cardWidth === 'small';
+  const isMobile = Boolean(props.isMobile ?? (typeof window !== 'undefined' ? window.innerWidth < 768 : false));
+
+  const getTitle = (id: string, fallback: string) => props.customTitles?.[id] || fallback;
+
+  const accountsList = props.accounts || [];
+  const isDemoMode = props.dataSourceMode === 'demo';
+  const hasLiveAccounts = !isDemoMode && accountsList.length > 0;
+  const isSimpleFinConnected = Boolean(props.isSimpleFinConnected || hasLiveAccounts);
+
+  const classifications = props.classifications || {};
+  const ownership = props.ownership || {};
+
+  // Rental properties calculation for net worth, assets, liabilities, and income
+  const rentalPropsList = props.rentalProperties && props.rentalProperties.length > 0
+    ? props.rentalProperties
+    : (props.rentalProperty ? [props.rentalProperty] : loadRentalProperties());
+
+  const totalRentalValue = rentalPropsList.reduce((sum: number, p: any) => sum + (Number(p.estimatedMarketValue) || 0), 0);
+  const totalRentalMonthlyIncome = rentalPropsList.reduce((sum: number, p: any) => sum + calculateRentalMetrics(p).grossMonthlyRent, 0);
+  const totalRentalLiabilities = rentalPropsList.reduce((sum: number, p: any) => {
+    const mort = Number(p.mortgageBalance) || 0;
+    if (mort > 0) return sum + mort;
+    const annTax = p.annualPropertyTax !== undefined ? Number(p.annualPropertyTax) : (Number(p.monthlyPropertyTax) || 0) * 12;
+    const annIns = p.annualInsurance !== undefined ? Number(p.annualInsurance) : (Number(p.monthlyInsurance) || 0) * 12;
+    const annHoa = p.annualHoa !== undefined ? Number(p.annualHoa) : (Number(p.monthlyHoa) || 0) * 12;
+    const annMaint = p.annualMaintenance !== undefined ? Number(p.annualMaintenance) : 2400;
+    return sum + (annTax + annIns + annHoa + annMaint) / 12;
+  }, 0);
+
+  // Real liquid cash accounts (checking, savings, depository, cash)
+  const liquidAccounts = accountsList.filter((a: any) => {
+    return getAccountCategory(a, classifications) === 'cash';
+  });
+
+  const realLiquidCash = liquidAccounts.length > 0
+    ? liquidAccounts.reduce((sum: number, a: any) => sum + (Number(a.balance) || 0), 0)
+    : (accountsList.some((a: any) => getAccountCategory(a, classifications) === 'cash')
+      ? accountsList.filter((a: any) => getAccountCategory(a, classifications) === 'cash').reduce((sum: number, a: any) => sum + Number(a.balance), 0)
+      : 0);
+
+  // Real Assets and Liabilities from connected accounts + Rental Property Portfolio
+  const realBankAssets = accountsList.filter((a: any) => {
+    const bal = Number(a.balance);
+    if (bal <= 0) return false;
+    const t = (a.type || '').toLowerCase();
+    const n = (a.name || '').toLowerCase();
+    const c = (a.category || '').toLowerCase();
+    // Exclude liabilities if misclassified
+    if (t.includes('credit') || n.includes('credit card') || c === 'credit_card' || t.includes('loan') || t.includes('mortgage') || n.includes('loan') || n.includes('mortgage')) {
+      return false;
+    }
+    return true;
+  }).reduce((sum: number, a: any) => sum + Number(a.balance), 0);
+
+  const realBankLiabilities = Math.abs(accountsList.filter((a: any) => {
+    const bal = Number(a.balance);
+    const t = (a.type || '').toLowerCase();
+    const n = (a.name || '').toLowerCase();
+    const c = (a.category || '').toLowerCase();
+    if (t.includes('loan') || t.includes('mortgage') || n.includes('loan') || n.includes('mortgage')) {
+      return false;
+    }
+    return bal < 0 || t.includes('credit') || n.includes('card') || t.includes('rent') || n.includes('rent') || c.includes('rent');
+  }).reduce((sum: number, a: any) => sum + Number(a.balance), 0));
+
+  const realTotalAssets = realBankAssets + totalRentalValue;
+  const realTotalLiabilities = realBankLiabilities + totalRentalLiabilities;
+  const realNetWorth = realTotalAssets - realTotalLiabilities;
+
+  // Unified computed metrics matching Breakdown cards across Demo and Live modes
+  const computedTotalAssets = realTotalAssets;
+  const computedTotalLiabilities = realTotalLiabilities;
+  const computedNetWorth = realNetWorth;
+
+  // Real primary checking and secondary savings accounts
+  const checkingAcc = liquidAccounts.find((a: any) => (a.type || '').toLowerCase() === 'checking' || (a.name || '').toLowerCase().includes('check')) || liquidAccounts[0] || null;
+  const savingsAcc = liquidAccounts.find((a: any) => ((a.type || '').toLowerCase() === 'savings' || (a.name || '').toLowerCase().includes('sav')) && a.id !== checkingAcc?.id) ||
+    (liquidAccounts.length > 1 ? liquidAccounts.find((a: any) => a.id !== checkingAcc?.id) : null) || null;
+
+  // Real investments accounts (Taxable brokerage only - excludes cash and retirement)
+  const investAccounts = accountsList.filter((a: any) => {
+    return getAccountCategory(a, classifications) === 'investment_taxable';
+  });
+  const investTotal = investAccounts.reduce((sum: number, a: any) => sum + Math.max(0, Number(a.balance) || 0), 0);
+
+  // Real retirement accounts (Tax-sheltered 401k, IRA, Roth, Pension only)
+  const retirementAccounts = accountsList.filter((a: any) => {
+    return getAccountCategory(a, classifications) === 'investment_retirement';
+  });
+  const retirementTotal = props.retirementTotalBalance || retirementAccounts.reduce((sum: number, a: any) => sum + Math.max(0, Number(a.balance) || 0), 0);
+
+  // Real monthly inflow (including rental property gross rent)
+  const bankInflow = props.transactions.filter((t: any) => Number(t.amount) > 0).reduce((sum: number, t: any) => sum + Number(t.amount), 0);
+  const realInflow = bankInflow + totalRentalMonthlyIncome;
+
+  // Real spending
+  const realSpending = props.totalSpending || Math.abs(props.transactions.filter((t: any) => Number(t.amount) < 0).reduce((sum: number, t: any) => sum + Number(t.amount), 0));
+
+  switch (cardId) {
+    // ----------------------------------------------------
+    // OVERVIEW TAB CARDS
+    // ----------------------------------------------------
+    case 'ov_stat_networth': {
+      const netWorthVal = computedNetWorth;
+
+      return (
+        <div key="ov_stat_networth" className={clsx("w-full h-full flex flex-col justify-center select-text", padding)}>
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="w-6 h-6 rounded-lg bg-emerald-500/10 flex items-center justify-center shrink-0">
+              <Wallet className="w-3.5 h-3.5 text-[#10B981]" />
+            </div>
+            <span className={clsx("text-xs md:text-sm font-medium truncate", THEME.textSecondary)}>
+              {getTitle('ov_stat_networth', 'Net Worth')}
+            </span>
+          </div>
+
+          <div className="mt-2.5">
+            <div className={clsx(isH1 ? "text-xl sm:text-2xl" : isH2 ? "text-2xl sm:text-3xl" : "text-3xl sm:text-4xl", "font-semibold tracking-tight text-[#F4F4F5]")}>
+              ${netWorthVal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            </div>
+          </div>
+        </div>
+      );
     }
 
+    case 'ov_stat_cash': {
+      const cashVal = realLiquidCash;
+
+      return (
+        <div key="ov_stat_cash" className={clsx("w-full h-full flex flex-col justify-center select-text", padding)}>
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="w-6 h-6 rounded-lg bg-blue-500/10 flex items-center justify-center shrink-0">
+              <Banknote className="w-3.5 h-3.5 text-blue-400" />
+            </div>
+            <span className={clsx("text-xs md:text-sm font-medium truncate", THEME.textSecondary)}>
+              {getTitle('ov_stat_cash', 'Cash Balance')}
+            </span>
+          </div>
+
+          <div className="mt-2.5">
+            <div className={clsx(isH1 ? "text-xl sm:text-2xl" : isH2 ? "text-2xl sm:text-3xl" : "text-3xl sm:text-4xl", "font-semibold tracking-tight text-[#F4F4F5]")}>
+              ${cashVal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    case 'ov_stat_investments': {
+      const displayTotal = investTotal;
+
+      return (
+        <div key="ov_stat_investments" className={clsx("w-full h-full flex flex-col justify-center select-text", padding)}>
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="w-6 h-6 rounded-lg bg-emerald-500/10 flex items-center justify-center shrink-0">
+              <LineChart className="w-3.5 h-3.5 text-emerald-400" />
+            </div>
+            <span className={clsx("text-xs md:text-sm font-medium truncate", THEME.textSecondary)}>
+              {getTitle('ov_stat_investments', 'Investments')}
+            </span>
+          </div>
+
+          <div className="mt-2.5">
+            <div className={clsx(isH1 ? "text-xl sm:text-2xl" : isH2 ? "text-2xl sm:text-3xl" : "text-3xl sm:text-4xl", "font-semibold tracking-tight text-[#F4F4F5]")}>
+              ${displayTotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    case 'ov_stat_retirement': {
+      const retTotal = props.retirementTotalBalance || retirementTotal;
+      const displayTotal = retTotal;
+
+      return (
+        <div key="ov_stat_retirement" className={clsx("w-full h-full flex flex-col justify-center select-text", padding)}>
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="w-6 h-6 rounded-lg bg-purple-500/10 flex items-center justify-center shrink-0">
+              <PiggyBank className="w-3.5 h-3.5 text-purple-400" />
+            </div>
+            <span className={clsx("text-xs md:text-sm font-medium truncate", THEME.textSecondary)}>
+              {getTitle('ov_stat_retirement', 'Retirement')}
+            </span>
+          </div>
+
+          <div className="mt-2.5">
+            <div className={clsx(isH1 ? "text-xl sm:text-2xl" : isH2 ? "text-2xl sm:text-3xl" : "text-3xl sm:text-4xl", "font-semibold tracking-tight text-[#F4F4F5]")}>
+              ${displayTotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    case 'ov_stat_inflow': {
+      const inflowVal = realInflow;
+
+      return (
+        <div key="ov_stat_inflow" className={clsx("w-full h-full flex flex-col justify-center select-text", padding)}>
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="w-6 h-6 rounded-lg bg-emerald-500/10 flex items-center justify-center shrink-0">
+              <ArrowDownCircle className="w-3.5 h-3.5 text-[#10B981]" />
+            </div>
+            <span className={clsx("text-xs md:text-sm font-medium truncate", THEME.textSecondary)}>
+              {getTitle('ov_stat_inflow', 'Monthly Inflow')}
+            </span>
+          </div>
+
+          <div className="mt-2.5">
+            <div className={clsx(isH1 ? "text-xl sm:text-2xl" : isH2 ? "text-2xl sm:text-3xl" : "text-3xl sm:text-4xl", "font-semibold tracking-tight text-[#10B981]")}>
+              +${inflowVal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    case 'ov_stat_spending': {
+      return (
+        <div key="ov_stat_spending" className={clsx("w-full h-full flex flex-col justify-center select-text", padding)}>
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="w-6 h-6 rounded-lg bg-rose-500/10 flex items-center justify-center shrink-0">
+              <ArrowUpCircle className="w-3.5 h-3.5 text-[#F43F5E]" />
+            </div>
+            <span className={clsx("text-xs md:text-sm font-medium truncate", THEME.textSecondary)}>
+              {getTitle('ov_stat_spending', 'Monthly Spending')}
+            </span>
+          </div>
+
+          <div className="mt-2.5">
+            <div className={clsx(isH1 ? "text-xl sm:text-2xl" : isH2 ? "text-2xl sm:text-3xl" : "text-3xl sm:text-4xl", "font-semibold tracking-tight text-[#F43F5E]")}>
+              -${realSpending.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    // Legacy grouped fallback
+    case 'ov_metrics': {
+      const netWorthVal = computedNetWorth;
+      const cashVal = realLiquidCash;
+      const displayInvest = investTotal;
+      const displayRet = props.retirementTotalBalance || retirementTotal;
+      const displayInflow = realInflow;
+
+      return (
+        <div key="ov_metrics" className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 w-full h-full">
+            <div className="bg-[#18181B] p-2.5 rounded-xl border border-[#27272A] flex flex-col justify-between">
+              <span className="text-[11px] text-[#A1A1AA]">Net Worth</span>
+              <span className="text-base font-semibold text-[#F4F4F5]">${(netWorthVal / 1000).toFixed(1)}k</span>
+            </div>
+            <div className="bg-[#18181B] p-2.5 rounded-xl border border-[#27272A] flex flex-col justify-between">
+              <span className="text-[11px] text-[#A1A1AA]">Cash</span>
+              <span className="text-base font-semibold text-[#F4F4F5]">${(cashVal / 1000).toFixed(1)}k</span>
+            </div>
+            <div className="bg-[#18181B] p-2.5 rounded-xl border border-[#27272A] flex flex-col justify-between">
+              <span className="text-[11px] text-[#A1A1AA]">Investments</span>
+              <span className="text-base font-semibold text-[#F4F4F5]">${(displayInvest / 1000).toFixed(1)}k</span>
+            </div>
+            <div className="bg-[#18181B] p-2.5 rounded-xl border border-[#27272A] flex flex-col justify-between">
+              <span className="text-[11px] text-[#A1A1AA]">Retirement</span>
+              <span className="text-base font-semibold text-[#F4F4F5]">${(displayRet / 1000).toFixed(1)}k</span>
+            </div>
+            <div className="bg-[#18181B] p-2.5 rounded-xl border border-[#27272A] flex flex-col justify-between">
+              <span className="text-[11px] text-[#A1A1AA]">Inflow</span>
+              <span className="text-base font-semibold text-emerald-400">+${(displayInflow / 1000).toFixed(1)}k</span>
+            </div>
+            <div className="bg-[#18181B] p-2.5 rounded-xl border border-[#27272A] flex flex-col justify-between">
+              <span className="text-[11px] text-[#A1A1AA]">Spending</span>
+              <span className="text-base font-semibold text-[#F43F5E]">-${(realSpending / 1000).toFixed(1)}k</span>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    // Combined Grouped Overview Cards
+    case 'ov_group_credit_cards':
+      return (
+        <GroupedCreditCardsCard
+          key="ov_group_credit_cards"
+          cardHeight={cardHeight}
+          cardWidth={cardWidth}
+          THEME={THEME}
+          accounts={props.accounts}
+          transactions={props.transactions}
+          isSimpleFinConnected={isSimpleFinConnected}
+          classifications={classifications}
+          setActiveTab={props.setActiveTab}
+        />
+      );
+
+    case 'ov_group_income':
+      return (
+        <GroupedIncomeCard
+          key="ov_group_income"
+          cardHeight={cardHeight}
+          cardWidth={cardWidth}
+          THEME={THEME}
+          accounts={props.accounts}
+          transactions={props.transactions}
+          isSimpleFinConnected={isSimpleFinConnected}
+          classifications={classifications}
+          setActiveTab={props.setActiveTab}
+          rentalProperties={rentalPropsList}
+        />
+      );
+
+    case 'ov_group_investments':
+      return (
+        <GroupedInvestmentsCard
+          key="ov_group_investments"
+          cardHeight={cardHeight}
+          cardWidth={cardWidth}
+          THEME={THEME}
+          accounts={props.accounts}
+          isSimpleFinConnected={isSimpleFinConnected}
+          classifications={classifications}
+          setActiveTab={props.setActiveTab}
+        />
+      );
+
+    case 'ov_group_retirement':
+      return (
+        <GroupedRetirementCard
+          key="ov_group_retirement"
+          cardHeight={cardHeight}
+          cardWidth={cardWidth}
+          THEME={THEME}
+          accounts={props.accounts}
+          isSimpleFinConnected={isSimpleFinConnected}
+          classifications={classifications}
+          setActiveTab={props.setActiveTab}
+        />
+      );
+
+    case 'ov_group_cash':
+      return (
+        <GroupedCashCard
+          key="ov_group_cash"
+          cardHeight={cardHeight}
+          cardWidth={cardWidth}
+          THEME={THEME}
+          accounts={props.accounts}
+          transactions={props.transactions}
+          isSimpleFinConnected={isSimpleFinConnected}
+          classifications={classifications}
+          setActiveTab={props.setActiveTab}
+        />
+      );
+
+    case 'ov_spending_category': {
+      return (
+        <SpendCategoryBreakdownCardComponent
+          key="ov_spending_category"
+          props={props}
+          cardHeight={cardHeight}
+          cardWidth={cardWidth}
+          padding={padding}
+          THEME={THEME}
+        />
+      );
+    }
     case 'ov_recent_activity': {
       const itemsToShow = isH1 ? 2 : isH2 ? 3 : isH3 ? 4 : 6;
       const displayTx = props.transactions.length > 0 ? props.transactions.slice(0, itemsToShow) : [
