@@ -358,7 +358,7 @@ export const RecurringSubscriptionsCard: React.FC<CardProps> = ({
             </div>
           )}
 
-          <div className="space-y-1.5 overflow-y-auto no-scrollbar flex-1 min-h-0">
+          <div className="space-y-1.5 overflow-hidden no-scrollbar flex-1 min-h-0">
             {filteredSubscriptions.slice(0, 3).map((sub) => (
               <div
                 key={sub.id}
@@ -447,7 +447,7 @@ export const RecurringSubscriptionsCard: React.FC<CardProps> = ({
           </div>
 
           {/* SUBSCRIPTION LIST CONTAINER */}
-          <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar space-y-1.5 pr-0.5">
+          <div className="flex-1 min-h-0 overflow-hidden no-scrollbar space-y-1.5 pr-0.5">
             {filteredSubscriptions.length === 0 ? (
               <div className="p-6 text-center text-[#A1A1AA] text-xs bg-[#121214] rounded-xl border border-[#27272A] my-auto">
                 No matching recurring subscriptions or bills found.

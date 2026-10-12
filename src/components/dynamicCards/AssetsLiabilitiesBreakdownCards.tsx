@@ -423,7 +423,7 @@ export const TotalAssetsBreakdownCard: React.FC<CardProps> = ({
               </div>
 
               {/* Itemized List */}
-              <div className="overflow-y-auto flex-1 space-y-2 pr-1">
+              <div className="overflow-hidden flex-1 space-y-2 pr-1">
                 {/* Rental Properties */}
                 {filteredRentalsModal.map((p) => {
                   const val = Number(p.estimatedMarketValue);
@@ -862,7 +862,7 @@ export const TotalLiabilitiesBreakdownCard: React.FC<CardProps> = ({
               </div>
 
               {/* Itemized List */}
-              <div className="overflow-y-auto flex-1 space-y-2 pr-1">
+              <div className="overflow-hidden flex-1 space-y-2 pr-1">
                 {/* Rental Property Expenses */}
                 {rentalPropsList.map((p) => {
                   const annTax = p.annualPropertyTax !== undefined ? Number(p.annualPropertyTax) : (Number(p.monthlyPropertyTax) || 0) * 12;
@@ -1215,7 +1215,7 @@ export const NetWorthProjectionCard: React.FC<NetWorthProjectionCardProps> = ({
         </div>
       ) : (
         <div className="w-full flex-1 min-h-0 flex flex-col justify-between">
-          <div className="w-full flex-1 min-h-[130px] relative">
+          <div className="w-full flex-1 min-h-0 relative">
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart data={dynamicProjectionData} margin={{ top: 8, right: 12, left: -10, bottom: 0 }}>
                 <defs>

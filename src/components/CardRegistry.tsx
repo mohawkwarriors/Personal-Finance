@@ -576,7 +576,7 @@ const SpendRecentExpensesCard: React.FC<{
       </div>
 
       {/* Transaction List with Scroll */}
-      <div className="flex-1 min-h-0 overflow-y-auto pr-1 space-y-1.5">
+      <div className="flex-1 min-h-0 overflow-hidden pr-1 space-y-1.5">
         {monthlyTransactions.length === 0 ? (
           <div className="text-center py-6 text-xs text-[#A1A1AA]">
             No transactions found for this month.
@@ -892,8 +892,8 @@ const SpendCategoryBreakdownCardComponent: React.FC<{
             /* MOBILE VIEW: Horizontal chart modeled after Total Assets + Categories at top */
             isH1 ? (
               <div className="flex flex-col justify-between w-full flex-1 min-h-0 my-auto gap-2">
-                <div className="grid grid-cols-2 gap-1.5 w-full max-h-[85px] overflow-y-auto pr-1">
-                  {props.spendingData.map((entry, idx) => {
+                <div className="grid grid-cols-2 gap-1.5 w-full overflow-hidden">
+                  {props.spendingData.slice(0, 2).map((entry, idx) => {
                     const pct = props.totalSpending > 0 ? (entry.value / props.totalSpending) * 100 : 0;
                     return (
                       <div key={entry.name} className="flex flex-col justify-center bg-[#18181B] px-2 py-1 rounded-md border border-[#27272A] text-xs">
@@ -931,8 +931,8 @@ const SpendCategoryBreakdownCardComponent: React.FC<{
               </div>
             ) : isH2 ? (
               <div className="flex flex-col w-full flex-1 min-h-0 justify-between gap-2.5 py-1">
-                <div className="w-full grid grid-cols-2 gap-1.5 shrink-0 max-h-[120px] overflow-y-auto pr-1">
-                  {props.spendingData.map((entry, idx) => {
+                <div className="w-full grid grid-cols-2 gap-1.5 shrink-0 overflow-hidden">
+                  {props.spendingData.slice(0, 4).map((entry, idx) => {
                     const color = getCategoryPieColor(entry.name, idx);
                     const percentage = props.totalSpending > 0 ? ((entry.value / props.totalSpending) * 100).toFixed(1) : '0';
                     const isHovered = props.hoveredCategory === entry.name;
@@ -1016,9 +1016,9 @@ const SpendCategoryBreakdownCardComponent: React.FC<{
               /* MOBILE VIEW Height 3 & 4: Categories on Top + Horizontal Segmented Breakdown Bar at Bottom */
               <div className="flex flex-col w-full flex-1 min-h-0 justify-between gap-3 py-1">
                 {/* Categories at Top: 2-column side by side arrangement */}
-                <div className="w-full flex-1 min-h-0 overflow-y-auto pr-1 space-y-2">
+                <div className="w-full flex-1 min-h-0 overflow-hidden space-y-1.5">
                   <div className="w-full grid grid-cols-2 gap-2">
-                    {props.spendingData.map((entry, idx) => {
+                    {props.spendingData.slice(0, isH4 ? 8 : 6).map((entry, idx) => {
                       const color = getCategoryPieColor(entry.name, idx);
                       const percentage = props.totalSpending > 0 ? ((entry.value / props.totalSpending) * 100).toFixed(1) : '0';
                       const isHovered = props.hoveredCategory === entry.name;
@@ -1117,8 +1117,8 @@ const SpendCategoryBreakdownCardComponent: React.FC<{
             /* NON-MOBILE VIEW: Categories on LEFT (Single Column) + Classic Recharts Donut Pie on RIGHT */
             isH1 ? (
               <div className="flex flex-row items-center justify-between gap-3 w-full flex-1 min-h-0 my-auto">
-                <div className="w-1/2 flex flex-col gap-1.5 min-w-0 max-h-[90px] overflow-y-auto pr-1">
-                  {props.spendingData.map((entry, idx) => {
+                <div className="w-1/2 flex flex-col gap-1.5 min-w-0 overflow-hidden">
+                  {props.spendingData.slice(0, 2).map((entry, idx) => {
                     const pct = props.totalSpending > 0 ? (entry.value / props.totalSpending) * 100 : 0;
                     return (
                       <div key={entry.name} className="flex items-center justify-between bg-[#18181B] px-2 py-1 rounded-md border border-[#27272A] text-xs min-w-0 gap-2">
@@ -1181,9 +1181,9 @@ const SpendCategoryBreakdownCardComponent: React.FC<{
             ) : isH2 ? (
               <div className="w-full flex-1 min-h-0 flex flex-row items-center justify-between gap-3 py-1">
                 {/* Categories on the Left Side - Single Column */}
-                <div className="w-1/2 h-full flex flex-col justify-start overflow-y-auto pr-1.5">
+                <div className="w-1/2 h-full flex flex-col justify-start overflow-hidden pr-1.5">
                   <div className="flex flex-col gap-1.5 w-full">
-                    {props.spendingData.map((entry, idx) => {
+                    {props.spendingData.slice(0, 3).map((entry, idx) => {
                       const color = getCategoryPieColor(entry.name, idx);
                       const percentage = props.totalSpending > 0 ? ((entry.value / props.totalSpending) * 100).toFixed(1) : '0';
                       const isHovered = props.hoveredCategory === entry.name;
@@ -1285,8 +1285,8 @@ const SpendCategoryBreakdownCardComponent: React.FC<{
               /* Height 3 & 4: Categories on LEFT (Single Column) + Classic Pie Chart on RIGHT */
               <div className="w-full flex-1 min-h-0 flex flex-row items-center justify-between gap-4 py-1">
                 {/* Categories on the Left Side: Single Column scrollable list with percentage & value */}
-                <div className="w-1/2 h-full min-h-0 overflow-y-auto pr-1.5 flex flex-col justify-start py-2">
-                    {props.spendingData.map((entry, idx) => {
+                <div className="w-1/2 h-full min-h-0 overflow-hidden pr-1.5 flex flex-col justify-start py-1">
+                    {props.spendingData.slice(0, isH4 ? 6 : 4).map((entry, idx) => {
                       const color = getCategoryPieColor(entry.name, idx);
                       const percentage = props.totalSpending > 0 ? ((entry.value / props.totalSpending) * 100).toFixed(1) : '0';
                       const isHovered = props.hoveredCategory === entry.name;
@@ -2557,7 +2557,7 @@ export function renderCardComponent(
                 <span className="font-mono text-zinc-400 font-normal">{cardTxs.length} items</span>
               </div>
               {cardTxs.length > 0 ? (
-                <div className="space-y-1 overflow-y-auto no-scrollbar flex-1 min-h-0 pr-0.5">
+                <div className="space-y-1 overflow-hidden flex-1 min-h-0 pr-0.5">
                   {cardTxs.slice(0, isH4 ? 6 : isH3 ? 4 : 2).map((tx: any) => (
                     <div key={tx.id} className="flex items-center justify-between text-zinc-300 py-0.5 hover:text-white transition-colors">
                       <div className="min-w-0 pr-2">

@@ -440,7 +440,7 @@ export const HomeResidenceSpendingCard: React.FC<CardProps> = ({
       )}
 
       {/* List Feed Section */}
-      <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar py-1">
+      <div className="flex-1 min-h-0 overflow-hidden no-scrollbar py-1">
         {filteredItems.length === 0 ? (
           <div className="h-full flex flex-col items-center justify-center text-center p-4">
             <Home className="w-8 h-8 text-slate-300 dark:text-slate-600 mb-2" />

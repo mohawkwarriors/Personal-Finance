@@ -200,7 +200,7 @@ ${upgrades
   }
 
   return (
-    <div className="w-full h-full flex flex-col justify-between p-3.5 sm:p-5 select-text overflow-y-auto no-scrollbar">
+    <div className="w-full h-full flex flex-col justify-between p-3.5 sm:p-5 select-text overflow-hidden no-scrollbar">
       {/* Streamlined Header */}
       <div className="flex items-center justify-between gap-2.5 shrink-0 mb-2 sm:mb-3 pb-2 border-b border-[#27272A]">
         <div className="flex items-center gap-2.5 min-w-0">
@@ -312,7 +312,7 @@ ${upgrades
       )}
 
       {/* Upgrades & Receipts Feed List */}
-      <div className="space-y-1.5 sm:space-y-2 flex-1 overflow-y-auto no-scrollbar pr-1">
+      <div className="space-y-1.5 sm:space-y-2 flex-1 overflow-hidden no-scrollbar pr-1">
         {filteredUpgrades.length === 0 ? (
           <div className="p-6 text-center rounded-xl bg-[#18181B] border border-[#27272A]">
             <Hammer className="w-7 h-7 text-[#52525B] mx-auto mb-1.5 opacity-50" />
@@ -492,7 +492,7 @@ ${upgrades
               </div>
             </div>
 
-            <div className="space-y-4 flex-1 overflow-y-auto pr-1 text-xs">
+            <div className="space-y-4 flex-1 overflow-hidden pr-1 text-xs">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="p-3 rounded-xl bg-[#27272A]/50 border border-[#3F3F46]">
                   <span className="text-[#A1A1AA] block font-medium">Original Purchase Price</span>
@@ -705,7 +705,7 @@ function UpgradeEditModal({ upgrade, propertyId, onClose, onSave }: UpgradeEditM
           </div>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-4 flex-1 overflow-y-auto pr-1 text-xs">
+        <form onSubmit={handleSubmit} className="space-y-4 flex-1 overflow-hidden pr-1 text-xs">
           {/* Title & Category */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div className="sm:col-span-2">
@@ -986,7 +986,7 @@ function ReceiptLightboxModal({ upgrade, property, onClose, onUpdateUpgrade }: R
         </div>
 
         {/* Receipt Content Area */}
-        <div className="flex-1 overflow-y-auto space-y-4 pr-1 text-xs">
+        <div className="flex-1 overflow-hidden space-y-4 pr-1 text-xs">
           {/* Metadata Card */}
           <div className="p-3.5 rounded-xl bg-[#27272A]/50 border border-[#3F3F46] space-y-2">
             <div className="flex items-center justify-between">

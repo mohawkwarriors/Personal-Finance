@@ -400,7 +400,7 @@ export const GroupedInvestmentsCard: React.FC<GroupedCardProps> = ({
 
       {/* Breakdown */}
       {!isH1 && (
-        <div className="pt-2 border-t border-[#27272A]/80 space-y-1.5 text-xs overflow-y-auto max-h-[160px] flex-1 min-h-0 pr-0.5 custom-scrollbar">
+        <div className="pt-2 border-t border-[#27272A]/80 space-y-1.5 text-xs overflow-hidden max-h-[160px] flex-1 min-h-0 pr-0.5 custom-scrollbar">
           {investAccounts.length > 0 ? (
             investAccounts.map((acc: any) => {
               const bal = Math.max(0, Number(acc.balance) || 0);
@@ -533,7 +533,7 @@ export const GroupedRetirementCard: React.FC<GroupedCardProps> = ({
 
       {/* Breakdown */}
       {!isH1 && (
-        <div className="pt-2 border-t border-[#27272A]/80 space-y-1.5 text-xs overflow-y-auto max-h-[160px] flex-1 min-h-0 pr-0.5 custom-scrollbar">
+        <div className="pt-2 border-t border-[#27272A]/80 space-y-1.5 text-xs overflow-hidden max-h-[160px] flex-1 min-h-0 pr-0.5 custom-scrollbar">
           {retAccounts.length > 0 ? (
             retAccounts.map((acc: any) => {
               const bal = Math.max(0, Number(acc.balance) || 0);
@@ -671,7 +671,7 @@ export const GroupedCashCard: React.FC<GroupedCardProps> = ({
 
       {/* Breakdown */}
       {!isH1 && (
-        <div className="pt-2 border-t border-[#27272A]/80 space-y-1.5 text-xs overflow-y-auto max-h-[160px] flex-1 min-h-0 pr-0.5 custom-scrollbar">
+        <div className="pt-2 border-t border-[#27272A]/80 space-y-1.5 text-xs overflow-hidden max-h-[160px] flex-1 min-h-0 pr-0.5 custom-scrollbar">
           {cashAccounts.length > 0 ? (
             cashAccounts.map((acc: any) => {
               const bal = Math.max(0, Number(acc.balance) || 0);

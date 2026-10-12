@@ -1077,7 +1077,7 @@ export const ZakatAssetBreakdownChartCard: React.FC<CardProps> = ({
         /* MOBILE VIEW: Categories at Top + Horizontal composition bar at Bottom */
         <div className="flex flex-col items-center justify-between gap-3 py-2 flex-1 min-h-0 w-full">
           {/* Categories: 2-column side by side arrangement with individual horizontal progress bars */}
-          <div className="w-full grid grid-cols-2 gap-2 text-xs flex-1 min-h-0 overflow-y-auto pr-0.5">
+          <div className="w-full grid grid-cols-2 gap-2 text-xs flex-1 min-h-0 overflow-hidden pr-0.5">
             {pieData.map((entry) => {
               const total = pieData.reduce((acc, curr) => acc + curr.value, 0);
               const pct = total > 0 ? (entry.value / total) * 100 : 0;
