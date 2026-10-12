@@ -8,6 +8,7 @@ import clsx from 'clsx';
 import { ContainerIcon, CONTAINER_ICON_OPTIONS } from './ContainerIcon';
 import { BrandIcon } from './BrandIcon';
 import { renderCardComponent, CardRenderProps } from './CardRegistry';
+import { ErrorBoundary } from './ErrorBoundary';
 import {
   CardId,
   CardSize,
@@ -422,10 +423,10 @@ export function TabCardRenderer({
                 layout
                 transition={{ duration: 0.2 }}
                 draggable={isEditMode}
-                onDragStart={isEditMode ? (e) => handleDragStart(e, index) : undefined}
-                onDragOver={isEditMode ? (e) => handleDragOver(e, index) : undefined}
-                onDrop={isEditMode ? (e) => handleDrop(e, index) : undefined}
-                onDragEnd={isEditMode ? handleDragEnd : undefined}
+                onDragStart={isEditMode ? ((e: any) => handleDragStart(e, index)) : undefined}
+                onDragOver={isEditMode ? ((e: any) => handleDragOver(e, index)) : undefined}
+                onDrop={isEditMode ? ((e: any) => handleDrop(e, index)) : undefined}
+                onDragEnd={isEditMode ? (() => handleDragEnd()) : undefined}
                 className={clsx(
                   colSpan,
                   "group relative rounded-xl sm:rounded-2xl border transition-all duration-200 flex flex-col overflow-hidden",
@@ -651,7 +652,9 @@ export function TabCardRenderer({
 
                 {/* Card Content with Smooth Scrolling if Content Exceeds Height */}
                 <div className="w-full flex-1 min-h-0 overflow-y-auto no-scrollbar flex flex-col">
-                  {rendered}
+                  <ErrorBoundary cardId={cardId} cardTitle={activeTitle}>
+                    {rendered}
+                  </ErrorBoundary>
                 </div>
               </motion.div>
             );

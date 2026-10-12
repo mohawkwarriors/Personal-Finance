@@ -935,6 +935,8 @@ interface RetirementMonthlyTrendCardProps extends CommonProps {
   retirementTotalMonthlyContribution: number;
   retirementPersonFilter: 'joint' | 'saahir' | 'yasmeen';
   setRetirementPersonFilter: (filter: 'joint' | 'saahir' | 'yasmeen') => void;
+  retirementChartHorizon?: 'trend' | 'projection';
+  setRetirementChartHorizon?: (horizon: 'trend' | 'projection') => void;
 }
 
 export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProps> = (props) => {

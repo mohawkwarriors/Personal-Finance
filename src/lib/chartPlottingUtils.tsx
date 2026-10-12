@@ -112,7 +112,10 @@ export function generateAccountTrajectory(
   timeframe: 'YTD' | '3M' | '6M' | '1Y',
   granularity: PlotGranularity,
   growthProfile: 'moderate' | 'cash' | 'aggressive' = 'moderate',
-  seedOffset: number = 0
+  seedOffset: number = 0,
+  transactions?: any[],
+  selectedAccountId?: string,
+  selectedAccountName?: string
 ) {
   const intervals = getTimeframeIntervals(timeframe, granularity);
 
@@ -127,32 +130,86 @@ export function generateAccountTrajectory(
     volatility = 0.025;
   }
 
+  // 1. Filter relevant transactions if transaction history is available
+  let relevantTx: any[] = [];
+  if (transactions && Array.isArray(transactions) && transactions.length > 0) {
+    if (selectedAccountId && selectedAccountId !== 'all') {
+      const lowerName = (selectedAccountName || '').toLowerCase();
+      relevantTx = transactions.filter((tx) => {
+        if (tx.accountId && String(tx.accountId) === String(selectedAccountId)) return true;
+        if (tx.accountName && lowerName && tx.accountName.toLowerCase() === lowerName) return true;
+        return false;
+      });
+    } else {
+      relevantTx = transactions;
+    }
+  }
+
+  // Find earliest transaction date if relevant transactions exist
+  let earliestTxDate: Date | null = null;
+  if (relevantTx.length > 0) {
+    const dates = relevantTx
+      .map((tx) => new Date(tx.date).getTime())
+      .filter((t) => !isNaN(t));
+    if (dates.length > 0) {
+      earliestTxDate = new Date(Math.min(...dates));
+    }
+  }
+
   const nowTimestamp = new Date().getTime();
 
   return intervals.map((pt) => {
-    // Exact number of days back in time relative to current moment
     const daysAgo = Math.max(0, (nowTimestamp - pt.timestamp) / (1000 * 60 * 60 * 24));
-    
-    // Years back in time
-    const yearsAgo = daysAgo / 365.25;
 
-    // Linear growth drift back in time from current balance
+    // If transactions exist and point date is on/after earliest transaction date, reconstruct exact balance
+    if (relevantTx.length > 0 && earliestTxDate && pt.date >= earliestTxDate) {
+      // Sum net transactions after pt.date
+      const sumAfter = relevantTx.reduce((sum, tx) => {
+        const txDate = new Date(tx.date);
+        if (!isNaN(txDate.getTime()) && txDate > pt.date) {
+          return sum + (Number(tx.amount) || 0);
+        }
+        return sum;
+      }, 0);
+
+      const reconstructed = Number((currentBalance - sumAfter).toFixed(2));
+      return {
+        date: pt.date,
+        month: pt.month,
+        label: pt.label,
+        amount: reconstructed,
+        value: reconstructed,
+      };
+    }
+
+    // For points prior to earliest transaction date, calculate anchor balance at earliestTxDate
+    let baseBalance = currentBalance;
+    let anchorDaysAgo = daysAgo;
+
+    if (relevantTx.length > 0 && earliestTxDate && pt.date < earliestTxDate) {
+      const sumAfterEarliest = relevantTx.reduce((sum, tx) => {
+        const txDate = new Date(tx.date);
+        if (!isNaN(txDate.getTime()) && txDate > earliestTxDate!) {
+          return sum + (Number(tx.amount) || 0);
+        }
+        return sum;
+      }, 0);
+      baseBalance = currentBalance - sumAfterEarliest;
+      anchorDaysAgo = Math.max(0, (earliestTxDate.getTime() - pt.timestamp) / (1000 * 60 * 60 * 24));
+    }
+
+    // Linear growth drift back in time from baseBalance
+    const yearsAgo = anchorDaysAgo / 365.25;
     const driftBack = yearsAgo * annualizedDrift;
 
-    // Deterministic wave oscillation based strictly on daysAgo and seedOffset
-    // so any specific calendar date produces the identical value across all timeframes (3M, 6M, 1Y, YTD)
-    const wavePhase = (daysAgo / 14) + seedOffset;
+    const wavePhase = (anchorDaysAgo / 14) + seedOffset;
     const wave1 = Math.sin(wavePhase * 0.45) * volatility;
     const wave2 = Math.cos(wavePhase * 0.7) * (volatility * 0.6);
-
-    // Smoothly damp wave to 0 on today (daysAgo = 0) so current balance is exact
-    const waveDamp = Math.min(1, daysAgo / 5);
+    const waveDamp = Math.min(1, anchorDaysAgo / 5);
     const wave = (wave1 + wave2) * waveDamp;
 
     const driftFactor = 1 - driftBack + wave;
-
-    // Today (daysAgo < 0.1) is strictly currentBalance
-    const amount = daysAgo < 0.1 ? currentBalance : Number((currentBalance * Math.max(0.1, driftFactor)).toFixed(2));
+    const amount = daysAgo < 0.1 ? currentBalance : Number((baseBalance * Math.max(0.1, driftFactor)).toFixed(2));
 
     return {
       date: pt.date,

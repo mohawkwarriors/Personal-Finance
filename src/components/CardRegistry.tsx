@@ -12,7 +12,7 @@ import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, PieChart, 
 import clsx from 'clsx';
 import { format } from 'date-fns';
 import { cleanTransactionName, formatSmartDate, isTransferTransaction, isTransactionMatchForAccount, isEligibleSpendTransaction, normalizeCategory, APP_CATEGORIES, getCategoryStyle, getCategoryPieColor, isTaxDeductibleCategory, isUnsureTransaction, getCategoryEmoji } from '../lib/transactionUtils';
-import { MonthlyExpenseTaggingModal } from './modals/MonthlyExpenseTaggingModal';
+import { MonthlyExpenseTaggingModal, LearnedCategoryRule } from './modals/MonthlyExpenseTaggingModal';
 import { CardHeight, CardSize } from '../layoutConfig';
 import { getAccountCategory, getAccountOwnership, AccountClassificationMap, AccountOwnershipMap } from '../lib/accountClassification';
 import {
@@ -342,6 +342,33 @@ const SpendRecentExpensesCard: React.FC<{
   const [bulkMessage, setBulkMessage] = React.useState<string | null>(null);
   const [isBulkTaggingOpen, setIsBulkTaggingOpen] = React.useState(false);
   const [bulkTaggingInitialMode, setBulkTaggingInitialMode] = React.useState<'table' | 'rapid'>('table');
+  const [learnedRules, setLearnedRules] = React.useState<LearnedCategoryRule[]>(() => {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      try {
+        const cached = localStorage.getItem('finance_learned_category_rules');
+        if (cached) return JSON.parse(cached);
+      } catch {}
+    }
+    return [];
+  });
+
+  React.useEffect(() => {
+    let isMounted = true;
+    fetch('/api/categories/rules')
+      .then((res) => (res.ok ? res.json() : []))
+      .then((rules) => {
+        if (isMounted && Array.isArray(rules)) {
+          setLearnedRules(rules);
+          if (typeof window !== 'undefined' && window.localStorage) {
+            localStorage.setItem('finance_learned_category_rules', JSON.stringify(rules));
+          }
+        }
+      })
+      .catch(() => {});
+    return () => {
+      isMounted = false;
+    };
+  }, [props.transactions]);
 
   const handleBulkCategorize = async () => {
     setIsBulkCategorizing(true);
@@ -517,9 +544,9 @@ const SpendRecentExpensesCard: React.FC<{
           >
             <span>Analysis</span>
             <ExternalLink className="w-3 h-3" />
-            {monthlyTransactions.filter((t: any) => isUnsureTransaction(t, [], monthlyTransactions)).length > 0 && (
+            {monthlyTransactions.filter((t: any) => isUnsureTransaction(t, learnedRules, monthlyTransactions) || normalizeCategory(t.category) === 'Needs Review').length > 0 && (
               <span className="px-1.5 py-0.2 rounded-full text-[9px] bg-amber-500/25 text-amber-300 font-bold font-mono">
-                {monthlyTransactions.filter((t: any) => isUnsureTransaction(t, [], monthlyTransactions)).length}
+                {monthlyTransactions.filter((t: any) => isUnsureTransaction(t, learnedRules, monthlyTransactions) || normalizeCategory(t.category) === 'Needs Review').length}
               </span>
             )}
           </button>
@@ -581,7 +608,7 @@ const SpendRecentExpensesCard: React.FC<{
                       {tx.date} • {tx.accountName ? `${tx.accountName} • ` : ''}
                     </span>
                     <span className={clsx("px-1.5 py-0.2 rounded text-[9px] font-medium border", catStyle.bg, catStyle.text, catStyle.border)}>
-                      {isUnsureTransaction(tx, [], monthlyTransactions) ? '⚠️ Needs Review' : `${getCategoryEmoji(cat)} ${cat}`}
+                      {(isUnsureTransaction(tx, learnedRules, monthlyTransactions) || cat === 'Needs Review') ? '⚠️ Needs Review' : `${getCategoryEmoji(cat)} ${cat}`}
                     </span>
                   </div>
                 </div>
@@ -1110,7 +1137,14 @@ export function renderCardComponent(
           </div>
 
           {/* Dynamic Content based on Height & Width and Mobile vs Desktop */}
-          {isMobile ? (
+          {props.spendingData.length === 0 ? (
+            <div className="flex-1 flex flex-col items-center justify-center text-center p-4 rounded-xl bg-[#18181B]/50 border border-[#27272A]/60 my-auto text-xs text-[#A1A1AA] space-y-1.5">
+              <span className="text-zinc-200 font-medium">No Categorized Spending</span>
+              <span className="text-[11px] text-zinc-400 max-w-xs">
+                No expense transactions recorded for this period. Use the Monthly Expense Tagging Center to review and tag expenses.
+              </span>
+            </div>
+          ) : isMobile ? (
             /* MOBILE VIEW: Horizontal chart modeled after Total Assets + Categories at top */
             isH1 ? (
               <div className="flex flex-col justify-between w-full flex-1 min-h-0 my-auto gap-2">
@@ -2241,21 +2275,27 @@ export function renderCardComponent(
     // SPENDING TAB CARDS
     // ----------------------------------------------------
     case 'spend_kpi_anomalous': {
+      const topCat = props.spendingData && props.spendingData.length > 0 ? props.spendingData[0] : null;
+      const secondCat = props.spendingData && props.spendingData.length > 1 ? props.spendingData[1] : null;
+      const displayCat = topCat ? topCat.name : 'None';
+      const displayAmt = topCat ? topCat.value : 0;
       return (
         <div key="spend_kpi_anomalous" className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
           <div className="flex items-center gap-2 mb-1">
             <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
-            <span className={clsx("text-xs md:text-sm font-medium", THEME.textSecondary)}>{getTitle('spend_kpi_anomalous', 'Anomalous Spend')}</span>
+            <span className={clsx("text-xs md:text-sm font-medium", THEME.textSecondary)}>{getTitle('spend_kpi_anomalous', 'Highest Outflow')}</span>
           </div>
           <div>
             <div className={clsx(isH1 ? "text-xl sm:text-2xl" : isH2 ? "text-2xl sm:text-3xl" : "text-3xl sm:text-4xl", "font-semibold text-amber-400")}>
-              Restaurants
+              {displayCat}
             </div>
-            <div className="text-xs text-amber-300/80 mt-0.5">+42% vs 3mo historical avg</div>
+            <div className="text-xs text-amber-300/80 mt-0.5">
+              {topCat ? `$${displayAmt.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} outflow this period` : 'No expenses recorded'}
+            </div>
           </div>
           {!isH1 && (
             <div className="pt-2 border-t border-[#27272A]/80 text-xs text-[#A1A1AA]">
-              $620.00 spent this month (+$185 above regular monthly pace)
+              {secondCat ? `Followed by ${secondCat.name} at $${secondCat.value.toLocaleString()}` : 'Tracks primary category outflows'}
             </div>
           )}
         </div>
@@ -2263,6 +2303,8 @@ export function renderCardComponent(
     }
 
     case 'spend_kpi_top_category': {
+      const topCat = props.spendingData && props.spendingData.length > 0 ? props.spendingData[0] : null;
+      const topPct = props.totalSpending > 0 && topCat ? ((topCat.value / props.totalSpending) * 100).toFixed(1) : '0';
       return (
         <div key="spend_kpi_top_category" className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
           <div className="flex items-center gap-2 mb-1">
@@ -2271,13 +2313,15 @@ export function renderCardComponent(
           </div>
           <div>
             <div className={clsx(isH1 ? "text-xl sm:text-2xl" : isH2 ? "text-2xl sm:text-3xl" : "text-3xl sm:text-4xl", "font-semibold text-[#F4F4F5]")}>
-              Rent
+              {topCat ? topCat.name : 'None'}
             </div>
-            <div className="text-xs text-[#A1A1AA] mt-0.5">$2,100.00 this month (56.0% of total)</div>
+            <div className="text-xs text-[#A1A1AA] mt-0.5">
+              {topCat ? `$${topCat.value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} (${topPct}% of total)` : 'No expenses recorded'}
+            </div>
           </div>
-          {!isH1 && (
+          {!isH1 && topCat && (
             <div className="pt-2 border-t border-[#27272A]/80 text-xs text-[#A1A1AA]">
-              Fixed monthly lease commitment due on 1st of month
+              Top expenditure category for {props.currentMonthName}
             </div>
           )}
         </div>
@@ -3381,6 +3425,7 @@ export function renderCardComponent(
           classifications={classifications}
           ownership={ownership}
           isSimpleFinConnected={isSimpleFinConnected}
+          transactions={props.transactions}
           cardHeight={cardHeight}
           cardWidth={cardWidth}
           THEME={THEME}

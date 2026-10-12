@@ -6,33 +6,48 @@
       (function() {
         var isViteWs = function(val) {
           if (!val) return false;
-          var s = typeof val === 'string' ? val : (val.message || String(val));
-          return s.indexOf('[vite]') !== -1 || s.indexOf('WebSocket') !== -1 || s.indexOf('vite:') !== -1;
+          var s = '';
+          try {
+            if (typeof val === 'string') {
+              s = val;
+            } else if (val instanceof Error) {
+              s = (val.message || '') + ' ' + (val.stack || '');
+            } else if (typeof val === 'object') {
+              s = (val.message || '') + ' ' + (val.reason || '') + ' ' + JSON.stringify(val);
+            } else {
+              s = String(val);
+            }
+          } catch (err) {
+            s = String(val);
+          }
+          return s.indexOf('[vite]') !== -1 || s.indexOf('WebSocket') !== -1 || s.indexOf('vite:') !== -1 || s.indexOf('@vite/client') !== -1;
         };
         var origError = console.error;
         console.error = function() {
-          if (arguments.length > 0 && isViteWs(arguments[0])) {
-            return;
+          for (var i = 0; i < arguments.length; i++) {
+            if (isViteWs(arguments[i])) return;
           }
           return origError.apply(console, arguments);
         };
         var origWarn = console.warn;
         console.warn = function() {
-          if (arguments.length > 0 && isViteWs(arguments[0])) {
-            return;
+          for (var i = 0; i < arguments.length; i++) {
+            if (isViteWs(arguments[i])) return;
           }
           return origWarn.apply(console, arguments);
         };
         window.addEventListener('error', function(e) {
-          if (e && (isViteWs(e.message) || (e.filename && e.filename.indexOf('@vite/client') !== -1))) {
+          if (e && (isViteWs(e.message) || isViteWs(e.error) || (e.filename && e.filename.indexOf('@vite/client') !== -1))) {
             e.stopImmediatePropagation();
             e.preventDefault();
+            return true;
           }
         }, true);
         window.addEventListener('unhandledrejection', function(e) {
-          if (e && isViteWs(e.reason)) {
+          if (e && (isViteWs(e.reason) || (e.reason && isViteWs(e.reason.message)))) {
             e.stopImmediatePropagation();
             e.preventDefault();
+            return true;
           }
         }, true);
       })();

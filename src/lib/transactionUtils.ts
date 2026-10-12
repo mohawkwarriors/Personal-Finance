@@ -905,72 +905,53 @@ export function getCategoryEmoji(category: string | null | undefined): string {
 export function normalizeCategory(cat: string | null | undefined): AppCategory {
   if (!cat) return 'Needs Review';
   const c = cat.trim().toLowerCase();
+
   if (c === 'needs review' || c === 'needs_review' || c === 'needs tag' || c === 'unsure' || c === 'pending tag' || c === 'uncategorized' || c === '') return 'Needs Review';
-  if (
-    c === 'rental property expenses' ||
-    c === 'rental property expense' ||
-    c === 'rental expenses' ||
-    c === 'rental expense' ||
-    c === 'rental property' ||
-    c === 'rental repairs' ||
-    c === 'rental repair' ||
-    c === 'rental maintenance' ||
-    c === 'rental property maintenance' ||
-    c === 'rental unit expense' ||
-    c === 'rental' ||
-    c === 'landlord expense' ||
-    c === 'property management' ||
-    c === 'schedule e expense'
-  ) return 'Rental Property Expenses';
-  if (c === 'groceries' || c === 'grocery' || c === 'supermarket') return 'Groceries';
-  if (c === 'restaurants' || c === 'restaurant' || c === 'resturants' || c === 'dining' || c === 'food' || c === 'food & drink' || c === 'cafe' || c === 'coffee') return 'Dining';
-  if (c === 'rent' || c === 'housing' || c === 'mortgage' || c === 'apartment') return 'Rent';
-  if (c === 'subscriptions' || c === 'subscription' || c === 'recurring') return 'Subscriptions';
-  if (c === 'utilities' || c === 'utility' || c === 'bills' || c === 'bill' || c === 'pge' || c === 'pg&e' || c === 'electric' || c === 'electricity' || c === 'gas bill' || c === 'water bill') return 'Utilities';
-  if (c === 'entertainment' || c === 'movies' || c === 'gaming' || c === 'recreation') return 'Entertainment';
-  if (c === 'car' || c === 'transport' || c === 'auto' || c === 'gas' || c === 'automotive' || c === 'fuel' || c === 'transit' || c === 'parking' || c === 'transportation') return 'Transportation';
-  if (c === 'travel' || c === 'flights' || c === 'flight' || c === 'hotel' || c === 'vacation' || c === 'lodging' || c === 'airline') return 'Travel';
-  if (c === 'shopping' || c === 'general shopping' || c === 'retail' || c === 'clothing' || c === 'merchandise' || c === 'electronics') return 'Shopping';
-  if (
-    c === 'health / beauty' ||
-    c === 'health & beauty' ||
-    c === 'health/beauty' ||
-    c === 'health' ||
-    c === 'beauty' ||
-    c === 'fitness' ||
-    c === 'medical' ||
-    c === 'pharmacy' ||
-    c === 'wellness' ||
-    c === 'salon' ||
-    c === 'spa' ||
-    c === 'haircut' ||
-    c === 'barber' ||
-    c === 'skincare' ||
-    c === 'cosmetics'
-  ) return 'Health / Beauty';
-  if (
-    c === 'taxes' ||
-    c === 'tax' ||
-    c === 'property tax' ||
-    c === 'property taxes' ||
-    c === 'income tax' ||
-    c === 'income taxes' ||
-    c === 'irs' ||
-    c === 'state tax' ||
-    c === 'federal tax' ||
-    c === 'ftb' ||
-    c === 'franchise tax' ||
-    c === 'county tax' ||
-    c === 'tax payment' ||
-    c === 'tax prep' ||
-    c === 'turbotax' ||
-    c === 'h&r block' ||
-    c === 'estimated tax' ||
-    c === 'tax return'
-  ) return 'Taxes';
-  if (c === 'transfers' || c === 'transfer' || c === 'zelle' || c === 'venmo' || c === 'p2p') return 'Transfers';
-  if (c === 'other' || c === 'cpa' || c === 'accounting' || c === 'legal' || c === 'consulting' || c === 'misc' || c === 'miscellaneous') return 'Other';
-  return 'Needs Review';
+
+  // 1. Rental Property Expenses
+  if (c.includes('rental') || c.includes('landlord') || c.includes('property management') || c.includes('schedule e')) return 'Rental Property Expenses';
+
+  // 2. Groceries
+  if (c.includes('grocer') || c.includes('supermarket') || c === 'food & groceries') return 'Groceries';
+
+  // 3. Dining
+  if (c.includes('dining') || c.includes('restaurant') || c.includes('food & drink') || c.includes('cafe') || c.includes('coffee') || c.includes('fast food') || c.includes('takeout') || c.includes('bar')) return 'Dining';
+
+  // 4. Rent / Housing
+  if (c === 'rent' || c.includes('housing') || c.includes('mortgage') || c.includes('apartment') || c.includes('lease')) return 'Rent';
+
+  // 5. Subscriptions
+  if (c.includes('subscription') || c.includes('recurring') || c.includes('software')) return 'Subscriptions';
+
+  // 6. Utilities
+  if (c.includes('utilit') || c.includes('bill') || c.includes('electric') || c.includes('power') || c.includes('pge') || c.includes('pg&e') || c.includes('water') || c.includes('sewer') || c.includes('trash') || c.includes('internet') || c.includes('cable')) return 'Utilities';
+
+  // 7. Entertainment
+  if (c.includes('entertain') || c.includes('movie') || c.includes('gaming') || c.includes('recreation') || c.includes('leisure')) return 'Entertainment';
+
+  // 8. Transportation
+  if (c.includes('transport') || c.includes('auto') || c === 'car' || c.includes('gas') || c.includes('fuel') || c.includes('transit') || c.includes('parking') || c.includes('tolls') || c.includes('rideshare') || c.includes('vehicle')) return 'Transportation';
+
+  // 9. Travel
+  if (c.includes('travel') || c.includes('flight') || c.includes('hotel') || c.includes('vacation') || c.includes('lodging') || c.includes('airline')) return 'Travel';
+
+  // 10. Shopping
+  if (c.includes('shop') || c.includes('retail') || c.includes('clothing') || c.includes('apparel') || c.includes('merchandise') || c.includes('electronics') || c.includes('goods') || c.includes('store') || c.includes('home & garden') || c.includes('home improvement')) return 'Shopping';
+
+  // 11. Health / Beauty
+  if (c.includes('health') || c.includes('beauty') || c.includes('personal care') || c.includes('fitness') || c.includes('medical') || c.includes('pharmacy') || c.includes('wellness') || c.includes('salon') || c.includes('spa') || c.includes('barber') || c.includes('dental') || c.includes('vision') || c.includes('gym')) return 'Health / Beauty';
+
+  // 12. Taxes
+  if (c.includes('tax') || c.includes('irs') || c.includes('ftb') || c.includes('turbotax') || c.includes('h&r block')) return 'Taxes';
+
+  // 13. Transfers
+  if (c.includes('transfer') || c === 'zelle' || c === 'venmo' || c === 'paypal' || c === 'p2p' || c === 'cash app') return 'Transfers';
+
+  // 14. Other (only for explicit other or misc strings)
+  if (c === 'other' || c === 'misc' || c === 'miscellaneous') return 'Other';
+
+  // Capitalize user-provided custom category tag
+  return cat.split(/\s+/).map(w => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join(' ') as AppCategory;
 }
 
 /**
@@ -1271,7 +1252,7 @@ export function isUnsureTransaction(
   const rawCat = (tx.category || '').trim().toLowerCase();
 
   // 1. Explicitly missing or marked as needing review/uncategorized/unsure
-  if (!tx.category || rawCat === 'uncategorized' || rawCat === 'needs review' || rawCat === 'needs_review' || rawCat === 'needs tag' || rawCat === 'unsure' || rawCat === 'pending tag') {
+  if (!tx.category || rawCat === '' || rawCat === 'uncategorized' || rawCat === 'needs review' || rawCat === 'needs_review' || rawCat === 'needs tag' || rawCat === 'unsure' || rawCat === 'pending tag') {
     return true;
   }
 
@@ -1279,36 +1260,8 @@ export function isUnsureTransaction(
     return true;
   }
 
-  const desc = (tx.description || tx.name || '').toLowerCase().trim();
-
-  // 2. If it matches a user-learned rule, the system was trained by the user -> High confidence (Learning algorithm applied!)
-  const sortedRules = [...learnedRules].sort((a, b) => (b.keyword?.length || 0) - (a.keyword?.length || 0));
-  const matchedRule = sortedRules.find((r) => r.keyword && matchesMerchantKeyword(desc, r.keyword));
-  if (matchedRule) {
-    return false;
-  }
-
-  // 3. User requirement: Transfers require manual tagging UNLESS they are repeat transfers of same amount in roughly same cadence
-  const isTransfer = isTransferTransaction(tx) || /(?:zelle|venmo|cash app|paypal|p2p|wire transfer|ach transfer|online transfer)/i.test(desc);
-  if (isTransfer) {
-    const isRepeatCadence = isRepeatTransferCadence(tx, allTransactions);
-    if (isRepeatCadence) {
-      return false; // Repeat transfer on regular cadence -> confident!
-    } else {
-      // Unverified or one-off transfer -> Requires manual tagging (Needs Review)
-      return true;
-    }
-  }
-
-  // 4. Ambiguous descriptions where heuristic category assignment is uncertain / low-confidence
-  const isAmbiguousDescription =
-    /^(?:square|toast pos|clover|stripe|check\s*#?\d*|atm|cash withdrawal|ach debit|pos purchase|pos charge|point of sale|online payment|draft|misc fee|vendor payment|purchase|debit|debit charge)$/i.test(desc) ||
-    /(?:square inc|toast pos|check #|atm withdrawal|counter cash|cash withdrawal|draft payment|pos purchase|unknown merchant)/i.test(desc);
-
-  if (isAmbiguousDescription && rawCat === 'uncategorized') {
-    return true;
-  }
-
+  // If transaction has an assigned category that is NOT 'Needs Review' or 'uncategorized',
+  // it has been tagged/reviewed either manually or by algorithm rules.
   return false;
 }
 

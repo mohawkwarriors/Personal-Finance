@@ -46,11 +46,18 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Network-first for dynamic /api endpoints so user data is always fresh
-  if (url.pathname.startsWith('/api/')) {
-    event.respondWith(
-      fetch(request).catch(() => caches.match(request))
-    );
+  // Never intercept or cache API requests, Vite development files, or preview/local environments
+  if (
+    url.pathname.startsWith('/api/') ||
+    url.pathname.startsWith('/@') ||
+    url.pathname.startsWith('/src/') ||
+    url.pathname.startsWith('/node_modules/') ||
+    url.pathname.includes('?v=') ||
+    url.search.includes('import') ||
+    url.hostname.includes('run.app') ||
+    url.hostname === 'localhost' ||
+    url.hostname === '127.0.0.1'
+  ) {
     return;
   }
 

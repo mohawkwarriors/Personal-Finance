@@ -1,6 +1,7 @@
 if (typeof (globalThis as any).__dirname === 'string' && (globalThis as any).__dirname === '.') {
   (globalThis as any).__dirname = process.cwd();
 }
+process.env.DISABLE_HMR = 'true';
 
 import express from 'express';
 import path from 'path';
@@ -43,6 +44,11 @@ async function startServer() {
   const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 3000;
 
   app.use(bodyParser.json());
+
+  app.use('/api', (req, res, next) => {
+    res.setHeader('Content-Type', 'application/json');
+    next();
+  });
 
   // --- 0. Project Download / NAS Export Endpoints ---
   app.get('/api/export/project-zip', (req, res) => {
@@ -359,8 +365,10 @@ async function applyStoredRulesAndOverridesToDatabase() {
         continue;
       }
       const ruleCat = categorizeTransactionWithRules(tx.description, rules);
-      if (ruleCat && ruleCat !== 'Other' && tx.category !== ruleCat) {
-        await db.update(transactions).set({ category: ruleCat }).where(eq(transactions.id, tx.id));
+      if (ruleCat && ruleCat !== 'Other' && ruleCat !== 'Needs Review' && tx.category !== ruleCat) {
+        if (!tx.category || tx.category === 'Needs Review' || tx.category === 'uncategorized' || tx.category === 'unsure') {
+          await db.update(transactions).set({ category: ruleCat }).where(eq(transactions.id, tx.id));
+        }
       }
     }
   } catch (e) {
@@ -741,7 +749,8 @@ function normalizeCategory(cat: string | null | undefined): string {
   if (c === 'transfers' || c === 'transfer' || c === 'zelle' || c === 'venmo' || c === 'p2p') return 'Transfers';
   if (c === 'income' || c === 'payroll' || c === 'salary' || c === 'paycheck' || c === 'dividend' || c === 'dividends' || c === 'interest') return 'Income';
   if (c === 'other' || c === 'cpa' || c === 'accounting' || c === 'legal' || c === 'consulting' || c === 'misc' || c === 'miscellaneous') return 'Other';
-  return 'Needs Review';
+  // Preserve custom category tag specified by user
+  return cat.split(/\s+/).map(w => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join(' ');
 }
 
 function categorizeTransactionWithRules(description: string, learnedRules: LearnedCategoryRule[] = []): string {
@@ -2028,6 +2037,20 @@ app.get(['/icon.svg', '/api/icon.svg', '/logo.svg', '/api/logo.svg', '/favicon.s
   }
   res.status(404).send('Icon not found');
 });
+
+  // Ensure any unmatched /api/* requests return a JSON 404 and NEVER fall through to Vite SPA index.html fallback
+  app.use('/api', (req, res) => {
+    res.status(404).json({ error: `API endpoint not found: ${req.method} ${req.originalUrl}` });
+  });
+
+  // Global error handler for /api routes
+  app.use((err: any, req: express.Request, res: express.Response, next: express.NextFunction) => {
+    console.error('[API Server Error]', err);
+    if (req.path.startsWith('/api') || (req.originalUrl && req.originalUrl.startsWith('/api'))) {
+      return res.status(500).json({ error: err.message || 'Internal Server Error' });
+    }
+    next(err);
+  });
 
   // Vite middleware for development
 

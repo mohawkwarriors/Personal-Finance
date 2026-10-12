@@ -434,8 +434,9 @@ export default function App() {
   const fetchSettingsAndLayout = async () => {
     // 1. Synchronize Layout with timestamp conflict-resolution
     try {
-      const res = await fetch('/api/layout');
-      if (res.ok) {
+      const res = await fetch('/api/layout', { headers: { 'Accept': 'application/json' } });
+      const contentType = res.headers.get('content-type') || '';
+      if (res.ok && contentType.includes('application/json')) {
         const data = await res.json();
         const localTimestamp = Number(localStorage.getItem('finance_layout_last_updated_at') || 0);
         const serverTimestamp = Number(data.updatedAt || 0);
@@ -458,7 +459,7 @@ export default function App() {
             const localConfig = loadLayoutConfig();
             fetch('/api/layout', {
               method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
+              headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
               body: JSON.stringify({ layoutConfig: localConfig, updatedAt: localTimestamp || Date.now() }),
             }).catch(() => {});
           }
@@ -468,7 +469,7 @@ export default function App() {
           if (localConfig) {
             fetch('/api/layout', {
               method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
+              headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
               body: JSON.stringify({ layoutConfig: localConfig, updatedAt: localTimestamp || Date.now() }),
             }).catch(() => {});
           }
@@ -480,8 +481,9 @@ export default function App() {
 
     // 2. Synchronize Account & App Settings (custom names, classifications, visibility, ownership, zakat, rentals, manual data)
     try {
-      const res = await fetch('/api/account-settings');
-      if (res.ok) {
+      const res = await fetch('/api/account-settings', { headers: { 'Accept': 'application/json' } });
+      const contentType = res.headers.get('content-type') || '';
+      if (res.ok && contentType.includes('application/json')) {
         const data = await res.json();
         let needsServerPush = false;
         const pushPayload: any = {};
@@ -648,15 +650,18 @@ export default function App() {
 
   const fetchAccounts = async () => {
     try {
-      const res = await fetch('/api/accounts');
-      if (res.ok) {
+      const res = await fetch('/api/accounts', { headers: { 'Accept': 'application/json' } });
+      const contentType = res.headers.get('content-type') || '';
+      if (res.ok && contentType.includes('application/json')) {
         const data = await res.json();
-        const savedCustomNames = loadAccountCustomNames();
-        const mapped = data.map((acc: any) => ({
-          ...acc,
-          name: savedCustomNames[acc.id] || acc.name,
-        }));
-        setAccounts(mapped);
+        if (Array.isArray(data)) {
+          const savedCustomNames = loadAccountCustomNames();
+          const mapped = data.map((acc: any) => ({
+            ...acc,
+            name: savedCustomNames[acc.id] || acc.name,
+          }));
+          setAccounts(mapped);
+        }
       }
     } catch (e) {
       console.error('Failed to load accounts', e);
@@ -665,8 +670,9 @@ export default function App() {
 
   const fetchSimpleFinStatus = async () => {
     try {
-      const res = await fetch('/api/simplefin/status');
-      if (res.ok) {
+      const res = await fetch('/api/simplefin/status', { headers: { 'Accept': 'application/json' } });
+      const contentType = res.headers.get('content-type') || '';
+      if (res.ok && contentType.includes('application/json')) {
         const data = await res.json();
         setSimpleFinStatus(data);
       }
@@ -706,10 +712,13 @@ export default function App() {
 
   const fetchTransactions = async () => {
     try {
-      const res = await fetch('/api/transactions');
-      if (res.ok) {
+      const res = await fetch('/api/transactions', { headers: { 'Accept': 'application/json' } });
+      const contentType = res.headers.get('content-type') || '';
+      if (res.ok && contentType.includes('application/json')) {
         const data = await res.json();
-        setTransactions(data);
+        if (Array.isArray(data)) {
+          setTransactions(data);
+        }
       }
     } catch (e) {
       console.warn('Failed to fetch transactions', e);
@@ -808,24 +817,24 @@ export default function App() {
   }, [activeVisibleAccounts, rentalProperties]);
 
   const spendingData = React.useMemo(() => {
-    const data = calculateCategorySpending(transactions, 'current_month', visibility);
-    if (data.length === 0) {
-      return [
-        { name: 'Rent', value: 2100 },
-        { name: 'Rental Property Expenses', value: 450 },
-        { name: 'Groceries', value: 650 },
-        { name: 'Transportation', value: 320 },
-        { name: 'Subscriptions', value: 180 },
-        { name: 'Other', value: 500 }
-      ];
+    // 1. Calculate category spending for the current target month
+    let data = calculateCategorySpending(effectiveTransactions, 'current_month', visibility);
+
+    // 2. If no expenses in the target month but transactions exist, calculate across all active transactions
+    if (data.length === 0 && effectiveTransactions.some((t) => Number(t.amount) < 0)) {
+      data = calculateCategorySpending(effectiveTransactions, 'all', visibility);
     }
+
+    // 3. Return actual calculated data (empty array if no spending transactions exist)
+    // Never inject fake fallback data with phantom "Other" categories
     return data;
   }, [effectiveTransactions, visibility]);
 
   const currentMonthName = React.useMemo(() => {
-    const expenses = effectiveTransactions.filter(t => t.amount < 0);
+    const expenses = effectiveTransactions.filter((t) => Number(t.amount) < 0 && t.date);
     if (expenses.length > 0) {
-      const latestDate = new Date(expenses[0].date);
+      const sorted = [...expenses].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+      const latestDate = new Date(sorted[0].date.includes('T') ? sorted[0].date : `${sorted[0].date}T12:00:00`);
       if (!isNaN(latestDate.getTime())) {
         return format(latestDate, 'MMMM');
       }

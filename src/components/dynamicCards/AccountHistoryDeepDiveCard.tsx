@@ -23,6 +23,7 @@ export interface AccountHistoryDeepDiveCardProps {
   classifications: AccountClassificationMap;
   ownership: AccountOwnershipMap;
   isSimpleFinConnected: boolean;
+  transactions?: any[];
   cardHeight?: CardHeight;
   cardWidth?: CardSize;
   THEME: {
@@ -56,6 +57,7 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
   classifications,
   ownership,
   isSimpleFinConnected,
+  transactions,
   cardHeight = 3,
   cardWidth = 'medium',
   THEME,
@@ -229,9 +231,12 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
       timeframe,
       granularity,
       growthProfile,
-      seed
+      seed,
+      transactions,
+      selectedAccountId,
+      selectedAccount?.name
     );
-  }, [currentBalance, timeframe, granularity, growthProfile, seed]);
+  }, [currentBalance, timeframe, granularity, growthProfile, seed, transactions, selectedAccountId, selectedAccount?.name]);
 
   // Calculate change over timeframe
   const firstPointVal = trajectoryData[0]?.amount || currentBalance;

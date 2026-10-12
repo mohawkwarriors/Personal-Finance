@@ -28,6 +28,7 @@ interface CardProps {
   liabilitiesTotal?: number;
   netWorthTotal?: number;
   isMobile?: boolean;
+  isSimpleFinConnected?: boolean;
 }
 
 // Local storage key for persistent custom user zakat settings

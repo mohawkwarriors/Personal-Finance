@@ -20,38 +20,47 @@ if (typeof window !== 'undefined') {
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App.tsx';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import './index.css';
 
 const rootEl = document.getElementById('root');
 if (rootEl) {
   createRoot(rootEl).render(
     <StrictMode>
-      <App />
+      <ErrorBoundary>
+        <App />
+      </ErrorBoundary>
     </StrictMode>,
   );
 }
 
-// Reliable PWA service worker registration for Android, desktop and mobile
+// In development / iframe environment, clean up any service worker to prevent blank screen caching
 if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
-  const registerSW = () => {
-    navigator.serviceWorker.register('/sw.js', { scope: '/' })
-      .then((reg) => {
-        if (reg.installing) {
-          console.log('PWA ServiceWorker installing');
-        } else if (reg.waiting) {
-          console.log('PWA ServiceWorker waiting');
-        } else if (reg.active) {
-          console.log('PWA ServiceWorker active');
-        }
-      })
-      .catch((err) => {
-        console.warn('PWA registration skipped or failed:', err);
+  if (import.meta.env.DEV) {
+    navigator.serviceWorker.getRegistrations().then((registrations) => {
+      for (const registration of registrations) {
+        registration.unregister().catch(() => {});
+      }
+    });
+    if ('caches' in window) {
+      caches.keys().then((keys) => {
+        keys.forEach((key) => caches.delete(key));
       });
-  };
-
-  if (document.readyState === 'complete') {
-    registerSW();
+    }
   } else {
-    window.addEventListener('load', registerSW);
+    // Only register in production
+    const registerSW = () => {
+      navigator.serviceWorker.register('/sw.js', { scope: '/' })
+        .catch((err) => {
+          console.warn('PWA registration skipped or failed:', err);
+        });
+    };
+
+    if (document.readyState === 'complete') {
+      registerSW();
+    } else {
+      window.addEventListener('load', registerSW);
+    }
   }
 }
+
