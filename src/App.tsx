@@ -316,6 +316,30 @@ export default function App() {
   const [isCashExpanded, setIsCashExpanded] = useState(false);
   const [isExpensesExpanded, setIsExpensesExpanded] = useState(false);
   const [hoveredCategory, setHoveredCategory] = useState<string | null>(null);
+  const [spendingHiddenCategories, setSpendingHiddenCategories] = useState<string[]>(() => {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      try {
+        const cached = localStorage.getItem('spending_hidden_categories');
+        if (cached) return JSON.parse(cached);
+      } catch {}
+    }
+    return [];
+  });
+
+  const handleToggleSpendingCategory = (catName: string) => {
+    setSpendingHiddenCategories((prev) => {
+      const next = prev.includes(catName) ? prev.filter((c) => c !== catName) : [...prev, catName];
+      if (typeof window !== 'undefined' && window.localStorage) {
+        localStorage.setItem('spending_hidden_categories', JSON.stringify(next));
+      }
+      fetch('/api/account-settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ spendingHiddenCategories: next }),
+      }).catch(() => {});
+      return next;
+    });
+  };
 
   // Tab Layout Customization (Show/Hide cards, sizing & reordering)
   const [layoutConfig, setLayoutConfig] = useState<LayoutConfig>(() => loadLayoutConfig());
@@ -584,6 +608,20 @@ export default function App() {
             }
           }
 
+          // Sync Spending Hidden Categories
+          if (Array.isArray(data.spendingHiddenCategories)) {
+            setSpendingHiddenCategories(data.spendingHiddenCategories);
+            try { localStorage.setItem('spending_hidden_categories', JSON.stringify(data.spendingHiddenCategories)); } catch {}
+          } else {
+            try {
+              const localHidden = JSON.parse(localStorage.getItem('spending_hidden_categories') || '[]');
+              if (Array.isArray(localHidden) && localHidden.length > 0) {
+                needsServerPush = true;
+                pushPayload.spendingHiddenCategories = localHidden;
+              }
+            } catch {}
+          }
+
           // Sync Finance Tracker Data (Manual Assets / Liabilities)
           if (data.financeTrackerData) {
             try {
@@ -827,8 +865,12 @@ export default function App() {
 
     // 3. Return actual calculated data (empty array if no spending transactions exist)
     // Never inject fake fallback data with phantom "Other" categories
+    // Filter out user-hidden categories (configured via Settings mode on Spending by Category card)
+    if (spendingHiddenCategories.length > 0) {
+      data = data.filter((item) => !spendingHiddenCategories.includes(item.name));
+    }
     return data;
-  }, [effectiveTransactions, visibility]);
+  }, [effectiveTransactions, visibility, spendingHiddenCategories]);
 
   const currentMonthName = React.useMemo(() => {
     const expenses = effectiveTransactions.filter((t) => Number(t.amount) < 0 && t.date);
@@ -1545,6 +1587,8 @@ export default function App() {
     totalSpending,
     currentMonthName,
     spendingData,
+    spendingHiddenCategories,
+    onToggleSpendingCategory: handleToggleSpendingCategory,
     hoveredCategory,
     setHoveredCategory,
     PIE_COLORS,

@@ -1750,6 +1750,8 @@ app.get('/api/account-settings', async (req, res) => {
     let rentalUpg = await db.select().from(appSettings).where(eq(appSettings.key, 'rental_upgrades')).limit(1);
     let finTrackerData = await db.select().from(appSettings).where(eq(appSettings.key, 'finance_tracker_data')).limit(1);
     let graphFilters = await db.select().from(appSettings).where(eq(appSettings.key, 'graph_account_filters')).limit(1);
+          hiddenCats = await db.select().from(appSettings).where(eq(appSettings.key, 'spending_hidden_categories')).limit(1);
+    let hiddenCats = await db.select().from(appSettings).where(eq(appSettings.key, 'spending_hidden_categories')).limit(1);
     let settingsTime = await db.select().from(appSettings).where(eq(appSettings.key, 'settings_updated_at')).limit(1);
 
     // Auto-restore settings from persistent JSON backup file if SQLite database was reset or reinitialized
@@ -1778,6 +1780,7 @@ app.get('/api/account-settings', async (req, res) => {
           await insertSetting('rental_upgrades', backupData.rentalUpgrades);
           await insertSetting('finance_tracker_data', backupData.financeTrackerData);
           await insertSetting('graph_account_filters', backupData.graphAccountFilters);
+          await insertSetting('spending_hidden_categories', backupData.spendingHiddenCategories);
           await insertSetting('settings_updated_at', String(backupData.updatedAt || Date.now()));
 
           customNames = await db.select().from(appSettings).where(eq(appSettings.key, 'custom_account_names')).limit(1);
@@ -1810,6 +1813,7 @@ app.get('/api/account-settings', async (req, res) => {
       rentalUpgrades: rentalUpg[0]?.value ? JSON.parse(rentalUpg[0].value) : null,
       financeTrackerData: finTrackerData[0]?.value ? JSON.parse(finTrackerData[0].value) : null,
       graphAccountFilters: graphFilters[0]?.value ? JSON.parse(graphFilters[0].value) : null,
+      spendingHiddenCategories: hiddenCats[0]?.value ? JSON.parse(hiddenCats[0].value) : null,
       updatedAt: settingsTime[0]?.value ? Number(settingsTime[0].value) : 0,
     });
   } catch (error: any) {
@@ -1831,6 +1835,7 @@ app.post('/api/account-settings', async (req, res) => {
       rentalUpgrades,
       financeTrackerData,
       graphAccountFilters,
+      spendingHiddenCategories,
       updatedAt,
     } = req.body;
 
@@ -1913,6 +1918,13 @@ app.post('/api/account-settings', async (req, res) => {
       }).onConflictDoUpdate({ target: appSettings.key, set: { value: JSON.stringify(graphAccountFilters) } });
     }
 
+    if (spendingHiddenCategories && Array.isArray(spendingHiddenCategories)) {
+      await db.insert(appSettings).values({
+        key: 'spending_hidden_categories',
+        value: JSON.stringify(spendingHiddenCategories),
+      }).onConflictDoUpdate({ target: appSettings.key, set: { value: JSON.stringify(spendingHiddenCategories) } });
+    }
+
     await db.insert(appSettings).values({
       key: 'settings_updated_at',
       value: timeVal,
@@ -1940,6 +1952,7 @@ app.post('/api/account-settings', async (req, res) => {
       rentalUpgrades: rentalUpgrades !== undefined ? rentalUpgrades : existingBackup.rentalUpgrades,
       financeTrackerData: financeTrackerData !== undefined ? financeTrackerData : existingBackup.financeTrackerData,
       graphAccountFilters: graphAccountFilters !== undefined ? graphAccountFilters : existingBackup.graphAccountFilters,
+      spendingHiddenCategories: spendingHiddenCategories !== undefined ? spendingHiddenCategories : existingBackup.spendingHiddenCategories,
       updatedAt: Number(timeVal),
     };
     fs.writeFileSync(backupPath, JSON.stringify(mergedBackup, null, 2), 'utf-8');
