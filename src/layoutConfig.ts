@@ -33,6 +33,7 @@ export interface TabCardsConfig {
   cardSizes?: Record<CardId, CardSize>;
   cardHeights?: Record<CardId, CardHeight>;
   customTitles?: Record<CardId, string>;
+  customIcons?: Record<CardId, string>;
   layoutDensity?: 'dense' | 'standard';
 }
 

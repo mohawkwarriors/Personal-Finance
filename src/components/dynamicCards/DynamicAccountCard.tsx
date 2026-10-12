@@ -7,6 +7,7 @@ import {
 import clsx from 'clsx';
 import { CardHeight, CardSize, getCardPadding } from '../../layoutConfig';
 import { cleanTransactionName, formatSmartDate, isTransactionMatchForAccount } from '../../lib/transactionUtils';
+import { ContainerIcon } from '../ContainerIcon';
 
 export interface DynamicAccountCardProps {
   cardId: string;
@@ -25,6 +26,7 @@ export interface DynamicAccountCardProps {
   transactions?: any[];
   setActiveTab?: (tab: any) => void;
   customTitles?: Record<string, string>;
+  customIcons?: Record<string, string>;
 }
 
 export const DynamicAccountCard: React.FC<DynamicAccountCardProps> = ({
@@ -36,6 +38,7 @@ export const DynamicAccountCard: React.FC<DynamicAccountCardProps> = ({
   transactions = [],
   setActiveTab,
   customTitles = {},
+  customIcons = {},
 }) => {
   const effectiveHeight: CardHeight = (Number(cardHeight) >= 1 && Number(cardHeight) <= 4) ? (Number(cardHeight) as CardHeight) : 2;
   const padding = getCardPadding(effectiveHeight);
@@ -98,7 +101,11 @@ export const DynamicAccountCard: React.FC<DynamicAccountCardProps> = ({
       <div className="flex items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-2 min-w-0">
           <div className={clsx("w-6 h-6 rounded-lg flex items-center justify-center shrink-0", iconBg)}>
-            <Icon className={clsx("w-3.5 h-3.5", iconColor)} />
+            <ContainerIcon
+              iconId={customIcons[cardId]}
+              defaultIcon={Icon}
+              className={clsx("w-3.5 h-3.5", iconColor)}
+            />
           </div>
           <div className="min-w-0">
             <h4 className="text-sm md:text-xs lg:text-sm font-semibold text-[#F4F4F5] truncate">

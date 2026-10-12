@@ -322,8 +322,20 @@ export default function App() {
   const [isEditLayoutMode, setIsEditLayoutMode] = useState(false);
 
   const handleUpdateLayoutConfig = (newConfig: LayoutConfig) => {
+    const timestamp = Date.now();
     setLayoutConfig(newConfig);
-    saveLayoutConfig(newConfig);
+    saveLayoutConfig(newConfig, timestamp);
+  };
+
+  const handleToggleEditLayoutMode = (val?: boolean) => {
+    setIsEditLayoutMode((prev) => {
+      const nextVal = typeof val === 'boolean' ? val : !prev;
+      if (!nextVal) {
+        // Toggling off customize mode -> save current layout config
+        saveLayoutConfig(layoutConfig, Date.now());
+      }
+      return nextVal;
+    });
   };
 
   // Retirement Projection Settings & Filter
@@ -873,7 +885,7 @@ export default function App() {
 
     return months.map((m, idx) => {
       const distance = months.length - 1 - idx;
-      const growthFactor = 1 - (distance * 0.016) + (Math.sin(idx * 1.7) * 0.012);
+      const growthFactor = 1 - (distance * 0.016) + (Math.sin(distance * 1.7) * 0.012);
       const amount = Number((currentTotal * growthFactor).toFixed(2));
       const checking = Number((currentChecking * growthFactor).toFixed(2));
       const savings = Number((currentSavings * growthFactor).toFixed(2));
@@ -1097,13 +1109,13 @@ export default function App() {
     return months.map((m, idx) => {
       const distance = months.length - 1 - idx;
       
-      const sFactor = currentSaahir > 0 ? (1 - (distance * 0.013) + (Math.sin(idx * 1.2) * 0.008)) : 0;
+      const sFactor = currentSaahir > 0 ? (1 - (distance * 0.013) + (Math.sin(distance * 1.2) * 0.008)) : 0;
       const saahir = Number((currentSaahir * sFactor).toFixed(2));
 
-      const yFactor = currentYasmeen > 0 ? (1 - (distance * 0.014) + (Math.cos(idx * 1.3) * 0.009)) : 0;
+      const yFactor = currentYasmeen > 0 ? (1 - (distance * 0.014) + (Math.cos(distance * 1.3) * 0.009)) : 0;
       const yasmeen = Number((currentYasmeen * yFactor).toFixed(2));
 
-      const jFactor = currentJoint > 0 ? (1 - (distance * 0.012) + (Math.sin(idx * 1.5) * 0.007)) : 0;
+      const jFactor = currentJoint > 0 ? (1 - (distance * 0.012) + (Math.sin(distance * 1.5) * 0.007)) : 0;
       const joint = Number((currentJoint * jFactor).toFixed(2));
 
       const total = Number((saahir + yasmeen + joint).toFixed(2));
@@ -1153,10 +1165,10 @@ export default function App() {
 
     return months.map((m, idx) => {
       const distance = months.length - 1 - idx;
-      const empFactor = empBase > 0 ? (1 - (distance * 0.0125) + (Math.sin((idx + 1) * 1.1) * 0.007)) : 0;
+      const empFactor = empBase > 0 ? (1 - (distance * 0.0125) + (Math.sin((distance + 1) * 1.1) * 0.007)) : 0;
       const employerPlans = Number((empBase * empFactor).toFixed(2));
 
-      const rothFactor = rothBase > 0 ? (1 - (distance * 0.0135) + (Math.cos((idx + 2) * 1.1) * 0.007)) : 0;
+      const rothFactor = rothBase > 0 ? (1 - (distance * 0.0135) + (Math.cos((distance + 2) * 1.1) * 0.007)) : 0;
       const rothIRAs = Number((rothBase * rothFactor).toFixed(2));
 
       const total = Number((employerPlans + rothIRAs).toFixed(2));
@@ -1197,17 +1209,17 @@ export default function App() {
 
     return months.map((m, idx) => {
       const distance = months.length - 1 - idx;
-      const vFactor = currentVanguard > 0 ? (1 - (distance * 0.013) + (Math.sin(idx * 1.2) * 0.008)) : 0;
+      const vFactor = currentVanguard > 0 ? (1 - (distance * 0.013) + (Math.sin(distance * 1.2) * 0.008)) : 0;
       const vanguard = Number((currentVanguard * vFactor).toFixed(2));
 
-      const tFactor = currentTaxable > 0 ? (1 - (distance * 0.014) + (Math.cos(idx * 1.3) * 0.009)) : 0;
+      const tFactor = currentTaxable > 0 ? (1 - (distance * 0.014) + (Math.cos(distance * 1.3) * 0.009)) : 0;
       const taxable = Number((currentTaxable * tFactor).toFixed(2));
       const taxableTotal = Number((vanguard + taxable).toFixed(2));
 
-      const rEmpFactor = currentEmployerPlans > 0 ? (1 - (distance * 0.0125) + (Math.sin((idx + 1) * 1.1) * 0.007)) : 0;
+      const rEmpFactor = currentEmployerPlans > 0 ? (1 - (distance * 0.0125) + (Math.sin((distance + 1) * 1.1) * 0.007)) : 0;
       const employerPlans = Number((currentEmployerPlans * rEmpFactor).toFixed(2));
 
-      const rRothFactor = currentRothIRAs > 0 ? (1 - (distance * 0.0135) + (Math.cos((idx + 2) * 1.1) * 0.007)) : 0;
+      const rRothFactor = currentRothIRAs > 0 ? (1 - (distance * 0.0135) + (Math.cos((distance + 2) * 1.1) * 0.007)) : 0;
       const rothIRAs = Number((currentRothIRAs * rRothFactor).toFixed(2));
       const retirementTotal = Number((employerPlans + rothIRAs).toFixed(2));
 
@@ -1479,8 +1491,8 @@ export default function App() {
 
     return months.map((m, idx) => {
       const distance = months.length - 1 - idx;
-      const assetsGrowth = 1 - (distance * 0.014) + (Math.sin(idx * 1.3) * 0.009);
-      const liabilitiesFactor = 1 + (distance * 0.035) - (Math.cos(idx * 0.9) * 0.015);
+      const assetsGrowth = 1 - (distance * 0.014) + (Math.sin(distance * 1.3) * 0.009);
+      const liabilitiesFactor = 1 + (distance * 0.035) - (Math.cos(distance * 0.9) * 0.015);
 
       const assets = Number((currentAssets * assetsGrowth).toFixed(2));
       const liabilities = Number(Math.max(0, currentLiabilities * liabilitiesFactor).toFixed(2));
@@ -1510,6 +1522,7 @@ export default function App() {
     visibility,
     ownership,
     customTitles: layoutConfig[activeTab]?.customTitles || {},
+    customIcons: layoutConfig[activeTab]?.customIcons || {},
     transactions: effectiveTransactions,
     netWorthData,
     netWorthTimeframe,
@@ -1628,7 +1641,7 @@ export default function App() {
               </button>
               
               <button
-                onClick={() => setIsEditLayoutMode(!isEditLayoutMode)}
+                onClick={() => handleToggleEditLayoutMode()}
                 className={clsx(
                   "min-h-[44px] min-w-[44px] p-2.5 rounded-xl border transition-all duration-200 cursor-pointer flex items-center justify-center active:scale-95",
                   isEditLayoutMode
@@ -1796,8 +1809,8 @@ export default function App() {
             {/* Settings Gear Toggle Button */}
             <button
               id="layout-settings-toggle-btn"
-              onClick={() => setIsEditLayoutMode(!isEditLayoutMode)}
-              title={isEditLayoutMode ? "Layout & Property Editing: ON (Click to lock)" : "Layout & Property Editing: OFF (Click to edit)"}
+              onClick={() => handleToggleEditLayoutMode()}
+              title={isEditLayoutMode ? "Layout & Property Editing: ON (Click to lock & save)" : "Layout & Property Editing: OFF (Click to edit)"}
               aria-label="Toggle layout customization and property editing mode"
               className={clsx(
                 "w-9 h-9 rounded-full border flex items-center justify-center transition-all shrink-0 shadow-sm group relative cursor-pointer",
@@ -2145,7 +2158,7 @@ export default function App() {
         onOpenSyncModal={() => { setIsConfigModalOpen(true); setConfigError(null); setConfigSuccess(null); }}
         onOpenCategorizationModal={() => setIsCategorizationModalOpen(true)}
         onOpenSmartRulesModal={() => setIsSmartRulesModalOpen(true)}
-        onToggleLayoutMode={() => setIsEditLayoutMode(!isEditLayoutMode)}
+        onToggleLayoutMode={() => handleToggleEditLayoutMode()}
         isEditLayoutMode={isEditLayoutMode}
         isSimpleFinConnected={Boolean(simpleFinStatus?.connected)}
         isSyncing={isSyncing}

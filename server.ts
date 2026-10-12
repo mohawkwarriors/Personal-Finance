@@ -1634,29 +1634,40 @@ app.get('/api/layout', async (req, res) => {
     let savedLayout = await db.select().from(appSettings).where(eq(appSettings.key, 'layout_config')).limit(1);
     let savedTime = await db.select().from(appSettings).where(eq(appSettings.key, 'layout_config_updated_at')).limit(1);
 
-    // Auto-restore layout from persistent JSON backup file if SQLite database was reset or reinitialized
-    const backupPath = path.join(process.cwd(), 'db', 'layout_backup.json');
-    if (savedLayout.length === 0 && fs.existsSync(backupPath)) {
-      try {
-        const backupData = JSON.parse(fs.readFileSync(backupPath, 'utf-8'));
-        if (backupData && backupData.layoutConfig) {
-          console.log('[Auto-Restore] Restoring layout config from persistent backup file:', backupPath);
-          await db.insert(appSettings).values({
-            key: 'layout_config',
-            value: JSON.stringify(backupData.layoutConfig),
-          }).onConflictDoUpdate({ target: appSettings.key, set: { value: JSON.stringify(backupData.layoutConfig) } });
+    // Auto-restore layout from persistent JSON backup files if SQLite database was reset or reinitialized
+    const candidateBackupPaths = [
+      path.join(process.cwd(), 'db', 'layout_backup.json'),
+      path.join(process.cwd(), 'layout_backup.json'),
+      '/app/db/layout_backup.json',
+      '/app/layout_backup.json',
+    ];
 
-          const tVal = String(backupData.updatedAt || Date.now());
-          await db.insert(appSettings).values({
-            key: 'layout_config_updated_at',
-            value: tVal,
-          }).onConflictDoUpdate({ target: appSettings.key, set: { value: tVal } });
+    if (savedLayout.length === 0) {
+      for (const backupPath of candidateBackupPaths) {
+        if (fs.existsSync(backupPath)) {
+          try {
+            const backupData = JSON.parse(fs.readFileSync(backupPath, 'utf-8'));
+            if (backupData && backupData.layoutConfig) {
+              console.log('[Auto-Restore] Restoring layout config from persistent backup file:', backupPath);
+              await db.insert(appSettings).values({
+                key: 'layout_config',
+                value: JSON.stringify(backupData.layoutConfig),
+              }).onConflictDoUpdate({ target: appSettings.key, set: { value: JSON.stringify(backupData.layoutConfig) } });
 
-          savedLayout = [{ key: 'layout_config', value: JSON.stringify(backupData.layoutConfig) }];
-          savedTime = [{ key: 'layout_config_updated_at', value: tVal }];
+              const tVal = String(backupData.updatedAt || Date.now());
+              await db.insert(appSettings).values({
+                key: 'layout_config_updated_at',
+                value: tVal,
+              }).onConflictDoUpdate({ target: appSettings.key, set: { value: tVal } });
+
+              savedLayout = [{ key: 'layout_config', value: JSON.stringify(backupData.layoutConfig) }];
+              savedTime = [{ key: 'layout_config_updated_at', value: tVal }];
+              break;
+            }
+          } catch (backupErr) {
+            console.error(`Failed to restore layout config from backup file ${backupPath}:`, backupErr);
+          }
         }
-      } catch (backupErr) {
-        console.error('Failed to restore layout config from backup file:', backupErr);
       }
     }
 
@@ -1701,16 +1712,15 @@ app.post('/api/layout', async (req, res) => {
       set: { value: timeVal }
     });
 
-    // Write persistent backup file to guarantee data survival across container resets
+    // Write persistent backup files to guarantee data survival across container resets
     const backupDir = path.join(process.cwd(), 'db');
     if (!fs.existsSync(backupDir)) {
-      fs.mkdirSync(backupDir, { recursive: true });
+      try { fs.mkdirSync(backupDir, { recursive: true }); } catch {}
     }
-    fs.writeFileSync(
-      path.join(backupDir, 'layout_backup.json'),
-      JSON.stringify({ layoutConfig, updatedAt: Number(timeVal) }, null, 2),
-      'utf-8'
-    );
+
+    const backupPayload = JSON.stringify({ layoutConfig, updatedAt: Number(timeVal) }, null, 2);
+    try { fs.writeFileSync(path.join(backupDir, 'layout_backup.json'), backupPayload, 'utf-8'); } catch {}
+    try { fs.writeFileSync(path.join(process.cwd(), 'layout_backup.json'), backupPayload, 'utf-8'); } catch {}
 
     res.json({ success: true, updatedAt: Number(timeVal) });
   } catch (error: any) {
@@ -1985,35 +1995,38 @@ app.get('/twa-manifest.json', (req, res) => {
   res.status(404).send('TWA manifest not found');
 });
 
-app.get(['/apple-touch-icon.png', '/api/apple-touch-icon.png', '/pwa-192x192.png', '/pwa-512x512.png', '/pwa-maskable-512x512.png'], (req, res) => {
+app.get([
+  '/apple-touch-icon.png', '/api/apple-touch-icon.png',
+  '/icon.png', '/api/icon.png',
+  '/logo.png', '/api/logo.png',
+  '/favicon.png', '/api/favicon.png',
+  '/favicon.ico', '/api/favicon.ico',
+  '/pwa-192x192.png', '/pwa-512x512.png', '/pwa-maskable-512x512.png'
+], (req, res) => {
   const filename = path.basename(req.path);
-  const iconPath = path.join(process.cwd(), 'public', filename);
+  let iconPath = path.join(process.cwd(), 'public', filename);
+  if (!fs.existsSync(iconPath)) {
+    iconPath = path.join(process.cwd(), 'public', 'pwa-512x512.png');
+  }
   if (fs.existsSync(iconPath)) {
-    res.setHeader('Content-Type', 'image/png');
+    res.setHeader('Content-Type', filename.endsWith('.ico') ? 'image/x-icon' : 'image/png');
     res.setHeader('Cache-Control', 'public, max-age=86400');
     return res.sendFile(iconPath);
   }
   res.status(404).send('Icon not found');
 });
 
-app.get(['/icon.svg', '/api/icon.svg'], (req, res) => {
-  const iconPath = path.join(process.cwd(), 'public', 'icon.svg');
+app.get(['/icon.svg', '/api/icon.svg', '/logo.svg', '/api/logo.svg', '/favicon.svg', '/api/favicon.svg'], (req, res) => {
+  let iconPath = path.join(process.cwd(), 'public', path.basename(req.path));
+  if (!fs.existsSync(iconPath)) {
+    iconPath = path.join(process.cwd(), 'public', 'icon.svg');
+  }
   if (fs.existsSync(iconPath)) {
     res.setHeader('Content-Type', 'image/svg+xml');
     res.setHeader('Cache-Control', 'public, max-age=86400');
     return res.sendFile(iconPath);
   }
   res.status(404).send('Icon not found');
-});
-
-app.get(['/favicon.svg', '/api/favicon.svg'], (req, res) => {
-  const favPath = path.join(process.cwd(), 'public', 'favicon.svg');
-  if (fs.existsSync(favPath)) {
-    res.setHeader('Content-Type', 'image/svg+xml');
-    res.setHeader('Cache-Control', 'public, max-age=86400');
-    return res.sendFile(favPath);
-  }
-  res.status(404).send('Favicon not found');
 });
 
   // Vite middleware for development

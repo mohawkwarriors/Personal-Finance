@@ -7,6 +7,7 @@ import {
 import clsx from 'clsx';
 import { CardHeight, CardSize, getCardPadding } from '../../layoutConfig';
 import { detectRecurringObligations, cleanTransactionName } from '../../lib/transactionUtils';
+import { ContainerIcon } from '../ContainerIcon';
 
 export interface SubscriptionItem {
   id: string;
@@ -39,6 +40,7 @@ interface CardProps {
   isSimpleFinConnected?: boolean;
   cardId?: string;
   getTitle?: (cardId: string, fallback: string) => string;
+  customIcons?: Record<string, string>;
 }
 
 const CUSTOM_SUBSCRIPTIONS_KEY = 'finance_custom_recurring_subscriptions_v1';
@@ -79,6 +81,7 @@ export const RecurringSubscriptionsCard: React.FC<CardProps> = ({
   isSimpleFinConnected = false,
   cardId = 'spend_recurring_expenses',
   getTitle = (_, fallback) => fallback,
+  customIcons = {},
 }) => {
   const padding = getCardPadding(cardHeight);
   const isH1 = cardHeight === 1;
@@ -299,7 +302,7 @@ export const RecurringSubscriptionsCard: React.FC<CardProps> = ({
       <div className="flex items-center justify-between gap-2 shrink-0 mb-2">
         <div className="flex items-center gap-2 min-w-0">
           <div className="w-7 h-7 rounded-lg bg-purple-500/10 border border-purple-500/20 flex items-center justify-center shrink-0">
-            <Repeat className="w-4 h-4 text-purple-400" />
+            <ContainerIcon iconId={customIcons[cardId]} defaultIcon={Repeat} className="w-4 h-4 text-purple-400" />
           </div>
           <div className="min-w-0">
             <h3 className="font-bold text-xs sm:text-sm text-[#F4F4F5] truncate leading-tight">{titleText}</h3>

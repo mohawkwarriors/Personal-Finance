@@ -11,7 +11,9 @@ import {
   Layers,
   ShieldCheck,
   Check,
-  Copy
+  Copy,
+  Box,
+  HardDrive
 } from 'lucide-react';
 import clsx from 'clsx';
 import { usePWAInstall } from './usePWAInstall';
@@ -29,13 +31,29 @@ interface PWAInstallModalProps {
 
 export const PWAInstallModal: React.FC<PWAInstallModalProps> = ({ isOpen, onClose }) => {
   const { isInstallable, isInstalled, isIOS, isAndroid, install } = usePWAInstall();
-  const [activeTab, setActiveTab] = useState<'pwa' | 'apk' | 'ios'>(isIOS ? 'ios' : 'pwa');
+  const [activeTab, setActiveTab] = useState<'pwa' | 'apk' | 'ios' | 'zimaos'>(isIOS ? 'ios' : 'pwa');
   const [hasCopiedWorkflow, setHasCopiedWorkflow] = useState(false);
+  const [hasCopiedSvgUrl, setHasCopiedSvgUrl] = useState(false);
+  const [hasCopiedPngUrl, setHasCopiedPngUrl] = useState(false);
   const [installStatus, setInstallStatus] = useState<string | null>(null);
 
   if (!isOpen) return null;
 
   const currentAppUrl = typeof window !== 'undefined' ? window.location.origin : '';
+  const svgIconUrl = `${currentAppUrl}/icon.svg`;
+  const pngIconUrl = `${currentAppUrl}/pwa-512x512.png`;
+
+  const copySvgUrl = () => {
+    navigator.clipboard.writeText(svgIconUrl);
+    setHasCopiedSvgUrl(true);
+    setTimeout(() => setHasCopiedSvgUrl(false), 2000);
+  };
+
+  const copyPngUrl = () => {
+    navigator.clipboard.writeText(pngIconUrl);
+    setHasCopiedPngUrl(true);
+    setTimeout(() => setHasCopiedPngUrl(false), 2000);
+  };
   const pwaBuilderUrl = `https://www.pwabuilder.com/?url=${encodeURIComponent(currentAppUrl || 'https://ais-pre-lc36to6x5wa35gb2utyeub-393379263483.us-west1.run.app')}`;
 
   const handleInstallClick = async () => {
@@ -166,6 +184,19 @@ jobs:
           >
             <Share2 className="w-4 h-4" />
             <span>3. iOS Safari</span>
+          </button>
+
+          <button
+            onClick={() => setActiveTab('zimaos')}
+            className={clsx(
+              "py-3 px-3 text-xs sm:text-sm font-medium border-b-2 transition flex items-center gap-2 cursor-pointer",
+              activeTab === 'zimaos'
+                ? "border-emerald-500 text-emerald-400 font-semibold"
+                : "border-transparent text-zinc-400 hover:text-zinc-200"
+            )}
+          >
+            <Box className="w-4 h-4" />
+            <span>4. ZimaOS & Container Icon</span>
           </button>
         </div>
 
@@ -351,6 +382,109 @@ jobs:
                   <div>
                     <span className="font-semibold text-zinc-200 block mb-0.5">Launch Like Native App</span>
                     <span className="text-zinc-400">The app icon will appear on your home screen and run standalone with full offline caching.</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* TAB 4: ZimaOS & Docker Container Icon */}
+          {activeTab === 'zimaos' && (
+            <div className="space-y-4 text-xs sm:text-sm">
+              <div className="p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-200 flex items-start gap-3">
+                <Box className="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" />
+                <div>
+                  <strong className="text-emerald-300 block font-semibold mb-0.5">
+                    Match ZimaOS / CasaOS Container Icon to the Application
+                  </strong>
+                  ZimaOS and self-hosted Docker dashboards (CasaOS, Unraid, Portainer) fetch app icons directly from your deployed app or accept custom icon URLs.
+                </div>
+              </div>
+
+              {/* Live Application Icon Preview & Direct Copy URLs */}
+              <div className="p-4 rounded-xl bg-[#18181B] border border-[#27272A] space-y-4">
+                <div className="flex items-center gap-4">
+                  <div className="w-16 h-16 rounded-2xl bg-[#09090b] border border-[#27272A] p-2 flex items-center justify-center shrink-0 shadow-lg">
+                    <img src="/icon.svg" alt="Application Icon" className="w-12 h-12" />
+                  </div>
+                  <div>
+                    <h4 className="text-sm font-bold text-zinc-100">Official Emerald Sigil Icon</h4>
+                    <p className="text-xs text-zinc-400">Identical high-res logo used for Web, Android WebAPK, PWA & ZimaOS containers</p>
+                  </div>
+                </div>
+
+                <div className="space-y-2 pt-2 border-t border-[#27272A]">
+                  <label className="text-xs font-semibold text-zinc-300 block">ZimaOS Container Icon URLs</label>
+                  
+                  {/* SVG Icon URL */}
+                  <div className="flex items-center justify-between gap-2 p-2.5 rounded-lg bg-[#09090b] border border-[#27272A]">
+                    <div className="truncate font-mono text-[11px] text-emerald-400">
+                      {svgIconUrl}
+                    </div>
+                    <button
+                      onClick={copySvgUrl}
+                      className="px-3 py-1 rounded-md bg-[#27272A] hover:bg-zinc-700 text-zinc-200 font-medium text-xs flex items-center gap-1.5 transition shrink-0 cursor-pointer"
+                    >
+                      {hasCopiedSvgUrl ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                      <span>{hasCopiedSvgUrl ? 'Copied SVG URL' : 'Copy SVG URL'}</span>
+                    </button>
+                  </div>
+
+                  {/* PNG Icon URL */}
+                  <div className="flex items-center justify-between gap-2 p-2.5 rounded-lg bg-[#09090b] border border-[#27272A]">
+                    <div className="truncate font-mono text-[11px] text-emerald-400">
+                      {pngIconUrl}
+                    </div>
+                    <button
+                      onClick={copyPngUrl}
+                      className="px-3 py-1 rounded-md bg-[#27272A] hover:bg-zinc-700 text-zinc-200 font-medium text-xs flex items-center gap-1.5 transition shrink-0 cursor-pointer"
+                    >
+                      {hasCopiedPngUrl ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                      <span>{hasCopiedPngUrl ? 'Copied PNG URL' : 'Copy PNG URL'}</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[#27272A]">
+                  <a
+                    href="/icon.svg"
+                    download="personal-finance-zimaos-icon.svg"
+                    className="px-3 py-2 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-400 border border-emerald-500/30 font-semibold text-xs flex items-center gap-1.5 transition cursor-pointer"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>Download SVG Icon</span>
+                  </a>
+                  <a
+                    href="/pwa-512x512.png"
+                    download="personal-finance-zimaos-icon.png"
+                    className="px-3 py-2 rounded-xl bg-[#27272A] hover:bg-zinc-700 text-zinc-200 border border-[#3f3f46] font-semibold text-xs flex items-center gap-1.5 transition cursor-pointer"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>Download PNG Icon (512x512)</span>
+                  </a>
+                </div>
+              </div>
+
+              {/* 3-Step ZimaOS Instructions */}
+              <div className="space-y-2">
+                <h4 className="text-xs font-semibold text-zinc-300 uppercase tracking-wider">
+                  3-Step ZimaOS / CasaOS Instructions:
+                </h4>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+                  <div className="p-3 rounded-xl bg-[#18181B] border border-[#27272A]">
+                    <span className="w-5 h-5 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center font-bold text-[10px] mb-2">1</span>
+                    <span className="font-medium text-zinc-200 block mb-1">Edit App in ZimaOS</span>
+                    <span className="text-zinc-400">In ZimaOS dashboard, hover over the container and click <strong>"..." &rarr; "Edit App"</strong>.</span>
+                  </div>
+                  <div className="p-3 rounded-xl bg-[#18181B] border border-[#27272A]">
+                    <span className="w-5 h-5 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center font-bold text-[10px] mb-2">2</span>
+                    <span className="font-medium text-zinc-200 block mb-1">Paste Icon URL</span>
+                    <span className="text-zinc-400">In the <strong>Icon URL</strong> field, paste <code className="text-emerald-400 font-mono text-[10px]">{svgIconUrl}</code> or relative path <code className="text-emerald-400 font-mono text-[10px]">/icon.svg</code>.</span>
+                  </div>
+                  <div className="p-3 rounded-xl bg-[#18181B] border border-[#27272A]">
+                    <span className="w-5 h-5 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center font-bold text-[10px] mb-2">3</span>
+                    <span className="font-medium text-zinc-200 block mb-1">Save & Enjoy</span>
+                    <span className="text-zinc-400">Click <strong>Save</strong> — ZimaOS dashboard now displays the exact application icon!</span>
                   </div>
                 </div>
               </div>

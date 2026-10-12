@@ -115,7 +115,6 @@ export function generateAccountTrajectory(
   seedOffset: number = 0
 ) {
   const intervals = getTimeframeIntervals(timeframe, granularity);
-  const count = intervals.length;
 
   // Approximate growth drift rate over 1 year
   let annualizedDrift = 0.08; // 8% annual for investments
@@ -128,19 +127,32 @@ export function generateAccountTrajectory(
     volatility = 0.025;
   }
 
-  return intervals.map((pt, idx) => {
-    // Reverse distance from today: idx = count - 1 is today (distance = 0)
-    const distanceFrac = (count - 1 - idx) / Math.max(1, count - 1);
+  const nowTimestamp = new Date().getTime();
+
+  return intervals.map((pt) => {
+    // Exact number of days back in time relative to current moment
+    const daysAgo = Math.max(0, (nowTimestamp - pt.timestamp) / (1000 * 60 * 60 * 24));
     
-    // Wave oscillation for realistic market/spend movement
-    const wave1 = Math.sin((idx + seedOffset) * 0.45) * volatility;
-    const wave2 = Math.cos((idx * 0.7) + seedOffset) * (volatility * 0.6);
-    
-    // Downscale back in time
-    const driftFactor = 1 - (distanceFrac * annualizedDrift) + wave1 + wave2;
-    
-    // The final point is exactly currentBalance
-    const amount = idx === count - 1 ? currentBalance : Number((currentBalance * Math.max(0.1, driftFactor)).toFixed(2));
+    // Years back in time
+    const yearsAgo = daysAgo / 365.25;
+
+    // Linear growth drift back in time from current balance
+    const driftBack = yearsAgo * annualizedDrift;
+
+    // Deterministic wave oscillation based strictly on daysAgo and seedOffset
+    // so any specific calendar date produces the identical value across all timeframes (3M, 6M, 1Y, YTD)
+    const wavePhase = (daysAgo / 14) + seedOffset;
+    const wave1 = Math.sin(wavePhase * 0.45) * volatility;
+    const wave2 = Math.cos(wavePhase * 0.7) * (volatility * 0.6);
+
+    // Smoothly damp wave to 0 on today (daysAgo = 0) so current balance is exact
+    const waveDamp = Math.min(1, daysAgo / 5);
+    const wave = (wave1 + wave2) * waveDamp;
+
+    const driftFactor = 1 - driftBack + wave;
+
+    // Today (daysAgo < 0.1) is strictly currentBalance
+    const amount = daysAgo < 0.1 ? currentBalance : Number((currentBalance * Math.max(0.1, driftFactor)).toFixed(2));
 
     return {
       date: pt.date,

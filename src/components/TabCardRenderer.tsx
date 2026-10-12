@@ -5,6 +5,8 @@ import {
   Check, LayoutGrid, Eye, Plus, Settings, Pencil
 } from 'lucide-react';
 import clsx from 'clsx';
+import { ContainerIcon, CONTAINER_ICON_OPTIONS } from './ContainerIcon';
+import { BrandIcon } from './BrandIcon';
 import { renderCardComponent, CardRenderProps } from './CardRegistry';
 import {
   CardId,
@@ -207,6 +209,38 @@ export function TabCardRenderer({
     onChangeLayout(updatedConfig);
   };
 
+  // Icon change
+  const handleIconChange = (cardId: CardId, newIcon: string) => {
+    const currentIcons = currentTabConfig.customIcons || {};
+    const updatedConfig: LayoutConfig = {
+      ...layoutConfig,
+      [activeTab]: {
+        ...currentTabConfig,
+        customIcons: {
+          ...currentIcons,
+          [cardId]: newIcon,
+        },
+      },
+    };
+    onChangeLayout(updatedConfig);
+  };
+
+  // Set all card container icons in active tab to Application Icon ('app_icon')
+  const handleSetAllIconsToApp = () => {
+    const currentIcons = { ...(currentTabConfig.customIcons || {}) };
+    for (const cardId of visibleCards) {
+      currentIcons[cardId] = 'app_icon';
+    }
+    const updatedConfig: LayoutConfig = {
+      ...layoutConfig,
+      [activeTab]: {
+        ...currentTabConfig,
+        customIcons: currentIcons,
+      },
+    };
+    onChangeLayout(updatedConfig);
+  };
+
   // Hide card
   const handleHideCard = (cardId: CardId) => {
     if (visibleCards.length <= 1) return; // Prevent blank screen
@@ -300,8 +334,43 @@ export function TabCardRenderer({
           </button>
         </div>
       ) : (
-         /* Bento Grid with Direct Drag & Drop and Sizing */
-        <div
+        <>
+          {/* Layout & Icon Customization Banner when Edit Mode is active */}
+          {isEditMode && (
+            <div className="p-3.5 bg-[#141418] border border-blue-500/30 rounded-2xl flex flex-wrap items-center justify-between gap-3 text-xs text-zinc-300 shadow-md mb-4 select-none">
+              <div className="flex items-center gap-2 min-w-0">
+                <div className="w-7 h-7 rounded-lg bg-blue-500/10 border border-blue-500/20 flex items-center justify-center shrink-0 text-blue-400">
+                  <Settings className="w-4 h-4 animate-spin-slow" />
+                </div>
+                <div>
+                  <div className="font-semibold text-zinc-100 flex items-center gap-2">
+                    <span>Card & Container Customization</span>
+                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-blue-500/20 text-blue-300 border border-blue-500/30">
+                      {activeTab} tab
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-zinc-400">
+                    Reorder, resize, rename titles, or select container icons for individual cards.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={handleSetAllIconsToApp}
+                  className="px-3 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/40 text-xs font-semibold flex items-center gap-2 transition-all cursor-pointer shadow-sm active:scale-95"
+                  title="Set all card container icons in this tab to match the Application Icon (Brand Emblem)"
+                >
+                  <BrandIcon showContainer={false} className="w-3.5 h-3.5 text-emerald-400" />
+                  <span>Match All Containers to Application Icon</span>
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Bento Grid with Direct Drag & Drop and Sizing */}
+          <div
           className={clsx(
             "grid grid-cols-12 gap-3.5 sm:gap-6 items-stretch",
             (currentTabConfig.layoutDensity || 'dense') === 'dense' && "grid-flow-dense",
@@ -321,11 +390,15 @@ export function TabCardRenderer({
 
             const activeTitle = currentTabConfig.customTitles?.[cardId] ?? cardDef?.title ?? cardId;
             const hasCustomTitle = Boolean(currentTabConfig.customTitles?.[cardId]?.trim());
+            const activeIconId = currentTabConfig.customIcons?.[cardId];
+            const hasCustomIcon = Boolean(activeIconId);
+
             const rendered = renderCardComponent(cardId, {
               ...cardProps,
               isEditMode,
               isMobile,
               customTitles: currentTabConfig.customTitles || {},
+              customIcons: currentTabConfig.customIcons || {},
             }, height, size);
             if (!rendered) return null;
 
@@ -422,6 +495,24 @@ export function TabCardRenderer({
 
                     {/* Right: Width, Height (1-4), Move, Hide */}
                     <div className="flex items-center gap-2 flex-wrap flex-shrink-0">
+                      {/* Container Icon selector */}
+                      <div className="flex items-center bg-[#1A1A1E] p-0.5 rounded-lg border border-[#27272A]" title="Select container icon for this card">
+                        <ContainerIcon iconId={currentTabConfig.customIcons?.[cardId]} className="w-3.5 h-3.5 text-emerald-400 ml-1 shrink-0" />
+                        <select
+                          value={currentTabConfig.customIcons?.[cardId] || ''}
+                          onChange={(e) => handleIconChange(cardId, e.target.value)}
+                          className="bg-transparent text-[10px] font-semibold text-[#F4F4F5] px-1 py-0.5 outline-none cursor-pointer"
+                        >
+                          <option value="" className="bg-[#18181B] text-zinc-300">Default Icon</option>
+                          <option value="app_icon" className="bg-[#18181B] text-emerald-400 font-bold">💎 Application Icon</option>
+                          {CONTAINER_ICON_OPTIONS.filter(o => !o.isBrand).map(opt => (
+                            <option key={opt.id} value={opt.id} className="bg-[#18181B] text-zinc-300">
+                              {opt.label}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
                       {/* Width buttons */}
                       <div className="flex items-center bg-[#1A1A1E] p-0.5 rounded-lg border border-[#27272A]">
                         <span className="text-[10px] font-medium text-[#71717A] px-1.5 hidden sm:inline">W:</span>
@@ -536,18 +627,25 @@ export function TabCardRenderer({
                   </div>
                 )}
 
-                {/* Custom Title Bar when not in edit mode */}
-                {!isEditMode && hasCustomTitle && (
+                {/* Custom Title/Icon Bar when not in edit mode */}
+                {!isEditMode && (hasCustomTitle || hasCustomIcon) && (
                   <div className="px-3.5 py-1.5 bg-[#161619] border-b border-[#27272A] flex items-center justify-between z-10 shrink-0">
                     <div className="flex items-center gap-2 min-w-0">
-                      <span className="w-1.5 h-1.5 rounded-full bg-blue-400 shrink-0" />
+                      <ContainerIcon iconId={activeIconId} className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
                       <span className="text-xs font-semibold text-[#F4F4F5] truncate">
-                        {currentTabConfig.customTitles![cardId]}
+                        {activeTitle}
                       </span>
                     </div>
-                    <span className="text-[10px] text-blue-400/80 font-medium shrink-0 bg-blue-500/10 px-1.5 py-0.5 rounded border border-blue-500/20">
-                      Custom Name
-                    </span>
+                    {activeIconId === 'app_icon' ? (
+                      <span className="text-[10px] text-emerald-400/90 font-medium shrink-0 bg-emerald-500/10 px-1.5 py-0.5 rounded border border-emerald-500/20 flex items-center gap-1">
+                        <BrandIcon showContainer={false} className="w-2.5 h-2.5 text-emerald-400" />
+                        App Icon
+                      </span>
+                    ) : hasCustomTitle ? (
+                      <span className="text-[10px] text-blue-400/80 font-medium shrink-0 bg-blue-500/10 px-1.5 py-0.5 rounded border border-blue-500/20">
+                        Custom Title
+                      </span>
+                    ) : null}
                   </div>
                 )}
 
@@ -559,6 +657,7 @@ export function TabCardRenderer({
             );
           })}
         </div>
+        </>
       )}
 
       {/* Hidden Cards Section: Displayed at the bottom of the page when Settings (isEditMode) is ON */}

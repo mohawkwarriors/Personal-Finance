@@ -7,6 +7,7 @@ import {
 import clsx from 'clsx';
 import { CardHeight, CardSize, getCardPadding } from '../../layoutConfig';
 import { detectRecurringObligations } from '../../lib/transactionUtils';
+import { ContainerIcon } from '../ContainerIcon';
 
 export interface HomeExpenseItem {
   id: string;
@@ -39,6 +40,7 @@ interface CardProps {
   isSimpleFinConnected?: boolean;
   cardId?: string;
   getTitle?: (cardId: string, fallback: string) => string;
+  customIcons?: Record<string, string>;
 }
 
 const CUSTOM_HOME_EXPENSES_KEY = 'finance_custom_home_spending_v1';
@@ -76,6 +78,7 @@ export const HomeResidenceSpendingCard: React.FC<CardProps> = ({
   isSimpleFinConnected = false,
   cardId = 'spend_home_residence_spending',
   getTitle = (_, fallback) => fallback,
+  customIcons = {},
 }) => {
   const padding = getCardPadding(cardHeight);
   const isH1 = cardHeight === 1;
@@ -318,8 +321,8 @@ export const HomeResidenceSpendingCard: React.FC<CardProps> = ({
       <div className="flex-none pb-2">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <div className="p-1.5 rounded-lg bg-emerald-500/10 text-emerald-500">
-              <Home className="w-4 h-4 sm:w-4.5 sm:h-4.5" />
+            <div className="p-1.5 rounded-lg bg-emerald-500/10 text-emerald-500 flex items-center justify-center">
+              <ContainerIcon iconId={customIcons[cardId]} defaultIcon={Home} className="w-4 h-4 sm:w-4.5 sm:h-4.5 text-emerald-400" />
             </div>
             <div>
               <h3 className={clsx("font-semibold text-sm sm:text-base leading-tight", THEME.textPrimary)}>

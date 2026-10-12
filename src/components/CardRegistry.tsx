@@ -115,6 +115,7 @@ export interface CardRenderProps {
   accounts?: any[];
   dataSourceMode?: 'real' | 'demo';
   customTitles?: Record<string, string>;
+  customIcons?: Record<string, string>;
   classifications?: AccountClassificationMap;
   ownership?: AccountOwnershipMap;
   transactions: any[];
@@ -2430,6 +2431,7 @@ export function renderCardComponent(
           totalMonthlyRecurring={props.totalMonthlyRecurring}
           isSimpleFinConnected={props.isSimpleFinConnected}
           getTitle={getTitle}
+          customIcons={props.customIcons}
         />
       );
     }
@@ -2447,6 +2449,7 @@ export function renderCardComponent(
           recurringExpensesList={props.recurringExpensesList}
           isSimpleFinConnected={props.isSimpleFinConnected}
           getTitle={getTitle}
+          customIcons={props.customIcons}
         />
       );
     }
@@ -3408,6 +3411,7 @@ export function renderCardComponent(
               transactions={props.transactions}
               setActiveTab={props.setActiveTab}
               customTitles={props.customTitles}
+              customIcons={props.customIcons}
             />
           );
         }
