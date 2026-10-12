@@ -480,7 +480,7 @@ export function calculateCategorySpending(
     const desc = (tx.description || tx.name || '').toLowerCase();
     const rawCat = (tx.category || '').toLowerCase();
     if (
-      (!options.includeVanguardInvestments && desc.includes('vanguard')) || desc.includes('fidelity') || desc.includes('schwab') ||
+      desc.includes("vanguard") || desc.includes("fidelity") || desc.includes("schwab") ||
       desc.includes('brokerage') || desc.includes('buy stock') || desc.includes('stock purchase') ||
       desc.includes('payroll') || desc.includes('direct dep') || desc.includes('dividend') ||
       rawCat === 'income' || rawCat === 'dividend' || rawCat === 'investment' || rawCat === 'brokerage'
@@ -995,7 +995,7 @@ export function isEligibleSpendTransaction(
 
   // 2. Exclude transfers to buy stocks / investment brokerages
   if (
-    desc.includes('vanguard') ||
+    (!options?.includeVanguardInvestments && desc.includes("vanguard")) ||
     desc.includes('fidelity') ||
     desc.includes('schwab') ||
     desc.includes('charles schwab') ||
