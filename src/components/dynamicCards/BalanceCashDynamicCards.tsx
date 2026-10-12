@@ -7,7 +7,7 @@ import {
 import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, BarChart, Bar, Cell } from 'recharts';
 import clsx from 'clsx';
 import { CardHeight, CardSize, getCardPadding } from '../../layoutConfig';
-import { isTransferTransaction, identifyInternalTransfersAndDuplicates } from '../../lib/transactionUtils';
+import { isTransferTransaction, identifyInternalTransfersAndDuplicates, isEligibleSpendTransaction } from '../../lib/transactionUtils';
 
 interface CardProps {
   cardHeight: CardHeight;
@@ -279,8 +279,9 @@ export const EmergencyRunwayCard: React.FC<CardProps> = ({ cardHeight, THEME, ac
   const internalTransferIds = identifyInternalTransfersAndDuplicates(transactions);
   const expenseTxs = (transactions || []).filter(t => {
     const tId = t.id || t.transaction_id;
-    const isTransfer = isTransferTransaction(t) || (tId && internalTransferIds.has(tId));
-    return t.amount < 0 && !isTransfer;
+    const isInternalPair = tId && internalTransferIds.has(tId);
+    if (isInternalPair) return false;
+    return isEligibleSpendTransaction(t, [], {}, { includeVanguardInvestments: true });
   });
 
   const refundTxs = (transactions || []).filter(t => {

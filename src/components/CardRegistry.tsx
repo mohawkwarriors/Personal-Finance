@@ -892,8 +892,8 @@ const SpendCategoryBreakdownCardComponent: React.FC<{
             /* MOBILE VIEW: Horizontal chart modeled after Total Assets + Categories at top */
             isH1 ? (
               <div className="flex flex-col justify-between w-full flex-1 min-h-0 my-auto gap-2">
-                <div className="grid grid-cols-2 gap-1.5 w-full">
-                  {props.spendingData.slice(0, 4).map((entry, idx) => {
+                <div className="grid grid-cols-2 gap-1.5 w-full max-h-[85px] overflow-y-auto pr-1">
+                  {props.spendingData.map((entry, idx) => {
                     const pct = props.totalSpending > 0 ? (entry.value / props.totalSpending) * 100 : 0;
                     return (
                       <div key={entry.name} className="flex flex-col justify-center bg-[#18181B] px-2 py-1 rounded-md border border-[#27272A] text-xs">
@@ -931,8 +931,8 @@ const SpendCategoryBreakdownCardComponent: React.FC<{
               </div>
             ) : isH2 ? (
               <div className="flex flex-col w-full flex-1 min-h-0 justify-between gap-2.5 py-1">
-                <div className="w-full grid grid-cols-2 gap-1.5 shrink-0">
-                  {props.spendingData.slice(0, 4).map((entry, idx) => {
+                <div className="w-full grid grid-cols-2 gap-1.5 shrink-0 max-h-[120px] overflow-y-auto pr-1">
+                  {props.spendingData.map((entry, idx) => {
                     const color = getCategoryPieColor(entry.name, idx);
                     const percentage = props.totalSpending > 0 ? ((entry.value / props.totalSpending) * 100).toFixed(1) : '0';
                     const isHovered = props.hoveredCategory === entry.name;
@@ -1016,9 +1016,9 @@ const SpendCategoryBreakdownCardComponent: React.FC<{
               /* MOBILE VIEW Height 3 & 4: Categories on Top + Horizontal Segmented Breakdown Bar at Bottom */
               <div className="flex flex-col w-full flex-1 min-h-0 justify-between gap-3 py-1">
                 {/* Categories at Top: 2-column side by side arrangement */}
-                <div className="w-full flex-1 min-h-0 overflow-hidden pr-0.5 space-y-2">
+                <div className="w-full flex-1 min-h-0 overflow-y-auto pr-1 space-y-2">
                   <div className="w-full grid grid-cols-2 gap-2">
-                    {props.spendingData.slice(0, isH4 ? 10 : isH3 ? 6 : props.spendingData.length).map((entry, idx) => {
+                    {props.spendingData.map((entry, idx) => {
                       const color = getCategoryPieColor(entry.name, idx);
                       const percentage = props.totalSpending > 0 ? ((entry.value / props.totalSpending) * 100).toFixed(1) : '0';
                       const isHovered = props.hoveredCategory === entry.name;
@@ -1117,8 +1117,8 @@ const SpendCategoryBreakdownCardComponent: React.FC<{
             /* NON-MOBILE VIEW: Categories on LEFT (Single Column) + Classic Recharts Donut Pie on RIGHT */
             isH1 ? (
               <div className="flex flex-row items-center justify-between gap-3 w-full flex-1 min-h-0 my-auto">
-                <div className="w-1/2 flex flex-col gap-1.5 min-w-0">
-                  {props.spendingData.slice(0, 3).map((entry, idx) => {
+                <div className="w-1/2 flex flex-col gap-1.5 min-w-0 max-h-[90px] overflow-y-auto pr-1">
+                  {props.spendingData.map((entry, idx) => {
                     const pct = props.totalSpending > 0 ? (entry.value / props.totalSpending) * 100 : 0;
                     return (
                       <div key={entry.name} className="flex items-center justify-between bg-[#18181B] px-2 py-1 rounded-md border border-[#27272A] text-xs min-w-0 gap-2">
@@ -1181,9 +1181,9 @@ const SpendCategoryBreakdownCardComponent: React.FC<{
             ) : isH2 ? (
               <div className="w-full flex-1 min-h-0 flex flex-row items-center justify-between gap-3 py-1">
                 {/* Categories on the Left Side - Single Column */}
-                <div className="w-1/2 h-full flex flex-col justify-center overflow-hidden pr-1">
+                <div className="w-1/2 h-full flex flex-col justify-start overflow-y-auto pr-1.5">
                   <div className="flex flex-col gap-1.5 w-full">
-                    {props.spendingData.slice(0, 3).map((entry, idx) => {
+                    {props.spendingData.map((entry, idx) => {
                       const color = getCategoryPieColor(entry.name, idx);
                       const percentage = props.totalSpending > 0 ? ((entry.value / props.totalSpending) * 100).toFixed(1) : '0';
                       const isHovered = props.hoveredCategory === entry.name;
@@ -1285,9 +1285,8 @@ const SpendCategoryBreakdownCardComponent: React.FC<{
               /* Height 3 & 4: Categories on LEFT (Single Column) + Classic Pie Chart on RIGHT */
               <div className="w-full flex-1 min-h-0 flex flex-row items-center justify-between gap-4 py-1">
                 {/* Categories on the Left Side: Single Column scrollable list with percentage & value */}
-                <div className="w-1/2 h-full min-h-0 overflow-hidden pr-1.5 flex flex-col justify-start py-2">
-                  <div className="flex flex-col gap-2 w-full">
-                    {props.spendingData.slice(0, isH4 ? 6 : isH3 ? 4 : props.spendingData.length).map((entry, idx) => {
+                <div className="w-1/2 h-full min-h-0 overflow-y-auto pr-1.5 flex flex-col justify-start py-2">
+                    {props.spendingData.map((entry, idx) => {
                       const color = getCategoryPieColor(entry.name, idx);
                       const percentage = props.totalSpending > 0 ? ((entry.value / props.totalSpending) * 100).toFixed(1) : '0';
                       const isHovered = props.hoveredCategory === entry.name;
@@ -1314,7 +1313,6 @@ const SpendCategoryBreakdownCardComponent: React.FC<{
                         </div>
                       );
                     })}
-                  </div>
                 </div>
 
                 {/* Pie Chart on the Right Side */}

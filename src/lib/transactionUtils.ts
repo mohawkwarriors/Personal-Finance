@@ -480,7 +480,7 @@ export function calculateCategorySpending(
     const desc = (tx.description || tx.name || '').toLowerCase();
     const rawCat = (tx.category || '').toLowerCase();
     if (
-      desc.includes('vanguard') || desc.includes('fidelity') || desc.includes('schwab') ||
+      (!options.includeVanguardInvestments && desc.includes('vanguard')) || desc.includes('fidelity') || desc.includes('schwab') ||
       desc.includes('brokerage') || desc.includes('buy stock') || desc.includes('stock purchase') ||
       desc.includes('payroll') || desc.includes('direct dep') || desc.includes('dividend') ||
       rawCat === 'income' || rawCat === 'dividend' || rawCat === 'investment' || rawCat === 'brokerage'
@@ -962,7 +962,8 @@ export function normalizeCategory(cat: string | null | undefined): AppCategory {
 export function isEligibleSpendTransaction(
   tx: any,
   accounts: any[] = [],
-  classifications: Record<string, string> = {}
+  classifications: Record<string, string> = {},
+  options: { includeVanguardInvestments?: boolean } = {}
 ): boolean {
   if (!tx) return false;
 
