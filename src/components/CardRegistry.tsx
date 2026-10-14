@@ -27,7 +27,7 @@ import {
   LiquidVsIlliquidRatioCard,
   NetWorthVelocityCard,
   EmergencyRunwayCard,
-  NetCashVelocityCard,
+  NetCashVelocityCard, CashBurnBreakdownDetailCard,
   HysaYieldCalculatorCard,
 } from './dynamicCards/BalanceCashDynamicCards';
 import {
@@ -1286,7 +1286,7 @@ const SpendCategoryBreakdownCardComponent: React.FC<{
               <div className="w-full flex-1 min-h-0 flex flex-row items-center justify-between gap-4 py-1">
                 {/* Categories on the Left Side: Single Column scrollable list with percentage & value */}
                 <div className="w-1/2 h-full min-h-0 overflow-hidden pr-1.5 flex flex-col justify-start py-1">
-                    {props.spendingData.slice(0, isH4 ? 6 : 4).map((entry, idx) => {
+                    {props.spendingData.slice(0, isH4 ? 5 : 3).map((entry, idx) => {
                       const color = getCategoryPieColor(entry.name, idx);
                       const percentage = props.totalSpending > 0 ? ((entry.value / props.totalSpending) * 100).toFixed(1) : '0';
                       const isHovered = props.hoveredCategory === entry.name;
@@ -1296,7 +1296,7 @@ const SpendCategoryBreakdownCardComponent: React.FC<{
                           onMouseEnter={() => props.setHoveredCategory(entry.name)}
                           onMouseLeave={() => props.setHoveredCategory(null)}
                           className={clsx(
-                            "flex items-center justify-between p-2 sm:p-2.5 rounded-xl border transition-all cursor-pointer min-w-0 gap-2",
+                            "flex items-center justify-between p-1.5 sm:p-2 rounded-xl border transition-all cursor-pointer min-w-0 gap-1.5",
                             isHovered
                               ? "bg-[#27272A] border-[#3F3F46] ring-1 ring-white/10"
                               : "bg-[#18181B]/80 border-[#27272A]/70 hover:bg-[#27272A]/50"
@@ -3016,6 +3016,9 @@ export function renderCardComponent(
     case 'cash_runway_emergency_fund':
     case 'ov_runway_emergency_fund':
       return <EmergencyRunwayCard key="cash_runway_emergency_fund" cardHeight={cardHeight} cardWidth={cardWidth} THEME={THEME} accounts={props.accounts} transactions={props.transactions} />;
+
+    case 'cash_burn_breakdown_detail':
+      return <CashBurnBreakdownDetailCard key="cash_burn_breakdown_detail" cardHeight={cardHeight} cardWidth={cardWidth} THEME={THEME} accounts={props.accounts} transactions={props.transactions} setActiveTab={props.setActiveTab} />;
 
     case 'cash_inflow_vs_burn_mini':
       return <NetCashVelocityCard key="cash_inflow_vs_burn_mini" cardHeight={cardHeight} cardWidth={cardWidth} THEME={THEME} transactions={props.transactions} />;

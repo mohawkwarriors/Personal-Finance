@@ -868,7 +868,7 @@ export const InvestPortfolioTrendCard: React.FC<InvestPortfolioTrendCardProps> =
               />
               {props.investmentsViewMode === 'total' ? (
                 <Area
-                  type="monotone"
+                  type="linear"
                   dataKey="total"
                   name="Total Investments"
                   stroke="#10B981"
@@ -880,7 +880,7 @@ export const InvestPortfolioTrendCard: React.FC<InvestPortfolioTrendCardProps> =
               ) : (
                 <>
                   <Area
-                    type="monotone"
+                    type="linear"
                     dataKey="saahir"
                     name={`Saahir's Investments ($${(currentSaahir/1000).toFixed(1)}k)`}
                     stroke="#10B981"
@@ -890,7 +890,7 @@ export const InvestPortfolioTrendCard: React.FC<InvestPortfolioTrendCardProps> =
                     activeDot={{ r: 4, stroke: '#10B981', strokeWidth: 2, fill: '#18181B' }}
                   />
                   <Area
-                    type="monotone"
+                    type="linear"
                     dataKey="yasmeen"
                     name={`Yasmeen's Investments ($${(currentYasmeen/1000).toFixed(1)}k)`}
                     stroke="#A855F7"
@@ -901,7 +901,7 @@ export const InvestPortfolioTrendCard: React.FC<InvestPortfolioTrendCardProps> =
                   />
                   {currentJoint > 0 && (
                     <Area
-                      type="monotone"
+                      type="linear"
                       dataKey="joint"
                       name={`Joint Investments ($${(currentJoint/1000).toFixed(1)}k)`}
                       stroke="#6366F1"
@@ -1305,7 +1305,7 @@ export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProp
               />
               {props.retirementViewMode === 'total' ? (
                 <Area
-                  type="monotone"
+                  type="linear"
                   dataKey="total"
                   name="Total Retirement"
                   stroke="#F97316"
@@ -1317,7 +1317,7 @@ export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProp
               ) : (
                 <>
                   <Area
-                    type="monotone"
+                    type="linear"
                     dataKey="employerPlans"
                     name={`Employer Plans ($${(currentEmp/1000).toFixed(1)}k)`}
                     stroke="#F97316"
@@ -1327,7 +1327,7 @@ export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProp
                     activeDot={{ r: 4, stroke: '#F97316', strokeWidth: 2, fill: '#18181B' }}
                   />
                   <Area
-                    type="monotone"
+                    type="linear"
                     dataKey="rothIRAs"
                     name={`Roth IRAs ($${(currentRoth/1000).toFixed(1)}k)`}
                     stroke="#A855F7"

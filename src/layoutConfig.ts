@@ -94,6 +94,7 @@ export const DEFAULT_CARD_SIZES: Record<CardId, CardSize> = {
   cash_monthly_trend: 'medium',
   cash_recent_transactions: 'large',
   cash_runway_emergency_fund: 'medium',
+  cash_burn_breakdown_detail: 'large',
   cash_inflow_vs_burn_mini: 'medium',
   cash_hysa_yield_calculator: 'medium',
   cash_accounts_summary: 'large', // Legacy fallback
@@ -222,6 +223,7 @@ export const DEFAULT_CARD_HEIGHTS: Record<CardId, CardHeight> = {
   cash_monthly_trend: 3,
   cash_recent_transactions: 3,
   cash_runway_emergency_fund: 2,
+  cash_burn_breakdown_detail: 3,
   cash_inflow_vs_burn_mini: 2,
   cash_hysa_yield_calculator: 2,
   cash_accounts_summary: 1,
@@ -471,6 +473,7 @@ export const DEFAULT_LAYOUT: LayoutConfig = {
       'cash_recent_transactions',
       'cash_runway_emergency_fund',
       'cash_inflow_vs_burn_mini',
+      'cash_burn_breakdown_detail',
       'cash_hysa_yield_calculator',
     ],
     hiddenCards: [
@@ -487,6 +490,7 @@ export const DEFAULT_LAYOUT: LayoutConfig = {
       cash_recent_transactions: 'large',
       cash_runway_emergency_fund: 'medium',
       cash_inflow_vs_burn_mini: 'medium',
+      cash_burn_breakdown_detail: 'large',
       cash_hysa_yield_calculator: 'medium',
     },
     cardHeights: {
@@ -498,6 +502,7 @@ export const DEFAULT_LAYOUT: LayoutConfig = {
       cash_recent_transactions: 3,
       cash_runway_emergency_fund: 2,
       cash_inflow_vs_burn_mini: 2,
+      cash_burn_breakdown_detail: 3,
       cash_hysa_yield_calculator: 2,
     },
   },
@@ -1003,6 +1008,12 @@ export const TAB_CARD_DEFINITIONS: Record<string, CardDefinition[]> = {
       title: 'Emergency Fund & Runway Gauge',
       category: 'Runway',
       description: 'Liquid cash reserve coverage in months (3.3 mo) against current average burn',
+    },
+    {
+      id: 'cash_burn_breakdown_detail',
+      title: 'Monthly Burn Rate & Expense Breakdown',
+      category: 'Cash Flow',
+      description: 'Granular breakdown of average monthly living expenses, recurring investments, and spending categories factoring into your burn rate',
     },
     {
       id: 'cash_inflow_vs_burn_mini',

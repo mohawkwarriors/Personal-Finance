@@ -1092,7 +1092,7 @@ export const NetWorthProjectionCard: React.FC<NetWorthProjectionCardProps> = ({
   return (
     <div className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
       {/* Top Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-2 shrink-0">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 mb-1 sm:mb-1.5 shrink-0">
         <div className="min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
             <h3 className="font-semibold text-sm sm:text-base text-[#F4F4F5]">
@@ -1214,7 +1214,7 @@ export const NetWorthProjectionCard: React.FC<NetWorthProjectionCardProps> = ({
           </div>
         </div>
       ) : (
-        <div className="w-full flex-1 min-h-0 flex flex-col justify-between">
+        <div className="w-full flex-1 min-h-0 flex flex-col justify-between gap-1">
           <div className="w-full flex-1 min-h-0 relative">
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart data={dynamicProjectionData} margin={{ top: 8, right: 12, left: -10, bottom: 0 }}>
@@ -1263,20 +1263,20 @@ export const NetWorthProjectionCard: React.FC<NetWorthProjectionCardProps> = ({
           </div>
 
           {/* Milestone Footer */}
-          <div className="grid grid-cols-3 gap-2 pt-2 border-t border-[#27272A]/80 text-center shrink-0 mt-1">
-            <div className="p-1.5 rounded-lg bg-[#18181B]/60 border border-[#27272A]/60">
+          <div className="grid grid-cols-3 gap-1.5 pt-1.5 border-t border-[#27272A]/80 text-center shrink-0 mt-0.5">
+            <div className="p-1 sm:p-1.5 rounded-lg bg-[#18181B]/60 border border-[#27272A]/60">
               <span className="text-[10px] text-zinc-400 block font-medium">Current Net Worth</span>
               <span className="text-xs sm:text-sm font-bold text-zinc-100 font-mono">
                 ${exactNetWorth >= 1000000 ? `${(exactNetWorth / 1000000).toFixed(2)}M` : `${(exactNetWorth / 1000).toFixed(1)}k`}
               </span>
             </div>
-            <div className="p-1.5 rounded-lg bg-[#18181B]/60 border border-[#27272A]/60">
+            <div className="p-1 sm:p-1.5 rounded-lg bg-[#18181B]/60 border border-[#27272A]/60">
               <span className="text-[10px] text-emerald-400/90 block font-medium">{midpointIndex}-Year Milestone</span>
               <span className="text-xs sm:text-sm font-bold text-emerald-400 font-mono">
                 ${midpointVal >= 1000000 ? `${(midpointVal / 1000000).toFixed(2)}M` : `${(midpointVal / 1000).toFixed(1)}k`}
               </span>
             </div>
-            <div className="p-1.5 rounded-lg bg-[#18181B]/60 border border-[#27272A]/60">
+            <div className="p-1 sm:p-1.5 rounded-lg bg-[#18181B]/60 border border-[#27272A]/60">
               <span className="text-[10px] text-emerald-400/90 block font-medium">{horizonYears}-Year Target</span>
               <span className="text-xs sm:text-sm font-bold text-emerald-400 font-mono">
                 ${terminalVal >= 1000000 ? `${(terminalVal / 1000000).toFixed(2)}M` : `${(terminalVal / 1000).toFixed(1)}k`}

@@ -685,3 +685,180 @@ export const HysaYieldCalculatorCard: React.FC<CardProps> = ({ cardHeight, THEME
     </div>
   );
 };
+
+// 7. Monthly Burn Rate & Expense Breakdown Card
+export const CashBurnBreakdownDetailCard: React.FC<CardProps & { setActiveTab?: (tab: string) => void }> = ({
+  cardHeight,
+  THEME,
+  accounts = [],
+  transactions = [],
+  setActiveTab,
+}) => {
+  const padding = getCardPadding(cardHeight);
+  const isH1 = cardHeight === 1;
+
+  // Run anti-duplication pipeline
+  const internalTransferIds = identifyInternalTransfersAndDuplicates(transactions);
+  const expenseTxs = (transactions || []).filter((t) => {
+    const tId = t.id || t.transaction_id;
+    const isInternalPair = tId && internalTransferIds.has(tId);
+    if (isInternalPair) return false;
+    return isEligibleSpendTransaction(t, accounts, {}, { includeVanguardInvestments: true });
+  });
+
+  // Category & Investment Grouping
+  const categoryBreakdown: Record<string, { total: number; count: number }> = {};
+  let totalLivingOutflow = 0;
+  let totalRecurringInvestments = 0;
+
+  expenseTxs.forEach((t) => {
+    const amt = Math.abs(Number(t.amount) || 0);
+    const cat = t.category || "Other Expenses";
+    const desc = (t.description || t.name || "").toLowerCase();
+
+    if (desc.includes("vanguard") || desc.includes("fidelity") || desc.includes("schwab") || cat === "Investments") {
+      totalRecurringInvestments += amt;
+    } else {
+      totalLivingOutflow += amt;
+    }
+
+    if (!categoryBreakdown[cat]) {
+      categoryBreakdown[cat] = { total: 0, count: 0 };
+    }
+    categoryBreakdown[cat].total += amt;
+    categoryBreakdown[cat].count += 1;
+  });
+
+  const monthsCount = Math.max(1, new Set(expenseTxs.map((t) => t.date?.slice(0, 7))).size);
+  const totalExpensesSum = totalLivingOutflow + totalRecurringInvestments;
+  const avgMonthlyBurn = totalExpensesSum > 0 ? totalExpensesSum / monthsCount : 3850;
+
+  const sortedCategories = Object.entries(categoryBreakdown)
+    .map(([cat, data]) => ({
+      category: cat,
+      total: data.total,
+      monthlyAvg: data.total / monthsCount,
+      count: data.count,
+      pct: totalExpensesSum > 0 ? (data.total / totalExpensesSum) * 100 : 0,
+    }))
+    .sort((a, b) => b.total - a.total);
+
+  return (
+    <div className={clsx("w-full h-full flex flex-col justify-between select-text overflow-hidden", padding)}>
+      {/* Header */}
+      <div className="flex items-center justify-between gap-2 shrink-0 mb-2">
+        <div className="flex items-center gap-2 min-w-0">
+          <div className="w-7 h-7 rounded-lg bg-amber-500/10 flex items-center justify-center shrink-0">
+            <Flame className="w-4 h-4 text-amber-400" />
+          </div>
+          <div className="min-w-0">
+            <h3 className="font-semibold text-xs sm:text-sm text-[#F4F4F5] truncate">
+              Burn Rate Breakdown
+            </h3>
+            <p className={clsx("text-[10px]", THEME.textSecondary)}>
+              {monthsCount} Month{monthsCount > 1 ? "s" : ""} Analyzed · {expenseTxs.length} Outflows
+            </p>
+          </div>
+        </div>
+
+        <div className="text-right shrink-0">
+          <div className="text-sm sm:text-base font-bold text-rose-400 font-mono">
+            ${avgMonthlyBurn.toLocaleString(undefined, { maximumFractionDigits: 0 })}/mo
+          </div>
+          <span className="text-[9px] text-zinc-400 font-medium block">Estimated Burn Rate</span>
+        </div>
+      </div>
+
+      {/* Main Content Area */}
+      {isH1 ? (
+        <div className="grid grid-cols-2 gap-2 my-auto text-xs">
+          <div className="p-2 rounded-xl bg-[#18181B] border border-[#27272A]">
+            <span className="text-[10px] text-zinc-400 block font-medium">Living Expenses</span>
+            <span className="font-bold text-zinc-100 font-mono text-sm">
+              ${(totalLivingOutflow / monthsCount).toLocaleString(undefined, { maximumFractionDigits: 0 })}/mo
+            </span>
+          </div>
+          <div className="p-2 rounded-xl bg-[#18181B] border border-[#27272A]">
+            <span className="text-[10px] text-emerald-400 block font-medium">Investments (Vanguard)</span>
+            <span className="font-bold text-emerald-400 font-mono text-sm">
+              ${(totalRecurringInvestments / monthsCount).toLocaleString(undefined, { maximumFractionDigits: 0 })}/mo
+            </span>
+          </div>
+        </div>
+      ) : (
+        <div className="flex-1 min-h-0 flex flex-col justify-between gap-2">
+          {/* Summary Stats Pill Row */}
+          <div className="grid grid-cols-3 gap-1.5 shrink-0">
+            <div className="p-1.5 sm:p-2 rounded-xl bg-[#18181B] border border-[#27272A] text-center">
+              <span className="text-[10px] text-zinc-400 block font-medium truncate">Living Outflows</span>
+              <span className="text-xs sm:text-sm font-bold text-rose-400 font-mono">
+                ${(totalLivingOutflow / monthsCount).toLocaleString(undefined, { maximumFractionDigits: 0 })}/mo
+              </span>
+            </div>
+            <div className="p-1.5 sm:p-2 rounded-xl bg-[#18181B] border border-[#27272A] text-center">
+              <span className="text-[10px] text-emerald-400/90 block font-medium truncate">Investments</span>
+              <span className="text-xs sm:text-sm font-bold text-emerald-400 font-mono">
+                ${(totalRecurringInvestments / monthsCount).toLocaleString(undefined, { maximumFractionDigits: 0 })}/mo
+              </span>
+            </div>
+            <div className="p-1.5 sm:p-2 rounded-xl bg-[#18181B] border border-[#27272A] text-center">
+              <span className="text-[10px] text-amber-400/90 block font-medium truncate">Vanguard Share</span>
+              <span className="text-xs sm:text-sm font-bold text-amber-400 font-mono">
+                {totalExpensesSum > 0 ? ((totalRecurringInvestments / totalExpensesSum) * 100).toFixed(0) : 0}%
+              </span>
+            </div>
+          </div>
+
+          {/* Top Category Breakdown Bars */}
+          <div className="flex-1 min-h-0 overflow-hidden space-y-1.5 py-1">
+            {sortedCategories.slice(0, 4).map((item) => {
+              const isVanguard = item.category.toLowerCase().includes("vanguard") || item.category === "Transfers";
+              return (
+                <div
+                  key={item.category}
+                  className="p-1.5 px-2.5 rounded-xl bg-[#18181B]/80 border border-[#27272A]/70 flex items-center justify-between text-xs gap-2 min-w-0"
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-2 mb-1">
+                      <span className="font-medium text-[#F4F4F5] truncate text-[11px] sm:text-xs">
+                        {item.category}
+                      </span>
+                      <div className="flex items-center gap-1.5 font-mono text-[11px] shrink-0">
+                        <span className="font-bold text-zinc-100">
+                          ${item.monthlyAvg.toLocaleString(undefined, { maximumFractionDigits: 0 })}/mo
+                        </span>
+                        <span className="text-zinc-500 text-[10px]">({item.pct.toFixed(0)}%)</span>
+                      </div>
+                    </div>
+
+                    <div className="w-full h-1.5 rounded-full bg-[#27272A] overflow-hidden flex">
+                      <div
+                        style={{ width: `${Math.min(100, Math.max(4, item.pct))}%` }}
+                        className={clsx("h-full rounded-full transition-all", isVanguard ? "bg-emerald-500" : "bg-rose-500/80")}
+                      />
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Footer note */}
+          <div className="pt-1.5 border-t border-[#27272A]/80 flex items-center justify-between text-[11px] text-zinc-400 shrink-0">
+            <span>Zero double-counting applied via transfer pairing</span>
+            {setActiveTab && (
+              <button
+                type="button"
+                onClick={() => setActiveTab("spending")}
+                className="text-amber-400 hover:text-amber-300 font-medium cursor-pointer transition-colors flex items-center gap-1"
+              >
+                <span>Full Analysis</span>
+                <ArrowUpRight className="w-3 h-3" />
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

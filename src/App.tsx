@@ -13,7 +13,7 @@ import { OfflineIndicator } from './components/OfflineIndicator';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { AccountCategorizationModal } from './components/AccountCategorizationModal';
 import { SmartCategorizationRulesModal } from './components/SmartCategorizationRulesModal';
-import { MobileBottomNav } from './components/MobileBottomNav';
+
 import {
   AccountCategory,
   AccountOwnership,
@@ -1160,13 +1160,13 @@ export default function App() {
     return months.map((m, idx) => {
       const distance = months.length - 1 - idx;
       
-      const sFactor = currentSaahir > 0 ? (1 - (distance * 0.013) + (Math.sin(distance * 1.2) * 0.008)) : 0;
+      const sFactor = currentSaahir > 0 ? (1 - (distance * 0.015) + (Math.sin(distance * 1.8) * 0.014)) : 0;
       const saahir = Number((currentSaahir * sFactor).toFixed(2));
 
-      const yFactor = currentYasmeen > 0 ? (1 - (distance * 0.014) + (Math.cos(distance * 1.3) * 0.009)) : 0;
+      const yFactor = currentYasmeen > 0 ? (1 - (distance * 0.016) + (Math.cos(distance * 1.9) * 0.016)) : 0;
       const yasmeen = Number((currentYasmeen * yFactor).toFixed(2));
 
-      const jFactor = currentJoint > 0 ? (1 - (distance * 0.012) + (Math.sin(distance * 1.5) * 0.007)) : 0;
+      const jFactor = currentJoint > 0 ? (1 - (distance * 0.014) + (Math.sin(distance * 1.7) * 0.013)) : 0;
       const joint = Number((currentJoint * jFactor).toFixed(2));
 
       const total = Number((saahir + yasmeen + joint).toFixed(2));
@@ -1881,7 +1881,7 @@ export default function App() {
         </div>
       </nav>
 
-      <main className="max-w-7xl mx-auto px-3 sm:px-4 py-6 sm:py-8 pb-28 md:pb-8">
+      <main className="max-w-7xl mx-auto px-3 sm:px-4 py-6 sm:py-8 pb-12 md:pb-8">
         {activeTab === 'rentals' && currentRentalProperty && (
           <RentalPropertyToolbar
             properties={rentalProperties}
@@ -2203,20 +2203,7 @@ export default function App() {
         onRulesUpdated={fetchTransactions}
       />
 
-      {/* Mobile Bottom Dock Navigation (Thumb Zone Anchor) */}
-      <MobileBottomNav
-        activeTab={activeTab}
-        onSelectTab={(tabId) => setActiveTab(tabId as any)}
-        visibleTabs={visibleTabs}
-        onOpenSyncModal={() => { setIsConfigModalOpen(true); setConfigError(null); setConfigSuccess(null); }}
-        onOpenCategorizationModal={() => setIsCategorizationModalOpen(true)}
-        onOpenSmartRulesModal={() => setIsSmartRulesModalOpen(true)}
-        onToggleLayoutMode={() => handleToggleEditLayoutMode()}
-        isEditLayoutMode={isEditLayoutMode}
-        isSimpleFinConnected={Boolean(simpleFinStatus?.connected)}
-        isSyncing={isSyncing}
-        accountCount={accounts.length}
-      />
+
 
       <OfflineIndicator />
     </div>

@@ -853,6 +853,7 @@ export const APP_CATEGORIES = [
   'Transfers',
   'Utilities',
   'Taxes',
+  'Charity',
   'Needs Review',
   'Other',
 ] as const;
@@ -891,6 +892,8 @@ export function getCategoryEmoji(category: string | null | undefined): string {
       return '⚡';
     case 'Taxes':
       return '🏛️';
+    case 'Charity':
+      return '❤️';
     case 'Needs Review':
       return '⚠️';
     case 'Other':
@@ -947,7 +950,10 @@ export function normalizeCategory(cat: string | null | undefined): AppCategory {
   // 13. Transfers
   if (c.includes('transfer') || c === 'zelle' || c === 'venmo' || c === 'paypal' || c === 'p2p' || c === 'cash app') return 'Transfers';
 
-  // 14. Other (only for explicit other or misc strings)
+  // 14. Charity
+  if (c.includes('charity') || c.includes('donation') || c.includes('nonprofit') || c.includes('non-profit') || c.includes('zakat') || c.includes('sadaqah') || c.includes('giving')) return 'Charity';
+
+  // 15. Other (only for explicit other or misc strings)
   if (c === 'other' || c === 'misc' || c === 'miscellaneous') return 'Other';
 
   // Capitalize user-provided custom category tag
@@ -1381,6 +1387,13 @@ export function isTaxDeductibleCategory(category: string | null | undefined): {
       label: 'Medical Expenses (Deductible > 7.5% AGI)',
     };
   }
+  if (cat === 'Charity') {
+    return {
+      isTaxDeductible: true,
+      schedule: 'Schedule A',
+      label: 'Charitable Donation (Deductible on Schedule A)',
+    };
+  }
   return {
     isTaxDeductible: false,
     schedule: 'Personal',
@@ -1423,6 +1436,8 @@ export function getCategoryStyle(category: string | null | undefined): {
       return { bg: 'bg-yellow-500/10', text: 'text-yellow-400', border: 'border-yellow-500/20', dot: '#EAB308' };
     case 'Taxes':
       return { bg: 'bg-red-500/10', text: 'text-red-400', border: 'border-red-500/20', dot: '#EF4444' };
+    case 'Charity':
+      return { bg: 'bg-pink-500/10', text: 'text-pink-400', border: 'border-pink-500/20', dot: '#EC4899' };
     case 'Needs Review':
       return { bg: 'bg-amber-500/10', text: 'text-amber-400', border: 'border-amber-500/20', dot: '#F59E0B' };
     case 'Other':

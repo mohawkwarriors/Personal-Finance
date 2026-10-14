@@ -1750,7 +1750,6 @@ app.get('/api/account-settings', async (req, res) => {
     let rentalUpg = await db.select().from(appSettings).where(eq(appSettings.key, 'rental_upgrades')).limit(1);
     let finTrackerData = await db.select().from(appSettings).where(eq(appSettings.key, 'finance_tracker_data')).limit(1);
     let graphFilters = await db.select().from(appSettings).where(eq(appSettings.key, 'graph_account_filters')).limit(1);
-          hiddenCats = await db.select().from(appSettings).where(eq(appSettings.key, 'spending_hidden_categories')).limit(1);
     let hiddenCats = await db.select().from(appSettings).where(eq(appSettings.key, 'spending_hidden_categories')).limit(1);
     let settingsTime = await db.select().from(appSettings).where(eq(appSettings.key, 'settings_updated_at')).limit(1);
 

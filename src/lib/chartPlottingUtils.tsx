@@ -203,8 +203,8 @@ export function generateAccountTrajectory(
     const driftBack = yearsAgo * annualizedDrift;
 
     const wavePhase = (anchorDaysAgo / 14) + seedOffset;
-    const wave1 = Math.sin(wavePhase * 0.45) * volatility;
-    const wave2 = Math.cos(wavePhase * 0.7) * (volatility * 0.6);
+    const wave1 = Math.sin(wavePhase * 1.2) * volatility;
+    const wave2 = Math.cos(wavePhase * 1.8) * (volatility * 0.6);
     const waveDamp = Math.min(1, anchorDaysAgo / 5);
     const wave = (wave1 + wave2) * waveDamp;
 
