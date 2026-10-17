@@ -259,10 +259,19 @@ export default function App() {
     return 'demo'; // Default to demo so starter dashboard is rich, but toggleable to real live data anytime
   });
 
+  const [categoryRulesVersion, setCategoryRulesVersion] = useState(0);
+
+  useEffect(() => {
+    const onRulesUpdated = () => setCategoryRulesVersion((v) => v + 1);
+    window.addEventListener('category-rules-updated', onRulesUpdated);
+    return () => window.removeEventListener('category-rules-updated', onRulesUpdated);
+  }, []);
+
   const handleSetDataSourceMode = async (mode: 'real' | 'demo') => {
     setDataSourceMode(mode);
     if (typeof window !== 'undefined') {
       localStorage.setItem('personal_finance_data_source_mode', mode);
+      localStorage.setItem('personal_finance_data_source_mode_explicit', 'true');
     }
     if (mode === 'demo') {
       if (!transactions.some((t) => t.id.startsWith('seed_'))) {
@@ -622,15 +631,53 @@ export default function App() {
             } catch {}
           }
 
-          // Sync Global Plot Granularity
+          // Sync Global & Per-Chart Plot Granularities
+          let restoredGranularities = false;
           if (data.globalPlotGranularity) {
             try { localStorage.setItem('global_plot_granularity', data.globalPlotGranularity); } catch {}
+            restoredGranularities = true;
           } else {
             const localGran = localStorage.getItem('global_plot_granularity');
             if (localGran) {
               needsServerPush = true;
               pushPayload.globalPlotGranularity = localGran;
             }
+          }
+
+          if (data.plotGranularities && typeof data.plotGranularities === 'object' && Object.keys(data.plotGranularities).length > 0) {
+            try {
+              const existingLocal = JSON.parse(localStorage.getItem('finance_plot_granularities') || '{}');
+              const mergedGrans = { ...existingLocal, ...data.plotGranularities };
+              localStorage.setItem('finance_plot_granularities', JSON.stringify(mergedGrans));
+              Object.entries(mergedGrans).forEach(([cId, gran]) => {
+                if (typeof gran === 'string') {
+                  localStorage.setItem(`graph_plot_granularity_${cId}`, gran);
+                  localStorage.setItem(`table_plot_granularity_${cId}`, gran);
+                }
+              });
+              restoredGranularities = true;
+            } catch {}
+          } else {
+            try {
+              const localMap: Record<string, string> = JSON.parse(localStorage.getItem('finance_plot_granularities') || '{}');
+              for (let i = 0; i < localStorage.length; i++) {
+                const k = localStorage.key(i);
+                if (k && k.startsWith('graph_plot_granularity_')) {
+                  const cardKey = k.replace('graph_plot_granularity_', '');
+                  const val = localStorage.getItem(k);
+                  if (cardKey && val) localMap[cardKey] = val;
+                }
+              }
+              if (Object.keys(localMap).length > 0) {
+                localStorage.setItem('finance_plot_granularities', JSON.stringify(localMap));
+                needsServerPush = true;
+                pushPayload.plotGranularities = localMap;
+              }
+            } catch {}
+          }
+
+          if (restoredGranularities && typeof window !== 'undefined') {
+            window.dispatchEvent(new CustomEvent('plot-granularity-sync'));
           }
 
           // Sync Finance Tracker Data (Manual Assets / Liabilities)
@@ -724,6 +771,13 @@ export default function App() {
       if (res.ok && contentType.includes('application/json')) {
         const data = await res.json();
         setSimpleFinStatus(data);
+        if (data.connected && typeof window !== 'undefined') {
+          const explicitMode = localStorage.getItem('personal_finance_data_source_mode_explicit');
+          if (explicitMode !== 'true') {
+            setDataSourceMode('real');
+            localStorage.setItem('personal_finance_data_source_mode', 'real');
+          }
+        }
       }
     } catch (e) {
       console.warn('Failed to load SimpleFIN status', e);
@@ -746,6 +800,10 @@ export default function App() {
       if (res.ok && data.success) {
         setConfigSuccess(data.message);
         setTokenInput('');
+        setDataSourceMode('real');
+        if (typeof window !== 'undefined') {
+          localStorage.setItem('personal_finance_data_source_mode', 'real');
+        }
         await fetchSimpleFinStatus();
         await fetchTransactions();
         await fetchAccounts();
@@ -761,12 +819,42 @@ export default function App() {
 
   const fetchTransactions = async () => {
     try {
+      // Sync local category rules and manual overrides with backend before loading transactions
+      if (typeof window !== 'undefined' && window.localStorage) {
+        try {
+          const localRules = JSON.parse(localStorage.getItem('finance_learned_category_rules') || '[]');
+          const localOverrides = JSON.parse(localStorage.getItem('finance_transaction_category_overrides') || '{}');
+          const syncRes = await fetch('/api/categories/rules/sync', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ rules: localRules, overrides: localOverrides }),
+          });
+          if (syncRes.ok) {
+            const syncData = await syncRes.json();
+            if (Array.isArray(syncData.rules)) {
+              localStorage.setItem('finance_learned_category_rules', JSON.stringify(syncData.rules));
+            }
+            if (syncData.overrides && typeof syncData.overrides === 'object') {
+              localStorage.setItem('finance_transaction_category_overrides', JSON.stringify(syncData.overrides));
+            }
+          }
+        } catch {}
+      }
+
       const res = await fetch('/api/transactions', { headers: { 'Accept': 'application/json' } });
       const contentType = res.headers.get('content-type') || '';
       if (res.ok && contentType.includes('application/json')) {
         const data = await res.json();
         if (Array.isArray(data)) {
           setTransactions(data);
+          // If real SimpleFIN transactions exist and user didn't explicitly pick demo, ensure real mode
+          if (data.some((t: any) => !String(t.id).startsWith('seed_') && !String(t.id).startsWith('demo_') && !String(t.id).startsWith('tx_'))) {
+            const explicitMode = localStorage.getItem('personal_finance_data_source_mode_explicit');
+            if (explicitMode !== 'true') {
+              setDataSourceMode('real');
+              localStorage.setItem('personal_finance_data_source_mode', 'real');
+            }
+          }
         }
       }
     } catch (e) {
@@ -859,11 +947,11 @@ export default function App() {
 
   const spendingData = React.useMemo(() => {
     // 1. Calculate category spending for the current target month
-    let data = calculateCategorySpending(effectiveTransactions, 'current_month', visibility);
+    let data = calculateCategorySpending(effectiveTransactions, 'current_month', visibility, effectiveAccounts, classifications);
 
     // 2. If no expenses in the target month but transactions exist, calculate across all active transactions
     if (data.length === 0 && effectiveTransactions.some((t) => Number(t.amount) < 0)) {
-      data = calculateCategorySpending(effectiveTransactions, 'all', visibility);
+      data = calculateCategorySpending(effectiveTransactions, 'all', visibility, effectiveAccounts, classifications);
     }
 
     // 3. Return actual calculated data (empty array if no spending transactions exist)
@@ -873,7 +961,7 @@ export default function App() {
       data = data.filter((item) => !spendingHiddenCategories.includes(item.name));
     }
     return data;
-  }, [effectiveTransactions, visibility, spendingHiddenCategories]);
+  }, [effectiveTransactions, visibility, spendingHiddenCategories, effectiveAccounts, classifications, categoryRulesVersion]);
 
   const currentMonthName = React.useMemo(() => {
     const expenses = effectiveTransactions.filter((t) => Number(t.amount) < 0 && t.date);
@@ -1343,20 +1431,23 @@ export default function App() {
 
   // Recurring Expenses Data (Dynamically detected from verified bank ledger transactions)
   const recurringExpensesList = React.useMemo(() => {
-    const autoDetected = detectRecurringObligations(transactions, visibility);
+    const autoDetected = detectRecurringObligations(effectiveTransactions, visibility);
     if (autoDetected.length > 0) {
       return autoDetected;
     }
+    if (dataSourceMode === 'real' && isSimpleFinConnected) {
+      return [];
+    }
     // Fallback sample data if no live transactions exist yet
     return [
-      { id: 'rec-1', name: 'Apartment Rent / Lease', category: 'Housing', amount: 2100.00, frequency: 'Monthly', dueDay: '1st', paidFrom: 'Checking Account', logoBg: 'bg-emerald-500/10 text-emerald-400', isUpcoming: true },
+      { id: 'rec-1', name: 'Apartment Rent / Lease', category: 'Housing', amount: 1800.00, frequency: 'Monthly', dueDay: '1st', paidFrom: 'Checking Account', logoBg: 'bg-emerald-500/10 text-emerald-400', isUpcoming: true },
       { id: 'rec-2', name: 'Comcast Fiber Internet', category: 'Utilities', amount: 80.00, frequency: 'Monthly', dueDay: '12th', paidFrom: 'Checking Account', logoBg: 'bg-cyan-500/10 text-cyan-400', isUpcoming: false },
       { id: 'rec-3', name: 'Electric & Gas (PG&E)', category: 'Utilities', amount: 145.00, frequency: 'Monthly', dueDay: '18th', paidFrom: 'Checking Account', logoBg: 'bg-amber-500/10 text-amber-400', isUpcoming: true },
       { id: 'rec-4', name: 'Netflix Premium', category: 'Entertainment', amount: 22.99, frequency: 'Monthly', dueDay: '20th', paidFrom: 'Credit Card', logoBg: 'bg-rose-500/10 text-rose-400', isUpcoming: true },
       { id: 'rec-5', name: 'Spotify Family', category: 'Entertainment', amount: 16.99, frequency: 'Monthly', dueDay: '25th', paidFrom: 'Credit Card', logoBg: 'bg-emerald-500/10 text-emerald-400', isUpcoming: false },
       { id: 'rec-6', name: 'Auto & Renters Insurance', category: 'Insurance', amount: 185.50, frequency: 'Monthly', dueDay: '28th', paidFrom: 'Checking Account', logoBg: 'bg-blue-500/10 text-blue-400', isUpcoming: false },
     ];
-  }, [transactions, visibility]);
+  }, [effectiveTransactions, visibility, dataSourceMode, isSimpleFinConnected, categoryRulesVersion]);
 
   const totalMonthlyRecurring = React.useMemo(() => {
     return recurringExpensesList.reduce((acc, item) => acc + item.amount, 0);

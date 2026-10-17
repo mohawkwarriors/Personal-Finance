@@ -267,11 +267,12 @@ export function isTrueIncomeTransaction(tx: { amount: number; description?: stri
  * Determines if a transaction is an internal transfer or credit card payoff
  * (which shouldn't count as real consumer category spending).
  */
-export function isTransferTransaction(tx: { description?: string; name?: string; category?: string }): boolean {
+export function isTransferTransaction(tx: { id?: string; transaction_id?: string; description?: string; name?: string; category?: string }): boolean {
   const desc = (tx.description || tx.name || '').toLowerCase();
   const cat = (tx.category || '').toLowerCase();
 
-  const transferKeywords = [
+  // 1. Always treat investment/brokerage purchases and credit card bill payoffs as transfers
+  const hardTransferKeywords = [
     'credit card payment',
     'payment to chase',
     'payment to amex',
@@ -280,23 +281,21 @@ export function isTransferTransaction(tx: { description?: string; name?: string;
     'payment to capital one',
     'payment to apple',
     'card payment',
-    'online payment',
-    'auto payment',
-    'autopay',
+    'credit card payoff',
+    'payment thank you',
+    'payment - thank you',
+    'payment received',
+    'amex epayment',
+    'chase credit crd',
+    'citi card online',
     'internal transfer',
-    'online transfer',
     'acct xfer',
-    'funds transfer',
     'transfer from',
     'transfer to',
     'tfr from',
     'tfr to',
     'account transfer',
-    'credit card payoff',
     'stripe payout',
-    'payment received',
-    'transfer',
-    'payoff',
     'mutual fund',
     'security purchase',
     'fidelity purchase',
@@ -323,9 +322,6 @@ export function isTransferTransaction(tx: { description?: string; name?: string;
   ];
 
   if (
-    cat.includes('transfer') ||
-    cat.includes('payment') ||
-    cat.includes('transfers') ||
     cat.includes('investment') ||
     cat.includes('brokerage') ||
     cat.includes('securities')
@@ -333,7 +329,35 @@ export function isTransferTransaction(tx: { description?: string; name?: string;
     return true;
   }
 
-  for (const kw of transferKeywords) {
+  for (const kw of hardTransferKeywords) {
+    if (desc.includes(kw)) return true;
+  }
+
+  // 2. If the transaction has been resolved/assigned to a concrete spending category
+  // (e.g., 'Rent', 'Utilities', 'Charity', 'Dining', 'Groceries', etc.), it is NOT a transfer
+  const resolvedCat = resolveTransactionCategory(tx);
+  if (
+    resolvedCat &&
+    resolvedCat !== 'Transfers' &&
+    resolvedCat !== 'Needs Review' &&
+    (resolvedCat as string) !== 'Income'
+  ) {
+    return false;
+  }
+
+  // 3. Otherwise check general transfer categories or keywords
+  if (cat === 'transfers' || cat === 'transfer' || cat.includes('payment')) {
+    return true;
+  }
+
+  const softTransferKeywords = [
+    'online transfer',
+    'funds transfer',
+    'transfer',
+    'payoff',
+  ];
+
+  for (const kw of softTransferKeywords) {
     if (desc.includes(kw)) return true;
   }
 
@@ -436,24 +460,84 @@ export function identifyInternalTransfersAndDuplicates(transactions: any[]): Set
 export function calculateCategorySpending(
   transactions: any[],
   timeframe: 'current_month' | '3M' | '6M' | '1Y' | 'YTD' | 'all' = 'current_month',
-  hiddenAccountsMap: Record<string, boolean> = {}
+  hiddenAccountsMap: Record<string, boolean> = {},
+  accounts: any[] = [],
+  classifications: Record<string, string> = {}
 ) {
+  // Find all internal transfers using our utility
+  const internalTransferIds = identifyInternalTransfersAndDuplicates(transactions);
+
+  // Step 1: Filter to eligible spend transactions (100% parity with MonthlyTransactionsCard & MonthlyExpenseTaggingModal)
+  const eligibleCandidates = (transactions || []).filter((tx) => {
+    const txId = tx.id || tx.transaction_id;
+
+    // 1. Exclude hidden accounts
+    if (tx.accountId && hiddenAccountsMap[tx.accountId]) return false;
+
+    // 2. Exclude smart-detected internal transfer pairs
+    if (txId && internalTransferIds.has(txId)) return false;
+
+    // 3. Must pass isEligibleSpendTransaction
+    if (!isEligibleSpendTransaction(tx, accounts, classifications)) return false;
+
+    // 4. Exclude items explicitly categorized as 'Transfers' (e.g. non-expense P2P transfers)
+    const resolvedCat = resolveTransactionCategory(tx);
+    if (resolvedCat === 'Transfers') return false;
+
+    return true;
+  });
+
+  // Deduplicate same-day opposite-sign transfer pairs just like MonthlyTransactionsCard
+  const toExclude = new Set<string>();
+  for (let i = 0; i < eligibleCandidates.length; i++) {
+    const tx1 = eligibleCandidates[i];
+    const id1 = tx1.id || tx1.transaction_id;
+    if (!id1 || toExclude.has(id1)) continue;
+    const isTx1Transfer = isTransferTransaction(tx1) || tx1.category === 'Transfers';
+    if (!isTx1Transfer) continue;
+
+    for (let j = i + 1; j < eligibleCandidates.length; j++) {
+      const tx2 = eligibleCandidates[j];
+      const id2 = tx2.id || tx2.transaction_id;
+      if (!id2 || toExclude.has(id2)) continue;
+      const isTx2Transfer = isTransferTransaction(tx2) || tx2.category === 'Transfers';
+      if (!isTx2Transfer) continue;
+
+      const sameAmount = Math.abs(Number(tx1.amount)) === Math.abs(Number(tx2.amount));
+      const oppositeSigns = Number(tx1.amount) * Number(tx2.amount) < 0;
+      const sameDate = tx1.date === tx2.date;
+
+      if (sameAmount && oppositeSigns && sameDate) {
+        const positiveLegId = Number(tx1.amount) > 0 ? id1 : id2;
+        toExclude.add(positiveLegId);
+        break;
+      }
+    }
+  }
+
+  const cleanEligible = eligibleCandidates.filter((tx) => {
+    const txId = tx.id || tx.transaction_id;
+    return !txId || !toExclude.has(txId);
+  });
+
   const now = new Date();
   let targetMonth = now.getMonth();
   let targetYear = now.getFullYear();
 
-  // If timeframe is current_month, check if there are transactions in this month;
-  // if not (e.g. data is from latest synced month), dynamically target the latest active month of transactions
+  // Dynamically target the latest active month among eligible negative spend transactions
   if (timeframe === 'current_month') {
-    const hasCurrentMonthData = (transactions || []).some((tx) => {
+    const hasCurrentMonthData = cleanEligible.some((tx) => {
       if (!tx.date || Number(tx.amount) >= 0) return false;
       const d = new Date(tx.date.includes('T') ? tx.date : `${tx.date}T12:00:00`);
       return !isNaN(d.getTime()) && d.getMonth() === targetMonth && d.getFullYear() === targetYear;
     });
 
     if (!hasCurrentMonthData) {
-      for (const tx of transactions || []) {
-        if (!tx.date || Number(tx.amount) >= 0) continue;
+      const sortedNegative = cleanEligible
+        .filter((tx) => tx.date && Number(tx.amount) < 0)
+        .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+
+      for (const tx of sortedNegative) {
         const d = new Date(tx.date.includes('T') ? tx.date : `${tx.date}T12:00:00`);
         if (!isNaN(d.getTime())) {
           targetMonth = d.getMonth();
@@ -464,31 +548,7 @@ export function calculateCategorySpending(
     }
   }
 
-  // Find all internal transfers using our utility
-  const internalTransferIds = identifyInternalTransfersAndDuplicates(transactions);
-
-  const filtered = (transactions || []).filter((tx) => {
-    const txId = tx.id || tx.transaction_id;
-
-    // 1. Exclude hidden accounts
-    if (tx.accountId && hiddenAccountsMap[tx.accountId]) return false;
-
-    // 2. Exclude known transfers or smart-detected internal transfer pairs
-    if (isTransferTransaction(tx) || (txId && internalTransferIds.has(txId))) return false;
-
-    // 2b. Exclude investment transfers to Vanguard/Fidelity/brokerage, dividends, and payroll direct deposits
-    const desc = (tx.description || tx.name || '').toLowerCase();
-    const rawCat = (tx.category || '').toLowerCase();
-    if (
-      desc.includes("vanguard") || desc.includes("fidelity") || desc.includes("schwab") ||
-      desc.includes('brokerage') || desc.includes('buy stock') || desc.includes('stock purchase') ||
-      desc.includes('payroll') || desc.includes('direct dep') || desc.includes('dividend') ||
-      rawCat === 'income' || rawCat === 'dividend' || rawCat === 'investment' || rawCat === 'brokerage'
-    ) {
-      return false;
-    }
-
-    // 3. Date filtering based on timeframe
+  const filtered = cleanEligible.filter((tx) => {
     if (!tx.date) return true;
     const txDate = new Date(tx.date.includes('T') ? tx.date : `${tx.date}T12:00:00`);
     if (isNaN(txDate.getTime())) return true;
@@ -514,9 +574,8 @@ export function calculateCategorySpending(
   // Group by category, supporting negative values for expenses and positive values for refunds
   const grouped: Record<string, number> = {};
   for (const tx of filtered) {
-    const cat = normalizeCategory(tx.category);
-    // If unsure or Needs Review:
-    const assignedCat = (cat === 'Needs Review' || !tx.category || isUnsureTransaction(tx)) ? 'Needs Review' : cat;
+    const resolvedCat = resolveTransactionCategory(tx);
+    const assignedCat = (resolvedCat === 'Needs Review' || isUnsureTransaction(tx)) ? 'Needs Review' : resolvedCat;
     const amt = Number(tx.amount);
     if (isNaN(amt)) continue;
 
@@ -564,11 +623,11 @@ export function detectRecurringObligations(
   hiddenAccountsMap: Record<string, boolean> = {}
 ): RecurringObligation[] {
   const RECURRING_KEYWORDS = [
-    { pattern: /rent|lease|housing|apartment|mortgage/i, category: 'Rent', defaultName: 'Housing / Rent / Mortgage' },
+    { pattern: /rent|lease|housing|apartment|mortgage|landlord|property management|appfolio|buildium|yardi|rentpayment|bilt/i, category: 'Rent', defaultName: 'Housing / Rent / Mortgage' },
     { pattern: /electric|power|pge|pg&e|utility|water|gas|con edison|sewer|trash/i, category: 'Subscriptions', defaultName: 'Electric & Utilities' },
     { pattern: /comcast|xfinity|spectrum|internet|fiber|verizon|at&t|t-mobile|mobile|wifi/i, category: 'Subscriptions', defaultName: 'Internet & Phone' },
     { pattern: /netflix|spotify|hbo|hulu|disney|apple\.com|youtube|prime|paramount|peacock|nyt|max/i, category: 'Entertainment', defaultName: 'Streaming & Media' },
-    { pattern: /rental insurance|landlord insurance|property management|yardi|appfolio|buildium|turbo tenant/i, category: 'Rental Property Expenses', defaultName: 'Rental Property Management / Expense' },
+    { pattern: /rental insurance|landlord insurance|rental property|schedule e/i, category: 'Rental Property Expenses', defaultName: 'Rental Property Management / Expense' },
     { pattern: /geico|state farm|allstate|progressive|insurance|kaiser|anthem/i, category: 'Car', defaultName: 'Auto Insurance Premium' },
     { pattern: /gym|equinox|fitness|planet fitness|24 hour|ymca|peloton|orange theory/i, category: 'Health / Beauty', defaultName: 'Fitness Membership' },
     { pattern: /icloud|google storage|dropbox|chatgpt|openai|github|adobe|microsoft|aws/i, category: 'Subscriptions', defaultName: 'Cloud & Software' },
@@ -588,15 +647,17 @@ export function detectRecurringObligations(
   for (const tx of transactions) {
     if (Number(tx.amount) >= 0) continue;
     if (tx.accountId && hiddenAccountsMap[tx.accountId]) continue;
-    if (isTransferTransaction(tx)) continue;
+    const resolvedCat = resolveTransactionCategory(tx);
+    if (resolvedCat === 'Transfers' || (resolvedCat !== 'Rent' && isTransferTransaction(tx))) continue;
 
     const desc = tx.description || '';
     const rawName = cleanTransactionName(desc);
     if (!rawName || rawName === 'Bank Transaction') continue;
 
-    const key = rawName.toLowerCase();
+    // Group Rent transactions by month/category if explicitly tagged as Rent so split rent payments combine accurately
+    const key = resolvedCat === 'Rent' ? '__consolidated_rent__' : rawName.toLowerCase();
     const amt = Math.abs(Number(tx.amount));
-    const txDate = tx.date ? new Date(tx.date) : new Date();
+    const txDate = tx.date ? new Date(tx.date.includes('T') ? tx.date : `${tx.date}T12:00:00`) : new Date();
 
     if (!merchantGroups[key]) {
       merchantGroups[key] = {
@@ -604,13 +665,13 @@ export function detectRecurringObligations(
         totalAmount: 0,
         lastDate: txDate,
         accountName: tx.accountName || 'Bank Account',
-        category: tx.category || 'Other',
+        category: resolvedCat || 'Other',
       };
     }
 
     merchantGroups[key].txs.push(tx);
     merchantGroups[key].totalAmount += amt;
-    if (txDate > merchantGroups[key].lastDate) {
+    if (txDate >= merchantGroups[key].lastDate) {
       merchantGroups[key].lastDate = txDate;
       merchantGroups[key].accountName = tx.accountName || merchantGroups[key].accountName;
     }
@@ -620,40 +681,63 @@ export function detectRecurringObligations(
   let index = 1;
 
   for (const [key, group] of Object.entries(merchantGroups)) {
+    // Sort group transactions newest first
+    group.txs.sort((a, b) => {
+      const da = a.date ? new Date(a.date.includes('T') ? a.date : `${a.date}T12:00:00`).getTime() : 0;
+      const db = b.date ? new Date(b.date.includes('T') ? b.date : `${b.date}T12:00:00`).getTime() : 0;
+      return db - da;
+    });
+
     const count = group.txs.length;
-    const avgAmount = group.totalAmount / count;
+    const distinctMonths = Math.max(1, new Set(group.txs.map((t) => (t.date ? t.date.slice(0, 7) : ''))).size);
+    const avgAmount = group.totalAmount / distinctMonths;
+
+    // Also compute the total in the latest active month for this obligation (e.g. if user tagged all current month rent items)
+    const latestMonthKey = group.txs[0]?.date ? String(group.txs[0].date).slice(0, 7) : '';
+    const latestMonthTotal = latestMonthKey
+      ? group.txs
+          .filter((t) => t.date && String(t.date).slice(0, 7) === latestMonthKey)
+          .reduce((sum, t) => sum + Math.abs(Number(t.amount) || 0), 0)
+      : avgAmount;
+
+    const effectiveAmount = key === '__consolidated_rent__'
+      ? Math.max(latestMonthTotal, avgAmount)
+      : (latestMonthTotal > 0 ? latestMonthTotal : avgAmount);
+
     const latestTx = group.txs[0];
+    const resolvedCat = resolveTransactionCategory(latestTx);
 
     const matchedKeyword = RECURRING_KEYWORDS.find((k) => k.pattern.test(key) || k.pattern.test(latestTx.description || ''));
 
     // Check if category is explicitly variable dining/shopping/gas
-    const isVariableSpending = VARIABLE_CATEGORIES_TO_EXCLUDE.some((pat) => pat.test(latestTx.category || '') || pat.test(key));
+    const isVariableSpending = VARIABLE_CATEGORIES_TO_EXCLUDE.some((pat) => pat.test(resolvedCat || '') || pat.test(key));
 
-    // True recurring condition:
-    // 1. Matches explicit recurring pattern (rent, utility, insurance, streaming, cloud, gym, internet)
-    // 2. OR is high amount housing/lease (> $500 with rent/mortgage keywords)
-    // 3. OR occurs in multiple distinct months with consistent amounts (and NOT variable dining/shopping)
-    const distinctMonths = new Set(group.txs.map((t) => (t.date ? t.date.slice(0, 7) : ''))).size;
     const isRecurring =
+      resolvedCat === 'Rent' ||
+      resolvedCat === 'Subscriptions' ||
       matchedKeyword !== undefined ||
       (!isVariableSpending && distinctMonths >= 2 && count >= 2) ||
-      (avgAmount >= 400 && (key.includes('rent') || key.includes('mortgage') || key.includes('lease') || key.includes('hoa')));
+      (effectiveAmount >= 400 && (key.includes('rent') || key.includes('mortgage') || key.includes('lease') || key.includes('hoa')));
 
     if (isRecurring) {
       const dayOfMonth = group.lastDate.getDate();
       const ordinal = dayOfMonth === 1 ? '1st' : dayOfMonth === 2 ? '2nd' : dayOfMonth === 3 ? '3rd' : `${dayOfMonth}th`;
 
-      let category = matchedKeyword?.category || group.category || 'Other';
-      if (category === 'Other' && avgAmount >= 1000) category = 'Housing';
+      let category = resolvedCat === 'Rent' ? 'Rent' : (matchedKeyword?.category || resolvedCat || 'Other');
+      if (category === 'Other' && effectiveAmount >= 1000) category = 'Housing';
 
-      let displayName = cleanTransactionName(latestTx.description || key);
+      let displayName = key === '__consolidated_rent__'
+        ? (group.txs.filter((t) => !latestMonthKey || String(t.date || '').slice(0, 7) === latestMonthKey).length > 1
+            ? 'Monthly Housing & Rent'
+            : cleanTransactionName(latestTx.description || 'Monthly Rent'))
+        : cleanTransactionName(latestTx.description || key);
       if (matchedKeyword && displayName.length < 3) displayName = matchedKeyword.defaultName;
 
       results.push({
         id: `auto-rec-${index++}`,
         name: displayName,
         category,
-        amount: Number(avgAmount.toFixed(2)),
+        amount: Number(effectiveAmount.toFixed(2)),
         frequency: 'Monthly',
         dueDay: ordinal,
         paidFrom: group.accountName,
@@ -911,8 +995,8 @@ export function normalizeCategory(cat: string | null | undefined): AppCategory {
 
   if (c === 'needs review' || c === 'needs_review' || c === 'needs tag' || c === 'unsure' || c === 'pending tag' || c === 'uncategorized' || c === '') return 'Needs Review';
 
-  // 1. Rental Property Expenses
-  if (c.includes('rental') || c.includes('landlord') || c.includes('property management') || c.includes('schedule e')) return 'Rental Property Expenses';
+  // 1. Rental Property Expenses (Specific to rental unit maintenance/repairs/Schedule E)
+  if (c.includes('rental property') || c.includes('rental expense') || c.includes('rental repair') || c.includes('rental maint') || c.includes('schedule e')) return 'Rental Property Expenses';
 
   // 2. Groceries
   if (c.includes('grocer') || c.includes('supermarket') || c === 'food & groceries') return 'Groceries';
@@ -921,7 +1005,7 @@ export function normalizeCategory(cat: string | null | undefined): AppCategory {
   if (c.includes('dining') || c.includes('restaurant') || c.includes('food & drink') || c.includes('cafe') || c.includes('coffee') || c.includes('fast food') || c.includes('takeout') || c.includes('bar')) return 'Dining';
 
   // 4. Rent / Housing
-  if (c === 'rent' || c.includes('housing') || c.includes('mortgage') || c.includes('apartment') || c.includes('lease')) return 'Rent';
+  if (c === 'rent' || c.includes('housing') || c.includes('mortgage') || c.includes('apartment') || c.includes('lease') || c.includes('landlord') || c.includes('property management')) return 'Rent';
 
   // 5. Subscriptions
   if (c.includes('subscription') || c.includes('recurring') || c.includes('software')) return 'Subscriptions';
@@ -951,13 +1035,93 @@ export function normalizeCategory(cat: string | null | undefined): AppCategory {
   if (c.includes('transfer') || c === 'zelle' || c === 'venmo' || c === 'paypal' || c === 'p2p' || c === 'cash app') return 'Transfers';
 
   // 14. Charity
-  if (c.includes('charity') || c.includes('donation') || c.includes('nonprofit') || c.includes('non-profit') || c.includes('zakat') || c.includes('sadaqah') || c.includes('giving')) return 'Charity';
+  if (c.includes('charity') || c.includes('donation') || c.includes('nonprofit') || c.includes('non-profit') || c.includes('zakat') || c.includes('sadaqah') || c.includes('giving') || c.includes('philanthropy') || c.includes('tithe')) return 'Charity';
 
   // 15. Other (only for explicit other or misc strings)
   if (c === 'other' || c === 'misc' || c === 'miscellaneous') return 'Other';
 
   // Capitalize user-provided custom category tag
   return cat.split(/\s+/).map(w => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join(' ') as AppCategory;
+}
+
+/**
+ * Resolves the effective category of a transaction by checking:
+ * 1. Explicit per-transaction manual overrides in localStorage (`finance_transaction_category_overrides`)
+ * 2. Explicit category assigned on the transaction (if not Needs Review / uncategorized)
+ * 3. User-learned merchant rules in localStorage (`finance_learned_category_rules`)
+ */
+export function resolveTransactionCategory(
+  tx: any,
+  learnedRules?: Array<{ keyword: string; category: string }>,
+  overrides?: Record<string, string>
+): AppCategory {
+  if (!tx) return 'Needs Review';
+
+  const txId = tx.id || tx.transaction_id;
+
+  // 1. Check explicit per-transaction manual override
+  let activeOverrides = overrides;
+  if (!activeOverrides && typeof window !== 'undefined' && window.localStorage) {
+    try {
+      const raw = localStorage.getItem('finance_transaction_category_overrides');
+      if (raw) activeOverrides = JSON.parse(raw);
+    } catch {}
+  }
+  if (txId && activeOverrides && activeOverrides[txId]) {
+    return normalizeCategory(activeOverrides[txId]);
+  }
+
+  // 2. Check if tx already has a specific assigned category (not Needs Review / Transfers)
+  const rawCat = (tx.category || '').trim();
+  const normalized = normalizeCategory(rawCat);
+  if (rawCat && normalized !== 'Needs Review' && normalized !== 'Transfers') {
+    return normalized;
+  }
+
+  // 3. Check user-learned rules
+  let activeRules = learnedRules;
+  if (!activeRules && typeof window !== 'undefined' && window.localStorage) {
+    try {
+      const raw = localStorage.getItem('finance_learned_category_rules');
+      if (raw) activeRules = JSON.parse(raw);
+    } catch {}
+  }
+  if (Array.isArray(activeRules) && activeRules.length > 0) {
+    const desc = (tx.description || tx.name || '').toLowerCase();
+    const sortedRules = [...activeRules].sort((a, b) => (b.keyword?.length || 0) - (a.keyword?.length || 0));
+    const matched = sortedRules.find((r) => r.keyword && matchesMerchantKeyword(desc, r.keyword));
+    if (matched && matched.category) {
+      return normalizeCategory(matched.category);
+    }
+  }
+
+  return normalized;
+}
+
+/**
+ * Saves a manual transaction category override in localStorage so all components
+ * immediately resolve the updated category across reloads.
+ */
+export function saveLocalCategoryOverride(txId: string, category: string): void {
+  if (!txId || typeof window === 'undefined' || !window.localStorage) return;
+  try {
+    const raw = localStorage.getItem('finance_transaction_category_overrides');
+    const current: Record<string, string> = raw ? JSON.parse(raw) : {};
+    current[txId] = category;
+    localStorage.setItem('finance_transaction_category_overrides', JSON.stringify(current));
+  } catch {}
+}
+
+export function saveBulkLocalCategoryOverrides(txIds: string[], category: string): void {
+  if (!Array.isArray(txIds) || txIds.length === 0 || typeof window === 'undefined' || !window.localStorage) return;
+  try {
+    const raw = localStorage.getItem('finance_transaction_category_overrides');
+    const current: Record<string, string> = raw ? JSON.parse(raw) : {};
+    for (const id of txIds) {
+      if (id) current[id] = category;
+    }
+    localStorage.setItem('finance_transaction_category_overrides', JSON.stringify(current));
+  } catch {}
 }
 
 /**
@@ -1104,29 +1268,55 @@ export function isEligibleSpendTransaction(
     }
   }
 
-  // If it's a credit card transaction, exclude autopay/bill payments TO the credit card from checking
+  // If it's a credit card bill payment from checking or credit card payment credit, exclude it
+  const hasCardBrandOrCreditKeyword =
+    desc.includes('credit card') ||
+    desc.includes('card payment') ||
+    desc.includes('chase credit') ||
+    desc.includes('chase card') ||
+    desc.includes('amex') ||
+    desc.includes('american express') ||
+    desc.includes('citi card') ||
+    desc.includes('discover card') ||
+    desc.includes('capital one') ||
+    desc.includes('apple card');
+
   const isCardPaymentTransfer =
-    desc.includes('autopay') ||
     desc.includes('payment thank you') ||
     desc.includes('payment - thank you') ||
     desc.includes('payment received') ||
-    desc.includes('online payment to') ||
-    desc.includes('online payment') ||
-    desc.includes('mobile payment') ||
-    desc.includes('bill pay') ||
     desc.includes('payment to chase') ||
     desc.includes('payment to amex') ||
+    desc.includes('payment to citi') ||
+    desc.includes('payment to discover') ||
+    desc.includes('payment to capital one') ||
+    desc.includes('payment to apple') ||
     desc.includes('credit card payment') ||
-    desc.includes('epay') ||
-    (desc.includes('payment') && (desc.includes('thank') || desc.includes('auto')));
+    desc.includes('chase credit crd') ||
+    desc.includes('amex epayment') ||
+    (hasCardBrandOrCreditKeyword && (desc.includes('autopay') || desc.includes('epay') || desc.includes('online payment') || desc.includes('bill pay') || desc.includes('payment')));
 
   if (isCreditCard && !isCardPaymentTransfer) {
     return true;
   }
 
-  // 5. Checking / Cash account expenses (e.g. debit card purchases, ACH bills, rent, checks, CPA fees)
-  // Include real expenditures from checking while excluding internal transfers between own accounts
+  // 5. If user or learned rule assigned a concrete spending category (e.g., 'Rent', 'Utilities', 'Charity', etc.),
+  // always include negative outflows unless it's a credit card bill payoff
   const amt = Number(tx.amount);
+  const resolvedCat = resolveTransactionCategory(tx);
+  if (
+    amt < 0 &&
+    !isCardPaymentTransfer &&
+    resolvedCat &&
+    resolvedCat !== 'Transfers' &&
+    resolvedCat !== 'Needs Review' &&
+    (resolvedCat as string) !== 'Income'
+  ) {
+    return true;
+  }
+
+  // 6. Checking / Cash account expenses (e.g. debit card purchases, ACH bills, rent, checks, CPA fees)
+  // Include real expenditures from checking while excluding internal transfers between own accounts
   if (amt < 0 && !isCardPaymentTransfer && !isTransferTransaction(tx)) {
     return true;
   }
@@ -1256,10 +1446,8 @@ export function isUnsureTransaction(
 ): boolean {
   if (!tx) return true;
 
-  const rawCat = (tx.category || '').trim().toLowerCase();
-
-  // 1. Explicitly missing or marked as needing review/uncategorized/unsure
-  if (!tx.category || rawCat === '' || rawCat === 'uncategorized' || rawCat === 'needs review' || rawCat === 'needs_review' || rawCat === 'needs tag' || rawCat === 'unsure' || rawCat === 'pending tag') {
+  const resolved = resolveTransactionCategory(tx, learnedRules);
+  if (resolved === 'Needs Review') {
     return true;
   }
 
@@ -1267,8 +1455,6 @@ export function isUnsureTransaction(
     return true;
   }
 
-  // If transaction has an assigned category that is NOT 'Needs Review' or 'uncategorized',
-  // it has been tagged/reviewed either manually or by algorithm rules.
   return false;
 }
 

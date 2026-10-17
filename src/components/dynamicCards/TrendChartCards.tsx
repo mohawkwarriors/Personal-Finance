@@ -350,6 +350,12 @@ export const CashMonthlyTrendCard: React.FC<CashMonthlyTrendCardProps> = (props)
     return getSavedPlotGranularity('cash_monthly_trend', 'monthly');
   });
 
+  useEffect(() => {
+    const onSync = () => setGranularity(getSavedPlotGranularity('cash_monthly_trend', 'monthly'));
+    window.addEventListener('plot-granularity-sync', onSync);
+    return () => window.removeEventListener('plot-granularity-sync', onSync);
+  }, []);
+
   const handleSelectGranularity = (opt: PlotGranularity) => {
     setGranularity(opt);
     savePlotGranularity('cash_monthly_trend', opt);
@@ -524,7 +530,7 @@ export const CashMonthlyTrendCard: React.FC<CashMonthlyTrendCardProps> = (props)
           </div>
           <div className="bg-[#18181B] p-2 rounded-xl border border-[#27272A]">
             <span className="text-[10px] text-[#A1A1AA] block">Status</span>
-            <span className="text-sm font-semibold text-emerald-400">Synchronized</span>
+            <span className="text-sm font-semibold text-emerald-400">Connected</span>
           </div>
         </div>
       ) : (
@@ -602,6 +608,12 @@ export const InvestPortfolioTrendCard: React.FC<InvestPortfolioTrendCardProps> =
   const [granularity, setGranularity] = useState<PlotGranularity>(() => {
     return getSavedPlotGranularity('inv_portfolio_trend', 'monthly');
   });
+
+  useEffect(() => {
+    const onSync = () => setGranularity(getSavedPlotGranularity('inv_portfolio_trend', 'monthly'));
+    window.addEventListener('plot-granularity-sync', onSync);
+    return () => window.removeEventListener('plot-granularity-sync', onSync);
+  }, []);
 
   const handleSelectGranularity = (opt: PlotGranularity) => {
     setGranularity(opt);
@@ -975,6 +987,12 @@ export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProp
   const [granularity, setGranularity] = useState<PlotGranularity>(() => {
     return getSavedPlotGranularity('inv_retirement_bento', 'monthly');
   });
+
+  useEffect(() => {
+    const onSync = () => setGranularity(getSavedPlotGranularity('inv_retirement_bento', 'monthly'));
+    window.addEventListener('plot-granularity-sync', onSync);
+    return () => window.removeEventListener('plot-granularity-sync', onSync);
+  }, []);
 
   const handleSelectGranularity = (opt: PlotGranularity) => {
     setGranularity(opt);

@@ -147,6 +147,9 @@ export async function initDatabase() {
           formatDate(7), Date.now(),
         ],
       });
+      await sqlite.execute({
+        sql: `UPDATE transactions SET amount = -1800.00, description = 'Zelle to Landlord (Monthly Rent)' WHERE id = 'seed_transfer_4' AND amount = -75;`,
+      });
     }
   } catch (error) {
     console.error('Failed to initialize database tables:', error);
@@ -195,7 +198,7 @@ export async function seedDemoTransactions(force: boolean = false): Promise<bool
       { id: 'seed_transfer_1', date: formatDate(2), amount: -42.50, description: 'Venmo to Alex (Dinner split)', category: 'Transfers', accountName: 'Chase Checking', accountId: 'acc_cash_1', status: 'POSTED' },
       { id: 'seed_transfer_2', date: formatDate(4), amount: -120.00, description: 'Zelle to Sarah (Utilities reimbursement)', category: 'Utilities', accountName: 'Chase Checking', accountId: 'acc_cash_1', status: 'POSTED' },
       { id: 'seed_transfer_3', date: formatDate(6), amount: 85.00, description: 'Venmo from Dave (Concert ticket)', category: 'Transfers', accountName: 'Chase Checking', accountId: 'acc_cash_1', status: 'POSTED' },
-      { id: 'seed_transfer_4', date: formatDate(8), amount: -75.00, description: 'Zelle to Landlord (Monthly Rent part)', category: 'Rent', accountName: 'Chase Checking', accountId: 'acc_cash_1', status: 'POSTED' },
+      { id: 'seed_transfer_4', date: formatDate(8), amount: -1800.00, description: 'Zelle to Landlord (Monthly Rent)', category: 'Rent', accountName: 'Chase Checking', accountId: 'acc_cash_1', status: 'POSTED' },
 
       // Stock Transfers & Dividends / Income (should be excluded from spending transactions card)
       { id: 'seed_stock_1', date: formatDate(5), amount: -1000.00, description: 'Transfer to Vanguard S&P 500 Index Fund', category: 'Transfers', accountName: 'Chase Checking', accountId: 'acc_cash_1', status: 'POSTED' },

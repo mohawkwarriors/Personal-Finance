@@ -354,8 +354,9 @@ This Android project is configured using Google's **Trusted Web Activity (TWA)**
 async function applyStoredRulesAndOverridesToDatabase() {
   try {
     const rules = await getLearnedCategoryRules();
-    const overrides = getCategoryOverridesFromDisk();
+    const overrides = await getCategoryOverrides();
     const allTxs = await db.select().from(transactions);
+    const sortedRules = [...rules].sort((a, b) => (b.keyword?.length || 0) - (a.keyword?.length || 0));
 
     for (const tx of allTxs) {
       if (overrides[tx.id]) {
@@ -364,6 +365,17 @@ async function applyStoredRulesAndOverridesToDatabase() {
         }
         continue;
       }
+
+      // Check explicit user-learned rules first (always honor user-trained rules)
+      const matchedUserRule = sortedRules.find((r) => r.keyword && matchesMerchantKeyword(tx.description, r.keyword));
+      if (matchedUserRule) {
+        const targetCat = normalizeCategory(matchedUserRule.category);
+        if (tx.category !== targetCat) {
+          await db.update(transactions).set({ category: targetCat }).where(eq(transactions.id, tx.id));
+        }
+        continue;
+      }
+
       const ruleCat = categorizeTransactionWithRules(tx.description, rules);
       if (ruleCat && ruleCat !== 'Other' && ruleCat !== 'Needs Review' && tx.category !== ruleCat) {
         if (!tx.category || tx.category === 'Needs Review' || tx.category === 'uncategorized' || tx.category === 'unsure') {
@@ -555,6 +567,18 @@ function getCategoryOverridesFromDisk(): Record<string, string> {
   return {};
 }
 
+async function getCategoryOverrides(): Promise<Record<string, string>> {
+  const disk = getCategoryOverridesFromDisk();
+  try {
+    const saved = await db.select().from(appSettings).where(eq(appSettings.key, 'finance_transaction_category_overrides')).limit(1);
+    if (saved.length > 0 && saved[0].value) {
+      const dbOverrides = JSON.parse(saved[0].value) || {};
+      return { ...disk, ...dbOverrides };
+    }
+  } catch {}
+  return disk;
+}
+
 function saveCategoryOverrideToDisk(txId: string, category: string) {
   try {
     const current = getCategoryOverridesFromDisk();
@@ -562,6 +586,13 @@ function saveCategoryOverrideToDisk(txId: string, category: string) {
     const dbDir = path.dirname(OVERRIDES_BACKUP_PATH);
     if (!fs.existsSync(dbDir)) fs.mkdirSync(dbDir, { recursive: true });
     fs.writeFileSync(OVERRIDES_BACKUP_PATH, JSON.stringify(current, null, 2), 'utf-8');
+    db.insert(appSettings).values({
+      key: 'finance_transaction_category_overrides',
+      value: JSON.stringify(current),
+    }).onConflictDoUpdate({
+      target: appSettings.key,
+      set: { value: JSON.stringify(current) },
+    }).catch(() => {});
   } catch (e) {
     console.error('Error saving category override to disk', e);
   }
@@ -574,6 +605,13 @@ function saveBulkCategoryOverridesToDisk(overridesMap: Record<string, string>) {
     const dbDir = path.dirname(OVERRIDES_BACKUP_PATH);
     if (!fs.existsSync(dbDir)) fs.mkdirSync(dbDir, { recursive: true });
     fs.writeFileSync(OVERRIDES_BACKUP_PATH, JSON.stringify(current, null, 2), 'utf-8');
+    db.insert(appSettings).values({
+      key: 'finance_transaction_category_overrides',
+      value: JSON.stringify(current),
+    }).onConflictDoUpdate({
+      target: appSettings.key,
+      set: { value: JSON.stringify(current) },
+    }).catch(() => {});
   } catch (e) {
     console.error('Error saving bulk category overrides to disk', e);
   }
@@ -600,11 +638,17 @@ function extractMerchantKeyword(description: string): string {
     }
   }
 
-  // Strip POS noise and numbers to isolate core merchant name
+  // Strip parenthetical memo notes and POS noise to isolate merchant / P2P counterparty
   let clean = description
+    .replace(/\([^)]*\)/g, ' ')
     .replace(/(SQ \*|TST\*|SP \*|PY \*|PAYPAL \*|INC|LLC|CORP|CO|STORE|POS|DEBIT|CREDIT|PURCHASE|CHECK|WITHDRAWAL|CARD)/gi, ' ')
     .replace(/[#\d\-]+/g, ' ')
     .trim();
+
+  // If this is a P2P or transfer description (Zelle, Venmo, Cash App, ACH, Wire, Online Payment),
+  // include up to 4 words so the recipient's name is preserved (e.g. "zelle to sarah" vs "zelle to landlord")
+  const isP2POrTransfer = /\b(?:zelle|venmo|cash app|paypal|ach|wire|transfer to|payment to|online payment)\b/i.test(clean);
+  const wordSliceCount = isP2POrTransfer ? 4 : 2;
 
   // If a modifier was detected, remove modifier words from candidate brand name
   let baseCandidate = clean;
@@ -613,7 +657,7 @@ function extractMerchantKeyword(description: string): string {
   }
 
   baseCandidate = baseCandidate.replace(/\s+/g, ' ').trim();
-  const baseWords = baseCandidate.split(/\s+/).filter(Boolean).slice(0, 2).join(' ').trim().toLowerCase();
+  const baseWords = baseCandidate.split(/\s+/).filter(Boolean).slice(0, wordSliceCount).join(' ').trim().toLowerCase();
 
   if (baseWords.length >= 2) {
     if (detectedModifier) {
@@ -622,7 +666,7 @@ function extractMerchantKeyword(description: string): string {
     return baseWords;
   }
 
-  const fallback = clean.split(/\s+/).filter(Boolean).slice(0, 2).join(' ').trim().toLowerCase();
+  const fallback = clean.split(/\s+/).filter(Boolean).slice(0, wordSliceCount).join(' ').trim().toLowerCase();
   if (detectedModifier && !fallback.includes(detectedModifier)) {
     return `${fallback} ${detectedModifier}`.trim();
   }
@@ -695,14 +739,11 @@ function normalizeCategory(cat: string | null | undefined): string {
     c === 'rental maintenance' ||
     c === 'rental property maintenance' ||
     c === 'rental unit expense' ||
-    c === 'rental' ||
-    c === 'landlord expense' ||
-    c === 'property management' ||
     c === 'schedule e expense'
   ) return 'Rental Property Expenses';
   if (c === 'groceries' || c === 'grocery' || c === 'supermarket') return 'Groceries';
   if (c === 'restaurants' || c === 'restaurant' || c === 'resturants' || c === 'dining' || c === 'food' || c === 'food & drink' || c === 'cafe' || c === 'coffee') return 'Dining';
-  if (c === 'rent' || c === 'housing' || c === 'mortgage' || c === 'apartment') return 'Rent';
+  if (c === 'rent' || c === 'housing' || c === 'mortgage' || c === 'apartment' || c === 'landlord' || c === 'property management' || c === 'lease') return 'Rent';
   if (c === 'subscriptions' || c === 'subscription' || c === 'recurring') return 'Subscriptions';
   if (c === 'utilities' || c === 'utility' || c === 'bills' || c === 'bill' || c === 'pge' || c === 'pg&e' || c === 'electric' || c === 'electricity' || c === 'gas bill' || c === 'water bill') return 'Utilities';
   if (c === 'entertainment' || c === 'movies' || c === 'gaming' || c === 'recreation') return 'Entertainment';
@@ -746,6 +787,18 @@ function normalizeCategory(cat: string | null | undefined): string {
     c === 'estimated tax' ||
     c === 'tax return'
   ) return 'Taxes';
+  if (
+    c === 'charity' ||
+    c === 'donation' ||
+    c === 'donations' ||
+    c === 'nonprofit' ||
+    c === 'non-profit' ||
+    c === 'zakat' ||
+    c === 'sadaqah' ||
+    c === 'giving' ||
+    c === 'philanthropy' ||
+    c === 'tithe'
+  ) return 'Charity';
   if (c === 'transfers' || c === 'transfer' || c === 'zelle' || c === 'venmo' || c === 'p2p') return 'Transfers';
   if (c === 'income' || c === 'payroll' || c === 'salary' || c === 'paycheck' || c === 'dividend' || c === 'dividends' || c === 'interest') return 'Income';
   if (c === 'other' || c === 'cpa' || c === 'accounting' || c === 'legal' || c === 'consulting' || c === 'misc' || c === 'miscellaneous') return 'Other';
@@ -773,8 +826,13 @@ function categorizeTransactionWithRules(description: string, learnedRules: Learn
     return 'Taxes';
   }
 
-  // Rental Property Expenses (Priority before personal Rent)
-  if (/(rental property|rental expense|rental repair|rental maint|schedule e|tenant turnover|landlord|appfolio|buildium|yardi|rentpayment|turbo tenant|hvac rental|plumbing repair rental)/.test(desc)) return 'Rental Property Expenses';
+  // Charity & Donations
+  if (/(?:charity|donation|nonprofit|non-profit|zakat|sadaqah|red cross|united way|gofundme|islamic relief|masjid|mosque|church|synagogue|habitat for humanity|st jude|unicef|feeding america|salvation army|goodwill donation)/i.test(desc)) {
+    return 'Charity';
+  }
+
+  // Rental Property Expenses (Specific to rental unit maintenance/repairs/Schedule E)
+  if (/(rental property|rental expense|rental repair|rental maint|schedule e|tenant turnover|hvac rental|plumbing repair rental)/.test(desc)) return 'Rental Property Expenses';
 
   // DYNAMIC RETAIL FUEL & GAS STATION RULE (Applies to ALL stores with gas pumps: Costco, Sam's Club, Kroger, Safeway, Walmart, HEB, Meijer, BJ's, Giant, Fry's, Fred Meyer, Wawa, Buc-ee's, Circle K, 7-Eleven, etc.)
   // Evaluated BEFORE Groceries & Shopping so fuel at any retail chain is dynamically classified as Transportation!
@@ -799,8 +857,8 @@ function categorizeTransactionWithRules(description: string, learnedRules: Learn
   // Dining
   if (/(restaurant|cafe|coffee|starbucks|mcdonald|doordash|uber eat|dining|burger|pizza|chipotle|dunkin|subway|taco bell|panera|grubhub|sweetgreen|shake shack|in-n-out|philz|blue bottle|peet|nobu|sushi|bakery|bar & grill|bistro)/.test(desc)) return 'Dining';
 
-  // Rent
-  if (/(rent\b|apartment|lease|housing|hoa fee)/.test(desc)) return 'Rent';
+  // Rent (Personal housing, landlord, apartment, lease, property management portals)
+  if (/(rent\b|apartment|lease|housing|hoa fee|landlord|property management|appfolio|buildium|yardi|rentpayment|turbo tenant|bilt)/.test(desc)) return 'Rent';
 
   // Subscriptions
   if (/(netflix|spotify|hbo|hulu|disney|apple\.com\/bill|youtube premium|prime video|paramount|peacock|nyt|chatgpt|openai|icloud|dropbox|github|adobe|microsoft|patreon|audible|gym membership|membership)/.test(desc)) return 'Subscriptions';
@@ -881,11 +939,12 @@ app.patch('/api/transactions/:id/category', async (req, res) => {
 
       await saveLearnedCategoryRules(existingRules);
 
-      // Bulk re-categorize all matching past transactions
+      // Bulk re-categorize matching past transactions that do NOT have an explicit individual override
+      const existingOverrides = getCategoryOverridesFromDisk();
       const allTxs = await db.select().from(transactions);
       const matchingIds: string[] = [];
       for (const item of allTxs) {
-        if (item.id !== id && matchesMerchantKeyword(item.description, keyword)) {
+        if (item.id !== id && !existingOverrides[item.id] && matchesMerchantKeyword(item.description, keyword)) {
           matchingIds.push(item.id);
         }
       }
@@ -950,9 +1009,10 @@ app.post('/api/transactions/bulk-category', async (req, res) => {
               existingRules.unshift(newRule);
             }
 
-            // Find and update all past transactions with this keyword
+            // Find and update past transactions with this keyword that do not have an explicit manual override
+            const existingOverrides = getCategoryOverridesFromDisk();
             for (const item of allTxs) {
-              if (matchesMerchantKeyword(item.description, keyword)) {
+              if (!existingOverrides[item.id] && matchesMerchantKeyword(item.description, keyword)) {
                 if (!updatedTxIds.has(item.id)) {
                   await db.update(transactions).set({ category: newCategory }).where(eq(transactions.id, item.id));
                   updatedTxIds.add(item.id);
@@ -1101,11 +1161,24 @@ app.delete('/api/categories/rules/:keyword', async (req, res) => {
 app.post('/api/categories/apply-rules', async (req, res) => {
   try {
     const rules = await getLearnedCategoryRules();
+    const overrides = getCategoryOverridesFromDisk();
     const allTxs = await db.select().from(transactions);
     let updatedCount = 0;
 
     for (const tx of allTxs) {
+      if (overrides[tx.id]) {
+        const overrideCat = normalizeCategory(overrides[tx.id]);
+        if (tx.category !== overrideCat) {
+          await db.update(transactions).set({ category: overrideCat }).where(eq(transactions.id, tx.id));
+          updatedCount++;
+        }
+        continue;
+      }
       const newCat = categorizeTransactionWithRules(tx.description, rules);
+      // Do not overwrite an already-assigned specific category with 'Needs Review'
+      if (newCat === 'Needs Review' && tx.category && tx.category !== 'Needs Review' && tx.category !== 'Transfers') {
+        continue;
+      }
       if (newCat !== tx.category) {
         await db.update(transactions).set({ category: newCat }).where(eq(transactions.id, tx.id));
         updatedCount++;
@@ -1343,9 +1416,11 @@ async function processAccounts(incomingAccounts: any[]) {
 
 async function processTransactions(incomingTxs: any[]) {
   const learnedRules = await getLearnedCategoryRules();
+  const overrides = getCategoryOverridesFromDisk();
   for (const tx of incomingTxs) {
+    const manualOverride = overrides[tx.id] ? normalizeCategory(overrides[tx.id]) : null;
     const smartCategory = categorizeTransactionWithRules(tx.description, learnedRules);
-    const category = (smartCategory && smartCategory !== 'Other') ? smartCategory : (normalizeCategory(tx.category) || 'Other');
+    const category = manualOverride || ((smartCategory && smartCategory !== 'Other') ? smartCategory : (normalizeCategory(tx.category) || 'Other'));
     
     await db.insert(transactions).values({
       id: tx.id,
@@ -1363,7 +1438,7 @@ async function processTransactions(incomingTxs: any[]) {
         amount: tx.amount,
         description: tx.description,
         status: tx.status,
-        category,
+        ...(manualOverride || (smartCategory && smartCategory !== 'Needs Review') ? { category } : {}),
         accountName: tx.accountName,
         accountId: tx.accountId || null
       }
@@ -1752,11 +1827,12 @@ app.get('/api/account-settings', async (req, res) => {
     let graphFilters = await db.select().from(appSettings).where(eq(appSettings.key, 'graph_account_filters')).limit(1);
     let hiddenCats = await db.select().from(appSettings).where(eq(appSettings.key, 'spending_hidden_categories')).limit(1);
     let globalPlotGran = await db.select().from(appSettings).where(eq(appSettings.key, 'global_plot_granularity')).limit(1);
+    let plotGrans = await db.select().from(appSettings).where(eq(appSettings.key, 'plot_granularities')).limit(1);
     let settingsTime = await db.select().from(appSettings).where(eq(appSettings.key, 'settings_updated_at')).limit(1);
 
     // Auto-restore settings from persistent JSON backup file if SQLite database was reset or reinitialized
     const backupPath = path.join(process.cwd(), 'db', 'settings_backup.json');
-    if (customNames.length === 0 && classifications.length === 0 && fs.existsSync(backupPath)) {
+    if (settingsTime.length === 0 && fs.existsSync(backupPath)) {
       try {
         const backupData = JSON.parse(fs.readFileSync(backupPath, 'utf-8'));
         console.log('[Auto-Restore] Restoring account-settings from persistent backup file:', backupPath);
@@ -1784,6 +1860,9 @@ app.get('/api/account-settings', async (req, res) => {
           if (backupData.globalPlotGranularity) {
             await insertSetting('global_plot_granularity', backupData.globalPlotGranularity);
           }
+          if (backupData.plotGranularities) {
+            await insertSetting('plot_granularities', backupData.plotGranularities);
+          }
           await insertSetting('settings_updated_at', String(backupData.updatedAt || Date.now()));
 
           customNames = await db.select().from(appSettings).where(eq(appSettings.key, 'custom_account_names')).limit(1);
@@ -1797,7 +1876,9 @@ app.get('/api/account-settings', async (req, res) => {
           rentalUpg = await db.select().from(appSettings).where(eq(appSettings.key, 'rental_upgrades')).limit(1);
           finTrackerData = await db.select().from(appSettings).where(eq(appSettings.key, 'finance_tracker_data')).limit(1);
           graphFilters = await db.select().from(appSettings).where(eq(appSettings.key, 'graph_account_filters')).limit(1);
+          hiddenCats = await db.select().from(appSettings).where(eq(appSettings.key, 'spending_hidden_categories')).limit(1);
           globalPlotGran = await db.select().from(appSettings).where(eq(appSettings.key, 'global_plot_granularity')).limit(1);
+          plotGrans = await db.select().from(appSettings).where(eq(appSettings.key, 'plot_granularities')).limit(1);
           settingsTime = await db.select().from(appSettings).where(eq(appSettings.key, 'settings_updated_at')).limit(1);
         }
       } catch (backupErr) {
@@ -1819,6 +1900,7 @@ app.get('/api/account-settings', async (req, res) => {
       graphAccountFilters: graphFilters[0]?.value ? JSON.parse(graphFilters[0].value) : null,
       spendingHiddenCategories: hiddenCats[0]?.value ? JSON.parse(hiddenCats[0].value) : null,
       globalPlotGranularity: globalPlotGran[0]?.value || null,
+      plotGranularities: plotGrans[0]?.value ? JSON.parse(plotGrans[0].value) : null,
       updatedAt: settingsTime[0]?.value ? Number(settingsTime[0].value) : 0,
     });
   } catch (error: any) {
@@ -1842,6 +1924,7 @@ app.post('/api/account-settings', async (req, res) => {
       graphAccountFilters,
       spendingHiddenCategories,
       globalPlotGranularity,
+      plotGranularities,
       updatedAt,
     } = req.body;
 
@@ -1938,6 +2021,20 @@ app.post('/api/account-settings', async (req, res) => {
       }).onConflictDoUpdate({ target: appSettings.key, set: { value: globalPlotGranularity } });
     }
 
+    let mergedPlotGrans: Record<string, string> | undefined = undefined;
+    if (plotGranularities && typeof plotGranularities === 'object') {
+      let existingGrans: Record<string, string> = {};
+      try {
+        const cur = await db.select().from(appSettings).where(eq(appSettings.key, 'plot_granularities')).limit(1);
+        if (cur[0]?.value) existingGrans = JSON.parse(cur[0].value);
+      } catch {}
+      mergedPlotGrans = { ...existingGrans, ...plotGranularities };
+      await db.insert(appSettings).values({
+        key: 'plot_granularities',
+        value: JSON.stringify(mergedPlotGrans),
+      }).onConflictDoUpdate({ target: appSettings.key, set: { value: JSON.stringify(mergedPlotGrans) } });
+    }
+
     await db.insert(appSettings).values({
       key: 'settings_updated_at',
       value: timeVal,
@@ -1967,6 +2064,7 @@ app.post('/api/account-settings', async (req, res) => {
       graphAccountFilters: graphAccountFilters !== undefined ? graphAccountFilters : existingBackup.graphAccountFilters,
       spendingHiddenCategories: spendingHiddenCategories !== undefined ? spendingHiddenCategories : existingBackup.spendingHiddenCategories,
       globalPlotGranularity: globalPlotGranularity !== undefined ? globalPlotGranularity : existingBackup.globalPlotGranularity,
+      plotGranularities: mergedPlotGrans !== undefined ? mergedPlotGrans : existingBackup.plotGranularities,
       updatedAt: Number(timeVal),
     };
     fs.writeFileSync(backupPath, JSON.stringify(mergedBackup, null, 2), 'utf-8');

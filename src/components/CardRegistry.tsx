@@ -1960,7 +1960,7 @@ export function renderCardComponent(
             <div className="space-y-1.5 pt-2 border-t border-[#27272A]/80 text-xs">
               <div className="flex justify-between items-center text-[#A1A1AA]">
                 <span>Status</span>
-                <span className="text-emerald-400 font-medium">{hasLiveAccounts ? 'Active & Synchronized' : 'Ready to Sync'}</span>
+                <span className="text-emerald-400 font-medium">{hasLiveAccounts ? 'Connected' : 'Ready to Sync'}</span>
               </div>
               <div className="flex justify-between items-center text-[#A1A1AA]">
                 <span>Institution</span>
@@ -2142,7 +2142,7 @@ export function renderCardComponent(
               <div className="flex justify-between items-center text-[#A1A1AA]">
                 <span>Status</span>
                 <span className={clsx("font-medium", isLinked ? "text-emerald-400" : isSimpleFinConnected ? "text-zinc-500" : "text-emerald-400")}>
-                  {isLinked ? 'Connected & Synced' : isSimpleFinConnected ? 'Not Linked in SimpleFIN' : '+$8,400.00 (+15.5%)'}
+                  {isLinked ? 'Connected' : isSimpleFinConnected ? 'Not Linked in SimpleFIN' : '+$8,400.00 (+15.5%)'}
                 </span>
               </div>
               <div className="flex justify-between items-center text-[#A1A1AA]">
@@ -2194,7 +2194,7 @@ export function renderCardComponent(
               <div className="flex justify-between items-center text-[#A1A1AA]">
                 <span>Status</span>
                 <span className={clsx("font-medium", isLinked ? "text-cyan-400" : isSimpleFinConnected ? "text-zinc-500" : "text-cyan-400")}>
-                  {isLinked ? 'Connected & Synced' : isSimpleFinConnected ? 'Not Linked in SimpleFIN' : '+$2,350.00 (+11.6%)'}
+                  {isLinked ? 'Connected' : isSimpleFinConnected ? 'Not Linked in SimpleFIN' : '+$2,350.00 (+11.6%)'}
                 </span>
               </div>
               <div className="flex justify-between items-center text-[#A1A1AA]">

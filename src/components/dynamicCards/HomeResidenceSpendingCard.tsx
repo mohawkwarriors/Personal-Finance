@@ -152,7 +152,8 @@ export const HomeResidenceSpendingCard: React.FC<CardProps> = ({
 
           let cat = 'Utilities & Repairs';
           const nameLower = item.name.toLowerCase();
-          if (nameLower.includes('rent') || nameLower.includes('mortgage') || nameLower.includes('lease')) {
+          const itemCatLower = (item.category || '').toLowerCase();
+          if (itemCatLower === 'rent' || itemCatLower === 'housing' || nameLower.includes('rent') || nameLower.includes('mortgage') || nameLower.includes('lease')) {
             cat = 'Mortgage & Rent';
           } else if (nameLower.includes('hoa') || nameLower.includes('condo')) {
             cat = 'HOA & Condo';

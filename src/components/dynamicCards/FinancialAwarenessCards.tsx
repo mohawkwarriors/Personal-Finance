@@ -5,7 +5,7 @@ import {
 } from 'lucide-react';
 import clsx from 'clsx';
 import { CardHeight, CardSize, getCardPadding } from '../../layoutConfig';
-import { cleanTransactionName } from '../../lib/transactionUtils';
+import { calculateCategorySpending, cleanTransactionName, isTrueIncomeTransaction } from '../../lib/transactionUtils';
 
 interface CardProps {
   cardHeight: CardHeight;
@@ -47,11 +47,14 @@ export const CategoryBudgetGuardCard: React.FC<CardProps> = ({
   const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
   const daysPct = Number(((dayOfMonth / daysInMonth) * 100).toFixed(1));
 
-  // Compute category spend from real transactions
+  // Compute category spend from real transactions using calculateCategorySpending
   const catSpendMap: Record<string, number> = {};
-  transactions.filter(t => Number(t.amount) < 0).forEach(t => {
-    const cat = t.category || 'General Spending';
-    catSpendMap[cat] = (catSpendMap[cat] || 0) + Math.abs(Number(t.amount));
+  let activeCatSpend = calculateCategorySpending(transactions, 'current_month');
+  if (activeCatSpend.length === 0 && (transactions || []).some((t: any) => Number(t.amount) < 0)) {
+    activeCatSpend = calculateCategorySpending(transactions, 'all');
+  }
+  activeCatSpend.forEach((item) => {
+    catSpendMap[item.name] = item.value;
   });
 
   const catColors = ['#F97316', '#10B981', '#EF4444', '#06B6D4', '#8B5CF6', '#F59E0B'];
@@ -212,12 +215,23 @@ export const BudgetRule503020Card: React.FC<CardProps> = ({
 
   const [unitMode, setUnitMode] = useState<'percent' | 'dollar'>('percent');
 
-  const totalInflow = transactions.filter(t => Number(t.amount) > 0).reduce((sum, t) => sum + Number(t.amount), 0);
-  const totalSpend = Math.abs(transactions.filter(t => Number(t.amount) < 0).reduce((sum, t) => sum + Number(t.amount), 0));
-  const income = isSimpleFinConnected ? (totalInflow > 0 ? totalInflow : 0) : 8536;
+  const totalInflow = transactions.filter(t => isTrueIncomeTransaction(t)).reduce((sum, t) => sum + Number(t.amount), 0);
+  let activeCatSpend = calculateCategorySpending(transactions, 'current_month');
+  if (activeCatSpend.length === 0 && (transactions || []).some((t: any) => Number(t.amount) < 0)) {
+    activeCatSpend = calculateCategorySpending(transactions, 'all');
+  }
+  const NEEDS_SET = new Set(['Rent', 'Groceries', 'Utilities', 'Transportation', 'Health / Beauty', 'Taxes', 'Rental Property Expenses']);
+  let calcNeeds = 0;
+  let calcWants = 0;
+  activeCatSpend.forEach((item) => {
+    if (NEEDS_SET.has(item.name)) calcNeeds += item.value;
+    else calcWants += item.value;
+  });
+  const totalSpend = calcNeeds + calcWants;
+  const income = isSimpleFinConnected ? (totalInflow > 0 ? totalInflow : 0) : (totalInflow > 0 ? totalInflow : 8536);
 
-  const needsAmt = Math.round(totalSpend * 0.65);
-  const wantsAmt = Math.round(totalSpend * 0.35);
+  const needsAmt = totalSpend > 0 ? Math.round(calcNeeds) : Math.round(totalSpend * 0.65);
+  const wantsAmt = totalSpend > 0 ? Math.round(calcWants) : Math.round(totalSpend * 0.35);
   const saveAmt = Math.max(0, income - totalSpend);
 
   const needsPct = income > 0 ? Math.round((needsAmt / income) * 100) : (isSimpleFinConnected ? 0 : 48.5);

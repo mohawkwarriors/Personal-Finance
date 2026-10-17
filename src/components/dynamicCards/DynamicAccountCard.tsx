@@ -2,7 +2,7 @@ import React from 'react';
 import {
   Wallet, Banknote, LineChart, PiggyBank, CreditCard, Scale,
   ArrowDownCircle, ArrowUpCircle, ExternalLink, ShieldCheck,
-  Building2, Landmark, CheckCircle2
+  Building2, Landmark
 } from 'lucide-react';
 import clsx from 'clsx';
 import { CardHeight, CardSize, getCardPadding } from '../../layoutConfig';
@@ -179,12 +179,8 @@ export const DynamicAccountCard: React.FC<DynamicAccountCardProps> = ({
               ))}
             </div>
           ) : (
-            <div className="text-xs md:text-[11px] text-zinc-400 py-1 flex items-center justify-between">
-              <span>Account Status</span>
-              <span className="text-emerald-400 font-medium flex items-center gap-1">
-                <CheckCircle2 className="w-3 h-3" />
-                Active & Synced
-              </span>
+            <div className="text-xs md:text-[11px] text-zinc-500 py-1">
+              <span>No recent transactions</span>
             </div>
           )}
         </div>

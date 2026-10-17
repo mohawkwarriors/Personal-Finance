@@ -276,34 +276,13 @@ export const EmergencyRunwayCard: React.FC<CardProps> = ({ cardHeight, THEME, ac
   const isSingleAccountMode = Boolean(selectedAccount);
   const selectedAccountLabel = selectedAccount ? selectedAccount.name : 'All Liquid Accounts Combined';
 
-  const internalTransferIds = identifyInternalTransfersAndDuplicates(transactions);
-  const expenseTxs = (transactions || []).filter(t => {
-    const tId = t.id || t.transaction_id;
-    const isInternalPair = tId && internalTransferIds.has(tId);
-    if (isInternalPair) return false;
-    return isEligibleSpendTransaction(t, [], {}, { includeVanguardInvestments: true });
-  });
-
-  const refundTxs = (transactions || []).filter(t => {
-    const tId = t.id || t.transaction_id;
-    const isTransfer = isTransferTransaction(t) || (tId && internalTransferIds.has(tId));
-    if (isTransfer || t.amount <= 0) return false;
-
-    const desc = (t.description || t.name || '').toLowerCase();
-    return (
-      desc.includes('refund') ||
-      desc.includes('reimburse') ||
-      desc.includes('returned') ||
-      desc.includes('return') ||
-      desc.includes('cashback') ||
-      desc.includes('credit') ||
-      (t.accountName && (t.accountName.toLowerCase().includes('credit') || t.accountName.toLowerCase().includes('card')))
-    );
-  });
-
-  const totalExpenses = Math.max(0, expenseTxs.reduce((sum, t) => sum + Math.abs(t.amount), 0) - refundTxs.reduce((sum, t) => sum + t.amount, 0));
-  const monthsCount = Math.max(1, new Set(expenseTxs.map(t => t.date?.slice(0, 7))).size);
-  const actualMonthlyBurn = totalExpenses > 0 ? Number((totalExpenses / monthsCount).toFixed(2)) : 3850;
+  // Use calculateCategorySpending for 100% parity with Burn Rate Breakdown & Spending tab
+  let categoryBurn = calculateCategorySpending(transactions, 'current_month', {}, accounts);
+  if (categoryBurn.length === 0 && (transactions || []).some((t: any) => Number(t.amount) < 0)) {
+    categoryBurn = calculateCategorySpending(transactions, 'all', {}, accounts);
+  }
+  const totalExpenses = categoryBurn.reduce((sum, item) => sum + item.value, 0);
+  const actualMonthlyBurn = totalExpenses > 0 ? Number(totalExpenses.toFixed(2)) : 3850;
   
   const runwayMonths = actualMonthlyBurn > 0 ? Number((emergencyFundBalance / actualMonthlyBurn).toFixed(1)) : (emergencyFundBalance > 0 ? 99 : 0);
   const targetCushionRequired = Math.round(actualMonthlyBurn * targetMonths);
@@ -698,24 +677,17 @@ export const CashBurnBreakdownDetailCard: React.FC<CardProps & { setActiveTab?: 
   const isH1 = cardHeight === 1;
 
   // Use calculateCategorySpending for 100% parity with the Spending tab and current month accurate totals
-  const categorySpending = calculateCategorySpending(transactions, 'current_month');
-  let totalLivingOutflow = 0;
-  let totalRecurringInvestments = 0;
+  let categorySpending = calculateCategorySpending(transactions, 'current_month', {}, accounts);
+  if (categorySpending.length === 0 && (transactions || []).some((t: any) => Number(t.amount) < 0)) {
+    categorySpending = calculateCategorySpending(transactions, 'all', {}, accounts);
+  }
 
-  categorySpending.forEach((item) => {
-    if (
-      item.name.toLowerCase().includes("vanguard") ||
-      item.name.toLowerCase().includes("fidelity") ||
-      item.name.toLowerCase().includes("schwab") ||
-      item.name === "Investments"
-    ) {
-      totalRecurringInvestments += item.value;
-    } else {
-      totalLivingOutflow += item.value;
-    }
-  });
-
-  const totalExpensesSum = totalLivingOutflow + totalRecurringInvestments;
+  const totalExpensesSum = categorySpending.reduce((sum, item) => sum + item.value, 0);
+  const FIXED_CATEGORY_SET = new Set(['Rent', 'Utilities', 'Subscriptions', 'Rental Property Expenses', 'Taxes']);
+  const fixedOutflow = categorySpending
+    .filter((item) => FIXED_CATEGORY_SET.has(item.name))
+    .reduce((sum, item) => sum + item.value, 0);
+  const variableOutflow = Math.max(0, totalExpensesSum - fixedOutflow);
   const avgMonthlyBurn = totalExpensesSum > 0 ? totalExpensesSum : 3850;
 
   const sortedCategories = categorySpending
@@ -749,7 +721,7 @@ export const CashBurnBreakdownDetailCard: React.FC<CardProps & { setActiveTab?: 
           <div className="text-sm sm:text-base font-bold text-rose-400 font-mono">
             ${avgMonthlyBurn.toLocaleString(undefined, { maximumFractionDigits: 0 })}/mo
           </div>
-          <span className="text-[9px] text-zinc-400 font-medium block">Estimated Burn Rate</span>
+          <span className="text-[9px] text-zinc-400 font-medium block">Verified Monthly Burn</span>
         </div>
       </div>
 
@@ -757,15 +729,15 @@ export const CashBurnBreakdownDetailCard: React.FC<CardProps & { setActiveTab?: 
       {isH1 ? (
         <div className="grid grid-cols-2 gap-2 my-auto text-xs">
           <div className="p-2 rounded-xl bg-[#18181B] border border-[#27272A]">
-            <span className="text-[10px] text-zinc-400 block font-medium">Living Expenses</span>
+            <span className="text-[10px] text-zinc-400 block font-medium">Fixed / Essential</span>
             <span className="font-bold text-zinc-100 font-mono text-sm">
-              ${totalLivingOutflow.toLocaleString(undefined, { maximumFractionDigits: 0 })}/mo
+              ${fixedOutflow.toLocaleString(undefined, { maximumFractionDigits: 0 })}/mo
             </span>
           </div>
           <div className="p-2 rounded-xl bg-[#18181B] border border-[#27272A]">
-            <span className="text-[10px] text-emerald-400 block font-medium">Investments (Vanguard)</span>
-            <span className="font-bold text-emerald-400 font-mono text-sm">
-              ${totalRecurringInvestments.toLocaleString(undefined, { maximumFractionDigits: 0 })}/mo
+            <span className="text-[10px] text-amber-400 block font-medium">Variable Spend</span>
+            <span className="font-bold text-amber-400 font-mono text-sm">
+              ${variableOutflow.toLocaleString(undefined, { maximumFractionDigits: 0 })}/mo
             </span>
           </div>
         </div>
@@ -774,29 +746,29 @@ export const CashBurnBreakdownDetailCard: React.FC<CardProps & { setActiveTab?: 
           {/* Summary Stats Pill Row */}
           <div className="grid grid-cols-3 gap-1.5 shrink-0">
             <div className="p-1.5 sm:p-2 rounded-xl bg-[#18181B] border border-[#27272A] text-center">
-              <span className="text-[10px] text-zinc-400 block font-medium truncate">Living Outflows</span>
+              <span className="text-[10px] text-zinc-400 block font-medium truncate">Fixed / Essential</span>
               <span className="text-xs sm:text-sm font-bold text-rose-400 font-mono">
-                ${totalLivingOutflow.toLocaleString(undefined, { maximumFractionDigits: 0 })}/mo
+                ${fixedOutflow.toLocaleString(undefined, { maximumFractionDigits: 0 })}/mo
               </span>
             </div>
             <div className="p-1.5 sm:p-2 rounded-xl bg-[#18181B] border border-[#27272A] text-center">
-              <span className="text-[10px] text-emerald-400/90 block font-medium truncate">Investments</span>
-              <span className="text-xs sm:text-sm font-bold text-emerald-400 font-mono">
-                ${totalRecurringInvestments.toLocaleString(undefined, { maximumFractionDigits: 0 })}/mo
-              </span>
-            </div>
-            <div className="p-1.5 sm:p-2 rounded-xl bg-[#18181B] border border-[#27272A] text-center">
-              <span className="text-[10px] text-amber-400/90 block font-medium truncate">Vanguard Share</span>
+              <span className="text-[10px] text-amber-400/90 block font-medium truncate">Variable Spend</span>
               <span className="text-xs sm:text-sm font-bold text-amber-400 font-mono">
-                {totalExpensesSum > 0 ? ((totalRecurringInvestments / totalExpensesSum) * 100).toFixed(0) : 0}%
+                ${variableOutflow.toLocaleString(undefined, { maximumFractionDigits: 0 })}/mo
+              </span>
+            </div>
+            <div className="p-1.5 sm:p-2 rounded-xl bg-[#18181B] border border-[#27272A] text-center">
+              <span className="text-[10px] text-emerald-400/90 block font-medium truncate">Fixed Share</span>
+              <span className="text-xs sm:text-sm font-bold text-emerald-400 font-mono">
+                {totalExpensesSum > 0 ? ((fixedOutflow / totalExpensesSum) * 100).toFixed(0) : 0}%
               </span>
             </div>
           </div>
 
-          {/* Top Category Breakdown Bars */}
-          <div className="flex-1 min-h-0 overflow-hidden space-y-1.5 py-1">
-            {sortedCategories.slice(0, 4).map((item) => {
-              const isVanguard = item.category.toLowerCase().includes("vanguard") || item.category === "Transfers";
+          {/* All Category Breakdown Bars (Scrollable with room for more categories) */}
+          <div className="flex-1 min-h-0 overflow-y-auto space-y-1.5 py-1 pr-1">
+            {sortedCategories.map((item) => {
+              const isFixed = FIXED_CATEGORY_SET.has(item.category);
               return (
                 <div
                   key={item.category}
@@ -809,7 +781,7 @@ export const CashBurnBreakdownDetailCard: React.FC<CardProps & { setActiveTab?: 
                       </span>
                       <div className="flex items-center gap-1.5 font-mono text-[11px] shrink-0">
                         <span className="font-bold text-zinc-100">
-                          ${item.monthlyAvg.toLocaleString(undefined, { maximumFractionDigits: 0 })}/mo
+                          ${item.monthlyAvg.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}/mo
                         </span>
                         <span className="text-zinc-500 text-[10px]">({item.pct.toFixed(0)}%)</span>
                       </div>
@@ -818,7 +790,7 @@ export const CashBurnBreakdownDetailCard: React.FC<CardProps & { setActiveTab?: 
                     <div className="w-full h-1.5 rounded-full bg-[#27272A] overflow-hidden flex">
                       <div
                         style={{ width: `${Math.min(100, Math.max(4, item.pct))}%` }}
-                        className={clsx("h-full rounded-full transition-all", isVanguard ? "bg-emerald-500" : "bg-rose-500/80")}
+                        className={clsx("h-full rounded-full transition-all", isFixed ? "bg-rose-500/90" : "bg-amber-500/80")}
                       />
                     </div>
                   </div>

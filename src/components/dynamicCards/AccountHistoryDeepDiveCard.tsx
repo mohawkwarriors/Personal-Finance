@@ -92,6 +92,14 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
     return getSavedPlotGranularity(cardId, 'monthly');
   });
 
+  useEffect(() => {
+    const onGranularitySync = () => {
+      setGranularity(getSavedPlotGranularity(cardId, 'monthly'));
+    };
+    window.addEventListener('plot-granularity-sync', onGranularitySync);
+    return () => window.removeEventListener('plot-granularity-sync', onGranularitySync);
+  }, [cardId]);
+
   const handleSelectGranularity = (opt: PlotGranularity) => {
     setGranularity(opt);
     savePlotGranularity(cardId, opt);

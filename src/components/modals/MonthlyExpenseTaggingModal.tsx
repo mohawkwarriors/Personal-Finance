@@ -41,6 +41,8 @@ import {
   cleanTransactionName,
   isTransferTransaction,
   isEligibleSpendTransaction,
+  identifyInternalTransfersAndDuplicates,
+  resolveTransactionCategory,
 } from '../../lib/transactionUtils';
 
 export interface LearnedCategoryRule {
@@ -198,6 +200,9 @@ export const MonthlyExpenseTaggingModal: React.FC<MonthlyExpenseTaggingModalProp
         if (fetchTransactions) await fetchTransactions();
         if (fetchAccounts) await fetchAccounts();
         await loadLearnedRules();
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('category-rules-updated'));
+        }
       }
     } catch (e) {
       console.error('Failed to run algorithm', e);
@@ -206,11 +211,14 @@ export const MonthlyExpenseTaggingModal: React.FC<MonthlyExpenseTaggingModalProp
     }
   };
 
-  // User requirement: For transactions view, only include eligible spend transactions
+  // User requirement: For transactions view, only include eligible spend transactions (excluding internal transfer pairs)
   const eligibleTransactions = useMemo(() => {
-    return (transactions || []).filter((tx: any) =>
-      isEligibleSpendTransaction(tx, accounts, classifications)
-    );
+    const internalTransferIds = identifyInternalTransfersAndDuplicates(transactions || []);
+    return (transactions || []).filter((tx: any) => {
+      const txId = tx.id || tx.transaction_id;
+      if (txId && internalTransferIds.has(txId)) return false;
+      return isEligibleSpendTransaction(tx, accounts, classifications);
+    });
   }, [transactions, accounts, classifications]);
 
   // Extract all available months (sorted chronologically)
@@ -281,8 +289,13 @@ export const MonthlyExpenseTaggingModal: React.FC<MonthlyExpenseTaggingModalProp
       }
     }
 
-    return rawTxs.filter((t) => !toExclude.has(t.id));
-  }, [eligibleTransactions, selectedMonth]);
+    return rawTxs
+      .filter((t) => !toExclude.has(t.id))
+      .map((t) => ({
+        ...t,
+        category: resolveTransactionCategory(t, learnedRules),
+      }));
+  }, [eligibleTransactions, selectedMonth, learnedRules]);
 
   // Unique accounts in this month for filter dropdown
   const uniqueAccountsInMonth = useMemo(() => {
@@ -412,6 +425,7 @@ export const MonthlyExpenseTaggingModal: React.FC<MonthlyExpenseTaggingModalProp
     'Entertainment',
     'Travel',
     'Taxes',
+    'Charity',
     'Rent',
     'Rental Property Expenses',
     'Transfers',
@@ -520,6 +534,9 @@ export const MonthlyExpenseTaggingModal: React.FC<MonthlyExpenseTaggingModalProp
         if (fetchTransactions) await fetchTransactions();
         if (fetchAccounts) await fetchAccounts();
         await loadLearnedRules();
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('category-rules-updated'));
+        }
       }
     } catch (e) {
       console.error('Failed to update category', e);
@@ -563,6 +580,9 @@ export const MonthlyExpenseTaggingModal: React.FC<MonthlyExpenseTaggingModalProp
         if (fetchTransactions) await fetchTransactions();
         if (fetchAccounts) await fetchAccounts();
         await loadLearnedRules();
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('category-rules-updated'));
+        }
       }
     } catch (e) {
       console.error('Bulk tag failed', e);
