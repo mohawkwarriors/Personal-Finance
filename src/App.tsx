@@ -622,6 +622,17 @@ export default function App() {
             } catch {}
           }
 
+          // Sync Global Plot Granularity
+          if (data.globalPlotGranularity) {
+            try { localStorage.setItem('global_plot_granularity', data.globalPlotGranularity); } catch {}
+          } else {
+            const localGran = localStorage.getItem('global_plot_granularity');
+            if (localGran) {
+              needsServerPush = true;
+              pushPayload.globalPlotGranularity = localGran;
+            }
+          }
+
           // Sync Finance Tracker Data (Manual Assets / Liabilities)
           if (data.financeTrackerData) {
             try {
@@ -821,15 +832,7 @@ export default function App() {
       return bal < 0 || t.includes('credit') || n.includes('card') || t.includes('rent') || n.includes('rent') || c.includes('rent');
     }).reduce((sum: number, a: any) => sum + Number(a.balance), 0));
 
-    const rentalLiabilitiesTotal = rentalProperties.reduce((sum: number, p: any) => {
-      const mort = Number(p.mortgageBalance) || 0;
-      if (mort > 0) return sum + mort;
-      const annTax = p.annualPropertyTax !== undefined ? Number(p.annualPropertyTax) : (Number(p.monthlyPropertyTax) || 0) * 12;
-      const annIns = p.annualInsurance !== undefined ? Number(p.annualInsurance) : (Number(p.monthlyInsurance) || 0) * 12;
-      const annHoa = p.annualHoa !== undefined ? Number(p.annualHoa) : (Number(p.monthlyHoa) || 0) * 12;
-      const annMaint = p.annualMaintenance !== undefined ? Number(p.annualMaintenance) : 2400;
-      return sum + (annTax + annIns + annHoa + annMaint) / 12;
-    }, 0);
+    const rentalLiabilitiesTotal = rentalProperties.reduce((sum: number, p: any) => sum + (Number(p.mortgageBalance) || 0), 0);
 
     const currentTotalLiabilities = realBankLiabilities + rentalLiabilitiesTotal;
     const currentNetWorth = Math.max(0, currentTotalAssets - currentTotalLiabilities);
@@ -1528,15 +1531,7 @@ export default function App() {
       return bal < 0 || t.includes('credit') || n.includes('card') || t.includes('rent') || n.includes('rent') || c.includes('rent');
     }).reduce((sum, a) => sum + Math.abs(Number(a.balance)), 0);
 
-    const rentalLiabilitiesTotal = rentalProperties.reduce((sum: number, p: any) => {
-      const mort = Number(p.mortgageBalance) || 0;
-      if (mort > 0) return sum + mort;
-      const annTax = p.annualPropertyTax !== undefined ? Number(p.annualPropertyTax) : (Number(p.monthlyPropertyTax) || 0) * 12;
-      const annIns = p.annualInsurance !== undefined ? Number(p.annualInsurance) : (Number(p.monthlyInsurance) || 0) * 12;
-      const annHoa = p.annualHoa !== undefined ? Number(p.annualHoa) : (Number(p.monthlyHoa) || 0) * 12;
-      const annMaint = p.annualMaintenance !== undefined ? Number(p.annualMaintenance) : 2400;
-      return sum + (annTax + annIns + annHoa + annMaint) / 12;
-    }, 0);
+    const rentalLiabilitiesTotal = rentalProperties.reduce((sum: number, p: any) => sum + (Number(p.mortgageBalance) || 0), 0);
 
     const currentLiabilities = realLiabilities + rentalLiabilitiesTotal;
 

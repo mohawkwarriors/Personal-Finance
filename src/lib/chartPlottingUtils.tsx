@@ -29,6 +29,13 @@ export function savePlotGranularity(cardId: string, granularity: PlotGranularity
     localStorage.setItem(`graph_plot_granularity_${cardId}`, granularity);
     localStorage.setItem('global_plot_granularity', granularity);
   } catch {}
+  try {
+    fetch('/api/account-settings', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ globalPlotGranularity: granularity }),
+    }).catch(() => {});
+  } catch {}
 }
 
 export interface TimePoint {

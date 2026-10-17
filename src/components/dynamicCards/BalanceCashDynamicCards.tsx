@@ -7,7 +7,7 @@ import {
 import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, BarChart, Bar, Cell } from 'recharts';
 import clsx from 'clsx';
 import { CardHeight, CardSize, getCardPadding } from '../../layoutConfig';
-import { isTransferTransaction, identifyInternalTransfersAndDuplicates, isEligibleSpendTransaction } from '../../lib/transactionUtils';
+import { isTransferTransaction, identifyInternalTransfersAndDuplicates, isEligibleSpendTransaction, normalizeCategory } from '../../lib/transactionUtils';
 
 interface CardProps {
   cardHeight: CardHeight;
@@ -713,10 +713,10 @@ export const CashBurnBreakdownDetailCard: React.FC<CardProps & { setActiveTab?: 
 
   expenseTxs.forEach((t) => {
     const amt = Math.abs(Number(t.amount) || 0);
-    const cat = t.category || "Other Expenses";
+    const cat = normalizeCategory(t.category);
     const desc = (t.description || t.name || "").toLowerCase();
 
-    if (desc.includes("vanguard") || desc.includes("fidelity") || desc.includes("schwab") || cat === "Investments") {
+    if (desc.includes("vanguard") || desc.includes("fidelity") || desc.includes("schwab") || (cat as string) === "Investments") {
       totalRecurringInvestments += amt;
     } else {
       totalLivingOutflow += amt;

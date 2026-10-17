@@ -497,15 +497,7 @@ export const FireMilestoneTrackerCard: React.FC<CardProps> = ({
 
   const rentalPropsList = loadRentalProperties();
   const totalRentalValue = rentalPropsList.reduce((sum: number, p: any) => sum + (Number(p.estimatedMarketValue) || 0), 0);
-  const totalRentalLiabilities = rentalPropsList.reduce((sum: number, p: any) => {
-    const mort = Number(p.mortgageBalance) || 0;
-    if (mort > 0) return sum + mort;
-    const annTax = p.annualPropertyTax !== undefined ? Number(p.annualPropertyTax) : (Number(p.monthlyPropertyTax) || 0) * 12;
-    const annIns = p.annualInsurance !== undefined ? Number(p.annualInsurance) : (Number(p.monthlyInsurance) || 0) * 12;
-    const annHoa = p.annualHoa !== undefined ? Number(p.annualHoa) : (Number(p.monthlyHoa) || 0) * 12;
-    const annMaint = p.annualMaintenance !== undefined ? Number(p.annualMaintenance) : 2400;
-    return sum + (annTax + annIns + annHoa + annMaint) / 12;
-  }, 0);
+  const totalRentalLiabilities = rentalPropsList.reduce((sum: number, p: any) => sum + (Number(p.mortgageBalance) || 0), 0);
 
   const hasLiveAccounts = accounts.length > 0;
   const totalAssets = hasLiveAccounts
