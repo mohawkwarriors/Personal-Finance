@@ -57,9 +57,10 @@ export const CategoryBudgetGuardCard: React.FC<CardProps> = ({
     catSpendMap[item.name] = item.value;
   });
 
-  const catColors = ['#F97316', '#10B981', '#EF4444', '#06B6D4', '#8B5CF6', '#F59E0B'];
+  const catColors = ['#F97316', '#10B981', '#EF4444', '#06B6D4', '#8B5CF6', '#F59E0B', '#3B82F6'];
+  const maxCategoryCount = isH4 ? 7 : isH3 ? 4 : 3;
   const categories = Object.keys(catSpendMap).length > 0
-    ? Object.entries(catSpendMap).slice(0, 5).map(([name, spent], idx) => {
+    ? Object.entries(catSpendMap).slice(0, maxCategoryCount).map(([name, spent], idx) => {
         const cap = Math.max(Math.round(spent * 1.2), 300);
         const pacing = Number(((spent / cap) * 100).toFixed(1));
         const overPaced = pacing > daysPct;
@@ -162,8 +163,8 @@ export const CategoryBudgetGuardCard: React.FC<CardProps> = ({
           <span className="text-xs font-semibold text-emerald-400 shrink-0">{categories.length} tracked</span>
         </div>
       ) : (
-        <div className="my-auto space-y-2 py-1">
-          {filteredCategories.slice(0, isH2 ? 3 : 5).map((cat) => (
+        <div className="my-auto space-y-2 py-1 overflow-hidden flex-1 min-h-0">
+          {filteredCategories.slice(0, isH4 ? 7 : isH3 ? 4 : 2).map((cat) => (
             <div key={cat.id} className="space-y-1">
               <div className="flex justify-between items-center text-xs">
                 <span className="text-[#F4F4F5] font-medium flex items-center gap-1.5">
@@ -379,7 +380,7 @@ export const MicroTransactionsRadarCard: React.FC<CardProps> = ({
       )}
 
       {isH2 && (
-        <div className="my-auto space-y-1.5 py-1 text-xs">
+        <div className="my-auto space-y-1.5 py-1 text-xs overflow-hidden">
           {isSimpleFinConnected && microTxs.length === 0 ? (
             <div className="text-zinc-400 italic">No micro-transactions under $30 detected.</div>
           ) : (
@@ -398,18 +399,20 @@ export const MicroTransactionsRadarCard: React.FC<CardProps> = ({
       )}
 
       {(isH3 || isH4) && (
-        <div className="my-auto space-y-1.5 py-1 text-xs">
+        <div className="my-auto space-y-1.5 py-1 text-xs overflow-hidden flex-1 min-h-0">
           {isSimpleFinConnected && microTxs.length === 0 ? (
             <div className="p-3 rounded-xl bg-[#18181B] border border-[#27272A] text-zinc-400">
               No small transactions under $30 recorded in synced ledger.
             </div>
           ) : (
-            (isSimpleFinConnected ? microTxs.slice(0, 4) : [
+            (isSimpleFinConnected ? microTxs.slice(0, isH4 ? 6 : 4) : [
               { description: 'Specialty Coffee & Snacks', amount: -152.40 },
               { description: 'Food Delivery Fees', amount: -94.50 },
               { description: 'Parking & Meters', amount: -118.00 },
               { description: 'In-App & Micro Services', amount: -77.90 },
-            ]).map((t, idx) => (
+              { description: 'Quick Convenience Sundries', amount: -42.50 },
+              { description: 'Vending & Small Bites', amount: -18.25 },
+            ].slice(0, isH4 ? 6 : 4)).map((t, idx) => (
               <div key={idx} className="p-2 rounded-xl bg-[#18181B] border border-[#27272A] flex justify-between items-center">
                 <span className="text-[#F4F4F5] font-medium truncate">{cleanTransactionName(t.description)}</span>
                 <span className="text-rose-400 font-bold shrink-0">-${Math.abs(Number(t.amount)).toFixed(2)}</span>

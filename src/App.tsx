@@ -4,7 +4,7 @@ import { RefreshCw, TrendingUp, AlertTriangle, Wallet, ArrowRightLeft, Banknote,
 import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, BarChart, Bar, Line, ReferenceLine, ComposedChart } from 'recharts';
 import clsx from 'clsx';
 import { format, formatDistanceToNow } from 'date-fns';
-import { LayoutConfig, loadLayoutConfig, saveLayoutConfig, parseLayoutConfigObject } from './layoutConfig';
+import { LayoutConfig, loadLayoutConfig, saveLayoutConfig, parseLayoutConfigObject, DisplayDensity, normalizeDensity, DEFAULT_LAYOUT } from './layoutConfig';
 import { renderCardComponent, CardRenderProps } from './components/CardRegistry';
 import { TabCardRenderer } from './components/TabCardRenderer';
 import { RentalPropertyToolbar } from './components/RentalPropertyToolbar';
@@ -1746,6 +1746,21 @@ export default function App() {
     fetchAccounts,
   } as any;
 
+  const currentTabDensity = normalizeDensity(layoutConfig[activeTab]?.layoutDensity);
+  const handleCycleDensity = () => {
+    const cycle: DisplayDensity[] = ['compact', 'comfortable', 'spacious'];
+    const nextIdx = (cycle.indexOf(currentTabDensity) + 1) % cycle.length;
+    const nextDensity = cycle[nextIdx];
+    const updated: LayoutConfig = {
+      ...layoutConfig,
+      [activeTab]: {
+        ...(layoutConfig[activeTab] || DEFAULT_LAYOUT[activeTab] || DEFAULT_LAYOUT.overview),
+        layoutDensity: nextDensity,
+      },
+    };
+    handleUpdateLayoutConfig(updated);
+  };
+
   return (
     <div 
       className={clsx("min-h-screen font-sans antialiased", THEME.bg, THEME.textPrimary)}
@@ -1874,6 +1889,15 @@ export default function App() {
               </button>
 
               <button
+                onClick={handleCycleDensity}
+                className="px-2.5 py-1 rounded-full text-[10px] font-medium border border-blue-500/40 bg-blue-500/10 text-blue-300 hover:bg-blue-500/20 transition-all flex items-center gap-1 shrink-0 cursor-pointer capitalize"
+                title={`Display Density: ${currentTabDensity}. Tap to toggle between Compact, Comfortable, and Spacious.`}
+              >
+                <Layers className="w-3 h-3 text-blue-400" />
+                <span>Density: {currentTabDensity}</span>
+              </button>
+
+              <button
                 onClick={() => handleToggleZakatTab(!showZakatTab)}
                 className={clsx(
                   "px-2.5 py-1 rounded-full text-[10px] font-medium border transition-all flex items-center gap-1 shrink-0 cursor-pointer",
@@ -1891,6 +1915,15 @@ export default function App() {
           <div className="hidden md:flex items-center gap-2 sm:gap-2.5 shrink-0 ml-2">
             {isEditLayoutMode && (
               <>
+                <button
+                  onClick={handleCycleDensity}
+                  className="px-2.5 py-1.5 rounded-full text-xs font-medium border border-blue-500/40 bg-blue-500/10 text-blue-300 hover:bg-blue-500/20 transition-all flex items-center gap-1.5 shrink-0 cursor-pointer capitalize"
+                  title={`Display Density: ${currentTabDensity}. Click to toggle between Compact, Comfortable, and Spacious.`}
+                >
+                  <Layers className="w-3.5 h-3.5 text-blue-400" />
+                  <span>Density: {currentTabDensity}</span>
+                </button>
+
                 <button
                   onClick={() => setIsCategorizationModalOpen(true)}
                   className="px-2.5 py-1.5 rounded-full text-xs font-medium border border-blue-500/40 bg-blue-500/10 text-blue-300 hover:bg-blue-500/20 transition-all flex items-center gap-1.5 shrink-0 cursor-pointer"

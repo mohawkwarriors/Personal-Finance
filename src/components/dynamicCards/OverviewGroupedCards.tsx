@@ -140,7 +140,7 @@ export const GroupedCreditCardsCard: React.FC<GroupedCardProps> = ({
       {!isH1 && (
         <div className="pt-2 border-t border-[#27272A]/80 space-y-1.5 text-xs overflow-hidden flex-1 min-h-0 pr-0.5">
           {hasLiveCreditCards ? (
-            creditCards.slice(0, effectiveHeight === 2 ? 2 : effectiveHeight === 3 ? 4 : 8).map((card: any) => {
+            creditCards.slice(0, effectiveHeight === 2 ? 2 : effectiveHeight === 3 ? 4 : 6).map((card: any) => {
               const cardBal = Math.abs(Number(card.balance) || 0);
               const cardLimit = Number(card.availableBalance) > 0 ? (Number(card.availableBalance) + cardBal) : 5000;
               const cardUtil = cardLimit > 0 ? (cardBal / cardLimit) * 100 : 0;
@@ -302,7 +302,7 @@ export const GroupedIncomeCard: React.FC<GroupedCardProps> = ({
       {/* Income Streams Breakdown */}
       {!isH1 && (
         <div className="pt-2 border-t border-[#27272A]/80 space-y-1.5 text-xs overflow-hidden flex-1 min-h-0 pr-0.5">
-          {sourceBreakdown.slice(0, effectiveHeight === 2 ? 2 : effectiveHeight === 3 ? 4 : 8).map((source, i) => (
+          {sourceBreakdown.slice(0, effectiveHeight === 2 ? 2 : effectiveHeight === 3 ? 4 : 6).map((source, i) => (
             <div key={i} className="flex items-center justify-between text-[#A1A1AA] hover:text-[#F4F4F5] transition-colors py-0.5">
               <div className="min-w-0 pr-2 flex items-center gap-1.5">
                 {source.isRental ? (

@@ -11,8 +11,46 @@ export interface CardDefinition {
 
 export type CardSize = 'small' | 'medium' | 'large';
 export type CardHeight = 1 | 2 | 3 | 4;
+export type DisplayDensity = 'compact' | 'comfortable' | 'spacious';
+export type LayoutDensity = DisplayDensity | 'dense' | 'standard';
 
-export function getCardPadding(height: CardHeight): string {
+export function normalizeDensity(density?: string): DisplayDensity {
+  if (density === 'compact' || density === 'dense') return 'compact';
+  if (density === 'spacious') return 'spacious';
+  return 'comfortable';
+}
+
+export function getCardPadding(height: CardHeight, densityInput?: string): string {
+  const density = normalizeDensity(densityInput);
+  if (density === 'compact') {
+    switch (height) {
+      case 1:
+        return 'p-1.5 sm:p-2.5';
+      case 2:
+        return 'p-2 sm:p-3.5';
+      case 3:
+        return 'p-2.5 sm:p-4.5';
+      case 4:
+        return 'p-3 sm:p-5';
+      default:
+        return 'p-2 sm:p-3.5';
+    }
+  }
+  if (density === 'spacious') {
+    switch (height) {
+      case 1:
+        return 'p-2.5 sm:p-4';
+      case 2:
+        return 'p-3.5 sm:p-6';
+      case 3:
+        return 'p-4 sm:p-7';
+      case 4:
+        return 'p-5 sm:p-8';
+      default:
+        return 'p-3.5 sm:p-6';
+    }
+  }
+  // 'comfortable' (default)
   switch (height) {
     case 1:
       return 'p-2 sm:p-3.5';
@@ -34,7 +72,7 @@ export interface TabCardsConfig {
   cardHeights?: Record<CardId, CardHeight>;
   customTitles?: Record<CardId, string>;
   customIcons?: Record<CardId, string>;
-  layoutDensity?: 'dense' | 'standard';
+  layoutDensity?: LayoutDensity;
 }
 
 export type LayoutConfig = Record<string, TabCardsConfig>;
@@ -320,7 +358,37 @@ export function getCardHeight(tabConfig: TabCardsConfig | undefined, cardId: Car
   return DEFAULT_CARD_HEIGHTS[cardId] || 3;
 }
 
-export function getCardHeightPx(height: CardHeight): number {
+export function getCardHeightPx(height: CardHeight, densityInput?: string): number {
+  const density = normalizeDensity(densityInput);
+  if (density === 'compact') {
+    switch (height) {
+      case 1:
+        return 100;
+      case 2:
+        return 220;
+      case 3:
+        return 340;
+      case 4:
+        return 460;
+      default:
+        return 340;
+    }
+  }
+  if (density === 'spacious') {
+    switch (height) {
+      case 1:
+        return 130;
+      case 2:
+        return 285;
+      case 3:
+        return 440;
+      case 4:
+        return 595;
+      default:
+        return 440;
+    }
+  }
+  // 'comfortable' (default)
   switch (height) {
     case 1:
       return 115;
@@ -1546,9 +1614,10 @@ export function parseLayoutConfigObject(parsed: any): LayoutConfig {
           : {};
 
       // Merge layout density
-      const layoutDensity = ['dense', 'standard'].includes(parsed[tabKey].layoutDensity)
-        ? parsed[tabKey].layoutDensity
-        : DEFAULT_LAYOUT[tabKey]?.layoutDensity || 'dense';
+      const rawDensity = parsed[tabKey].layoutDensity;
+      const layoutDensity = ['compact', 'comfortable', 'spacious', 'dense', 'standard'].includes(rawDensity)
+        ? normalizeDensity(rawDensity)
+        : normalizeDensity(DEFAULT_LAYOUT[tabKey]?.layoutDensity);
 
       merged[tabKey] = {
         cardOrder: validSavedOrder,

@@ -13,7 +13,7 @@ import clsx from 'clsx';
 import { format } from 'date-fns';
 import { cleanTransactionName, formatSmartDate, isTransferTransaction, isTrueIncomeTransaction, isTransactionMatchForAccount, isEligibleSpendTransaction, normalizeCategory, APP_CATEGORIES, getCategoryStyle, getCategoryPieColor, isTaxDeductibleCategory, isUnsureTransaction, getCategoryEmoji } from '../lib/transactionUtils';
 import { MonthlyExpenseTaggingModal, LearnedCategoryRule } from './modals/MonthlyExpenseTaggingModal';
-import { CardHeight, CardSize } from '../layoutConfig';
+import { CardHeight, CardSize, getCardPadding as getGlobalCardPadding, DisplayDensity } from '../layoutConfig';
 import { getAccountCategory, getAccountOwnership, AccountClassificationMap, AccountOwnershipMap } from '../lib/accountClassification';
 import {
   FinancialHealthScoreCard,
@@ -202,25 +202,15 @@ export interface CardRenderProps {
   spendingHiddenCategories?: string[];
   onToggleSpendingCategory?: (category: string) => void;
   isSimpleFinConnected?: boolean;
+  layoutDensity?: DisplayDensity;
 }
 
 /**
- * Returns uniform padding class based on card height to ensure consistent spacing
+ * Returns uniform padding class based on card height and density to ensure consistent spacing
  * around all 4 borders with zero cutoff.
  */
-function getCardPadding(height: CardHeight) {
-  switch (height) {
-    case 1:
-      return 'p-3 sm:p-3.5';
-    case 2:
-      return 'p-4 sm:p-5';
-    case 3:
-      return 'p-5 sm:p-6';
-    case 4:
-      return 'p-6 sm:p-7';
-    default:
-      return 'p-4 sm:p-5';
-  }
+function getCardPadding(height: CardHeight, density?: DisplayDensity) {
+  return getGlobalCardPadding(height, density);
 }
 
 const SpendTrendOverlaysCard: React.FC<{
@@ -1284,9 +1274,9 @@ const SpendCategoryBreakdownCardComponent: React.FC<{
             ) : (
               /* Height 3 & 4: Categories on LEFT (Single Column) + Classic Pie Chart on RIGHT */
               <div className="w-full flex-1 min-h-0 flex flex-row items-center justify-between gap-4 py-1">
-                {/* Categories on the Left Side: Single Column scrollable list with percentage & value */}
-                <div className="w-1/2 h-full min-h-0 overflow-hidden pr-1.5 flex flex-col justify-start py-1">
-                    {props.spendingData.slice(0, isH4 ? 8 : 6).map((entry, idx) => {
+                {/* Categories on the Left Side: Single Column list with percentage & value (dynamically scaled) */}
+                <div className="w-1/2 h-full min-h-0 overflow-hidden pr-1.5 flex flex-col justify-start gap-1.5 py-1">
+                  {props.spendingData.slice(0, isH4 ? 7 : 4).map((entry, idx) => {
                       const color = getCategoryPieColor(entry.name, idx);
                       const percentage = props.totalSpending > 0 ? ((entry.value / props.totalSpending) * 100).toFixed(1) : '0';
                       const isHovered = props.hoveredCategory === entry.name;
@@ -1428,7 +1418,7 @@ export function renderCardComponent(
   cardWidth: CardSize = 'large'
 ): React.ReactNode {
   const { THEME } = props;
-  const padding = getCardPadding(cardHeight);
+  const padding = getCardPadding(cardHeight, props.layoutDensity);
   const isH1 = cardHeight === 1;
   const isH2 = cardHeight === 2;
   const isH3 = cardHeight === 3;
@@ -1802,7 +1792,7 @@ export function renderCardComponent(
       );
     }
     case 'ov_recent_activity': {
-      const itemsToShow = isH1 ? 2 : isH2 ? 3 : isH3 ? 4 : 6;
+      const itemsToShow = isH1 ? 1 : isH2 ? 3 : isH3 ? 4 : 6;
       const displayTx = props.transactions.length > 0 ? props.transactions.slice(0, itemsToShow) : [
         { id: 'm1', description: 'Whole Foods Market', date: new Date().toISOString(), category: 'Groceries', amount: -145.20 },
         { id: 'm2', description: 'Tech Corp Payroll', date: new Date().toISOString(), category: 'Income', amount: 2900.00 },
@@ -2048,7 +2038,7 @@ export function renderCardComponent(
     }
 
     case 'cash_recent_transactions': {
-      const itemsToShow = isH1 ? 2 : isH2 ? 3 : isH3 ? 5 : 8;
+      const itemsToShow = isH1 ? 1 : isH2 ? 3 : isH3 ? 4 : 6;
       const txs = props.transactions.slice(0, itemsToShow);
 
       return (
@@ -2884,7 +2874,7 @@ export function renderCardComponent(
     }
 
     case 'income_recent_inflows': {
-      const itemsToShow = isH1 ? 2 : isH2 ? 3 : isH3 ? 5 : 8;
+      const itemsToShow = isH1 ? 1 : isH2 ? 3 : isH3 ? 4 : 6;
       const inflows = props.transactions.filter((t) => isTrueIncomeTransaction(t)).slice(0, itemsToShow);
 
       return (

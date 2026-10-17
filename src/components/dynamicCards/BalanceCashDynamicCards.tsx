@@ -676,6 +676,9 @@ export const CashBurnBreakdownDetailCard: React.FC<CardProps & { setActiveTab?: 
 }) => {
   const padding = getCardPadding(cardHeight);
   const isH1 = cardHeight === 1;
+  const isH2 = cardHeight === 2;
+  const isH3 = cardHeight === 3;
+  const isH4 = cardHeight >= 4;
 
   // Use calculateCategorySpending for 100% parity with the Spending tab and current month accurate totals
   let categorySpending = calculateCategorySpending(transactions, 'current_month', {}, accounts);
@@ -742,7 +745,92 @@ export const CashBurnBreakdownDetailCard: React.FC<CardProps & { setActiveTab?: 
             </span>
           </div>
         </div>
+      ) : isH2 ? (
+        /* Height 2: Macro breakdown with zero subcategories to eliminate scrolling */
+        <div className="flex-1 min-h-0 flex flex-col justify-between py-1 gap-2">
+          {/* Summary Stats Pill Row */}
+          <div className="grid grid-cols-3 gap-1.5 shrink-0">
+            <div className="p-1.5 sm:p-2 rounded-xl bg-[#18181B] border border-[#27272A] text-center">
+              <span className="text-[10px] text-zinc-400 block font-medium truncate">Fixed / Essential</span>
+              <span className="text-xs sm:text-sm font-bold text-rose-400 font-mono">
+                ${fixedOutflow.toLocaleString(undefined, { maximumFractionDigits: 0 })}/mo
+              </span>
+            </div>
+            <div className="p-1.5 sm:p-2 rounded-xl bg-[#18181B] border border-[#27272A] text-center">
+              <span className="text-[10px] text-amber-400/90 block font-medium truncate">Variable Spend</span>
+              <span className="text-xs sm:text-sm font-bold text-amber-400 font-mono">
+                ${variableOutflow.toLocaleString(undefined, { maximumFractionDigits: 0 })}/mo
+              </span>
+            </div>
+            <div className="p-1.5 sm:p-2 rounded-xl bg-[#18181B] border border-[#27272A] text-center">
+              <span className="text-[10px] text-emerald-400/90 block font-medium truncate">Fixed Share</span>
+              <span className="text-xs sm:text-sm font-bold text-emerald-400 font-mono">
+                {totalExpensesSum > 0 ? ((fixedOutflow / totalExpensesSum) * 100).toFixed(0) : 0}%
+              </span>
+            </div>
+          </div>
+
+          {/* Visual Outflow Proportion Bar */}
+          <div className="p-2 sm:p-2.5 rounded-xl bg-[#18181B]/70 border border-[#27272A] space-y-1.5">
+            <div className="flex items-center justify-between text-[11px] text-zinc-400">
+              <span className="flex items-center gap-1.5">
+                <span className="w-2 h-2 rounded-full bg-rose-500 shrink-0" />
+                <span className="truncate">Fixed: ${fixedOutflow.toLocaleString(undefined, { maximumFractionDigits: 0 })}/mo</span>
+              </span>
+              <span className="flex items-center gap-1.5">
+                <span className="w-2 h-2 rounded-full bg-amber-400 shrink-0" />
+                <span className="truncate">Variable: ${variableOutflow.toLocaleString(undefined, { maximumFractionDigits: 0 })}/mo</span>
+              </span>
+            </div>
+            <div className="w-full h-2 rounded-full bg-[#27272A] overflow-hidden flex gap-0.5">
+              <div
+                style={{ width: `${totalExpensesSum > 0 ? Math.max(5, (fixedOutflow / totalExpensesSum) * 100) : 50}%` }}
+                className="h-full bg-rose-500 rounded-l-full transition-all"
+              />
+              <div
+                style={{ width: `${totalExpensesSum > 0 ? Math.max(5, (variableOutflow / totalExpensesSum) * 100) : 50}%` }}
+                className="h-full bg-amber-400 rounded-r-full transition-all"
+              />
+            </div>
+          </div>
+
+          {/* Primary Outflow Driver Highlight */}
+          {sortedCategories.length > 0 && (
+            <div className="p-2 rounded-xl bg-[#18181B]/70 border border-[#27272A] flex items-center justify-between text-xs">
+              <div className="min-w-0 pr-2">
+                <span className="text-[10px] text-zinc-400 uppercase tracking-wider block font-semibold">Primary Outflow Driver</span>
+                <span className="font-semibold text-zinc-100 truncate block text-xs mt-0.5">
+                  {sortedCategories[0].category}
+                </span>
+              </div>
+              <div className="text-right shrink-0 font-mono">
+                <span className="font-bold text-amber-400 block text-xs">
+                  ${sortedCategories[0].monthlyAvg.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}/mo
+                </span>
+                <span className="text-[10px] text-zinc-500">
+                  {sortedCategories[0].pct.toFixed(0)}% of total burn
+                </span>
+              </div>
+            </div>
+          )}
+
+          {/* Footer note */}
+          <div className="pt-1.5 border-t border-[#27272A]/80 flex items-center justify-between text-[11px] text-zinc-400 shrink-0">
+            <span>Zero double-counting applied via transfer pairing</span>
+            {setActiveTab && (
+              <button
+                type="button"
+                onClick={() => setActiveTab("spending")}
+                className="text-amber-400 hover:text-amber-300 font-medium cursor-pointer transition-colors flex items-center gap-1"
+              >
+                <span>Full Analysis</span>
+                <ArrowUpRight className="w-3 h-3" />
+              </button>
+            )}
+          </div>
+        </div>
       ) : (
+        /* Height 3 & 4: Dynamically sized categories without internal scrolling (H3: top 4, H4: top 7) */
         <div className="flex-1 min-h-0 flex flex-col justify-between gap-2">
           {/* Summary Stats Pill Row */}
           <div className="grid grid-cols-3 gap-1.5 shrink-0">
@@ -766,9 +854,9 @@ export const CashBurnBreakdownDetailCard: React.FC<CardProps & { setActiveTab?: 
             </div>
           </div>
 
-          {/* All Category Breakdown Bars (Scrollable with room for more categories) */}
-          <div className="flex-1 min-h-0 overflow-y-auto space-y-1.5 py-1 pr-1">
-            {sortedCategories.map((item) => {
+          {/* Clamped Category Breakdown Bars (No scroll, perfectly sized) */}
+          <div className="flex-1 min-h-0 overflow-hidden space-y-1.5 py-0.5">
+            {sortedCategories.slice(0, isH4 ? 7 : 4).map((item) => {
               const isFixed = FIXED_CATEGORY_SET.has(item.category);
               return (
                 <div
@@ -802,12 +890,14 @@ export const CashBurnBreakdownDetailCard: React.FC<CardProps & { setActiveTab?: 
 
           {/* Footer note */}
           <div className="pt-1.5 border-t border-[#27272A]/80 flex items-center justify-between text-[11px] text-zinc-400 shrink-0">
-            <span>Zero double-counting applied via transfer pairing</span>
+            <span className="truncate">
+              Top {Math.min(sortedCategories.length, isH4 ? 7 : 4)} of {sortedCategories.length} categories (zero double-counting)
+            </span>
             {setActiveTab && (
               <button
                 type="button"
                 onClick={() => setActiveTab("spending")}
-                className="text-amber-400 hover:text-amber-300 font-medium cursor-pointer transition-colors flex items-center gap-1"
+                className="text-amber-400 hover:text-amber-300 font-medium cursor-pointer transition-colors flex items-center gap-1 shrink-0"
               >
                 <span>Full Analysis</span>
                 <ArrowUpRight className="w-3 h-3" />

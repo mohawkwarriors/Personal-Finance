@@ -951,8 +951,8 @@ export function RentalTenantLeasesCard({
       </div>
 
       {/* Units List */}
-      <div className="space-y-2 flex-1 overflow-hidden no-scrollbar pr-1">
-        {property.units.map((unit) => {
+      <div className="space-y-2 flex-1 overflow-hidden pr-1">
+        {property.units.slice(0, cardHeight === 2 ? 2 : cardHeight === 3 ? 4 : 8).map((unit) => {
           const endDate = new Date(unit.leaseEndDate);
           const today = new Date();
           const daysLeft = Math.ceil((endDate.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
@@ -1134,8 +1134,8 @@ export function RentalMaintenanceCapexCard({
       </div>
 
       {/* Recent Repairs List */}
-      <div className="space-y-1.5 sm:space-y-2 flex-1 overflow-hidden no-scrollbar pr-1 text-xs">
-        {maintenanceExpenses.slice(0, 4).map((exp) => (
+      <div className="space-y-1.5 sm:space-y-2 flex-1 overflow-hidden pr-1 text-xs">
+        {maintenanceExpenses.slice(0, cardHeight === 2 ? 1 : cardHeight === 3 ? 3 : 6).map((exp) => (
           <div
             key={exp.id}
             className="p-2 sm:p-2.5 rounded-xl bg-[#18181B] border border-[#27272A] flex items-center justify-between gap-2"

@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   GripVertical, EyeOff, ArrowUp, ArrowDown, ArrowLeft, ArrowRight, RotateCcw,
-  Check, LayoutGrid, Eye, Plus, Settings, Pencil
+  Check, LayoutGrid, Eye, Plus, Settings, Pencil, Layers, ChevronsLeft, ChevronsRight, Move
 } from 'lucide-react';
 import clsx from 'clsx';
 import { ContainerIcon, CONTAINER_ICON_OPTIONS } from './ContainerIcon';
@@ -13,6 +13,8 @@ import {
   CardId,
   CardSize,
   CardHeight,
+  DisplayDensity,
+  normalizeDensity,
   LayoutConfig,
   DEFAULT_LAYOUT,
   TAB_CARD_DEFINITIONS,
@@ -44,6 +46,14 @@ export function TabCardRenderer({
 }: TabCardRendererProps) {
   const [draggedIndex, setDraggedIndex] = useState<number | null>(null);
   const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
+  const [dropPosition, setDropPosition] = useState<'before' | 'after'>('before');
+  const [touchDragState, setTouchDragState] = useState<{
+    active: boolean;
+    fromIndex: number;
+    currentX: number;
+    currentY: number;
+    title: string;
+  } | null>(null);
 
   const [isMobile, setIsMobile] = useState(false);
   useEffect(() => {
@@ -86,40 +96,28 @@ export function TabCardRenderer({
   const hiddenCards = (currentTabConfig.hiddenCards || []).filter((id) => validCardIdsSet.has(id));
   const { THEME } = cardProps;
 
-  // Direct Drag & Drop handlers
-  const handleDragStart = (e: React.DragEvent, index: number) => {
-    e.dataTransfer.effectAllowed = 'move';
-    e.dataTransfer.setData('text/plain', index.toString());
-    setDraggedIndex(index);
-  };
-
-  const handleDragOver = (e: React.DragEvent, index: number) => {
-    e.preventDefault();
-    e.dataTransfer.dropEffect = 'move';
-    if (dragOverIndex !== index) {
-      setDragOverIndex(index);
-    }
-  };
-
-  const handleDrop = (e: React.DragEvent, targetIndex: number) => {
-    e.preventDefault();
-    if (draggedIndex === null || draggedIndex === targetIndex) {
-      setDraggedIndex(null);
-      setDragOverIndex(null);
-      return;
-    }
+  // Unified reordering core logic with before/after positioning support
+  const performReorder = (fromIndex: number, toIndex: number, position: 'before' | 'after' = 'before') => {
+    if (fromIndex === toIndex) return;
 
     const order = [...mergedOrder];
-    // Map visible indices to order indices
-    const draggedCardId = visibleCards[draggedIndex];
-    const targetCardId = visibleCards[targetIndex];
+    const draggedCardId = visibleCards[fromIndex];
+    const targetCardId = visibleCards[toIndex];
+
+    if (!draggedCardId || !targetCardId) return;
 
     const fromPos = order.indexOf(draggedCardId);
-    const toPos = order.indexOf(targetCardId);
-
-    if (fromPos === -1 || toPos === -1) return;
+    if (fromPos === -1) return;
 
     const [movedItem] = order.splice(fromPos, 1);
+
+    let toPos = order.indexOf(targetCardId);
+    if (toPos === -1) return;
+
+    if (position === 'after') {
+      toPos += 1;
+    }
+
     order.splice(toPos, 0, movedItem);
 
     const updatedConfig: LayoutConfig = {
@@ -130,6 +128,71 @@ export function TabCardRenderer({
       },
     };
     onChangeLayout(updatedConfig);
+  };
+
+  // Direct HTML5 Drag & Drop handlers
+  const handleDragStart = (e: React.DragEvent, index: number, cardTitle: string) => {
+    const target = e.target as HTMLElement;
+    // Prevent accidental drag when interacting with form controls or buttons
+    if (target.closest('input, select, button, textarea, [role="button"], .no-drag')) {
+      e.preventDefault();
+      return;
+    }
+
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/plain', index.toString());
+    setDraggedIndex(index);
+    setDropPosition('before');
+
+    // Create a compact sleek drag ghost image so huge card doesn't block the screen
+    try {
+      const ghost = document.createElement('div');
+      ghost.style.position = 'fixed';
+      ghost.style.top = '-9999px';
+      ghost.style.left = '-9999px';
+      ghost.style.padding = '8px 14px';
+      ghost.style.background = '#2563EB';
+      ghost.style.color = '#FFFFFF';
+      ghost.style.borderRadius = '10px';
+      ghost.style.fontSize = '12px';
+      ghost.style.fontWeight = '600';
+      ghost.style.boxShadow = '0 10px 25px -5px rgba(37, 99, 235, 0.5)';
+      ghost.style.zIndex = '99999';
+      ghost.style.pointerEvents = 'none';
+      ghost.innerText = `Reordering: ${cardTitle}`;
+      document.body.appendChild(ghost);
+      e.dataTransfer.setDragImage(ghost, 20, 20);
+      setTimeout(() => {
+        if (document.body.contains(ghost)) {
+          document.body.removeChild(ghost);
+        }
+      }, 0);
+    } catch {
+      // fallback
+    }
+  };
+
+  const handleDragOver = (e: React.DragEvent, index: number) => {
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+
+    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    const relY = e.clientY - rect.top;
+    const relX = e.clientX - rect.left;
+    const isAfter = (relY > rect.height * 0.5) || (relX > rect.width * 0.5 && relY > rect.height * 0.25);
+    const position: 'before' | 'after' = isAfter ? 'after' : 'before';
+
+    if (dragOverIndex !== index || dropPosition !== position) {
+      setDragOverIndex(index);
+      setDropPosition(position);
+    }
+  };
+
+  const handleDrop = (e: React.DragEvent, targetIndex: number) => {
+    e.preventDefault();
+    if (draggedIndex !== null && (draggedIndex !== targetIndex || dropPosition === 'after')) {
+      performReorder(draggedIndex, targetIndex, dropPosition);
+    }
     setDraggedIndex(null);
     setDragOverIndex(null);
   };
@@ -139,27 +202,84 @@ export function TabCardRenderer({
     setDragOverIndex(null);
   };
 
-  // Nudge card up or down
+  // Touch drag handlers for mobile & tablet screens
+  const handleTouchStart = (e: React.TouchEvent, index: number, cardTitle: string) => {
+    if (!isEditMode) return;
+    const touch = e.touches[0];
+    if (!touch) return;
+    setDraggedIndex(index);
+    setTouchDragState({
+      active: true,
+      fromIndex: index,
+      currentX: touch.clientX,
+      currentY: touch.clientY,
+      title: cardTitle,
+    });
+  };
+
+  const handleTouchMove = (e: React.TouchEvent) => {
+    if (!touchDragState || !touchDragState.active) return;
+    const touch = e.touches[0];
+    if (!touch) return;
+
+    setTouchDragState((prev) =>
+      prev ? { ...prev, currentX: touch.clientX, currentY: touch.clientY } : null
+    );
+
+    const targetEl = document.elementFromPoint(touch.clientX, touch.clientY);
+    const cardEl = targetEl?.closest('[data-card-index]') as HTMLElement | null;
+    if (cardEl) {
+      const targetIdx = Number(cardEl.getAttribute('data-card-index'));
+      if (!isNaN(targetIdx)) {
+        const rect = cardEl.getBoundingClientRect();
+        const isAfter = touch.clientY - rect.top > rect.height * 0.5;
+        if (dragOverIndex !== targetIdx || dropPosition !== (isAfter ? 'after' : 'before')) {
+          setDragOverIndex(targetIdx);
+          setDropPosition(isAfter ? 'after' : 'before');
+        }
+      }
+    }
+  };
+
+  const handleTouchEnd = () => {
+    if (touchDragState && dragOverIndex !== null && (dragOverIndex !== touchDragState.fromIndex || dropPosition === 'after')) {
+      performReorder(touchDragState.fromIndex, dragOverIndex, dropPosition);
+    }
+    setTouchDragState(null);
+    setDraggedIndex(null);
+    setDragOverIndex(null);
+  };
+
+  // Nudge card left or right
   const handleMoveCard = (cardId: CardId, direction: 'up' | 'down') => {
-    const order = [...mergedOrder];
-    const currentIndex = order.indexOf(cardId);
+    const currentIndex = visibleCards.indexOf(cardId);
     if (currentIndex === -1) return;
 
     const targetIndex = direction === 'up' ? currentIndex - 1 : currentIndex + 1;
-    if (targetIndex < 0 || targetIndex >= order.length) return;
+    if (targetIndex < 0 || targetIndex >= visibleCards.length) return;
 
-    const temp = order[currentIndex];
-    order[currentIndex] = order[targetIndex];
-    order[targetIndex] = temp;
+    performReorder(currentIndex, targetIndex, direction === 'up' ? 'before' : 'after');
+  };
 
-    const updatedConfig: LayoutConfig = {
-      ...layoutConfig,
-      [activeTab]: {
-        ...currentTabConfig,
-        cardOrder: order,
-      },
-    };
-    onChangeLayout(updatedConfig);
+  // Direct position jump
+  const handleMoveCardToPosition = (cardId: CardId, targetIndex: number) => {
+    const currentIndex = visibleCards.indexOf(cardId);
+    if (currentIndex === -1 || currentIndex === targetIndex) return;
+    performReorder(currentIndex, targetIndex, currentIndex < targetIndex ? 'after' : 'before');
+  };
+
+  // Jump to First position
+  const handleMoveToTop = (cardId: CardId) => {
+    const currentIndex = visibleCards.indexOf(cardId);
+    if (currentIndex <= 0) return;
+    performReorder(currentIndex, 0, 'before');
+  };
+
+  // Jump to Last position
+  const handleMoveToBottom = (cardId: CardId) => {
+    const currentIndex = visibleCards.indexOf(cardId);
+    if (currentIndex === -1 || currentIndex === visibleCards.length - 1) return;
+    performReorder(currentIndex, visibleCards.length - 1, 'after');
   };
 
   // Size change (Width: small, medium, large)
@@ -279,18 +399,27 @@ export function TabCardRenderer({
     onChangeLayout(updatedConfig);
   };
 
-  // Toggle grid flow density ('dense' vs 'standard')
-  const handleToggleDensity = () => {
-    const currentDensity = currentTabConfig.layoutDensity || 'dense';
-    const newDensity = currentDensity === 'dense' ? 'standard' : 'dense';
-    const updatedConfig: LayoutConfig = {
-      ...layoutConfig,
-      [activeTab]: {
-        ...currentTabConfig,
-        layoutDensity: newDensity,
-      },
-    };
-    onChangeLayout(updatedConfig);
+  // Set display density ('compact' | 'comfortable' | 'spacious')
+  const handleDensityChange = (newDensity: DisplayDensity, applyToAll: boolean = false) => {
+    if (applyToAll) {
+      const updatedConfig: LayoutConfig = { ...layoutConfig };
+      for (const tabKey of Object.keys(updatedConfig)) {
+        updatedConfig[tabKey] = {
+          ...updatedConfig[tabKey],
+          layoutDensity: newDensity,
+        };
+      }
+      onChangeLayout(updatedConfig);
+    } else {
+      const updatedConfig: LayoutConfig = {
+        ...layoutConfig,
+        [activeTab]: {
+          ...currentTabConfig,
+          layoutDensity: newDensity,
+        },
+      };
+      onChangeLayout(updatedConfig);
+    }
   };
 
   // Reset tab to default layout
@@ -351,12 +480,49 @@ export function TabCardRenderer({
                     </span>
                   </div>
                   <p className="text-[11px] text-zinc-400">
-                    Reorder, resize, rename titles, or select container icons for individual cards.
+                    Reorder, resize, rename titles, choose density, or select container icons for individual cards.
                   </p>
                 </div>
               </div>
 
-              <div className="flex items-center gap-2 shrink-0">
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                {/* Density Segmented Control */}
+                <div className="flex items-center gap-1 bg-[#18181B] p-1 rounded-xl border border-[#27272A] shrink-0">
+                  <span className="text-[10px] font-semibold text-zinc-400 px-1.5 flex items-center gap-1">
+                    <Layers className="w-3 h-3 text-blue-400" />
+                    <span className="hidden sm:inline">Density:</span>
+                  </span>
+                  <div className="inline-flex items-center p-0.5 bg-[#121214] rounded-lg border border-[#27272A]">
+                    {(['compact', 'comfortable', 'spacious'] as const).map((densityOption) => {
+                      const isSelected = activeDensity === densityOption;
+                      return (
+                        <button
+                          key={densityOption}
+                          type="button"
+                          onClick={() => handleDensityChange(densityOption)}
+                          className={clsx(
+                            "px-2.5 py-1 rounded-md text-[11px] font-medium transition-all capitalize cursor-pointer",
+                            isSelected
+                              ? "bg-blue-600 text-white font-semibold shadow-sm"
+                              : "text-zinc-400 hover:text-white"
+                          )}
+                          title={`Set ${densityOption} density for ${activeTab} tab`}
+                        >
+                          {densityOption}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleDensityChange(activeDensity, true)}
+                    className="px-2 py-1 text-[10px] text-zinc-400 hover:text-blue-300 hover:bg-[#27272A] rounded-md transition-colors whitespace-nowrap cursor-pointer"
+                    title="Apply current density to all dashboard tabs"
+                  >
+                    All Tabs
+                  </button>
+                </div>
+
                 <button
                   type="button"
                   onClick={handleSetAllIconsToApp}
@@ -370,18 +536,57 @@ export function TabCardRenderer({
             </div>
           )}
 
+          {/* Active Dragging Reorder Banner */}
+          {isEditMode && (draggedIndex !== null || (touchDragState && touchDragState.active)) && (
+            <div className="mb-3.5 p-2.5 px-4 rounded-xl bg-gradient-to-r from-blue-600/20 via-indigo-600/20 to-blue-600/20 border border-blue-500/40 text-blue-200 text-xs flex items-center justify-between shadow-lg shadow-blue-500/10 animate-pulse">
+              <div className="flex items-center gap-2.5">
+                <div className="w-6 h-6 rounded-lg bg-blue-500/20 border border-blue-400/30 flex items-center justify-center shrink-0">
+                  <Move className="w-3.5 h-3.5 text-blue-300" />
+                </div>
+                <div>
+                  <span className="font-semibold text-white">
+                    Reordering: {visibleCards[draggedIndex ?? touchDragState?.fromIndex ?? 0] ? (currentTabConfig.customTitles?.[visibleCards[draggedIndex ?? touchDragState?.fromIndex ?? 0]] || tabDefs.find(d => d.id === visibleCards[draggedIndex ?? touchDragState?.fromIndex ?? 0])?.title || 'Card') : 'Card'}
+                  </span>
+                  <span className="text-zinc-400 text-[11px] block sm:inline sm:ml-2">
+                    Drag over any card's top or bottom half to place before or after it
+                  </span>
+                </div>
+              </div>
+              <span className="text-[10px] font-mono font-bold bg-blue-500/30 px-2.5 py-1 rounded-full text-blue-200 border border-blue-400/40 shrink-0">
+                {dropPosition === 'before' ? '↓ Drop Before' : '↑ Drop After'} Target
+              </span>
+            </div>
+          )}
+
           {/* Bento Grid with Direct Drag & Drop and Sizing */}
           <div
-          className={clsx(
-            "grid grid-cols-12 gap-3.5 sm:gap-6 items-stretch",
-            (currentTabConfig.layoutDensity || 'dense') === 'dense' && "grid-flow-dense",
-            isMobile ? "auto-rows-auto" : (isEditMode ? "auto-rows-[159px]" : "auto-rows-[115px]")
-          )}
-        >
+            className={clsx(
+              "grid grid-cols-12 items-stretch transition-all duration-200",
+              activeDensity === 'compact'
+                ? "gap-2.5 sm:gap-4"
+                : activeDensity === 'spacious'
+                ? "gap-4 sm:gap-7"
+                : "gap-3.5 sm:gap-6",
+              "grid-flow-dense",
+              isMobile
+                ? "auto-rows-auto"
+                : isEditMode
+                ? activeDensity === 'compact'
+                  ? "auto-rows-[140px]"
+                  : activeDensity === 'spacious'
+                  ? "auto-rows-[178px]"
+                  : "auto-rows-[159px]"
+                : activeDensity === 'compact'
+                ? "auto-rows-[100px]"
+                : activeDensity === 'spacious'
+                ? "auto-rows-[130px]"
+                : "auto-rows-[115px]"
+            )}
+          >
           {visibleCards.map((cardId, index) => {
             const size = getCardSize(currentTabConfig, cardId);
             const height = getCardHeight(currentTabConfig, cardId);
-            const heightPx = getCardHeightPx(height);
+            const heightPx = getCardHeightPx(height, activeDensity);
             const colSpan = getCardColSpanClass(size);
             const isDragging = isEditMode && draggedIndex === index;
             const isDragOver = isEditMode && dragOverIndex === index && draggedIndex !== index;
@@ -398,18 +603,31 @@ export function TabCardRenderer({
               ...cardProps,
               isEditMode,
               isMobile,
+              layoutDensity: activeDensity,
               customTitles: currentTabConfig.customTitles || {},
               customIcons: currentTabConfig.customIcons || {},
             }, height, size);
             if (!rendered) return null;
 
-            // In Mobile, scale base heights to be 10% taller for improved breathing room
+            // In Mobile, scale base heights according to active density
             let baseHeightPx = heightPx;
             if (isMobile) {
-              if (height === 1) baseHeightPx = 136; // 124 * 1.10 = 136.4
-              else if (height === 2) baseHeightPx = 266; // 242 * 1.10 = 266.2
-              else if (height === 3) baseHeightPx = 411; // 374 * 1.10 = 411.4
-              else if (height === 4) baseHeightPx = 545; // 495 * 1.10 = 544.5
+              if (activeDensity === 'compact') {
+                if (height === 1) baseHeightPx = 118;
+                else if (height === 2) baseHeightPx = 236;
+                else if (height === 3) baseHeightPx = 360;
+                else if (height === 4) baseHeightPx = 480;
+              } else if (activeDensity === 'spacious') {
+                if (height === 1) baseHeightPx = 150;
+                else if (height === 2) baseHeightPx = 300;
+                else if (height === 3) baseHeightPx = 460;
+                else if (height === 4) baseHeightPx = 610;
+              } else {
+                if (height === 1) baseHeightPx = 136;
+                else if (height === 2) baseHeightPx = 266;
+                else if (height === 3) baseHeightPx = 411;
+                else if (height === 4) baseHeightPx = 545;
+              }
             }
 
             // In Edit Mode, allocate exact extra height for the control header. If renamed, allocate header room so content isn't squeezed.
@@ -422,8 +640,9 @@ export function TabCardRenderer({
                 key={cardId}
                 layout
                 transition={{ duration: 0.2 }}
+                data-card-index={index}
                 draggable={isEditMode}
-                onDragStart={isEditMode ? ((e: any) => handleDragStart(e, index)) : undefined}
+                onDragStart={isEditMode ? ((e: any) => handleDragStart(e, index, activeTitle)) : undefined}
                 onDragOver={isEditMode ? ((e: any) => handleDragOver(e, index)) : undefined}
                 onDrop={isEditMode ? ((e: any) => handleDrop(e, index)) : undefined}
                 onDragEnd={isEditMode ? (() => handleDragEnd()) : undefined}
@@ -433,34 +652,67 @@ export function TabCardRenderer({
                   isEditMode
                     ? "border-blue-500/40 bg-[#141417] shadow-lg shadow-blue-500/5 select-none"
                     : "border-[#27272A] bg-[#141417] hover:border-[#3F3F46] shadow-sm",
-                  isDragging && "opacity-40 scale-[0.98] ring-2 ring-blue-500 shadow-2xl z-20",
-                  isDragOver && "ring-2 ring-blue-500 bg-blue-500/10 shadow-lg shadow-blue-500/20 z-10"
+                  isDragging && "opacity-25 scale-[0.98] ring-2 ring-dashed ring-blue-500 shadow-inner z-10",
+                  isDragOver && "ring-2 ring-blue-500 bg-blue-500/[0.04] shadow-xl shadow-blue-500/20 scale-[1.008] z-20"
                 )}
                 style={{
                   gridRow: isMobile ? 'auto' : `span ${height} / span ${height}`,
-                  height: isMobile ? 'auto' : `${effectiveHeightPx}px`,
+                  height: isMobile ? 'auto' : '100%',
                   minHeight: `${effectiveHeightPx}px`,
                 }}
               >
-                {/* Drop Indicator Bar */}
-                {isDragOver && (
-                  <div className="absolute top-0 left-0 right-0 h-1.5 bg-blue-500 z-30 shadow-md shadow-blue-500/50 animate-pulse" />
+                {/* Precision Drop Indicator Bars with Location Pill */}
+                {isDragOver && dropPosition === 'before' && (
+                  <div className="absolute -top-1.5 left-0 right-0 z-40 flex items-center justify-center pointer-events-none">
+                    <div className="w-full h-1 bg-gradient-to-r from-blue-500 via-indigo-400 to-blue-500 rounded-full shadow-lg shadow-blue-500/60 animate-pulse" />
+                    <span className="absolute -top-3 bg-blue-600 text-white font-bold text-[9px] px-2 py-0.5 rounded-full border border-blue-400 shadow-xl flex items-center gap-1">
+                      <ArrowUp className="w-2.5 h-2.5" />
+                      <span>Place before #{index + 1}</span>
+                    </span>
+                  </div>
+                )}
+                {isDragOver && dropPosition === 'after' && (
+                  <div className="absolute -bottom-1.5 left-0 right-0 z-40 flex items-center justify-center pointer-events-none">
+                    <div className="w-full h-1 bg-gradient-to-r from-blue-500 via-indigo-400 to-blue-500 rounded-full shadow-lg shadow-blue-500/60 animate-pulse" />
+                    <span className="absolute -bottom-3 bg-blue-600 text-white font-bold text-[9px] px-2 py-0.5 rounded-full border border-blue-400 shadow-xl flex items-center gap-1">
+                      <ArrowDown className="w-2.5 h-2.5" />
+                      <span>Place after #{index + 1}</span>
+                    </span>
+                  </div>
                 )}
 
                 {/* Edit Mode Control Header Bar: Only shown when Settings is toggled ON */}
                 {isEditMode && (
                   <div className="p-2 sm:p-2.5 px-3 border-b border-[#27272A] bg-[#121214] flex flex-wrap items-center justify-between gap-2 flex-shrink-0 z-20">
-                    {/* Left: Drag Handle, Number, Rename Title Input with Auto-Save */}
-                    <div className="flex items-center gap-2 min-w-0 flex-1 max-w-[280px] sm:max-w-[340px]">
+                    {/* Left: Drag Handle, Position Jump Selector, Rename Title Input with Auto-Save */}
+                    <div className="flex items-center gap-2 min-w-0 flex-1 max-w-[290px] sm:max-w-[360px]">
                       <div
-                        className="cursor-grab active:cursor-grabbing p-1 rounded-md text-[#71717A] hover:text-[#F4F4F5] hover:bg-[#27272A] transition-colors shrink-0"
-                        title="Click and drag to reorder"
+                        draggable={isEditMode}
+                        onDragStart={isEditMode ? ((e: any) => handleDragStart(e, index, activeTitle)) : undefined}
+                        onTouchStart={(e) => handleTouchStart(e, index, activeTitle)}
+                        onTouchMove={handleTouchMove}
+                        onTouchEnd={handleTouchEnd}
+                        className="cursor-grab active:cursor-grabbing p-1.5 rounded-lg text-blue-400 bg-blue-500/10 hover:bg-blue-500/20 border border-blue-500/30 hover:border-blue-500/50 transition-all shrink-0 active:scale-95 touch-none"
+                        title="Click & drag or touch & drag to reorder"
                       >
                         <GripVertical className="w-4 h-4" />
                       </div>
-                      <div className="w-5 h-5 rounded-md bg-[#27272A] text-[#A1A1AA] text-[10px] font-mono font-semibold flex items-center justify-center shrink-0">
-                        #{index + 1}
+
+                      {/* Position Jump Dropdown */}
+                      <div className="relative flex items-center shrink-0" title={`Current position #${index + 1}. Click to jump to any position.`}>
+                        <select
+                          value={index}
+                          onChange={(e) => handleMoveCardToPosition(cardId, Number(e.target.value))}
+                          className="appearance-none bg-[#27272A] hover:bg-[#3F3F46] focus:bg-[#18181B] text-[#A1A1AA] hover:text-[#F4F4F5] text-[10px] font-mono font-bold px-1.5 py-0.5 rounded-md border border-[#3F3F46] cursor-pointer transition-colors outline-none text-center"
+                        >
+                          {visibleCards.map((_, pIdx) => (
+                            <option key={pIdx} value={pIdx} className="bg-[#18181B] text-white">
+                              #{pIdx + 1}
+                            </option>
+                          ))}
+                        </select>
                       </div>
+
                       <div className="relative flex items-center w-full min-w-0">
                         <input
                           type="text"
@@ -468,7 +720,7 @@ export function TabCardRenderer({
                           onChange={(e) => handleTitleChange(cardId, e.target.value)}
                           placeholder="Rename card title..."
                           title="Rename card title (auto-saved)"
-                          className="w-full text-xs font-semibold text-[#F4F4F5] bg-[#18181B] hover:bg-[#27272A] focus:bg-[#0A0A0C] border border-[#3F3F46] focus:border-blue-400 rounded-md pl-6 pr-6 py-0.5 transition-colors outline-none"
+                          className="no-drag w-full text-xs font-semibold text-[#F4F4F5] bg-[#18181B] hover:bg-[#27272A] focus:bg-[#0A0A0C] border border-[#3F3F46] focus:border-blue-400 rounded-md pl-6 pr-6 py-0.5 transition-colors outline-none"
                         />
                         <Pencil className="w-3 h-3 text-[#A1A1AA] absolute left-2 pointer-events-none" />
                         {hasCustomTitle && (
@@ -583,8 +835,22 @@ export function TabCardRenderer({
                         ))}
                       </div>
 
-                      {/* Move Nudgers */}
+                      {/* Move Nudgers with Jump to First & Jump to Last */}
                       <div className="flex items-center gap-0.5 bg-[#1A1A1E] p-0.5 rounded-lg border border-[#27272A]">
+                        <button
+                          type="button"
+                          onClick={() => handleMoveToTop(cardId)}
+                          disabled={isFirst}
+                          className={clsx(
+                            "w-6 h-6 rounded flex items-center justify-center transition-all",
+                            isFirst
+                              ? "text-[#3F3F46] cursor-not-allowed"
+                              : "text-[#A1A1AA] hover:text-[#F4F4F5] hover:bg-[#27272A]"
+                          )}
+                          title="Jump to very first position (#1)"
+                        >
+                          <ChevronsLeft className="w-3.5 h-3.5" />
+                        </button>
                         <button
                           type="button"
                           onClick={() => handleMoveCard(cardId, 'up')}
@@ -612,6 +878,20 @@ export function TabCardRenderer({
                           title="Move card right / later in layout"
                         >
                           <ArrowRight className="w-3 h-3" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleMoveToBottom(cardId)}
+                          disabled={isLast}
+                          className={clsx(
+                            "w-6 h-6 rounded flex items-center justify-center transition-all",
+                            isLast
+                              ? "text-[#3F3F46] cursor-not-allowed"
+                              : "text-[#A1A1AA] hover:text-[#F4F4F5] hover:bg-[#27272A]"
+                          )}
+                          title={`Jump to very last position (#${visibleCards.length})`}
+                        >
+                          <ChevronsRight className="w-3.5 h-3.5" />
                         </button>
                       </div>
 
@@ -770,6 +1050,21 @@ export function TabCardRenderer({
               );
             })}
           </div>
+        </div>
+      )}
+
+      {/* Floating Touch Drag Pill for Mobile & Tablet Touch Reordering */}
+      {touchDragState && touchDragState.active && (
+        <div
+          style={{
+            left: `${touchDragState.currentX}px`,
+            top: `${touchDragState.currentY - 60}px`,
+            transform: 'translate(-50%, -50%)',
+          }}
+          className="fixed z-[9999] pointer-events-none px-3.5 py-2 bg-blue-600 text-white font-semibold text-xs rounded-xl shadow-2xl flex items-center gap-2 border border-blue-400 ring-4 ring-blue-500/25"
+        >
+          <GripVertical className="w-3.5 h-3.5 animate-pulse" />
+          <span className="truncate max-w-[200px]">Moving: {touchDragState.title}</span>
         </div>
       )}
     </motion.div>

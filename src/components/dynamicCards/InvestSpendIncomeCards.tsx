@@ -412,18 +412,20 @@ export const SubscriptionsOptimizerCard: React.FC<CardProps> = ({
       )}
 
       {(isH3 || isH4) && (
-        <div className="my-auto space-y-1.5 py-1 text-xs">
+        <div className="my-auto space-y-1.5 py-1 text-xs overflow-hidden flex-1 min-h-0">
           {isSimpleFinConnected && detectedSubs.length === 0 ? (
             <div className="p-3 rounded-xl bg-[#18181B] border border-[#27272A] text-zinc-400 text-xs">
               No active subscription recurring charges found among your synchronized transactions.
             </div>
           ) : (
-            (isSimpleFinConnected ? detectedSubs.slice(0, 4) : [
+            (isSimpleFinConnected ? detectedSubs.slice(0, isH4 ? 6 : 4) : [
               { description: 'Netflix Standard', amount: -15.49 },
               { description: 'Spotify Family', amount: -19.99 },
               { description: 'Apple One Individual', amount: -19.95 },
-              { description: 'iCloud+ Storage', amount: -9.99 }
-            ]).map((s, idx) => (
+              { description: 'iCloud+ Storage', amount: -9.99 },
+              { description: 'Gym Membership', amount: -49.00 },
+              { description: 'ChatGPT Plus', amount: -20.00 },
+            ].slice(0, isH4 ? 6 : 4)).map((s, idx) => (
               <div key={idx} className="flex justify-between p-1.5 rounded bg-[#18181B] border border-[#27272A]">
                 <span className="text-[#A1A1AA] truncate">{cleanTransactionName(s.description)}</span>
                 <span className="text-[#F4F4F5] font-semibold">${Math.abs(Number(s.amount)).toFixed(2)}/mo</span>
@@ -556,19 +558,21 @@ export const MerchantLeaderboardCard: React.FC<CardProps> = ({
 
   const sortedMerchants = Object.values(merchantMap).sort((a, b) => b.amount - a.amount);
   const topMerchants = sortedMerchants.length > 0
-    ? sortedMerchants.slice(0, 5)
+    ? sortedMerchants.slice(0, 7)
     : (isSimpleFinConnected ? [] : [
         { name: 'Amazon', amount: 412, count: 6 },
         { name: 'Whole Foods', amount: 328, count: 4 },
         { name: 'Trader Joes', amount: 245, count: 3 },
         { name: 'Uber & Lyft', amount: 164, count: 5 },
         { name: 'Apple', amount: 109, count: 2 },
+        { name: 'Target', amount: 89, count: 2 },
+        { name: 'Starbucks', amount: 64, count: 9 },
       ]);
 
   const topTotal = topMerchants.reduce((sum, m) => sum + m.amount, 0);
 
   return (
-    <div className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
+    <div className={clsx("w-full h-full flex flex-col justify-between select-text overflow-hidden", padding)}>
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
           <div className="w-7 h-7 rounded-lg bg-orange-500/10 flex items-center justify-center shrink-0">
@@ -600,7 +604,7 @@ export const MerchantLeaderboardCard: React.FC<CardProps> = ({
       )}
 
       {isH2 && (
-        <div className="space-y-1.5 my-auto text-xs">
+        <div className="space-y-1.5 my-auto text-xs overflow-hidden">
           {topMerchants.length === 0 ? (
             <div className="text-[#A1A1AA] italic py-1">No merchant transactions recorded.</div>
           ) : (
@@ -615,14 +619,14 @@ export const MerchantLeaderboardCard: React.FC<CardProps> = ({
       )}
 
       {(isH3 || isH4) && (
-        <div className="my-auto flex flex-col justify-center flex-1 py-1">
+        <div className="my-auto flex flex-col justify-center flex-1 py-1 overflow-hidden min-h-0">
           {topMerchants.length === 0 ? (
             <div className="p-3 rounded-xl bg-[#18181B] border border-[#27272A] text-zinc-400 text-xs">
               No merchant transactions recorded yet in synchronized accounts.
             </div>
           ) : (
-            <div className="space-y-1.5">
-              {topMerchants.map((m, idx) => (
+            <div className="space-y-1.5 overflow-hidden flex-1 min-h-0 flex flex-col justify-center">
+              {topMerchants.slice(0, isH4 ? 7 : 4).map((m, idx) => (
                 <div key={idx} className="flex items-center justify-between p-1.5 rounded-lg bg-[#18181B] border border-[#27272A] text-xs">
                   <span className="text-[#F4F4F5] font-medium truncate">{idx + 1}. {m.name}</span>
                   <span className="text-orange-400 font-semibold shrink-0">${m.amount.toFixed(2)} ({m.count}x)</span>
