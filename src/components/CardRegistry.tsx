@@ -932,7 +932,7 @@ const SpendCategoryBreakdownCardComponent: React.FC<{
             ) : isH2 ? (
               <div className="flex flex-col w-full flex-1 min-h-0 justify-between gap-2.5 py-1">
                 <div className="w-full grid grid-cols-2 gap-1.5 shrink-0 overflow-hidden">
-                  {props.spendingData.slice(0, 4).map((entry, idx) => {
+                  {props.spendingData.slice(0, 6).map((entry, idx) => {
                     const color = getCategoryPieColor(entry.name, idx);
                     const percentage = props.totalSpending > 0 ? ((entry.value / props.totalSpending) * 100).toFixed(1) : '0';
                     const isHovered = props.hoveredCategory === entry.name;
@@ -1183,7 +1183,7 @@ const SpendCategoryBreakdownCardComponent: React.FC<{
                 {/* Categories on the Left Side - Single Column */}
                 <div className="w-1/2 h-full flex flex-col justify-start overflow-hidden pr-1.5">
                   <div className="flex flex-col gap-1.5 w-full">
-                    {props.spendingData.slice(0, 3).map((entry, idx) => {
+                    {props.spendingData.slice(0, 4).map((entry, idx) => {
                       const color = getCategoryPieColor(entry.name, idx);
                       const percentage = props.totalSpending > 0 ? ((entry.value / props.totalSpending) * 100).toFixed(1) : '0';
                       const isHovered = props.hoveredCategory === entry.name;
@@ -1286,7 +1286,7 @@ const SpendCategoryBreakdownCardComponent: React.FC<{
               <div className="w-full flex-1 min-h-0 flex flex-row items-center justify-between gap-4 py-1">
                 {/* Categories on the Left Side: Single Column scrollable list with percentage & value */}
                 <div className="w-1/2 h-full min-h-0 overflow-hidden pr-1.5 flex flex-col justify-start py-1">
-                    {props.spendingData.slice(0, isH4 ? 5 : 3).map((entry, idx) => {
+                    {props.spendingData.slice(0, isH4 ? 8 : 6).map((entry, idx) => {
                       const color = getCategoryPieColor(entry.name, idx);
                       const percentage = props.totalSpending > 0 ? ((entry.value / props.totalSpending) * 100).toFixed(1) : '0';
                       const isHovered = props.hoveredCategory === entry.name;

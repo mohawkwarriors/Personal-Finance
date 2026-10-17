@@ -7,7 +7,7 @@ import {
 import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, BarChart, Bar, Cell } from 'recharts';
 import clsx from 'clsx';
 import { CardHeight, CardSize, getCardPadding } from '../../layoutConfig';
-import { isTransferTransaction, identifyInternalTransfersAndDuplicates, isEligibleSpendTransaction, normalizeCategory } from '../../lib/transactionUtils';
+import { isTransferTransaction, identifyInternalTransfersAndDuplicates, isEligibleSpendTransaction, normalizeCategory, calculateCategorySpending } from '../../lib/transactionUtils';
 
 interface CardProps {
   cardHeight: CardHeight;
@@ -697,49 +697,33 @@ export const CashBurnBreakdownDetailCard: React.FC<CardProps & { setActiveTab?: 
   const padding = getCardPadding(cardHeight);
   const isH1 = cardHeight === 1;
 
-  // Run anti-duplication pipeline
-  const internalTransferIds = identifyInternalTransfersAndDuplicates(transactions);
-  const expenseTxs = (transactions || []).filter((t) => {
-    const tId = t.id || t.transaction_id;
-    const isInternalPair = tId && internalTransferIds.has(tId);
-    if (isInternalPair) return false;
-    return isEligibleSpendTransaction(t, accounts, {}, { includeVanguardInvestments: true });
-  });
-
-  // Category & Investment Grouping
-  const categoryBreakdown: Record<string, { total: number; count: number }> = {};
+  // Use calculateCategorySpending for 100% parity with the Spending tab and current month accurate totals
+  const categorySpending = calculateCategorySpending(transactions, 'current_month');
   let totalLivingOutflow = 0;
   let totalRecurringInvestments = 0;
 
-  expenseTxs.forEach((t) => {
-    const amt = Math.abs(Number(t.amount) || 0);
-    const cat = normalizeCategory(t.category);
-    const desc = (t.description || t.name || "").toLowerCase();
-
-    if (desc.includes("vanguard") || desc.includes("fidelity") || desc.includes("schwab") || (cat as string) === "Investments") {
-      totalRecurringInvestments += amt;
+  categorySpending.forEach((item) => {
+    if (
+      item.name.toLowerCase().includes("vanguard") ||
+      item.name.toLowerCase().includes("fidelity") ||
+      item.name.toLowerCase().includes("schwab") ||
+      item.name === "Investments"
+    ) {
+      totalRecurringInvestments += item.value;
     } else {
-      totalLivingOutflow += amt;
+      totalLivingOutflow += item.value;
     }
-
-    if (!categoryBreakdown[cat]) {
-      categoryBreakdown[cat] = { total: 0, count: 0 };
-    }
-    categoryBreakdown[cat].total += amt;
-    categoryBreakdown[cat].count += 1;
   });
 
-  const monthsCount = Math.max(1, new Set(expenseTxs.map((t) => t.date?.slice(0, 7))).size);
   const totalExpensesSum = totalLivingOutflow + totalRecurringInvestments;
-  const avgMonthlyBurn = totalExpensesSum > 0 ? totalExpensesSum / monthsCount : 3850;
+  const avgMonthlyBurn = totalExpensesSum > 0 ? totalExpensesSum : 3850;
 
-  const sortedCategories = Object.entries(categoryBreakdown)
-    .map(([cat, data]) => ({
-      category: cat,
-      total: data.total,
-      monthlyAvg: data.total / monthsCount,
-      count: data.count,
-      pct: totalExpensesSum > 0 ? (data.total / totalExpensesSum) * 100 : 0,
+  const sortedCategories = categorySpending
+    .map((item) => ({
+      category: item.name,
+      total: item.value,
+      monthlyAvg: item.value,
+      pct: totalExpensesSum > 0 ? (item.value / totalExpensesSum) * 100 : 0,
     }))
     .sort((a, b) => b.total - a.total);
 
@@ -756,7 +740,7 @@ export const CashBurnBreakdownDetailCard: React.FC<CardProps & { setActiveTab?: 
               Burn Rate Breakdown
             </h3>
             <p className={clsx("text-[10px]", THEME.textSecondary)}>
-              {monthsCount} Month{monthsCount > 1 ? "s" : ""} Analyzed · {expenseTxs.length} Outflows
+              Current Month Active · {categorySpending.length} Categories
             </p>
           </div>
         </div>
@@ -775,13 +759,13 @@ export const CashBurnBreakdownDetailCard: React.FC<CardProps & { setActiveTab?: 
           <div className="p-2 rounded-xl bg-[#18181B] border border-[#27272A]">
             <span className="text-[10px] text-zinc-400 block font-medium">Living Expenses</span>
             <span className="font-bold text-zinc-100 font-mono text-sm">
-              ${(totalLivingOutflow / monthsCount).toLocaleString(undefined, { maximumFractionDigits: 0 })}/mo
+              ${totalLivingOutflow.toLocaleString(undefined, { maximumFractionDigits: 0 })}/mo
             </span>
           </div>
           <div className="p-2 rounded-xl bg-[#18181B] border border-[#27272A]">
             <span className="text-[10px] text-emerald-400 block font-medium">Investments (Vanguard)</span>
             <span className="font-bold text-emerald-400 font-mono text-sm">
-              ${(totalRecurringInvestments / monthsCount).toLocaleString(undefined, { maximumFractionDigits: 0 })}/mo
+              ${totalRecurringInvestments.toLocaleString(undefined, { maximumFractionDigits: 0 })}/mo
             </span>
           </div>
         </div>
@@ -792,13 +776,13 @@ export const CashBurnBreakdownDetailCard: React.FC<CardProps & { setActiveTab?: 
             <div className="p-1.5 sm:p-2 rounded-xl bg-[#18181B] border border-[#27272A] text-center">
               <span className="text-[10px] text-zinc-400 block font-medium truncate">Living Outflows</span>
               <span className="text-xs sm:text-sm font-bold text-rose-400 font-mono">
-                ${(totalLivingOutflow / monthsCount).toLocaleString(undefined, { maximumFractionDigits: 0 })}/mo
+                ${totalLivingOutflow.toLocaleString(undefined, { maximumFractionDigits: 0 })}/mo
               </span>
             </div>
             <div className="p-1.5 sm:p-2 rounded-xl bg-[#18181B] border border-[#27272A] text-center">
               <span className="text-[10px] text-emerald-400/90 block font-medium truncate">Investments</span>
               <span className="text-xs sm:text-sm font-bold text-emerald-400 font-mono">
-                ${(totalRecurringInvestments / monthsCount).toLocaleString(undefined, { maximumFractionDigits: 0 })}/mo
+                ${totalRecurringInvestments.toLocaleString(undefined, { maximumFractionDigits: 0 })}/mo
               </span>
             </div>
             <div className="p-1.5 sm:p-2 rounded-xl bg-[#18181B] border border-[#27272A] text-center">
