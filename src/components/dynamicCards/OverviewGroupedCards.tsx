@@ -14,6 +14,7 @@ import { RentalProperty } from '../../types/rental';
 export interface GroupedCardProps {
   cardHeight?: CardHeight;
   cardWidth?: CardSize;
+  layoutDensity?: string;
   THEME: {
     bg: string;
     card: string;
@@ -38,6 +39,7 @@ export interface GroupedCardProps {
 export const GroupedCreditCardsCard: React.FC<GroupedCardProps> = ({
   cardHeight = 2,
   cardWidth = 'medium',
+  layoutDensity,
   THEME,
   accounts = [],
   transactions = [],
@@ -46,7 +48,7 @@ export const GroupedCreditCardsCard: React.FC<GroupedCardProps> = ({
   setActiveTab,
 }) => {
   const effectiveHeight: CardHeight = (Number(cardHeight) >= 1 && Number(cardHeight) <= 4) ? (Number(cardHeight) as CardHeight) : 2;
-  const padding = getCardPadding(effectiveHeight);
+  const padding = getCardPadding(effectiveHeight, layoutDensity);
   const isH1 = effectiveHeight === 1;
   const isH2 = effectiveHeight === 2;
   const isH3 = effectiveHeight === 3;
@@ -109,78 +111,105 @@ export const GroupedCreditCardsCard: React.FC<GroupedCardProps> = ({
         </div>
       </div>
 
-      {/* Main Metric */}
-      <div className={clsx(isH1 ? "flex items-baseline justify-between gap-2" : "space-y-1 my-1")}>
-        <div>
-          <div className={clsx(isH1 ? "text-xl sm:text-2xl" : isH2 ? "text-2xl sm:text-3xl" : "text-3xl", "font-semibold tracking-tight text-[#F4F4F5]")}>
-            ${totalBalance.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+      {isH1 ? (
+        /* H1 View: Cohesive centered block with balanced vertical space and no bottom hugging */
+        <div className="flex-1 flex flex-col justify-center min-h-0 py-0.5">
+          <div className="flex items-baseline justify-between gap-2">
+            <div className="text-xl sm:text-2xl font-semibold tracking-tight text-[#F4F4F5] leading-none">
+              ${totalBalance.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            </div>
+            <div className="text-[10px] sm:text-[11px] text-[#71717A] flex items-center gap-1.5 shrink-0">
+              <span>Limit: ${totalLimit.toLocaleString(undefined, { maximumFractionDigits: 0 })}</span>
+              <span>·</span>
+              <span>Avail: ${(totalLimit - totalBalance).toLocaleString(undefined, { maximumFractionDigits: 0 })}</span>
+            </div>
           </div>
-          <div className="text-[11px] text-[#71717A] mt-0.5 flex items-center gap-2">
-            <span>Limit: ${totalLimit.toLocaleString(undefined, { maximumFractionDigits: 0 })}</span>
-            <span>·</span>
-            <span>Avail: ${(totalLimit - totalBalance).toLocaleString(undefined, { maximumFractionDigits: 0 })}</span>
+
+          {/* Utilization Bar */}
+          <div className="w-full h-1.5 rounded-full bg-[#27272A] overflow-hidden mt-2 mb-0.5">
+            <div
+              className={clsx(
+                "h-full rounded-full transition-all duration-500",
+                utilization < 10 ? "bg-emerald-500" : utilization < 30 ? "bg-blue-500" : "bg-amber-500"
+              )}
+              style={{ width: `${Math.min(100, Math.max(2, utilization))}%` }}
+            />
           </div>
         </div>
-      </div>
-
-      {/* Utilization Bar */}
-      <div className="space-y-1">
-        <div className="w-full h-1.5 rounded-full bg-[#27272A] overflow-hidden">
-          <div
-            className={clsx(
-              "h-full rounded-full transition-all duration-500",
-              utilization < 10 ? "bg-emerald-500" : utilization < 30 ? "bg-blue-500" : "bg-amber-500"
-            )}
-            style={{ width: `${Math.min(100, Math.max(2, utilization))}%` }}
-          />
-        </div>
-      </div>
-
-      {/* Individual Card Breakdown (for H2, H3, H4) */}
-      {!isH1 && (
-        <div className="pt-2 border-t border-[#27272A]/80 space-y-1.5 text-xs overflow-hidden flex-1 min-h-0 pr-0.5">
-          {hasLiveCreditCards ? (
-            creditCards.slice(0, effectiveHeight === 2 ? 2 : effectiveHeight === 3 ? 4 : 6).map((card: any) => {
-              const cardBal = Math.abs(Number(card.balance) || 0);
-              const cardLimit = Number(card.availableBalance) > 0 ? (Number(card.availableBalance) + cardBal) : 5000;
-              const cardUtil = cardLimit > 0 ? (cardBal / cardLimit) * 100 : 0;
-              return (
-                <div key={card.id} className="flex items-center justify-between text-[#A1A1AA] hover:text-[#F4F4F5] transition-colors py-0.5">
-                  <div className="min-w-0 pr-2 flex items-center gap-1.5">
-                    <span className="w-1.5 h-1.5 rounded-full bg-rose-400 shrink-0" />
-                    <span className="truncate font-medium text-[11px] sm:text-xs text-zinc-300">{card.name}</span>
-                    <span className="text-[10px] text-zinc-500 hidden sm:inline">({card.orgName || 'Card'})</span>
-                  </div>
-                  <div className="text-right shrink-0 font-mono text-[11px] sm:text-xs">
-                    <span className="font-semibold text-[#F4F4F5]">
-                      ${cardBal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                    </span>
-                    <span className="text-[10px] text-zinc-500 ml-1.5">
-                      ({cardUtil.toFixed(0)}%)
-                    </span>
-                  </div>
-                </div>
-              );
-            })
-          ) : (
-            isSimpleFinConnected ? (
-              <div className="text-[11px] text-zinc-400 py-1 text-center">
-                No credit cards linked in SimpleFIN. 0% credit card debt.
+      ) : (
+        <>
+          {/* Main Metric */}
+          <div className="space-y-1 my-1 shrink-0">
+            <div>
+              <div className={clsx(isH2 ? "text-2xl sm:text-3xl" : "text-3xl", "font-semibold tracking-tight text-[#F4F4F5]")}>
+                ${totalBalance.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
               </div>
+              <div className="text-[11px] text-[#71717A] mt-0.5 flex items-center gap-2">
+                <span>Limit: ${totalLimit.toLocaleString(undefined, { maximumFractionDigits: 0 })}</span>
+                <span>·</span>
+                <span>Avail: ${(totalLimit - totalBalance).toLocaleString(undefined, { maximumFractionDigits: 0 })}</span>
+              </div>
+            </div>
+          </div>
+
+          {/* Utilization Bar */}
+          <div className="space-y-1 mb-1 shrink-0">
+            <div className="w-full h-1.5 rounded-full bg-[#27272A] overflow-hidden">
+              <div
+                className={clsx(
+                  "h-full rounded-full transition-all duration-500",
+                  utilization < 10 ? "bg-emerald-500" : utilization < 30 ? "bg-blue-500" : "bg-amber-500"
+                )}
+                style={{ width: `${Math.min(100, Math.max(2, utilization))}%` }}
+              />
+            </div>
+          </div>
+
+          {/* Individual Card Breakdown (for H2, H3, H4) */}
+          <div className="pt-2 border-t border-[#27272A]/80 space-y-1.5 text-xs overflow-hidden flex-1 min-h-0 pr-0.5 pb-1">
+            {hasLiveCreditCards ? (
+              creditCards.slice(0, effectiveHeight === 2 ? 2 : effectiveHeight === 3 ? 4 : 6).map((card: any) => {
+                const cardBal = Math.abs(Number(card.balance) || 0);
+                const cardLimit = Number(card.availableBalance) > 0 ? (Number(card.availableBalance) + cardBal) : 5000;
+                const cardUtil = cardLimit > 0 ? (cardBal / cardLimit) * 100 : 0;
+                return (
+                  <div key={card.id} className="flex items-center justify-between text-[#A1A1AA] hover:text-[#F4F4F5] transition-colors py-0.5">
+                    <div className="min-w-0 pr-2 flex items-center gap-1.5">
+                      <span className="w-1.5 h-1.5 rounded-full bg-rose-400 shrink-0" />
+                      <span className="truncate font-medium text-[11px] sm:text-xs text-zinc-300">{card.name}</span>
+                      <span className="text-[10px] text-zinc-500 hidden sm:inline">({card.orgName || 'Card'})</span>
+                    </div>
+                    <div className="text-right shrink-0 font-mono text-[11px] sm:text-xs">
+                      <span className="font-semibold text-[#F4F4F5]">
+                        ${cardBal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </span>
+                      <span className="text-[10px] text-zinc-500 ml-1.5">
+                        ({cardUtil.toFixed(0)}%)
+                      </span>
+                    </div>
+                  </div>
+                );
+              })
             ) : (
-              <>
-                <div className="flex justify-between items-center text-[#A1A1AA] text-xs">
-                  <span>Chase Sapphire Preferred</span>
-                  <span className="font-medium text-[#F4F4F5]">$2,150.00 (14%)</span>
+              isSimpleFinConnected ? (
+                <div className="text-[11px] text-zinc-400 py-1 text-center">
+                  No credit cards linked in SimpleFIN. 0% credit card debt.
                 </div>
-                <div className="flex justify-between items-center text-[#A1A1AA] text-xs">
-                  <span>Amex Gold Card</span>
-                  <span className="font-medium text-[#F4F4F5]">$1,300.00 (13%)</span>
-                </div>
-              </>
-            )
-          )}
-        </div>
+              ) : (
+                <>
+                  <div className="flex justify-between items-center text-[#A1A1AA] text-xs">
+                    <span>Chase Sapphire Preferred</span>
+                    <span className="font-medium text-[#F4F4F5]">$2,150.00 (14%)</span>
+                  </div>
+                  <div className="flex justify-between items-center text-[#A1A1AA] text-xs">
+                    <span>Amex Gold Card</span>
+                    <span className="font-medium text-[#F4F4F5]">$1,300.00 (13%)</span>
+                  </div>
+                </>
+              )
+            )}
+          </div>
+        </>
       )}
     </div>
   );
@@ -193,6 +222,7 @@ export const GroupedCreditCardsCard: React.FC<GroupedCardProps> = ({
 export const GroupedIncomeCard: React.FC<GroupedCardProps> = ({
   cardHeight = 2,
   cardWidth = 'medium',
+  layoutDensity,
   THEME,
   accounts = [],
   transactions = [],
@@ -201,7 +231,7 @@ export const GroupedIncomeCard: React.FC<GroupedCardProps> = ({
   rentalProperties,
 }) => {
   const effectiveHeight: CardHeight = (Number(cardHeight) >= 1 && Number(cardHeight) <= 4) ? (Number(cardHeight) as CardHeight) : 2;
-  const padding = getCardPadding(effectiveHeight);
+  const padding = getCardPadding(effectiveHeight, layoutDensity);
   const isH1 = effectiveHeight === 1;
   const isH2 = effectiveHeight === 2;
   const isH3 = effectiveHeight === 3;
@@ -287,39 +317,51 @@ export const GroupedIncomeCard: React.FC<GroupedCardProps> = ({
         </div>
       </div>
 
-      {/* Main Total Metric */}
-      <div className={clsx(isH1 ? "flex items-baseline justify-between gap-2" : "space-y-1 my-1")}>
-        <div>
-          <div className={clsx(isH1 ? "text-xl sm:text-2xl" : isH2 ? "text-2xl sm:text-3xl" : "text-3xl", "font-semibold tracking-tight text-emerald-400")}>
+      {isH1 ? (
+        /* H1 View: Cohesive vertically centered metric */
+        <div className="flex-1 flex flex-col justify-center min-h-0 py-0.5">
+          <div className="text-xl sm:text-2xl font-semibold tracking-tight text-emerald-400 leading-none">
             +${verifiedMonthlyIncome.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
           </div>
-          <div className="text-[11px] text-[#71717A] mt-0.5">
+          <div className="text-[11px] text-[#71717A] mt-1 truncate">
             Includes ${rentalGrossIncome.toLocaleString()}/mo gross rental property revenue
           </div>
         </div>
-      </div>
+      ) : (
+        <>
+          {/* Main Total Metric */}
+          <div className="space-y-1 my-1 shrink-0">
+            <div>
+              <div className={clsx(isH2 ? "text-2xl sm:text-3xl" : "text-3xl", "font-semibold tracking-tight text-emerald-400")}>
+                +${verifiedMonthlyIncome.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              </div>
+              <div className="text-[11px] text-[#71717A] mt-0.5">
+                Includes ${rentalGrossIncome.toLocaleString()}/mo gross rental property revenue
+              </div>
+            </div>
+          </div>
 
-      {/* Income Streams Breakdown */}
-      {!isH1 && (
-        <div className="pt-2 border-t border-[#27272A]/80 space-y-1.5 text-xs overflow-hidden flex-1 min-h-0 pr-0.5">
-          {sourceBreakdown.slice(0, effectiveHeight === 2 ? 2 : effectiveHeight === 3 ? 4 : 6).map((source, i) => (
-            <div key={i} className="flex items-center justify-between text-[#A1A1AA] hover:text-[#F4F4F5] transition-colors py-0.5">
-              <div className="min-w-0 pr-2 flex items-center gap-1.5">
-                {source.isRental ? (
-                  <Home className="w-3 h-3 text-sky-400 shrink-0" />
-                ) : (
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0" />
-                )}
-                <span className={clsx("truncate font-medium text-[11px] sm:text-xs", source.isRental ? "text-sky-300" : "text-zinc-300")}>
-                  {source.name}
+          {/* Income Streams Breakdown */}
+          <div className="pt-2 border-t border-[#27272A]/80 space-y-1.5 text-xs overflow-hidden flex-1 min-h-0 pr-0.5 pb-1">
+            {sourceBreakdown.slice(0, effectiveHeight === 2 ? 2 : effectiveHeight === 3 ? 4 : 6).map((source, i) => (
+              <div key={i} className="flex items-center justify-between text-[#A1A1AA] hover:text-[#F4F4F5] transition-colors py-0.5">
+                <div className="min-w-0 pr-2 flex items-center gap-1.5">
+                  {source.isRental ? (
+                    <Home className="w-3 h-3 text-sky-400 shrink-0" />
+                  ) : (
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0" />
+                  )}
+                  <span className={clsx("truncate font-medium text-[11px] sm:text-xs", source.isRental ? "text-sky-300" : "text-zinc-300")}>
+                    {source.name}
+                  </span>
+                </div>
+                <span className="font-semibold text-emerald-400 text-[11px] sm:text-xs font-mono shrink-0">
+                  +${source.amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                 </span>
               </div>
-              <span className="font-semibold text-emerald-400 text-[11px] sm:text-xs font-mono shrink-0">
-                +${source.amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-              </span>
-            </div>
-          ))}
-        </div>
+            ))}
+          </div>
+        </>
       )}
     </div>
   );
@@ -332,6 +374,7 @@ export const GroupedIncomeCard: React.FC<GroupedCardProps> = ({
 export const GroupedInvestmentsCard: React.FC<GroupedCardProps> = ({
   cardHeight = 2,
   cardWidth = 'medium',
+  layoutDensity,
   THEME,
   accounts = [],
   transactions = [],
@@ -340,7 +383,7 @@ export const GroupedInvestmentsCard: React.FC<GroupedCardProps> = ({
   setActiveTab,
 }) => {
   const effectiveHeight: CardHeight = (Number(cardHeight) >= 1 && Number(cardHeight) <= 4) ? (Number(cardHeight) as CardHeight) : 2;
-  const padding = getCardPadding(effectiveHeight);
+  const padding = getCardPadding(effectiveHeight, layoutDensity);
   const isH1 = effectiveHeight === 1;
   const isH2 = effectiveHeight === 2;
 
@@ -384,76 +427,90 @@ export const GroupedInvestmentsCard: React.FC<GroupedCardProps> = ({
         </div>
       </div>
 
-      {/* Main Metric */}
-      <div className={clsx(isH1 ? "flex items-baseline justify-between gap-2" : "space-y-1 my-1")}>
-        <div>
-          <div className={clsx(isH1 ? "text-xl sm:text-2xl" : isH2 ? "text-2xl sm:text-3xl" : "text-3xl", "font-semibold tracking-tight text-[#F4F4F5]")}>
+      {isH1 ? (
+        /* H1 View: Cohesive vertically centered metric */
+        <div className="flex-1 flex flex-col justify-center min-h-0 py-0.5">
+          <div className="text-xl sm:text-2xl font-semibold tracking-tight text-[#F4F4F5] leading-none">
             ${totalInvestments.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
           </div>
-          <div className="text-[11px] text-[#71717A] mt-0.5">
+          <div className="text-[11px] text-[#71717A] mt-1 truncate">
             {investAccounts.length > 0
               ? `Combined across ${investAccounts.length} taxable accounts`
               : (isSimpleFinConnected ? 'No brokerage accounts synced' : 'Taxable equities & ETF portfolios')}
           </div>
         </div>
-      </div>
-
-      {/* Breakdown */}
-      {!isH1 && (
-        <div className="pt-2 border-t border-[#27272A]/80 space-y-1.5 text-xs overflow-hidden max-h-[160px] flex-1 min-h-0 pr-0.5 custom-scrollbar">
-          {investAccounts.length > 0 ? (
-            investAccounts.map((acc: any) => {
-              const bal = Math.max(0, Number(acc.balance) || 0);
-              const pct = totalInvestments > 0 ? (bal / totalInvestments) * 100 : 0;
-              return (
-                <div key={acc.id} className="flex items-center justify-between text-[#A1A1AA] hover:text-[#F4F4F5] transition-colors py-0.5">
-                  <div className="min-w-0 pr-2 flex items-center gap-1.5">
-                    <span className="w-1.5 h-1.5 rounded-full bg-blue-400 shrink-0" />
-                    <span className="truncate font-medium text-[11px] sm:text-xs text-zinc-300">{acc.name}</span>
-                    <span className="text-[10px] text-zinc-500 hidden sm:inline">({acc.orgName || 'Brokerage'})</span>
-                  </div>
-                  <div className="text-right shrink-0 font-mono text-[11px] sm:text-xs">
-                    <span className="font-semibold text-[#F4F4F5]">
-                      ${bal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                    </span>
-                    <span className="text-[10px] text-blue-400 ml-1.5 font-medium">
-                      ({pct.toFixed(0)}%)
-                    </span>
-                  </div>
-                </div>
-              );
-            })
-          ) : (
-            isSimpleFinConnected ? (
-              <div className="text-[11px] text-zinc-400 py-1 text-center">
-                No taxable brokerage accounts linked in SimpleFIN.
+      ) : (
+        <>
+          {/* Main Metric */}
+          <div className="space-y-1 my-1 shrink-0">
+            <div>
+              <div className={clsx(isH2 ? "text-2xl sm:text-3xl" : "text-3xl", "font-semibold tracking-tight text-[#F4F4F5]")}>
+                ${totalInvestments.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
               </div>
+              <div className="text-[11px] text-[#71717A] mt-0.5">
+                {investAccounts.length > 0
+                  ? `Combined across ${investAccounts.length} taxable accounts`
+                  : (isSimpleFinConnected ? 'No brokerage accounts synced' : 'Taxable equities & ETF portfolios')}
+              </div>
+            </div>
+          </div>
+
+          {/* Breakdown */}
+          <div className="pt-2 border-t border-[#27272A]/80 space-y-1.5 text-xs overflow-hidden max-h-[160px] flex-1 min-h-0 pr-0.5 custom-scrollbar pb-1">
+            {investAccounts.length > 0 ? (
+              investAccounts.map((acc: any) => {
+                const bal = Math.max(0, Number(acc.balance) || 0);
+                const pct = totalInvestments > 0 ? (bal / totalInvestments) * 100 : 0;
+                return (
+                  <div key={acc.id} className="flex items-center justify-between text-[#A1A1AA] hover:text-[#F4F4F5] transition-colors py-0.5">
+                    <div className="min-w-0 pr-2 flex items-center gap-1.5">
+                      <span className="w-1.5 h-1.5 rounded-full bg-blue-400 shrink-0" />
+                      <span className="truncate font-medium text-[11px] sm:text-xs text-zinc-300">{acc.name}</span>
+                      <span className="text-[10px] text-zinc-500 hidden sm:inline">({acc.orgName || 'Brokerage'})</span>
+                    </div>
+                    <div className="text-right shrink-0 font-mono text-[11px] sm:text-xs">
+                      <span className="font-semibold text-[#F4F4F5]">
+                        ${bal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </span>
+                      <span className="text-[10px] text-blue-400 ml-1.5 font-medium">
+                        ({pct.toFixed(0)}%)
+                      </span>
+                    </div>
+                  </div>
+                );
+              })
             ) : (
-              <>
-                <div className="flex justify-between items-center text-[#A1A1AA] text-xs">
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <span className="w-1.5 h-1.5 rounded-full bg-blue-400 shrink-0" />
-                    <span className="truncate">Vanguard Taxable Brokerage</span>
-                  </div>
-                  <div className="font-mono text-right shrink-0">
-                    <span className="font-medium text-[#F4F4F5]">$62,500.00</span>
-                    <span className="text-[10px] text-blue-400 ml-1.5 font-medium">(73%)</span>
-                  </div>
+              isSimpleFinConnected ? (
+                <div className="text-[11px] text-zinc-400 py-1 text-center">
+                  No taxable brokerage accounts linked in SimpleFIN.
                 </div>
-                <div className="flex justify-between items-center text-[#A1A1AA] text-xs">
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <span className="w-1.5 h-1.5 rounded-full bg-blue-400 shrink-0" />
-                    <span className="truncate">Fidelity Individual Account</span>
+              ) : (
+                <>
+                  <div className="flex justify-between items-center text-[#A1A1AA] text-xs">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span className="w-1.5 h-1.5 rounded-full bg-blue-400 shrink-0" />
+                      <span className="truncate">Vanguard Taxable Brokerage</span>
+                    </div>
+                    <div className="font-mono text-right shrink-0">
+                      <span className="font-medium text-[#F4F4F5]">$62,500.00</span>
+                      <span className="text-[10px] text-blue-400 ml-1.5 font-medium">(73%)</span>
+                    </div>
                   </div>
-                  <div className="font-mono text-right shrink-0">
-                    <span className="font-medium text-[#F4F4F5]">$22,600.00</span>
-                    <span className="text-[10px] text-blue-400 ml-1.5 font-medium">(27%)</span>
+                  <div className="flex justify-between items-center text-[#A1A1AA] text-xs">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span className="w-1.5 h-1.5 rounded-full bg-blue-400 shrink-0" />
+                      <span className="truncate">Fidelity Individual Account</span>
+                    </div>
+                    <div className="font-mono text-right shrink-0">
+                      <span className="font-medium text-[#F4F4F5]">$22,600.00</span>
+                      <span className="text-[10px] text-blue-400 ml-1.5 font-medium">(27%)</span>
+                    </div>
                   </div>
-                </div>
-              </>
-            )
-          )}
-        </div>
+                </>
+              )
+            )}
+          </div>
+        </>
       )}
     </div>
   );
@@ -466,6 +523,7 @@ export const GroupedInvestmentsCard: React.FC<GroupedCardProps> = ({
 export const GroupedRetirementCard: React.FC<GroupedCardProps> = ({
   cardHeight = 2,
   cardWidth = 'medium',
+  layoutDensity,
   THEME,
   accounts = [],
   isSimpleFinConnected = false,
@@ -473,7 +531,7 @@ export const GroupedRetirementCard: React.FC<GroupedCardProps> = ({
   setActiveTab,
 }) => {
   const effectiveHeight: CardHeight = (Number(cardHeight) >= 1 && Number(cardHeight) <= 4) ? (Number(cardHeight) as CardHeight) : 2;
-  const padding = getCardPadding(effectiveHeight);
+  const padding = getCardPadding(effectiveHeight, layoutDensity);
   const isH1 = effectiveHeight === 1;
   const isH2 = effectiveHeight === 2;
 
@@ -517,76 +575,90 @@ export const GroupedRetirementCard: React.FC<GroupedCardProps> = ({
         </div>
       </div>
 
-      {/* Main Metric */}
-      <div className={clsx(isH1 ? "flex items-baseline justify-between gap-2" : "space-y-1 my-1")}>
-        <div>
-          <div className={clsx(isH1 ? "text-xl sm:text-2xl" : isH2 ? "text-2xl sm:text-3xl" : "text-3xl", "font-semibold tracking-tight text-[#F4F4F5]")}>
+      {isH1 ? (
+        /* H1 View: Cohesive vertically centered metric */
+        <div className="flex-1 flex flex-col justify-center min-h-0 py-0.5">
+          <div className="text-xl sm:text-2xl font-semibold tracking-tight text-[#F4F4F5] leading-none">
             ${totalRetirement.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
           </div>
-          <div className="text-[11px] text-[#71717A] mt-0.5">
+          <div className="text-[11px] text-[#71717A] mt-1 truncate">
             {retAccounts.length > 0
               ? `Combined across ${retAccounts.length} 401(k) and IRA plans`
               : (isSimpleFinConnected ? 'No 401(k) or IRA accounts found in SimpleFIN' : '401(k) + Roth IRA long-term nest egg')}
           </div>
         </div>
-      </div>
-
-      {/* Breakdown */}
-      {!isH1 && (
-        <div className="pt-2 border-t border-[#27272A]/80 space-y-1.5 text-xs overflow-hidden max-h-[160px] flex-1 min-h-0 pr-0.5 custom-scrollbar">
-          {retAccounts.length > 0 ? (
-            retAccounts.map((acc: any) => {
-              const bal = Math.max(0, Number(acc.balance) || 0);
-              const pct = totalRetirement > 0 ? (bal / totalRetirement) * 100 : 0;
-              return (
-                <div key={acc.id} className="flex items-center justify-between text-[#A1A1AA] hover:text-[#F4F4F5] transition-colors py-0.5">
-                  <div className="min-w-0 pr-2 flex items-center gap-1.5">
-                    <span className="w-1.5 h-1.5 rounded-full bg-purple-400 shrink-0" />
-                    <span className="truncate font-medium text-[11px] sm:text-xs text-zinc-300">{acc.name}</span>
-                    <span className="text-[10px] text-zinc-500 hidden sm:inline">({acc.orgName || 'Retirement'})</span>
-                  </div>
-                  <div className="text-right shrink-0 font-mono text-[11px] sm:text-xs">
-                    <span className="font-semibold text-[#F4F4F5]">
-                      ${bal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                    </span>
-                    <span className="text-[10px] text-purple-400 ml-1.5 font-medium">
-                      ({pct.toFixed(0)}%)
-                    </span>
-                  </div>
-                </div>
-              );
-            })
-          ) : (
-            isSimpleFinConnected ? (
-              <div className="text-[11px] text-zinc-400 py-1 text-center">
-                No tax-advantaged retirement accounts connected in SimpleFIN.
+      ) : (
+        <>
+          {/* Main Metric */}
+          <div className="space-y-1 my-1 shrink-0">
+            <div>
+              <div className={clsx(isH2 ? "text-2xl sm:text-3xl" : "text-3xl", "font-semibold tracking-tight text-[#F4F4F5]")}>
+                ${totalRetirement.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
               </div>
+              <div className="text-[11px] text-[#71717A] mt-0.5">
+                {retAccounts.length > 0
+                  ? `Combined across ${retAccounts.length} 401(k) and IRA plans`
+                  : (isSimpleFinConnected ? 'No 401(k) or IRA accounts found in SimpleFIN' : '401(k) + Roth IRA long-term nest egg')}
+              </div>
+            </div>
+          </div>
+
+          {/* Breakdown */}
+          <div className="pt-2 border-t border-[#27272A]/80 space-y-1.5 text-xs overflow-hidden max-h-[160px] flex-1 min-h-0 pr-0.5 custom-scrollbar pb-1">
+            {retAccounts.length > 0 ? (
+              retAccounts.map((acc: any) => {
+                const bal = Math.max(0, Number(acc.balance) || 0);
+                const pct = totalRetirement > 0 ? (bal / totalRetirement) * 100 : 0;
+                return (
+                  <div key={acc.id} className="flex items-center justify-between text-[#A1A1AA] hover:text-[#F4F4F5] transition-colors py-0.5">
+                    <div className="min-w-0 pr-2 flex items-center gap-1.5">
+                      <span className="w-1.5 h-1.5 rounded-full bg-purple-400 shrink-0" />
+                      <span className="truncate font-medium text-[11px] sm:text-xs text-zinc-300">{acc.name}</span>
+                      <span className="text-[10px] text-zinc-500 hidden sm:inline">({acc.orgName || 'Retirement'})</span>
+                    </div>
+                    <div className="text-right shrink-0 font-mono text-[11px] sm:text-xs">
+                      <span className="font-semibold text-[#F4F4F5]">
+                        ${bal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </span>
+                      <span className="text-[10px] text-purple-400 ml-1.5 font-medium">
+                        ({pct.toFixed(0)}%)
+                      </span>
+                    </div>
+                  </div>
+                );
+              })
             ) : (
-              <>
-                <div className="flex justify-between items-center text-[#A1A1AA] text-xs">
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <span className="w-1.5 h-1.5 rounded-full bg-purple-400 shrink-0" />
-                    <span className="truncate">Fidelity 401(k) (Employer Match)</span>
-                  </div>
-                  <div className="font-mono text-right shrink-0">
-                    <span className="font-medium text-[#F4F4F5]">$30,000.00</span>
-                    <span className="text-[10px] text-purple-400 ml-1.5 font-medium">(67%)</span>
-                  </div>
+              isSimpleFinConnected ? (
+                <div className="text-[11px] text-zinc-400 py-1 text-center">
+                  No tax-advantaged retirement accounts connected in SimpleFIN.
                 </div>
-                <div className="flex justify-between items-center text-[#A1A1AA] text-xs">
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <span className="w-1.5 h-1.5 rounded-full bg-purple-400 shrink-0" />
-                    <span className="truncate">Vanguard Roth IRA</span>
+              ) : (
+                <>
+                  <div className="flex justify-between items-center text-[#A1A1AA] text-xs">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span className="w-1.5 h-1.5 rounded-full bg-purple-400 shrink-0" />
+                      <span className="truncate">Fidelity 401(k) (Employer Match)</span>
+                    </div>
+                    <div className="font-mono text-right shrink-0">
+                      <span className="font-medium text-[#F4F4F5]">$30,000.00</span>
+                      <span className="text-[10px] text-purple-400 ml-1.5 font-medium">(67%)</span>
+                    </div>
                   </div>
-                  <div className="font-mono text-right shrink-0">
-                    <span className="font-medium text-[#F4F4F5]">$15,000.00</span>
-                    <span className="text-[10px] text-purple-400 ml-1.5 font-medium">(33%)</span>
+                  <div className="flex justify-between items-center text-[#A1A1AA] text-xs">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span className="w-1.5 h-1.5 rounded-full bg-purple-400 shrink-0" />
+                      <span className="truncate">Vanguard Roth IRA</span>
+                    </div>
+                    <div className="font-mono text-right shrink-0">
+                      <span className="font-medium text-[#F4F4F5]">$15,000.00</span>
+                      <span className="text-[10px] text-purple-400 ml-1.5 font-medium">(33%)</span>
+                    </div>
                   </div>
-                </div>
-              </>
-            )
-          )}
-        </div>
+                </>
+              )
+            )}
+          </div>
+        </>
       )}
     </div>
   );
@@ -599,6 +671,7 @@ export const GroupedRetirementCard: React.FC<GroupedCardProps> = ({
 export const GroupedCashCard: React.FC<GroupedCardProps> = ({
   cardHeight = 2,
   cardWidth = 'medium',
+  layoutDensity,
   THEME,
   accounts = [],
   transactions = [],
@@ -607,7 +680,7 @@ export const GroupedCashCard: React.FC<GroupedCardProps> = ({
   setActiveTab,
 }) => {
   const effectiveHeight: CardHeight = (Number(cardHeight) >= 1 && Number(cardHeight) <= 4) ? (Number(cardHeight) as CardHeight) : 2;
-  const padding = getCardPadding(effectiveHeight);
+  const padding = getCardPadding(effectiveHeight, layoutDensity);
   const isH1 = effectiveHeight === 1;
   const isH2 = effectiveHeight === 2;
 
@@ -657,75 +730,88 @@ export const GroupedCashCard: React.FC<GroupedCardProps> = ({
         </div>
       </div>
 
-      {/* Main Metric */}
-      <div className={clsx(isH1 ? "flex items-baseline justify-between gap-2" : "space-y-1 my-1")}>
-        <div>
-          <div className={clsx(isH1 ? "text-xl sm:text-2xl" : isH2 ? "text-2xl sm:text-3xl" : "text-3xl", "font-semibold tracking-tight text-[#F4F4F5]")}>
+      {isH1 ? (
+        /* H1 View: Cohesive vertically centered metric */
+        <div className="flex-1 flex flex-col justify-center min-h-0 py-0.5">
+          <div className="text-xl sm:text-2xl font-semibold tracking-tight text-[#F4F4F5] leading-none">
             ${totalCash.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
           </div>
-          <div className="text-[11px] text-[#71717A] mt-0.5">
+          <div className="text-[11px] text-[#71717A] mt-1 truncate">
             Liquid Cash: ${checkingTotal.toLocaleString(undefined, { maximumFractionDigits: 0 })} · Savings: ${savingsTotal.toLocaleString(undefined, { maximumFractionDigits: 0 })}
           </div>
         </div>
-      </div>
-
-      {/* Breakdown */}
-      {!isH1 && (
-        <div className="pt-2 border-t border-[#27272A]/80 space-y-1.5 text-xs overflow-hidden max-h-[160px] flex-1 min-h-0 pr-0.5 custom-scrollbar">
-          {cashAccounts.length > 0 ? (
-            cashAccounts.map((acc: any) => {
-              const bal = Math.max(0, Number(acc.balance) || 0);
-              const pct = totalCash > 0 ? (bal / totalCash) * 100 : 0;
-              return (
-                <div key={acc.id} className="flex items-center justify-between text-[#A1A1AA] hover:text-[#F4F4F5] transition-colors py-0.5">
-                  <div className="min-w-0 pr-2 flex items-center gap-1.5">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0" />
-                    <span className="truncate font-medium text-[11px] sm:text-xs text-zinc-300">{acc.name}</span>
-                    <span className="text-[10px] text-zinc-500 hidden sm:inline">({acc.orgName || acc.type || 'Bank'})</span>
-                  </div>
-                  <div className="text-right shrink-0 font-mono text-[11px] sm:text-xs">
-                    <span className="font-semibold text-[#F4F4F5]">
-                      ${bal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                    </span>
-                    <span className="text-[10px] text-emerald-400 ml-1.5 font-medium">
-                      ({pct.toFixed(0)}%)
-                    </span>
-                  </div>
-                </div>
-              );
-            })
-          ) : (
-            isSimpleFinConnected ? (
-              <div className="text-[11px] text-zinc-400 py-1 text-center">
-                No liquid cash accounts detected in SimpleFIN.
+      ) : (
+        <>
+          {/* Main Metric */}
+          <div className="space-y-1 my-1 shrink-0">
+            <div>
+              <div className={clsx(isH2 ? "text-2xl sm:text-3xl" : "text-3xl", "font-semibold tracking-tight text-[#F4F4F5]")}>
+                ${totalCash.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
               </div>
+              <div className="text-[11px] text-[#71717A] mt-0.5">
+                Liquid Cash: ${checkingTotal.toLocaleString(undefined, { maximumFractionDigits: 0 })} · Savings: ${savingsTotal.toLocaleString(undefined, { maximumFractionDigits: 0 })}
+              </div>
+            </div>
+          </div>
+
+          {/* Breakdown */}
+          <div className="pt-2 border-t border-[#27272A]/80 space-y-1.5 text-xs overflow-hidden max-h-[160px] flex-1 min-h-0 pr-0.5 custom-scrollbar pb-1">
+            {cashAccounts.length > 0 ? (
+              cashAccounts.map((acc: any) => {
+                const bal = Math.max(0, Number(acc.balance) || 0);
+                const pct = totalCash > 0 ? (bal / totalCash) * 100 : 0;
+                return (
+                  <div key={acc.id} className="flex items-center justify-between text-[#A1A1AA] hover:text-[#F4F4F5] transition-colors py-0.5">
+                    <div className="min-w-0 pr-2 flex items-center gap-1.5">
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0" />
+                      <span className="truncate font-medium text-[11px] sm:text-xs text-zinc-300">{acc.name}</span>
+                      <span className="text-[10px] text-zinc-500 hidden sm:inline">({acc.orgName || acc.type || 'Bank'})</span>
+                    </div>
+                    <div className="text-right shrink-0 font-mono text-[11px] sm:text-xs">
+                      <span className="font-semibold text-[#F4F4F5]">
+                        ${bal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </span>
+                      <span className="text-[10px] text-emerald-400 ml-1.5 font-medium">
+                        ({pct.toFixed(0)}%)
+                      </span>
+                    </div>
+                  </div>
+                );
+              })
             ) : (
-              <>
-                <div className="flex justify-between items-center text-[#A1A1AA] text-xs">
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0" />
-                    <span className="truncate">Primary Cash Account (Chase)</span>
-                  </div>
-                  <div className="font-mono text-right shrink-0">
-                    <span className="font-medium text-[#F4F4F5]">$8,450.00</span>
-                    <span className="text-[10px] text-emerald-400 ml-1.5 font-medium">(68%)</span>
-                  </div>
+              isSimpleFinConnected ? (
+                <div className="text-[11px] text-zinc-400 py-1 text-center">
+                  No liquid depository accounts linked in SimpleFIN.
                 </div>
-                <div className="flex justify-between items-center text-[#A1A1AA] text-xs">
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0" />
-                    <span className="truncate">High-Yield Savings (Ally 4.25% APY)</span>
+              ) : (
+                <>
+                  <div className="flex justify-between items-center text-[#A1A1AA] text-xs">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0" />
+                      <span className="truncate">Chase Premier Plus Checking</span>
+                    </div>
+                    <div className="font-mono text-right shrink-0">
+                      <span className="font-medium text-[#F4F4F5]">$4,200.00</span>
+                      <span className="text-[10px] text-emerald-400 ml-1.5 font-medium">(34%)</span>
+                    </div>
                   </div>
-                  <div className="font-mono text-right shrink-0">
-                    <span className="font-medium text-[#F4F4F5]">$3,950.00</span>
-                    <span className="text-[10px] text-emerald-400 ml-1.5 font-medium">(32%)</span>
+                  <div className="flex justify-between items-center text-[#A1A1AA] text-xs">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span className="w-1.5 h-1.5 rounded-full bg-teal-400 shrink-0" />
+                      <span className="truncate">Ally Online Savings (HYSA 4.25%)</span>
+                    </div>
+                    <div className="font-mono text-right shrink-0">
+                      <span className="font-medium text-[#F4F4F5]">$8,200.00</span>
+                      <span className="text-[10px] text-teal-400 ml-1.5 font-medium">(66%)</span>
+                    </div>
                   </div>
-                </div>
-              </>
-            )
-          )}
-        </div>
+                </>
+              )
+            )}
+          </div>
+        </>
       )}
     </div>
   );
 };
+

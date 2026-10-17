@@ -507,7 +507,7 @@ export const EmergencyRunwayCard: React.FC<CardProps> = ({ cardHeight, THEME, ac
       )}
 
       {/* Progress Bar and Goal Visual */}
-      <div className="space-y-1.5 my-auto">
+      <div className={clsx(isH1 ? "space-y-1.5 flex-1 flex flex-col justify-center min-h-0 py-0.5" : "space-y-1.5 my-auto")}>
         <div className="flex items-center justify-between text-[11px] text-[#A1A1AA]">
           <span className="font-medium text-zinc-300 truncate">
             ${emergencyFundBalance.toLocaleString(undefined, { maximumFractionDigits: 0 })} {isSingleAccountMode ? `in ${selectedAccount!.name}` : 'Emergency Cash'}
@@ -516,22 +516,24 @@ export const EmergencyRunwayCard: React.FC<CardProps> = ({ cardHeight, THEME, ac
             Goal: ${targetCushionRequired.toLocaleString(undefined, { maximumFractionDigits: 0 })} ({targetMonths} Mo)
           </span>
         </div>
-        <div className="w-full h-2.5 rounded-full bg-[#27272A] overflow-hidden relative">
+        <div className={clsx("w-full rounded-full bg-[#27272A] overflow-hidden relative", isH1 ? "h-2 mt-0.5" : "h-2.5")}>
           <div
             className="h-full bg-gradient-to-r from-emerald-500 via-teal-400 to-emerald-400 rounded-full transition-all duration-500"
             style={{ width: `${Math.min(100, Math.max(3, (runwayMonths / targetMonths) * 100))}%` }}
           />
         </div>
-        <div className="flex justify-between text-[10px] text-zinc-500">
-          <span>0M</span>
-          <span>3M</span>
-          <span className="text-emerald-400 font-semibold">{targetMonths}M Target</span>
-          <span>12M+</span>
-        </div>
+        {!isH1 && (
+          <div className="flex justify-between text-[10px] text-zinc-500">
+            <span>0M</span>
+            <span>3M</span>
+            <span className="text-emerald-400 font-semibold">{targetMonths}M Target</span>
+            <span>12M+</span>
+          </div>
+        )}
       </div>
 
       {!isH1 && (
-        <div className="pt-2 border-t border-[#27272A]/80 text-xs text-[#A1A1AA] flex items-center justify-between">
+        <div className="pt-2 border-t border-[#27272A]/80 text-xs text-[#A1A1AA] flex items-center justify-between pb-1">
           <div className="flex items-center gap-1.5 truncate">
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0" />
             <span className="truncate">
@@ -635,14 +637,14 @@ export const HysaYieldCalculatorCard: React.FC<CardProps> = ({ cardHeight, THEME
       </div>
 
       {hasSavings ? (
-        <div className="grid grid-cols-2 gap-2 my-auto text-xs">
-          <div className="p-2 rounded-lg bg-[#18181B] border border-[#27272A]">
+        <div className={clsx("grid grid-cols-2 gap-2 text-xs", isH1 ? "my-auto flex-1 flex items-center" : "my-auto")}>
+          <div className={clsx(isH1 ? "p-1.5 px-2.5" : "p-2", "rounded-lg bg-[#18181B] border border-[#27272A] w-full")}>
             <span className="text-[10px] text-[#71717A] uppercase font-semibold block">Savings Balance</span>
-            <span className="text-base font-bold text-teal-400">${totalSavings.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+            <span className="text-sm sm:text-base font-bold text-teal-400 font-mono">${totalSavings.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
           </div>
-          <div className="p-2 rounded-lg bg-[#18181B] border border-[#27272A]">
+          <div className={clsx(isH1 ? "p-1.5 px-2.5" : "p-2", "rounded-lg bg-[#18181B] border border-[#27272A] w-full")}>
             <span className="text-[10px] text-[#71717A] uppercase font-semibold block">12-Mo Projected Yield</span>
-            <span className="text-base font-bold text-[#F4F4F5]">+${estAnnualYield.toFixed(2)}</span>
+            <span className="text-sm sm:text-base font-bold text-[#F4F4F5] font-mono">+${estAnnualYield.toFixed(2)}</span>
           </div>
         </div>
       ) : (
@@ -657,7 +659,7 @@ export const HysaYieldCalculatorCard: React.FC<CardProps> = ({ cardHeight, THEME
       )}
 
       {!isH1 && (
-        <div className="pt-2 border-t border-[#27272A]/80 text-xs text-[#A1A1AA] flex items-center justify-between">
+        <div className="pt-2 border-t border-[#27272A]/80 text-xs text-[#A1A1AA] flex items-center justify-between pb-1">
           <span>{hasSavings ? `Accruing interest on $${totalSavings.toLocaleString(undefined, { maximumFractionDigits: 0 })}` : 'No yield calculation'}</span>
           <span className="text-teal-400 font-semibold">{hasSavings ? `~${apy}% APY` : '0 accounts'}</span>
         </div>
@@ -731,16 +733,16 @@ export const CashBurnBreakdownDetailCard: React.FC<CardProps & { setActiveTab?: 
 
       {/* Main Content Area */}
       {isH1 ? (
-        <div className="grid grid-cols-2 gap-2 my-auto text-xs">
-          <div className="p-2 rounded-xl bg-[#18181B] border border-[#27272A]">
+        <div className="grid grid-cols-2 gap-2 my-auto text-xs flex-1 flex items-center">
+          <div className="p-1.5 px-2.5 rounded-xl bg-[#18181B] border border-[#27272A] w-full">
             <span className="text-[10px] text-zinc-400 block font-medium">Fixed / Essential</span>
-            <span className="font-bold text-zinc-100 font-mono text-sm">
+            <span className="font-bold text-zinc-100 font-mono text-xs sm:text-sm">
               ${fixedOutflow.toLocaleString(undefined, { maximumFractionDigits: 0 })}/mo
             </span>
           </div>
-          <div className="p-2 rounded-xl bg-[#18181B] border border-[#27272A]">
+          <div className="p-1.5 px-2.5 rounded-xl bg-[#18181B] border border-[#27272A] w-full">
             <span className="text-[10px] text-amber-400 block font-medium">Variable Spend</span>
-            <span className="font-bold text-amber-400 font-mono text-sm">
+            <span className="font-bold text-amber-400 font-mono text-xs sm:text-sm">
               ${variableOutflow.toLocaleString(undefined, { maximumFractionDigits: 0 })}/mo
             </span>
           </div>

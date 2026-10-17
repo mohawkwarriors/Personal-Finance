@@ -1711,6 +1711,7 @@ export function renderCardComponent(
           key="ov_group_credit_cards"
           cardHeight={cardHeight}
           cardWidth={cardWidth}
+          layoutDensity={props.layoutDensity}
           THEME={THEME}
           accounts={props.accounts}
           transactions={props.transactions}
@@ -1726,6 +1727,7 @@ export function renderCardComponent(
           key="ov_group_income"
           cardHeight={cardHeight}
           cardWidth={cardWidth}
+          layoutDensity={props.layoutDensity}
           THEME={THEME}
           accounts={props.accounts}
           transactions={props.transactions}
@@ -1742,6 +1744,7 @@ export function renderCardComponent(
           key="ov_group_investments"
           cardHeight={cardHeight}
           cardWidth={cardWidth}
+          layoutDensity={props.layoutDensity}
           THEME={THEME}
           accounts={props.accounts}
           isSimpleFinConnected={isSimpleFinConnected}
@@ -1756,6 +1759,7 @@ export function renderCardComponent(
           key="ov_group_retirement"
           cardHeight={cardHeight}
           cardWidth={cardWidth}
+          layoutDensity={props.layoutDensity}
           THEME={THEME}
           accounts={props.accounts}
           isSimpleFinConnected={isSimpleFinConnected}
@@ -1770,6 +1774,7 @@ export function renderCardComponent(
           key="ov_group_cash"
           cardHeight={cardHeight}
           cardWidth={cardWidth}
+          layoutDensity={props.layoutDensity}
           THEME={THEME}
           accounts={props.accounts}
           transactions={props.transactions}
