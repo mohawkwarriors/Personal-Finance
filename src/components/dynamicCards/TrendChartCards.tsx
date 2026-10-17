@@ -595,8 +595,7 @@ export const InvestPortfolioTrendCard: React.FC<InvestPortfolioTrendCardProps> =
   const candidateAccounts = useMemo(() => {
     const raw = hasLiveAccounts ? accountsList : [...DEMO_ASSETS];
     return raw.filter(a =>
-      getAccountCategory(a, classifications) === 'investment_taxable' ||
-      getAccountCategory(a, classifications) === 'investment_retirement'
+      getAccountCategory(a, classifications) === 'investment_taxable'
     );
   }, [hasLiveAccounts, accountsList, classifications]);
 

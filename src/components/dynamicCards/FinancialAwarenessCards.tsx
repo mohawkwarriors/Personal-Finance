@@ -326,6 +326,7 @@ export const BudgetRule503020Card: React.FC<CardProps> = ({
 export const MicroTransactionsRadarCard: React.FC<CardProps> = ({
   cardHeight,
   THEME,
+  accounts = [],
   transactions = [],
   isSimpleFinConnected = false,
 }) => {
@@ -335,7 +336,7 @@ export const MicroTransactionsRadarCard: React.FC<CardProps> = ({
   const isH3 = cardHeight === 3;
   const isH4 = cardHeight === 4;
 
-  const microTxs = transactions.filter(t => Number(t.amount) < 0 && Math.abs(Number(t.amount)) <= 30);
+  const microTxs = transactions.filter(t => isEligibleSpendTransaction(t, accounts) && Math.abs(Number(t.amount)) <= 30);
   const totalMicro = microTxs.reduce((sum, t) => sum + Math.abs(Number(t.amount)), 0);
   const totalCount = microTxs.length;
   const avgTx = totalCount > 0 ? totalMicro / totalCount : 0;
@@ -498,6 +499,7 @@ export const SinkingFundsPlannerCard: React.FC<CardProps> = ({
 export const WeekendVelocityMeterCard: React.FC<CardProps> = ({
   cardHeight,
   THEME,
+  accounts = [],
   transactions = [],
   isSimpleFinConnected = false,
 }) => {
@@ -505,25 +507,31 @@ export const WeekendVelocityMeterCard: React.FC<CardProps> = ({
   const isH1 = cardHeight === 1;
 
   let weekdaySum = 0;
-  let weekdayCount = 0;
   let weekendSum = 0;
-  let weekendCount = 0;
+  const weekdayDates = new Set<string>();
+  const weekendDates = new Set<string>();
 
-  transactions.filter(t => Number(t.amount) < 0).forEach(t => {
-    const d = new Date(t.date);
+  transactions.filter(t => isEligibleSpendTransaction(t, accounts)).forEach(t => {
+    if (!t.date) return;
+    const dStr = String(t.date).slice(0, 10);
+    const d = new Date(String(t.date).includes('T') ? t.date : `${t.date}T12:00:00`);
+    if (isNaN(d.getTime())) return;
     const day = d.getDay(); // 0 = Sun, 6 = Sat, 5 = Fri
     const amt = Math.abs(Number(t.amount));
     if (day === 0 || day === 5 || day === 6) {
       weekendSum += amt;
-      weekendCount += 1;
+      weekendDates.add(dStr);
     } else {
       weekdaySum += amt;
-      weekdayCount += 1;
+      weekdayDates.add(dStr);
     }
   });
 
-  const weekdayDaily = isSimpleFinConnected ? (weekdayCount > 0 ? weekdaySum / 4 : 0) : 42.50;
-  const weekendDaily = isSimpleFinConnected ? (weekendCount > 0 ? weekendSum / 3 : 0) : 168.20;
+  const weekdayDaysCount = Math.max(1, weekdayDates.size);
+  const weekendDaysCount = Math.max(1, weekendDates.size);
+
+  const weekdayDaily = isSimpleFinConnected ? (weekdayDates.size > 0 ? weekdaySum / weekdayDaysCount : 0) : 42.50;
+  const weekendDaily = isSimpleFinConnected ? (weekendDates.size > 0 ? weekendSum / weekendDaysCount : 0) : 168.20;
   const multiplier = weekdayDaily > 0 ? (weekendDaily / weekdayDaily).toFixed(1) : '1.0';
 
   return (

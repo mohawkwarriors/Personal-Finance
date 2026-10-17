@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   Calculator, Scale, Coins, ShieldCheck, HeartHandshake, CheckCircle2,
   AlertCircle, ChevronDown, ChevronUp, ArrowRight, RefreshCw, Sparkles,
@@ -33,6 +33,7 @@ interface CardProps {
 
 // Local storage key for persistent custom user zakat settings
 const ZAKAT_STORAGE_KEY = 'persoanal_finance_zakat_settings_v1';
+const ZAKAT_UPDATED_EVENT = 'zakat-settings-updated';
 
 interface ZakatSettings {
   includeRetirement: boolean;
@@ -77,6 +78,7 @@ export function saveZakatSettings(settings: ZakatSettings) {
   if (typeof window === 'undefined' || !window.localStorage) return;
   try {
     localStorage.setItem(ZAKAT_STORAGE_KEY, JSON.stringify(settings));
+    window.dispatchEvent(new Event(ZAKAT_UPDATED_EVENT));
   } catch (e) {
     console.error('Failed to save Zakat settings', e);
   }
@@ -92,9 +94,24 @@ export function syncZakatSettingsFromServer(serverSettings: any): void {
   try {
     const merged = { ...DEFAULT_ZAKAT_SETTINGS, ...serverSettings };
     localStorage.setItem(ZAKAT_STORAGE_KEY, JSON.stringify(merged));
+    window.dispatchEvent(new Event(ZAKAT_UPDATED_EVENT));
   } catch (e) {
     console.error('Failed to sync Zakat settings from server', e);
   }
+}
+
+function useZakatSettings(): [ZakatSettings, React.Dispatch<React.SetStateAction<ZakatSettings>>] {
+  const [settings, setSettings] = useState<ZakatSettings>(loadZakatSettings);
+  useEffect(() => {
+    const handleUpdate = () => setSettings(loadZakatSettings());
+    window.addEventListener(ZAKAT_UPDATED_EVENT, handleUpdate);
+    window.addEventListener('storage', handleUpdate);
+    return () => {
+      window.removeEventListener(ZAKAT_UPDATED_EVENT, handleUpdate);
+      window.removeEventListener('storage', handleUpdate);
+    };
+  }, []);
+  return [settings, setSettings];
 }
 
 // Current live financial benchmarks tracked in app (used as demo fallback when no accounts synced)
@@ -124,7 +141,7 @@ export const ZakatStatObligationCard: React.FC<CardProps> = ({
   const isH1 = cardHeight === 1;
   const isH2 = cardHeight === 2;
 
-  const [settings] = useState<ZakatSettings>(loadZakatSettings);
+  const [settings] = useZakatSettings();
 
   const defaultCash = cashTotal ?? APP_DATA.cash;
   const defaultInv = investmentsTotal ?? APP_DATA.investments;
@@ -141,9 +158,9 @@ export const ZakatStatObligationCard: React.FC<CardProps> = ({
 
   const netZakatable = Math.max(0, baseWealth);
   const rate = settings.rateType === 'lunar' ? 0.02577 : 0.025; // 2.5%
-  const annualObligation = netZakatable * rate;
   const nisabValue = settings.nisabStandard === 'gold' ? APP_DATA.goldNisabValue : APP_DATA.silverNisabValue;
   const isNisabMet = netZakatable >= nisabValue;
+  const annualObligation = isNisabMet ? netZakatable * rate : 0;
 
   return (
     <div key="zakat_stat_obligation" className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
@@ -210,7 +227,7 @@ export const ZakatStatNetZakatableCard: React.FC<CardProps> = ({
   const isH1 = cardHeight === 1;
   const isH2 = cardHeight === 2;
 
-  const [settings] = useState<ZakatSettings>(loadZakatSettings);
+  const [settings] = useZakatSettings();
 
   const defaultCash = cashTotal ?? APP_DATA.cash;
   const defaultInv = investmentsTotal ?? APP_DATA.investments;
@@ -276,21 +293,29 @@ export const ZakatStatNisabCard: React.FC<CardProps> = ({
   THEME,
   cashTotal,
   investmentsTotal,
+  retirementTotal,
   liabilitiesTotal,
 }) => {
   const padding = getCardPadding(cardHeight);
   const isH1 = cardHeight === 1;
   const isH2 = cardHeight === 2;
 
-  const [settings] = useState<ZakatSettings>(loadZakatSettings);
+  const [settings] = useZakatSettings();
 
   const defaultCash = cashTotal ?? APP_DATA.cash;
   const defaultInv = investmentsTotal ?? APP_DATA.investments;
+  const defaultRet = retirementTotal ?? APP_DATA.retirement;
   const defaultLiab = liabilitiesTotal ?? APP_DATA.liabilities;
 
-  const baseWealth = (settings.customCash ?? defaultCash) +
-    (settings.customInvestments ?? defaultInv) -
-    (settings.customLiabilities ?? defaultLiab);
+  const baseWealth = Math.max(
+    0,
+    (settings.customCash ?? defaultCash) +
+    (settings.customInvestments ?? defaultInv) +
+    (settings.includeRetirement ? (settings.customRetirement ?? defaultRet) : 0) +
+    settings.additionalGold +
+    settings.additionalBusiness -
+    (settings.customLiabilities ?? defaultLiab)
+  );
 
   const nisabValue = settings.nisabStandard === 'gold' ? APP_DATA.goldNisabValue : APP_DATA.silverNisabValue;
   const multiple = (baseWealth / nisabValue).toFixed(1);
@@ -319,7 +344,7 @@ export const ZakatStatNisabCard: React.FC<CardProps> = ({
           ${nisabValue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
         </div>
         <div className={clsx("text-[11px] truncate text-emerald-400 font-medium")}>
-          {multiple}x above minimum threshold
+          {multiple}x minimum threshold
         </div>
       </div>
 
@@ -347,27 +372,36 @@ export const ZakatStatPacingCard: React.FC<CardProps> = ({
   THEME,
   cashTotal,
   investmentsTotal,
+  retirementTotal,
   liabilitiesTotal,
 }) => {
   const padding = getCardPadding(cardHeight);
   const isH1 = cardHeight === 1;
   const isH2 = cardHeight === 2;
 
-  const [settings] = useState<ZakatSettings>(loadZakatSettings);
+  const [settings] = useZakatSettings();
 
   const defaultCash = cashTotal ?? APP_DATA.cash;
   const defaultInv = investmentsTotal ?? APP_DATA.investments;
+  const defaultRet = retirementTotal ?? APP_DATA.retirement;
   const defaultLiab = liabilitiesTotal ?? APP_DATA.liabilities;
 
-  const baseWealth = (settings.customCash ?? defaultCash) +
-    (settings.customInvestments ?? defaultInv) -
-    (settings.customLiabilities ?? defaultLiab);
+  const baseWealth = Math.max(
+    0,
+    (settings.customCash ?? defaultCash) +
+    (settings.customInvestments ?? defaultInv) +
+    (settings.includeRetirement ? (settings.customRetirement ?? defaultRet) : 0) +
+    settings.additionalGold +
+    settings.additionalBusiness -
+    (settings.customLiabilities ?? defaultLiab)
+  );
 
+  const nisabValue = settings.nisabStandard === 'gold' ? APP_DATA.goldNisabValue : APP_DATA.silverNisabValue;
   const rate = settings.rateType === 'lunar' ? 0.02577 : 0.025;
-  const annualObligation = baseWealth * rate;
+  const annualObligation = baseWealth >= nisabValue ? baseWealth * rate : 0;
   const paid = settings.paidAmount;
   const remaining = Math.max(0, annualObligation - paid);
-  const paidPct = Math.min(100, Math.round((paid / annualObligation) * 100)) || 0;
+  const paidPct = annualObligation > 0 ? Math.min(100, Math.round((paid / annualObligation) * 100)) : 0;
 
   return (
     <div key="zakat_stat_pacing" className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
@@ -428,7 +462,7 @@ export const ZakatCalculatorCard: React.FC<CardProps> = ({
   const padding = getCardPadding(cardHeight);
   const isH1 = cardHeight === 1;
 
-  const [settings, setSettings] = useState<ZakatSettings>(loadZakatSettings);
+  const [settings, setSettings] = useZakatSettings();
   const [copied, setCopied] = useState(false);
   const [showFiqNotes, setShowFiqNotes] = useState(false);
 
@@ -455,12 +489,11 @@ export const ZakatCalculatorCard: React.FC<CardProps> = ({
   const totalGrossZakatable = zakatableCashAndInv + additionalAssets;
   const netZakatableWealth = Math.max(0, totalGrossZakatable - liabVal);
 
-  const zakatRate = settings.rateType === 'lunar' ? 0.02577 : 0.025; // 2.50%
-  const annualZakatDue = netZakatableWealth * zakatRate;
-  const monthlyPacing = annualZakatDue / 12;
-
   const nisabThreshold = settings.nisabStandard === 'gold' ? APP_DATA.goldNisabValue : APP_DATA.silverNisabValue;
   const meetsNisab = netZakatableWealth >= nisabThreshold;
+  const zakatRate = settings.rateType === 'lunar' ? 0.02577 : 0.025; // 2.50%
+  const annualZakatDue = meetsNisab ? netZakatableWealth * zakatRate : 0;
+  const monthlyPacing = annualZakatDue / 12;
 
   const handleCopySummary = () => {
     const text = `Zakat Calculation (${settings.selectedYear}):\n` +
@@ -504,11 +537,11 @@ export const ZakatCalculatorCard: React.FC<CardProps> = ({
             <div className="flex items-center gap-2">
               <h3 className="font-semibold text-sm sm:text-base text-[#F4F4F5]">Zakat Obligation Calculator</h3>
               <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-                2.5% Annual
+                {settings.rateType === 'lunar' ? '2.577% Annual' : '2.5% Annual'}
               </span>
             </div>
             <p className={clsx("text-xs mt-0.5", THEME.textSecondary)}>
-              Calculated automatically from tracked Net Worth: Cash ($12.4k) + Investments ($85.1k) - Liabilities ($3.0k)
+              Calculated automatically from tracked Net Worth: Cash (${(cashVal / 1000).toFixed(1)}k) + Investments (${(invVal / 1000).toFixed(1)}k){settings.includeRetirement ? ` + Retirement ($${(retVal / 1000).toFixed(1)}k)` : ''} - Liabilities (${(liabVal / 1000).toFixed(1)}k)
             </p>
           </div>
         </div>
@@ -808,7 +841,7 @@ export const ZakatCalculatorCard: React.FC<CardProps> = ({
       <div className="pt-2.5 border-t border-[#27272A]/80 flex flex-col sm:flex-row items-center justify-between text-[11px] text-[#A1A1AA] gap-2 shrink-0">
         <div className="flex items-center gap-1.5">
           <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
-          <span>Formula: <strong>2.5% × (Cash $12.4k + Investments $85.1k - Liabilities $3.0k) = ${annualZakatDue.toFixed(2)}</strong></span>
+          <span>Formula: <strong>{settings.rateType === 'lunar' ? '2.577%' : '2.5%'} × (Cash ${(cashVal / 1000).toFixed(1)}k + Investments ${(invVal / 1000).toFixed(1)}k{settings.includeRetirement ? ` + Retirement $${(retVal / 1000).toFixed(1)}k` : ''} - Liabilities ${(liabVal / 1000).toFixed(1)}k) = ${annualZakatDue.toFixed(2)}</strong></span>
         </div>
         <div className="text-[#71717A]">
           Updated automatically as your portfolio grows
@@ -832,7 +865,7 @@ export const ZakatDistributionPlannerCard: React.FC<CardProps> = ({
   const padding = getCardPadding(cardHeight);
   const isH1 = cardHeight === 1;
 
-  const [settings, setSettings] = useState<ZakatSettings>(loadZakatSettings);
+  const [settings, setSettings] = useZakatSettings();
   const [paymentInput, setPaymentInput] = useState<string>('');
 
   const defaultCash = cashTotal ?? APP_DATA.cash;
@@ -840,15 +873,19 @@ export const ZakatDistributionPlannerCard: React.FC<CardProps> = ({
   const defaultRet = retirementTotal ?? APP_DATA.retirement;
   const defaultLiab = liabilitiesTotal ?? APP_DATA.liabilities;
 
-  const baseWealth = (settings.customCash ?? defaultCash) +
+  const baseWealth = Math.max(
+    0,
+    (settings.customCash ?? defaultCash) +
     (settings.customInvestments ?? defaultInv) +
     (settings.includeRetirement ? (settings.customRetirement ?? defaultRet) : 0) +
     settings.additionalGold +
     settings.additionalBusiness -
-    (settings.customLiabilities ?? defaultLiab);
+    (settings.customLiabilities ?? defaultLiab)
+  );
 
+  const nisabValue = settings.nisabStandard === 'gold' ? APP_DATA.goldNisabValue : APP_DATA.silverNisabValue;
   const rate = settings.rateType === 'lunar' ? 0.02577 : 0.025;
-  const annualObligation = baseWealth * rate;
+  const annualObligation = baseWealth >= nisabValue ? baseWealth * rate : 0;
   const paid = settings.paidAmount;
   const remaining = Math.max(0, annualObligation - paid);
 
@@ -998,7 +1035,7 @@ export const ZakatAssetBreakdownChartCard: React.FC<CardProps> = ({
   const isH1 = cardHeight === 1;
   const isMobileEffective = Boolean(isMobile ?? (typeof window !== 'undefined' ? window.innerWidth < 768 : false));
 
-  const [settings] = useState<ZakatSettings>(loadZakatSettings);
+  const [settings] = useZakatSettings();
 
   const defaultCash = cashTotal ?? APP_DATA.cash;
   const defaultInv = investmentsTotal ?? APP_DATA.investments;
@@ -1020,7 +1057,7 @@ export const ZakatAssetBreakdownChartCard: React.FC<CardProps> = ({
     { name: 'Liabilities Offset', value: liabVal, color: '#F43F5E', status: 'Deduction' },
   ];
 
-  const totalZakatable = cashVal + invVal + (settings.includeRetirement ? retVal : 0) - liabVal;
+  const totalZakatable = Math.max(0, cashVal + invVal + (settings.includeRetirement ? retVal : 0) + settings.additionalGold + settings.additionalBusiness - liabVal);
 
   return (
     <div key="zakat_asset_breakdown_chart" className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
@@ -1206,24 +1243,29 @@ export const OverviewStatZakatCard: React.FC<CardProps> = ({
   setActiveTab,
   cashTotal,
   investmentsTotal,
+  retirementTotal,
   liabilitiesTotal,
 }) => {
   const padding = getCardPadding(cardHeight);
   const isH1 = cardHeight === 1;
   const isH2 = cardHeight === 2;
 
-  const [settings] = useState<ZakatSettings>(loadZakatSettings);
+  const [settings] = useZakatSettings();
 
   const defaultCash = cashTotal ?? APP_DATA.cash;
   const defaultInv = investmentsTotal ?? APP_DATA.investments;
+  const defaultRet = retirementTotal ?? APP_DATA.retirement;
   const defaultLiab = liabilitiesTotal ?? APP_DATA.liabilities;
 
   const cash = settings.customCash ?? defaultCash;
   const investments = settings.customInvestments ?? defaultInv;
+  const retirement = settings.includeRetirement ? (settings.customRetirement ?? defaultRet) : 0;
   const liabilities = settings.customLiabilities ?? defaultLiab;
 
-  const netZakatable = Math.max(0, cash + investments - liabilities);
-  const annualZakat = netZakatable * 0.025;
+  const netZakatable = Math.max(0, cash + investments + retirement + settings.additionalGold + settings.additionalBusiness - liabilities);
+  const nisabValue = settings.nisabStandard === 'gold' ? APP_DATA.goldNisabValue : APP_DATA.silverNisabValue;
+  const rate = settings.rateType === 'lunar' ? 0.02577 : 0.025;
+  const annualZakat = netZakatable >= nisabValue ? netZakatable * rate : 0;
 
   return (
     <div key="ov_stat_zakat" className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
@@ -1233,11 +1275,11 @@ export const OverviewStatZakatCard: React.FC<CardProps> = ({
             <Scale className="w-3.5 h-3.5 text-emerald-400" />
           </div>
           <span className={clsx("text-xs md:text-sm font-medium truncate", THEME.textSecondary)}>
-            Annual Zakat (2.5%)
+            Annual Zakat ({settings.rateType === 'lunar' ? '2.577%' : '2.5%'})
           </span>
         </div>
         <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 shrink-0">
-          Due
+          {netZakatable >= nisabValue ? 'Due' : 'Exempt'}
         </span>
       </div>
 
@@ -1249,7 +1291,7 @@ export const OverviewStatZakatCard: React.FC<CardProps> = ({
           ${annualZakat.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
         </div>
         <div className={clsx("text-[11px] truncate", THEME.textSecondary)}>
-          2.5% on ${(netZakatable/1000).toFixed(1)}k net wealth
+          {settings.rateType === 'lunar' ? '2.577%' : '2.5%'} on ${(netZakatable/1000).toFixed(1)}k net wealth
         </div>
       </div>
 

@@ -11,7 +11,7 @@ import {
 import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, BarChart, Bar, ReferenceLine } from 'recharts';
 import clsx from 'clsx';
 import { format } from 'date-fns';
-import { cleanTransactionName, formatSmartDate, isTransferTransaction, isTransactionMatchForAccount, isEligibleSpendTransaction, normalizeCategory, APP_CATEGORIES, getCategoryStyle, getCategoryPieColor, isTaxDeductibleCategory, isUnsureTransaction, getCategoryEmoji } from '../lib/transactionUtils';
+import { cleanTransactionName, formatSmartDate, isTransferTransaction, isTrueIncomeTransaction, isTransactionMatchForAccount, isEligibleSpendTransaction, normalizeCategory, APP_CATEGORIES, getCategoryStyle, getCategoryPieColor, isTaxDeductibleCategory, isUnsureTransaction, getCategoryEmoji } from '../lib/transactionUtils';
 import { MonthlyExpenseTaggingModal, LearnedCategoryRule } from './modals/MonthlyExpenseTaggingModal';
 import { CardHeight, CardSize } from '../layoutConfig';
 import { getAccountCategory, getAccountOwnership, AccountClassificationMap, AccountOwnershipMap } from '../lib/accountClassification';
@@ -1482,16 +1482,17 @@ export function renderCardComponent(
     return true;
   }).reduce((sum: number, a: any) => sum + Number(a.balance), 0);
 
-  const realBankLiabilities = Math.abs(accountsList.filter((a: any) => {
+  const realBankLiabilities = accountsList.filter((a: any) => {
     const bal = Number(a.balance);
     const t = (a.type || '').toLowerCase();
     const n = (a.name || '').toLowerCase();
     const c = (a.category || '').toLowerCase();
+    const resolvedCat = getAccountCategory(a, classifications);
     if (t.includes('loan') || t.includes('mortgage') || n.includes('loan') || n.includes('mortgage')) {
       return false;
     }
-    return bal < 0 || t.includes('credit') || n.includes('card') || t.includes('rent') || n.includes('rent') || c.includes('rent');
-  }).reduce((sum: number, a: any) => sum + Number(a.balance), 0));
+    return bal < 0 || resolvedCat === 'credit_card' || resolvedCat === 'loan_debt' || t.includes('credit') || n.includes('card') || t.includes('rent') || n.includes('rent') || c.includes('rent');
+  }).reduce((sum: number, a: any) => sum + Math.abs(Number(a.balance) || 0), 0);
 
   const realTotalAssets = realBankAssets + totalRentalValue;
   const realTotalLiabilities = realBankLiabilities + totalRentalLiabilities;
@@ -1519,12 +1520,18 @@ export function renderCardComponent(
   });
   const retirementTotal = props.retirementTotalBalance || retirementAccounts.reduce((sum: number, a: any) => sum + Math.max(0, Number(a.balance) || 0), 0);
 
-  // Real monthly inflow (including rental property gross rent)
-  const bankInflow = props.transactions.filter((t: any) => Number(t.amount) > 0).reduce((sum: number, t: any) => sum + Number(t.amount), 0);
+  // Real monthly inflow (including rental property gross rent, excluding internal transfers/payments)
+  const bankInflow = props.transactions
+    .filter((t: any) => isTrueIncomeTransaction(t))
+    .reduce((sum: number, t: any) => sum + Number(t.amount), 0);
   const realInflow = bankInflow + totalRentalMonthlyIncome;
 
-  // Real spending
-  const realSpending = props.totalSpending || Math.abs(props.transactions.filter((t: any) => Number(t.amount) < 0).reduce((sum: number, t: any) => sum + Number(t.amount), 0));
+  // Real spending (excluding internal transfers/payments)
+  const realSpending = props.totalSpending || Math.abs(
+    props.transactions
+      .filter((t: any) => isEligibleSpendTransaction(t, accountsList, undefined, classifications))
+      .reduce((sum: number, t: any) => sum + Number(t.amount), 0)
+  );
 
   switch (cardId) {
     // ----------------------------------------------------
@@ -2669,7 +2676,9 @@ export function renderCardComponent(
       const activeMonthsCount = currentMonthIndex + 1;
 
       const earnerTxs = salaryTxs.filter(t => getTransactionOwner(t) === earnerKey);
-      const earnerYtdTxs = earnerTxs.filter((t: any) => t.date && new Date(t.date).getFullYear() === currentYear);
+      const earnerYtdTxs = earnerTxs.filter((t: any) =>
+        t.date && new Date(String(t.date).includes('T') ? t.date : `${t.date}T12:00:00`).getFullYear() === currentYear
+      );
 
       let monthlyAvg = isSaahir ? 5800.00 : 5300.00;
       let ytdAmount = monthlyAvg * activeMonthsCount;
@@ -2876,7 +2885,7 @@ export function renderCardComponent(
 
     case 'income_recent_inflows': {
       const itemsToShow = isH1 ? 2 : isH2 ? 3 : isH3 ? 5 : 8;
-      const inflows = props.transactions.filter((t) => t.amount > 0).slice(0, itemsToShow);
+      const inflows = props.transactions.filter((t) => isTrueIncomeTransaction(t)).slice(0, itemsToShow);
 
       return (
         <div key="income_recent_inflows" className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>

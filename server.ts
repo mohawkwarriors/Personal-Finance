@@ -1331,7 +1331,7 @@ async function fetchFromSimpleFin(accessUrl: string): Promise<{ transactions: an
   const normalizedAccounts: any[] = [];
 
   // Check for custom names stored in appSettings
-  const customNamesSetting = await db.select().from(appSettings).where(eq(appSettings.key, 'custom_names')).limit(1);
+  const customNamesSetting = await db.select().from(appSettings).where(eq(appSettings.key, 'custom_account_names')).limit(1);
   let customNamesMap: Record<string, string> = {};
   if (customNamesSetting.length > 0 && customNamesSetting[0].value) {
     try { customNamesMap = JSON.parse(customNamesSetting[0].value); } catch {}
@@ -1382,7 +1382,7 @@ async function fetchFromSimpleFin(accessUrl: string): Promise<{ transactions: an
 
 // --- 4. Smart Transaction & Account Ingestion ---
 async function processAccounts(incomingAccounts: any[]) {
-  const customNamesSetting = await db.select().from(appSettings).where(eq(appSettings.key, 'custom_names')).limit(1);
+  const customNamesSetting = await db.select().from(appSettings).where(eq(appSettings.key, 'custom_account_names')).limit(1);
   let customNamesMap: Record<string, string> = {};
   if (customNamesSetting.length > 0 && customNamesSetting[0].value) {
     try { customNamesMap = JSON.parse(customNamesSetting[0].value); } catch {}

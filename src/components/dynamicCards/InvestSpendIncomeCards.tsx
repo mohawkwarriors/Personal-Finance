@@ -6,7 +6,7 @@ import {
 import { XAxis, YAxis, Tooltip, ResponsiveContainer, BarChart, Bar } from 'recharts';
 import clsx from 'clsx';
 import { CardHeight, CardSize, getCardPadding } from '../../layoutConfig';
-import { cleanTransactionName } from '../../lib/transactionUtils';
+import { cleanTransactionName, isTrueIncomeTransaction, isEligibleSpendTransaction } from '../../lib/transactionUtils';
 
 interface CardProps {
   cardHeight: CardHeight;
@@ -180,7 +180,9 @@ export const DividendCalendarCard: React.FC<CardProps> = ({
   });
 
   const totalDiv = divTxs.reduce((sum, t) => sum + Number(t.amount), 0);
-  const annualized = totalDiv * 12;
+  const distinctMonths = Math.max(1, new Set(divTxs.map(t => (t.date ? String(t.date).slice(0, 7) : ''))).size);
+  const monthlyAvgDiv = totalDiv / distinctMonths;
+  const annualized = monthlyAvgDiv * 12;
   const displayTotal = isSimpleFinConnected ? (annualized > 0 ? `$${annualized.toFixed(2)}/yr` : '$0.00/yr') : '$1,680/yr';
 
   const divData = [
@@ -461,7 +463,7 @@ export const DiscretionaryAllowanceCard: React.FC<CardProps> = ({
 
   const cashAccounts = accounts.filter(a => (a.type || '').includes('check') || (a.type || '').includes('sav') || (a.type || '').includes('cash'));
   const totalCash = cashAccounts.reduce((sum, a) => sum + Math.max(0, Number(a.balance)), 0);
-  const monthlyBurn = Math.abs(transactions.filter(t => Number(t.amount) < 0).reduce((sum, t) => sum + Number(t.amount), 0));
+  const monthlyBurn = Math.abs(transactions.filter(t => isEligibleSpendTransaction(t, t.category)).reduce((sum, t) => sum + Number(t.amount), 0));
   const freeCash = Math.max(0, totalCash - (monthlyBurn * 0.4));
   const dailySafe = Number((freeCash / daysLeft).toFixed(2));
 
@@ -539,7 +541,7 @@ export const MerchantLeaderboardCard: React.FC<CardProps> = ({
   const isH3 = cardHeight === 3;
   const isH4 = cardHeight === 4;
 
-  const expenseTxs = transactions.filter(t => Number(t.amount) < 0);
+  const expenseTxs = transactions.filter(t => isEligibleSpendTransaction(t, t.category));
   const merchantMap: Record<string, { name: string; amount: number; count: number }> = {};
 
   expenseTxs.forEach(t => {
@@ -657,7 +659,7 @@ export const TaxWithholdingTrackerCard: React.FC<CardProps> = ({
   const salaryTxs = transactions.filter(t => {
     const d = (t.description || '').toLowerCase();
     const c = (t.category || '').toLowerCase();
-    return Number(t.amount) > 0 && (c.includes('income') || d.includes('payroll') || d.includes('salary') || d.includes('direct dep') || d.includes('employer'));
+    return isTrueIncomeTransaction(t) && (c.includes('income') || d.includes('payroll') || d.includes('salary') || d.includes('direct dep') || d.includes('employer'));
   });
 
   const netPay = salaryTxs.reduce((sum, t) => sum + Number(t.amount), 0);
@@ -746,13 +748,15 @@ export const IncomeDiversificationCard: React.FC<CardProps> = ({
   const isH3 = cardHeight === 3;
   const isH4 = cardHeight === 4;
 
-  const inflows = transactions.filter(t => Number(t.amount) > 0);
+  const inflows = transactions.filter(t => isTrueIncomeTransaction(t));
   const passiveTxs = inflows.filter(t => {
     const d = (t.description || '').toLowerCase();
     return d.includes('dividend') || d.includes('interest') || d.includes('yield');
   });
 
   const totalInflow = inflows.reduce((sum, t) => sum + Number(t.amount), 0);
+  const distinctInflowMonths = Math.max(1, new Set(inflows.map(t => (t.date || '').slice(0, 7)).filter(Boolean)).size);
+  const annualizedInflow = (totalInflow / distinctInflowMonths) * 12;
   const passiveTotal = passiveTxs.reduce((sum, t) => sum + Number(t.amount), 0);
   const activeSalary = Math.max(0, totalInflow - passiveTotal);
 
@@ -821,7 +825,7 @@ export const IncomeDiversificationCard: React.FC<CardProps> = ({
       {!isH1 && (
         <div className="pt-2 border-t border-[#27272A]/80 text-xs text-[#A1A1AA] flex items-center justify-between">
           <span>Annualized Total Inflow:</span>
-          <span className="text-emerald-400 font-semibold">${(totalInflow * 12).toLocaleString(undefined, { maximumFractionDigits: 2 })}/yr</span>
+          <span className="text-emerald-400 font-semibold">${annualizedInflow.toLocaleString(undefined, { maximumFractionDigits: 2 })}/yr</span>
         </div>
       )}
     </div>
@@ -841,8 +845,8 @@ export const PaycheckSplitterCard: React.FC<CardProps> = ({
   const isH3 = cardHeight === 3;
   const isH4 = cardHeight === 4;
 
-  const totalInflow = transactions.filter(t => Number(t.amount) > 0).reduce((sum, t) => sum + Number(t.amount), 0);
-  const totalSpend = Math.abs(transactions.filter(t => Number(t.amount) < 0).reduce((sum, t) => sum + Number(t.amount), 0));
+  const totalInflow = transactions.filter(t => isTrueIncomeTransaction(t)).reduce((sum, t) => sum + Number(t.amount), 0);
+  const totalSpend = Math.abs(transactions.filter(t => isEligibleSpendTransaction(t, t.category)).reduce((sum, t) => sum + Number(t.amount), 0));
   const income = isSimpleFinConnected ? (totalInflow > 0 ? totalInflow : 0) : 8536;
 
   const needsAmt = Math.round(totalSpend * 0.65);

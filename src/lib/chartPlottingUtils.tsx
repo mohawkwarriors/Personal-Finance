@@ -156,11 +156,14 @@ export function generateAccountTrajectory(
     }
   }
 
+  const parseLocalTxDate = (dStr: string) =>
+    new Date(String(dStr).includes('T') ? dStr : `${dStr}T12:00:00`);
+
   // Find earliest transaction date if relevant transactions exist
   let earliestTxDate: Date | null = null;
   if (relevantTx.length > 0) {
     const dates = relevantTx
-      .map((tx) => new Date(tx.date).getTime())
+      .map((tx) => parseLocalTxDate(tx.date).getTime())
       .filter((t) => !isNaN(t));
     if (dates.length > 0) {
       earliestTxDate = new Date(Math.min(...dates));
@@ -176,7 +179,7 @@ export function generateAccountTrajectory(
     if (relevantTx.length > 0 && earliestTxDate && pt.date >= earliestTxDate) {
       // Sum net transactions after pt.date
       const sumAfter = relevantTx.reduce((sum, tx) => {
-        const txDate = new Date(tx.date);
+        const txDate = parseLocalTxDate(tx.date);
         if (!isNaN(txDate.getTime()) && txDate > pt.date) {
           return sum + (Number(tx.amount) || 0);
         }
@@ -199,7 +202,7 @@ export function generateAccountTrajectory(
 
     if (relevantTx.length > 0 && earliestTxDate && pt.date < earliestTxDate) {
       const sumAfterEarliest = relevantTx.reduce((sum, tx) => {
-        const txDate = new Date(tx.date);
+        const txDate = parseLocalTxDate(tx.date);
         if (!isNaN(txDate.getTime()) && txDate > earliestTxDate!) {
           return sum + (Number(tx.amount) || 0);
         }

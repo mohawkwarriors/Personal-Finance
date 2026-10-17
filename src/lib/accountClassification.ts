@@ -193,9 +193,27 @@ export function saveAccountClassifications(map: AccountClassificationMap) {
  * Uses explicit user classification if set, or falls back to automatic detection heuristics.
  */
 export function getAccountCategory(account: any, customMap?: AccountClassificationMap): AccountCategory {
+  if (!account) return 'cash';
   const map = (customMap && Object.keys(customMap).length > 0) ? customMap : loadAccountClassifications();
-  if (account && account.id && map[account.id]) {
+  if (account.id && map[account.id]) {
     return map[account.id];
+  }
+
+  if (account.category) {
+    if (account.category === 'retirement_tax_sheltered') return 'investment_retirement';
+    const validCategories: AccountCategory[] = [
+      'cash',
+      'investment_taxable',
+      'investment_retirement',
+      'credit_card',
+      'loan_debt',
+      'real_estate',
+      'other_asset',
+      'ignore',
+    ];
+    if (validCategories.includes(account.category as AccountCategory)) {
+      return account.category as AccountCategory;
+    }
   }
 
   const t = (account.type || '').toLowerCase();

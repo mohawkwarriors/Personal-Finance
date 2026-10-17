@@ -1539,6 +1539,12 @@ export function parseLayoutConfigObject(parsed: any): LayoutConfig {
           ? parsed[tabKey].customTitles
           : {};
 
+      // Merge custom icons
+      const savedIcons =
+        typeof parsed[tabKey].customIcons === 'object' && parsed[tabKey].customIcons !== null
+          ? parsed[tabKey].customIcons
+          : {};
+
       // Merge layout density
       const layoutDensity = ['dense', 'standard'].includes(parsed[tabKey].layoutDensity)
         ? parsed[tabKey].layoutDensity
@@ -1550,6 +1556,7 @@ export function parseLayoutConfigObject(parsed: any): LayoutConfig {
         cardSizes: mergedSizes,
         cardHeights: mergedHeights,
         customTitles: savedTitles,
+        customIcons: savedIcons,
         layoutDensity,
       };
     }

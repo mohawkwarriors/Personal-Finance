@@ -434,13 +434,13 @@ export function calculateRentalMetrics(property: RentalProperty): RentalCalculat
   const monthlyNetCashFlow = grossMonthlyRent - totalMonthlyOutflows;
   const annualNetCashFlow = monthlyNetCashFlow * 12;
 
-  const marketValue = Number(property.estimatedMarketValue) || 1;
+  const marketValue = Number(property.estimatedMarketValue) || Number(property.purchasePrice) || 0;
   const capRate = marketValue > 0 ? (annualNOI / marketValue) * 100 : 0;
 
-  const initialInvested = Number(property.initialCashInvested) || 1;
+  const mortgage = Number(property.mortgageBalance) || 0;
+  const initialInvested = Number(property.initialCashInvested) || Math.max(0, (Number(property.purchasePrice) || 0) - mortgage);
   const cashOnCashReturn = initialInvested > 0 ? (annualNetCashFlow / initialInvested) * 100 : 0;
 
-  const mortgage = Number(property.mortgageBalance) || 0;
   const loanToValue = marketValue > 0 ? (mortgage / marketValue) * 100 : 0;
 
   const grossRentMultiplier = annualGrossRent > 0 ? marketValue / annualGrossRent : 0;
@@ -454,8 +454,11 @@ export function calculateRentalMetrics(property: RentalProperty): RentalCalculat
   const depreciableBasis = Math.max(0, (property.purchasePrice || 0) - (property.landValue || 0));
   const annualDepreciation = depreciableBasis / 27.5;
 
-  // Taxable income approximation on Schedule E: Gross Rent - OpEx - Mortgage Interest (~70% of P&I in early years) - Depreciation
-  const estimatedAnnualInterest = monthlyDebtService * 12 * 0.65;
+  // Taxable income approximation on Schedule E: Gross Rent - OpEx - Mortgage Interest - Depreciation
+  const interestRatePct = Number(property.interestRate) || 0;
+  const estimatedAnnualInterest = (mortgage > 0 && interestRatePct > 0)
+    ? mortgage * (interestRatePct / 100)
+    : monthlyDebtService * 12 * 0.65;
   const annualOpEx = monthlyOperatingExpenses * 12;
   const taxableRentalIncome = Math.max(0, annualGrossRent - annualOpEx - estimatedAnnualInterest - annualDepreciation);
   const taxShieldedIncome = Math.max(0, annualGrossRent - taxableRentalIncome);

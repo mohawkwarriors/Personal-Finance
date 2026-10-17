@@ -548,6 +548,8 @@ export function calculateCategorySpending(
     }
   }
 
+  const endOfTargetMonth = new Date(targetYear, targetMonth + 1, 0, 23, 59, 59, 999);
+
   const filtered = cleanEligible.filter((tx) => {
     if (!tx.date) return true;
     const txDate = new Date(tx.date.includes('T') ? tx.date : `${tx.date}T12:00:00`);
@@ -556,16 +558,16 @@ export function calculateCategorySpending(
     if (timeframe === 'current_month') {
       return txDate.getMonth() === targetMonth && txDate.getFullYear() === targetYear;
     } else if (timeframe === '3M') {
-      const threeMonthsAgo = new Date(targetYear, targetMonth - 3, 1);
-      return txDate >= threeMonthsAgo;
+      const threeMonthsStart = new Date(targetYear, targetMonth - 2, 1);
+      return txDate >= threeMonthsStart && txDate <= endOfTargetMonth;
     } else if (timeframe === '6M') {
-      const sixMonthsAgo = new Date(targetYear, targetMonth - 6, 1);
-      return txDate >= sixMonthsAgo;
+      const sixMonthsStart = new Date(targetYear, targetMonth - 5, 1);
+      return txDate >= sixMonthsStart && txDate <= endOfTargetMonth;
     } else if (timeframe === '1Y') {
-      const oneYearAgo = new Date(targetYear - 1, targetMonth, 1);
-      return txDate >= oneYearAgo;
+      const oneYearStart = new Date(targetYear, targetMonth - 11, 1);
+      return txDate >= oneYearStart && txDate <= endOfTargetMonth;
     } else if (timeframe === 'YTD') {
-      return txDate.getFullYear() === targetYear;
+      return txDate.getFullYear() === targetYear && txDate <= endOfTargetMonth;
     }
 
     return true;
@@ -721,7 +723,10 @@ export function detectRecurringObligations(
 
     if (isRecurring) {
       const dayOfMonth = group.lastDate.getDate();
-      const ordinal = dayOfMonth === 1 ? '1st' : dayOfMonth === 2 ? '2nd' : dayOfMonth === 3 ? '3rd' : `${dayOfMonth}th`;
+      const suffix = (dayOfMonth % 100 >= 11 && dayOfMonth % 100 <= 13)
+        ? 'th'
+        : (dayOfMonth % 10 === 1 ? 'st' : dayOfMonth % 10 === 2 ? 'nd' : dayOfMonth % 10 === 3 ? 'rd' : 'th');
+      const ordinal = `${dayOfMonth}${suffix}`;
 
       let category = resolvedCat === 'Rent' ? 'Rent' : (matchedKeyword?.category || resolvedCat || 'Other');
       if (category === 'Other' && effectiveAmount >= 1000) category = 'Housing';

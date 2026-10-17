@@ -543,7 +543,7 @@ export const TotalLiabilitiesBreakdownCard: React.FC<CardProps> = ({
         const c = (a.category || '').toLowerCase();
         const resolvedCat = getAccountCategory(a, classifications);
         // Remove loans and personal mortgages per previous customization
-        if (t.includes('loan') || t.includes('mortgage') || n.includes('loan') || n.includes('mortgage') || resolvedCat === 'loan') {
+        if (t.includes('loan') || t.includes('mortgage') || n.includes('loan') || n.includes('mortgage') || resolvedCat === 'loan_debt') {
           return false;
         }
         return bal < 0 || resolvedCat === 'credit_card' || t.includes('credit') || n.includes('card') || t.includes('rent') || n.includes('rent') || c.includes('rent');

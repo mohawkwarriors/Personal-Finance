@@ -7,7 +7,7 @@ import {
 import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, BarChart, Bar, Cell } from 'recharts';
 import clsx from 'clsx';
 import { CardHeight, CardSize, getCardPadding } from '../../layoutConfig';
-import { isTransferTransaction, identifyInternalTransfersAndDuplicates, isEligibleSpendTransaction, normalizeCategory, calculateCategorySpending } from '../../lib/transactionUtils';
+import { isTransferTransaction, isTrueIncomeTransaction, identifyInternalTransfersAndDuplicates, isEligibleSpendTransaction, normalizeCategory, calculateCategorySpending } from '../../lib/transactionUtils';
 
 interface CardProps {
   cardHeight: CardHeight;
@@ -48,12 +48,13 @@ export const DebtPayoffSnowballCard: React.FC<CardProps> = ({ cardHeight, THEME,
   const debtAccounts = accounts.filter(a => {
     const t = (a.type || '').toLowerCase();
     const n = (a.name || '').toLowerCase();
+    const c = (a.category || '').toLowerCase();
     if (t.includes('loan') || t.includes('mortgage') || n.includes('loan') || n.includes('mortgage')) {
       return false;
     }
-    return a.type === 'credit' || a.balance < 0;
+    return a.type === 'credit' || c === 'credit_card' || t.includes('credit') || n.includes('card') || Number(a.balance) < 0;
   });
-  const totalDebt = debtAccounts.reduce((sum, a) => sum + Math.abs(Math.min(0, a.balance)), 0);
+  const totalDebt = debtAccounts.reduce((sum, a) => sum + Math.abs(Number(a.balance) || 0), 0);
   const hasDebt = totalDebt > 0;
   const primaryDebt = debtAccounts[0];
 
@@ -184,11 +185,11 @@ export const NetWorthVelocityCard: React.FC<CardProps> = ({ cardHeight, THEME, a
 
   const totalBalance = accounts.reduce((sum, a) => sum + (a.balance || 0), 0);
   const monthlyInflow = transactions
-    .filter(t => t.amount > 0)
-    .reduce((sum, t) => sum + t.amount, 0);
+    .filter(t => isTrueIncomeTransaction(t))
+    .reduce((sum, t) => sum + Number(t.amount), 0);
   const monthlyOutflow = transactions
-    .filter(t => t.amount < 0)
-    .reduce((sum, t) => sum + Math.abs(t.amount), 0);
+    .filter(t => isEligibleSpendTransaction(t, accounts))
+    .reduce((sum, t) => sum + Math.abs(Number(t.amount)), 0);
   const netMonthly = monthlyInflow - monthlyOutflow;
 
   return (
@@ -547,12 +548,12 @@ export const EmergencyRunwayCard: React.FC<CardProps> = ({ cardHeight, THEME, ac
 };
 
 // 5. Net Cash Velocity
-export const NetCashVelocityCard: React.FC<CardProps> = ({ cardHeight, THEME, transactions = [] }) => {
+export const NetCashVelocityCard: React.FC<CardProps> = ({ cardHeight, THEME, accounts = [], transactions = [] }) => {
   const padding = getCardPadding(cardHeight);
   const isH1 = cardHeight === 1;
 
-  const totalIn = transactions.filter(t => t.amount > 0).reduce((sum, t) => sum + t.amount, 0);
-  const totalOut = transactions.filter(t => t.amount < 0).reduce((sum, t) => sum + Math.abs(t.amount), 0);
+  const totalIn = transactions.filter(t => isTrueIncomeTransaction(t)).reduce((sum, t) => sum + Number(t.amount), 0);
+  const totalOut = transactions.filter(t => isEligibleSpendTransaction(t, accounts)).reduce((sum, t) => sum + Math.abs(Number(t.amount)), 0);
   const net = totalIn - totalOut;
 
   return (

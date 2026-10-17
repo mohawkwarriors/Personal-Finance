@@ -7,6 +7,7 @@ import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, BarChart, 
 import clsx from 'clsx';
 import { CardHeight, CardSize, getCardPadding } from '../../layoutConfig';
 import { loadRentalProperties } from '../../lib/rentalStorage';
+import { isTrueIncomeTransaction, isEligibleSpendTransaction } from '../../lib/transactionUtils';
 
 interface CardProps {
   cardHeight: CardHeight;
@@ -54,10 +55,10 @@ export const FinancialHealthScoreCard: React.FC<CardProps> = ({
   const isH3 = cardHeight === 3;
   const isH4 = cardHeight === 4;
 
-  const totalAssets = accounts.filter(a => Number(a.balance) > 0).reduce((sum, a) => sum + Number(a.balance), 0);
-  const totalLiab = Math.abs(accounts.filter(a => Number(a.balance) < 0).reduce((sum, a) => sum + Number(a.balance), 0));
-  const totalInflow = transactions.filter(t => Number(t.amount) > 0).reduce((sum, t) => sum + Number(t.amount), 0);
-  const totalOutflow = Math.abs(transactions.filter(t => Number(t.amount) < 0).reduce((sum, t) => sum + Number(t.amount), 0));
+  const totalAssets = accounts.filter(a => Number(a.balance) > 0 && (a.category || '') !== 'credit_card').reduce((sum, a) => sum + Number(a.balance), 0);
+  const totalLiab = accounts.filter(a => Number(a.balance) < 0 || (a.category || '') === 'credit_card' || (a.type || '').toLowerCase().includes('credit')).reduce((sum, a) => sum + Math.abs(Number(a.balance) || 0), 0);
+  const totalInflow = transactions.filter(t => isTrueIncomeTransaction(t)).reduce((sum, t) => sum + Number(t.amount), 0);
+  const totalOutflow = Math.abs(transactions.filter(t => isEligibleSpendTransaction(t, accounts)).reduce((sum, t) => sum + Number(t.amount), 0));
 
   // Compute live scores
   const emergencyScore = isSimpleFinConnected
@@ -196,6 +197,7 @@ export const FinancialHealthScoreCard: React.FC<CardProps> = ({
 export const BudgetPacingMeterCard: React.FC<CardProps> = ({
   cardHeight,
   THEME,
+  accounts = [],
   transactions = [],
   isSimpleFinConnected = false,
   totalSpending = 0,
@@ -213,7 +215,7 @@ export const BudgetPacingMeterCard: React.FC<CardProps> = ({
 
   const realSpend = totalSpending > 0
     ? totalSpending
-    : Math.abs(transactions.filter(t => Number(t.amount) < 0).reduce((sum, t) => sum + Number(t.amount), 0));
+    : Math.abs(transactions.filter(t => isEligibleSpendTransaction(t, accounts)).reduce((sum, t) => sum + Number(t.amount), 0));
   const currentSpend = isSimpleFinConnected ? realSpend : 3750;
   const targetBudget = Math.max(currentSpend * 1.25, 5000);
   const spendProgress = Math.min(100, Math.round((currentSpend / (targetBudget || 1)) * 100));
@@ -310,6 +312,7 @@ export const BudgetPacingMeterCard: React.FC<CardProps> = ({
 export const SavingsRateCard: React.FC<CardProps> = ({
   cardHeight,
   THEME,
+  accounts = [],
   transactions = [],
   isSimpleFinConnected = false,
 }) => {
@@ -319,8 +322,8 @@ export const SavingsRateCard: React.FC<CardProps> = ({
   const isH3 = cardHeight === 3;
   const isH4 = cardHeight === 4;
 
-  const totalInflow = transactions.filter(t => Number(t.amount) > 0).reduce((sum, t) => sum + Number(t.amount), 0);
-  const totalOutflow = Math.abs(transactions.filter(t => Number(t.amount) < 0).reduce((sum, t) => sum + Number(t.amount), 0));
+  const totalInflow = transactions.filter(t => isTrueIncomeTransaction(t)).reduce((sum, t) => sum + Number(t.amount), 0);
+  const totalOutflow = Math.abs(transactions.filter(t => isEligibleSpendTransaction(t, accounts)).reduce((sum, t) => sum + Number(t.amount), 0));
   const netSaved = Math.max(0, totalInflow - totalOutflow);
   const realRate = totalInflow > 0 ? Number(((netSaved / totalInflow) * 100).toFixed(1)) : 0;
   const displayRate = isSimpleFinConnected ? realRate : 39.5;
@@ -399,7 +402,7 @@ export const CreditScoreMonitorCard: React.FC<CardProps> = ({
   const isH3 = cardHeight === 3;
   const isH4 = cardHeight === 4;
 
-  const creditAccounts = accounts.filter(a => (a.type || '').includes('credit') || (a.name || '').toLowerCase().includes('card'));
+  const creditAccounts = accounts.filter(a => (a.type || '').includes('credit') || (a.name || '').toLowerCase().includes('card') || (a.category || '') === 'credit_card');
   const totalCreditBal = creditAccounts.reduce((sum, a) => sum + Math.abs(Number(a.balance)), 0);
   const estLimit = creditAccounts.length * 10000 || 20000;
   const utilPct = estLimit > 0 ? Number(((totalCreditBal / estLimit) * 100).toFixed(1)) : 0;
@@ -515,7 +518,7 @@ export const FireMilestoneTrackerCard: React.FC<CardProps> = ({
     : 147500 + totalRentalValue;
 
   const totalLiab = hasLiveAccounts
-    ? Math.abs(accounts.filter(a => {
+    ? accounts.filter(a => {
         const bal = Number(a.balance);
         const t = (a.type || '').toLowerCase();
         const n = (a.name || '').toLowerCase();
@@ -524,7 +527,7 @@ export const FireMilestoneTrackerCard: React.FC<CardProps> = ({
           return false;
         }
         return bal < 0 || t.includes('credit') || n.includes('card') || t.includes('rent') || n.includes('rent') || c.includes('rent');
-      }).reduce((sum, a) => sum + Number(a.balance), 0)) + totalRentalLiabilities
+      }).reduce((sum, a) => sum + Math.abs(Number(a.balance) || 0), 0) + totalRentalLiabilities
     : 4800 + totalRentalLiabilities;
 
   const current = computedNetWorth !== undefined ? computedNetWorth : (totalAssets - totalLiab);

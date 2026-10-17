@@ -52,7 +52,7 @@ import {
   loadFinanceTrackerData,
   saveFinanceTrackerData,
 } from './hooks/useFinanceData';
-import { calculateCategorySpending, detectRecurringObligations } from './lib/transactionUtils';
+import { calculateCategorySpending, detectRecurringObligations, isEligibleSpendTransaction } from './lib/transactionUtils';
 
 type Transaction = { id: string; date: string; amount: number; description: string; category: string; status: string; accountName: string; accountId?: string; };
 type TimeframeOption = 'YTD' | '3M' | '6M' | '1Y';
@@ -84,8 +84,8 @@ const DEMO_FALLBACK_ACCOUNTS = [
   { id: 'demo_cash_2', name: 'High Yield Savings', balance: 24200, category: 'cash', ownership: 'joint', orgName: 'Marcus by Goldman' },
   { id: 'demo_inv_1', name: 'Vanguard Index Fund', balance: 68500, category: 'investment_taxable', ownership: 'saahir', orgName: 'Vanguard' },
   { id: 'demo_inv_2', name: 'Fidelity Brokerage', balance: 46350, category: 'investment_taxable', ownership: 'yasmeen', orgName: 'Fidelity' },
-  { id: 'demo_ret_1', name: 'Tech 401(k)', balance: 94800, category: 'retirement_tax_sheltered', ownership: 'saahir', orgName: 'Empower' },
-  { id: 'demo_ret_2', name: 'Roth IRA', balance: 38200, category: 'retirement_tax_sheltered', ownership: 'yasmeen', orgName: 'Vanguard' },
+  { id: 'demo_ret_1', name: 'Tech 401(k)', balance: 94800, category: 'investment_retirement', ownership: 'saahir', orgName: 'Empower' },
+  { id: 'demo_ret_2', name: 'Roth IRA', balance: 38200, category: 'investment_retirement', ownership: 'yasmeen', orgName: 'Vanguard' },
   { id: 'demo_liab_1', name: 'Chase Sapphire Reserve', balance: -2450, category: 'credit_card', ownership: 'joint', orgName: 'Chase' },
   { id: 'demo_liab_2', name: 'Amex Gold Card', balance: -1850, category: 'credit_card', ownership: 'joint', orgName: 'American Express' },
 ];
@@ -909,16 +909,17 @@ export default function App() {
     const rentalValueTotal = rentalProperties.reduce((sum: number, p: any) => sum + (Number(p.estimatedMarketValue) || 0), 0);
     const currentTotalAssets = realBankAssets + rentalValueTotal;
 
-    const realBankLiabilities = Math.abs(activeVisibleAccounts.filter((a: any) => {
+    const realBankLiabilities = activeVisibleAccounts.filter((a: any) => {
       const bal = Number(a.balance);
       const t = (a.type || '').toLowerCase();
       const n = (a.name || '').toLowerCase();
       const c = (a.category || '').toLowerCase();
+      const resolvedCat = getAccountCategory(a, classifications);
       if (t.includes('loan') || t.includes('mortgage') || n.includes('loan') || n.includes('mortgage')) {
         return false;
       }
-      return bal < 0 || t.includes('credit') || n.includes('card') || t.includes('rent') || n.includes('rent') || c.includes('rent');
-    }).reduce((sum: number, a: any) => sum + Number(a.balance), 0));
+      return bal < 0 || resolvedCat === 'credit_card' || resolvedCat === 'loan_debt' || t.includes('credit') || n.includes('card') || t.includes('rent') || n.includes('rent') || c.includes('rent');
+    }).reduce((sum: number, a: any) => sum + Math.abs(Number(a.balance) || 0), 0);
 
     const rentalLiabilitiesTotal = rentalProperties.reduce((sum: number, p: any) => sum + (Number(p.mortgageBalance) || 0), 0);
 
@@ -943,7 +944,7 @@ export default function App() {
 
   useEffect(() => {
     generateProjectionData();
-  }, [activeVisibleAccounts, rentalProperties]);
+  }, [activeVisibleAccounts, rentalProperties, classifications]);
 
   const spendingData = React.useMemo(() => {
     // 1. Calculate category spending for the current target month
@@ -1007,7 +1008,7 @@ export default function App() {
   const cashMonthlyData = React.useMemo(() => {
     const months = getMonthsForTimeframe(cashTimeframe);
 
-    const cashAccs = accounts.filter(a => getAccountCategory(a, classifications) === 'cash');
+    const cashAccs = activeVisibleAccounts.filter(a => getAccountCategory(a, classifications) === 'cash');
     const checkingAccs = cashAccs.filter(a => a.name.toLowerCase().includes('check') || a.type === 'checking');
     const savingsAccs = cashAccs.filter(a => a.name.toLowerCase().includes('sav') || a.type === 'savings');
 
@@ -1018,7 +1019,7 @@ export default function App() {
       currentChecking = cashAccs.filter(a => a.balance >= 0).reduce((acc, a) => acc + a.balance, 0);
     }
 
-    const hasLiveAccounts = accounts.length > 0;
+    const hasLiveAccounts = activeVisibleAccounts.length > 0;
     const currentTotal = hasLiveAccounts ? (currentChecking + currentSavings) : 12400;
     if (!hasLiveAccounts) {
       currentChecking = 8450;
@@ -1039,15 +1040,19 @@ export default function App() {
         savings,
       };
     });
-  }, [cashTimeframe, accounts]);
+  }, [cashTimeframe, activeVisibleAccounts, classifications]);
 
   const spendingBarData = React.useMemo(() => {
     const months = getMonthsForTimeframe(spendingTimeframe);
-    const expenses = effectiveTransactions.filter(t => t.amount < 0);
+    const expenses = effectiveTransactions.filter(t =>
+      isEligibleSpendTransaction(t, activeVisibleAccounts, undefined, classifications)
+    );
 
     const monthlyTotals: Record<string, number> = {};
     expenses.forEach(tx => {
-      const txDate = new Date(tx.date);
+      if (!tx.date) return;
+      const txDate = new Date(tx.date.includes('T') ? tx.date : `${tx.date}T12:00:00`);
+      if (isNaN(txDate.getTime())) return;
       const key = `${format(txDate, 'MMM')}-${txDate.getFullYear()}`;
       monthlyTotals[key] = (monthlyTotals[key] || 0) + Math.abs(tx.amount);
     });
@@ -1078,7 +1083,7 @@ export default function App() {
         pctVsPrior,
       };
     });
-  }, [transactions, spendingTimeframe]);
+  }, [effectiveTransactions, spendingTimeframe, activeVisibleAccounts, classifications]);
 
   const avgMonthlySpend = React.useMemo(() => {
     if (!spendingBarData.length) return 0;
@@ -1227,22 +1232,21 @@ export default function App() {
     return data;
   }, [retirementTotalBalance, retirementTotalMonthlyContribution, retirementAnnualReturn, retirementTargetYear]);
 
-  // Non-Retirement & Retirement Combined Investment Monthly Data grouped by owner
+  // Non-Retirement Investment Monthly Data grouped by owner
   const nonRetirementInvestmentsMonthlyData = React.useMemo(() => {
     const months = getMonthsForTimeframe(investmentsTimeframe);
-    const liveInvestAccs = accounts.filter(a =>
-      getAccountCategory(a, classifications) === 'investment_taxable' ||
-      getAccountCategory(a, classifications) === 'investment_retirement'
+    const liveInvestAccs = activeVisibleAccounts.filter(a =>
+      getAccountCategory(a, classifications) === 'investment_taxable'
     );
     const hasLiveInvestments = liveInvestAccs.length > 0;
 
     const currentSaahir = hasLiveInvestments
       ? liveInvestAccs.filter(a => getAccountOwnership(a, ownership) === 'saahir').reduce((sum, a) => sum + Math.max(0, a.balance), 0)
-      : (isSimpleFinConnected ? 0 : 92500);
+      : (isSimpleFinConnected ? 0 : 68500);
 
     const currentYasmeen = hasLiveInvestments
       ? liveInvestAccs.filter(a => getAccountOwnership(a, ownership) === 'yasmeen').reduce((sum, a) => sum + Math.max(0, a.balance), 0)
-      : (isSimpleFinConnected ? 0 : 14100);
+      : (isSimpleFinConnected ? 0 : 46350);
 
     const currentJoint = hasLiveInvestments
       ? liveInvestAccs.filter(a => getAccountOwnership(a, ownership) === 'joint').reduce((sum, a) => sum + Math.max(0, a.balance), 0)
@@ -1271,7 +1275,7 @@ export default function App() {
         total,
       };
     });
-  }, [investmentsTimeframe, accounts, ownership, classifications, isSimpleFinConnected]);
+  }, [investmentsTimeframe, activeVisibleAccounts, ownership, classifications, isSimpleFinConnected]);
 
   // Retirement Investments Monthly Historical Data
   const retirementMonthlyData = React.useMemo(() => {
@@ -1328,16 +1332,16 @@ export default function App() {
   // Combined Investments Monthly Data (Taxable Brokerage + Retirement Accounts)
   const combinedPortfolioMonthlyData = React.useMemo(() => {
     const months = getMonthsForTimeframe(investmentsTimeframe);
-    const liveInvestAccs = accounts.filter(a =>
-      a.type === 'investment' || a.type === 'brokerage' || a.name.toLowerCase().includes('brokerage') || a.name.toLowerCase().includes('taxable')
+    const liveInvestAccs = activeVisibleAccounts.filter(a =>
+      getAccountCategory(a, classifications) === 'investment_taxable'
     );
     const hasLiveInvestments = liveInvestAccs.length > 0;
     const currentInvestTotal = hasLiveInvestments
       ? liveInvestAccs.reduce((sum, a) => sum + Math.max(0, a.balance), 0)
       : (isSimpleFinConnected ? 0 : 85100);
 
-    const vgAcc = accounts.find(a => a.name.toLowerCase().includes('vanguard') || (a.orgName && a.orgName.toLowerCase().includes('vanguard')));
-    const fidAcc = accounts.find(a => a.name.toLowerCase().includes('fidelity') || (a.orgName && a.orgName.toLowerCase().includes('fidelity')));
+    const vgAcc = liveInvestAccs.find(a => a.name.toLowerCase().includes('vanguard') || (a.orgName && a.orgName.toLowerCase().includes('vanguard')));
+    const fidAcc = liveInvestAccs.find(a => a.name.toLowerCase().includes('fidelity') || (a.orgName && a.orgName.toLowerCase().includes('fidelity')));
 
     const currentVanguard = hasLiveInvestments
       ? (vgAcc ? Math.max(0, vgAcc.balance) : currentInvestTotal * 0.7)
@@ -1380,7 +1384,7 @@ export default function App() {
         grandTotal,
       };
     });
-  }, [investmentsTimeframe, accounts, isSimpleFinConnected, activeRetirementAccounts, retirementTotalBalance]);
+  }, [investmentsTimeframe, activeVisibleAccounts, classifications, isSimpleFinConnected, activeRetirementAccounts, retirementTotalBalance]);
 
   // Combined 25-Year Long-Term Compound Growth Projection (Taxable + Retirement)
   const combinedProjectionData = React.useMemo(() => {
@@ -1389,8 +1393,8 @@ export default function App() {
     const targetYears = Math.max(1, retirementTargetYear - currentYear);
     const data = [];
 
-    const liveInvestAccs = accounts.filter(a =>
-      a.type === 'investment' || a.type === 'brokerage' || a.name.toLowerCase().includes('brokerage') || a.name.toLowerCase().includes('taxable')
+    const liveInvestAccs = activeVisibleAccounts.filter(a =>
+      getAccountCategory(a, classifications) === 'investment_taxable'
     );
     const initialTaxable = liveInvestAccs.length > 0
       ? liveInvestAccs.reduce((sum, a) => sum + Math.max(0, a.balance), 0)
@@ -1427,7 +1431,7 @@ export default function App() {
       });
     }
     return data;
-  }, [retirementTotalBalance, retirementTotalMonthlyContribution, retirementAnnualReturn, retirementTargetYear, accounts, isSimpleFinConnected]);
+  }, [retirementTotalBalance, retirementTotalMonthlyContribution, retirementAnnualReturn, retirementTargetYear, activeVisibleAccounts, classifications, isSimpleFinConnected]);
 
   // Recurring Expenses Data (Dynamically detected from verified bank ledger transactions)
   const recurringExpensesList = React.useMemo(() => {
@@ -1523,7 +1527,7 @@ export default function App() {
 
   // Credit card accounts formatted for CardRegistry
   const activeCreditCardsList = React.useMemo(() => {
-    const liveCreditAccs = accounts.filter(a =>
+    const liveCreditAccs = activeVisibleAccounts.filter(a =>
       getAccountCategory(a, classifications) === 'credit_card'
     );
     if (liveCreditAccs.length > 0) {
@@ -1552,7 +1556,7 @@ export default function App() {
       return [];
     }
     return creditCardsList;
-  }, [accounts, creditCardsList]);
+  }, [activeVisibleAccounts, accounts.length, classifications, creditCardsList]);
 
   const creditCardAccounts = React.useMemo(() => {
     return activeCreditCardsList.map((c) => ({
