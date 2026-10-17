@@ -6,6 +6,7 @@
   --sab: env(safe-area-inset-bottom, 0px);
   --sal: env(safe-area-inset-left, 0px);
   --sar: env(safe-area-inset-right, 0px);
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 }
 
 html, body {
@@ -14,12 +15,137 @@ html, body {
   -webkit-tap-highlight-color: transparent;
   touch-action: manipulation;
   overscroll-behavior-y: none;
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+}
+
+/* Ensure all numeric metrics align precisely without ragged shifting */
+.tabular-nums, [data-tabular="true"] {
+  font-variant-numeric: tabular-nums;
 }
 
 body {
   padding-top: var(--sat);
   padding-left: var(--sal);
   padding-right: var(--sar);
+  font-family: inherit;
+}
+
+/* Light Mode Overrides for hardcoded dark classes */
+.theme-light {
+  color-scheme: light;
+}
+
+.theme-light .text-\[\#F4F4F5\],
+.theme-light .text-\[\#F4F4F6\],
+.theme-light .text-zinc-100 {
+  color: #0f172a !important; /* Slate 900 for high-contrast crisp text */
+}
+
+.theme-light .text-\[\#A1A1AA\],
+.theme-light .text-zinc-400 {
+  color: #64748b !important; /* Slate 500 for clear secondary labels */
+}
+
+.theme-light .text-\[\#71717A\],
+.theme-light .text-zinc-500 {
+  color: #64748b !important;
+}
+
+.theme-light .bg-\[\#18181B\],
+.theme-light .bg-\[\#141417\],
+.theme-light .bg-\[\#121214\],
+.theme-light .bg-\[\#121215\],
+.theme-light .bg-\[\#121216\],
+.theme-light .bg-\[\#18181B\]\/80,
+.theme-light .bg-\[\#18181B\]\/60,
+.theme-light .bg-\[\#18181B\]\/90 {
+  background-color: #f8fafc !important; /* Slate 50 for clean modern card rows */
+}
+
+.theme-light .bg-\[\#0A0A0A\],
+.theme-light .bg-\[\#09090B\] {
+  background-color: #f1f5f9 !important; /* Slate 100 for inner input/metric backdrops */
+}
+
+.theme-light .bg-\[\#27272A\],
+.theme-light .bg-\[\#27272A\]\/50,
+.theme-light .bg-\[\#27272A\]\/40 {
+  background-color: #e2e8f0 !important; /* Slate 200 */
+}
+
+.theme-light .border-\[\#27272A\],
+.theme-light .border-\[\#3F3F46\],
+.theme-light .border-white\/\[0\.08\],
+.theme-light .border-white\/10,
+.theme-light .border-\[\#27272A\]\/70,
+.theme-light .border-\[\#27272A\]\/80,
+.theme-light .border-\[\#27272A\]\/50 {
+  border-color: #e2e8f0 !important; /* Slate 200 for clean subtle borders */
+}
+
+.theme-light .text-zinc-300,
+.theme-light .text-zinc-200 {
+  color: #1e293b !important; /* Slate 800 */
+}
+
+/* Pie Chart stroke in Light Mode */
+.theme-light .recharts-pie-sector,
+.theme-light .recharts-sector {
+  stroke: #ffffff !important;
+}
+
+/* Recharts tooltip in light mode */
+.theme-light .recharts-default-tooltip,
+.theme-light [class*="CustomTooltip"] {
+  background-color: rgba(255, 255, 255, 0.98) !important;
+  border-color: #cbd5e1 !important;
+  color: #0f172a !important;
+  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1) !important;
+}
+
+/* Card inner surfaces in light mode */
+.theme-light .bg-gradient-to-b {
+  background-image: none !important;
+}
+
+/* Contrast boost for amber, purple, blue badges and metrics in light mode */
+.theme-light .text-amber-400 {
+  color: #b45309 !important; /* Amber 700 */
+}
+.theme-light .bg-amber-500\/10 {
+  background-color: #fef3c7 !important; /* Amber 100 */
+}
+.theme-light .border-amber-500\/20,
+.theme-light .border-amber-500\/30 {
+  border-color: #fcd34d !important; /* Amber 300 */
+}
+
+.theme-light .text-purple-400 {
+  color: #7e22ce !important; /* Purple 700 */
+}
+.theme-light .bg-purple-500\/10 {
+  background-color: #f3e8ff !important; /* Purple 100 */
+}
+
+.theme-light .text-blue-400 {
+  color: #1d4ed8 !important; /* Blue 700 */
+}
+.theme-light .bg-blue-500\/10 {
+  background-color: #dbeafe !important; /* Blue 100 */
+}
+
+.theme-light .text-emerald-400 {
+  color: #047857 !important; /* Emerald 700 */
+}
+.theme-light .bg-emerald-500\/10 {
+  background-color: #d1fae5 !important; /* Emerald 100 */
+}
+
+.theme-light .text-rose-400 {
+  color: #be123c !important; /* Rose 700 */
+}
+.theme-light .bg-rose-500\/10 {
+  background-color: #ffe4e6 !important; /* Rose 100 */
 }
 
 /* Hide scrollbars while allowing touch scrolling */

@@ -5,7 +5,7 @@ import {
 } from 'lucide-react';
 import clsx from 'clsx';
 import { CardHeight, CardSize, getCardPadding } from '../../layoutConfig';
-import { calculateCategorySpending, cleanTransactionName, isTrueIncomeTransaction } from '../../lib/transactionUtils';
+import { calculateCategorySpending, cleanTransactionName, isTrueIncomeTransaction, isEligibleSpendTransaction } from '../../lib/transactionUtils';
 
 interface CardProps {
   cardHeight: CardHeight;

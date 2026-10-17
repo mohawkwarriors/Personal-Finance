@@ -66,6 +66,7 @@ export function TabCardRenderer({
   }, []);
 
   const currentTabConfig = layoutConfig[activeTab] || DEFAULT_LAYOUT[activeTab] || DEFAULT_LAYOUT.overview;
+  const activeDensity: DisplayDensity = normalizeDensity(currentTabConfig.layoutDensity);
   const tabDefs = getCardDefinitionsWithDynamicAccounts(
     activeTab,
     cardProps.accounts || [],
@@ -650,10 +651,14 @@ export function TabCardRenderer({
                   colSpan,
                   "group relative rounded-xl sm:rounded-2xl border transition-all duration-200 flex flex-col overflow-hidden",
                   isEditMode
-                    ? "border-blue-500/40 bg-[#141417] shadow-lg shadow-blue-500/5 select-none"
-                    : "border-[#27272A] bg-[#141417] hover:border-[#3F3F46] shadow-sm",
+                    ? (THEME as any)?.mode === 'light'
+                      ? "border-blue-400 bg-blue-50/40 shadow-lg shadow-blue-500/10 select-none ring-2 ring-blue-500/20"
+                      : "border-blue-500/50 bg-gradient-to-b from-[#18181D] via-[#141418] to-[#101013] shadow-[inset_0_1px_0_0_rgba(255,255,255,0.1),0_8px_24px_-4px_rgba(59,130,246,0.12)] select-none ring-1 ring-blue-500/30"
+                    : (THEME as any)?.mode === 'light'
+                    ? "border-zinc-200/90 bg-white hover:border-zinc-300 shadow-[0_2px_8px_rgba(0,0,0,0.04)] hover:shadow-[0_8px_24px_rgba(0,0,0,0.08)]"
+                    : "border-white/[0.08] bg-gradient-to-b from-[#18181D]/90 via-[#131317]/95 to-[#0E0E12] hover:border-white/[0.14] shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06),0_4px_20px_-4px_rgba(0,0,0,0.5)] hover:shadow-[inset_0_1px_0_0_rgba(255,255,255,0.1),0_8px_28px_-4px_rgba(0,0,0,0.65)]",
                   isDragging && "opacity-25 scale-[0.98] ring-2 ring-dashed ring-blue-500 shadow-inner z-10",
-                  isDragOver && "ring-2 ring-blue-500 bg-blue-500/[0.04] shadow-xl shadow-blue-500/20 scale-[1.008] z-20"
+                  isDragOver && "ring-2 ring-blue-500 bg-blue-500/[0.05] shadow-2xl shadow-blue-500/25 scale-[1.008] z-20"
                 )}
                 style={{
                   gridRow: isMobile ? 'auto' : `span ${height} / span ${height}`,

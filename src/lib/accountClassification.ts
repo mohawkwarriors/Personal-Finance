@@ -207,9 +207,6 @@ export function getAccountCategory(account: any, customMap?: AccountClassificati
       'investment_retirement',
       'credit_card',
       'loan_debt',
-      'real_estate',
-      'other_asset',
-      'ignore',
     ];
     if (validCategories.includes(account.category as AccountCategory)) {
       return account.category as AccountCategory;

@@ -28,13 +28,16 @@ interface CardProps {
   computedNetWorth?: number;
 }
 
-// Custom dark tooltip
+// Custom dark tooltip with frosted glass and subtle bevel
 const CustomTooltip = ({ active, payload, label }: any) => {
   if (active && payload && payload.length) {
     return (
-      <div className="bg-[#18181B] border border-[#27272A] px-2.5 py-1.5 rounded-lg shadow-xl text-xs">
-        <span className="text-[#A1A1AA] block">{label}</span>
-        <span className="text-[#F4F4F5] font-semibold">{payload[0].value}</span>
+      <div className="bg-[#121216]/95 backdrop-blur-md border border-white/10 px-3 py-2 rounded-xl shadow-[inset_0_1px_0_0_rgba(255,255,255,0.1),0_8px_32px_rgba(0,0,0,0.6)] text-xs">
+        <span className="text-[#A1A1AA] font-medium block text-[11px] mb-0.5">{label}</span>
+        <div className="flex items-center gap-1.5">
+          <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 drop-shadow-[0_0_6px_rgba(16,185,129,0.8)]" />
+          <span className="text-[#F4F4F5] font-bold tabular-nums text-sm">{payload[0].value}</span>
+        </div>
       </div>
     );
   }

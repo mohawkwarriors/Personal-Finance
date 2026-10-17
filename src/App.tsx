@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { RefreshCw, TrendingUp, AlertTriangle, Wallet, ArrowRightLeft, Banknote, LineChart, PiggyBank, ArrowDownCircle, ArrowUpCircle, Briefcase, CheckCircle2, Link2, ExternalLink, X, ShieldCheck, ChevronDown, Check, Layers, CreditCard, Repeat, Calendar, ChevronLeft, ChevronRight, Calculator, Users, User, Sliders, Settings, Trash2, Sparkles, Landmark, Building2, Clock } from 'lucide-react';
+import { RefreshCw, TrendingUp, AlertTriangle, Wallet, ArrowRightLeft, Banknote, LineChart, PiggyBank, ArrowDownCircle, ArrowUpCircle, Briefcase, CheckCircle2, Link2, ExternalLink, X, ShieldCheck, ChevronDown, Check, Layers, CreditCard, Repeat, Calendar, ChevronLeft, ChevronRight, Calculator, Users, User, Sliders, Settings, Trash2, Sparkles, Landmark, Building2, Clock, Sun, Moon } from 'lucide-react';
 import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, BarChart, Bar, Line, ReferenceLine, ComposedChart } from 'recharts';
 import clsx from 'clsx';
 import { format, formatDistanceToNow } from 'date-fns';
@@ -57,14 +57,28 @@ import { calculateCategorySpending, detectRecurringObligations, isEligibleSpendT
 type Transaction = { id: string; date: string; amount: number; description: string; category: string; status: string; accountName: string; accountId?: string; };
 type TimeframeOption = 'YTD' | '3M' | '6M' | '1Y';
 
-const THEME = {
-  bg: 'bg-[#0A0A0A]',
-  card: 'bg-[#18181B]',
-  border: 'border-[#27272A]',
+export type ColorMode = 'dark' | 'light';
+
+const DARK_THEME = {
+  mode: 'dark' as ColorMode,
+  bg: 'bg-[#09090B]',
+  card: 'bg-[#121215]',
+  border: 'border-white/[0.08]',
   textPrimary: 'text-[#F4F4F5]',
   textSecondary: 'text-[#A1A1AA]',
   accent: 'text-[#10B981]',
   alert: 'text-[#F43F5E]',
+};
+
+const LIGHT_THEME = {
+  mode: 'light' as ColorMode,
+  bg: 'bg-[#F8F9FA]',
+  card: 'bg-[#FFFFFF]',
+  border: 'border-zinc-200/90',
+  textPrimary: 'text-zinc-900',
+  textSecondary: 'text-zinc-500',
+  accent: 'text-emerald-600',
+  alert: 'text-rose-600',
 };
 
 const SECTION_TABS = [
@@ -91,6 +105,25 @@ const DEMO_FALLBACK_ACCOUNTS = [
 ];
 
 export default function App() {
+  const [colorMode, setColorMode] = useState<ColorMode>(() => {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      const saved = localStorage.getItem('personal_finance_color_mode');
+      if (saved === 'light' || saved === 'dark') return saved;
+      if (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) return 'light';
+    }
+    return 'dark';
+  });
+
+  const THEME = colorMode === 'light' ? LIGHT_THEME : DARK_THEME;
+
+  const toggleColorMode = () => {
+    const next = colorMode === 'dark' ? 'light' : 'dark';
+    setColorMode(next);
+    if (typeof window !== 'undefined') {
+      localStorage.setItem('personal_finance_color_mode', next);
+    }
+  };
+
   const [showZakatTab, setShowZakatTab] = useState<boolean>(() => {
     return localStorage.getItem('finance_show_zakat_tab') === 'true'; // false by default
   });
@@ -1763,33 +1796,62 @@ export default function App() {
 
   return (
     <div 
-      className={clsx("min-h-screen font-sans antialiased", THEME.bg, THEME.textPrimary)}
+      className={clsx(
+        "min-h-screen font-sans antialiased transition-colors duration-200",
+        colorMode === 'light' ? "theme-light" : "theme-dark",
+        THEME.bg,
+        THEME.textPrimary
+      )}
       onTouchStart={handleTouchStart}
       onTouchMove={handleTouchMove}
       onTouchEnd={handleTouchEnd}
     >
-      <nav className={clsx("sticky top-0 z-50 border-b backdrop-blur-md bg-opacity-80 py-2.5 md:py-0", THEME.border, THEME.bg)}>
+      <nav className={clsx(
+        "sticky top-0 z-50 border-b backdrop-blur-xl py-2.5 md:py-0 transition-colors duration-200",
+        colorMode === 'light'
+          ? "border-zinc-200/80 bg-white/80 shadow-[0_2px_12px_rgba(0,0,0,0.04)]"
+          : "border-white/[0.08] bg-[#09090B]/80 shadow-[0_4px_20px_-4px_rgba(0,0,0,0.5)]"
+      )}>
         <div className="max-w-7xl mx-auto px-4 flex flex-col md:flex-row md:items-center md:h-16 justify-between gap-2 md:gap-4">
           
           {/* Row 1 on Mobile: Logo & Brand Name on Left, Actions on Right */}
           <div className="flex items-center justify-between w-full md:w-auto shrink-0">
             <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 flex items-center justify-center shrink-0 shadow-sm">
+              <div className="w-8 h-8 flex items-center justify-center shrink-0 drop-shadow-[0_2px_8px_rgba(16,185,129,0.25)]">
                 <BrandIcon className="w-full h-full" />
               </div>
-              <span className="font-bold text-sm sm:text-base tracking-tight text-[#F4F4F5] leading-tight">
+              <span className={clsx(
+                "font-bold text-sm sm:text-base tracking-tight leading-tight",
+                colorMode === 'light'
+                  ? "text-zinc-900"
+                  : "text-transparent bg-clip-text bg-gradient-to-r from-white via-zinc-100 to-zinc-400"
+              )}>
                 Personal Finance
               </span>
             </div>
             
-            {/* Mobile Actions (Sync Status & Settings Gear) */}
-            <div className="flex items-center gap-2 md:hidden">
+            {/* Mobile Actions (Theme Toggle, Sync Status & Settings Gear) */}
+            <div className="flex items-center gap-1.5 md:hidden">
+              <button
+                onClick={toggleColorMode}
+                className={clsx(
+                  "min-h-[44px] min-w-[44px] p-2.5 rounded-xl border transition-all duration-200 cursor-pointer flex items-center justify-center active:scale-95 shadow-sm",
+                  colorMode === 'light'
+                    ? "bg-amber-500/10 border-amber-500/30 text-amber-600"
+                    : "bg-[#141418] border-white/10 text-amber-400"
+                )}
+                title={colorMode === 'dark' ? "Switch to Light Mode" : "Switch to Dark Mode"}
+                aria-label={colorMode === 'dark' ? "Switch to Light Mode" : "Switch to Dark Mode"}
+              >
+                {colorMode === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+              </button>
+
               <button
                 onClick={() => { setIsConfigModalOpen(true); setConfigError(null); setConfigSuccess(null); }}
                 className={clsx(
-                  "min-h-[44px] min-w-[44px] p-2.5 rounded-xl border transition-all duration-200 cursor-pointer flex items-center justify-center active:scale-95",
+                  "min-h-[44px] min-w-[44px] p-2.5 rounded-xl border transition-all duration-200 cursor-pointer flex items-center justify-center active:scale-95 shadow-sm",
                   simpleFinStatus?.connected
-                    ? "border-emerald-500/40 text-emerald-400 bg-emerald-500/10 active:bg-emerald-500/20"
+                    ? "border-emerald-500/40 text-emerald-400 bg-emerald-500/10 active:bg-emerald-500/20 shadow-[0_0_12px_rgba(16,185,129,0.15)]"
                     : "border-red-500/40 text-red-400 bg-red-500/10 active:bg-red-500/20"
                 )}
                 title={simpleFinStatus?.connected ? "SimpleFIN Bridge: Connected" : "Configure SimpleFIN Bridge"}
@@ -1803,8 +1865,10 @@ export default function App() {
                 className={clsx(
                   "min-h-[44px] min-w-[44px] p-2.5 rounded-xl border transition-all duration-200 cursor-pointer flex items-center justify-center active:scale-95",
                   isEditLayoutMode
-                    ? "bg-blue-600 border-blue-400 text-white shadow-md shadow-blue-500/20"
-                    : "bg-[#18181B] border-[#27272A] text-[#A1A1AA] active:bg-[#27272A]"
+                    ? "bg-blue-600 border-blue-400 text-white shadow-[0_0_16px_rgba(59,130,246,0.4)]"
+                    : colorMode === 'light'
+                    ? "bg-white border-zinc-200 text-zinc-600 active:bg-zinc-100 shadow-sm"
+                    : "bg-[#141418] border-white/10 text-[#A1A1AA] active:bg-[#202026]"
                 )}
                 title="Customize Layout"
                 aria-label="Customize Layout"
@@ -1816,7 +1880,7 @@ export default function App() {
 
           {/* Row 2 on Desktop (Normal in-line tabs) - Hidden on Mobile */}
           <div className="hidden md:flex items-center gap-3 sm:gap-5 min-w-0 flex-1 w-full md:w-auto md:ml-4">
-            <div className="h-4 w-px bg-[#27272A] shrink-0 hidden md:block" aria-hidden="true" />
+            <div className={clsx("h-4 w-px shrink-0 hidden md:block", colorMode === 'light' ? "bg-zinc-300" : "bg-white/10")} aria-hidden="true" />
             <nav 
               aria-label="Section Headers" 
               className="flex items-center gap-1 sm:gap-1.5 overflow-x-auto no-scrollbar min-w-0 py-1 w-full snap-x snap-mandatory touch-pan-x"
@@ -1830,10 +1894,14 @@ export default function App() {
                       setActiveTab(tab.id);
                     }}
                     className={clsx(
-                      "px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all whitespace-nowrap shrink-0 flex items-center cursor-pointer", 
+                      "px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all duration-200 whitespace-nowrap shrink-0 flex items-center cursor-pointer", 
                       isActive 
-                        ? "bg-[#27272A] text-[#F4F4F5] font-semibold shadow-sm" 
-                        : "text-[#A1A1AA] hover:text-[#F4F4F5] hover:bg-[#18181B]"
+                        ? colorMode === 'light'
+                          ? "bg-white text-zinc-900 font-semibold border border-zinc-200 shadow-sm"
+                          : "bg-gradient-to-b from-[#27272E] to-[#1C1C22] text-[#F4F4F5] font-semibold border border-white/10 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.12),0_2px_8px_rgba(0,0,0,0.3)]" 
+                        : colorMode === 'light'
+                          ? "text-zinc-500 hover:text-zinc-900 hover:bg-zinc-200/60"
+                          : "text-[#A1A1AA] hover:text-[#F4F4F5] hover:bg-white/[0.05]"
                     )}
                   >
                     {tab.label}
@@ -1845,7 +1913,12 @@ export default function App() {
 
           {/* Row 2 on Mobile (Scrollable single-row tab navigation) - Hidden on Desktop */}
           <div className="block md:hidden w-full mt-2 select-none overflow-hidden">
-            <div className="flex items-center gap-1.5 p-1 bg-[#121214] rounded-xl border border-[#27272A] overflow-x-auto no-scrollbar scroll-smooth snap-x snap-mandatory touch-pan-x">
+            <div className={clsx(
+              "flex items-center gap-1.5 p-1 rounded-xl overflow-x-auto no-scrollbar scroll-smooth snap-x snap-mandatory touch-pan-x transition-colors",
+              colorMode === 'light'
+                ? "bg-zinc-200/70 border border-zinc-300/80 shadow-inner"
+                : "bg-[#121216]/90 border border-white/[0.08] shadow-inner"
+            )}>
               {visibleTabs.map((tab) => {
                 const isActive = activeTab === tab.id;
                 // Shorten "Rental Property" to "Rentals" to guarantee no text overlaps on narrow viewports
@@ -1857,8 +1930,12 @@ export default function App() {
                     className={clsx(
                       "py-2 px-3.5 rounded-lg text-sm font-semibold transition-all text-center flex items-center justify-center min-h-[44px] cursor-pointer whitespace-nowrap shrink-0 snap-align-start",
                       isActive
-                        ? "bg-[#27272A] text-emerald-400 font-bold border border-emerald-500/20 shadow-md"
-                        : "text-[#A1A1AA] hover:text-[#F4F4F5]"
+                        ? colorMode === 'light'
+                          ? "bg-white text-emerald-700 font-bold border border-emerald-400/30 shadow-sm"
+                          : "bg-gradient-to-b from-[#27272E] to-[#1C1C22] text-emerald-400 font-bold border border-emerald-500/30 shadow-[inset_0_1px_0_0_rgba(16,185,129,0.2),0_2px_8px_rgba(0,0,0,0.4)]"
+                        : colorMode === 'light'
+                          ? "text-zinc-600 hover:text-zinc-900"
+                          : "text-[#A1A1AA] hover:text-[#F4F4F5]"
                     )}
                   >
                     <span>{displayLabel}</span>
@@ -1982,6 +2059,21 @@ export default function App() {
               <span>{simpleFinStatus?.connected ? 'Connected' : 'Configure'}</span>
             </button>
 
+            {/* Color Mode (Light/Dark) Toggle Button */}
+            <button
+              onClick={toggleColorMode}
+              title={colorMode === 'dark' ? "Switch to Light Mode" : "Switch to Dark Mode"}
+              aria-label={colorMode === 'dark' ? "Switch to Light Mode" : "Switch to Dark Mode"}
+              className={clsx(
+                "w-9 h-9 rounded-full border flex items-center justify-center transition-all shrink-0 shadow-sm cursor-pointer",
+                colorMode === 'light'
+                  ? "bg-white hover:bg-zinc-100 border-zinc-200 text-amber-600 shadow-sm"
+                  : "bg-[#18181B] hover:bg-[#27272A] border-white/10 text-amber-400"
+              )}
+            >
+              {colorMode === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+            </button>
+
             {/* Settings Gear Toggle Button */}
             <button
               id="layout-settings-toggle-btn"
@@ -1992,6 +2084,8 @@ export default function App() {
                 "w-9 h-9 rounded-full border flex items-center justify-center transition-all shrink-0 shadow-sm group relative cursor-pointer",
                 isEditLayoutMode
                   ? "bg-blue-600 border-blue-400 text-white shadow-md shadow-blue-500/30 ring-2 ring-blue-500/40"
+                  : colorMode === 'light'
+                  ? "bg-white hover:bg-zinc-100 border-zinc-200 text-zinc-600 shadow-sm"
                   : "bg-[#18181B] hover:bg-[#27272A] border-[#27272A] hover:border-[#3F3F46] text-[#A1A1AA] hover:text-[#F4F4F5]"
               )}
             >
