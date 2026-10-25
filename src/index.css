@@ -6,7 +6,7 @@
   --sab: env(safe-area-inset-bottom, 0px);
   --sal: env(safe-area-inset-left, 0px);
   --sar: env(safe-area-inset-right, 0px);
-  font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 }
 
 html, body {
@@ -16,10 +16,12 @@ html, body {
   touch-action: manipulation;
   overscroll-behavior-y: none;
   font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
 /* Ensure all numeric metrics align precisely without ragged shifting */
-.tabular-nums, [data-tabular="true"] {
+.tabular-nums, .font-mono, [data-tabular="true"] {
   font-variant-numeric: tabular-nums;
 }
 
@@ -30,62 +32,98 @@ body {
   font-family: inherit;
 }
 
-/* Light Mode Overrides for hardcoded dark classes */
+/* Light Mode Overrides — Refined Apple / Linear Neutral Surface System */
 .theme-light {
   color-scheme: light;
 }
 
 .theme-light .text-\[\#F4F4F5\],
 .theme-light .text-\[\#F4F4F6\],
-.theme-light .text-zinc-100 {
-  color: #0f172a !important; /* Slate 900 for high-contrast crisp text */
+.theme-light .text-zinc-100,
+.theme-light .text-white {
+  color: #09090B !important; /* Zinc 950 crisp ink text */
+}
+
+.theme-light .bg-zinc-900 .text-white,
+.theme-light .bg-blue-600 .text-white,
+.theme-light .bg-emerald-600 .text-white,
+.theme-light .bg-rose-600 .text-white,
+.theme-light button.bg-zinc-900,
+.theme-light button.bg-blue-600,
+.theme-light button.bg-emerald-600 {
+  color: #FFFFFF !important;
 }
 
 .theme-light .text-\[\#A1A1AA\],
 .theme-light .text-zinc-400 {
-  color: #64748b !important; /* Slate 500 for clear secondary labels */
+  color: #52525B !important; /* Zinc 600 for clear secondary labels */
 }
 
 .theme-light .text-\[\#71717A\],
 .theme-light .text-zinc-500 {
-  color: #64748b !important;
-}
-
-.theme-light .bg-\[\#18181B\],
-.theme-light .bg-\[\#141417\],
-.theme-light .bg-\[\#121214\],
-.theme-light .bg-\[\#121215\],
-.theme-light .bg-\[\#121216\],
-.theme-light .bg-\[\#18181B\]\/80,
-.theme-light .bg-\[\#18181B\]\/60,
-.theme-light .bg-\[\#18181B\]\/90 {
-  background-color: #f8fafc !important; /* Slate 50 for clean modern card rows */
-}
-
-.theme-light .bg-\[\#0A0A0A\],
-.theme-light .bg-\[\#09090B\] {
-  background-color: #f1f5f9 !important; /* Slate 100 for inner input/metric backdrops */
-}
-
-.theme-light .bg-\[\#27272A\],
-.theme-light .bg-\[\#27272A\]\/50,
-.theme-light .bg-\[\#27272A\]\/40 {
-  background-color: #e2e8f0 !important; /* Slate 200 */
-}
-
-.theme-light .border-\[\#27272A\],
-.theme-light .border-\[\#3F3F46\],
-.theme-light .border-white\/\[0\.08\],
-.theme-light .border-white\/10,
-.theme-light .border-\[\#27272A\]\/70,
-.theme-light .border-\[\#27272A\]\/80,
-.theme-light .border-\[\#27272A\]\/50 {
-  border-color: #e2e8f0 !important; /* Slate 200 for clean subtle borders */
+  color: #71717A !important; /* Zinc 500 for muted metadata */
 }
 
 .theme-light .text-zinc-300,
 .theme-light .text-zinc-200 {
-  color: #1e293b !important; /* Slate 800 */
+  color: #27272A !important; /* Zinc 800 */
+}
+
+.theme-light .bg-\[\#18181B\],
+.theme-light .bg-\[\#141417\],
+.theme-light .bg-\[\#141418\],
+.theme-light .bg-\[\#121214\],
+.theme-light .bg-\[\#121215\],
+.theme-light .bg-\[\#121216\],
+.theme-light .bg-\[\#161619\],
+.theme-light .bg-\[\#18181B\]\/80,
+.theme-light .bg-\[\#18181B\]\/60,
+.theme-light .bg-\[\#18181B\]\/90,
+.theme-light .bg-\[\#18181B\]\/40,
+.theme-light .bg-zinc-900\/60,
+.theme-light .bg-zinc-900\/50,
+.theme-light .bg-zinc-900\/40,
+.theme-light .bg-zinc-800\/60,
+.theme-light .bg-zinc-800\/50,
+.theme-light .bg-zinc-800\/40 {
+  background-color: #F4F4F5 !important; /* Zinc 100 subtle recessed surface */
+}
+
+.theme-light .bg-\[\#0A0A0A\],
+.theme-light .bg-\[\#09090B\],
+.theme-light .bg-\[\#0E0E11\] {
+  background-color: #F5F5F7 !important; /* Apple canvas neutral */
+}
+
+.theme-light .bg-\[\#27272A\],
+.theme-light .bg-\[\#27272A\]\/50,
+.theme-light .bg-\[\#27272A\]\/40,
+.theme-light .bg-zinc-800 {
+  background-color: #E4E4E7 !important; /* Zinc 200 */
+}
+
+.theme-light .border-\[\#27272A\],
+.theme-light .border-\[\#3F3F46\],
+.theme-light .border-white\/\[0\.05\],
+.theme-light .border-white\/\[0\.06\],
+.theme-light .border-white\/\[0\.07\],
+.theme-light .border-white\/\[0\.08\],
+.theme-light .border-white\/10,
+.theme-light .border-\[\#27272A\]\/70,
+.theme-light .border-\[\#27272A\]\/80,
+.theme-light .border-\[\#27272A\]\/50,
+.theme-light .border-zinc-800,
+.theme-light .border-zinc-800\/80,
+.theme-light .border-zinc-800\/60 {
+  border-color: rgba(0, 0, 0, 0.07) !important;
+}
+
+.theme-light .divide-white\/\[0\.05\] > :not([hidden]) ~ :not([hidden]),
+.theme-light .divide-white\/\[0\.06\] > :not([hidden]) ~ :not([hidden]),
+.theme-light .divide-zinc-800\/60 > :not([hidden]) ~ :not([hidden]),
+.theme-light .divide-zinc-800 > :not([hidden]) ~ :not([hidden]),
+.theme-light .divide-\[\#27272A\] > :not([hidden]) ~ :not([hidden]) {
+  border-color: rgba(0, 0, 0, 0.06) !important;
 }
 
 /* Pie Chart stroke in Light Mode */
@@ -97,10 +135,10 @@ body {
 /* Recharts tooltip in light mode */
 .theme-light .recharts-default-tooltip,
 .theme-light [class*="CustomTooltip"] {
-  background-color: rgba(255, 255, 255, 0.98) !important;
-  border-color: #cbd5e1 !important;
-  color: #0f172a !important;
-  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1) !important;
+  background-color: rgba(255, 255, 255, 0.96) !important;
+  border-color: rgba(0, 0, 0, 0.08) !important;
+  color: #09090B !important;
+  box-shadow: 0 12px 32px -4px rgba(0, 0, 0, 0.08), 0 4px 12px -2px rgba(0, 0, 0, 0.04) !important;
 }
 
 /* Card inner surfaces in light mode */
@@ -108,44 +146,46 @@ body {
   background-image: none !important;
 }
 
-/* Contrast boost for amber, purple, blue badges and metrics in light mode */
+/* Restrained semantic colors in Light Mode */
 .theme-light .text-amber-400 {
-  color: #b45309 !important; /* Amber 700 */
+  color: #B45309 !important;
 }
 .theme-light .bg-amber-500\/10 {
-  background-color: #fef3c7 !important; /* Amber 100 */
+  background-color: rgba(245, 158, 11, 0.08) !important;
 }
 .theme-light .border-amber-500\/20,
 .theme-light .border-amber-500\/30 {
-  border-color: #fcd34d !important; /* Amber 300 */
+  border-color: rgba(245, 158, 11, 0.2) !important;
 }
 
 .theme-light .text-purple-400 {
-  color: #7e22ce !important; /* Purple 700 */
+  color: #6D28D9 !important;
 }
 .theme-light .bg-purple-500\/10 {
-  background-color: #f3e8ff !important; /* Purple 100 */
+  background-color: rgba(139, 92, 246, 0.08) !important;
 }
 
 .theme-light .text-blue-400 {
-  color: #1d4ed8 !important; /* Blue 700 */
+  color: #1D4ED8 !important;
 }
 .theme-light .bg-blue-500\/10 {
-  background-color: #dbeafe !important; /* Blue 100 */
+  background-color: rgba(59, 130, 246, 0.08) !important;
 }
 
-.theme-light .text-emerald-400 {
-  color: #047857 !important; /* Emerald 700 */
+.theme-light .text-emerald-400,
+.theme-light .text-\[\#10B981\] {
+  color: #059669 !important; /* Emerald 600 */
 }
 .theme-light .bg-emerald-500\/10 {
-  background-color: #d1fae5 !important; /* Emerald 100 */
+  background-color: rgba(16, 185, 129, 0.08) !important;
 }
 
-.theme-light .text-rose-400 {
-  color: #be123c !important; /* Rose 700 */
+.theme-light .text-rose-400,
+.theme-light .text-\[\#F43F5E\] {
+  color: #E11D48 !important; /* Rose 600 */
 }
 .theme-light .bg-rose-500\/10 {
-  background-color: #ffe4e6 !important; /* Rose 100 */
+  background-color: rgba(244, 63, 94, 0.08) !important;
 }
 
 /* Hide scrollbars while allowing touch scrolling */
@@ -155,6 +195,34 @@ body {
 .no-scrollbar {
   -ms-overflow-style: none;
   scrollbar-width: none;
+}
+
+/* Refined Card Scrollbar: Subtle, unobtrusive, only appears when needed */
+.card-scroll-container {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(161, 161, 170, 0.25) transparent;
+}
+.card-scroll-container::-webkit-scrollbar {
+  width: 4px;
+}
+.card-scroll-container::-webkit-scrollbar-track {
+  background: transparent;
+}
+.card-scroll-container::-webkit-scrollbar-thumb {
+  background-color: rgba(161, 161, 170, 0.25);
+  border-radius: 9999px;
+}
+.card-scroll-container::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(161, 161, 170, 0.5);
+}
+.theme-light .card-scroll-container {
+  scrollbar-color: rgba(0, 0, 0, 0.18) transparent;
+}
+.theme-light .card-scroll-container::-webkit-scrollbar-thumb {
+  background-color: rgba(0, 0, 0, 0.18);
+}
+.theme-light .card-scroll-container::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(0, 0, 0, 0.35);
 }
 
 /* Touch target helper */
@@ -176,23 +244,22 @@ body {
   -webkit-overflow-scrolling: touch;
 }
 
-/* 15% larger typography on mobile viewports (< 768px) only */
+/* Subtle typography scale on mobile viewports (< 768px) */
 @media (max-width: 767px) {
   html {
-    font-size: 115%;
+    font-size: 106%;
   }
 
   .text-\[8px\] {
-    font-size: 9.2px !important;
+    font-size: 10px !important;
   }
   .text-\[9px\] {
-    font-size: 10.35px !important;
+    font-size: 10.5px !important;
   }
   .text-\[10px\] {
-    font-size: 11.5px !important;
+    font-size: 11px !important;
   }
   .text-\[11px\] {
-    font-size: 12.65px !important;
+    font-size: 12px !important;
   }
 }
-

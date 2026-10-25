@@ -62,21 +62,21 @@ export type ColorMode = 'dark' | 'light';
 const DARK_THEME = {
   mode: 'dark' as ColorMode,
   bg: 'bg-[#09090B]',
-  card: 'bg-[#121215]',
-  border: 'border-white/[0.08]',
+  card: 'bg-[#111113]',
+  border: 'border-white/[0.07]',
   textPrimary: 'text-[#F4F4F5]',
   textSecondary: 'text-[#A1A1AA]',
-  accent: 'text-[#10B981]',
-  alert: 'text-[#F43F5E]',
+  accent: 'text-emerald-400',
+  alert: 'text-rose-400',
 };
 
 const LIGHT_THEME = {
   mode: 'light' as ColorMode,
-  bg: 'bg-[#F8F9FA]',
+  bg: 'bg-[#F5F5F7]',
   card: 'bg-[#FFFFFF]',
-  border: 'border-zinc-200/90',
-  textPrimary: 'text-zinc-900',
-  textSecondary: 'text-zinc-500',
+  border: 'border-black/[0.06]',
+  textPrimary: 'text-[#09090B]',
+  textSecondary: 'text-[#71717A]',
   accent: 'text-emerald-600',
   alert: 'text-rose-600',
 };
@@ -1014,8 +1014,8 @@ export default function App() {
   }, [spendingData]);
 
   const PIE_COLORS = [
-    '#10B981', '#3B82F6', '#8B5CF6', '#F59E0B', '#EC4899', '#06B6D4',
-    '#F97316', '#14B8A6', '#6366F1', '#E11D48', '#84CC16', '#64748B'
+    '#10B981', '#3B82F6', '#6366F1', '#8B5CF6', '#EC4899', '#F43F5E',
+    '#F59E0B', '#14B8A6', '#0EA5E9', '#64748B', '#71717A', '#A1A1AA'
   ];
 
   const getMonthsForTimeframe = (timeframe: TimeframeOption) => {
@@ -1809,22 +1809,22 @@ export default function App() {
       <nav className={clsx(
         "sticky top-0 z-50 border-b backdrop-blur-xl py-2.5 md:py-0 transition-colors duration-200",
         colorMode === 'light'
-          ? "border-zinc-200/80 bg-white/80 shadow-[0_2px_12px_rgba(0,0,0,0.04)]"
-          : "border-white/[0.08] bg-[#09090B]/80 shadow-[0_4px_20px_-4px_rgba(0,0,0,0.5)]"
+          ? "border-black/[0.06] bg-white/85"
+          : "border-white/[0.06] bg-[#09090B]/85"
       )}>
-        <div className="max-w-7xl mx-auto px-4 flex flex-col md:flex-row md:items-center md:h-16 justify-between gap-2 md:gap-4">
+        <div className="max-w-7xl mx-auto px-4 flex flex-col md:flex-row md:items-center md:h-15 justify-between gap-2 md:gap-4">
           
           {/* Row 1 on Mobile: Logo & Brand Name on Left, Actions on Right */}
           <div className="flex items-center justify-between w-full md:w-auto shrink-0">
             <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 flex items-center justify-center shrink-0 drop-shadow-[0_2px_8px_rgba(16,185,129,0.25)]">
+              <div className="w-7 h-7 flex items-center justify-center shrink-0">
                 <BrandIcon className="w-full h-full" />
               </div>
               <span className={clsx(
-                "font-bold text-sm sm:text-base tracking-tight leading-tight",
+                "font-semibold text-sm sm:text-[15px] tracking-[-0.015em] leading-tight",
                 colorMode === 'light'
-                  ? "text-zinc-900"
-                  : "text-transparent bg-clip-text bg-gradient-to-r from-white via-zinc-100 to-zinc-400"
+                  ? "text-[#09090B]"
+                  : "text-[#F4F4F5]"
               )}>
                 Personal Finance
               </span>
@@ -1835,10 +1835,10 @@ export default function App() {
               <button
                 onClick={toggleColorMode}
                 className={clsx(
-                  "min-h-[44px] min-w-[44px] p-2.5 rounded-xl border transition-all duration-200 cursor-pointer flex items-center justify-center active:scale-95 shadow-sm",
+                  "min-h-[40px] min-w-[40px] p-2 rounded-xl border transition-all duration-150 cursor-pointer flex items-center justify-center active:scale-95",
                   colorMode === 'light'
-                    ? "bg-amber-500/10 border-amber-500/30 text-amber-600"
-                    : "bg-[#141418] border-white/10 text-amber-400"
+                    ? "bg-white border-black/[0.08] text-zinc-700"
+                    : "bg-[#141417] border-white/[0.08] text-zinc-300"
                 )}
                 title={colorMode === 'dark' ? "Switch to Light Mode" : "Switch to Dark Mode"}
                 aria-label={colorMode === 'dark' ? "Switch to Light Mode" : "Switch to Dark Mode"}
@@ -1849,41 +1849,50 @@ export default function App() {
               <button
                 onClick={() => { setIsConfigModalOpen(true); setConfigError(null); setConfigSuccess(null); }}
                 className={clsx(
-                  "min-h-[44px] min-w-[44px] p-2.5 rounded-xl border transition-all duration-200 cursor-pointer flex items-center justify-center active:scale-95 shadow-sm",
-                  simpleFinStatus?.connected
-                    ? "border-emerald-500/40 text-emerald-400 bg-emerald-500/10 active:bg-emerald-500/20 shadow-[0_0_12px_rgba(16,185,129,0.15)]"
-                    : "border-red-500/40 text-red-400 bg-red-500/10 active:bg-red-500/20"
+                  "min-h-[40px] min-w-[40px] p-2 rounded-xl border transition-all duration-150 cursor-pointer flex items-center justify-center active:scale-95 relative",
+                  colorMode === 'light'
+                    ? "bg-white border-black/[0.08] text-zinc-700"
+                    : "bg-[#141417] border-white/[0.08] text-zinc-300"
                 )}
                 title={simpleFinStatus?.connected ? "SimpleFIN Bridge: Connected" : "Configure SimpleFIN Bridge"}
                 aria-label={simpleFinStatus?.connected ? "SimpleFIN Bridge: Connected" : "Configure SimpleFIN Bridge"}
               >
                 <RefreshCw className={clsx("w-4 h-4", isSyncing && "animate-spin")} />
+                <span className={clsx(
+                  "absolute top-2 right-2 w-1.5 h-1.5 rounded-full",
+                  simpleFinStatus?.connected ? "bg-emerald-500" : "bg-amber-500"
+                )} />
               </button>
               
               <button
                 onClick={() => handleToggleEditLayoutMode()}
                 className={clsx(
-                  "min-h-[44px] min-w-[44px] p-2.5 rounded-xl border transition-all duration-200 cursor-pointer flex items-center justify-center active:scale-95",
+                  "min-h-[40px] min-w-[40px] p-2 rounded-xl border transition-all duration-150 cursor-pointer flex items-center justify-center active:scale-95",
                   isEditLayoutMode
-                    ? "bg-blue-600 border-blue-400 text-white shadow-[0_0_16px_rgba(59,130,246,0.4)]"
+                    ? "bg-zinc-100 border-zinc-300 text-zinc-900"
                     : colorMode === 'light'
-                    ? "bg-white border-zinc-200 text-zinc-600 active:bg-zinc-100 shadow-sm"
-                    : "bg-[#141418] border-white/10 text-[#A1A1AA] active:bg-[#202026]"
+                    ? "bg-white border-black/[0.08] text-zinc-700"
+                    : "bg-[#141417] border-white/[0.08] text-zinc-300"
                 )}
                 title="Customize Layout"
                 aria-label="Customize Layout"
               >
-                <Settings className={clsx("w-4 h-4 transition-transform duration-300", isEditLayoutMode && "rotate-90 text-white")} />
+                <Settings className={clsx("w-4 h-4 transition-transform duration-300", isEditLayoutMode && "rotate-90")} />
               </button>
             </div>
           </div>
 
           {/* Row 2 on Desktop (Normal in-line tabs) - Hidden on Mobile */}
-          <div className="hidden md:flex items-center gap-3 sm:gap-5 min-w-0 flex-1 w-full md:w-auto md:ml-4">
-            <div className={clsx("h-4 w-px shrink-0 hidden md:block", colorMode === 'light' ? "bg-zinc-300" : "bg-white/10")} aria-hidden="true" />
+          <div className="hidden md:flex items-center gap-3 sm:gap-4 min-w-0 flex-1 w-full md:w-auto md:ml-3">
+            <div className={clsx("h-4 w-px shrink-0 hidden md:block", colorMode === 'light' ? "bg-black/[0.08]" : "bg-white/[0.08]")} aria-hidden="true" />
             <nav 
               aria-label="Section Headers" 
-              className="flex items-center gap-1 sm:gap-1.5 overflow-x-auto no-scrollbar min-w-0 py-1 w-full snap-x snap-mandatory touch-pan-x"
+              className={clsx(
+                "inline-flex items-center gap-0.5 p-1 rounded-xl overflow-x-auto no-scrollbar min-w-0 snap-x snap-mandatory touch-pan-x border",
+                colorMode === 'light'
+                  ? "bg-zinc-200/50 border-black/[0.04]"
+                  : "bg-[#121215] border-white/[0.05]"
+              )}
             >
               {visibleTabs.map((tab) => {
                 const isActive = activeTab === tab.id;
@@ -1894,14 +1903,14 @@ export default function App() {
                       setActiveTab(tab.id);
                     }}
                     className={clsx(
-                      "px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all duration-200 whitespace-nowrap shrink-0 flex items-center cursor-pointer", 
+                      "px-3 py-1 rounded-lg text-xs font-medium transition-all duration-150 whitespace-nowrap shrink-0 flex items-center cursor-pointer", 
                       isActive 
                         ? colorMode === 'light'
-                          ? "bg-white text-zinc-900 font-semibold border border-zinc-200 shadow-sm"
-                          : "bg-gradient-to-b from-[#27272E] to-[#1C1C22] text-[#F4F4F5] font-semibold border border-white/10 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.12),0_2px_8px_rgba(0,0,0,0.3)]" 
+                          ? "bg-white text-[#09090B] font-semibold shadow-[0_1px_2px_rgba(0,0,0,0.06)]"
+                          : "bg-[#222227] text-[#F4F4F5] font-semibold shadow-[0_1px_2px_rgba(0,0,0,0.4)]" 
                         : colorMode === 'light'
-                          ? "text-zinc-500 hover:text-zinc-900 hover:bg-zinc-200/60"
-                          : "text-[#A1A1AA] hover:text-[#F4F4F5] hover:bg-white/[0.05]"
+                          ? "text-zinc-500 hover:text-zinc-900"
+                          : "text-[#A1A1AA] hover:text-[#F4F4F5]"
                     )}
                   >
                     {tab.label}
@@ -1912,27 +1921,26 @@ export default function App() {
           </div>
 
           {/* Row 2 on Mobile (Scrollable single-row tab navigation) - Hidden on Desktop */}
-          <div className="block md:hidden w-full mt-2 select-none overflow-hidden">
+          <div className="block md:hidden w-full mt-1.5 select-none overflow-hidden">
             <div className={clsx(
-              "flex items-center gap-1.5 p-1 rounded-xl overflow-x-auto no-scrollbar scroll-smooth snap-x snap-mandatory touch-pan-x transition-colors",
+              "flex items-center gap-1 p-1 rounded-xl overflow-x-auto no-scrollbar scroll-smooth snap-x snap-mandatory touch-pan-x transition-colors border",
               colorMode === 'light'
-                ? "bg-zinc-200/70 border border-zinc-300/80 shadow-inner"
-                : "bg-[#121216]/90 border border-white/[0.08] shadow-inner"
+                ? "bg-zinc-200/60 border-black/[0.05]"
+                : "bg-[#121215] border-white/[0.06]"
             )}>
               {visibleTabs.map((tab) => {
                 const isActive = activeTab === tab.id;
-                // Shorten "Rental Property" to "Rentals" to guarantee no text overlaps on narrow viewports
                 const displayLabel = tab.id === 'rentals' ? 'Rentals' : tab.label;
                 return (
                   <button
                     key={tab.id}
                     onClick={() => setActiveTab(tab.id)}
                     className={clsx(
-                      "py-2 px-3.5 rounded-lg text-sm font-semibold transition-all text-center flex items-center justify-center min-h-[44px] cursor-pointer whitespace-nowrap shrink-0 snap-align-start",
+                      "py-1.5 px-3 rounded-lg text-xs font-medium transition-all text-center flex items-center justify-center min-h-[36px] cursor-pointer whitespace-nowrap shrink-0 snap-align-start",
                       isActive
                         ? colorMode === 'light'
-                          ? "bg-white text-emerald-700 font-bold border border-emerald-400/30 shadow-sm"
-                          : "bg-gradient-to-b from-[#27272E] to-[#1C1C22] text-emerald-400 font-bold border border-emerald-500/30 shadow-[inset_0_1px_0_0_rgba(16,185,129,0.2),0_2px_8px_rgba(0,0,0,0.4)]"
+                          ? "bg-white text-[#09090B] font-semibold shadow-xs"
+                          : "bg-[#222227] text-[#F4F4F5] font-semibold shadow-xs"
                         : colorMode === 'light'
                           ? "text-zinc-600 hover:text-zinc-900"
                           : "text-[#A1A1AA] hover:text-[#F4F4F5]"
@@ -1947,40 +1955,40 @@ export default function App() {
 
           {/* Sub-bar on Mobile when Customize Mode / Settings is ON */}
           {isEditLayoutMode && (
-            <div className="flex md:hidden items-center justify-center gap-1.5 w-full py-2 border-t border-[#27272A]/50 mt-1 select-none overflow-x-auto">
+            <div className="flex md:hidden items-center justify-center gap-1.5 w-full py-2 border-t border-white/[0.06] mt-1 select-none overflow-x-auto">
               <PWAInstallButton variant="compact" />
               <button
                 onClick={() => setIsCategorizationModalOpen(true)}
-                className="px-2.5 py-1 rounded-full text-[10px] font-medium border border-blue-500/40 bg-blue-500/10 text-blue-300 hover:bg-blue-500/20 transition-all flex items-center gap-1 shrink-0 cursor-pointer"
+                className="px-2.5 py-1 rounded-lg text-[11px] font-medium border border-white/[0.08] bg-[#18181B] text-zinc-200 hover:bg-[#27272A] transition-all flex items-center gap-1 shrink-0 cursor-pointer"
               >
-                <Sliders className="w-3 h-3 text-blue-400" />
+                <Sliders className="w-3 h-3 text-zinc-400" />
                 <span>Linked ({accounts.length})</span>
               </button>
 
               <button
                 onClick={() => setIsSmartRulesModalOpen(true)}
-                className="px-2.5 py-1 rounded-full text-[10px] font-medium border border-purple-500/40 bg-purple-500/10 text-purple-300 hover:bg-purple-500/20 transition-all flex items-center gap-1 shrink-0 cursor-pointer"
+                className="px-2.5 py-1 rounded-lg text-[11px] font-medium border border-white/[0.08] bg-[#18181B] text-zinc-200 hover:bg-[#27272A] transition-all flex items-center gap-1 shrink-0 cursor-pointer"
               >
-                <Sparkles className="w-3 h-3 text-purple-400" />
+                <Sparkles className="w-3 h-3 text-zinc-400" />
                 <span>Smart Rules</span>
               </button>
 
               <button
                 onClick={handleCycleDensity}
-                className="px-2.5 py-1 rounded-full text-[10px] font-medium border border-blue-500/40 bg-blue-500/10 text-blue-300 hover:bg-blue-500/20 transition-all flex items-center gap-1 shrink-0 cursor-pointer capitalize"
+                className="px-2.5 py-1 rounded-lg text-[11px] font-medium border border-white/[0.08] bg-[#18181B] text-zinc-200 hover:bg-[#27272A] transition-all flex items-center gap-1 shrink-0 cursor-pointer capitalize"
                 title={`Display Density: ${currentTabDensity}. Tap to toggle between Compact, Comfortable, and Spacious.`}
               >
-                <Layers className="w-3 h-3 text-blue-400" />
+                <Layers className="w-3 h-3 text-zinc-400" />
                 <span>Density: {currentTabDensity}</span>
               </button>
 
               <button
                 onClick={() => handleToggleZakatTab(!showZakatTab)}
                 className={clsx(
-                  "px-2.5 py-1 rounded-full text-[10px] font-medium border transition-all flex items-center gap-1 shrink-0 cursor-pointer",
+                  "px-2.5 py-1 rounded-lg text-[11px] font-medium border transition-all flex items-center gap-1 shrink-0 cursor-pointer",
                   showZakatTab
-                    ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-300"
-                    : "bg-[#18181B] border-[#27272A] text-zinc-400"
+                    ? "bg-zinc-800 border-white/[0.12] text-zinc-100"
+                    : "bg-[#18181B] border-white/[0.06] text-zinc-400"
                 )}
               >
                 <span>Zakat: {showZakatTab ? 'On' : 'Off'}</span>
@@ -1989,52 +1997,52 @@ export default function App() {
           )}
 
           {/* Row 1 right-aligned actions on Desktop */}
-          <div className="hidden md:flex items-center gap-2 sm:gap-2.5 shrink-0 ml-2">
+          <div className="hidden md:flex items-center gap-2 shrink-0 ml-2">
             {isEditLayoutMode && (
               <>
                 <button
                   onClick={handleCycleDensity}
-                  className="px-2.5 py-1.5 rounded-full text-xs font-medium border border-blue-500/40 bg-blue-500/10 text-blue-300 hover:bg-blue-500/20 transition-all flex items-center gap-1.5 shrink-0 cursor-pointer capitalize"
+                  className="px-2.5 py-1.5 rounded-lg text-xs font-medium border border-white/[0.08] bg-[#18181B] text-zinc-200 hover:bg-[#27272A] transition-all flex items-center gap-1.5 shrink-0 cursor-pointer capitalize"
                   title={`Display Density: ${currentTabDensity}. Click to toggle between Compact, Comfortable, and Spacious.`}
                 >
-                  <Layers className="w-3.5 h-3.5 text-blue-400" />
-                  <span>Density: {currentTabDensity}</span>
+                  <Layers className="w-3.5 h-3.5 text-zinc-400" />
+                  <span>{currentTabDensity}</span>
                 </button>
 
                 <button
                   onClick={() => setIsCategorizationModalOpen(true)}
-                  className="px-2.5 py-1.5 rounded-full text-xs font-medium border border-blue-500/40 bg-blue-500/10 text-blue-300 hover:bg-blue-500/20 transition-all flex items-center gap-1.5 shrink-0 cursor-pointer"
+                  className="px-2.5 py-1.5 rounded-lg text-xs font-medium border border-white/[0.08] bg-[#18181B] text-zinc-200 hover:bg-[#27272A] transition-all flex items-center gap-1.5 shrink-0 cursor-pointer"
                   title="Configure account visibility, ownership, custom names, and dynamic tab categorization"
                 >
-                  <Sliders className="w-3.5 h-3.5 text-blue-400" />
-                  <span className="hidden sm:inline">Linked Accounts</span>
-                  <span className="px-1.5 py-0.2 text-[10px] font-bold rounded-full bg-blue-500/30 text-white">
+                  <Sliders className="w-3.5 h-3.5 text-zinc-400" />
+                  <span className="hidden lg:inline">Accounts</span>
+                  <span className="px-1.5 py-0.2 text-[10px] font-semibold rounded-md bg-zinc-800 text-zinc-300 tabular-nums">
                     {accounts.length}
                   </span>
                 </button>
 
                 <button
                   onClick={() => setIsSmartRulesModalOpen(true)}
-                  className="px-2.5 py-1.5 rounded-full text-xs font-medium border border-purple-500/40 bg-purple-500/10 text-purple-300 hover:bg-purple-500/20 transition-all flex items-center gap-1.5 shrink-0 cursor-pointer"
+                  className="px-2.5 py-1.5 rounded-lg text-xs font-medium border border-white/[0.08] bg-[#18181B] text-zinc-200 hover:bg-[#27272A] transition-all flex items-center gap-1.5 shrink-0 cursor-pointer"
                   title="View and teach custom merchant categorization rules"
                 >
-                  <Sparkles className="w-3.5 h-3.5 text-purple-400" />
-                  <span className="hidden sm:inline">Smart Rules</span>
+                  <Sparkles className="w-3.5 h-3.5 text-zinc-400" />
+                  <span className="hidden lg:inline">Rules</span>
                 </button>
 
                 <button
                   onClick={() => handleToggleZakatTab(!showZakatTab)}
                   className={clsx(
-                    "px-2.5 py-1.5 rounded-full text-xs font-medium border transition-all flex items-center gap-1.5 shrink-0 cursor-pointer",
+                    "px-2.5 py-1.5 rounded-lg text-xs font-medium border transition-all flex items-center gap-1.5 shrink-0 cursor-pointer",
                     showZakatTab
-                      ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-300 hover:bg-emerald-500/20"
-                      : "bg-[#18181B] border-[#27272A] text-zinc-400 hover:text-white hover:bg-[#27272A]"
+                      ? "bg-zinc-800 border-white/[0.12] text-zinc-100"
+                      : "bg-[#18181B] border-white/[0.06] text-zinc-400 hover:text-zinc-200"
                   )}
                   title="Toggle Zakat tab visibility in navigation"
                 >
-                  <span>Zakat Tab:</span>
-                  <span className={showZakatTab ? "text-emerald-400 font-semibold" : "text-zinc-500 font-semibold"}>
-                    {showZakatTab ? 'Shown' : 'Hidden'}
+                  <span>Zakat:</span>
+                  <span className={showZakatTab ? "text-emerald-400 font-semibold" : "text-zinc-500 font-medium"}>
+                    {showZakatTab ? 'On' : 'Off'}
                   </span>
                 </button>
 
@@ -2047,16 +2055,17 @@ export default function App() {
               onClick={() => { setIsConfigModalOpen(true); setConfigError(null); setConfigSuccess(null); }}
               title={simpleFinStatus?.connected ? "SimpleFIN Bridge: Connected" : "Configure SimpleFIN Bridge"}
               className={clsx(
-                "flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border transition-all duration-200 cursor-pointer",
-                simpleFinStatus?.connected
-                  ? "border-emerald-500/40 text-emerald-400 bg-emerald-500/10 hover:bg-emerald-500/20"
-                  : "border-red-500/40 text-red-400 bg-red-500/10 hover:bg-red-500/20 hover:border-red-500/60"
+                "flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium border transition-all duration-150 cursor-pointer",
+                colorMode === 'light'
+                  ? "bg-white hover:bg-zinc-50 border-black/[0.08] text-zinc-700"
+                  : "bg-[#141417] hover:bg-[#1C1C21] border-white/[0.08] text-zinc-300"
               )}
             >
-              {!simpleFinStatus?.connected && (
-                <span className="w-2 h-2 rounded-full shrink-0 bg-red-500 animate-pulse" />
-              )}
-              <span>{simpleFinStatus?.connected ? 'Connected' : 'Configure'}</span>
+              <span className={clsx(
+                "w-1.5 h-1.5 rounded-full shrink-0",
+                simpleFinStatus?.connected ? "bg-emerald-500" : "bg-amber-500"
+              )} />
+              <span>{simpleFinStatus?.connected ? 'Synced' : 'Connect Bank'}</span>
             </button>
 
             {/* Color Mode (Light/Dark) Toggle Button */}
@@ -2065,13 +2074,13 @@ export default function App() {
               title={colorMode === 'dark' ? "Switch to Light Mode" : "Switch to Dark Mode"}
               aria-label={colorMode === 'dark' ? "Switch to Light Mode" : "Switch to Dark Mode"}
               className={clsx(
-                "w-9 h-9 rounded-full border flex items-center justify-center transition-all shrink-0 shadow-sm cursor-pointer",
+                "w-8 h-8 rounded-lg border flex items-center justify-center transition-all shrink-0 cursor-pointer",
                 colorMode === 'light'
-                  ? "bg-white hover:bg-zinc-100 border-zinc-200 text-amber-600 shadow-sm"
-                  : "bg-[#18181B] hover:bg-[#27272A] border-white/10 text-amber-400"
+                  ? "bg-white hover:bg-zinc-50 border-black/[0.08] text-zinc-600"
+                  : "bg-[#141417] hover:bg-[#1C1C21] border-white/[0.08] text-zinc-400 hover:text-zinc-200"
               )}
             >
-              {colorMode === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+              {colorMode === 'dark' ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
             </button>
 
             {/* Settings Gear Toggle Button */}
@@ -2081,18 +2090,17 @@ export default function App() {
               title={isEditLayoutMode ? "Layout & Property Editing: ON (Click to lock & save)" : "Layout & Property Editing: OFF (Click to edit)"}
               aria-label="Toggle layout customization and property editing mode"
               className={clsx(
-                "w-9 h-9 rounded-full border flex items-center justify-center transition-all shrink-0 shadow-sm group relative cursor-pointer",
+                "w-8 h-8 rounded-lg border flex items-center justify-center transition-all shrink-0 group relative cursor-pointer",
                 isEditLayoutMode
-                  ? "bg-blue-600 border-blue-400 text-white shadow-md shadow-blue-500/30 ring-2 ring-blue-500/40"
+                  ? colorMode === 'light'
+                    ? "bg-zinc-900 border-zinc-900 text-white"
+                    : "bg-zinc-100 border-zinc-200 text-zinc-900"
                   : colorMode === 'light'
-                  ? "bg-white hover:bg-zinc-100 border-zinc-200 text-zinc-600 shadow-sm"
-                  : "bg-[#18181B] hover:bg-[#27272A] border-[#27272A] hover:border-[#3F3F46] text-[#A1A1AA] hover:text-[#F4F4F5]"
+                  ? "bg-white hover:bg-zinc-50 border-black/[0.08] text-zinc-600"
+                  : "bg-[#141417] hover:bg-[#1C1C21] border-white/[0.08] text-zinc-400 hover:text-zinc-200"
               )}
             >
-              <Settings className={clsx("w-4 h-4 transition-transform duration-300", isEditLayoutMode ? "rotate-90 text-white" : "group-hover:rotate-45")} />
-              {isEditLayoutMode && (
-                <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 bg-emerald-400 border-2 border-[#0A0A0C] rounded-full animate-pulse" />
-              )}
+              <Settings className={clsx("w-3.5 h-3.5 transition-transform duration-300", isEditLayoutMode ? "rotate-90" : "group-hover:rotate-45")} />
             </button>
           </div>
         </div>

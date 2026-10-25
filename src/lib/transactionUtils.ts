@@ -607,6 +607,92 @@ export function calculateCategorySpending(
     .sort((a, b) => b.value - a.value);
 }
 
+export interface TrailingYearBurnRate {
+  avgMonthlyBurn: number;
+  fixedOutflow: number;
+  variableOutflow: number;
+  monthsCount: number;
+  categories: Array<{
+    category: string;
+    total: number;
+    monthlyAvg: number;
+    pct: number;
+  }>;
+}
+
+/**
+ * Calculates accurate 1-year trailing average monthly burn rate and category outflows,
+ * avoiding single-month or partial-month distortions.
+ */
+export function calculateTrailingYearMonthlyBurn(
+  transactions: any[] = [],
+  accounts: any[] = [],
+  classifications: Record<string, string> = {}
+): TrailingYearBurnRate {
+  let categorySpending1Y = calculateCategorySpending(transactions, '1Y', {}, accounts, classifications);
+  if (categorySpending1Y.length === 0 && (transactions || []).some((t: any) => Number(t.amount) < 0)) {
+    categorySpending1Y = calculateCategorySpending(transactions, 'all', {}, accounts, classifications);
+  }
+
+  // Determine effective number of active months represented in the dataset (up to 12)
+  const now = new Date();
+  const currentYear = now.getFullYear();
+  const currentMonth = now.getMonth();
+  const oneYearStart = new Date(currentYear, currentMonth - 11, 1);
+  const endOfCurrentMonth = new Date(currentYear, currentMonth + 1, 0, 23, 59, 59, 999);
+
+  const distinctMonths = new Set<string>();
+  (transactions || []).forEach((tx) => {
+    if (!tx.date || Number(tx.amount) >= 0) return;
+    const d = new Date(tx.date.includes('T') ? tx.date : `${tx.date}T12:00:00`);
+    if (!isNaN(d.getTime()) && d >= oneYearStart && d <= endOfCurrentMonth) {
+      distinctMonths.add(`${d.getFullYear()}-${d.getMonth()}`);
+    }
+  });
+
+  const monthsCount = Math.max(1, Math.min(12, distinctMonths.size || 12));
+
+  const totalYearExpenses = categorySpending1Y.reduce((sum, item) => sum + item.value, 0);
+  const avgMonthlyBurn = totalYearExpenses > 0 ? Math.round(totalYearExpenses / monthsCount) : 3850;
+
+  const FIXED_CATEGORY_SET = new Set([
+    'Rent',
+    'Mortgage',
+    'Housing',
+    'Utilities',
+    'Subscriptions',
+    'Rental Property Expenses',
+    'Taxes',
+    'Insurance',
+    'Loans',
+    'Debt',
+  ]);
+
+  const fixedYearTotal = categorySpending1Y
+    .filter((item) => FIXED_CATEGORY_SET.has(item.name))
+    .reduce((sum, item) => sum + item.value, 0);
+
+  const fixedOutflow = totalYearExpenses > 0 ? Math.round(fixedYearTotal / monthsCount) : 0;
+  const variableOutflow = Math.max(0, avgMonthlyBurn - fixedOutflow);
+
+  const categories = categorySpending1Y
+    .map((item) => ({
+      category: item.name,
+      total: item.value,
+      monthlyAvg: Number((item.value / monthsCount).toFixed(2)),
+      pct: totalYearExpenses > 0 ? (item.value / totalYearExpenses) * 100 : 0,
+    }))
+    .sort((a, b) => b.monthlyAvg - a.monthlyAvg);
+
+  return {
+    avgMonthlyBurn,
+    fixedOutflow,
+    variableOutflow,
+    monthsCount,
+    categories,
+  };
+}
+
 export interface RecurringObligation {
   id: string;
   name: string;
@@ -950,45 +1036,10 @@ export const APP_CATEGORIES = [
 export type AppCategory = typeof APP_CATEGORIES[number];
 
 /**
- * Returns a recognizable, high-clarity emoji for every category tag.
+ * Returns an empty prefix for clean, restrained typography without noisy emoji clutter.
  */
-export function getCategoryEmoji(category: string | null | undefined): string {
-  const cat = normalizeCategory(category);
-  switch (cat) {
-    case 'Groceries':
-      return '🛒';
-    case 'Dining':
-      return '🍽️';
-    case 'Rent':
-      return '🏠';
-    case 'Rental Property Expenses':
-      return '🏢';
-    case 'Subscriptions':
-      return '📱';
-    case 'Entertainment':
-      return '🎟️';
-    case 'Transportation':
-      return '🚗';
-    case 'Travel':
-      return '✈️';
-    case 'Shopping':
-      return '🛍️';
-    case 'Health / Beauty':
-      return '💄';
-    case 'Transfers':
-      return '🔁';
-    case 'Utilities':
-      return '⚡';
-    case 'Taxes':
-      return '🏛️';
-    case 'Charity':
-      return '❤️';
-    case 'Needs Review':
-      return '⚠️';
-    case 'Other':
-    default:
-      return '📦';
-  }
+export function getCategoryEmoji(_category: string | null | undefined): string {
+  return '';
 }
 
 /**
@@ -1599,41 +1650,46 @@ export function getCategoryStyle(category: string | null | undefined): {
   dot: string;
 } {
   const cat = normalizeCategory(category);
+  const neutralBadge = {
+    bg: 'bg-zinc-800/70',
+    text: 'text-zinc-300',
+    border: 'border-white/[0.06]',
+  };
   switch (cat) {
     case 'Groceries':
-      return { bg: 'bg-emerald-500/10', text: 'text-emerald-400', border: 'border-emerald-500/20', dot: '#10B981' };
+      return { ...neutralBadge, dot: '#10B981' };
     case 'Dining':
-      return { bg: 'bg-orange-500/10', text: 'text-orange-400', border: 'border-orange-500/20', dot: '#F97316' };
+      return { ...neutralBadge, dot: '#F59E0B' };
     case 'Rent':
-      return { bg: 'bg-blue-500/10', text: 'text-blue-400', border: 'border-blue-500/20', dot: '#3B82F6' };
+      return { ...neutralBadge, dot: '#3B82F6' };
     case 'Rental Property Expenses':
-      return { bg: 'bg-amber-500/10', text: 'text-amber-400', border: 'border-amber-500/20', dot: '#F59E0B' };
+      return { ...neutralBadge, dot: '#8B5CF6' };
     case 'Subscriptions':
-      return { bg: 'bg-cyan-500/10', text: 'text-cyan-400', border: 'border-cyan-500/20', dot: '#06B6D4' };
+      return { ...neutralBadge, dot: '#06B6D4' };
     case 'Entertainment':
-      return { bg: 'bg-purple-500/10', text: 'text-purple-400', border: 'border-purple-500/20', dot: '#A855F7' };
+      return { ...neutralBadge, dot: '#6366F1' };
     case 'Transportation':
-      return { bg: 'bg-indigo-500/10', text: 'text-indigo-400', border: 'border-indigo-500/20', dot: '#6366F1' };
+      return { ...neutralBadge, dot: '#0EA5E9' };
     case 'Travel':
-      return { bg: 'bg-sky-500/10', text: 'text-sky-400', border: 'border-sky-500/20', dot: '#0EA5E9' };
+      return { ...neutralBadge, dot: '#38BDF8' };
     case 'Shopping':
-      return { bg: 'bg-rose-500/10', text: 'text-rose-400', border: 'border-rose-500/20', dot: '#F43F5E' };
+      return { ...neutralBadge, dot: '#EC4899' };
     case 'Health / Beauty':
     case 'Health' as any:
-      return { bg: 'bg-teal-500/10', text: 'text-teal-400', border: 'border-teal-500/20', dot: '#14B8A6' };
+      return { ...neutralBadge, dot: '#14B8A6' };
     case 'Transfers':
-      return { bg: 'bg-violet-500/10', text: 'text-violet-400', border: 'border-violet-500/20', dot: '#8B5CF6' };
+      return { ...neutralBadge, dot: '#64748B' };
     case 'Utilities':
-      return { bg: 'bg-yellow-500/10', text: 'text-yellow-400', border: 'border-yellow-500/20', dot: '#EAB308' };
+      return { ...neutralBadge, dot: '#A1A1AA' };
     case 'Taxes':
-      return { bg: 'bg-red-500/10', text: 'text-red-400', border: 'border-red-500/20', dot: '#EF4444' };
+      return { ...neutralBadge, dot: '#F43F5E' };
     case 'Charity':
-      return { bg: 'bg-pink-500/10', text: 'text-pink-400', border: 'border-pink-500/20', dot: '#EC4899' };
+      return { ...neutralBadge, dot: '#10B981' };
     case 'Needs Review':
       return { bg: 'bg-amber-500/10', text: 'text-amber-400', border: 'border-amber-500/20', dot: '#F59E0B' };
     case 'Other':
     default:
-      return { bg: 'bg-zinc-500/10', text: 'text-zinc-400', border: 'border-zinc-500/20', dot: '#71717A' };
+      return { ...neutralBadge, dot: '#71717A' };
   }
 }
 

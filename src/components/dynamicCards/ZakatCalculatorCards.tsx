@@ -318,7 +318,7 @@ export const ZakatStatNisabCard: React.FC<CardProps> = ({
   );
 
   const nisabValue = settings.nisabStandard === 'gold' ? APP_DATA.goldNisabValue : APP_DATA.silverNisabValue;
-  const multiple = (baseWealth / nisabValue).toFixed(1);
+  const multiple = nisabValue > 0 ? (baseWealth / nisabValue).toFixed(1) : '0.0';
 
   return (
     <div key="zakat_stat_nisab" className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
@@ -816,7 +816,7 @@ export const ZakatCalculatorCard: React.FC<CardProps> = ({
                   <div className="flex justify-between text-[11px]">
                     <span className="text-[#A1A1AA]">Coverage vs. Nisab:</span>
                     <span className="font-semibold text-emerald-400">
-                      {(netZakatableWealth / nisabThreshold).toFixed(1)}x threshold
+                      {nisabThreshold > 0 ? (netZakatableWealth / nisabThreshold).toFixed(1) : '0.0'}x threshold
                     </span>
                   </div>
                   <div className="w-full h-1.5 bg-[#27272A] rounded-full overflow-hidden">

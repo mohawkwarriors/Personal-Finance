@@ -68,47 +68,30 @@ export const DynamicAccountCard: React.FC<DynamicAccountCardProps> = ({
     return isTransactionMatchForAccount(tx, account, customTitle);
   });
 
-  // Pick Icon & Color scheme
+  // Pick Icon
   let Icon = Banknote;
-  let iconColor = 'text-emerald-400';
-  let iconBg = 'bg-emerald-500/10';
-  let badgeText = isCash ? (accType.includes('sav') ? 'Savings' : 'Cash') : 'Account';
-  let badgeColor = 'text-emerald-400 bg-emerald-500/10 border-emerald-500/20';
-
   if (isLiability) {
     Icon = CreditCard;
-    iconColor = 'text-rose-400';
-    iconBg = 'bg-rose-500/10';
-    badgeText = accType.includes('mortgage') ? 'Mortgage' : accType.includes('loan') ? 'Loan' : 'Credit Card';
-    badgeColor = 'text-rose-400 bg-rose-500/10 border-rose-500/20';
   } else if (isRetirement) {
     Icon = PiggyBank;
-    iconColor = 'text-purple-400';
-    iconBg = 'bg-purple-500/10';
-    badgeText = 'Retirement';
-    badgeColor = 'text-purple-400 bg-purple-500/10 border-purple-500/20';
   } else if (isInvestment) {
     Icon = LineChart;
-    iconColor = 'text-blue-400';
-    iconBg = 'bg-blue-500/10';
-    badgeText = 'Brokerage';
-    badgeColor = 'text-blue-400 bg-blue-500/10 border-blue-500/20';
   }
 
   return (
-    <div className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
+    <div className={clsx("w-full min-h-full flex flex-col justify-between select-text", padding)}>
       {/* Top Bar */}
       <div className="flex items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-2 min-w-0">
-          <div className={clsx("w-6 h-6 rounded-lg flex items-center justify-center shrink-0", iconBg)}>
+          <div className="w-6 h-6 rounded-lg bg-zinc-800/60 border border-white/[0.05] flex items-center justify-center shrink-0">
             <ContainerIcon
               iconId={customIcons[cardId]}
               defaultIcon={Icon}
-              className={clsx("w-3.5 h-3.5", iconColor)}
+              className="w-3.5 h-3.5 text-zinc-400"
             />
           </div>
           <div className="min-w-0">
-            <h4 className="text-sm md:text-xs lg:text-sm font-semibold text-[#F4F4F5] truncate">
+            <h4 className="text-sm md:text-xs lg:text-sm font-semibold text-[#F4F4F5] truncate leading-tight">
               {customTitle}
             </h4>
             {orgName && orgName !== accName && (
@@ -120,19 +103,12 @@ export const DynamicAccountCard: React.FC<DynamicAccountCardProps> = ({
         </div>
         <div className="flex items-center gap-1.5 shrink-0">
           {account.ownership && account.ownership !== 'joint' && (
-            <span
-              className={clsx(
-                "text-xs md:text-[10px] font-semibold px-2 py-0.5 rounded-full border shrink-0",
-                account.ownership === 'saahir'
-                  ? 'text-emerald-400 bg-emerald-500/10 border-emerald-500/20'
-                  : 'text-purple-400 bg-purple-500/10 border-purple-500/20'
-              )}
-            >
+            <span className="text-[11px] font-medium px-2 py-0.5 rounded-full border shrink-0 text-zinc-400 bg-zinc-800/60 border-white/[0.06]">
               {account.ownership === 'saahir' ? 'Saahir' : 'Yasmeen'}
             </span>
           )}
           {account.ownership === 'joint' && (
-            <span className="text-xs md:text-[10px] font-semibold px-2 py-0.5 rounded-full border shrink-0 text-indigo-400 bg-indigo-500/10 border-indigo-500/20">
+            <span className="text-[11px] font-medium px-2 py-0.5 rounded-full border shrink-0 text-zinc-400 bg-zinc-800/60 border-white/[0.06]">
               Joint
             </span>
           )}
@@ -140,17 +116,16 @@ export const DynamicAccountCard: React.FC<DynamicAccountCardProps> = ({
       </div>
 
       {/* Main Balance */}
-      <div className={clsx(isH1 ? "flex items-baseline justify-between gap-2" : "space-y-1 my-1")}>
+      <div className={clsx(isH1 ? "mt-auto pt-2" : "space-y-1 my-1")}>
         <div>
           <div className={clsx(
             isH1 ? "text-xl sm:text-2xl" : isH2 ? "text-2xl sm:text-3xl" : "text-3xl sm:text-4xl",
-            "font-semibold tracking-tight",
-            isLiability ? "text-rose-400" : "text-[#F4F4F5]"
+            "font-semibold tracking-tight tabular-nums text-[#F4F4F5] leading-tight"
           )}>
-            {isLiability ? '-' : ''}${Math.abs(balance).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            {isLiability && balance > 0 ? '-' : balance < 0 ? '-' : ''}${Math.abs(balance).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
           </div>
           {availBalance !== null && availBalance !== balance && (
-            <div className="text-xs md:text-[11px] text-[#71717A] mt-0.5">
+            <div className="text-xs md:text-[11px] text-zinc-400 mt-1 tabular-nums font-normal leading-normal">
               Available: ${Math.max(0, availBalance).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
             </div>
           )}
@@ -159,24 +134,26 @@ export const DynamicAccountCard: React.FC<DynamicAccountCardProps> = ({
 
       {/* Detailed stats & recent activity for H2, H3, H4 */}
       {!isH1 && (
-        <div className="pt-2 border-t border-[#27272A]/80 space-y-1.5 text-xs overflow-hidden min-h-0 flex-1 pr-0.5">
+        <div className="pt-2 border-t border-white/[0.06] space-y-1.5 text-xs overflow-hidden min-h-0 flex-1 pr-0.5">
           {accountTxs.length > 0 ? (
-            <div className="space-y-1">
-              <span className="text-xs md:text-[10px] uppercase font-bold text-zinc-500 block">Recent Activity</span>
-              {accountTxs.slice(0, isH4 ? 6 : isH3 ? 4 : 2).map((tx) => (
-                <div key={tx.id} className="flex items-center justify-between text-zinc-300 py-0.5 hover:text-white transition-colors">
-                  <div className="min-w-0 pr-2">
-                    <span className="text-sm md:text-xs truncate block font-semibold">{cleanTransactionName(tx.description)}</span>
-                    <span className="text-xs md:text-[10px] text-zinc-500">{formatSmartDate(tx.date)}</span>
+            <div>
+              <span className="text-[10px] uppercase tracking-wider font-medium text-zinc-500 block mb-1">Recent Activity</span>
+              <div className="divide-y divide-white/[0.05]">
+                {accountTxs.slice(0, isH4 ? 6 : isH3 ? 4 : 2).map((tx) => (
+                  <div key={tx.id} className="flex items-center justify-between text-zinc-300 py-1.5 first:pt-0.5 hover:text-white transition-colors">
+                    <div className="min-w-0 pr-2">
+                      <span className="text-sm md:text-xs truncate block font-medium text-[#F4F4F5]">{cleanTransactionName(tx.description)}</span>
+                      <span className="text-xs md:text-[10px] text-zinc-500">{formatSmartDate(tx.date)}</span>
+                    </div>
+                    <span className={clsx(
+                      "text-sm md:text-xs font-mono font-semibold tabular-nums shrink-0",
+                      tx.amount > 0 ? "text-emerald-400" : "text-zinc-200"
+                    )}>
+                      {tx.amount > 0 ? '+' : ''}${Math.abs(tx.amount).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    </span>
                   </div>
-                  <span className={clsx(
-                    "text-sm md:text-xs font-mono font-bold shrink-0",
-                    tx.amount > 0 ? "text-emerald-400" : "text-zinc-300"
-                  )}>
-                    {tx.amount > 0 ? '+' : ''}${Math.abs(tx.amount).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                  </span>
-                </div>
-              ))}
+                ))}
+              </div>
             </div>
           ) : (
             <div className="text-xs md:text-[11px] text-zinc-500 py-1">

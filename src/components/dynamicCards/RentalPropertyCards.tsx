@@ -100,7 +100,7 @@ export function RentalPropertyOverviewCard({
   }
 
   return (
-    <div className="w-full h-full flex flex-col justify-between p-3.5 sm:p-5 select-text overflow-hidden no-scrollbar relative">
+    <div className="w-full min-h-full flex flex-col justify-between p-3.5 sm:p-5 select-text relative">
       {/* Header */}
       <div className="flex items-center justify-between gap-2 shrink-0 mb-2 sm:mb-3">
         <div className="flex items-center gap-2.5 min-w-0">
@@ -603,7 +603,7 @@ export function RentalCashflowPnlCard({
   }
 
   return (
-    <div className="w-full h-full flex flex-col justify-between p-3.5 sm:p-5 select-text overflow-hidden no-scrollbar">
+    <div className="w-full min-h-full flex flex-col justify-between p-3.5 sm:p-5 select-text">
       {/* Header */}
       <div className="flex items-center justify-between gap-2 shrink-0 mb-2 sm:mb-3 flex-wrap">
         <div className="flex items-center gap-2 min-w-0">
@@ -774,7 +774,7 @@ export function RentalInvestmentMetricsCard({
   }
 
   return (
-    <div className="w-full h-full flex flex-col justify-between p-3.5 sm:p-5 select-text overflow-hidden no-scrollbar">
+    <div className="w-full min-h-full flex flex-col justify-between p-3.5 sm:p-5 select-text">
       {/* Header */}
       <div className="flex items-center justify-between gap-2 shrink-0 mb-2 sm:mb-3">
         <div className="flex items-center gap-2 min-w-0">
@@ -936,7 +936,7 @@ export function RentalTenantLeasesCard({
   }
 
   return (
-    <div className="w-full h-full flex flex-col justify-between p-3.5 sm:p-5 select-text overflow-hidden no-scrollbar">
+    <div className="w-full min-h-full flex flex-col justify-between p-3.5 sm:p-5 select-text">
       {/* Header */}
       <div className="flex items-center justify-between gap-2 shrink-0 mb-2 sm:mb-3">
         <div className="flex items-center gap-2 min-w-0">
@@ -1095,7 +1095,7 @@ export function RentalMaintenanceCapexCard({
   }
 
   return (
-    <div className="w-full h-full flex flex-col justify-between p-3.5 sm:p-5 select-text overflow-hidden no-scrollbar relative">
+    <div className="w-full min-h-full flex flex-col justify-between p-3.5 sm:p-5 select-text relative">
       {/* Header */}
       <div className="flex items-center justify-between gap-2 shrink-0 mb-2 sm:mb-3">
         <div className="flex items-center gap-2 min-w-0">
@@ -1160,7 +1160,7 @@ export function RentalMaintenanceCapexCard({
       {/* Modal to Log Expense */}
       {isModalOpen && (
         <div className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-[#18181B] border border-[#27272A] rounded-2xl w-full max-w-md p-5 shadow-2xl text-[#F4F4F5]">
+          <div className="bg-[#18181B] border border-[#27272A] rounded-2xl w-full max-w-md p-5 shadow-2xl text-[#F4F4F5] max-h-[90vh] overflow-y-auto card-scroll-container">
             <div className="flex items-center justify-between border-b border-[#27272A] pb-3 mb-4">
               <h3 className="font-bold text-sm text-[#F4F4F5] flex items-center gap-2">
                 <Wrench className="w-4 h-4 text-amber-400" />
@@ -1300,7 +1300,7 @@ export function RentalTaxDepreciationCard({
   }
 
   return (
-    <div className="w-full h-full flex flex-col justify-between p-3.5 sm:p-5 select-text overflow-hidden no-scrollbar">
+    <div className="w-full min-h-full flex flex-col justify-between p-3.5 sm:p-5 select-text">
       {/* Header */}
       <div className="flex items-center justify-between gap-2 shrink-0 mb-2 sm:mb-3">
         <div className="flex items-center gap-2 min-w-0">
@@ -1538,7 +1538,7 @@ export function RentalCashflowTrendCard({
   }
 
   return (
-    <div className="w-full h-full flex flex-col justify-between p-3.5 sm:p-5 select-text overflow-hidden no-scrollbar">
+    <div className="w-full min-h-full flex flex-col justify-between p-3.5 sm:p-5 select-text">
       {/* Header */}
       <div className="flex items-center justify-between gap-2 shrink-0 mb-2 sm:mb-3 flex-wrap">
         <div className="flex items-center gap-2.5 min-w-0">
@@ -1777,7 +1777,7 @@ export function RentalEquityOverTimeCard({
   }
 
   return (
-    <div className="w-full h-full flex flex-col justify-between p-3.5 sm:p-5 select-text overflow-hidden no-scrollbar">
+    <div className="w-full min-h-full flex flex-col justify-between p-3.5 sm:p-5 select-text">
       {/* Header */}
       <div className="flex items-center justify-between gap-2 shrink-0 mb-2 sm:mb-3 flex-wrap">
         <div className="flex items-center gap-2.5 min-w-0">

@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import clsx from 'clsx';
 import { usePWAInstall } from './usePWAInstall';
+import { BrandIcon } from './BrandIcon';
 
 const GithubIcon: React.FC<{ className?: string }> = ({ className = "w-4 h-4" }) => (
   <svg className={className} fill="currentColor" viewBox="0 0 24 24" aria-hidden="true">
@@ -36,6 +37,7 @@ export const PWAInstallModal: React.FC<PWAInstallModalProps> = ({ isOpen, onClos
   const [hasCopiedSvgUrl, setHasCopiedSvgUrl] = useState(false);
   const [hasCopiedPngUrl, setHasCopiedPngUrl] = useState(false);
   const [installStatus, setInstallStatus] = useState<string | null>(null);
+  const [iconError, setIconError] = useState(false);
 
   if (!isOpen) return null;
 
@@ -404,8 +406,21 @@ jobs:
               {/* Live Application Icon Preview & Direct Copy URLs */}
               <div className="p-4 rounded-xl bg-[#18181B] border border-[#27272A] space-y-4">
                 <div className="flex items-center gap-4">
-                  <div className="w-16 h-16 rounded-2xl bg-[#09090b] border border-[#27272A] p-2 flex items-center justify-center shrink-0 shadow-lg">
-                    <img src="/icon.svg" alt="Application Icon" className="w-12 h-12" />
+                  <div className="w-16 h-16 rounded-2xl bg-[#09090b] border border-[#27272A] p-2 flex items-center justify-center shrink-0 shadow-lg overflow-hidden">
+                    {!iconError ? (
+                      <img
+                        src="/icon.svg"
+                        alt="Personal Finance Official Application Logo"
+                        width={48}
+                        height={48}
+                        loading="eager"
+                        decoding="async"
+                        onError={() => setIconError(true)}
+                        className="w-12 h-12 object-contain"
+                      />
+                    ) : (
+                      <BrandIcon showContainer={false} size={48} className="w-12 h-12 text-emerald-400" />
+                    )}
                   </div>
                   <div>
                     <h4 className="text-sm font-bold text-zinc-100">Official Emerald Sigil Icon</h4>

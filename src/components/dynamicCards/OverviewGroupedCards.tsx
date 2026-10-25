@@ -78,15 +78,14 @@ export const GroupedCreditCardsCard: React.FC<GroupedCardProps> = ({
 
   const utilization = totalLimit > 0 ? (totalBalance / totalLimit) * 100 : 0;
   const utilizationTier = utilization < 10 ? 'Optimal' : utilization < 30 ? 'Good' : 'Elevated';
-  const utilizationColor = utilization < 10 ? 'text-emerald-400 bg-emerald-500/10 border-emerald-500/20' : utilization < 30 ? 'text-blue-400 bg-blue-500/10 border-blue-500/20' : 'text-amber-400 bg-amber-500/10 border-amber-500/20';
 
   return (
     <div className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
       {/* Header */}
       <div className="flex items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-2 min-w-0">
-          <div className="w-6 h-6 rounded-lg bg-rose-500/10 flex items-center justify-center shrink-0">
-            <CreditCard className="w-3.5 h-3.5 text-rose-400" />
+          <div className="w-6 h-6 rounded-md bg-zinc-800/60 border border-white/[0.05] flex items-center justify-center shrink-0">
+            <CreditCard className="w-3.5 h-3.5 text-zinc-400" />
           </div>
           <div className="min-w-0">
             <h4 className="text-xs sm:text-sm font-medium text-[#F4F4F5] truncate">
@@ -95,7 +94,7 @@ export const GroupedCreditCardsCard: React.FC<GroupedCardProps> = ({
           </div>
         </div>
         <div className="flex items-center gap-1.5 shrink-0">
-          <span className={clsx("text-[10px] font-semibold px-2 py-0.5 rounded-full border", utilizationColor)}>
+          <span className="text-[10px] font-medium px-2 py-0.5 rounded-full border border-white/[0.06] bg-zinc-800/70 text-zinc-300 tabular-nums">
             {utilization.toFixed(1)}% Utilized ({utilizationTier})
           </span>
           {setActiveTab && (
@@ -115,10 +114,10 @@ export const GroupedCreditCardsCard: React.FC<GroupedCardProps> = ({
         /* H1 View: Cohesive centered block with balanced vertical space and no bottom hugging */
         <div className="flex-1 flex flex-col justify-center min-h-0 py-0.5">
           <div className="flex items-baseline justify-between gap-2">
-            <div className="text-xl sm:text-2xl font-semibold tracking-tight text-[#F4F4F5] leading-none">
+            <div className="text-xl sm:text-2xl font-semibold tracking-tight tabular-nums text-[#F4F4F5] leading-none">
               ${totalBalance.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
             </div>
-            <div className="text-[10px] sm:text-[11px] text-[#71717A] flex items-center gap-1.5 shrink-0">
+            <div className="text-[10px] sm:text-[11px] text-[#71717A] tabular-nums flex items-center gap-1.5 shrink-0">
               <span>Limit: ${totalLimit.toLocaleString(undefined, { maximumFractionDigits: 0 })}</span>
               <span>·</span>
               <span>Avail: ${(totalLimit - totalBalance).toLocaleString(undefined, { maximumFractionDigits: 0 })}</span>
@@ -126,11 +125,11 @@ export const GroupedCreditCardsCard: React.FC<GroupedCardProps> = ({
           </div>
 
           {/* Utilization Bar */}
-          <div className="w-full h-1.5 rounded-full bg-[#27272A] overflow-hidden mt-2 mb-0.5">
+          <div className="w-full h-1.5 rounded-full bg-zinc-800 overflow-hidden mt-2 mb-0.5">
             <div
               className={clsx(
                 "h-full rounded-full transition-all duration-500",
-                utilization < 10 ? "bg-emerald-500" : utilization < 30 ? "bg-blue-500" : "bg-amber-500"
+                utilization < 10 ? "bg-emerald-500" : utilization < 30 ? "bg-zinc-400" : "bg-amber-500"
               )}
               style={{ width: `${Math.min(100, Math.max(2, utilization))}%` }}
             />
@@ -141,10 +140,10 @@ export const GroupedCreditCardsCard: React.FC<GroupedCardProps> = ({
           {/* Main Metric */}
           <div className="space-y-1 my-1 shrink-0">
             <div>
-              <div className={clsx(isH2 ? "text-2xl sm:text-3xl" : "text-3xl", "font-semibold tracking-tight text-[#F4F4F5]")}>
+              <div className={clsx(isH2 ? "text-2xl sm:text-3xl" : "text-3xl", "font-semibold tracking-tight tabular-nums text-[#F4F4F5]")}>
                 ${totalBalance.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
               </div>
-              <div className="text-[11px] text-[#71717A] mt-0.5 flex items-center gap-2">
+              <div className="text-[11px] text-[#71717A] tabular-nums mt-0.5 flex items-center gap-2">
                 <span>Limit: ${totalLimit.toLocaleString(undefined, { maximumFractionDigits: 0 })}</span>
                 <span>·</span>
                 <span>Avail: ${(totalLimit - totalBalance).toLocaleString(undefined, { maximumFractionDigits: 0 })}</span>
@@ -154,11 +153,11 @@ export const GroupedCreditCardsCard: React.FC<GroupedCardProps> = ({
 
           {/* Utilization Bar */}
           <div className="space-y-1 mb-1 shrink-0">
-            <div className="w-full h-1.5 rounded-full bg-[#27272A] overflow-hidden">
+            <div className="w-full h-1.5 rounded-full bg-zinc-800 overflow-hidden">
               <div
                 className={clsx(
                   "h-full rounded-full transition-all duration-500",
-                  utilization < 10 ? "bg-emerald-500" : utilization < 30 ? "bg-blue-500" : "bg-amber-500"
+                  utilization < 10 ? "bg-emerald-500" : utilization < 30 ? "bg-zinc-400" : "bg-amber-500"
                 )}
                 style={{ width: `${Math.min(100, Math.max(2, utilization))}%` }}
               />
@@ -166,20 +165,20 @@ export const GroupedCreditCardsCard: React.FC<GroupedCardProps> = ({
           </div>
 
           {/* Individual Card Breakdown (for H2, H3, H4) */}
-          <div className="pt-2 border-t border-[#27272A]/80 space-y-1.5 text-xs overflow-hidden flex-1 min-h-0 pr-0.5 pb-1">
+          <div className="pt-2 border-t border-white/[0.06] divide-y divide-white/[0.04] text-xs overflow-hidden flex-1 min-h-0 pr-0.5 pb-1">
             {hasLiveCreditCards ? (
               creditCards.slice(0, effectiveHeight === 2 ? 2 : effectiveHeight === 3 ? 4 : 6).map((card: any) => {
                 const cardBal = Math.abs(Number(card.balance) || 0);
                 const cardLimit = Number(card.availableBalance) > 0 ? (Number(card.availableBalance) + cardBal) : 5000;
                 const cardUtil = cardLimit > 0 ? (cardBal / cardLimit) * 100 : 0;
                 return (
-                  <div key={card.id} className="flex items-center justify-between text-[#A1A1AA] hover:text-[#F4F4F5] transition-colors py-0.5">
+                  <div key={card.id} className="flex items-center justify-between text-[#A1A1AA] hover:text-[#F4F4F5] transition-colors py-1">
                     <div className="min-w-0 pr-2 flex items-center gap-1.5">
-                      <span className="w-1.5 h-1.5 rounded-full bg-rose-400 shrink-0" />
+                      <span className="w-1.5 h-1.5 rounded-full bg-zinc-500 shrink-0" />
                       <span className="truncate font-medium text-[11px] sm:text-xs text-zinc-300">{card.name}</span>
                       <span className="text-[10px] text-zinc-500 hidden sm:inline">({card.orgName || 'Card'})</span>
                     </div>
-                    <div className="text-right shrink-0 font-mono text-[11px] sm:text-xs">
+                    <div className="text-right shrink-0 tabular-nums text-[11px] sm:text-xs">
                       <span className="font-semibold text-[#F4F4F5]">
                         ${cardBal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                       </span>
@@ -197,13 +196,13 @@ export const GroupedCreditCardsCard: React.FC<GroupedCardProps> = ({
                 </div>
               ) : (
                 <>
-                  <div className="flex justify-between items-center text-[#A1A1AA] text-xs">
+                  <div className="flex justify-between items-center text-[#A1A1AA] text-xs py-1">
                     <span>Chase Sapphire Preferred</span>
-                    <span className="font-medium text-[#F4F4F5]">$2,150.00 (14%)</span>
+                    <span className="font-medium tabular-nums text-[#F4F4F5]">$2,150.00 (14%)</span>
                   </div>
-                  <div className="flex justify-between items-center text-[#A1A1AA] text-xs">
+                  <div className="flex justify-between items-center text-[#A1A1AA] text-xs py-1">
                     <span>Amex Gold Card</span>
-                    <span className="font-medium text-[#F4F4F5]">$1,300.00 (13%)</span>
+                    <span className="font-medium tabular-nums text-[#F4F4F5]">$1,300.00 (13%)</span>
                   </div>
                 </>
               )
@@ -291,8 +290,8 @@ export const GroupedIncomeCard: React.FC<GroupedCardProps> = ({
       {/* Header */}
       <div className="flex items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-2 min-w-0">
-          <div className="w-6 h-6 rounded-lg bg-emerald-500/10 flex items-center justify-center shrink-0">
-            <DollarSign className="w-3.5 h-3.5 text-emerald-400" />
+          <div className="w-6 h-6 rounded-md bg-zinc-800/60 border border-white/[0.05] flex items-center justify-center shrink-0">
+            <DollarSign className="w-3.5 h-3.5 text-zinc-400" />
           </div>
           <div className="min-w-0">
             <h4 className="text-xs sm:text-sm font-medium text-[#F4F4F5] truncate">
@@ -301,7 +300,7 @@ export const GroupedIncomeCard: React.FC<GroupedCardProps> = ({
           </div>
         </div>
         <div className="flex items-center gap-1.5 shrink-0">
-          <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+          <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-zinc-800/70 text-zinc-300 border border-white/[0.06]">
             Salary + Rental Real Estate
           </span>
           {setActiveTab && (
@@ -320,10 +319,10 @@ export const GroupedIncomeCard: React.FC<GroupedCardProps> = ({
       {isH1 ? (
         /* H1 View: Cohesive vertically centered metric */
         <div className="flex-1 flex flex-col justify-center min-h-0 py-0.5">
-          <div className="text-xl sm:text-2xl font-semibold tracking-tight text-emerald-400 leading-none">
+          <div className="text-xl sm:text-2xl font-semibold tracking-tight tabular-nums text-[#F4F4F5] leading-none">
             +${verifiedMonthlyIncome.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
           </div>
-          <div className="text-[11px] text-[#71717A] mt-1 truncate">
+          <div className="text-[11px] text-[#71717A] tabular-nums mt-1 truncate">
             Includes ${rentalGrossIncome.toLocaleString()}/mo gross rental property revenue
           </div>
         </div>
@@ -332,30 +331,30 @@ export const GroupedIncomeCard: React.FC<GroupedCardProps> = ({
           {/* Main Total Metric */}
           <div className="space-y-1 my-1 shrink-0">
             <div>
-              <div className={clsx(isH2 ? "text-2xl sm:text-3xl" : "text-3xl", "font-semibold tracking-tight text-emerald-400")}>
+              <div className={clsx(isH2 ? "text-2xl sm:text-3xl" : "text-3xl", "font-semibold tracking-tight tabular-nums text-[#F4F4F5]")}>
                 +${verifiedMonthlyIncome.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
               </div>
-              <div className="text-[11px] text-[#71717A] mt-0.5">
+              <div className="text-[11px] text-[#71717A] tabular-nums mt-0.5">
                 Includes ${rentalGrossIncome.toLocaleString()}/mo gross rental property revenue
               </div>
             </div>
           </div>
 
           {/* Income Streams Breakdown */}
-          <div className="pt-2 border-t border-[#27272A]/80 space-y-1.5 text-xs overflow-hidden flex-1 min-h-0 pr-0.5 pb-1">
+          <div className="pt-2 border-t border-white/[0.06] divide-y divide-white/[0.04] text-xs overflow-hidden flex-1 min-h-0 pr-0.5 pb-1">
             {sourceBreakdown.slice(0, effectiveHeight === 2 ? 2 : effectiveHeight === 3 ? 4 : 6).map((source, i) => (
-              <div key={i} className="flex items-center justify-between text-[#A1A1AA] hover:text-[#F4F4F5] transition-colors py-0.5">
+              <div key={i} className="flex items-center justify-between text-[#A1A1AA] hover:text-[#F4F4F5] transition-colors py-1">
                 <div className="min-w-0 pr-2 flex items-center gap-1.5">
                   {source.isRental ? (
-                    <Home className="w-3 h-3 text-sky-400 shrink-0" />
+                    <Home className="w-3 h-3 text-zinc-400 shrink-0" />
                   ) : (
                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0" />
                   )}
-                  <span className={clsx("truncate font-medium text-[11px] sm:text-xs", source.isRental ? "text-sky-300" : "text-zinc-300")}>
+                  <span className="truncate font-medium text-[11px] sm:text-xs text-zinc-300">
                     {source.name}
                   </span>
                 </div>
-                <span className="font-semibold text-emerald-400 text-[11px] sm:text-xs font-mono shrink-0">
+                <span className="font-semibold text-emerald-400 text-[11px] sm:text-xs tabular-nums shrink-0">
                   +${source.amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                 </span>
               </div>
@@ -401,8 +400,8 @@ export const GroupedInvestmentsCard: React.FC<GroupedCardProps> = ({
       {/* Header */}
       <div className="flex items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-2 min-w-0">
-          <div className="w-6 h-6 rounded-lg bg-blue-500/10 flex items-center justify-center shrink-0">
-            <TrendingUp className="w-3.5 h-3.5 text-blue-400" />
+          <div className="w-6 h-6 rounded-md bg-zinc-800/60 border border-white/[0.05] flex items-center justify-center shrink-0">
+            <TrendingUp className="w-3.5 h-3.5 text-zinc-400" />
           </div>
           <div className="min-w-0">
             <h4 className="text-xs sm:text-sm font-medium text-[#F4F4F5] truncate">
@@ -411,7 +410,7 @@ export const GroupedInvestmentsCard: React.FC<GroupedCardProps> = ({
           </div>
         </div>
         <div className="flex items-center gap-1.5 shrink-0">
-          <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-blue-500/10 text-blue-400 border border-blue-500/20">
+          <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-zinc-800/70 text-zinc-300 border border-white/[0.06]">
             {investAccounts.length > 0 ? `${investAccounts.length} Portfolios` : (isSimpleFinConnected ? 'No Portfolios' : '2 Holdings')}
           </span>
           {setActiveTab && (
@@ -430,7 +429,7 @@ export const GroupedInvestmentsCard: React.FC<GroupedCardProps> = ({
       {isH1 ? (
         /* H1 View: Cohesive vertically centered metric */
         <div className="flex-1 flex flex-col justify-center min-h-0 py-0.5">
-          <div className="text-xl sm:text-2xl font-semibold tracking-tight text-[#F4F4F5] leading-none">
+          <div className="text-xl sm:text-2xl font-semibold tracking-tight tabular-nums text-[#F4F4F5] leading-none">
             ${totalInvestments.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
           </div>
           <div className="text-[11px] text-[#71717A] mt-1 truncate">
@@ -444,7 +443,7 @@ export const GroupedInvestmentsCard: React.FC<GroupedCardProps> = ({
           {/* Main Metric */}
           <div className="space-y-1 my-1 shrink-0">
             <div>
-              <div className={clsx(isH2 ? "text-2xl sm:text-3xl" : "text-3xl", "font-semibold tracking-tight text-[#F4F4F5]")}>
+              <div className={clsx(isH2 ? "text-2xl sm:text-3xl" : "text-3xl", "font-semibold tracking-tight tabular-nums text-[#F4F4F5]")}>
                 ${totalInvestments.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
               </div>
               <div className="text-[11px] text-[#71717A] mt-0.5">
@@ -456,23 +455,23 @@ export const GroupedInvestmentsCard: React.FC<GroupedCardProps> = ({
           </div>
 
           {/* Breakdown */}
-          <div className="pt-2 border-t border-[#27272A]/80 space-y-1.5 text-xs overflow-hidden max-h-[160px] flex-1 min-h-0 pr-0.5 custom-scrollbar pb-1">
+          <div className="pt-2 border-t border-white/[0.06] divide-y divide-white/[0.04] text-xs overflow-hidden max-h-[160px] flex-1 min-h-0 pr-0.5 custom-scrollbar pb-1">
             {investAccounts.length > 0 ? (
               investAccounts.map((acc: any) => {
                 const bal = Math.max(0, Number(acc.balance) || 0);
                 const pct = totalInvestments > 0 ? (bal / totalInvestments) * 100 : 0;
                 return (
-                  <div key={acc.id} className="flex items-center justify-between text-[#A1A1AA] hover:text-[#F4F4F5] transition-colors py-0.5">
+                  <div key={acc.id} className="flex items-center justify-between text-[#A1A1AA] hover:text-[#F4F4F5] transition-colors py-1">
                     <div className="min-w-0 pr-2 flex items-center gap-1.5">
-                      <span className="w-1.5 h-1.5 rounded-full bg-blue-400 shrink-0" />
+                      <span className="w-1.5 h-1.5 rounded-full bg-zinc-400 shrink-0" />
                       <span className="truncate font-medium text-[11px] sm:text-xs text-zinc-300">{acc.name}</span>
                       <span className="text-[10px] text-zinc-500 hidden sm:inline">({acc.orgName || 'Brokerage'})</span>
                     </div>
-                    <div className="text-right shrink-0 font-mono text-[11px] sm:text-xs">
+                    <div className="text-right shrink-0 tabular-nums text-[11px] sm:text-xs">
                       <span className="font-semibold text-[#F4F4F5]">
                         ${bal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                       </span>
-                      <span className="text-[10px] text-blue-400 ml-1.5 font-medium">
+                      <span className="text-[10px] text-zinc-500 ml-1.5 font-medium">
                         ({pct.toFixed(0)}%)
                       </span>
                     </div>
@@ -486,24 +485,24 @@ export const GroupedInvestmentsCard: React.FC<GroupedCardProps> = ({
                 </div>
               ) : (
                 <>
-                  <div className="flex justify-between items-center text-[#A1A1AA] text-xs">
+                  <div className="flex justify-between items-center text-[#A1A1AA] text-xs py-1">
                     <div className="flex items-center gap-1.5 min-w-0">
-                      <span className="w-1.5 h-1.5 rounded-full bg-blue-400 shrink-0" />
+                      <span className="w-1.5 h-1.5 rounded-full bg-zinc-400 shrink-0" />
                       <span className="truncate">Vanguard Taxable Brokerage</span>
                     </div>
-                    <div className="font-mono text-right shrink-0">
+                    <div className="tabular-nums text-right shrink-0">
                       <span className="font-medium text-[#F4F4F5]">$62,500.00</span>
-                      <span className="text-[10px] text-blue-400 ml-1.5 font-medium">(73%)</span>
+                      <span className="text-[10px] text-zinc-500 ml-1.5 font-medium">(73%)</span>
                     </div>
                   </div>
-                  <div className="flex justify-between items-center text-[#A1A1AA] text-xs">
+                  <div className="flex justify-between items-center text-[#A1A1AA] text-xs py-1">
                     <div className="flex items-center gap-1.5 min-w-0">
-                      <span className="w-1.5 h-1.5 rounded-full bg-blue-400 shrink-0" />
+                      <span className="w-1.5 h-1.5 rounded-full bg-zinc-400 shrink-0" />
                       <span className="truncate">Fidelity Individual Account</span>
                     </div>
-                    <div className="font-mono text-right shrink-0">
+                    <div className="tabular-nums text-right shrink-0">
                       <span className="font-medium text-[#F4F4F5]">$22,600.00</span>
-                      <span className="text-[10px] text-blue-400 ml-1.5 font-medium">(27%)</span>
+                      <span className="text-[10px] text-zinc-500 ml-1.5 font-medium">(27%)</span>
                     </div>
                   </div>
                 </>
@@ -549,8 +548,8 @@ export const GroupedRetirementCard: React.FC<GroupedCardProps> = ({
       {/* Header */}
       <div className="flex items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-2 min-w-0">
-          <div className="w-6 h-6 rounded-lg bg-purple-500/10 flex items-center justify-center shrink-0">
-            <PiggyBank className="w-3.5 h-3.5 text-purple-400" />
+          <div className="w-6 h-6 rounded-md bg-zinc-800/60 border border-white/[0.05] flex items-center justify-center shrink-0">
+            <PiggyBank className="w-3.5 h-3.5 text-zinc-400" />
           </div>
           <div className="min-w-0">
             <h4 className="text-xs sm:text-sm font-medium text-[#F4F4F5] truncate">
@@ -559,7 +558,7 @@ export const GroupedRetirementCard: React.FC<GroupedCardProps> = ({
           </div>
         </div>
         <div className="flex items-center gap-1.5 shrink-0">
-          <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-purple-500/10 text-purple-400 border border-purple-500/20">
+          <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-zinc-800/70 text-zinc-300 border border-white/[0.06]">
             {retAccounts.length > 0 ? `${retAccounts.length} Plans` : (isSimpleFinConnected ? 'No Plans' : 'Tax-Sheltered')}
           </span>
           {setActiveTab && (
@@ -578,7 +577,7 @@ export const GroupedRetirementCard: React.FC<GroupedCardProps> = ({
       {isH1 ? (
         /* H1 View: Cohesive vertically centered metric */
         <div className="flex-1 flex flex-col justify-center min-h-0 py-0.5">
-          <div className="text-xl sm:text-2xl font-semibold tracking-tight text-[#F4F4F5] leading-none">
+          <div className="text-xl sm:text-2xl font-semibold tracking-tight tabular-nums text-[#F4F4F5] leading-none">
             ${totalRetirement.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
           </div>
           <div className="text-[11px] text-[#71717A] mt-1 truncate">
@@ -592,7 +591,7 @@ export const GroupedRetirementCard: React.FC<GroupedCardProps> = ({
           {/* Main Metric */}
           <div className="space-y-1 my-1 shrink-0">
             <div>
-              <div className={clsx(isH2 ? "text-2xl sm:text-3xl" : "text-3xl", "font-semibold tracking-tight text-[#F4F4F5]")}>
+              <div className={clsx(isH2 ? "text-2xl sm:text-3xl" : "text-3xl", "font-semibold tracking-tight tabular-nums text-[#F4F4F5]")}>
                 ${totalRetirement.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
               </div>
               <div className="text-[11px] text-[#71717A] mt-0.5">
@@ -604,23 +603,23 @@ export const GroupedRetirementCard: React.FC<GroupedCardProps> = ({
           </div>
 
           {/* Breakdown */}
-          <div className="pt-2 border-t border-[#27272A]/80 space-y-1.5 text-xs overflow-hidden max-h-[160px] flex-1 min-h-0 pr-0.5 custom-scrollbar pb-1">
+          <div className="pt-2 border-t border-white/[0.06] divide-y divide-white/[0.04] text-xs overflow-hidden max-h-[160px] flex-1 min-h-0 pr-0.5 custom-scrollbar pb-1">
             {retAccounts.length > 0 ? (
               retAccounts.map((acc: any) => {
                 const bal = Math.max(0, Number(acc.balance) || 0);
                 const pct = totalRetirement > 0 ? (bal / totalRetirement) * 100 : 0;
                 return (
-                  <div key={acc.id} className="flex items-center justify-between text-[#A1A1AA] hover:text-[#F4F4F5] transition-colors py-0.5">
+                  <div key={acc.id} className="flex items-center justify-between text-[#A1A1AA] hover:text-[#F4F4F5] transition-colors py-1">
                     <div className="min-w-0 pr-2 flex items-center gap-1.5">
-                      <span className="w-1.5 h-1.5 rounded-full bg-purple-400 shrink-0" />
+                      <span className="w-1.5 h-1.5 rounded-full bg-zinc-400 shrink-0" />
                       <span className="truncate font-medium text-[11px] sm:text-xs text-zinc-300">{acc.name}</span>
                       <span className="text-[10px] text-zinc-500 hidden sm:inline">({acc.orgName || 'Retirement'})</span>
                     </div>
-                    <div className="text-right shrink-0 font-mono text-[11px] sm:text-xs">
+                    <div className="text-right shrink-0 tabular-nums text-[11px] sm:text-xs">
                       <span className="font-semibold text-[#F4F4F5]">
                         ${bal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                       </span>
-                      <span className="text-[10px] text-purple-400 ml-1.5 font-medium">
+                      <span className="text-[10px] text-zinc-500 ml-1.5 font-medium">
                         ({pct.toFixed(0)}%)
                       </span>
                     </div>
@@ -634,24 +633,24 @@ export const GroupedRetirementCard: React.FC<GroupedCardProps> = ({
                 </div>
               ) : (
                 <>
-                  <div className="flex justify-between items-center text-[#A1A1AA] text-xs">
+                  <div className="flex justify-between items-center text-[#A1A1AA] text-xs py-1">
                     <div className="flex items-center gap-1.5 min-w-0">
-                      <span className="w-1.5 h-1.5 rounded-full bg-purple-400 shrink-0" />
+                      <span className="w-1.5 h-1.5 rounded-full bg-zinc-400 shrink-0" />
                       <span className="truncate">Fidelity 401(k) (Employer Match)</span>
                     </div>
-                    <div className="font-mono text-right shrink-0">
+                    <div className="tabular-nums text-right shrink-0">
                       <span className="font-medium text-[#F4F4F5]">$30,000.00</span>
-                      <span className="text-[10px] text-purple-400 ml-1.5 font-medium">(67%)</span>
+                      <span className="text-[10px] text-zinc-500 ml-1.5 font-medium">(67%)</span>
                     </div>
                   </div>
-                  <div className="flex justify-between items-center text-[#A1A1AA] text-xs">
+                  <div className="flex justify-between items-center text-[#A1A1AA] text-xs py-1">
                     <div className="flex items-center gap-1.5 min-w-0">
-                      <span className="w-1.5 h-1.5 rounded-full bg-purple-400 shrink-0" />
+                      <span className="w-1.5 h-1.5 rounded-full bg-zinc-400 shrink-0" />
                       <span className="truncate">Vanguard Roth IRA</span>
                     </div>
-                    <div className="font-mono text-right shrink-0">
+                    <div className="tabular-nums text-right shrink-0">
                       <span className="font-medium text-[#F4F4F5]">$15,000.00</span>
-                      <span className="text-[10px] text-purple-400 ml-1.5 font-medium">(33%)</span>
+                      <span className="text-[10px] text-zinc-500 ml-1.5 font-medium">(33%)</span>
                     </div>
                   </div>
                 </>
@@ -704,8 +703,8 @@ export const GroupedCashCard: React.FC<GroupedCardProps> = ({
       {/* Header */}
       <div className="flex items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-2 min-w-0">
-          <div className="w-6 h-6 rounded-lg bg-emerald-500/10 flex items-center justify-center shrink-0">
-            <Landmark className="w-3.5 h-3.5 text-emerald-400" />
+          <div className="w-6 h-6 rounded-md bg-zinc-800/60 border border-white/[0.05] flex items-center justify-center shrink-0">
+            <Landmark className="w-3.5 h-3.5 text-zinc-400" />
           </div>
           <div className="min-w-0">
             <h4 className="text-xs sm:text-sm font-medium text-[#F4F4F5] truncate">
@@ -714,7 +713,7 @@ export const GroupedCashCard: React.FC<GroupedCardProps> = ({
           </div>
         </div>
         <div className="flex items-center gap-1.5 shrink-0">
-          <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+          <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-zinc-800/70 text-zinc-300 border border-white/[0.06]">
             {cashAccounts.length > 0 ? `${cashAccounts.length} Depository Accounts` : 'Liquid Funds'}
           </span>
           {setActiveTab && (
@@ -733,10 +732,10 @@ export const GroupedCashCard: React.FC<GroupedCardProps> = ({
       {isH1 ? (
         /* H1 View: Cohesive vertically centered metric */
         <div className="flex-1 flex flex-col justify-center min-h-0 py-0.5">
-          <div className="text-xl sm:text-2xl font-semibold tracking-tight text-[#F4F4F5] leading-none">
+          <div className="text-xl sm:text-2xl font-semibold tracking-tight tabular-nums text-[#F4F4F5] leading-none">
             ${totalCash.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
           </div>
-          <div className="text-[11px] text-[#71717A] mt-1 truncate">
+          <div className="text-[11px] text-[#71717A] tabular-nums mt-1 truncate">
             Liquid Cash: ${checkingTotal.toLocaleString(undefined, { maximumFractionDigits: 0 })} · Savings: ${savingsTotal.toLocaleString(undefined, { maximumFractionDigits: 0 })}
           </div>
         </div>
@@ -745,33 +744,33 @@ export const GroupedCashCard: React.FC<GroupedCardProps> = ({
           {/* Main Metric */}
           <div className="space-y-1 my-1 shrink-0">
             <div>
-              <div className={clsx(isH2 ? "text-2xl sm:text-3xl" : "text-3xl", "font-semibold tracking-tight text-[#F4F4F5]")}>
+              <div className={clsx(isH2 ? "text-2xl sm:text-3xl" : "text-3xl", "font-semibold tracking-tight tabular-nums text-[#F4F4F5]")}>
                 ${totalCash.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
               </div>
-              <div className="text-[11px] text-[#71717A] mt-0.5">
+              <div className="text-[11px] text-[#71717A] tabular-nums mt-0.5">
                 Liquid Cash: ${checkingTotal.toLocaleString(undefined, { maximumFractionDigits: 0 })} · Savings: ${savingsTotal.toLocaleString(undefined, { maximumFractionDigits: 0 })}
               </div>
             </div>
           </div>
 
           {/* Breakdown */}
-          <div className="pt-2 border-t border-[#27272A]/80 space-y-1.5 text-xs overflow-hidden max-h-[160px] flex-1 min-h-0 pr-0.5 custom-scrollbar pb-1">
+          <div className="pt-2 border-t border-white/[0.06] divide-y divide-white/[0.04] text-xs overflow-hidden max-h-[160px] flex-1 min-h-0 pr-0.5 custom-scrollbar pb-1">
             {cashAccounts.length > 0 ? (
               cashAccounts.map((acc: any) => {
                 const bal = Math.max(0, Number(acc.balance) || 0);
                 const pct = totalCash > 0 ? (bal / totalCash) * 100 : 0;
                 return (
-                  <div key={acc.id} className="flex items-center justify-between text-[#A1A1AA] hover:text-[#F4F4F5] transition-colors py-0.5">
+                  <div key={acc.id} className="flex items-center justify-between text-[#A1A1AA] hover:text-[#F4F4F5] transition-colors py-1">
                     <div className="min-w-0 pr-2 flex items-center gap-1.5">
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0" />
+                      <span className="w-1.5 h-1.5 rounded-full bg-zinc-400 shrink-0" />
                       <span className="truncate font-medium text-[11px] sm:text-xs text-zinc-300">{acc.name}</span>
                       <span className="text-[10px] text-zinc-500 hidden sm:inline">({acc.orgName || acc.type || 'Bank'})</span>
                     </div>
-                    <div className="text-right shrink-0 font-mono text-[11px] sm:text-xs">
+                    <div className="text-right shrink-0 tabular-nums text-[11px] sm:text-xs">
                       <span className="font-semibold text-[#F4F4F5]">
                         ${bal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                       </span>
-                      <span className="text-[10px] text-emerald-400 ml-1.5 font-medium">
+                      <span className="text-[10px] text-zinc-500 ml-1.5 font-medium">
                         ({pct.toFixed(0)}%)
                       </span>
                     </div>
@@ -785,24 +784,24 @@ export const GroupedCashCard: React.FC<GroupedCardProps> = ({
                 </div>
               ) : (
                 <>
-                  <div className="flex justify-between items-center text-[#A1A1AA] text-xs">
+                  <div className="flex justify-between items-center text-[#A1A1AA] text-xs py-1">
                     <div className="flex items-center gap-1.5 min-w-0">
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0" />
+                      <span className="w-1.5 h-1.5 rounded-full bg-zinc-400 shrink-0" />
                       <span className="truncate">Chase Premier Plus Checking</span>
                     </div>
-                    <div className="font-mono text-right shrink-0">
+                    <div className="tabular-nums text-right shrink-0">
                       <span className="font-medium text-[#F4F4F5]">$4,200.00</span>
-                      <span className="text-[10px] text-emerald-400 ml-1.5 font-medium">(34%)</span>
+                      <span className="text-[10px] text-zinc-500 ml-1.5 font-medium">(34%)</span>
                     </div>
                   </div>
-                  <div className="flex justify-between items-center text-[#A1A1AA] text-xs">
+                  <div className="flex justify-between items-center text-[#A1A1AA] text-xs py-1">
                     <div className="flex items-center gap-1.5 min-w-0">
-                      <span className="w-1.5 h-1.5 rounded-full bg-teal-400 shrink-0" />
+                      <span className="w-1.5 h-1.5 rounded-full bg-zinc-400 shrink-0" />
                       <span className="truncate">Ally Online Savings (HYSA 4.25%)</span>
                     </div>
-                    <div className="font-mono text-right shrink-0">
+                    <div className="tabular-nums text-right shrink-0">
                       <span className="font-medium text-[#F4F4F5]">$8,200.00</span>
-                      <span className="text-[10px] text-teal-400 ml-1.5 font-medium">(66%)</span>
+                      <span className="text-[10px] text-zinc-500 ml-1.5 font-medium">(66%)</span>
                     </div>
                   </div>
                 </>

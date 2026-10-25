@@ -269,18 +269,14 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
     <div className={clsx("w-full h-full flex flex-col justify-between select-text relative", padding)}>
       {/* Top Header: Account Dropdown & Timeframe Buttons */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 shrink-0">
-        <div className="flex items-center gap-2 min-w-0 flex-1">
-          <div className={clsx("w-7 h-7 rounded-lg flex items-center justify-center shrink-0 border",
-            isCash ? "bg-emerald-500/10 border-emerald-500/20 text-emerald-400" :
-            isInvestment ? "bg-blue-500/10 border-blue-500/20 text-blue-400" :
-            "bg-purple-500/10 border-purple-500/20 text-purple-400"
-          )}>
-            <Icon className="w-4 h-4" />
+        <div className="flex items-center gap-2.5 min-w-0 flex-1">
+          <div className="w-7 h-7 rounded-lg flex items-center justify-center shrink-0 bg-zinc-800/60 border border-white/[0.05] text-zinc-400">
+            <Icon className="w-3.5 h-3.5" />
           </div>
 
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2">
-              <span className="text-[11px] font-medium text-zinc-400 uppercase tracking-wider">
+              <span className="text-[11px] font-medium text-zinc-400">
                 {cardTitle}
               </span>
             </div>
@@ -290,7 +286,7 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
               <select
                 value={selectedAccountId}
                 onChange={(e) => handleSelectAccount(e.target.value)}
-                className="w-full appearance-none bg-[#18181B] hover:bg-[#27272A] text-[#F4F4F5] text-xs sm:text-sm font-semibold rounded-lg pl-2.5 pr-7 py-1 border border-[#3F3F46]/60 hover:border-[#71717A] focus:outline-none focus:ring-1 focus:ring-emerald-500 transition-colors cursor-pointer truncate"
+                className="w-full appearance-none bg-[#18181B] hover:bg-[#27272A] text-[#F4F4F5] text-xs sm:text-sm font-medium rounded-lg pl-2.5 pr-7 py-1 border border-white/[0.07] hover:border-white/[0.14] focus:outline-none transition-colors cursor-pointer truncate"
               >
                 <option value="all">
                   All {categoryLabel} Accounts Combined ({filteredCandidateAccounts.length})
@@ -312,7 +308,7 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
 
         {/* Standard YTD, 3M, 6M, 1Y Timeframe Buttons */}
         <div className="flex items-center gap-1.5 shrink-0 self-start sm:self-center">
-          <div className="flex items-center bg-[#27272A] p-0.5 rounded-lg border border-[#3F3F46]/60">
+          <div className="flex items-center bg-[#18181B] p-0.5 rounded-lg border border-white/[0.07]">
             {(['YTD', '3M', '6M', '1Y'] as const).map((tf) => (
               <button
                 key={tf}
@@ -320,7 +316,7 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
                 className={clsx(
                   "px-2.5 py-1 text-xs font-medium rounded-md transition-all cursor-pointer",
                   timeframe === tf
-                    ? "bg-[#10B981] text-[#0A0A0A] font-semibold shadow-sm"
+                    ? "bg-zinc-800 text-[#F4F4F5] shadow-sm"
                     : "text-[#A1A1AA] hover:text-[#F4F4F5]"
                 )}
               >
@@ -333,12 +329,12 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
 
       {/* Plotting Resolution Granularity Control (Appears when settings is toggled on) */}
       {isEditMode && (
-        <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 mt-2 rounded-lg bg-[#18181B] border border-blue-500/30 text-xs shrink-0 animate-fadeIn">
-          <div className="flex items-center gap-1.5 text-blue-300 font-medium">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 mt-2 rounded-lg bg-[#18181B] border border-white/[0.08] text-xs shrink-0 animate-fadeIn">
+          <div className="flex items-center gap-1.5 text-zinc-300 font-medium">
             <SlidersHorizontal className="w-3.5 h-3.5" />
             <span>Plotting Resolution:</span>
           </div>
-          <div className="flex items-center gap-1 bg-[#27272A] p-0.5 rounded-md border border-[#3F3F46]/60">
+          <div className="flex items-center gap-1 bg-zinc-900 p-0.5 rounded-md border border-white/[0.07]">
             {GRANULARITY_OPTIONS.map((opt) => (
               <button
                 key={opt.id}
@@ -346,8 +342,8 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
                 className={clsx(
                   "px-2 py-0.5 text-[11px] font-medium rounded transition-all cursor-pointer",
                   granularity === opt.id
-                    ? "bg-blue-500 text-white font-semibold"
-                    : "text-zinc-400 hover:text-white"
+                    ? "bg-zinc-800 text-[#F4F4F5] font-semibold"
+                    : "text-zinc-400 hover:text-[#F4F4F5]"
                 )}
                 title={`Plot graph at ${opt.label.toLowerCase()} intervals`}
               >
@@ -364,13 +360,13 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
           <div className="flex items-baseline gap-2.5">
             <span className={clsx(
               isH1 ? "text-xl sm:text-2xl" : "text-2xl sm:text-3xl",
-              "font-semibold tracking-tight text-[#F4F4F5]"
+              "font-semibold tracking-tight tabular-nums text-[#F4F4F5]"
             )}>
               ${currentBalance.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
             </span>
 
             <span className={clsx(
-              "text-xs font-medium flex items-center gap-0.5",
+              "text-xs font-medium tabular-nums flex items-center gap-0.5",
               isPositiveChange ? "text-emerald-400" : "text-rose-400"
             )}>
               {isPositiveChange ? <ArrowUpRight className="w-3.5 h-3.5 inline" /> : <ArrowDownRight className="w-3.5 h-3.5 inline" />}
@@ -387,7 +383,7 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
               </span>
             )}
             {availableBalance !== null && availableBalance !== currentBalance && (
-              <span>
+              <span className="tabular-nums">
                 · Available: ${availableBalance.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
               </span>
             )}
@@ -402,16 +398,11 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
         {/* Badges */}
         <div className="flex items-center gap-1.5">
           {ownerLabel && (
-            <span className={clsx(
-              "text-[10px] font-semibold px-2 py-0.5 rounded-full border",
-              owner === 'saahir' ? 'text-emerald-400 bg-emerald-500/10 border-emerald-500/20' :
-              owner === 'yasmeen' ? 'text-purple-400 bg-purple-500/10 border-purple-500/20' :
-              'text-indigo-400 bg-indigo-500/10 border-indigo-500/20'
-            )}>
+            <span className="text-[10px] font-medium px-2 py-0.5 rounded-full border border-white/[0.06] bg-zinc-800/70 text-zinc-300">
               {ownerLabel}
             </span>
           )}
-          <span className="text-[10px] font-medium px-2 py-0.5 rounded-full border border-zinc-700 bg-zinc-800 text-zinc-300">
+          <span className="text-[10px] font-medium px-2 py-0.5 rounded-full border border-white/[0.06] bg-zinc-800/70 text-zinc-400">
             {granularity.charAt(0).toUpperCase() + granularity.slice(1)} Plot
           </span>
         </div>

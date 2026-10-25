@@ -25,43 +25,43 @@ export function getCardPadding(height: CardHeight, densityInput?: string): strin
   if (density === 'compact') {
     switch (height) {
       case 1:
-        return 'p-2 sm:p-3';
+        return 'p-3 sm:px-4 sm:py-3.5';
       case 2:
-        return 'p-2.5 sm:p-3.5';
+        return 'p-3.5 sm:px-4.5 sm:py-4';
       case 3:
-        return 'p-2.5 sm:p-4.5';
+        return 'p-3.5 sm:px-5 sm:py-4.5';
       case 4:
-        return 'p-3 sm:p-5';
+        return 'p-4 sm:px-5.5 sm:py-5';
       default:
-        return 'p-2.5 sm:p-3.5';
+        return 'p-3.5 sm:px-4.5 sm:py-4';
     }
   }
   if (density === 'spacious') {
     switch (height) {
       case 1:
-        return 'p-3 sm:p-4.5';
+        return 'p-4 sm:px-6 sm:py-5';
       case 2:
-        return 'p-3.5 sm:p-6';
+        return 'p-4.5 sm:px-7 sm:py-6';
       case 3:
-        return 'p-4 sm:p-7';
+        return 'p-5 sm:px-8 sm:py-6.5';
       case 4:
-        return 'p-5 sm:p-8';
+        return 'p-5.5 sm:px-8 sm:py-7';
       default:
-        return 'p-3.5 sm:p-6';
+        return 'p-4.5 sm:px-7 sm:py-6';
     }
   }
   // 'comfortable' (default)
   switch (height) {
     case 1:
-      return 'p-2.5 sm:p-4';
+      return 'p-3.5 sm:px-5 sm:py-4.5';
     case 2:
-      return 'p-3 sm:p-5';
+      return 'p-4 sm:px-5.5 sm:py-5';
     case 3:
-      return 'p-3.5 sm:p-6';
+      return 'p-4 sm:px-6 sm:py-5.5';
     case 4:
-      return 'p-4 sm:p-7';
+      return 'p-4.5 sm:px-6.5 sm:py-6';
     default:
-      return 'p-3 sm:p-5';
+      return 'p-4 sm:px-5.5 sm:py-5';
   }
 }
 
@@ -424,14 +424,14 @@ export const DEFAULT_LAYOUT: LayoutConfig = {
       'ov_stat_retirement',
       'ov_stat_inflow',
       'ov_stat_spending',
-      'ov_group_credit_cards',
-      'ov_group_income',
-      'ov_group_investments',
-      'ov_group_retirement',
-      'ov_group_cash',
       'ov_account_balance_history',
       'ov_spending_category',
       'ov_recent_activity',
+      'ov_group_credit_cards',
+      'ov_group_income',
+      'ov_group_cash',
+      'ov_group_investments',
+      'ov_group_retirement',
       'ov_financial_health_score',
       'ov_budget_pacing_meter',
       'ov_savings_rate_card',
@@ -441,6 +441,9 @@ export const DEFAULT_LAYOUT: LayoutConfig = {
       'ov_stat_zakat',
     ],
     hiddenCards: [
+      'ov_group_cash',
+      'ov_group_investments',
+      'ov_group_retirement',
       'ov_stat_zakat',
       'ov_financial_health_score',
       'ov_budget_pacing_meter',
@@ -1630,6 +1633,24 @@ export function parseLayoutConfigObject(parsed: any): LayoutConfig {
       };
     }
   }
+
+  // One-time migration to streamlined Overview layout (eliminates redundant duplicate group cards)
+  if (typeof window !== 'undefined' && window.localStorage) {
+    try {
+      const migratedV2 = localStorage.getItem('finance_overview_curated_v2');
+      if (migratedV2 !== 'true' && merged.overview) {
+        const redundantGroups = ['ov_group_cash', 'ov_group_investments', 'ov_group_retirement'];
+        const nextHidden = Array.from(new Set([...(merged.overview.hiddenCards || []), ...redundantGroups]));
+        merged.overview = {
+          ...merged.overview,
+          cardOrder: [...DEFAULT_LAYOUT.overview.cardOrder],
+          hiddenCards: nextHidden,
+        };
+        localStorage.setItem('finance_overview_curated_v2', 'true');
+      }
+    } catch {}
+  }
+
   return merged;
 }
 

@@ -132,99 +132,78 @@ export const TotalAssetsBreakdownCard: React.FC<CardProps> = ({
         {/* Top Header */}
         <div className="flex items-center justify-between gap-2 shrink-0">
           <div className="min-w-0">
-            <span className="text-base sm:text-lg font-bold block truncate text-zinc-100 tracking-tight">
+            <span className="text-xs sm:text-sm font-medium block truncate text-[#A1A1AA]">
               {customTitles['nw_card_total_assets'] || 'Total Assets'}
             </span>
             <div className={clsx(
               isH1 ? "text-xl sm:text-2xl" : isH2 ? "text-2xl sm:text-3xl" : "text-3xl sm:text-4xl",
-              "font-bold text-[#10B981] tracking-tight mt-0.5"
+              "font-semibold tabular-nums text-[#F4F4F5] tracking-tight mt-0.5"
             )}>
               ${totalAssets.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
             </div>
           </div>
           <button
             onClick={() => setIsModalOpen(true)}
-            className="px-2.5 py-1 rounded-full bg-emerald-500/10 hover:bg-emerald-500/20 text-[#10B981] border border-emerald-500/20 text-[10px] font-semibold transition-colors flex items-center gap-1 shrink-0 cursor-pointer"
+            className="px-2.5 py-1 rounded-full bg-zinc-800/70 hover:bg-zinc-800 text-zinc-300 border border-white/[0.06] text-[10px] font-medium transition-colors flex items-center gap-1 shrink-0 cursor-pointer"
             title="Inspect itemized asset breakdown"
           >
-            <Eye className="w-3 h-3 text-[#10B981]" />
+            <Eye className="w-3 h-3 text-zinc-400" />
             <span>{totalItemCount} Assets</span>
           </button>
         </div>
 
-        {/* Category Breakdown Progress Bar with ONLY percentages inside graph */}
+        {/* Category Breakdown Progress Bar */}
         {!isH1 && totalAssets > 0 && (
-          <div className={clsx("my-2 shrink-0 flex-1 flex flex-col justify-center", isH2 ? "space-y-2.5" : "space-y-2")}>
-            {/* Progress Bar with only percentage numbers inside */}
-            <div className={clsx("w-full bg-[#27272A] overflow-hidden flex gap-0.5 shadow-inner", isH2 ? "h-9 sm:h-10 rounded-xl" : "h-7 rounded-lg")}>
+          <div className={clsx("my-2 shrink-0 flex-1 flex flex-col justify-center", isH2 ? "space-y-3" : "space-y-2.5")}>
+            <div className="w-full h-2.5 rounded-full bg-zinc-800 overflow-hidden flex gap-0.5">
               {cashTotal > 0 && (
                 <div
                   style={{ width: `${(cashTotal / totalAssets) * 100}%` }}
-                  className="h-full bg-emerald-500/90 hover:bg-emerald-500 transition-colors flex items-center justify-center text-center px-1 overflow-hidden"
+                  className="h-full bg-emerald-500 transition-all"
                   title={`Cash: $${cashTotal.toLocaleString()} (${((cashTotal / totalAssets) * 100).toFixed(1)}%)`}
-                >
-                  <span className="text-[11px] sm:text-xs font-bold text-white truncate drop-shadow-sm font-mono">
-                    {((cashTotal / totalAssets) * 100).toFixed(0)}%
-                  </span>
-                </div>
+                />
               )}
               {investmentsTotal > 0 && (
                 <div
                   style={{ width: `${(investmentsTotal / totalAssets) * 100}%` }}
-                  className="h-full bg-indigo-500/90 hover:bg-indigo-500 transition-colors flex items-center justify-center text-center px-1 overflow-hidden"
+                  className="h-full bg-indigo-500 transition-all"
                   title={`Investments: $${investmentsTotal.toLocaleString()} (${((investmentsTotal / totalAssets) * 100).toFixed(1)}%)`}
-                >
-                  <span className="text-[11px] sm:text-xs font-bold text-white truncate drop-shadow-sm font-mono">
-                    {((investmentsTotal / totalAssets) * 100).toFixed(0)}%
-                  </span>
-                </div>
+                />
               )}
               {retirementTotal > 0 && (
                 <div
                   style={{ width: `${(retirementTotal / totalAssets) * 100}%` }}
-                  className="h-full bg-purple-500/90 hover:bg-purple-500 transition-colors flex items-center justify-center text-center px-1 overflow-hidden"
+                  className="h-full bg-violet-500 transition-all"
                   title={`Retirement: $${retirementTotal.toLocaleString()} (${((retirementTotal / totalAssets) * 100).toFixed(1)}%)`}
-                >
-                  <span className="text-[11px] sm:text-xs font-bold text-white truncate drop-shadow-sm font-mono">
-                    {((retirementTotal / totalAssets) * 100).toFixed(0)}%
-                  </span>
-                </div>
+                />
               )}
               {rentalRealEstateTotal > 0 && (
                 <div
                   style={{ width: `${(rentalRealEstateTotal / totalAssets) * 100}%` }}
-                  className="h-full bg-sky-500/90 hover:bg-sky-500 transition-colors flex items-center justify-center text-center px-1 overflow-hidden"
+                  className="h-full bg-sky-500 transition-all"
                   title={`Rentals / Real Estate: $${rentalRealEstateTotal.toLocaleString()} (${((rentalRealEstateTotal / totalAssets) * 100).toFixed(1)}%)`}
-                >
-                  <span className="text-[11px] sm:text-xs font-bold text-white truncate drop-shadow-sm font-mono">
-                    {((rentalRealEstateTotal / totalAssets) * 100).toFixed(0)}%
-                  </span>
-                </div>
+                />
               )}
               {otherTotal > 0 && (
                 <div
                   style={{ width: `${(otherTotal / totalAssets) * 100}%` }}
-                  className="h-full bg-teal-500/90 hover:bg-teal-500 transition-colors flex items-center justify-center text-center px-1 overflow-hidden"
+                  className="h-full bg-teal-500 transition-all"
                   title={`Other: $${otherTotal.toLocaleString()} (${((otherTotal / totalAssets) * 100).toFixed(1)}%)`}
-                >
-                  <span className="text-[11px] sm:text-xs font-bold text-white truncate drop-shadow-sm font-mono">
-                    {((otherTotal / totalAssets) * 100).toFixed(0)}%
-                  </span>
-                </div>
+                />
               )}
             </div>
 
-            {/* Category Cards / Legend Underneath - Titles never get cut off */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1 w-full">
+            {/* Category Legend Underneath - Clean hairline-separated columns instead of nested boxes */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-1 w-full">
               {cashTotal > 0 && (
-                <div className="flex items-center gap-2 p-1.5 sm:p-2 rounded-xl bg-[#18181B]/80 border border-[#27272A] hover:border-[#3F3F46] transition-all min-w-0">
-                  <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 shrink-0 shadow-sm shadow-emerald-500/30" />
+                <div className="flex items-start gap-2 min-w-0">
+                  <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0 mt-1" />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center justify-between gap-1">
-                      <span className="text-[11px] sm:text-xs font-medium text-zinc-300 truncate">Cash</span>
-                      <span className="text-[10px] text-zinc-400 font-mono font-medium shrink-0">{((cashTotal / totalAssets) * 100).toFixed(0)}%</span>
+                      <span className="text-[11px] font-medium text-zinc-400 truncate">Cash</span>
+                      <span className="text-[10px] text-zinc-500 tabular-nums shrink-0">{((cashTotal / totalAssets) * 100).toFixed(0)}%</span>
                     </div>
-                    <span className="font-mono font-bold text-zinc-100 text-xs sm:text-sm block truncate mt-0.5">
+                    <span className="tabular-nums font-semibold text-[#F4F4F5] text-xs sm:text-sm block truncate mt-0.5">
                       ${(cashTotal / 1000).toFixed(1)}k
                     </span>
                   </div>
@@ -232,14 +211,14 @@ export const TotalAssetsBreakdownCard: React.FC<CardProps> = ({
               )}
 
               {investmentsTotal > 0 && (
-                <div className="flex items-center gap-2 p-1.5 sm:p-2 rounded-xl bg-[#18181B]/80 border border-[#27272A] hover:border-[#3F3F46] transition-all min-w-0">
-                  <span className="w-2.5 h-2.5 rounded-full bg-indigo-400 shrink-0 shadow-sm shadow-indigo-500/30" />
+                <div className="flex items-start gap-2 min-w-0">
+                  <span className="w-2 h-2 rounded-full bg-indigo-500 shrink-0 mt-1" />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center justify-between gap-1">
-                      <span className="text-[11px] sm:text-xs font-medium text-zinc-300 truncate">Investments</span>
-                      <span className="text-[10px] text-zinc-400 font-mono font-medium shrink-0">{((investmentsTotal / totalAssets) * 100).toFixed(0)}%</span>
+                      <span className="text-[11px] font-medium text-zinc-400 truncate">Investments</span>
+                      <span className="text-[10px] text-zinc-500 tabular-nums shrink-0">{((investmentsTotal / totalAssets) * 100).toFixed(0)}%</span>
                     </div>
-                    <span className="font-mono font-bold text-zinc-100 text-xs sm:text-sm block truncate mt-0.5">
+                    <span className="tabular-nums font-semibold text-[#F4F4F5] text-xs sm:text-sm block truncate mt-0.5">
                       ${(investmentsTotal / 1000).toFixed(1)}k
                     </span>
                   </div>
@@ -247,14 +226,14 @@ export const TotalAssetsBreakdownCard: React.FC<CardProps> = ({
               )}
 
               {retirementTotal > 0 && (
-                <div className="flex items-center gap-2 p-1.5 sm:p-2 rounded-xl bg-[#18181B]/80 border border-[#27272A] hover:border-[#3F3F46] transition-all min-w-0">
-                  <span className="w-2.5 h-2.5 rounded-full bg-purple-400 shrink-0 shadow-sm shadow-purple-500/30" />
+                <div className="flex items-start gap-2 min-w-0">
+                  <span className="w-2 h-2 rounded-full bg-violet-500 shrink-0 mt-1" />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center justify-between gap-1">
-                      <span className="text-[11px] sm:text-xs font-medium text-zinc-300 truncate">Retirement</span>
-                      <span className="text-[10px] text-zinc-400 font-mono font-medium shrink-0">{((retirementTotal / totalAssets) * 100).toFixed(0)}%</span>
+                      <span className="text-[11px] font-medium text-zinc-400 truncate">Retirement</span>
+                      <span className="text-[10px] text-zinc-500 tabular-nums shrink-0">{((retirementTotal / totalAssets) * 100).toFixed(0)}%</span>
                     </div>
-                    <span className="font-mono font-bold text-zinc-100 text-xs sm:text-sm block truncate mt-0.5">
+                    <span className="tabular-nums font-semibold text-[#F4F4F5] text-xs sm:text-sm block truncate mt-0.5">
                       ${(retirementTotal / 1000).toFixed(1)}k
                     </span>
                   </div>
@@ -262,14 +241,14 @@ export const TotalAssetsBreakdownCard: React.FC<CardProps> = ({
               )}
 
               {rentalRealEstateTotal > 0 && (
-                <div className="flex items-center gap-2 p-1.5 sm:p-2 rounded-xl bg-[#18181B]/80 border border-[#27272A] hover:border-[#3F3F46] transition-all min-w-0">
-                  <span className="w-2.5 h-2.5 rounded-full bg-sky-400 shrink-0 shadow-sm shadow-sky-500/30" />
+                <div className="flex items-start gap-2 min-w-0">
+                  <span className="w-2 h-2 rounded-full bg-sky-500 shrink-0 mt-1" />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center justify-between gap-1">
-                      <span className="text-[11px] sm:text-xs font-medium text-zinc-300 truncate">Rentals</span>
-                      <span className="text-[10px] text-zinc-400 font-mono font-medium shrink-0">{((rentalRealEstateTotal / totalAssets) * 100).toFixed(0)}%</span>
+                      <span className="text-[11px] font-medium text-zinc-400 truncate">Rentals</span>
+                      <span className="text-[10px] text-zinc-500 tabular-nums shrink-0">{((rentalRealEstateTotal / totalAssets) * 100).toFixed(0)}%</span>
                     </div>
-                    <span className="font-mono font-bold text-zinc-100 text-xs sm:text-sm block truncate mt-0.5">
+                    <span className="tabular-nums font-semibold text-[#F4F4F5] text-xs sm:text-sm block truncate mt-0.5">
                       ${(rentalRealEstateTotal / 1000).toFixed(1)}k
                     </span>
                   </div>
@@ -277,14 +256,14 @@ export const TotalAssetsBreakdownCard: React.FC<CardProps> = ({
               )}
 
               {otherTotal > 0 && (
-                <div className="flex items-center gap-2 p-1.5 sm:p-2 rounded-xl bg-[#18181B]/80 border border-[#27272A] hover:border-[#3F3F46] transition-all min-w-0">
-                  <span className="w-2.5 h-2.5 rounded-full bg-teal-400 shrink-0 shadow-sm shadow-teal-500/30" />
+                <div className="flex items-start gap-2 min-w-0">
+                  <span className="w-2 h-2 rounded-full bg-teal-500 shrink-0 mt-1" />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center justify-between gap-1">
-                      <span className="text-[11px] sm:text-xs font-medium text-zinc-300 truncate">Other</span>
-                      <span className="text-[10px] text-zinc-400 font-mono font-medium shrink-0">{((otherTotal / totalAssets) * 100).toFixed(0)}%</span>
+                      <span className="text-[11px] font-medium text-zinc-400 truncate">Other</span>
+                      <span className="text-[10px] text-zinc-500 tabular-nums shrink-0">{((otherTotal / totalAssets) * 100).toFixed(0)}%</span>
                     </div>
-                    <span className="font-mono font-bold text-zinc-100 text-xs sm:text-sm block truncate mt-0.5">
+                    <span className="tabular-nums font-semibold text-[#F4F4F5] text-xs sm:text-sm block truncate mt-0.5">
                       ${(otherTotal / 1000).toFixed(1)}k
                     </span>
                   </div>
@@ -300,38 +279,37 @@ export const TotalAssetsBreakdownCard: React.FC<CardProps> = ({
             <span>{totalItemCount} Asset Items (incl. Real Estate)</span>
             <button
               onClick={() => setIsModalOpen(true)}
-              className="text-emerald-400 hover:underline cursor-pointer font-medium"
+              className="text-zinc-300 hover:text-[#F4F4F5] cursor-pointer font-medium"
             >
               View Breakdown
             </button>
           </div>
         ) : isH2 ? null : (
-          <div className="pt-2 border-t border-[#27272A]/80 flex-1 min-h-0 overflow-hidden space-y-1.5 pr-0.5">
-            {/* Show rental properties first if available */}
+          <div className="pt-2 border-t border-white/[0.06] flex-1 min-h-0 overflow-hidden divide-y divide-white/[0.05] pr-0.5">
             {rentalPropsList.slice(0, 1).map((p) => {
               const val = Number(p.estimatedMarketValue);
               const pct = totalAssets > 0 ? (val / totalAssets) * 100 : 0;
               return (
                 <div
                   key={p.id}
-                  className="flex items-center justify-between p-2 rounded-xl bg-[#18181B]/80 border border-sky-500/20 hover:border-sky-500/40 transition-all text-xs"
+                  className="flex items-center justify-between py-2 px-1 hover:bg-white/[0.02] transition-all text-xs"
                 >
                   <div className="min-w-0 pr-2">
                     <div className="flex items-center gap-1.5">
-                      <Home className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+                      <Home className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
                       <span className="font-medium text-[#F4F4F5] truncate">{p.name}</span>
-                      <span className="text-[9px] px-1.5 py-0.2 rounded border font-semibold shrink-0 bg-sky-500/10 text-sky-400 border-sky-500/30">
-                        Rental Real Estate
+                      <span className="text-[9px] px-1.5 py-0.2 rounded border font-medium shrink-0 bg-zinc-800/70 text-zinc-300 border-white/[0.06]">
+                        Real Estate
                       </span>
                     </div>
-                    <div className="text-[10px] text-zinc-400 truncate flex items-center gap-1.5 mt-0.5">
+                    <div className="text-[11px] text-zinc-400 truncate flex items-center gap-1.5 mt-0.5">
                       <span>{p.address}</span>
                       <span>·</span>
-                      <span className="font-mono">{pct.toFixed(1)}% of assets</span>
+                      <span className="tabular-nums">{pct.toFixed(1)}% of assets</span>
                     </div>
                   </div>
                   <div className="text-right shrink-0">
-                    <span className="font-mono font-semibold text-sky-400 block">
+                    <span className="tabular-nums font-semibold text-[#F4F4F5] block">
                       ${val.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                     </span>
                   </div>
@@ -348,25 +326,25 @@ export const TotalAssetsBreakdownCard: React.FC<CardProps> = ({
               return (
                 <div
                   key={acc.id}
-                  className="flex items-center justify-between p-2 rounded-xl bg-[#18181B]/80 border border-[#27272A] hover:border-[#3F3F46] transition-all text-xs"
+                  className="flex items-center justify-between py-2 px-1 hover:bg-white/[0.02] transition-all text-xs"
                 >
                   <div className="min-w-0 pr-2">
                     <div className="flex items-center gap-1.5">
                       <span className="font-medium text-[#F4F4F5] truncate">{acc.name}</span>
                       {acc.ownership && (
-                        <span className={clsx("text-[9px] px-1.5 py-0.2 rounded border font-semibold shrink-0", ownConfig.badge)}>
+                        <span className="text-[9px] px-1.5 py-0.2 rounded border font-medium shrink-0 bg-zinc-800/70 text-zinc-300 border-white/[0.06]">
                           {ownConfig.label}
                         </span>
                       )}
                     </div>
-                    <div className="text-[10px] text-zinc-400 truncate flex items-center gap-1.5 mt-0.5">
+                    <div className="text-[11px] text-zinc-400 truncate flex items-center gap-1.5 mt-0.5">
                       {acc.orgName && <span>{acc.orgName}</span>}
                       <span>·</span>
-                      <span className="font-mono">{pct.toFixed(1)}% of total</span>
+                      <span className="tabular-nums">{pct.toFixed(1)}% of total</span>
                     </div>
                   </div>
                   <div className="text-right shrink-0">
-                    <span className="font-mono font-semibold text-emerald-400 block">
+                    <span className="tabular-nums font-semibold text-[#F4F4F5] block">
                       ${bal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                     </span>
                   </div>
@@ -395,13 +373,13 @@ export const TotalAssetsBreakdownCard: React.FC<CardProps> = ({
               </button>
 
               <div className="flex items-center gap-3.5 mb-5 pb-4 border-b border-[#27272A] pr-10">
-                <div className="w-10 h-10 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400 shrink-0">
+                <div className="w-10 h-10 rounded-xl bg-zinc-800/60 border border-white/[0.06] flex items-center justify-center text-zinc-300 shrink-0">
                   <Wallet className="w-5 h-5" />
                 </div>
                 <div>
                   <h3 className="text-lg font-semibold tracking-tight flex items-center gap-2 flex-wrap">
                     <span>Total Assets Itemized Breakdown</span>
-                    <span className="text-xs font-mono font-bold text-emerald-400 bg-emerald-500/10 px-2.5 py-0.5 rounded-full border border-emerald-500/20">
+                    <span className="text-xs tabular-nums font-semibold text-emerald-400 bg-emerald-500/10 px-2.5 py-0.5 rounded-full border border-emerald-500/20">
                       ${totalAssets.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                     </span>
                   </h3>
@@ -418,39 +396,39 @@ export const TotalAssetsBreakdownCard: React.FC<CardProps> = ({
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
                   placeholder="Filter asset holdings by name, property, or institution..."
-                  className="w-full px-4 py-2 bg-[#121214] border border-[#27272A] rounded-xl text-xs text-[#F4F4F5] focus:outline-none focus:border-emerald-500"
+                  className="w-full px-4 py-2 bg-[#121214] border border-[#27272A] rounded-xl text-xs text-[#F4F4F5] focus:outline-none focus:border-zinc-500"
                 />
               </div>
 
               {/* Itemized List */}
-              <div className="overflow-hidden flex-1 space-y-2 pr-1">
-                {/* Rental Properties */}
+              <div className="overflow-hidden flex-1 divide-y divide-white/[0.06] pr-1">
                 {filteredRentalsModal.map((p) => {
                   const val = Number(p.estimatedMarketValue);
                   const pct = totalAssets > 0 ? (val / totalAssets) * 100 : 0;
                   return (
                     <div
                       key={p.id}
-                      className="p-3.5 bg-[#121214] border border-sky-500/30 rounded-xl flex items-center justify-between gap-3 text-xs"
+                      className="py-3.5 px-2 flex items-center justify-between gap-3 text-xs"
                     >
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-2 mb-1 flex-wrap">
-                          <Home className="w-4 h-4 text-sky-400 shrink-0" />
-                          <span className="font-semibold text-sm text-white truncate">{p.name}</span>
-                          <span className="text-[10px] px-2 py-0.2 rounded border font-semibold shrink-0 bg-sky-500/10 text-sky-400 border-sky-500/30">
+                          <Home className="w-4 h-4 text-zinc-400 shrink-0" />
+                          <span className="font-semibold text-sm text-[#F4F4F5] truncate">{p.name}</span>
+                          <span className="text-[10px] px-2 py-0.2 rounded border font-medium shrink-0 bg-zinc-800/70 text-zinc-300 border-white/[0.06]">
                             Real Estate Asset
                           </span>
                         </div>
                         <div className="flex items-center gap-2 text-zinc-400 text-[11px] flex-wrap">
-                          <span className="bg-[#18181B] px-2 py-0.5 rounded border border-[#27272A] text-zinc-300 font-medium">{p.address}, {p.city} {p.state}</span>
+                          <span>{p.address}, {p.city} {p.state}</span>
+                          <span>·</span>
                           <span>{p.propertyType.replace('_', ' ').toUpperCase()}</span>
                           <span>·</span>
-                          <span className="font-mono text-sky-400 font-medium">{pct.toFixed(1)}% of total net assets</span>
+                          <span className="tabular-nums text-zinc-300 font-medium">{pct.toFixed(1)}% of total net assets</span>
                         </div>
                       </div>
 
                       <div className="text-right shrink-0">
-                        <span className="font-mono font-bold text-sky-400 text-sm block">
+                        <span className="tabular-nums font-semibold text-[#F4F4F5] text-sm block">
                           ${val.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                         </span>
                         <span className="text-[10px] text-zinc-500 font-medium">Estimated Market Value</span>
@@ -470,25 +448,26 @@ export const TotalAssetsBreakdownCard: React.FC<CardProps> = ({
                   return (
                     <div
                       key={acc.id}
-                      className="p-3.5 bg-[#121214] border border-[#27272A] rounded-xl flex items-center justify-between gap-3 text-xs"
+                      className="py-3.5 px-2 flex items-center justify-between gap-3 text-xs"
                     >
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-2 mb-1">
-                          <span className="font-semibold text-sm text-white truncate">{acc.name}</span>
-                          <span className={clsx("text-[10px] px-2 py-0.2 rounded border font-semibold shrink-0", ownConfig.badge)}>
+                          <span className="font-semibold text-sm text-[#F4F4F5] truncate">{acc.name}</span>
+                          <span className="text-[10px] px-2 py-0.2 rounded border font-medium shrink-0 bg-zinc-800/70 text-zinc-300 border-white/[0.06]">
                             {ownConfig.label}
                           </span>
                         </div>
                         <div className="flex items-center gap-2 text-zinc-400 text-[11px]">
-                          {acc.orgName && <span className="bg-[#18181B] px-2 py-0.5 rounded border border-[#27272A] text-zinc-300 font-medium">{acc.orgName}</span>}
+                          {acc.orgName && <span>{acc.orgName}</span>}
+                          <span>·</span>
                           <span>{catLabel}</span>
                           <span>·</span>
-                          <span className="font-mono text-emerald-400 font-medium">{pct.toFixed(1)}% of assets</span>
+                          <span className="tabular-nums text-zinc-300 font-medium">{pct.toFixed(1)}% of assets</span>
                         </div>
                       </div>
 
                       <div className="text-right shrink-0">
-                        <span className="font-mono font-bold text-emerald-400 text-sm block">
+                        <span className="tabular-nums font-semibold text-[#F4F4F5] text-sm block">
                           ${bal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                         </span>
                       </div>
@@ -501,7 +480,7 @@ export const TotalAssetsBreakdownCard: React.FC<CardProps> = ({
                 <span>{filteredAssetsModal.length + filteredRentalsModal.length} holdings listed</span>
                 <button
                   onClick={() => setIsModalOpen(false)}
-                  className="px-5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-semibold rounded-xl transition-colors cursor-pointer"
+                  className="px-5 py-2 bg-zinc-800 hover:bg-zinc-700 text-[#F4F4F5] font-medium rounded-xl transition-colors cursor-pointer"
                 >
                   Close
                 </button>
@@ -550,7 +529,6 @@ export const TotalLiabilitiesBreakdownCard: React.FC<CardProps> = ({
       })
     : DEMO_LIABILITY_ACCOUNTS;
 
-  // Rental property mortgage debt only (operating expenses like taxes, insurance, HOA, and maintenance are already factored into net rental income)
   const rentalPropsList = (rentalProperties && rentalProperties.length > 0)
     ? rentalProperties
     : loadRentalProperties();
@@ -558,7 +536,6 @@ export const TotalLiabilitiesBreakdownCard: React.FC<CardProps> = ({
   const rentalPropsWithDebt = rentalPropsList.filter((p) => (Number(p.mortgageBalance) || 0) > 0);
   const rentalLiabilitiesTotal = rentalPropsWithDebt.reduce((sum, p) => sum + (Number(p.mortgageBalance) || 0), 0);
 
-  // Sub-categorize liabilities: Credit Cards, Personal Rent, Rental Mortgage Debt, and Other
   const rentLiabilities = liabilityAccounts.filter((a) => {
     const t = (a.type || '').toLowerCase();
     const n = (a.name || '').toLowerCase();
@@ -593,88 +570,71 @@ export const TotalLiabilitiesBreakdownCard: React.FC<CardProps> = ({
         {/* Top Header */}
         <div className="flex items-center justify-between gap-2 shrink-0">
           <div className="min-w-0">
-            <span className="text-base sm:text-lg font-bold block truncate text-zinc-100 tracking-tight">
+            <span className="text-xs sm:text-sm font-medium block truncate text-[#A1A1AA]">
               {customTitles['nw_card_total_liabilities'] || 'Total Liabilities'}
             </span>
             <div className={clsx(
               isH1 ? "text-xl sm:text-2xl" : isH2 ? "text-2xl sm:text-3xl" : "text-3xl sm:text-4xl",
-              "font-bold text-[#F43F5E] tracking-tight mt-0.5"
+              "font-semibold tabular-nums text-[#F4F4F5] tracking-tight mt-0.5"
             )}>
               -${totalLiabilities.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
             </div>
           </div>
           <button
             onClick={() => setIsModalOpen(true)}
-            className="px-2.5 py-1 rounded-full bg-rose-500/10 hover:bg-rose-500/20 text-[#F43F5E] border border-rose-500/20 text-[10px] font-semibold transition-colors flex items-center gap-1 shrink-0 cursor-pointer"
+            className="px-2.5 py-1 rounded-full bg-zinc-800/70 hover:bg-zinc-800 text-zinc-300 border border-white/[0.06] text-[10px] font-medium transition-colors flex items-center gap-1 shrink-0 cursor-pointer"
             title="Inspect itemized liabilities breakdown"
           >
-            <Eye className="w-3 h-3 text-[#F43F5E]" />
+            <Eye className="w-3 h-3 text-zinc-400" />
             <span>{totalDebtsCount} Debts</span>
           </button>
         </div>
 
         {/* Subcategories progress bar */}
         {!isH1 && totalLiabilities > 0 && (
-          <div className={clsx("my-2 shrink-0 flex-1 flex flex-col justify-center", isH2 ? "space-y-2.5" : "space-y-2")}>
-            {/* Progress Bar with only percentage numbers inside */}
-            <div className={clsx("w-full bg-[#27272A] overflow-hidden flex gap-0.5 shadow-inner", isH2 ? "h-9 sm:h-10 rounded-xl" : "h-7 rounded-lg")}>
+          <div className={clsx("my-2 shrink-0 flex-1 flex flex-col justify-center", isH2 ? "space-y-3" : "space-y-2.5")}>
+            <div className="w-full h-2.5 rounded-full bg-zinc-800 overflow-hidden flex gap-0.5">
               {creditTotal > 0 && (
                 <div
                   style={{ width: `${(creditTotal / totalLiabilities) * 100}%` }}
-                  className="h-full bg-amber-500/90 hover:bg-amber-500 transition-colors flex items-center justify-center text-center px-1 overflow-hidden"
+                  className="h-full bg-amber-500 transition-all"
                   title={`Credit Cards: $${creditTotal.toLocaleString()} (${((creditTotal / totalLiabilities) * 100).toFixed(1)}%)`}
-                >
-                  <span className="text-[11px] sm:text-xs font-bold text-white truncate drop-shadow-sm font-mono">
-                    {((creditTotal / totalLiabilities) * 100).toFixed(0)}%
-                  </span>
-                </div>
+                />
               )}
               {rentTotal > 0 && (
                 <div
                   style={{ width: `${(rentTotal / totalLiabilities) * 100}%` }}
-                  className="h-full bg-rose-500/90 hover:bg-rose-500 transition-colors flex items-center justify-center text-center px-1 overflow-hidden"
+                  className="h-full bg-rose-500 transition-all"
                   title={`Personal Rent: $${rentTotal.toLocaleString()} (${((rentTotal / totalLiabilities) * 100).toFixed(1)}%)`}
-                >
-                  <span className="text-[11px] sm:text-xs font-bold text-white truncate drop-shadow-sm font-mono">
-                    {((rentTotal / totalLiabilities) * 100).toFixed(0)}%
-                  </span>
-                </div>
+                />
               )}
               {rentalLiabilitiesTotal > 0 && (
                 <div
                   style={{ width: `${(rentalLiabilitiesTotal / totalLiabilities) * 100}%` }}
-                  className="h-full bg-purple-500/90 hover:bg-purple-500 transition-colors flex items-center justify-center text-center px-1 overflow-hidden"
+                  className="h-full bg-violet-500 transition-all"
                   title={`Rental Property Expenses: $${rentalLiabilitiesTotal.toLocaleString()} (${((rentalLiabilitiesTotal / totalLiabilities) * 100).toFixed(1)}%)`}
-                >
-                  <span className="text-[11px] sm:text-xs font-bold text-white truncate drop-shadow-sm font-mono">
-                    {((rentalLiabilitiesTotal / totalLiabilities) * 100).toFixed(0)}%
-                  </span>
-                </div>
+                />
               )}
               {otherTotal > 0 && (
                 <div
                   style={{ width: `${(otherTotal / totalLiabilities) * 100}%` }}
-                  className="h-full bg-pink-500/90 hover:bg-pink-500 transition-colors flex items-center justify-center text-center px-1 overflow-hidden"
+                  className="h-full bg-zinc-500 transition-all"
                   title={`Other: $${otherTotal.toLocaleString()} (${((otherTotal / totalLiabilities) * 100).toFixed(1)}%)`}
-                >
-                  <span className="text-[11px] sm:text-xs font-bold text-white truncate drop-shadow-sm font-mono">
-                    {((otherTotal / totalLiabilities) * 100).toFixed(0)}%
-                  </span>
-                </div>
+                />
               )}
             </div>
 
-            {/* Category Cards / Legend Underneath - Exact dollar amounts matching itemized view */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1 w-full">
+            {/* Category Legend Underneath */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-1 w-full">
               {creditTotal > 0 && (
-                <div className="flex items-center gap-2 p-1.5 sm:p-2 rounded-xl bg-[#18181B]/80 border border-[#27272A] hover:border-[#3F3F46] transition-all min-w-0">
-                  <span className="w-2.5 h-2.5 rounded-full bg-amber-400 shrink-0 shadow-sm shadow-amber-500/30" />
+                <div className="flex items-start gap-2 min-w-0">
+                  <span className="w-2 h-2 rounded-full bg-amber-500 shrink-0 mt-1" />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center justify-between gap-1">
-                      <span className="text-[11px] sm:text-xs font-medium text-zinc-300 truncate">Credit Cards</span>
-                      <span className="text-[10px] text-zinc-400 font-mono font-medium shrink-0">{((creditTotal / totalLiabilities) * 100).toFixed(0)}%</span>
+                      <span className="text-[11px] font-medium text-zinc-400 truncate">Credit Cards</span>
+                      <span className="text-[10px] text-zinc-500 tabular-nums shrink-0">{((creditTotal / totalLiabilities) * 100).toFixed(0)}%</span>
                     </div>
-                    <span className="font-mono font-bold text-zinc-100 text-xs sm:text-sm block truncate mt-0.5">
+                    <span className="tabular-nums font-semibold text-[#F4F4F5] text-xs sm:text-sm block truncate mt-0.5">
                       ${creditTotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                     </span>
                   </div>
@@ -682,14 +642,14 @@ export const TotalLiabilitiesBreakdownCard: React.FC<CardProps> = ({
               )}
 
               {rentTotal > 0 && (
-                <div className="flex items-center gap-2 p-1.5 sm:p-2 rounded-xl bg-[#18181B]/80 border border-[#27272A] hover:border-[#3F3F46] transition-all min-w-0">
-                  <span className="w-2.5 h-2.5 rounded-full bg-rose-400 shrink-0 shadow-sm shadow-rose-500/30" />
+                <div className="flex items-start gap-2 min-w-0">
+                  <span className="w-2 h-2 rounded-full bg-rose-500 shrink-0 mt-1" />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center justify-between gap-1">
-                      <span className="text-[11px] sm:text-xs font-medium text-zinc-300 truncate">Rent</span>
-                      <span className="text-[10px] text-zinc-400 font-mono font-medium shrink-0">{((rentTotal / totalLiabilities) * 100).toFixed(0)}%</span>
+                      <span className="text-[11px] font-medium text-zinc-400 truncate">Rent</span>
+                      <span className="text-[10px] text-zinc-500 tabular-nums shrink-0">{((rentTotal / totalLiabilities) * 100).toFixed(0)}%</span>
                     </div>
-                    <span className="font-mono font-bold text-zinc-100 text-xs sm:text-sm block truncate mt-0.5">
+                    <span className="tabular-nums font-semibold text-[#F4F4F5] text-xs sm:text-sm block truncate mt-0.5">
                       ${rentTotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                     </span>
                   </div>
@@ -697,14 +657,14 @@ export const TotalLiabilitiesBreakdownCard: React.FC<CardProps> = ({
               )}
 
               {rentalLiabilitiesTotal > 0 && (
-                <div className="flex items-center gap-2 p-1.5 sm:p-2 rounded-xl bg-[#18181B]/80 border border-[#27272A] hover:border-[#3F3F46] transition-all min-w-0">
-                  <span className="w-2.5 h-2.5 rounded-full bg-purple-400 shrink-0 shadow-sm shadow-purple-500/30" />
+                <div className="flex items-start gap-2 min-w-0">
+                  <span className="w-2 h-2 rounded-full bg-violet-500 shrink-0 mt-1" />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center justify-between gap-1">
-                      <span className="text-[11px] sm:text-xs font-medium text-zinc-300 truncate">Rental Debt</span>
-                      <span className="text-[10px] text-zinc-400 font-mono font-medium shrink-0">{((rentalLiabilitiesTotal / totalLiabilities) * 100).toFixed(0)}%</span>
+                      <span className="text-[11px] font-medium text-zinc-400 truncate">Rental Debt</span>
+                      <span className="text-[10px] text-zinc-500 tabular-nums shrink-0">{((rentalLiabilitiesTotal / totalLiabilities) * 100).toFixed(0)}%</span>
                     </div>
-                    <span className="font-mono font-bold text-zinc-100 text-xs sm:text-sm block truncate mt-0.5">
+                    <span className="tabular-nums font-semibold text-[#F4F4F5] text-xs sm:text-sm block truncate mt-0.5">
                       ${rentalLiabilitiesTotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                     </span>
                   </div>
@@ -712,14 +672,14 @@ export const TotalLiabilitiesBreakdownCard: React.FC<CardProps> = ({
               )}
 
               {otherTotal > 0 && (
-                <div className="flex items-center gap-2 p-1.5 sm:p-2 rounded-xl bg-[#18181B]/80 border border-[#27272A] hover:border-[#3F3F46] transition-all min-w-0">
-                  <span className="w-2.5 h-2.5 rounded-full bg-pink-400 shrink-0 shadow-sm shadow-pink-500/30" />
+                <div className="flex items-start gap-2 min-w-0">
+                  <span className="w-2 h-2 rounded-full bg-zinc-500 shrink-0 mt-1" />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center justify-between gap-1">
-                      <span className="text-[11px] sm:text-xs font-medium text-zinc-300 truncate">Other</span>
-                      <span className="text-[10px] text-zinc-400 font-mono font-medium shrink-0">{((otherTotal / totalLiabilities) * 100).toFixed(0)}%</span>
+                      <span className="text-[11px] font-medium text-zinc-400 truncate">Other</span>
+                      <span className="text-[10px] text-zinc-500 tabular-nums shrink-0">{((otherTotal / totalLiabilities) * 100).toFixed(0)}%</span>
                     </div>
-                    <span className="font-mono font-bold text-zinc-100 text-xs sm:text-sm block truncate mt-0.5">
+                    <span className="tabular-nums font-semibold text-[#F4F4F5] text-xs sm:text-sm block truncate mt-0.5">
                       ${otherTotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                     </span>
                   </div>
@@ -735,38 +695,37 @@ export const TotalLiabilitiesBreakdownCard: React.FC<CardProps> = ({
             <span>{totalDebtsCount} Liabilities</span>
             <button
               onClick={() => setIsModalOpen(true)}
-              className="text-rose-400 hover:underline cursor-pointer font-medium"
+              className="text-zinc-300 hover:text-[#F4F4F5] cursor-pointer font-medium"
             >
               View Breakdown
             </button>
           </div>
         ) : isH2 ? null : (
-          <div className="pt-2 border-t border-[#27272A]/80 flex-1 min-h-0 overflow-hidden space-y-1.5 pr-0.5">
-            {/* Show rental property mortgage debt only if mortgageBalance > 0 */}
+          <div className="pt-2 border-t border-white/[0.06] flex-1 min-h-0 overflow-hidden divide-y divide-white/[0.05] pr-0.5">
             {rentalPropsWithDebt.slice(0, 1).map((p) => {
               const debtAmt = Number(p.mortgageBalance) || 0;
               const pct = totalLiabilities > 0 ? (debtAmt / totalLiabilities) * 100 : 0;
               return (
                 <div
                   key={`rental-debt-${p.id}`}
-                  className="flex items-center justify-between p-2 rounded-xl bg-[#18181B]/80 border border-purple-500/20 hover:border-purple-500/40 transition-all text-xs"
+                  className="flex items-center justify-between py-2 px-1 hover:bg-white/[0.02] transition-all text-xs"
                 >
                   <div className="min-w-0 pr-2">
                     <div className="flex items-center gap-1.5">
-                      <Building2 className="w-3.5 h-3.5 text-purple-400 shrink-0" />
+                      <Building2 className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
                       <span className="font-medium text-[#F4F4F5] truncate">{p.name}</span>
-                      <span className="text-[9px] px-1.5 py-0.2 rounded border font-semibold shrink-0 bg-purple-500/10 text-purple-400 border-purple-500/30">
+                      <span className="text-[9px] px-1.5 py-0.2 rounded border font-medium shrink-0 bg-zinc-800/70 text-zinc-300 border-white/[0.06]">
                         Rental Mortgage
                       </span>
                     </div>
-                    <div className="text-[10px] text-zinc-400 truncate flex items-center gap-1.5 mt-0.5">
+                    <div className="text-[11px] text-zinc-400 truncate flex items-center gap-1.5 mt-0.5">
                       <span>{p.city}, {p.state}</span>
                       <span>·</span>
-                      <span className="font-mono">{pct.toFixed(1)}% of liabilities</span>
+                      <span className="tabular-nums">{pct.toFixed(1)}% of liabilities</span>
                     </div>
                   </div>
                   <div className="text-right shrink-0">
-                    <span className="font-mono font-semibold text-purple-400 block">
+                    <span className="tabular-nums font-semibold text-[#F4F4F5] block">
                       -${debtAmt.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                     </span>
                   </div>
@@ -783,25 +742,25 @@ export const TotalLiabilitiesBreakdownCard: React.FC<CardProps> = ({
               return (
                 <div
                   key={acc.id}
-                  className="flex items-center justify-between p-2 rounded-xl bg-[#18181B]/80 border border-[#27272A] hover:border-[#3F3F46] transition-all text-xs"
+                  className="flex items-center justify-between py-2 px-1 hover:bg-white/[0.02] transition-all text-xs"
                 >
                   <div className="min-w-0 pr-2">
                     <div className="flex items-center gap-1.5">
                       <span className="font-medium text-[#F4F4F5] truncate">{acc.name}</span>
                       {acc.ownership && (
-                        <span className={clsx("text-[9px] px-1.5 py-0.2 rounded border font-semibold shrink-0", ownConfig.badge)}>
+                        <span className="text-[9px] px-1.5 py-0.2 rounded border font-medium shrink-0 bg-zinc-800/70 text-zinc-300 border-white/[0.06]">
                           {ownConfig.label}
                         </span>
                       )}
                     </div>
-                    <div className="text-[10px] text-zinc-400 truncate flex items-center gap-1.5 mt-0.5">
+                    <div className="text-[11px] text-zinc-400 truncate flex items-center gap-1.5 mt-0.5">
                       {acc.orgName && <span>{acc.orgName}</span>}
                       <span>·</span>
-                      <span className="font-mono">{pct.toFixed(1)}% of debt</span>
+                      <span className="tabular-nums">{pct.toFixed(1)}% of total</span>
                     </div>
                   </div>
                   <div className="text-right shrink-0">
-                    <span className="font-mono font-semibold text-[#F43F5E] block">
+                    <span className="tabular-nums font-semibold text-[#F4F4F5] block">
                       -${bal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                     </span>
                   </div>
@@ -830,13 +789,13 @@ export const TotalLiabilitiesBreakdownCard: React.FC<CardProps> = ({
               </button>
 
               <div className="flex items-center gap-3.5 mb-5 pb-4 border-b border-[#27272A] pr-10">
-                <div className="w-10 h-10 rounded-xl bg-rose-500/10 border border-rose-500/20 flex items-center justify-center text-rose-400 shrink-0">
+                <div className="w-10 h-10 rounded-xl bg-zinc-800/60 border border-white/[0.06] flex items-center justify-center text-zinc-300 shrink-0">
                   <CreditCard className="w-5 h-5" />
                 </div>
                 <div>
                   <h3 className="text-lg font-semibold tracking-tight flex items-center gap-2 flex-wrap">
                     <span>Total Liabilities Itemized Breakdown</span>
-                    <span className="text-xs font-mono font-bold text-rose-400 bg-rose-500/10 px-2.5 py-0.5 rounded-full border border-rose-500/20">
+                    <span className="text-xs tabular-nums font-semibold text-rose-400 bg-rose-500/10 px-2.5 py-0.5 rounded-full border border-rose-500/20">
                       -${totalLiabilities.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                     </span>
                   </h3>
@@ -853,35 +812,35 @@ export const TotalLiabilitiesBreakdownCard: React.FC<CardProps> = ({
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
                   placeholder="Filter liability accounts by name, property, or institution..."
-                  className="w-full px-4 py-2 bg-[#121214] border border-[#27272A] rounded-xl text-xs text-[#F4F4F5] focus:outline-none focus:border-rose-500"
+                  className="w-full px-4 py-2 bg-[#121214] border border-[#27272A] rounded-xl text-xs text-[#F4F4F5] focus:outline-none focus:border-zinc-500"
                 />
               </div>
 
               {/* Itemized List */}
-              <div className="overflow-y-auto flex-1 space-y-2 pr-1">
-                {/* Rental Property Mortgage Debt (only if mortgageBalance > 0) */}
+              <div className="overflow-y-auto flex-1 divide-y divide-white/[0.06] pr-1">
                 {rentalPropsWithDebt.map((p) => {
                   const debtAmt = Number(p.mortgageBalance) || 0;
                   const pct = totalLiabilities > 0 ? (debtAmt / totalLiabilities) * 100 : 0;
                   return (
                     <div
                       key={p.id}
-                      className="p-3.5 bg-[#121214] border border-purple-500/30 rounded-xl flex items-center justify-between gap-3 text-xs"
+                      className="py-3.5 px-2 flex items-center justify-between gap-3 text-xs"
                     >
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-2 mb-1">
-                          <span className="font-semibold text-sm text-white truncate">{p.name} - Mortgage Balance</span>
-                          <span className="text-[10px] px-2 py-0.2 rounded border font-semibold shrink-0 bg-purple-500/10 text-purple-400 border-purple-500/30">
+                          <span className="font-semibold text-sm text-[#F4F4F5] truncate">{p.name} - Mortgage Balance</span>
+                          <span className="text-[10px] px-2 py-0.2 rounded border font-medium shrink-0 bg-zinc-800/70 text-zinc-300 border-white/[0.06]">
                             Rental Mortgage
                           </span>
                         </div>
                         <div className="flex items-center gap-2 text-zinc-400 text-[11px]">
-                          <span className="bg-[#18181B] px-2 py-0.5 rounded border border-[#27272A] text-zinc-300 font-medium">{p.city}, {p.state}</span>
-                          <span className="font-mono text-purple-400 font-medium">{pct.toFixed(1)}% of liabilities</span>
+                          <span>{p.city}, {p.state}</span>
+                          <span>·</span>
+                          <span className="tabular-nums text-zinc-300 font-medium">{pct.toFixed(1)}% of liabilities</span>
                         </div>
                       </div>
                       <div className="text-right shrink-0">
-                        <span className="font-mono font-bold text-purple-400 text-sm block">
+                        <span className="tabular-nums font-semibold text-[#F4F4F5] text-sm block">
                           -${debtAmt.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                         </span>
                       </div>
@@ -898,25 +857,26 @@ export const TotalLiabilitiesBreakdownCard: React.FC<CardProps> = ({
                   return (
                     <div
                       key={acc.id}
-                      className="p-3.5 bg-[#121214] border border-[#27272A] rounded-xl flex items-center justify-between gap-3 text-xs"
+                      className="py-3.5 px-2 flex items-center justify-between gap-3 text-xs"
                     >
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-2 mb-1">
-                          <span className="font-semibold text-sm text-white truncate">{acc.name}</span>
-                          <span className={clsx("text-[10px] px-2 py-0.2 rounded border font-semibold shrink-0", ownConfig.badge)}>
+                          <span className="font-semibold text-sm text-[#F4F4F5] truncate">{acc.name}</span>
+                          <span className="text-[10px] px-2 py-0.2 rounded border font-medium shrink-0 bg-zinc-800/70 text-zinc-300 border-white/[0.06]">
                             {ownConfig.label}
                           </span>
                         </div>
                         <div className="flex items-center gap-2 text-zinc-400 text-[11px]">
-                          {acc.orgName && <span className="bg-[#18181B] px-2 py-0.5 rounded border border-[#27272A] text-zinc-300 font-medium">{acc.orgName}</span>}
+                          {acc.orgName && <span>{acc.orgName}</span>}
+                          <span>·</span>
                           <span className="capitalize">{acc.type || 'Liability'}</span>
                           <span>·</span>
-                          <span className="font-mono text-rose-400 font-medium">{pct.toFixed(1)}% of liabilities</span>
+                          <span className="tabular-nums text-zinc-300 font-medium">{pct.toFixed(1)}% of liabilities</span>
                         </div>
                       </div>
 
                       <div className="text-right shrink-0">
-                        <span className="font-mono font-bold text-rose-400 text-sm block">
+                        <span className="tabular-nums font-semibold text-[#F4F4F5] text-sm block">
                           -${bal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                         </span>
                       </div>
@@ -929,7 +889,7 @@ export const TotalLiabilitiesBreakdownCard: React.FC<CardProps> = ({
                 <span>{filteredLiabilitiesModal.length + rentalPropsWithDebt.length} obligations listed</span>
                 <button
                   onClick={() => setIsModalOpen(false)}
-                  className="px-5 py-2 bg-rose-600 hover:bg-rose-500 text-white font-semibold rounded-xl transition-colors cursor-pointer"
+                  className="px-5 py-2 bg-zinc-800 hover:bg-zinc-700 text-[#F4F4F5] font-medium rounded-xl transition-colors cursor-pointer"
                 >
                   Close
                 </button>
@@ -973,7 +933,6 @@ export const NetWorthProjectionCard: React.FC<NetWorthProjectionCardProps> = ({
   const isH1 = cardHeight === 1;
   const isH2 = cardHeight === 2;
 
-  // Derive exact current net worth matching Total Assets & Total Liabilities cards
   const hasLiveAccounts = accounts.length > 0;
   const assetAccounts = hasLiveAccounts
     ? accounts.filter((a) => {
@@ -1017,18 +976,9 @@ export const NetWorthProjectionCard: React.FC<NetWorthProjectionCardProps> = ({
     ? computedNetWorth
     : (liveAssetsTotal - liveLiabilitiesTotal);
 
-  const exactAssets = computedTotalAssets !== undefined
-    ? computedTotalAssets
-    : liveAssetsTotal;
-
-  const exactLiabilities = computedTotalLiabilities !== undefined
-    ? computedTotalLiabilities
-    : liveLiabilitiesTotal;
-
   const currentYear = new Date().getFullYear();
   const annualSavingsContribution = monthlyContribution * 12;
 
-  // Generate Year-by-Year projection trajectory starting from currentNetWorth
   const dynamicProjectionData: { year: number; value: number; gain: number; contributed: number }[] = [];
   let runningVal = exactNetWorth;
   let runningContributed = 0;
@@ -1063,27 +1013,27 @@ export const NetWorthProjectionCard: React.FC<NetWorthProjectionCardProps> = ({
             <h3 className="font-semibold text-sm sm:text-base text-[#F4F4F5]">
               {customTitles['nw_projection_10yr'] || `${horizonYears}-Year Net Worth Projection`}
             </h3>
-            <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 font-bold">
+            <span className="text-[10px] tabular-nums px-2 py-0.5 rounded-full bg-zinc-800/70 text-zinc-300 border border-white/[0.06] font-medium">
               Now: ${exactNetWorth >= 1000000 ? `${(exactNetWorth / 1000000).toFixed(2)}M` : `${(exactNetWorth / 1000).toFixed(1)}k`}
             </span>
           </div>
-          <p className={clsx("text-xs mt-0.5", THEME.textSecondary)}>
+          <p className={clsx("text-xs mt-0.5 tabular-nums", THEME.textSecondary)}>
             {(cagrRate * 100).toFixed(0)}% annual CAGR + ${monthlyContribution.toLocaleString()}/mo ongoing additions
           </p>
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
           {/* Horizon Presets */}
-          <div className="flex items-center bg-[#18181B] p-0.5 rounded-lg border border-[#27272A]">
+          <div className="flex items-center bg-[#18181B] p-0.5 rounded-lg border border-white/[0.07]">
             {[5, 10, 15, 20].map((yrs) => (
               <button
                 key={yrs}
                 onClick={() => setHorizonYears(yrs)}
                 className={clsx(
-                  "px-2 py-0.5 text-[10px] font-medium rounded transition-colors cursor-pointer",
+                  "px-2 py-0.5 text-[11px] font-medium rounded-md transition-colors cursor-pointer tabular-nums",
                   horizonYears === yrs
-                    ? "bg-emerald-500 text-zinc-950 font-bold"
-                    : "text-zinc-400 hover:text-white"
+                    ? "bg-zinc-800 text-[#F4F4F5] shadow-sm"
+                    : "text-zinc-400 hover:text-[#F4F4F5]"
                 )}
               >
                 {yrs}Y
@@ -1096,15 +1046,15 @@ export const NetWorthProjectionCard: React.FC<NetWorthProjectionCardProps> = ({
             className={clsx(
               "p-1.5 rounded-lg border text-xs transition-colors cursor-pointer flex items-center gap-1",
               showConfig
-                ? "bg-emerald-500/20 border-emerald-500/40 text-emerald-400"
-                : "bg-[#18181B] border-[#27272A] text-zinc-400 hover:text-white"
+                ? "bg-zinc-800 border-white/[0.12] text-[#F4F4F5]"
+                : "bg-[#18181B] border-white/[0.07] text-zinc-400 hover:text-[#F4F4F5]"
             )}
             title="Adjust Growth Rate & Monthly Savings"
           >
             <Sliders className="w-3.5 h-3.5" />
           </button>
 
-          <span className="text-xs px-2.5 py-0.5 rounded-full bg-emerald-500/10 text-[#10B981] font-semibold border border-emerald-500/20">
+          <span className="text-xs px-2.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 tabular-nums font-medium border border-emerald-500/20">
             +{totalGainPct}% (+${(totalGainDollar / 1000).toFixed(0)}k in {horizonYears}y)
           </span>
         </div>
@@ -1116,7 +1066,7 @@ export const NetWorthProjectionCard: React.FC<NetWorthProjectionCardProps> = ({
           initial={{ opacity: 0, height: 0 }}
           animate={{ opacity: 1, height: 'auto' }}
           exit={{ opacity: 0, height: 0 }}
-          className="mb-2 p-2.5 bg-[#121214] border border-[#27272A] rounded-xl flex flex-wrap items-center justify-between gap-3 text-xs shrink-0"
+          className="mb-2 p-2.5 bg-[#18181B]/95 border border-white/[0.07] rounded-xl flex flex-wrap items-center justify-between gap-3 text-xs shrink-0"
         >
           <div className="flex items-center gap-2">
             <span className="text-zinc-400 text-[11px]">Expected CAGR:</span>
@@ -1125,10 +1075,10 @@ export const NetWorthProjectionCard: React.FC<NetWorthProjectionCardProps> = ({
                 key={rate}
                 onClick={() => setCagrRate(rate)}
                 className={clsx(
-                  "px-2 py-0.5 rounded text-[10px] font-semibold transition-colors cursor-pointer",
+                  "px-2 py-0.5 rounded text-[11px] font-medium tabular-nums transition-colors cursor-pointer",
                   cagrRate === rate
-                    ? "bg-emerald-500/20 text-emerald-400 border border-emerald-500/40"
-                    : "bg-[#18181B] text-zinc-400 hover:text-zinc-200 border border-[#27272A]"
+                    ? "bg-zinc-800 text-[#F4F4F5] border border-white/[0.12]"
+                    : "bg-zinc-900 text-zinc-400 hover:text-zinc-200 border border-white/[0.06]"
                 )}
               >
                 {(rate * 100)}%
@@ -1143,10 +1093,10 @@ export const NetWorthProjectionCard: React.FC<NetWorthProjectionCardProps> = ({
                 key={amt}
                 onClick={() => setMonthlyContribution(amt)}
                 className={clsx(
-                  "px-2 py-0.5 rounded text-[10px] font-semibold transition-colors cursor-pointer",
+                  "px-2 py-0.5 rounded text-[11px] font-medium tabular-nums transition-colors cursor-pointer",
                   monthlyContribution === amt
-                    ? "bg-emerald-500/20 text-emerald-400 border border-emerald-500/40"
-                    : "bg-[#18181B] text-zinc-400 hover:text-zinc-200 border border-[#27272A]"
+                    ? "bg-zinc-800 text-[#F4F4F5] border border-white/[0.12]"
+                    : "bg-zinc-900 text-zinc-400 hover:text-zinc-200 border border-white/[0.06]"
                 )}
               >
                 ${amt >= 1000 ? `${amt / 1000}k` : amt}/mo
@@ -1158,22 +1108,22 @@ export const NetWorthProjectionCard: React.FC<NetWorthProjectionCardProps> = ({
 
       {isH1 ? (
         /* Height 1 Summary */
-        <div className="grid grid-cols-3 gap-2 my-auto text-center">
-          <div className="bg-[#18181B] p-2 rounded-xl border border-[#27272A]">
-            <span className="text-[10px] text-[#A1A1AA] block">Current ({currentYear})</span>
-            <span className="text-sm font-semibold text-[#F4F4F5] font-mono">
+        <div className="grid grid-cols-3 divide-x divide-white/[0.06] my-auto text-center py-1">
+          <div className="px-2">
+            <span className="text-[11px] text-[#A1A1AA] block">Current ({currentYear})</span>
+            <span className="text-sm font-semibold text-[#F4F4F5] tabular-nums">
               ${(exactNetWorth / 1000).toFixed(1)}k
             </span>
           </div>
-          <div className="bg-[#18181B] p-2 rounded-xl border border-[#27272A]">
-            <span className="text-[10px] text-[#A1A1AA] block">Year {midpointIndex} ({currentYear + midpointIndex})</span>
-            <span className="text-sm font-semibold text-emerald-400 font-mono">
+          <div className="px-2">
+            <span className="text-[11px] text-[#A1A1AA] block">Year {midpointIndex} ({currentYear + midpointIndex})</span>
+            <span className="text-sm font-semibold text-[#F4F4F5] tabular-nums">
               ${(midpointVal / 1000).toFixed(1)}k
             </span>
           </div>
-          <div className="bg-[#18181B] p-2 rounded-xl border border-[#27272A]">
-            <span className="text-[10px] text-[#A1A1AA] block">Year {horizonYears} ({currentYear + horizonYears})</span>
-            <span className="text-sm font-semibold text-emerald-400 font-mono">
+          <div className="px-2">
+            <span className="text-[11px] text-[#A1A1AA] block">Year {horizonYears} ({currentYear + horizonYears})</span>
+            <span className="text-sm font-semibold text-emerald-400 tabular-nums">
               ${(terminalVal / 1000).toFixed(1)}k
             </span>
           </div>
@@ -1185,7 +1135,7 @@ export const NetWorthProjectionCard: React.FC<NetWorthProjectionCardProps> = ({
               <AreaChart data={dynamicProjectionData} margin={{ top: 8, right: 12, left: -10, bottom: 0 }}>
                 <defs>
                   <linearGradient id="nwProjGradUnified" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#10B981" stopOpacity={0.4} />
+                    <stop offset="5%" stopColor="#10B981" stopOpacity={0.35} />
                     <stop offset="95%" stopColor="#10B981" stopOpacity={0.02} />
                   </linearGradient>
                 </defs>
@@ -1228,22 +1178,22 @@ export const NetWorthProjectionCard: React.FC<NetWorthProjectionCardProps> = ({
           </div>
 
           {/* Milestone Footer */}
-          <div className="grid grid-cols-3 gap-1.5 pt-1.5 border-t border-[#27272A]/80 text-center shrink-0 mt-0.5">
-            <div className="p-1 sm:p-1.5 rounded-lg bg-[#18181B]/60 border border-[#27272A]/60">
+          <div className="grid grid-cols-3 divide-x divide-white/[0.06] pt-2 border-t border-white/[0.06] text-center shrink-0 mt-0.5">
+            <div className="px-2">
               <span className="text-[10px] text-zinc-400 block font-medium">Current Net Worth</span>
-              <span className="text-xs sm:text-sm font-bold text-zinc-100 font-mono">
+              <span className="text-xs sm:text-sm font-semibold text-[#F4F4F5] tabular-nums">
                 ${exactNetWorth >= 1000000 ? `${(exactNetWorth / 1000000).toFixed(2)}M` : `${(exactNetWorth / 1000).toFixed(1)}k`}
               </span>
             </div>
-            <div className="p-1 sm:p-1.5 rounded-lg bg-[#18181B]/60 border border-[#27272A]/60">
-              <span className="text-[10px] text-emerald-400/90 block font-medium">{midpointIndex}-Year Milestone</span>
-              <span className="text-xs sm:text-sm font-bold text-emerald-400 font-mono">
+            <div className="px-2">
+              <span className="text-[10px] text-zinc-400 block font-medium">{midpointIndex}-Year Milestone</span>
+              <span className="text-xs sm:text-sm font-semibold text-[#F4F4F5] tabular-nums">
                 ${midpointVal >= 1000000 ? `${(midpointVal / 1000000).toFixed(2)}M` : `${(midpointVal / 1000).toFixed(1)}k`}
               </span>
             </div>
-            <div className="p-1 sm:p-1.5 rounded-lg bg-[#18181B]/60 border border-[#27272A]/60">
-              <span className="text-[10px] text-emerald-400/90 block font-medium">{horizonYears}-Year Target</span>
-              <span className="text-xs sm:text-sm font-bold text-emerald-400 font-mono">
+            <div className="px-2">
+              <span className="text-[10px] text-zinc-400 block font-medium">{horizonYears}-Year Target</span>
+              <span className="text-xs sm:text-sm font-semibold text-emerald-400 tabular-nums">
                 ${terminalVal >= 1000000 ? `${(terminalVal / 1000000).toFixed(2)}M` : `${(terminalVal / 1000).toFixed(1)}k`}
               </span>
             </div>

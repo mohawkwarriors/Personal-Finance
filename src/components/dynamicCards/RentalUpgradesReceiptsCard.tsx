@@ -25,6 +25,9 @@ import {
   Flame,
   Hammer,
   Sparkles,
+  FileImage,
+  AlertTriangle,
+  Loader2,
 } from 'lucide-react';
 import clsx from 'clsx';
 import { CardHeight, CardSize } from '../../layoutConfig';
@@ -200,7 +203,7 @@ ${upgrades
   }
 
   return (
-    <div className="w-full h-full flex flex-col justify-between p-3.5 sm:p-5 select-text overflow-hidden no-scrollbar">
+    <div className="w-full min-h-full flex flex-col justify-between p-3.5 sm:p-5 select-text">
       {/* Streamlined Header */}
       <div className="flex items-center justify-between gap-2.5 shrink-0 mb-2 sm:mb-3 pb-2 border-b border-[#27272A]">
         <div className="flex items-center gap-2.5 min-w-0">
@@ -634,6 +637,11 @@ function UpgradeEditModal({ upgrade, propertyId, onClose, onSave }: UpgradeEditM
     const file = e.target.files?.[0];
     if (!file) return;
 
+    if (file.size > 10 * 1024 * 1024) {
+      alert('File exceeds 10MB limit. Please upload a smaller image or compressed PDF.');
+      return;
+    }
+
     const reader = new FileReader();
     reader.onload = (event) => {
       const dataUrl = event.target?.result as string;
@@ -685,6 +693,7 @@ function UpgradeEditModal({ upgrade, propertyId, onClose, onSave }: UpgradeEditM
     <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
       <div className="bg-[#18181B] border border-[#27272A] rounded-2xl w-full max-w-xl p-5 sm:p-6 shadow-2xl relative max-h-[90vh] flex flex-col">
         <button
+          type="button"
           onClick={onClose}
           className="absolute top-4 right-4 p-1.5 rounded-lg text-[#A1A1AA] hover:text-[#F4F4F5] hover:bg-[#27272A]"
         >
@@ -705,7 +714,7 @@ function UpgradeEditModal({ upgrade, propertyId, onClose, onSave }: UpgradeEditM
           </div>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-4 flex-1 overflow-hidden pr-1 text-xs">
+        <form onSubmit={handleSubmit} className="space-y-4 flex-1 overflow-y-auto max-h-[calc(85vh-140px)] pr-1 text-xs card-scroll-container">
           {/* Title & Category */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div className="sm:col-span-2">
@@ -874,20 +883,33 @@ function UpgradeEditModal({ upgrade, propertyId, onClose, onSave }: UpgradeEditM
             </div>
 
             {receiptAttachment ? (
-              <div className="p-2.5 rounded-lg bg-[#18181B] border border-purple-500/30 flex items-center justify-between">
-                <div className="flex items-center gap-2 min-w-0">
-                  <FileCheck className="w-4 h-4 text-purple-400 shrink-0" />
+              <div className="p-2.5 rounded-lg bg-[#18181B] border border-purple-500/30 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  {receiptAttachment.dataUrl && (receiptAttachment.fileType.startsWith('image/') || receiptAttachment.dataUrl.startsWith('data:image/')) ? (
+                    <img
+                      src={receiptAttachment.dataUrl}
+                      alt="Receipt thumbnail preview"
+                      width={40}
+                      height={40}
+                      className="w-10 h-10 rounded-lg object-cover border border-purple-500/30 shrink-0"
+                    />
+                  ) : (
+                    <div className="w-10 h-10 rounded-lg bg-purple-500/10 border border-purple-500/20 flex items-center justify-center shrink-0">
+                      <FileCheck className="w-5 h-5 text-purple-400" />
+                    </div>
+                  )}
                   <div className="min-w-0">
                     <span className="font-medium text-[#F4F4F5] truncate block text-xs">
                       {receiptAttachment.fileName}
                     </span>
                     <span className="text-[10px] text-[#71717A]">
-                      Uploaded {receiptAttachment.uploadDate} • {receiptAttachment.fileType}
+                      Uploaded {receiptAttachment.uploadDate} • {receiptAttachment.fileType.split('/')[1]?.toUpperCase() || 'FILE'}
+                      {receiptAttachment.fileSize ? ` • ${(receiptAttachment.fileSize / 1024).toFixed(0)} KB` : ''}
                     </span>
                   </div>
                 </div>
-                <span className="text-[10px] font-semibold text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded">
-                  Ready
+                <span className="text-[10px] font-semibold text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded shrink-0">
+                  Attached
                 </span>
               </div>
             ) : (
@@ -961,12 +983,54 @@ interface ReceiptLightboxModalProps {
 
 function ReceiptLightboxModal({ upgrade, property, onClose, onUpdateUpgrade }: ReceiptLightboxModalProps) {
   const receipt = upgrade.receiptAttachment;
-  const isImage = receipt?.dataUrl && (receipt.fileType.startsWith('image/') || receipt.dataUrl.startsWith('data:image/'));
+  const isImage = Boolean(
+    receipt?.dataUrl && (receipt.fileType.startsWith('image/') || receipt.dataUrl.startsWith('data:image/'))
+  );
+  const [imageLoading, setImageLoading] = useState(true);
+  const [imageError, setImageError] = useState(false);
+
+  const handleDownload = () => {
+    if (!receipt?.dataUrl) {
+      // Export digital text receipt
+      const text = [
+        '====================================================',
+        'OFFICIAL IRS SCHEDULE E PROPERTY EXPENSE RECORD',
+        '====================================================',
+        `Title: ${upgrade.title}`,
+        `Property: ${property.name}`,
+        `Contractor / Vendor: ${upgrade.contractorOrVendor}`,
+        `Invoice / Ref #: ${upgrade.invoiceOrReceiptNumber || 'N/A'}`,
+        `Date Completed: ${upgrade.completionDate}`,
+        `Tax Filing Year: ${upgrade.taxYear}`,
+        `Total Amount Paid: $${upgrade.totalCost.toFixed(2)}`,
+        `Tax Treatment: ${getTaxTreatmentLabel(upgrade.taxTreatment)}`,
+        upgrade.description ? `Description: ${upgrade.description}` : '',
+        upgrade.notes ? `CPA Notes: ${upgrade.notes}` : '',
+        'Status: Verified & Stored in Portfolio System',
+        '====================================================',
+      ].filter(Boolean).join('\n');
+
+      const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `receipt-${upgrade.completionDate}-${upgrade.title.replace(/[^a-z0-9]/gi, '_')}.txt`;
+      link.click();
+      URL.revokeObjectURL(url);
+      return;
+    }
+
+    const link = document.createElement('a');
+    link.href = receipt.dataUrl;
+    link.download = receipt.fileName || `receipt-${upgrade.title.replace(/[^a-z0-9]/gi, '_')}`;
+    link.click();
+  };
 
   return (
     <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto">
       <div className="bg-[#18181B] border border-[#27272A] rounded-2xl w-full max-w-xl p-5 sm:p-6 shadow-2xl relative max-h-[90vh] flex flex-col">
         <button
+          type="button"
           onClick={onClose}
           className="absolute top-4 right-4 p-1.5 rounded-lg text-[#A1A1AA] hover:text-[#F4F4F5] hover:bg-[#27272A]"
         >
@@ -986,7 +1050,7 @@ function ReceiptLightboxModal({ upgrade, property, onClose, onUpdateUpgrade }: R
         </div>
 
         {/* Receipt Content Area */}
-        <div className="flex-1 overflow-hidden space-y-4 pr-1 text-xs">
+        <div className="flex-1 overflow-y-auto max-h-[calc(85vh-140px)] space-y-4 pr-1 text-xs card-scroll-container">
           {/* Metadata Card */}
           <div className="p-3.5 rounded-xl bg-[#27272A]/50 border border-[#3F3F46] space-y-2">
             <div className="flex items-center justify-between">
@@ -1013,12 +1077,52 @@ function ReceiptLightboxModal({ upgrade, property, onClose, onUpdateUpgrade }: R
 
           {/* Receipt Preview Display */}
           <div className="rounded-xl border border-[#27272A] overflow-hidden bg-[#0A0A0A] p-4 flex flex-col items-center justify-center min-h-[220px]">
-            {isImage ? (
-              <img
-                src={receipt?.dataUrl}
-                alt={receipt?.fileName}
-                className="max-h-[350px] object-contain rounded-lg shadow-md border border-[#27272A]"
-              />
+            {isImage && !imageError ? (
+              <div className="relative w-full flex items-center justify-center min-h-[220px]">
+                {imageLoading && (
+                  <div className="absolute inset-0 flex flex-col items-center justify-center text-zinc-400 gap-2">
+                    <Loader2 className="w-7 h-7 text-purple-400 animate-spin" />
+                    <span className="text-[11px]">Loading receipt preview...</span>
+                  </div>
+                )}
+                <img
+                  src={receipt?.dataUrl}
+                  alt={receipt?.fileName ? `Receipt for ${upgrade.title} - ${receipt.fileName}` : `Receipt image for ${upgrade.title}`}
+                  loading="lazy"
+                  decoding="async"
+                  onLoad={() => setImageLoading(false)}
+                  onError={() => {
+                    setImageLoading(false);
+                    setImageError(true);
+                  }}
+                  className={clsx(
+                    "max-h-[380px] max-w-full object-contain rounded-lg shadow-md border border-[#27272A] transition-opacity duration-200",
+                    imageLoading ? "opacity-0" : "opacity-100"
+                  )}
+                />
+              </div>
+            ) : isImage && imageError ? (
+              <div className="p-6 text-center space-y-3 max-w-sm">
+                <div className="w-12 h-12 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-400 flex items-center justify-center mx-auto">
+                  <AlertTriangle className="w-6 h-6" />
+                </div>
+                <div>
+                  <h4 className="text-sm font-semibold text-[#F4F4F5]">Unable to preview receipt image</h4>
+                  <p className="text-[11px] text-[#A1A1AA] mt-1">
+                    The image data could not be rendered in the browser. You can still download the attachment directly.
+                  </p>
+                </div>
+                {receipt?.dataUrl && (
+                  <button
+                    type="button"
+                    onClick={handleDownload}
+                    className="px-3.5 py-1.5 rounded-lg bg-[#27272A] hover:bg-[#3F3F46] text-white text-xs font-medium inline-flex items-center gap-1.5 transition"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>Download File Directly</span>
+                  </button>
+                )}
+              </div>
             ) : (
               // Digital Verified Receipt Slip Representation
               <div className="w-full max-w-sm p-5 rounded-xl bg-white text-zinc-900 shadow-xl font-mono text-xs space-y-3">
@@ -1069,15 +1173,34 @@ function ReceiptLightboxModal({ upgrade, property, onClose, onUpdateUpgrade }: R
 
         {/* Modal Action Bar */}
         <div className="flex items-center justify-between gap-3 mt-4 pt-3 border-t border-[#27272A]">
-          <span className="text-[11px] text-[#71717A]">
-            File: {receipt?.fileName || 'digital_receipt_slip.pdf'}
-          </span>
-          <button
-            onClick={onClose}
-            className="px-4 py-2 rounded-xl text-xs font-semibold bg-[#27272A] hover:bg-[#3F3F46] text-[#F4F4F5] transition"
-          >
-            Close
-          </button>
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="text-[11px] text-[#71717A] truncate">
+              File: {receipt?.fileName || 'digital_receipt_slip.pdf'}
+            </span>
+            {receipt?.fileSize && (
+              <span className="text-[10px] text-zinc-500 font-mono shrink-0">
+                ({(receipt.fileSize / 1024).toFixed(0)} KB)
+              </span>
+            )}
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={handleDownload}
+              className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-purple-500/20 hover:bg-purple-500/30 text-purple-300 border border-purple-500/30 transition flex items-center gap-1.5"
+              title="Download Receipt Attachment"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>Download</span>
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-4 py-1.5 rounded-xl text-xs font-semibold bg-[#27272A] hover:bg-[#3F3F46] text-[#F4F4F5] transition"
+            >
+              Close
+            </button>
+          </div>
         </div>
       </div>
     </div>

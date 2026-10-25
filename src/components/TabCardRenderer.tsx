@@ -649,14 +649,14 @@ export function TabCardRenderer({
                 onDragEnd={isEditMode ? (() => handleDragEnd()) : undefined}
                 className={clsx(
                   colSpan,
-                  "group relative rounded-xl sm:rounded-2xl border transition-all duration-200 flex flex-col overflow-hidden",
+                  "group relative rounded-2xl border transition-all duration-200 flex flex-col overflow-hidden",
                   isEditMode
                     ? (THEME as any)?.mode === 'light'
-                      ? "border-blue-400 bg-blue-50/40 shadow-lg shadow-blue-500/10 select-none ring-2 ring-blue-500/20"
-                      : "border-blue-500/50 bg-gradient-to-b from-[#18181D] via-[#141418] to-[#101013] shadow-[inset_0_1px_0_0_rgba(255,255,255,0.1),0_8px_24px_-4px_rgba(59,130,246,0.12)] select-none ring-1 ring-blue-500/30"
+                      ? "border-blue-400/80 bg-white shadow-sm select-none ring-2 ring-blue-500/15"
+                      : "border-blue-500/40 bg-[#111113] shadow-md select-none ring-1 ring-blue-500/25"
                     : (THEME as any)?.mode === 'light'
-                    ? "border-zinc-200/90 bg-white hover:border-zinc-300 shadow-[0_2px_8px_rgba(0,0,0,0.04)] hover:shadow-[0_8px_24px_rgba(0,0,0,0.08)]"
-                    : "border-white/[0.08] bg-gradient-to-b from-[#18181D]/90 via-[#131317]/95 to-[#0E0E12] hover:border-white/[0.14] shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06),0_4px_20px_-4px_rgba(0,0,0,0.5)] hover:shadow-[inset_0_1px_0_0_rgba(255,255,255,0.1),0_8px_28px_-4px_rgba(0,0,0,0.65)]",
+                    ? "border-black/[0.06] bg-white hover:border-black/[0.11] shadow-[0_1px_3px_rgba(0,0,0,0.03),0_4px_12px_rgba(0,0,0,0.02)]"
+                    : "border-white/[0.07] bg-[#111113] hover:border-white/[0.12] shadow-[0_1px_2px_rgba(0,0,0,0.4)]",
                   isDragging && "opacity-25 scale-[0.98] ring-2 ring-dashed ring-blue-500 shadow-inner z-10",
                   isDragOver && "ring-2 ring-blue-500 bg-blue-500/[0.05] shadow-2xl shadow-blue-500/25 scale-[1.008] z-20"
                 )}
@@ -936,7 +936,7 @@ export function TabCardRenderer({
                 )}
 
                 {/* Card Content with Smooth Scrolling if Content Exceeds Height */}
-                <div className="w-full flex-1 min-h-0 overflow-y-auto no-scrollbar flex flex-col">
+                <div className="w-full flex-1 min-h-0 overflow-y-auto overflow-x-hidden card-scroll-container flex flex-col [&>*]:min-h-full [&>*]:h-auto">
                   <ErrorBoundary cardId={cardId} cardTitle={activeTitle}>
                     {rendered}
                   </ErrorBoundary>

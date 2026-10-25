@@ -255,14 +255,14 @@ export const AssetsLiabilitiesHistoryCard: React.FC<AssetsLiabilitiesHistoryCard
         </div>
 
         <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
-          <div className="flex items-center bg-[#27272A] p-0.5 rounded-lg border border-[#3F3F46]/60">
+          <div className="flex items-center bg-[#18181B] p-0.5 rounded-lg border border-white/[0.07]">
             {(['YTD', '3M', '6M', '1Y'] as const).map((tf) => (
               <button
                 key={tf}
                 onClick={() => props.setNetWorthTimeframe(tf)}
                 className={clsx(
-                  "px-2 py-0.5 text-xs font-medium rounded-md transition-all",
-                  props.netWorthTimeframe === tf ? "bg-[#10B981] text-[#0A0A0A] font-semibold" : "text-[#A1A1AA] hover:text-[#F4F4F5]"
+                  "px-2.5 py-1 text-xs font-medium rounded-md transition-all",
+                  props.netWorthTimeframe === tf ? "bg-zinc-800 text-[#F4F4F5] shadow-sm" : "text-[#A1A1AA] hover:text-[#F4F4F5]"
                 )}
               >
                 {tf}
@@ -273,22 +273,22 @@ export const AssetsLiabilitiesHistoryCard: React.FC<AssetsLiabilitiesHistoryCard
       </div>
 
       {isH1 ? (
-        <div className="grid grid-cols-3 gap-2 my-auto text-center">
-          <div className="bg-[#18181B] p-2 rounded-xl border border-[#27272A]">
-            <span className="text-[10px] text-[#A1A1AA] block">Assets</span>
-            <span className="text-xs sm:text-sm font-semibold text-emerald-400">
+        <div className="grid grid-cols-3 divide-x divide-white/[0.06] my-auto text-center py-1">
+          <div className="px-2">
+            <span className="text-[11px] text-[#A1A1AA] block">Assets</span>
+            <span className="text-xs sm:text-sm font-semibold tabular-nums text-[#F4F4F5]">
               ${(activeAssetsTotal / 1000).toFixed(1)}k
             </span>
           </div>
-          <div className="bg-[#18181B] p-2 rounded-xl border border-[#27272A]">
-            <span className="text-[10px] text-[#A1A1AA] block">Liabilities</span>
-            <span className="text-xs sm:text-sm font-semibold text-rose-400">
+          <div className="px-2">
+            <span className="text-[11px] text-[#A1A1AA] block">Liabilities</span>
+            <span className="text-xs sm:text-sm font-semibold tabular-nums text-rose-400">
               -${(activeLiabilitiesTotal / 1000).toFixed(1)}k
             </span>
           </div>
-          <div className="bg-[#18181B] p-2 rounded-xl border border-[#27272A]">
-            <span className="text-[10px] text-[#A1A1AA] block">Net Worth</span>
-            <span className="text-xs sm:text-sm font-semibold text-[#F4F4F5]">
+          <div className="px-2">
+            <span className="text-[11px] text-[#A1A1AA] block">Net Worth</span>
+            <span className="text-xs sm:text-sm font-semibold tabular-nums text-[#F4F4F5]">
               ${(activeNetWorth / 1000).toFixed(1)}k
             </span>
           </div>
@@ -477,7 +477,7 @@ export const CashMonthlyTrendCard: React.FC<CashMonthlyTrendCardProps> = (props)
                               {a.orgName && <span className="text-[9px] text-zinc-500 block leading-none">{a.orgName}</span>}
                             </div>
                           </div>
-                          <span className="font-mono text-[11px] text-emerald-400">
+                          <span className="tabular-nums text-[11px] text-[#F4F4F5]">
                             ${Math.max(0, Number(a.balance) || 0).toLocaleString(undefined, { maximumFractionDigits: 0 })}
                           </span>
                         </label>
@@ -488,20 +488,20 @@ export const CashMonthlyTrendCard: React.FC<CashMonthlyTrendCardProps> = (props)
               </div>
             )}
           </h3>
-          <p className={clsx("text-xs mt-0.5", THEME.textSecondary)}>
+          <p className={clsx("text-xs mt-0.5 tabular-nums", THEME.textSecondary)}>
             Liquidity total: ${activeTotal.toLocaleString()}
           </p>
         </div>
 
         <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
-          <div className="flex items-center bg-[#27272A] p-0.5 rounded-lg border border-[#3F3F46]/60">
+          <div className="flex items-center bg-[#18181B] p-0.5 rounded-lg border border-white/[0.07]">
             {(['YTD', '3M', '6M', '1Y'] as const).map((tf) => (
               <button
                 key={tf}
                 onClick={() => props.setCashTimeframe(tf)}
                 className={clsx(
-                  "px-2 py-0.5 text-xs font-medium rounded-md transition-all",
-                  props.cashTimeframe === tf ? "bg-[#10B981] text-[#0A0A0A] font-semibold" : "text-[#A1A1AA] hover:text-[#F4F4F5]"
+                  "px-2.5 py-1 text-xs font-medium rounded-md transition-all",
+                  props.cashTimeframe === tf ? "bg-zinc-800 text-[#F4F4F5] shadow-sm" : "text-[#A1A1AA] hover:text-[#F4F4F5]"
                 )}
               >
                 {tf}
@@ -521,15 +521,15 @@ export const CashMonthlyTrendCard: React.FC<CashMonthlyTrendCardProps> = (props)
       )}
 
       {isH1 ? (
-        <div className="grid grid-cols-2 gap-2 my-auto text-center">
-          <div className="bg-[#18181B] p-2 rounded-xl border border-[#27272A]">
-            <span className="text-[10px] text-[#A1A1AA] block">Total Liquid</span>
-            <span className="text-sm font-semibold text-[#F4F4F5]">
+        <div className="grid grid-cols-2 divide-x divide-white/[0.06] my-auto text-center py-1">
+          <div className="px-2">
+            <span className="text-[11px] text-[#A1A1AA] block">Total Liquid</span>
+            <span className="text-sm font-semibold tabular-nums text-[#F4F4F5]">
               ${activeTotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
             </span>
           </div>
-          <div className="bg-[#18181B] p-2 rounded-xl border border-[#27272A]">
-            <span className="text-[10px] text-[#A1A1AA] block">Status</span>
+          <div className="px-2">
+            <span className="text-[11px] text-[#A1A1AA] block">Status</span>
             <span className="text-sm font-semibold text-emerald-400">Connected</span>
           </div>
         </div>
@@ -769,7 +769,7 @@ export const InvestPortfolioTrendCard: React.FC<InvestPortfolioTrendCardProps> =
                               {a.orgName && <span className="text-[9px] text-zinc-500 block leading-none">{a.orgName}</span>}
                             </div>
                           </div>
-                          <span className="font-mono text-[11px] text-emerald-400">
+                          <span className="tabular-nums text-[11px] text-[#F4F4F5]">
                             ${Math.max(0, Number(a.balance) || 0).toLocaleString(undefined, { maximumFractionDigits: 0 })}
                           </span>
                         </label>
@@ -780,20 +780,20 @@ export const InvestPortfolioTrendCard: React.FC<InvestPortfolioTrendCardProps> =
               </div>
             )}
           </h3>
-          <p className={clsx("text-xs mt-0.5", THEME.textSecondary)}>
+          <p className={clsx("text-xs mt-0.5 tabular-nums", THEME.textSecondary)}>
             {trendSubtitle}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5 shrink-0 self-end sm:self-center">
-          <div className="flex items-center bg-[#27272A] p-0.5 rounded-lg border border-[#3F3F46]/60">
+          <div className="flex items-center bg-[#18181B] p-0.5 rounded-lg border border-white/[0.07]">
             {(['breakout', 'total'] as const).map((mode) => (
               <button
                 key={mode}
                 onClick={() => props.setInvestmentsViewMode(mode)}
                 className={clsx(
                   "px-2.5 py-1 text-xs font-medium rounded-md transition-all capitalize",
-                  props.investmentsViewMode === mode ? "bg-[#10B981] text-[#0A0A0A] font-semibold" : "text-[#A1A1AA] hover:text-[#F4F4F5]"
+                  props.investmentsViewMode === mode ? "bg-zinc-800 text-[#F4F4F5] shadow-sm" : "text-[#A1A1AA] hover:text-[#F4F4F5]"
                 )}
               >
                 {mode}
@@ -801,14 +801,14 @@ export const InvestPortfolioTrendCard: React.FC<InvestPortfolioTrendCardProps> =
             ))}
           </div>
 
-          <div className="flex items-center bg-[#27272A] p-0.5 rounded-lg border border-[#3F3F46]/60">
+          <div className="flex items-center bg-[#18181B] p-0.5 rounded-lg border border-white/[0.07]">
             {(['YTD', '3M', '6M', '1Y'] as const).map((tf) => (
               <button
                 key={tf}
                 onClick={() => props.setInvestmentsTimeframe(tf)}
                 className={clsx(
-                  "px-2 py-1 text-xs font-medium rounded-md transition-all",
-                  props.investmentsTimeframe === tf ? "bg-white text-[#0A0A0A] font-semibold" : "text-[#A1A1AA] hover:text-[#F4F4F5]"
+                  "px-2.5 py-1 text-xs font-medium rounded-md transition-all",
+                  props.investmentsTimeframe === tf ? "bg-zinc-800 text-[#F4F4F5] shadow-sm" : "text-[#A1A1AA] hover:text-[#F4F4F5]"
                 )}
               >
                 {tf}
@@ -828,18 +828,18 @@ export const InvestPortfolioTrendCard: React.FC<InvestPortfolioTrendCardProps> =
       )}
 
       {isH1 ? (
-        <div className="grid grid-cols-3 gap-2 my-auto text-center">
-          <div className="bg-[#18181B] p-2 rounded-xl border border-[#27272A]">
-            <span className="text-[10px] text-[#A1A1AA] block">Portfolio Total</span>
-            <span className="text-sm font-semibold text-[#F4F4F5]">${displayTrendTotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+        <div className="grid grid-cols-3 divide-x divide-white/[0.06] my-auto text-center py-1">
+          <div className="px-2">
+            <span className="text-[11px] text-[#A1A1AA] block">Portfolio Total</span>
+            <span className="text-sm font-semibold tabular-nums text-[#F4F4F5]">${displayTrendTotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
           </div>
-          <div className="bg-[#18181B] p-2 rounded-xl border border-[#27272A]">
-            <span className="text-[10px] text-[#A1A1AA] block">Status</span>
-            <span className="text-sm font-semibold text-emerald-400">{isSimpleFinConnected ? `${candidateAccounts.filter(a => selectedIds.includes(a.id)).length} Active` : '+$10,750'}</span>
+          <div className="px-2">
+            <span className="text-[11px] text-[#A1A1AA] block">Status</span>
+            <span className="text-sm font-semibold tabular-nums text-emerald-400">{isSimpleFinConnected ? `${candidateAccounts.filter(a => selectedIds.includes(a.id)).length} Active` : '+$10,750'}</span>
           </div>
-          <div className="bg-[#18181B] p-2 rounded-xl border border-[#27272A]">
-            <span className="text-[10px] text-[#A1A1AA] block">S&P Benchmark</span>
-            <span className="text-sm font-semibold text-blue-400">+13.2%</span>
+          <div className="px-2">
+            <span className="text-[11px] text-[#A1A1AA] block">S&P Benchmark</span>
+            <span className="text-sm font-semibold tabular-nums text-zinc-300">+13.2%</span>
           </div>
         </div>
       ) : (
@@ -1177,25 +1177,25 @@ export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProp
               </div>
             )}
 
-            <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full border bg-orange-500/10 text-orange-400 border-orange-500/30">
+            <span className="text-[10px] font-medium px-2 py-0.5 rounded-full border border-white/[0.06] bg-zinc-800/70 text-zinc-300">
               Tax-Advantaged
             </span>
           </h3>
-          <p className={clsx("text-xs mt-0.5", THEME.textSecondary)}>
+          <p className={clsx("text-xs mt-0.5 tabular-nums", THEME.textSecondary)}>
             Total: ${activeTotal.toLocaleString()} · Monthly: +${props.retirementTotalMonthlyContribution}/mo
           </p>
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0 self-end sm:self-center">
           {/* Timeframe Presets (Year / Horizon Buttons) */}
-          <div className="flex items-center bg-[#27272A] p-0.5 rounded-lg border border-[#3F3F46]/60">
+          <div className="flex items-center bg-[#18181B] p-0.5 rounded-lg border border-white/[0.07]">
             {(['YTD', '3M', '6M', '1Y'] as const).map((tf) => (
               <button
                 key={tf}
                 onClick={() => props.setRetirementTimeframe(tf)}
                 className={clsx(
-                  "px-2 py-1 text-xs font-medium rounded-md transition-all cursor-pointer",
-                  props.retirementTimeframe === tf ? "bg-white text-[#0A0A0A] font-semibold" : "text-[#A1A1AA] hover:text-[#F4F4F5]"
+                  "px-2.5 py-1 text-xs font-medium rounded-md transition-all cursor-pointer",
+                  props.retirementTimeframe === tf ? "bg-zinc-800 text-[#F4F4F5] shadow-sm" : "text-[#A1A1AA] hover:text-[#F4F4F5]"
                 )}
               >
                 {tf}
@@ -1209,8 +1209,8 @@ export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProp
             className={clsx(
               "p-1.5 text-xs font-medium rounded-lg border transition-all flex items-center justify-center cursor-pointer",
               isOptionsOpen
-                ? "bg-orange-500/20 border-orange-500/40 text-orange-400 font-semibold"
-                : "bg-[#27272A] border-[#3F3F46]/60 text-[#A1A1AA] hover:text-white"
+                ? "bg-zinc-800 border-white/[0.12] text-[#F4F4F5]"
+                : "bg-[#18181B] border-white/[0.07] text-[#A1A1AA] hover:text-[#F4F4F5]"
             )}
             title="Toggle Options"
           >
@@ -1221,11 +1221,11 @@ export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProp
 
       {/* Dynamic Collapsible Options Panel (Shifts the graph) */}
       {isOptionsOpen && (
-        <div className="mb-2 p-2 bg-[#18181B]/95 border border-[#27272A] rounded-xl flex flex-wrap items-center justify-between gap-2.5 text-xs shrink-0">
+        <div className="mb-2 p-2 bg-[#18181B]/95 border border-white/[0.07] rounded-xl flex flex-wrap items-center justify-between gap-2.5 text-xs shrink-0">
           {/* Ownership Filter */}
           <div className="flex items-center gap-1.5">
             <span className="text-zinc-400 text-[11px] font-medium">Ownership:</span>
-            <div className="flex items-center bg-[#27272A] p-0.5 rounded-lg border border-[#3F3F46]/60">
+            <div className="flex items-center bg-zinc-900 p-0.5 rounded-lg border border-white/[0.07]">
               {(['joint', 'saahir', 'yasmeen'] as const).map((filter) => {
                 const label = filter === 'joint' ? 'Joint' : filter === 'saahir' ? 'Saahir' : 'Yasmeen';
                 return (
@@ -1234,7 +1234,7 @@ export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProp
                     onClick={() => setCardPersonFilter(filter)}
                     className={clsx(
                       "px-2 py-0.5 text-xs font-medium rounded-md transition-all capitalize cursor-pointer",
-                      cardPersonFilter === filter ? "bg-orange-500 text-white font-semibold" : "text-[#A1A1AA] hover:text-[#F4F4F5]"
+                      cardPersonFilter === filter ? "bg-zinc-800 text-[#F4F4F5] font-semibold" : "text-[#A1A1AA] hover:text-[#F4F4F5]"
                     )}
                   >
                     {label}
@@ -1247,14 +1247,14 @@ export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProp
           {/* View Mode: Breakout vs Total */}
           <div className="flex items-center gap-1.5">
             <span className="text-zinc-400 text-[11px] font-medium">View Mode:</span>
-            <div className="flex items-center bg-[#27272A] p-0.5 rounded-lg border border-[#3F3F46]/60">
+            <div className="flex items-center bg-zinc-900 p-0.5 rounded-lg border border-white/[0.07]">
               {(['breakout', 'total'] as const).map((mode) => (
                 <button
                   key={mode}
                   onClick={() => props.setRetirementViewMode(mode)}
                   className={clsx(
                     "px-2.5 py-0.5 text-xs font-medium rounded-md transition-all capitalize cursor-pointer",
-                    props.retirementViewMode === mode ? "bg-orange-500 text-white font-semibold" : "text-[#A1A1AA] hover:text-[#F4F4F5]"
+                    props.retirementViewMode === mode ? "bg-zinc-800 text-[#F4F4F5] font-semibold" : "text-[#A1A1AA] hover:text-[#F4F4F5]"
                   )}
                 >
                   {mode}
@@ -1275,18 +1275,18 @@ export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProp
       )}
 
       {isH1 ? (
-        <div className="grid grid-cols-3 gap-2 my-auto text-center">
-          <div className="bg-[#18181B] p-2 rounded-xl border border-[#27272A]">
-            <span className="text-[10px] text-[#A1A1AA] block">Retirement Total</span>
-            <span className="text-sm font-semibold text-[#F4F4F5]">${activeTotal.toLocaleString()}</span>
+        <div className="grid grid-cols-3 divide-x divide-white/[0.06] my-auto text-center py-1">
+          <div className="px-2">
+            <span className="text-[11px] text-[#A1A1AA] block">Retirement Total</span>
+            <span className="text-sm font-semibold tabular-nums text-[#F4F4F5]">${activeTotal.toLocaleString()}</span>
           </div>
-          <div className="bg-[#18181B] p-2 rounded-xl border border-[#27272A]">
-            <span className="text-[10px] text-[#A1A1AA] block">Monthly Savings</span>
-            <span className="text-sm font-semibold text-emerald-400">+${props.retirementTotalMonthlyContribution}/mo</span>
+          <div className="px-2">
+            <span className="text-[11px] text-[#A1A1AA] block">Monthly Savings</span>
+            <span className="text-sm font-semibold tabular-nums text-emerald-400">+${props.retirementTotalMonthlyContribution}/mo</span>
           </div>
-          <div className="bg-[#18181B] p-2 rounded-xl border border-[#27272A]">
-            <span className="text-[10px] text-[#A1A1AA] block">YTD Gain</span>
-            <span className="text-sm font-semibold text-orange-400">+$13,100</span>
+          <div className="px-2">
+            <span className="text-[11px] text-[#A1A1AA] block">YTD Gain</span>
+            <span className="text-sm font-semibold tabular-nums text-emerald-400">+$13,100</span>
           </div>
         </div>
       ) : (
@@ -1295,16 +1295,16 @@ export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProp
             <AreaChart data={scaledData} margin={{ top: 5, right: 10, left: -10, bottom: 0 }}>
               <defs>
                 <linearGradient id="invRetTotalGradDynamic" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#F97316" stopOpacity={0.35} />
-                  <stop offset="95%" stopColor="#F97316" stopOpacity={0.02} />
+                  <stop offset="5%" stopColor="#6366F1" stopOpacity={0.35} />
+                  <stop offset="95%" stopColor="#6366F1" stopOpacity={0.02} />
                 </linearGradient>
                 <linearGradient id="invRetEmployerGradDynamic" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#F97316" stopOpacity={0.35} />
-                  <stop offset="95%" stopColor="#F97316" stopOpacity={0.02} />
+                  <stop offset="5%" stopColor="#6366F1" stopOpacity={0.35} />
+                  <stop offset="95%" stopColor="#6366F1" stopOpacity={0.02} />
                 </linearGradient>
                 <linearGradient id="invRetRothGradDynamic" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#A855F7" stopOpacity={0.35} />
-                  <stop offset="95%" stopColor="#A855F7" stopOpacity={0.02} />
+                  <stop offset="5%" stopColor="#10B981" stopOpacity={0.35} />
+                  <stop offset="95%" stopColor="#10B981" stopOpacity={0.02} />
                 </linearGradient>
               </defs>
               <XAxis dataKey={granularity === 'monthly' ? 'month' : 'label'} stroke="#27272A" tick={{ fill: '#A1A1AA', fontSize: 11 }} axisLine={false} tickLine={false} minTickGap={20} />
@@ -1325,11 +1325,11 @@ export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProp
                   type="linear"
                   dataKey="total"
                   name="Total Retirement"
-                  stroke="#F97316"
+                  stroke="#6366F1"
                   strokeWidth={2.5}
                   fill="url(#invRetTotalGradDynamic)"
                   dot={false}
-                  activeDot={{ r: 4, stroke: '#F97316', strokeWidth: 2, fill: '#18181B' }}
+                  activeDot={{ r: 4, stroke: '#6366F1', strokeWidth: 2, fill: '#18181B' }}
                 />
               ) : (
                 <>
@@ -1337,21 +1337,21 @@ export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProp
                     type="linear"
                     dataKey="employerPlans"
                     name={`Employer Plans ($${(currentEmp/1000).toFixed(1)}k)`}
-                    stroke="#F97316"
+                    stroke="#6366F1"
                     strokeWidth={2}
                     fill="url(#invRetEmployerGradDynamic)"
                     dot={false}
-                    activeDot={{ r: 4, stroke: '#F97316', strokeWidth: 2, fill: '#18181B' }}
+                    activeDot={{ r: 4, stroke: '#6366F1', strokeWidth: 2, fill: '#18181B' }}
                   />
                   <Area
                     type="linear"
                     dataKey="rothIRAs"
                     name={`Roth IRAs ($${(currentRoth/1000).toFixed(1)}k)`}
-                    stroke="#A855F7"
+                    stroke="#10B981"
                     strokeWidth={2}
                     fill="url(#invRetRothGradDynamic)"
                     dot={false}
-                    activeDot={{ r: 4, stroke: '#A855F7', strokeWidth: 2, fill: '#18181B' }}
+                    activeDot={{ r: 4, stroke: '#10B981', strokeWidth: 2, fill: '#18181B' }}
                   />
                 </>
               )}
@@ -1399,25 +1399,25 @@ export const RetirementProjectionCard: React.FC<RetirementProjectionCardProps> =
         <div>
           <div className="flex items-center gap-2">
             <h3 className="font-medium text-sm sm:text-base">Retirement Projection</h3>
-            <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-400 border border-amber-500/20">
+            <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-zinc-800/70 text-zinc-300 border border-white/[0.06] tabular-nums">
               {yearsRemaining} yrs left
             </span>
           </div>
-          <p className={clsx("text-xs mt-0.5", THEME.textSecondary)}>
+          <p className={clsx("text-xs mt-0.5 tabular-nums", THEME.textSecondary)}>
             Projected Target Balance: <span className="text-[#F4F4F5] font-semibold">${terminalBalance.toLocaleString()}</span> · Safe Paycheck: <span className="text-emerald-400 font-semibold">+${Math.round(monthlySafeWithdrawal).toLocaleString()}/mo</span>
           </p>
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0 self-end sm:self-center">
           {/* Year Buttons (Only Year shown as buttons as requested) */}
-          <div className="flex items-center bg-[#27272A] p-0.5 rounded-lg border border-[#3F3F46]/60">
+          <div className="flex items-center bg-[#18181B] p-0.5 rounded-lg border border-white/[0.07]">
             {[2055, 2060, 2065].map((yr) => (
               <button
                 key={yr}
                 onClick={() => props.setRetirementTargetYear(yr)}
                 className={clsx(
-                  "px-2 py-1 text-xs font-medium rounded-md transition-all cursor-pointer",
-                  targetYear === yr ? "bg-amber-500 text-[#0A0A0A] font-bold" : "text-[#A1A1AA] hover:text-[#F4F4F5]"
+                  "px-2.5 py-1 text-xs font-medium rounded-md transition-all cursor-pointer tabular-nums",
+                  targetYear === yr ? "bg-zinc-800 text-[#F4F4F5] shadow-sm" : "text-[#A1A1AA] hover:text-[#F4F4F5]"
                 )}
               >
                 {yr}
@@ -1431,8 +1431,8 @@ export const RetirementProjectionCard: React.FC<RetirementProjectionCardProps> =
             className={clsx(
               "p-1.5 text-xs font-medium rounded-lg border transition-all flex items-center justify-center cursor-pointer",
               isOptionsOpen
-                ? "bg-amber-500/20 border-amber-500/40 text-amber-400 font-semibold"
-                : "bg-[#27272A] border-[#3F3F46]/60 text-[#A1A1AA] hover:text-white"
+                ? "bg-zinc-800 border-white/[0.12] text-[#F4F4F5]"
+                : "bg-[#18181B] border-white/[0.07] text-[#A1A1AA] hover:text-[#F4F4F5]"
             )}
             title="Toggle Options"
           >
@@ -1443,24 +1443,24 @@ export const RetirementProjectionCard: React.FC<RetirementProjectionCardProps> =
 
       {/* Dynamic Collapsible Options Panel (Shifts the graph down dynamically) */}
       {isOptionsOpen && (
-        <div className="mb-2 p-2 bg-[#18181B]/95 border border-[#27272A] rounded-xl flex flex-wrap items-center justify-between gap-3 text-xs shrink-0">
+        <div className="mb-2 p-2 bg-[#18181B]/95 border border-white/[0.07] rounded-xl flex flex-wrap items-center justify-between gap-3 text-xs shrink-0">
           {/* Fine Tuning Exact Year */}
           <div className="flex items-center gap-2">
             <span className="text-zinc-400 text-[11px] font-medium">Exact Year:</span>
-            <div className="flex items-center bg-[#27272A] rounded-lg border border-[#3F3F46]/60 overflow-hidden text-xs">
+            <div className="flex items-center bg-zinc-900 rounded-lg border border-white/[0.07] overflow-hidden text-xs">
               <button
                 onClick={() => props.setRetirementTargetYear(Math.max(currentYear + 1, targetYear - 1))}
-                className="px-2.5 py-1 text-[#A1A1AA] hover:text-[#F4F4F5] hover:bg-[#3F3F46]/40 transition-all font-semibold cursor-pointer"
+                className="px-2.5 py-1 text-[#A1A1AA] hover:text-[#F4F4F5] hover:bg-zinc-800 transition-all font-semibold cursor-pointer"
                 title="Minus 1 Year"
               >
                 -
               </button>
-              <span className="px-2.5 py-1 font-semibold text-amber-400 bg-[#18181B] border-x border-[#3F3F46]/60 min-w-[46px] text-center">
+              <span className="px-2.5 py-1 font-semibold tabular-nums text-[#F4F4F5] bg-[#18181B] border-x border-white/[0.07] min-w-[46px] text-center">
                 {targetYear}
               </span>
               <button
                 onClick={() => props.setRetirementTargetYear(Math.min(2075, targetYear + 1))}
-                className="px-2.5 py-1 text-[#A1A1AA] hover:text-[#F4F4F5] hover:bg-[#3F3F46]/40 transition-all font-semibold cursor-pointer"
+                className="px-2.5 py-1 text-[#A1A1AA] hover:text-[#F4F4F5] hover:bg-zinc-800 transition-all font-semibold cursor-pointer"
                 title="Plus 1 Year"
               >
                 +
@@ -1471,14 +1471,14 @@ export const RetirementProjectionCard: React.FC<RetirementProjectionCardProps> =
           {/* Investment Rate of Return */}
           <div className="flex items-center gap-2">
             <span className="text-zinc-400 text-[11px] font-medium">Expected Return:</span>
-            <div className="flex items-center bg-[#27272A] p-0.5 rounded-lg border border-[#3F3F46]/60">
+            <div className="flex items-center bg-zinc-900 p-0.5 rounded-lg border border-white/[0.07]">
               {[5, 6, 7, 8, 10].map((rate) => (
                 <button
                   key={rate}
                   onClick={() => props.setRetirementAnnualReturn(rate)}
                   className={clsx(
-                    "px-2 py-0.5 text-xs font-medium rounded-md transition-all cursor-pointer",
-                    props.retirementAnnualReturn === rate ? "bg-amber-500 text-black font-bold" : "text-[#A1A1AA] hover:text-[#F4F4F5]"
+                    "px-2 py-0.5 text-xs font-medium rounded-md transition-all cursor-pointer tabular-nums",
+                    props.retirementAnnualReturn === rate ? "bg-zinc-800 text-[#F4F4F5] font-semibold" : "text-[#A1A1AA] hover:text-[#F4F4F5]"
                   )}
                 >
                   {rate}%
@@ -1491,22 +1491,22 @@ export const RetirementProjectionCard: React.FC<RetirementProjectionCardProps> =
 
       {/* Content Chart / Metrics */}
       {isH1 ? (
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 my-auto text-center">
-          <div className="bg-[#18181B] p-2 rounded-xl border border-[#27272A]">
-            <span className="text-[10px] text-[#A1A1AA] block">Target Year</span>
-            <span className="text-sm font-semibold text-[#F4F4F5]">{targetYear} ({yearsRemaining} yrs)</span>
+        <div className="grid grid-cols-2 sm:grid-cols-4 divide-x divide-white/[0.06] my-auto text-center py-1">
+          <div className="px-2">
+            <span className="text-[11px] text-[#A1A1AA] block">Target Year</span>
+            <span className="text-sm font-semibold tabular-nums text-[#F4F4F5]">{targetYear} ({yearsRemaining} yrs)</span>
           </div>
-          <div className="bg-[#18181B] p-2 rounded-xl border border-[#27272A]">
-            <span className="text-[10px] text-[#A1A1AA] block">Projected Nest Egg</span>
-            <span className="text-sm font-semibold text-amber-400">${terminalBalance.toLocaleString()}</span>
+          <div className="px-2">
+            <span className="text-[11px] text-[#A1A1AA] block">Projected Nest Egg</span>
+            <span className="text-sm font-semibold tabular-nums text-[#F4F4F5]">${terminalBalance.toLocaleString()}</span>
           </div>
-          <div className="bg-[#18181B] p-2 rounded-xl border border-[#27272A]">
-            <span className="text-[10px] text-[#A1A1AA] block">Compound Growth</span>
-            <span className="text-sm font-semibold text-emerald-400">+${compoundGrowth.toLocaleString()}</span>
+          <div className="px-2">
+            <span className="text-[11px] text-[#A1A1AA] block">Compound Growth</span>
+            <span className="text-sm font-semibold tabular-nums text-emerald-400">+${compoundGrowth.toLocaleString()}</span>
           </div>
-          <div className="bg-[#18181B] p-2 rounded-xl border border-[#27272A]">
-            <span className="text-[10px] text-[#A1A1AA] block">Monthly 4% Paycheck</span>
-            <span className="text-sm font-semibold text-cyan-400">+${Math.round(monthlySafeWithdrawal).toLocaleString()}/mo</span>
+          <div className="px-2">
+            <span className="text-[11px] text-[#A1A1AA] block">Monthly 4% Paycheck</span>
+            <span className="text-sm font-semibold tabular-nums text-emerald-400">+${Math.round(monthlySafeWithdrawal).toLocaleString()}/mo</span>
           </div>
         </div>
       ) : (
