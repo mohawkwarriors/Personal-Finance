@@ -11,7 +11,9 @@ import {
   PlotGranularityBar,
   getSavedPlotGranularity,
   savePlotGranularity,
-  generateAccountTrajectory
+  generateAccountTrajectory,
+  aggregateAccountSnapshots,
+  makeCurrencyAxisFormatter
 } from '../../lib/chartPlottingUtils';
 
 // Demo datasets
@@ -56,9 +58,88 @@ function saveGraphAccounts(cardId: string, ids: string[]) {
   }).catch(() => {});
 }
 
+function useSyncedGraphAccounts(
+  cardId: string,
+  candidateAccounts: any[],
+  hasLiveAccounts: boolean
+) {
+  const [selectedIds, setSelectedIds] = useState<string[]>(() => {
+    const defaultIds = candidateAccounts.map((a) => a.id);
+    return getSavedGraphAccounts(cardId, defaultIds);
+  });
+
+  useEffect(() => {
+    const syncFromStorageOrDefaults = () => {
+      const candidateIds = candidateAccounts.map((a) => a.id);
+      if (candidateIds.length === 0) return;
+
+      let rawSaved: string | null = null;
+      try {
+        rawSaved = typeof window !== 'undefined' && window.localStorage
+          ? localStorage.getItem(`graph_accounts_filter_${cardId}`)
+          : null;
+      } catch {}
+
+      if (rawSaved === null) {
+        setSelectedIds(candidateIds);
+        return;
+      }
+
+      try {
+        const parsed = JSON.parse(rawSaved);
+        if (Array.isArray(parsed)) {
+          // If user explicitly saved an empty selection ("None"), preserve it.
+          // If saved IDs are stale demo_* IDs while live accounts are now loaded, reset to live IDs.
+          if (parsed.length === 0) {
+            setSelectedIds([]);
+            return;
+          }
+          const candidateSet = new Set(candidateIds);
+          const validSaved = parsed.filter((id: string) => candidateSet.has(id));
+          if (validSaved.length > 0) {
+            setSelectedIds(validSaved);
+          } else if (hasLiveAccounts && parsed.every((id: string) => String(id).startsWith('demo_'))) {
+            setSelectedIds(candidateIds);
+          } else {
+            setSelectedIds([]);
+          }
+        }
+      } catch {
+        setSelectedIds(candidateIds);
+      }
+    };
+
+    syncFromStorageOrDefaults();
+    window.addEventListener('graph-accounts-sync', syncFromStorageOrDefaults);
+    return () => window.removeEventListener('graph-accounts-sync', syncFromStorageOrDefaults);
+  }, [cardId, candidateAccounts, hasLiveAccounts]);
+
+  const toggleAccount = (id: string) => {
+    const updated = selectedIds.includes(id)
+      ? selectedIds.filter((x) => x !== id)
+      : [...selectedIds, id];
+    setSelectedIds(updated);
+    saveGraphAccounts(cardId, updated);
+  };
+
+  const selectAll = () => {
+    const allIds = candidateAccounts.map((a) => a.id);
+    setSelectedIds(allIds);
+    saveGraphAccounts(cardId, allIds);
+  };
+
+  const selectNone = () => {
+    setSelectedIds([]);
+    saveGraphAccounts(cardId, []);
+  };
+
+  return { selectedIds, toggleAccount, selectAll, selectNone };
+}
+
 interface CommonProps {
   cardHeight: CardHeight;
   cardWidth: CardSize;
+  layoutDensity?: string;
   THEME: {
     bg: string;
     card: string;
@@ -76,6 +157,7 @@ interface CommonProps {
   isH1: boolean;
   getTitle: (id: string, fallback: string) => string;
   isEditMode?: boolean;
+  accountSnapshots?: { accountId: string; date: string; balance: number }[];
 }
 
 // -------------------------------------------------------------------------
@@ -111,29 +193,11 @@ export const AssetsLiabilitiesHistoryCard: React.FC<AssetsLiabilitiesHistoryCard
     return [...DEMO_ASSETS, ...DEMO_LIABILITIES];
   }, [hasLiveAccounts, accountsList]);
 
-  const [selectedIds, setSelectedIds] = useState<string[]>(() => {
-    const defaultIds = candidateAccounts.map(a => a.id);
-    return getSavedGraphAccounts('nw_assets_liabilities_history', defaultIds);
-  });
-
-  const toggleAccount = (id: string) => {
-    const updated = selectedIds.includes(id)
-      ? selectedIds.filter(x => x !== id)
-      : [...selectedIds, id];
-    setSelectedIds(updated);
-    saveGraphAccounts('nw_assets_liabilities_history', updated);
-  };
-
-  const selectAll = () => {
-    const allIds = candidateAccounts.map(a => a.id);
-    setSelectedIds(allIds);
-    saveGraphAccounts('nw_assets_liabilities_history', allIds);
-  };
-
-  const selectNone = () => {
-    setSelectedIds([]);
-    saveGraphAccounts('nw_assets_liabilities_history', []);
-  };
+  const { selectedIds, toggleAccount, selectAll, selectNone } = useSyncedGraphAccounts(
+    'nw_assets_liabilities_history',
+    candidateAccounts,
+    hasLiveAccounts
+  );
 
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
@@ -145,12 +209,20 @@ export const AssetsLiabilitiesHistoryCard: React.FC<AssetsLiabilitiesHistoryCard
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  const scaledData = useMemo(() => {
-    const fullAssets = candidateAccounts.filter(a => Number(a.balance) > 0).reduce((sum, a) => sum + Number(a.balance), 0);
-    const fullLiab = Math.abs(candidateAccounts.filter(a => Number(a.balance) < 0).reduce((sum, a) => sum + Number(a.balance), 0));
+  const isLiabilityAccount = (a: any) => {
+    const bal = Number(a.balance);
+    const cat = getAccountCategory(a, classifications);
+    const t = (a.type || '').toLowerCase();
+    const n = (a.name || '').toLowerCase();
+    return bal < 0 || cat === 'credit_card' || t.includes('credit') || n.includes('card');
+  };
 
-    const selectedAssets = candidateAccounts.filter(a => selectedIds.includes(a.id) && Number(a.balance) > 0).reduce((sum, a) => sum + Number(a.balance), 0);
-    const selectedLiab = Math.abs(candidateAccounts.filter(a => selectedIds.includes(a.id) && Number(a.balance) < 0).reduce((sum, a) => sum + Number(a.balance), 0));
+  const scaledData = useMemo(() => {
+    const fullAssets = candidateAccounts.filter(a => !isLiabilityAccount(a) && Number(a.balance) > 0).reduce((sum, a) => sum + Number(a.balance), 0);
+    const fullLiab = candidateAccounts.filter(a => isLiabilityAccount(a)).reduce((sum, a) => sum + Math.abs(Number(a.balance) || 0), 0);
+
+    const selectedAssets = candidateAccounts.filter(a => selectedIds.includes(a.id) && !isLiabilityAccount(a) && Number(a.balance) > 0).reduce((sum, a) => sum + Number(a.balance), 0);
+    const selectedLiab = candidateAccounts.filter(a => selectedIds.includes(a.id) && isLiabilityAccount(a)).reduce((sum, a) => sum + Math.abs(Number(a.balance) || 0), 0);
 
     const assetsRatio = fullAssets > 0 ? selectedAssets / fullAssets : 0;
     const liabRatio = fullLiab > 0 ? selectedLiab / fullLiab : 0;
@@ -160,17 +232,22 @@ export const AssetsLiabilitiesHistoryCard: React.FC<AssetsLiabilitiesHistoryCard
       assets: Number((d.assets * assetsRatio).toFixed(2)),
       liabilities: Number((d.liabilities * liabRatio).toFixed(2)),
     }));
-  }, [selectedIds, candidateAccounts, props.assetsLiabilitiesMonthlyData]);
+  }, [selectedIds, candidateAccounts, props.assetsLiabilitiesMonthlyData, classifications]);
 
   const activeAssetsTotal = useMemo(() => {
-    return candidateAccounts.filter(a => selectedIds.includes(a.id) && Number(a.balance) > 0).reduce((sum, a) => sum + Number(a.balance), 0);
-  }, [selectedIds, candidateAccounts]);
+    return candidateAccounts.filter(a => selectedIds.includes(a.id) && !isLiabilityAccount(a) && Number(a.balance) > 0).reduce((sum, a) => sum + Number(a.balance), 0);
+  }, [selectedIds, candidateAccounts, classifications]);
 
   const activeLiabilitiesTotal = useMemo(() => {
-    return Math.abs(candidateAccounts.filter(a => selectedIds.includes(a.id) && Number(a.balance) < 0).reduce((sum, a) => sum + Number(a.balance), 0));
-  }, [selectedIds, candidateAccounts]);
+    return candidateAccounts.filter(a => selectedIds.includes(a.id) && isLiabilityAccount(a)).reduce((sum, a) => sum + Math.abs(Number(a.balance) || 0), 0);
+  }, [selectedIds, candidateAccounts, classifications]);
 
   const activeNetWorth = activeAssetsTotal - activeLiabilitiesTotal;
+
+  const yAxisTickFormatter = useMemo(
+    () => makeCurrencyAxisFormatter(scaledData.flatMap(d => [d.assets, d.liabilities])),
+    [scaledData]
+  );
 
   const yDomain = useMemo(() => {
     if (!scaledData || scaledData.length === 0) return ['auto', 'auto'];
@@ -296,12 +373,13 @@ export const AssetsLiabilitiesHistoryCard: React.FC<AssetsLiabilitiesHistoryCard
       ) : (
         <div className="w-full flex-1 min-h-0 relative">
           <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={scaledData} margin={{ top: 5, right: 10, left: -15, bottom: 0 }}>
+            <BarChart data={scaledData} margin={{ top: 5, right: 10, left: 0, bottom: 0 }}>
               <XAxis dataKey="month" stroke="#27272A" tick={{ fill: '#A1A1AA', fontSize: 11 }} axisLine={false} tickLine={false} />
               <YAxis
+                width={48}
                 stroke="#27272A"
                 tick={{ fill: '#A1A1AA', fontSize: 10 }}
-                tickFormatter={(val) => `$${(val / 1000).toFixed(0)}k`}
+                tickFormatter={yAxisTickFormatter}
                 axisLine={false}
                 tickLine={false}
                 domain={yDomain}
@@ -328,6 +406,7 @@ interface CashMonthlyTrendCardProps extends CommonProps {
   cashMonthlyData: any[];
   cashTimeframe: 'YTD' | '3M' | '6M' | '1Y';
   setCashTimeframe: (tf: 'YTD' | '3M' | '6M' | '1Y') => void;
+  transactions?: any[];
 }
 
 export const CashMonthlyTrendCard: React.FC<CashMonthlyTrendCardProps> = (props) => {
@@ -341,10 +420,11 @@ export const CashMonthlyTrendCard: React.FC<CashMonthlyTrendCardProps> = (props)
     return raw.filter(a => getAccountCategory(a, classifications) === 'cash');
   }, [hasLiveAccounts, accountsList, classifications]);
 
-  const [selectedIds, setSelectedIds] = useState<string[]>(() => {
-    const defaultIds = candidateAccounts.map(a => a.id);
-    return getSavedGraphAccounts('cash_monthly_trend', defaultIds);
-  });
+  const { selectedIds, toggleAccount, selectAll, selectNone } = useSyncedGraphAccounts(
+    'cash_monthly_trend',
+    candidateAccounts,
+    hasLiveAccounts
+  );
 
   const [granularity, setGranularity] = useState<PlotGranularity>(() => {
     return getSavedPlotGranularity('cash_monthly_trend', 'monthly');
@@ -361,25 +441,6 @@ export const CashMonthlyTrendCard: React.FC<CashMonthlyTrendCardProps> = (props)
     savePlotGranularity('cash_monthly_trend', opt);
   };
 
-  const toggleAccount = (id: string) => {
-    const updated = selectedIds.includes(id)
-      ? selectedIds.filter(x => x !== id)
-      : [...selectedIds, id];
-    setSelectedIds(updated);
-    saveGraphAccounts('cash_monthly_trend', updated);
-  };
-
-  const selectAll = () => {
-    const allIds = candidateAccounts.map(a => a.id);
-    setSelectedIds(allIds);
-    saveGraphAccounts('cash_monthly_trend', allIds);
-  };
-
-  const selectNone = () => {
-    setSelectedIds([]);
-    saveGraphAccounts('cash_monthly_trend', []);
-  };
-
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
       if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
@@ -394,9 +455,43 @@ export const CashMonthlyTrendCard: React.FC<CashMonthlyTrendCardProps> = (props)
     return candidateAccounts.filter(a => selectedIds.includes(a.id)).reduce((sum, a) => sum + Math.max(0, Number(a.balance) || 0), 0);
   }, [selectedIds, candidateAccounts]);
 
+  const selectedCashTransactions = useMemo(() => {
+    if (!hasLiveAccounts || !props.transactions || props.transactions.length === 0) return [];
+    const selectedAccounts = candidateAccounts.filter(a => selectedIds.includes(a.id));
+    if (selectedAccounts.length === 0) return [];
+    const selectedAccountIds = new Set(selectedAccounts.map(a => String(a.id)));
+    const selectedAccountNames = new Set(
+      selectedAccounts.map(a => (a.name || '').toLowerCase()).filter(Boolean)
+    );
+    return props.transactions.filter((tx) => {
+      if (tx.accountId != null && tx.accountId !== '') {
+        return selectedAccountIds.has(String(tx.accountId));
+      }
+      if (tx.accountName) {
+        return selectedAccountNames.has(String(tx.accountName).toLowerCase());
+      }
+      return false;
+    });
+  }, [hasLiveAccounts, props.transactions, candidateAccounts, selectedIds]);
+
+  const cashSnapshots = useMemo(
+    () => aggregateAccountSnapshots(selectedIds, props.accountSnapshots),
+    [selectedIds, props.accountSnapshots]
+  );
+
   const scaledData = useMemo(() => {
-    if (granularity !== 'monthly') {
-      return generateAccountTrajectory(activeTotal, props.cashTimeframe, granularity, 'cash');
+    if (granularity !== 'monthly' || (hasLiveAccounts && (selectedCashTransactions.length > 0 || cashSnapshots.length > 1))) {
+      return generateAccountTrajectory(
+        activeTotal,
+        props.cashTimeframe,
+        granularity,
+        'cash',
+        0,
+        selectedCashTransactions,
+        undefined,
+        undefined,
+        { reconstructFromTransactions: true, snapshots: cashSnapshots }
+      );
     }
 
     const fullChecking = candidateAccounts.filter(a => a.name.toLowerCase().includes('check') || a.type === 'checking').reduce((sum, a) => sum + Math.max(0, Number(a.balance) || 0), 0);
@@ -418,7 +513,12 @@ export const CashMonthlyTrendCard: React.FC<CashMonthlyTrendCardProps> = (props)
         amount: Number((checking + savings).toFixed(2)),
       };
     });
-  }, [granularity, activeTotal, props.cashTimeframe, selectedIds, candidateAccounts, props.cashMonthlyData]);
+  }, [granularity, activeTotal, props.cashTimeframe, selectedIds, candidateAccounts, props.cashMonthlyData, hasLiveAccounts, selectedCashTransactions, cashSnapshots]);
+
+  const yAxisTickFormatter = useMemo(
+    () => makeCurrencyAxisFormatter(scaledData.map(d => d.amount)),
+    [scaledData]
+  );
 
   const yDomain = useMemo(() => {
     if (!scaledData || scaledData.length === 0) return ['auto', 'auto'];
@@ -536,7 +636,7 @@ export const CashMonthlyTrendCard: React.FC<CashMonthlyTrendCardProps> = (props)
       ) : (
         <div className="w-full flex-1 min-h-0 relative">
           <ResponsiveContainer width="100%" height="100%">
-            <AreaChart data={scaledData} margin={{ top: 5, right: 10, left: -15, bottom: 0 }}>
+            <AreaChart data={scaledData} margin={{ top: 5, right: 10, left: 0, bottom: 0 }}>
               <defs>
                 <linearGradient id="cashGradientDynamic" x1="0" y1="0" x2="0" y2="1">
                   <stop offset="5%" stopColor="#10B981" stopOpacity={0.35} />
@@ -545,9 +645,10 @@ export const CashMonthlyTrendCard: React.FC<CashMonthlyTrendCardProps> = (props)
               </defs>
               <XAxis dataKey={granularity === 'monthly' ? 'month' : 'label'} stroke="#27272A" tick={{ fill: '#A1A1AA', fontSize: 11 }} axisLine={false} tickLine={false} minTickGap={20} />
               <YAxis
+                width={48}
                 stroke="#27272A"
                 tick={{ fill: '#A1A1AA', fontSize: 10 }}
-                tickFormatter={(val) => `$${(val / 1000).toFixed(0)}k`}
+                tickFormatter={yAxisTickFormatter}
                 axisLine={false}
                 tickLine={false}
                 domain={yDomain}
@@ -599,10 +700,11 @@ export const InvestPortfolioTrendCard: React.FC<InvestPortfolioTrendCardProps> =
     );
   }, [hasLiveAccounts, accountsList, classifications]);
 
-  const [selectedIds, setSelectedIds] = useState<string[]>(() => {
-    const defaultIds = candidateAccounts.map(a => a.id);
-    return getSavedGraphAccounts('inv_portfolio_trend', defaultIds);
-  });
+  const { selectedIds, toggleAccount, selectAll, selectNone } = useSyncedGraphAccounts(
+    'inv_portfolio_trend',
+    candidateAccounts,
+    hasLiveAccounts
+  );
 
   const [granularity, setGranularity] = useState<PlotGranularity>(() => {
     return getSavedPlotGranularity('inv_portfolio_trend', 'monthly');
@@ -617,25 +719,6 @@ export const InvestPortfolioTrendCard: React.FC<InvestPortfolioTrendCardProps> =
   const handleSelectGranularity = (opt: PlotGranularity) => {
     setGranularity(opt);
     savePlotGranularity('inv_portfolio_trend', opt);
-  };
-
-  const toggleAccount = (id: string) => {
-    const updated = selectedIds.includes(id)
-      ? selectedIds.filter(x => x !== id)
-      : [...selectedIds, id];
-    setSelectedIds(updated);
-    saveGraphAccounts('inv_portfolio_trend', updated);
-  };
-
-  const selectAll = () => {
-    const allIds = candidateAccounts.map(a => a.id);
-    setSelectedIds(allIds);
-    saveGraphAccounts('inv_portfolio_trend', allIds);
-  };
-
-  const selectNone = () => {
-    setSelectedIds([]);
-    saveGraphAccounts('inv_portfolio_trend', []);
   };
 
   useEffect(() => {
@@ -658,9 +741,24 @@ export const InvestPortfolioTrendCard: React.FC<InvestPortfolioTrendCardProps> =
 
   const displayTrendTotal = currentSaahir + currentYasmeen + currentJoint;
 
+  const investSnapshots = useMemo(
+    () => aggregateAccountSnapshots(selectedIds, props.accountSnapshots),
+    [selectedIds, props.accountSnapshots]
+  );
+
   const scaledData = useMemo(() => {
-    if (granularity !== 'monthly') {
-      const basePoints = generateAccountTrajectory(displayTrendTotal, props.investmentsTimeframe, granularity, 'aggressive');
+    if (granularity !== 'monthly' || (hasLiveAccounts && investSnapshots.length > 1)) {
+      const basePoints = generateAccountTrajectory(
+        displayTrendTotal,
+        props.investmentsTimeframe,
+        granularity,
+        'aggressive',
+        0,
+        undefined,
+        undefined,
+        undefined,
+        { reconstructFromTransactions: false, snapshots: investSnapshots }
+      );
       const sRatio = displayTrendTotal > 0 ? currentSaahir / displayTrendTotal : 0;
       const yRatio = displayTrendTotal > 0 ? currentYasmeen / displayTrendTotal : 0;
       const jRatio = displayTrendTotal > 0 ? currentJoint / displayTrendTotal : 0;
@@ -690,7 +788,16 @@ export const InvestPortfolioTrendCard: React.FC<InvestPortfolioTrendCardProps> =
         total: Number((saahir + yasmeen + joint).toFixed(2)),
       };
     });
-  }, [granularity, displayTrendTotal, props.investmentsTimeframe, selectedIds, fullSaahir, fullYasmeen, fullJoint, currentSaahir, currentYasmeen, currentJoint, props.nonRetirementInvestmentsMonthlyData]);
+  }, [granularity, displayTrendTotal, props.investmentsTimeframe, selectedIds, fullSaahir, fullYasmeen, fullJoint, currentSaahir, currentYasmeen, currentJoint, props.nonRetirementInvestmentsMonthlyData, hasLiveAccounts, investSnapshots]);
+
+  const yAxisTickFormatter = useMemo(
+    () => makeCurrencyAxisFormatter(
+      props.investmentsViewMode === 'total'
+        ? scaledData.map(d => d.total)
+        : scaledData.flatMap(d => [d.saahir, d.yasmeen, ...(currentJoint > 0 ? [d.joint] : [])])
+    ),
+    [scaledData, props.investmentsViewMode, currentJoint]
+  );
 
   const yDomain = useMemo(() => {
     if (!scaledData || scaledData.length === 0) return ['auto', 'auto'];
@@ -845,7 +952,7 @@ export const InvestPortfolioTrendCard: React.FC<InvestPortfolioTrendCardProps> =
       ) : (
         <div className="w-full flex-1 min-h-0 relative">
           <ResponsiveContainer width="100%" height="100%">
-            <AreaChart data={scaledData} margin={{ top: 5, right: 10, left: -10, bottom: 0 }}>
+            <AreaChart data={scaledData} margin={{ top: 5, right: 10, left: 0, bottom: 0 }}>
               <defs>
                 <linearGradient id="invNonRetTotalGradDynamic" x1="0" y1="0" x2="0" y2="1">
                   <stop offset="5%" stopColor="#10B981" stopOpacity={0.35} />
@@ -866,9 +973,10 @@ export const InvestPortfolioTrendCard: React.FC<InvestPortfolioTrendCardProps> =
               </defs>
               <XAxis dataKey={granularity === 'monthly' ? 'month' : 'label'} stroke="#27272A" tick={{ fill: '#A1A1AA', fontSize: 11 }} axisLine={false} tickLine={false} minTickGap={20} />
               <YAxis
+                width={48}
                 stroke="#27272A"
                 tick={{ fill: '#A1A1AA', fontSize: 10 }}
-                tickFormatter={(val) => `$${(val / 1000).toFixed(0)}k`}
+                tickFormatter={yAxisTickFormatter}
                 axisLine={false}
                 tickLine={false}
                 domain={yDomain}
@@ -978,10 +1086,11 @@ export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProp
     return allRetirementAccounts;
   }, [allRetirementAccounts, cardPersonFilter, ownership]);
 
-  const [selectedIds, setSelectedIds] = useState<string[]>(() => {
-    const defaultIds = allRetirementAccounts.map(a => a.id);
-    return getSavedGraphAccounts('inv_retirement_bento', defaultIds);
-  });
+  const { selectedIds, toggleAccount, selectAll, selectNone } = useSyncedGraphAccounts(
+    'inv_retirement_bento',
+    allRetirementAccounts,
+    hasLiveAccounts
+  );
 
   const [granularity, setGranularity] = useState<PlotGranularity>(() => {
     return getSavedPlotGranularity('inv_retirement_bento', 'monthly');
@@ -998,25 +1107,6 @@ export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProp
     savePlotGranularity('inv_retirement_bento', opt);
   };
 
-  const toggleAccount = (id: string) => {
-    const updated = selectedIds.includes(id)
-      ? selectedIds.filter(x => x !== id)
-      : [...selectedIds, id];
-    setSelectedIds(updated);
-    saveGraphAccounts('inv_retirement_bento', updated);
-  };
-
-  const selectAll = () => {
-    const allIds = candidateAccounts.map(a => a.id);
-    setSelectedIds(allIds);
-    saveGraphAccounts('inv_retirement_bento', allIds);
-  };
-
-  const selectNone = () => {
-    setSelectedIds([]);
-    saveGraphAccounts('inv_retirement_bento', []);
-  };
-
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
       if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
@@ -1030,8 +1120,8 @@ export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProp
   const fullEmp = useMemo(() => allRetirementAccounts.filter(a => a.type !== 'roth_ira' && !a.name.toLowerCase().includes('roth')).reduce((sum, a) => sum + Math.max(0, Number(a.balance) || 0), 0), [allRetirementAccounts]);
   const fullRoth = useMemo(() => allRetirementAccounts.filter(a => a.type === 'roth_ira' || a.name.toLowerCase().includes('roth')).reduce((sum, a) => sum + Math.max(0, Number(a.balance) || 0), 0), [allRetirementAccounts]);
 
-  const currentEmp = useMemo(() => candidateAccounts.filter(a => (selectedIds.length === 0 || selectedIds.includes(a.id)) && (a.type !== 'roth_ira' && !a.name.toLowerCase().includes('roth'))).reduce((sum, a) => sum + Math.max(0, Number(a.balance) || 0), 0), [selectedIds, candidateAccounts]);
-  const currentRoth = useMemo(() => candidateAccounts.filter(a => (selectedIds.length === 0 || selectedIds.includes(a.id)) && (a.type === 'roth_ira' || a.name.toLowerCase().includes('roth'))).reduce((sum, a) => sum + Math.max(0, Number(a.balance) || 0), 0), [selectedIds, candidateAccounts]);
+  const currentEmp = useMemo(() => candidateAccounts.filter(a => selectedIds.includes(a.id) && (a.type !== 'roth_ira' && !a.name.toLowerCase().includes('roth'))).reduce((sum, a) => sum + Math.max(0, Number(a.balance) || 0), 0), [selectedIds, candidateAccounts]);
+  const currentRoth = useMemo(() => candidateAccounts.filter(a => selectedIds.includes(a.id) && (a.type === 'roth_ira' || a.name.toLowerCase().includes('roth'))).reduce((sum, a) => sum + Math.max(0, Number(a.balance) || 0), 0), [selectedIds, candidateAccounts]);
 
   const activeTotal = currentEmp + currentRoth;
 
@@ -1042,13 +1132,31 @@ export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProp
       return 2650;
     }
     const fullTotal = allRetirementAccounts.reduce((sum, a) => sum + Math.max(0, Number(a.balance) || 0), 0);
-    const ratio = fullTotal > 0 ? activeTotal / fullTotal : 1;
+    const ratio = fullTotal > 0 ? activeTotal / fullTotal : 0;
     return Math.round(props.retirementTotalMonthlyContribution * ratio);
   }, [hasLiveAccounts, cardPersonFilter, allRetirementAccounts, activeTotal, props.retirementTotalMonthlyContribution]);
 
+  const retSnapshots = useMemo(
+    () => aggregateAccountSnapshots(
+      candidateAccounts.filter(a => selectedIds.includes(a.id)).map(a => a.id),
+      props.accountSnapshots
+    ),
+    [candidateAccounts, selectedIds, props.accountSnapshots]
+  );
+
   const scaledData = useMemo(() => {
-    if (granularity !== 'monthly') {
-      const basePoints = generateAccountTrajectory(activeTotal, props.retirementTimeframe, granularity, 'moderate');
+    if (granularity !== 'monthly' || (hasLiveAccounts && retSnapshots.length > 1)) {
+      const basePoints = generateAccountTrajectory(
+        activeTotal,
+        props.retirementTimeframe,
+        granularity,
+        'moderate',
+        0,
+        undefined,
+        undefined,
+        undefined,
+        { reconstructFromTransactions: false, snapshots: retSnapshots }
+      );
       const empRatio = activeTotal > 0 ? currentEmp / activeTotal : 0;
       const rothRatio = activeTotal > 0 ? currentRoth / activeTotal : 0;
       return basePoints.map(pt => ({
@@ -1061,20 +1169,10 @@ export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProp
     }
 
     if (!hasLiveAccounts) {
-      let empDemo = 83200;
-      let rothDemo = 26600;
-      if (cardPersonFilter === 'saahir') {
-        empDemo = 45000;
-        rothDemo = 14500;
-      } else if (cardPersonFilter === 'yasmeen') {
-        empDemo = 38200;
-        rothDemo = 12100;
-      }
+      const demoRatio = activeTotal > 0 ? activeTotal / 109800 : 0;
       return props.retirementMonthlyData.map(d => {
-        const empRatio = empDemo / 83200;
-        const rothRatio = rothDemo / 26600;
-        const employerPlans = Number((d.employerPlans * empRatio).toFixed(2));
-        const rothIRAs = Number((d.rothIRAs * rothRatio).toFixed(2));
+        const employerPlans = Number((d.employerPlans * (fullEmp > 0 ? currentEmp / fullEmp : demoRatio)).toFixed(2));
+        const rothIRAs = Number((d.rothIRAs * (fullRoth > 0 ? currentRoth / fullRoth : demoRatio)).toFixed(2));
         return {
           ...d,
           employerPlans,
@@ -1097,7 +1195,16 @@ export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProp
         total: Number((employerPlans + rothIRAs).toFixed(2)),
       };
     });
-  }, [granularity, activeTotal, props.retirementTimeframe, cardPersonFilter, hasLiveAccounts, fullEmp, fullRoth, currentEmp, currentRoth, props.retirementMonthlyData]);
+  }, [granularity, activeTotal, props.retirementTimeframe, hasLiveAccounts, fullEmp, fullRoth, currentEmp, currentRoth, props.retirementMonthlyData, retSnapshots]);
+
+  const yAxisTickFormatter = useMemo(
+    () => makeCurrencyAxisFormatter(
+      props.retirementViewMode === 'total'
+        ? scaledData.map(d => d.total)
+        : scaledData.flatMap(d => [d.employerPlans, d.rothIRAs])
+    ),
+    [scaledData, props.retirementViewMode]
+  );
 
   const yDomain = useMemo(() => {
     if (!scaledData || scaledData.length === 0) return ['auto', 'auto'];
@@ -1182,7 +1289,7 @@ export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProp
             </span>
           </h3>
           <p className={clsx("text-xs mt-0.5 tabular-nums", THEME.textSecondary)}>
-            Total: ${activeTotal.toLocaleString()} · Monthly: +${props.retirementTotalMonthlyContribution}/mo
+            Total: ${activeTotal.toLocaleString()} · Monthly: +${cardMonthlyContribution}/mo
           </p>
         </div>
 
@@ -1230,6 +1337,7 @@ export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProp
                 const label = filter === 'joint' ? 'Joint' : filter === 'saahir' ? 'Saahir' : 'Yasmeen';
                 return (
                   <button
+                    type="button"
                     key={filter}
                     onClick={() => setCardPersonFilter(filter)}
                     className={clsx(
@@ -1250,6 +1358,7 @@ export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProp
             <div className="flex items-center bg-zinc-900 p-0.5 rounded-lg border border-white/[0.07]">
               {(['breakout', 'total'] as const).map((mode) => (
                 <button
+                  type="button"
                   key={mode}
                   onClick={() => props.setRetirementViewMode(mode)}
                   className={clsx(
@@ -1292,7 +1401,7 @@ export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProp
       ) : (
         <div className="w-full flex-1 min-h-0 relative">
           <ResponsiveContainer width="100%" height="100%">
-            <AreaChart data={scaledData} margin={{ top: 5, right: 10, left: -10, bottom: 0 }}>
+            <AreaChart data={scaledData} margin={{ top: 5, right: 10, left: 0, bottom: 0 }}>
               <defs>
                 <linearGradient id="invRetTotalGradDynamic" x1="0" y1="0" x2="0" y2="1">
                   <stop offset="5%" stopColor="#6366F1" stopOpacity={0.35} />
@@ -1309,9 +1418,10 @@ export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProp
               </defs>
               <XAxis dataKey={granularity === 'monthly' ? 'month' : 'label'} stroke="#27272A" tick={{ fill: '#A1A1AA', fontSize: 11 }} axisLine={false} tickLine={false} minTickGap={20} />
               <YAxis
+                width={48}
                 stroke="#27272A"
                 tick={{ fill: '#A1A1AA', fontSize: 10 }}
-                tickFormatter={(val) => `$${(val / 1000).toFixed(0)}k`}
+                tickFormatter={yAxisTickFormatter}
                 axisLine={false}
                 tickLine={false}
                 domain={yDomain}
@@ -1449,6 +1559,7 @@ export const RetirementProjectionCard: React.FC<RetirementProjectionCardProps> =
             <span className="text-zinc-400 text-[11px] font-medium">Exact Year:</span>
             <div className="flex items-center bg-zinc-900 rounded-lg border border-white/[0.07] overflow-hidden text-xs">
               <button
+                type="button"
                 onClick={() => props.setRetirementTargetYear(Math.max(currentYear + 1, targetYear - 1))}
                 className="px-2.5 py-1 text-[#A1A1AA] hover:text-[#F4F4F5] hover:bg-zinc-800 transition-all font-semibold cursor-pointer"
                 title="Minus 1 Year"
@@ -1459,6 +1570,7 @@ export const RetirementProjectionCard: React.FC<RetirementProjectionCardProps> =
                 {targetYear}
               </span>
               <button
+                type="button"
                 onClick={() => props.setRetirementTargetYear(Math.min(2075, targetYear + 1))}
                 className="px-2.5 py-1 text-[#A1A1AA] hover:text-[#F4F4F5] hover:bg-zinc-800 transition-all font-semibold cursor-pointer"
                 title="Plus 1 Year"
@@ -1474,6 +1586,7 @@ export const RetirementProjectionCard: React.FC<RetirementProjectionCardProps> =
             <div className="flex items-center bg-zinc-900 p-0.5 rounded-lg border border-white/[0.07]">
               {[5, 6, 7, 8, 10].map((rate) => (
                 <button
+                  type="button"
                   key={rate}
                   onClick={() => props.setRetirementAnnualReturn(rate)}
                   className={clsx(
@@ -1512,7 +1625,7 @@ export const RetirementProjectionCard: React.FC<RetirementProjectionCardProps> =
       ) : (
         <div className="w-full flex-1 min-h-0 relative">
           <ResponsiveContainer width="100%" height="100%">
-            <AreaChart data={props.retirementProjectionData} margin={{ top: 5, right: 10, left: -10, bottom: 0 }}>
+            <AreaChart data={props.retirementProjectionData} margin={{ top: 5, right: 10, left: 0, bottom: 0 }}>
               <defs>
                 <linearGradient id="invRetProjNestGrad" x1="0" y1="0" x2="0" y2="1">
                   <stop offset="5%" stopColor="#F59E0B" stopOpacity={0.4} />
@@ -1524,7 +1637,7 @@ export const RetirementProjectionCard: React.FC<RetirementProjectionCardProps> =
                 </linearGradient>
               </defs>
               <XAxis dataKey="year" stroke="#27272A" tick={{ fill: '#A1A1AA', fontSize: 11 }} axisLine={false} tickLine={false} />
-              <YAxis stroke="#27272A" tick={{ fill: '#A1A1AA', fontSize: 10 }} tickFormatter={(val) => val >= 1000000 ? `$${(val / 1000000).toFixed(1)}M` : `$${(val / 1000).toFixed(0)}k`} axisLine={false} tickLine={false} />
+              <YAxis width={48} stroke="#27272A" tick={{ fill: '#A1A1AA', fontSize: 10 }} tickFormatter={makeCurrencyAxisFormatter(props.retirementProjectionData.map((d: any) => Number(d.balance) || 0))} axisLine={false} tickLine={false} />
               <Tooltip
                 contentStyle={{ backgroundColor: '#18181B', border: '1px solid #27272A', borderRadius: '8px', color: '#F4F4F5' }}
                 formatter={(val: number, name: string) => [`$${val.toLocaleString()}`, name]}

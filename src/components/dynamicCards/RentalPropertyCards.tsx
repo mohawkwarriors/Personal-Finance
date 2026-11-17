@@ -19,9 +19,10 @@ import {
   ReferenceLine
 } from 'recharts';
 import clsx from 'clsx';
-import { CardHeight, CardSize } from '../../layoutConfig';
+import { CardHeight, CardSize, getCardPadding } from '../../layoutConfig';
 import { RentalProperty, MaintenanceExpense, RentalCalculations } from '../../types/rental';
 import { calculateRentalMetrics } from '../../lib/rentalStorage';
+import { makeCurrencyAxisFormatter } from '../../lib/chartPlottingUtils';
 
 interface RentalCardProps {
   key?: React.Key;
@@ -31,6 +32,7 @@ interface RentalCardProps {
   onAddExpense: (expense: MaintenanceExpense) => void;
   height: CardHeight;
   size: CardSize;
+  layoutDensity?: string;
   isEditMode?: boolean;
   THEME: {
     bg: string;
@@ -48,9 +50,11 @@ export function RentalPropertyOverviewCard({
   onUpdateProperty,
   height,
   size,
+  layoutDensity,
   THEME,
   isEditMode,
 }: RentalCardProps) {
+  const padding = getCardPadding(height, layoutDensity);
   const [isEditing, setIsEditing] = useState(false);
   const [editForm, setEditForm] = useState(property);
   const metrics = calculateRentalMetrics(property);
@@ -70,7 +74,7 @@ export function RentalPropertyOverviewCard({
 
   if (isH1) {
     return (
-      <div className="w-full h-full flex items-center justify-between p-3 select-text gap-2">
+      <div className={clsx("w-full h-full flex items-center justify-between select-text gap-2", padding)}>
         <div className="flex items-center gap-2.5 min-w-0">
           <div className="w-8 h-8 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400 shrink-0">
             <Home className="w-4 h-4" />
@@ -100,7 +104,7 @@ export function RentalPropertyOverviewCard({
   }
 
   return (
-    <div className="w-full min-h-full flex flex-col justify-between p-3.5 sm:p-5 select-text relative">
+    <div className={clsx("w-full min-h-full flex flex-col justify-between select-text relative", padding)}>
       {/* Header */}
       <div className="flex items-center justify-between gap-2 shrink-0 mb-2 sm:mb-3">
         <div className="flex items-center gap-2.5 min-w-0">
@@ -169,7 +173,7 @@ export function RentalPropertyOverviewCard({
             <div className="p-2.5 sm:p-3 rounded-xl bg-[#18181B] border border-[#27272A]">
               <span className="text-[10px] sm:text-[11px] text-[#A1A1AA] block uppercase font-medium">Loan-to-Value (LTV)</span>
               <span className="text-sm sm:text-lg font-bold text-[#F4F4F5] mt-0.5 block">
-                {metrics.loanToValue}%
+                {metrics.loanToValue.toFixed(1)}%
               </span>
               <span className="text-[10px] text-emerald-400 font-medium mt-0.5 block">
                 Healthy (&lt;75%)
@@ -237,7 +241,7 @@ export function RentalPropertyOverviewCard({
             <div className="flex flex-col">
               <span className="text-[#A1A1AA]">Occupancy Status</span>
               <span className="font-semibold text-emerald-400 mt-0.5">
-                {property.units.length} Units · 100% Leased
+                {property.units.length} Units · {Math.round(metrics.occupancyRate)}% Leased
               </span>
             </div>
           )}
@@ -547,8 +551,10 @@ export function RentalCashflowPnlCard({
   onUpdateProperty,
   height,
   size,
+  layoutDensity,
   THEME,
 }: RentalCardProps) {
+  const padding = getCardPadding(height, layoutDensity);
   const [viewMode, setViewMode] = useState<'monthly' | 'annual'>('monthly');
   const metrics = calculateRentalMetrics(property);
   const isCash = property.monthlyMortgagePI === 0;
@@ -561,6 +567,7 @@ export function RentalCashflowPnlCard({
   const annualIns = property.annualInsurance !== undefined ? Number(property.annualInsurance) : (Number(property.monthlyInsurance) || 0) * 12;
   const annualHoa = property.annualHoa !== undefined ? Number(property.annualHoa) : (Number(property.monthlyHoa) || 0) * 12;
   const annualMaint = property.annualMaintenance !== undefined ? Number(property.annualMaintenance) : 2400;
+  const annualMgmt = (Number(property.monthlyManagementFee) || 0) * 12;
 
   const grossRent = viewMode === 'annual' ? metrics.annualGrossRent : metrics.grossMonthlyRent;
   const mortgagePI = (Number(property.monthlyMortgagePI) || 0) * multiplier;
@@ -568,12 +575,13 @@ export function RentalCashflowPnlCard({
   const insurance = viewMode === 'annual' ? annualIns : annualIns / 12;
   const hoa = viewMode === 'annual' ? annualHoa : annualHoa / 12;
   const maintenanceEst = viewMode === 'annual' ? annualMaint : annualMaint / 12;
-  const totalExpenses = mortgagePI + propertyTax + insurance + hoa + maintenanceEst;
+  const mgmtFee = viewMode === 'annual' ? annualMgmt : annualMgmt / 12;
+  const totalExpenses = mortgagePI + propertyTax + insurance + hoa + maintenanceEst + mgmtFee;
   const netCashFlow = grossRent - totalExpenses;
 
   if (isH1) {
     return (
-      <div className="w-full h-full flex items-center justify-between p-3 select-text gap-3">
+      <div className={clsx("w-full h-full flex items-center justify-between select-text gap-3", padding)}>
         <div className="flex items-center gap-2.5 min-w-0">
           <div className="w-8 h-8 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400 shrink-0">
             <DollarSign className="w-4 h-4" />
@@ -603,7 +611,7 @@ export function RentalCashflowPnlCard({
   }
 
   return (
-    <div className="w-full min-h-full flex flex-col justify-between p-3.5 sm:p-5 select-text">
+    <div className={clsx("w-full min-h-full flex flex-col justify-between select-text", padding)}>
       {/* Header */}
       <div className="flex items-center justify-between gap-2 shrink-0 mb-2 sm:mb-3 flex-wrap">
         <div className="flex items-center gap-2 min-w-0">
@@ -717,6 +725,17 @@ export function RentalCashflowPnlCard({
           </span>
           <span className="font-mono text-[#F4F4F5] shrink-0 pl-2">-${Math.round(maintenanceEst).toLocaleString()}</span>
         </div>
+
+        {/* Management Fee (if any) */}
+        {annualMgmt > 0 && (
+          <div className="flex items-center justify-between p-1.5 sm:p-2 rounded-lg bg-[#18181B]/70 border border-[#27272A]">
+            <span className="text-[#A1A1AA] flex items-center gap-1.5 truncate">
+              <span className="w-2 h-2 rounded-full bg-indigo-400 shrink-0" />
+              Management Fee (Annual: ${annualMgmt.toLocaleString()})
+            </span>
+            <span className="font-mono text-[#F4F4F5] shrink-0 pl-2">-${Math.round(mgmtFee).toLocaleString()}</span>
+          </div>
+        )}
       </div>
     </div>
   );
@@ -726,13 +745,28 @@ export function RentalInvestmentMetricsCard({
   property,
   height,
   size,
+  layoutDensity,
   THEME,
 }: RentalCardProps) {
+  const padding = getCardPadding(height, layoutDensity);
   const metrics = calculateRentalMetrics(property);
   const isCash = property.monthlyMortgagePI === 0;
   const invested = property.initialCashInvested || property.purchasePrice || 350000;
   const appreciation = property.estimatedMarketValue * 0.03;
-  const principalPaydown = property.monthlyMortgagePI > 0 ? property.monthlyMortgagePI * 12 * 0.35 : 0;
+  const monthlyRate = (Number(property.interestRate) || 0) / 100 / 12;
+  const monthlyPI = Number(property.monthlyMortgagePI) || 0;
+  let principalPaydown = 0;
+  if (monthlyPI > 0 && Number(property.mortgageBalance) > 0 && monthlyRate > 0 && monthlyPI > Number(property.mortgageBalance) * monthlyRate) {
+    let bal = Number(property.mortgageBalance);
+    for (let m = 0; m < 12 && bal > 0; m++) {
+      const interest = bal * monthlyRate;
+      const principal = Math.min(bal, monthlyPI - interest);
+      principalPaydown += principal;
+      bal -= principal;
+    }
+  } else if (monthlyPI > 0) {
+    principalPaydown = monthlyPI * 12 * 0.35;
+  }
   const totalReturn = metrics.annualNetCashFlow + principalPaydown + appreciation;
   const totalRoi = ((totalReturn / Math.max(1, invested)) * 100).toFixed(1);
   const isH1 = height === 1;
@@ -741,7 +775,7 @@ export function RentalInvestmentMetricsCard({
 
   if (isH1) {
     return (
-      <div className="w-full h-full flex items-center justify-between p-3 select-text gap-2">
+      <div className={clsx("w-full h-full flex items-center justify-between select-text gap-2", padding)}>
         <div className="flex items-center gap-2 min-w-0">
           <div className="w-8 h-8 rounded-xl bg-blue-500/10 border border-blue-500/20 flex items-center justify-center text-blue-400 shrink-0">
             <Percent className="w-4 h-4" />
@@ -749,24 +783,24 @@ export function RentalInvestmentMetricsCard({
           <div className="min-w-0">
             <span className="text-[10px] text-[#A1A1AA] uppercase tracking-wider block font-medium">Investment Yield</span>
             <span className="text-sm sm:text-lg font-bold text-emerald-400 font-mono">
-              {metrics.capRate}% Cap Rate
+              {metrics.capRate.toFixed(2)}% Cap Rate
             </span>
           </div>
         </div>
         <div className="flex items-center gap-2 sm:gap-4 text-right shrink-0 text-xs">
           <div>
             <span className="text-[10px] text-[#71717A] block">Cash-on-Cash</span>
-            <span className="font-bold text-emerald-400">{metrics.cashOnCashReturn}%</span>
+            <span className="font-bold text-emerald-400">{metrics.cashOnCashReturn.toFixed(2)}%</span>
           </div>
           <div>
             <span className="text-[10px] text-[#71717A] block">{isCash ? 'OER' : 'DSCR'}</span>
             <span className="font-bold text-[#F4F4F5]">
-              {isCash ? `${((metrics.monthlyOperatingExpenses / Math.max(1, metrics.grossMonthlyRent)) * 100).toFixed(0)}%` : `${metrics.dscr}x`}
+              {isCash ? `${((metrics.monthlyOperatingExpenses / Math.max(1, metrics.grossMonthlyRent)) * 100).toFixed(0)}%` : `${metrics.dscr.toFixed(2)}x`}
             </span>
           </div>
           <div className="hidden sm:block">
             <span className="text-[10px] text-[#71717A] block">GRM</span>
-            <span className="font-bold text-[#F4F4F5]">{metrics.grossRentMultiplier}x</span>
+            <span className="font-bold text-[#F4F4F5]">{metrics.grossRentMultiplier.toFixed(1)}x</span>
           </div>
         </div>
       </div>
@@ -774,7 +808,7 @@ export function RentalInvestmentMetricsCard({
   }
 
   return (
-    <div className="w-full min-h-full flex flex-col justify-between p-3.5 sm:p-5 select-text">
+    <div className={clsx("w-full min-h-full flex flex-col justify-between select-text", padding)}>
       {/* Header */}
       <div className="flex items-center justify-between gap-2 shrink-0 mb-2 sm:mb-3">
         <div className="flex items-center gap-2 min-w-0">
@@ -794,12 +828,12 @@ export function RentalInvestmentMetricsCard({
         <div className="p-2 sm:p-2.5 rounded-xl bg-[#18181B] border border-[#27272A] relative group">
           <div className="flex items-center justify-between">
             <span className="text-[10px] sm:text-xs text-[#A1A1AA] uppercase font-medium">Cap Rate</span>
-            <span className="text-[9px] px-1 py-0.2 rounded bg-emerald-500/15 text-emerald-400 font-semibold">
+            <span className="text-[9px] px-1 py-0.5 rounded bg-emerald-500/15 text-emerald-400 font-semibold">
               Top 20%
             </span>
           </div>
           <span className="text-base sm:text-xl font-bold text-[#F4F4F5] mt-0.5 block font-mono">
-            {metrics.capRate}%
+            {metrics.capRate.toFixed(2)}%
           </span>
           <p className="text-[9px] sm:text-[10px] text-[#71717A] mt-0.5 truncate">Annual NOI / Value</p>
         </div>
@@ -808,12 +842,12 @@ export function RentalInvestmentMetricsCard({
         <div className="p-2 sm:p-2.5 rounded-xl bg-[#18181B] border border-[#27272A] relative group">
           <div className="flex items-center justify-between">
             <span className="text-[10px] sm:text-xs text-[#A1A1AA] uppercase font-medium">Cash-on-Cash</span>
-            <span className="text-[9px] px-1 py-0.2 rounded bg-emerald-500/15 text-emerald-400 font-semibold">
+            <span className="text-[9px] px-1 py-0.5 rounded bg-emerald-500/15 text-emerald-400 font-semibold">
               {metrics.cashOnCashReturn >= 7 ? "Excellent" : "Solid"}
             </span>
           </div>
           <span className="text-base sm:text-xl font-bold text-emerald-400 mt-0.5 block font-mono">
-            {metrics.cashOnCashReturn}%
+            {metrics.cashOnCashReturn.toFixed(2)}%
           </span>
           <p className="text-[9px] sm:text-[10px] text-[#71717A] mt-0.5 truncate">
             Net Return / ${Math.round(invested / 1000)}k
@@ -825,7 +859,7 @@ export function RentalInvestmentMetricsCard({
           <div className="p-2 sm:p-2.5 rounded-xl bg-[#18181B] border border-[#27272A] relative group">
             <div className="flex items-center justify-between">
               <span className="text-[10px] sm:text-xs text-[#A1A1AA] uppercase font-medium">OpEx Ratio</span>
-              <span className="text-[9px] px-1 py-0.2 rounded bg-emerald-500/15 text-emerald-400 font-semibold">
+              <span className="text-[9px] px-1 py-0.5 rounded bg-emerald-500/15 text-emerald-400 font-semibold">
                 Optimal
               </span>
             </div>
@@ -838,12 +872,12 @@ export function RentalInvestmentMetricsCard({
           <div className="p-2 sm:p-2.5 rounded-xl bg-[#18181B] border border-[#27272A] relative group">
             <div className="flex items-center justify-between">
               <span className="text-[10px] sm:text-xs text-[#A1A1AA] uppercase font-medium">Debt Cover (DSCR)</span>
-              <span className="text-[9px] px-1 py-0.2 rounded bg-blue-500/15 text-blue-400 font-semibold">
+              <span className="text-[9px] px-1 py-0.5 rounded bg-blue-500/15 text-blue-400 font-semibold">
                 Bankable
               </span>
             </div>
             <span className="text-base sm:text-xl font-bold text-[#F4F4F5] mt-0.5 block font-mono">
-              {metrics.dscr}x
+              {metrics.dscr.toFixed(2)}x
             </span>
             <p className="text-[9px] sm:text-[10px] text-[#71717A] mt-0.5 truncate">NOI / Debt Service</p>
           </div>
@@ -853,12 +887,12 @@ export function RentalInvestmentMetricsCard({
         <div className="p-2 sm:p-2.5 rounded-xl bg-[#18181B] border border-[#27272A] relative group">
           <div className="flex items-center justify-between">
             <span className="text-[10px] sm:text-xs text-[#A1A1AA] uppercase font-medium">Gross Rent Mult.</span>
-            <span className="text-[9px] px-1 py-0.2 rounded bg-purple-500/15 text-purple-400 font-semibold">
+            <span className="text-[9px] px-1 py-0.5 rounded bg-purple-500/15 text-purple-400 font-semibold">
               Favorable
             </span>
           </div>
           <span className="text-base sm:text-xl font-bold text-[#F4F4F5] mt-0.5 block font-mono">
-            {metrics.grossRentMultiplier}x
+            {metrics.grossRentMultiplier.toFixed(1)}x
           </span>
           <p className="text-[9px] sm:text-[10px] text-[#71717A] mt-0.5 truncate">Price / Annual Rent</p>
         </div>
@@ -877,8 +911,10 @@ export function RentalTenantLeasesCard({
   onUpdateProperty,
   height,
   size,
+  layoutDensity,
   THEME,
 }: RentalCardProps) {
+  const padding = getCardPadding(height, layoutDensity);
   const [selectedUnit, setSelectedUnit] = useState<string | null>(null);
   const isH1 = height === 1;
   const isH2 = height === 2;
@@ -899,9 +935,12 @@ export function RentalTenantLeasesCard({
     onUpdateProperty({ ...property, units: updatedUnits });
   };
 
+  const occupiedCount = property.units.filter((u) => u.status === 'occupied').length;
+  const occupancyPct = property.units.length > 0 ? Math.round((occupiedCount / property.units.length) * 100) : 100;
+
   if (isH1) {
     return (
-      <div className="w-full h-full flex items-center justify-between p-3 select-text gap-2">
+      <div className={clsx("w-full h-full flex items-center justify-between select-text gap-2", padding)}>
         <div className="flex items-center gap-2.5 min-w-0">
           <div className="w-8 h-8 rounded-xl bg-purple-500/10 border border-purple-500/20 flex items-center justify-center text-purple-400 shrink-0">
             <Users className="w-4 h-4" />
@@ -909,7 +948,7 @@ export function RentalTenantLeasesCard({
           <div className="min-w-0">
             <h4 className="font-semibold text-xs sm:text-sm text-[#F4F4F5] truncate">Tenant & Lease Tracker</h4>
             <span className="text-[10px] text-emerald-400 font-medium block">
-              {property.units.length} Units · 100% Leased
+              {occupiedCount}/{property.units.length} Units · {occupancyPct}% Leased
             </span>
           </div>
         </div>
@@ -936,7 +975,7 @@ export function RentalTenantLeasesCard({
   }
 
   return (
-    <div className="w-full min-h-full flex flex-col justify-between p-3.5 sm:p-5 select-text">
+    <div className={clsx("w-full min-h-full flex flex-col justify-between select-text", padding)}>
       {/* Header */}
       <div className="flex items-center justify-between gap-2 shrink-0 mb-2 sm:mb-3">
         <div className="flex items-center gap-2 min-w-0">
@@ -945,7 +984,7 @@ export function RentalTenantLeasesCard({
           </div>
           <div className="min-w-0">
             <h3 className="font-bold text-xs sm:text-base text-[#F4F4F5] truncate">Tenant & Lease Tracker</h3>
-            <p className="text-[11px] sm:text-xs text-[#A1A1AA] truncate">{property.units.length} Units • 100% Occupancy</p>
+            <p className="text-[11px] sm:text-xs text-[#A1A1AA] truncate">{occupiedCount}/{property.units.length} Units • {occupancyPct}% Occupancy</p>
           </div>
         </div>
       </div>
@@ -967,7 +1006,7 @@ export function RentalTenantLeasesCard({
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5">
                     <span className="font-bold text-xs sm:text-sm text-[#F4F4F5]">{unit.unitNumber}</span>
-                    <span className="text-[9px] px-1.5 py-0.2 rounded bg-emerald-500/10 text-emerald-400 font-semibold border border-emerald-500/20">
+                    <span className="text-[9px] px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-400 font-semibold border border-emerald-500/20">
                       Occupied
                     </span>
                   </div>
@@ -1026,8 +1065,10 @@ export function RentalMaintenanceCapexCard({
   onAddExpense,
   height,
   size,
+  layoutDensity,
   THEME,
 }: RentalCardProps) {
+  const padding = getCardPadding(height, layoutDensity);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [title, setTitle] = useState('');
   const [amount, setAmount] = useState('');
@@ -1065,7 +1106,7 @@ export function RentalMaintenanceCapexCard({
 
   if (isH1) {
     return (
-      <div className="w-full h-full flex items-center justify-between p-3 select-text gap-2">
+      <div className={clsx("w-full h-full flex items-center justify-between select-text gap-2", padding)}>
         <div className="flex items-center gap-2.5 min-w-0">
           <div className="w-8 h-8 rounded-xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-400 shrink-0">
             <Wrench className="w-4 h-4" />
@@ -1095,7 +1136,7 @@ export function RentalMaintenanceCapexCard({
   }
 
   return (
-    <div className="w-full min-h-full flex flex-col justify-between p-3.5 sm:p-5 select-text relative">
+    <div className={clsx("w-full min-h-full flex flex-col justify-between select-text relative", padding)}>
       {/* Header */}
       <div className="flex items-center justify-between gap-2 shrink-0 mb-2 sm:mb-3">
         <div className="flex items-center gap-2 min-w-0">
@@ -1266,18 +1307,30 @@ export function RentalMaintenanceCapexCard({
 
 export function RentalTaxDepreciationCard({
   property,
+  maintenanceExpenses = [],
   height,
   size,
+  layoutDensity,
   THEME,
 }: RentalCardProps) {
-  const metrics = calculateRentalMetrics(property);
+  const padding = getCardPadding(height, layoutDensity);
+  const metrics = calculateRentalMetrics(property, [], maintenanceExpenses);
   const isH1 = height === 1;
   const isH2 = height === 2;
   const isSmall = size === 'small';
 
+  const mortgage = Number(property.mortgageBalance) || 0;
+  const interestRatePct = Number(property.interestRate) || 0;
+  const estimatedAnnualInterest = (mortgage > 0 && interestRatePct > 0)
+    ? mortgage * (interestRatePct / 100)
+    : (Number(property.monthlyMortgagePI) || 0) * 12 * 0.65;
+  const annualOpEx = metrics.monthlyOperatingExpenses * 12;
+  const taxableIncome = Math.max(0, metrics.annualGrossRent - annualOpEx - estimatedAnnualInterest - metrics.annualDepreciation);
+  const shieldPct = metrics.annualGrossRent > 0 ? Math.min(100, (metrics.taxShieldedIncome / metrics.annualGrossRent) * 100) : 100;
+
   if (isH1) {
     return (
-      <div className="w-full h-full flex items-center justify-between p-3 select-text gap-2">
+      <div className={clsx("w-full h-full flex items-center justify-between select-text gap-2", padding)}>
         <div className="flex items-center gap-2.5 min-w-0">
           <div className="w-8 h-8 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400 shrink-0">
             <FileText className="w-4 h-4" />
@@ -1285,13 +1338,13 @@ export function RentalTaxDepreciationCard({
           <div className="min-w-0">
             <span className="text-[10px] text-[#A1A1AA] uppercase tracking-wider block font-medium">Schedule E Tax Shield</span>
             <span className="text-sm sm:text-lg font-bold text-emerald-400 font-mono">
-              -${metrics.annualDepreciation.toLocaleString()}/yr
+              -${Math.round(metrics.annualDepreciation).toLocaleString()}/yr
             </span>
           </div>
         </div>
         <div className="text-right shrink-0">
           <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 font-semibold block">
-            100% Tax Shielded
+            {shieldPct.toFixed(0)}% Tax Shielded
           </span>
           <span className="text-[10px] text-[#71717A] mt-0.5 block truncate">27.5-Yr Basis</span>
         </div>
@@ -1300,7 +1353,7 @@ export function RentalTaxDepreciationCard({
   }
 
   return (
-    <div className="w-full min-h-full flex flex-col justify-between p-3.5 sm:p-5 select-text">
+    <div className={clsx("w-full min-h-full flex flex-col justify-between select-text", padding)}>
       {/* Header */}
       <div className="flex items-center justify-between gap-2 shrink-0 mb-2 sm:mb-3">
         <div className="flex items-center gap-2 min-w-0">
@@ -1318,7 +1371,7 @@ export function RentalTaxDepreciationCard({
         <div className="flex items-center justify-between">
           <span className="text-[11px] sm:text-xs text-[#A1A1AA]">Annual Paper Depreciation Deduction</span>
           <span className="text-sm sm:text-base font-bold text-emerald-400 font-mono">
-            -${metrics.annualDepreciation.toLocaleString()}/yr
+            -${Math.round(metrics.annualDepreciation).toLocaleString()}/yr
           </span>
         </div>
         <p className="text-[10px] sm:text-[11px] text-[#71717A] truncate">
@@ -1329,27 +1382,29 @@ export function RentalTaxDepreciationCard({
       <div className="space-y-1.5 text-xs flex-1 overflow-hidden no-scrollbar pr-1">
         <div className="flex items-center justify-between p-1.5 sm:p-2 rounded-lg bg-[#18181B] border border-[#27272A]">
           <span className="text-[#A1A1AA] text-[11px] sm:text-xs">Annual Gross Rent Collected</span>
-          <span className="font-semibold text-[#F4F4F5] font-mono text-xs sm:text-sm">+${metrics.annualGrossRent.toLocaleString()}</span>
+          <span className="font-semibold text-[#F4F4F5] font-mono text-xs sm:text-sm">+${Math.round(metrics.annualGrossRent).toLocaleString()}</span>
         </div>
         {property.monthlyMortgagePI > 0 && (
           <div className="flex items-center justify-between p-1.5 sm:p-2 rounded-lg bg-[#18181B] border border-[#27272A]">
-            <span className="text-[#A1A1AA] text-[11px] sm:text-xs">Mortgage Interest Write-Off (~65%)</span>
-            <span className="font-semibold text-rose-400 font-mono text-xs sm:text-sm">-${Math.round(property.monthlyMortgagePI * 12 * 0.65).toLocaleString()}</span>
+            <span className="text-[#A1A1AA] text-[11px] sm:text-xs">Estimated Mortgage Interest Write-Off</span>
+            <span className="font-semibold text-rose-400 font-mono text-xs sm:text-sm">-${Math.round(estimatedAnnualInterest).toLocaleString()}</span>
           </div>
         )}
         <div className="flex items-center justify-between p-1.5 sm:p-2 rounded-lg bg-[#18181B] border border-[#27272A]">
           <span className="text-[#A1A1AA] text-[11px] sm:text-xs">Operating Expenses (Tax, Ins, Maint)</span>
-          <span className="font-semibold text-rose-400 font-mono text-xs sm:text-sm">-${(metrics.monthlyOperatingExpenses * 12).toLocaleString()}</span>
+          <span className="font-semibold text-rose-400 font-mono text-xs sm:text-sm">-${Math.round(annualOpEx).toLocaleString()}</span>
         </div>
         <div className="flex items-center justify-between p-1.5 sm:p-2 rounded-lg bg-[#18181B] border border-[#27272A]">
           <span className="text-[#A1A1AA] text-[11px] sm:text-xs">Residential Building Depreciation</span>
-          <span className="font-semibold text-emerald-400 font-mono text-xs sm:text-sm">-${metrics.annualDepreciation.toLocaleString()}</span>
+          <span className="font-semibold text-emerald-400 font-mono text-xs sm:text-sm">-${Math.round(metrics.annualDepreciation).toLocaleString()}</span>
         </div>
       </div>
 
       <div className="mt-2 p-2 sm:p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-between text-xs">
         <span className="text-emerald-400 font-medium text-[11px] sm:text-xs truncate pr-2">Estimated Taxable Rental Income</span>
-        <span className="font-bold text-emerald-300 font-mono text-xs sm:text-sm shrink-0">$0.00 (Fully Tax-Shielded)</span>
+        <span className="font-bold text-emerald-300 font-mono text-xs sm:text-sm shrink-0">
+          {taxableIncome <= 0 ? '$0.00 (Fully Tax-Shielded)' : `$${Math.round(taxableIncome).toLocaleString()} (${shieldPct.toFixed(0)}% Shielded)`}
+        </span>
       </div>
     </div>
   );
@@ -1360,25 +1415,27 @@ interface RentalStatCardProps {
   key?: React.Key;
   property: RentalProperty;
   THEME: any;
+  layoutDensity?: string;
 }
 
-export function RentalStatCashflowCard({ property, THEME }: RentalStatCardProps) {
+export function RentalStatCashflowCard({ property, THEME, layoutDensity }: RentalStatCardProps) {
+  const padding = getCardPadding(1, layoutDensity);
   const metrics = calculateRentalMetrics(property);
   return (
-    <div className="w-full h-full flex items-center justify-between p-3 select-text">
+    <div className={clsx("w-full h-full flex items-center justify-between select-text", padding)}>
       <div className="flex items-center gap-3">
         <div className="w-9 h-9 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400 shrink-0">
           <DollarSign className="w-4 h-4" />
         </div>
         <div>
           <span className="text-xs text-[#A1A1AA] uppercase font-semibold tracking-wider block">Net Rental Cashflow</span>
-          <span className="text-base sm:text-lg font-bold text-emerald-400 block mt-0.5">
+          <span className="text-base sm:text-lg font-bold text-emerald-400 tabular-nums block mt-0.5">
             +${metrics.monthlyNetCashFlow.toLocaleString()}<span className="text-xs text-[#A1A1AA] font-normal">/mo</span>
           </span>
         </div>
       </div>
       <div className="text-right">
-        <span className="text-[10px] text-emerald-400 font-semibold px-2 py-0.5 rounded bg-emerald-500/10 border border-emerald-500/20">
+        <span className="text-[10px] text-emerald-400 font-semibold tabular-nums px-2 py-0.5 rounded bg-emerald-500/10 border border-emerald-500/20">
           +${metrics.annualNetCashFlow.toLocaleString()}/yr
         </span>
       </div>
@@ -1386,18 +1443,19 @@ export function RentalStatCashflowCard({ property, THEME }: RentalStatCardProps)
   );
 }
 
-export function RentalStatEquityCard({ property, THEME }: RentalStatCardProps) {
+export function RentalStatEquityCard({ property, THEME, layoutDensity }: RentalStatCardProps) {
+  const padding = getCardPadding(1, layoutDensity);
   const metrics = calculateRentalMetrics(property);
   const isCash = property.monthlyMortgagePI === 0;
   return (
-    <div className="w-full h-full flex items-center justify-between p-3 select-text">
+    <div className={clsx("w-full h-full flex items-center justify-between select-text", padding)}>
       <div className="flex items-center gap-3">
         <div className="w-9 h-9 rounded-xl bg-blue-500/10 border border-blue-500/20 flex items-center justify-center text-blue-400 shrink-0">
           <Home className="w-4 h-4" />
         </div>
         <div>
           <span className="text-xs text-[#A1A1AA] uppercase font-semibold tracking-wider block">Property Equity</span>
-          <span className="text-base sm:text-lg font-bold text-[#F4F4F5] block mt-0.5">
+          <span className="text-base sm:text-lg font-bold text-[#F4F4F5] tabular-nums block mt-0.5">
             ${metrics.equity.toLocaleString()}
           </span>
         </div>
@@ -1406,11 +1464,11 @@ export function RentalStatEquityCard({ property, THEME }: RentalStatCardProps) {
         {isCash ? (
           <>
             <span className="text-xs text-emerald-400 font-semibold block">100% Equity</span>
-            <span className="text-[10px] text-[#A1A1AA]">Free & Clear</span>
+            <span className="text-[10px] text-[#A1A1AA]">Free &amp; Clear</span>
           </>
         ) : (
           <>
-            <span className="text-xs text-[#A1A1AA] block">{metrics.loanToValue}% LTV</span>
+            <span className="text-xs text-[#A1A1AA] tabular-nums block">{metrics.loanToValue.toFixed(1)}% LTV</span>
             <span className="text-[10px] text-emerald-400 font-medium">Low Risk</span>
           </>
         )}
@@ -1419,47 +1477,50 @@ export function RentalStatEquityCard({ property, THEME }: RentalStatCardProps) {
   );
 }
 
-export function RentalStatOccupancyCard({ property, THEME }: RentalStatCardProps) {
+export function RentalStatOccupancyCard({ property, THEME, layoutDensity }: RentalStatCardProps) {
+  const padding = getCardPadding(1, layoutDensity);
   const metrics = calculateRentalMetrics(property);
+  const occupiedCount = property.units.filter((u) => u.status === 'occupied').length;
   return (
-    <div className="w-full h-full flex items-center justify-between p-3 select-text">
+    <div className={clsx("w-full h-full flex items-center justify-between select-text", padding)}>
       <div className="flex items-center gap-3">
         <div className="w-9 h-9 rounded-xl bg-purple-500/10 border border-purple-500/20 flex items-center justify-center text-purple-400 shrink-0">
           <Users className="w-4 h-4" />
         </div>
         <div>
           <span className="text-xs text-[#A1A1AA] uppercase font-semibold tracking-wider block">Occupancy Rate</span>
-          <span className="text-base sm:text-lg font-bold text-[#F4F4F5] block mt-0.5">
-            {metrics.occupancyRate}%
+          <span className="text-base sm:text-lg font-bold text-[#F4F4F5] tabular-nums block mt-0.5">
+            {Math.round(metrics.occupancyRate)}%
           </span>
         </div>
       </div>
       <div className="text-right">
-        <span className="text-xs text-emerald-400 font-semibold block">{property.units.length}/{property.units.length} Units</span>
-        <span className="text-[10px] text-[#A1A1AA]">Full Leases</span>
+        <span className="text-xs text-emerald-400 font-semibold tabular-nums block">{occupiedCount}/{property.units.length} Units</span>
+        <span className="text-[10px] text-[#A1A1AA]">{occupiedCount === property.units.length ? 'Full Leases' : `${property.units.length - occupiedCount} Vacant`}</span>
       </div>
     </div>
   );
 }
 
-export function RentalStatGrossIncomeCard({ property, THEME }: RentalStatCardProps) {
+export function RentalStatGrossIncomeCard({ property, THEME, layoutDensity }: RentalStatCardProps) {
+  const padding = getCardPadding(1, layoutDensity);
   const metrics = calculateRentalMetrics(property);
   return (
-    <div className="w-full h-full flex items-center justify-between p-3 select-text">
+    <div className={clsx("w-full h-full flex items-center justify-between select-text", padding)}>
       <div className="flex items-center gap-3">
         <div className="w-9 h-9 rounded-xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-400 shrink-0">
           <Building className="w-4 h-4" />
         </div>
         <div>
           <span className="text-xs text-[#A1A1AA] uppercase font-semibold tracking-wider block">Gross Rental Inflow</span>
-          <span className="text-base sm:text-lg font-bold text-[#F4F4F5] block mt-0.5">
+          <span className="text-base sm:text-lg font-bold text-[#F4F4F5] tabular-nums block mt-0.5">
             ${metrics.grossMonthlyRent.toLocaleString()}<span className="text-xs text-[#A1A1AA] font-normal">/mo</span>
           </span>
         </div>
       </div>
       <div className="text-right">
         <span className="text-[10px] text-[#A1A1AA] block">Annual Gross</span>
-        <span className="text-xs font-semibold text-[#F4F4F5]">${metrics.annualGrossRent.toLocaleString()}</span>
+        <span className="text-xs font-semibold text-[#F4F4F5] tabular-nums">${metrics.annualGrossRent.toLocaleString()}</span>
       </div>
     </div>
   );
@@ -1473,8 +1534,10 @@ export function RentalCashflowTrendCard({
   maintenanceExpenses = [],
   height = 3,
   size = 'medium',
+  layoutDensity,
   THEME,
 }: RentalCardProps) {
+  const padding = getCardPadding(height, layoutDensity);
   const [chartType, setChartType] = useState<'area' | 'bar'>('area');
   const metrics = calculateRentalMetrics(property);
   const isCash = property.monthlyMortgagePI === 0;
@@ -1486,36 +1549,44 @@ export function RentalCashflowTrendCard({
   const fixedTax = (property.annualPropertyTax !== undefined ? property.annualPropertyTax / 12 : property.monthlyPropertyTax) || 0;
   const fixedIns = (property.annualInsurance !== undefined ? property.annualInsurance / 12 : property.monthlyInsurance) || 0;
   const fixedHoa = (property.annualHoa !== undefined ? property.annualHoa / 12 : property.monthlyHoa) || 0;
+  const fixedMgmt = Number(property.monthlyManagementFee) || 0;
   const fixedMortgage = Number(property.monthlyMortgagePI) || 0;
 
-  const monthNames = ['Oct', 'Nov', 'Dec', 'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep'];
+  const now = new Date();
+  const monthlyMaintReserve = (Number(property.annualMaintenance) || 0) / 12;
+  const rawChartData = Array.from({ length: 12 }).map((_, idx) => {
+    const d = new Date(now.getFullYear(), now.getMonth() - (11 - idx), 1);
+    const monthKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+    const monthLabel = d.toLocaleDateString('en-US', { month: 'short' });
 
-  const chartData = monthNames.map((m, idx) => {
-    // Dynamic variance for maintenance/utilities/turnover to reflect real-world cash flow
-    const maintVariations = [120, 240, 90, 480, 150, 80, 310, 190, 110, 250, 410, 160];
-    const maintCost = maintVariations[idx % maintVariations.length];
+    const loggedMaintForMonth = maintenanceExpenses
+      .filter((exp) => exp && (!exp.propertyId || exp.propertyId === property.id) && String(exp.date || '').slice(0, 7) === monthKey)
+      .reduce((sum, exp) => sum + (Number(exp.amount) || 0), 0);
+
+    const maintCost = maintenanceExpenses.length > 0 ? loggedMaintForMonth : monthlyMaintReserve;
     const gross = baseGross;
-    const totalExp = fixedMortgage + fixedTax + fixedIns + fixedHoa + maintCost;
-    const net = gross - totalExp;
+    const totalExpExact = fixedMortgage + fixedTax + fixedIns + fixedHoa + fixedMgmt + maintCost;
+    const netExact = gross - totalExpExact;
 
     return {
-      month: m,
+      month: monthLabel,
       grossRent: gross,
-      expenses: totalExp,
-      netCashFlow: net,
+      expenses: Math.round(totalExpExact),
+      netCashFlow: Math.round(netExact),
+      netCashFlowExact: netExact,
       mortgage: fixedMortgage,
-      operatingExp: fixedTax + fixedIns + fixedHoa + maintCost,
+      operatingExp: fixedTax + fixedIns + fixedHoa + fixedMgmt + maintCost,
     };
   });
+  const chartData = rawChartData;
 
-  const avgMonthlyNet = Math.round(
-    chartData.reduce((acc, d) => acc + d.netCashFlow, 0) / chartData.length
-  );
-  const totalAnnualNet = chartData.reduce((acc, d) => acc + d.netCashFlow, 0);
+  const avgMonthlyNetExact = rawChartData.reduce((acc, d) => acc + d.netCashFlowExact, 0) / rawChartData.length;
+  const avgMonthlyNet = Math.round(avgMonthlyNetExact);
+  const totalAnnualNet = Math.round(rawChartData.reduce((acc, d) => acc + d.netCashFlowExact, 0));
 
   if (isH1) {
     return (
-      <div className="w-full h-full flex items-center justify-between p-3 select-text gap-2">
+      <div className={clsx("w-full h-full flex items-center justify-between select-text gap-2", padding)}>
         <div className="flex items-center gap-2.5 min-w-0">
           <div className="w-8 h-8 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400 shrink-0">
             <TrendingUp className="w-4 h-4" />
@@ -1538,7 +1609,7 @@ export function RentalCashflowTrendCard({
   }
 
   return (
-    <div className="w-full min-h-full flex flex-col justify-between p-3.5 sm:p-5 select-text">
+    <div className={clsx("w-full min-h-full flex flex-col justify-between select-text", padding)}>
       {/* Header */}
       <div className="flex items-center justify-between gap-2 shrink-0 mb-2 sm:mb-3 flex-wrap">
         <div className="flex items-center gap-2.5 min-w-0">
@@ -1556,9 +1627,10 @@ export function RentalCashflowTrendCard({
         {/* Chart View Toggle */}
         <div className="flex items-center gap-1 bg-[#18181B] p-0.5 rounded-lg border border-[#27272A] text-xs shrink-0">
           <button
+            type="button"
             onClick={() => setChartType('area')}
             className={clsx(
-              'px-2 py-0.5 rounded text-[11px] font-medium transition',
+              'px-2 py-0.5 rounded text-[11px] font-medium transition cursor-pointer',
               chartType === 'area'
                 ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
                 : 'text-[#A1A1AA] hover:text-[#F4F4F5]'
@@ -1567,9 +1639,10 @@ export function RentalCashflowTrendCard({
             Net Area
           </button>
           <button
+            type="button"
             onClick={() => setChartType('bar')}
             className={clsx(
-              'px-2 py-0.5 rounded text-[11px] font-medium transition',
+              'px-2 py-0.5 rounded text-[11px] font-medium transition cursor-pointer',
               chartType === 'bar'
                 ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
                 : 'text-[#A1A1AA] hover:text-[#F4F4F5]'
@@ -1599,7 +1672,7 @@ export function RentalCashflowTrendCard({
         <div className="p-2 sm:p-2.5 rounded-xl bg-[#18181B] border border-[#27272A]">
           <span className="text-[10px] text-[#A1A1AA] uppercase tracking-wider block font-medium">Net Margin</span>
           <span className="text-sm sm:text-base font-bold text-emerald-400 font-mono mt-0.5 block">
-            {baseGross > 0 ? Math.round((avgMonthlyNet / baseGross) * 100) : 0}%
+            {baseGross > 0 ? ((avgMonthlyNetExact / baseGross) * 100).toFixed(1) : '0.0'}%
           </span>
         </div>
       </div>
@@ -1608,7 +1681,7 @@ export function RentalCashflowTrendCard({
       <div className={clsx('w-full min-h-[140px] flex-1 mt-1', isH2 ? 'h-[140px]' : 'h-[190px]')}>
         <ResponsiveContainer width="100%" height="100%">
           {chartType === 'area' ? (
-            <AreaChart data={chartData} margin={{ top: 8, right: 8, left: -20, bottom: 0 }}>
+            <AreaChart data={chartData} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
               <defs>
                 <linearGradient id="colorCashflow" x1="0" y1="0" x2="0" y2="1">
                   <stop offset="5%" stopColor="#10b981" stopOpacity={0.4} />
@@ -1618,11 +1691,12 @@ export function RentalCashflowTrendCard({
               <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#27272A" />
               <XAxis dataKey="month" stroke="#71717A" fontSize={10} tickLine={false} axisLine={false} />
               <YAxis
+                width={48}
                 stroke="#71717A"
                 fontSize={10}
                 tickLine={false}
                 axisLine={false}
-                tickFormatter={(val) => `$${val}`}
+                tickFormatter={makeCurrencyAxisFormatter(chartData.map(d => d.netCashFlow))}
               />
               <Tooltip
                 contentStyle={{
@@ -1650,15 +1724,16 @@ export function RentalCashflowTrendCard({
               />
             </AreaChart>
           ) : (
-            <BarChart data={chartData} margin={{ top: 8, right: 8, left: -20, bottom: 0 }}>
+            <BarChart data={chartData} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
               <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#27272A" />
               <XAxis dataKey="month" stroke="#71717A" fontSize={10} tickLine={false} axisLine={false} />
               <YAxis
+                width={48}
                 stroke="#71717A"
                 fontSize={10}
                 tickLine={false}
                 axisLine={false}
-                tickFormatter={(val) => `$${val}`}
+                tickFormatter={makeCurrencyAxisFormatter(chartData.flatMap(d => [d.grossRent, d.expenses]))}
               />
               <Tooltip
                 contentStyle={{
@@ -1704,8 +1779,10 @@ export function RentalEquityOverTimeCard({
   property,
   height = 3,
   size = 'medium',
+  layoutDensity,
   THEME,
 }: RentalCardProps) {
+  const padding = getCardPadding(height, layoutDensity);
   const [timeframe, setTimeframe] = useState<'5yr' | '10yr' | '30yr'>('10yr');
   const metrics = calculateRentalMetrics(property);
   const isCash = property.monthlyMortgagePI === 0;
@@ -1718,41 +1795,57 @@ export function RentalEquityOverTimeCard({
   const currentYear = new Date().getFullYear();
   const yearsSpan = timeframe === '5yr' ? 5 : timeframe === '10yr' ? 10 : 30;
 
-  // Project property value with a modest, conservative 3.2% annual appreciation
-  // and mortgage amortization (or 100% equity if paid in cash)
+  // Project property value with a conservative 3.2% annual appreciation
+  // and standard monthly mortgage amortization using property interestRate & monthlyMortgagePI
+  const monthlyRate = (Number(property.interestRate) || 0) / 100 / 12;
+  const monthlyPI = Number(property.monthlyMortgagePI) || 0;
   const projectionData = Array.from({ length: yearsSpan + 1 }).map((_, i) => {
     const yr = currentYear + i;
-    const value = Math.round(currentVal * Math.pow(1.032, i));
+    const exactValue = currentVal * Math.pow(1.032, i);
 
-    let loanRemaining = 0;
+    let exactLoanRemaining = 0;
     if (!isCash && currentLoan > 0) {
-      // Standard 30-year amortizing loan curve
-      const totalMonths = 360;
-      const monthsElapsed = i * 12;
-      const remainingRatio = Math.max(0, 1 - monthsElapsed / totalMonths);
-      // Accelerated principal reduction curve
-      loanRemaining = Math.round(currentLoan * Math.pow(remainingRatio, 1.15));
+      if (monthlyPI > currentLoan * monthlyRate) {
+        let bal = currentLoan;
+        const months = i * 12;
+        for (let m = 0; m < months && bal > 0; m++) {
+          const interest = bal * monthlyRate;
+          const principal = Math.min(bal, monthlyPI - interest);
+          bal = Math.max(0, bal - principal);
+        }
+        exactLoanRemaining = bal;
+      } else {
+        const remainingRatio = Math.max(0, 1 - (i * 12) / 360);
+        exactLoanRemaining = currentLoan * remainingRatio;
+      }
     }
 
-    const equity = Math.max(0, value - loanRemaining);
-    const equityPct = value > 0 ? Math.round((equity / value) * 100) : 100;
+    const exactEquity = Math.max(0, exactValue - exactLoanRemaining);
+    const equityPct = exactValue > 0 ? Math.round((exactEquity / exactValue) * 100) : 100;
 
     return {
       year: i === 0 ? 'Now' : `'${String(yr).slice(-2)}`,
       fullYear: yr,
-      propertyValue: value,
-      loanBalance: loanRemaining,
-      equity: equity,
+      propertyValue: Math.round(exactValue),
+      loanBalance: Math.round(exactLoanRemaining),
+      equity: Math.round(exactEquity),
+      exactEquity,
       equityPercent: equityPct,
     };
   });
 
-  const projectedEndingEquity = projectionData[projectionData.length - 1].equity;
-  const equityGrowth = projectedEndingEquity - metrics.equity;
+  const equityYAxisFormatter = makeCurrencyAxisFormatter(
+    projectionData.flatMap((d) => [d.equity, ...(!isCash && currentLoan > 0 ? [d.loanBalance] : [])])
+  );
+
+  const projectedEndingEquityExact = projectionData[projectionData.length - 1].exactEquity;
+  const projectedEndingEquity = Math.round(projectedEndingEquityExact);
+  const equityGrowthExact = projectedEndingEquityExact - metrics.equity;
+  const equityGrowth = Math.round(equityGrowthExact);
 
   if (isH1) {
     return (
-      <div className="w-full h-full flex items-center justify-between p-3 select-text gap-2">
+      <div className={clsx("w-full h-full flex items-center justify-between select-text gap-2", padding)}>
         <div className="flex items-center gap-2.5 min-w-0">
           <div className="w-8 h-8 rounded-xl bg-blue-500/10 border border-blue-500/20 flex items-center justify-center text-blue-400 shrink-0">
             <Building className="w-4 h-4" />
@@ -1769,7 +1862,7 @@ export function RentalEquityOverTimeCard({
             +${equityGrowth.toLocaleString()} Growth
           </span>
           <span className="text-[10px] text-[#71717A]">
-            {isCash ? '100% Free & Clear' : `${metrics.loanToValue}% LTV Amortizing`}
+            {isCash ? '100% Free & Clear' : `${metrics.loanToValue.toFixed(1)}% LTV Amortizing`}
           </span>
         </div>
       </div>
@@ -1777,7 +1870,7 @@ export function RentalEquityOverTimeCard({
   }
 
   return (
-    <div className="w-full min-h-full flex flex-col justify-between p-3.5 sm:p-5 select-text">
+    <div className={clsx("w-full min-h-full flex flex-col justify-between select-text", padding)}>
       {/* Header */}
       <div className="flex items-center justify-between gap-2 shrink-0 mb-2 sm:mb-3 flex-wrap">
         <div className="flex items-center gap-2.5 min-w-0">
@@ -1821,7 +1914,7 @@ export function RentalEquityOverTimeCard({
             ${metrics.equity.toLocaleString()}
           </span>
           <span className="text-[10px] text-emerald-400 block">
-            {isCash ? '100% Owned' : `${100 - metrics.loanToValue}% Owned`}
+            {isCash ? '100% Owned' : `${(100 - metrics.loanToValue).toFixed(1)}% Owned`}
           </span>
         </div>
 
@@ -1841,7 +1934,7 @@ export function RentalEquityOverTimeCard({
             +${equityGrowth.toLocaleString()}
           </span>
           <span className="text-[10px] text-[#71717A] block">
-            +{metrics.equity > 0 ? Math.round((equityGrowth / metrics.equity) * 100) : 0}% Gain
+            +{metrics.equity > 0 ? Math.round((equityGrowthExact / metrics.equity) * 100) : 0}% Gain
           </span>
         </div>
       </div>
@@ -1849,7 +1942,7 @@ export function RentalEquityOverTimeCard({
       {/* Chart Canvas */}
       <div className={clsx('w-full min-h-[140px] flex-1 mt-1', isH2 ? 'h-[140px]' : 'h-[190px]')}>
         <ResponsiveContainer width="100%" height="100%">
-          <AreaChart data={projectionData} margin={{ top: 8, right: 8, left: -10, bottom: 0 }}>
+          <AreaChart data={projectionData} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
             <defs>
               <linearGradient id="colorEquity" x1="0" y1="0" x2="0" y2="1">
                 <stop offset="5%" stopColor="#3b82f6" stopOpacity={0.4} />
@@ -1863,11 +1956,12 @@ export function RentalEquityOverTimeCard({
             <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#27272A" />
             <XAxis dataKey="year" stroke="#71717A" fontSize={10} tickLine={false} axisLine={false} />
             <YAxis
+              width={48}
               stroke="#71717A"
               fontSize={10}
               tickLine={false}
               axisLine={false}
-              tickFormatter={(val) => `$${(val / 1000).toFixed(0)}k`}
+              tickFormatter={equityYAxisFormatter}
             />
             <Tooltip
               contentStyle={{

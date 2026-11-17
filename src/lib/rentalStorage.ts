@@ -292,7 +292,7 @@ export function loadRentalProperties(): RentalProperty[] {
     const raw = localStorage.getItem(RENTAL_STORAGE_KEY);
     if (!raw) return DEFAULT_RENTAL_PROPERTIES;
     const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed) || parsed.length === 0) return DEFAULT_RENTAL_PROPERTIES;
+    if (!Array.isArray(parsed)) return DEFAULT_RENTAL_PROPERTIES;
 
     // Migrate properties so default is cash purchase and annual expenses are normalized
     return parsed.map((p: any) => {
@@ -406,7 +406,11 @@ export function syncRentalDataFromServer(serverData: any): void {
   }
 }
 
-export function calculateRentalMetrics(property: RentalProperty): RentalCalculations {
+export function calculateRentalMetrics(
+  property: RentalProperty,
+  upgrades: PropertyUpgrade[] = [],
+  maintenanceExpenses: MaintenanceExpense[] = []
+): RentalCalculations {
   const grossMonthlyRent = property.units.reduce((acc, u) => {
     return u.status !== 'vacant' ? acc + (Number(u.monthlyRent) || 0) : acc;
   }, 0);
@@ -450,17 +454,37 @@ export function calculateRentalMetrics(property: RentalProperty): RentalCalculat
 
   const equity = Math.max(0, marketValue - mortgage);
 
-  // 27.5 year straight line depreciation for residential rental real estate (excluding land)
-  const depreciableBasis = Math.max(0, (property.purchasePrice || 0) - (property.landValue || 0));
-  const annualDepreciation = depreciableBasis / 27.5;
+  // Straight-line 27.5-year depreciation + MACRS capital improvements from upgrades
+  const propUpgrades = upgrades.filter((u) => !u.propertyId || u.propertyId === property.id);
+  const cap27_5 = propUpgrades
+    .filter((u) => u.taxTreatment === 'capital_improvement_27_5' || (u.adjustedBasisImpact && u.taxTreatment !== 'capital_improvement_15' && u.taxTreatment !== 'capital_improvement_5'))
+    .reduce((sum, u) => sum + (Number(u.totalCost) || 0), 0);
+  const cap15 = propUpgrades
+    .filter((u) => u.taxTreatment === 'capital_improvement_15')
+    .reduce((sum, u) => sum + (Number(u.totalCost) || 0), 0);
+  const cap5 = propUpgrades
+    .filter((u) => u.taxTreatment === 'capital_improvement_5')
+    .reduce((sum, u) => sum + (Number(u.totalCost) || 0), 0);
+  const immediateUpgradeWriteoffs = propUpgrades
+    .filter((u) => u.taxTreatment === 'de_minimis_safe_harbor' || u.taxTreatment === 'routine_repair_schedule_e')
+    .reduce((sum, u) => sum + (Number(u.totalCost) || 0), 0);
+  const immediateMaintDeductions = maintenanceExpenses
+    .filter((m) => (!m.propertyId || m.propertyId === property.id) && m.taxDeductibleType === 'immediate_expense')
+    .reduce((sum, m) => sum + (Number(m.amount) || 0), 0);
 
-  // Taxable income approximation on Schedule E: Gross Rent - OpEx - Mortgage Interest - Depreciation
+  const depreciableBasis = Math.max(0, (property.purchasePrice || 0) - (property.landValue || 0) + cap27_5);
+  const annualDepreciation = (depreciableBasis / 27.5) + (cap15 / 15) + (cap5 / 5);
+
+  // Schedule E taxable rental income: Gross Rent - OpEx - Mortgage Interest - Depreciation - Immediate Write-offs
   const interestRatePct = Number(property.interestRate) || 0;
   const estimatedAnnualInterest = (mortgage > 0 && interestRatePct > 0)
     ? mortgage * (interestRatePct / 100)
     : monthlyDebtService * 12 * 0.65;
   const annualOpEx = monthlyOperatingExpenses * 12;
-  const taxableRentalIncome = Math.max(0, annualGrossRent - annualOpEx - estimatedAnnualInterest - annualDepreciation);
+  const taxableRentalIncome = Math.max(
+    0,
+    annualGrossRent - annualOpEx - estimatedAnnualInterest - annualDepreciation - immediateUpgradeWriteoffs - immediateMaintDeductions
+  );
   const taxShieldedIncome = Math.max(0, annualGrossRent - taxableRentalIncome);
 
   const totalUnits = property.units.length;
@@ -477,14 +501,14 @@ export function calculateRentalMetrics(property: RentalProperty): RentalCalculat
     annualNOI,
     monthlyNetCashFlow,
     annualNetCashFlow,
-    capRate: Number(capRate.toFixed(2)),
-    cashOnCashReturn: Number(cashOnCashReturn.toFixed(2)),
-    loanToValue: Number(loanToValue.toFixed(1)),
-    grossRentMultiplier: Number(grossRentMultiplier.toFixed(1)),
-    dscr: Number(dscr.toFixed(2)),
+    capRate,
+    cashOnCashReturn,
+    loanToValue,
+    grossRentMultiplier,
+    dscr,
     equity,
-    annualDepreciation: Math.round(annualDepreciation),
-    taxShieldedIncome: Math.round(taxShieldedIncome),
-    occupancyRate: Math.round(occupancyRate),
+    annualDepreciation,
+    taxShieldedIncome,
+    occupancyRate,
   };
 }

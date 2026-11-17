@@ -24,6 +24,7 @@ export interface SubscriptionItem {
 interface CardProps {
   cardHeight: CardHeight;
   cardWidth: CardSize;
+  layoutDensity?: string;
   THEME: {
     bg: string;
     card: string;
@@ -73,6 +74,7 @@ const PRESET_DEMO_SUBSCRIPTIONS: SubscriptionItem[] = [
 export const RecurringSubscriptionsCard: React.FC<CardProps> = ({
   cardHeight,
   cardWidth,
+  layoutDensity,
   THEME,
   accounts = [],
   transactions = [],
@@ -83,7 +85,7 @@ export const RecurringSubscriptionsCard: React.FC<CardProps> = ({
   getTitle = (_, fallback) => fallback,
   customIcons = {},
 }) => {
-  const padding = getCardPadding(cardHeight);
+  const padding = getCardPadding(cardHeight, layoutDensity);
   const isH1 = cardHeight === 1;
   const isH2 = cardHeight === 2;
   const isH3 = cardHeight === 3;
@@ -144,8 +146,10 @@ export const RecurringSubscriptionsCard: React.FC<CardProps> = ({
     const list: SubscriptionItem[] = [];
     const seenNames = new Set<string>();
 
-    // 1. Auto-detected from live transactions if available
-    const autoDetected = detectRecurringObligations(transactions);
+    // 1. Auto-detected from live transactions only if recurringExpensesList wasn't already supplied
+    const autoDetected = (recurringExpensesList && recurringExpensesList.length > 0)
+      ? []
+      : detectRecurringObligations(transactions);
     autoDetected.forEach(item => {
       const normName = item.name.trim().toLowerCase();
       if (!seenNames.has(normName)) {
@@ -319,8 +323,9 @@ export const RecurringSubscriptionsCard: React.FC<CardProps> = ({
         <div className="flex items-center gap-1.5 shrink-0">
           {!isH1 && (
             <button
+              type="button"
               onClick={() => setIsModalOpen(true)}
-              className="flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-zinc-200 bg-zinc-800/70 border border-white/[0.08] rounded-lg hover:bg-zinc-800 hover:text-white transition-colors whitespace-nowrap"
+              className="flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-zinc-200 bg-zinc-800/70 border border-white/[0.08] rounded-lg hover:bg-zinc-800 hover:text-white transition-colors whitespace-nowrap cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5 text-zinc-400" />
               <span className="hidden sm:inline">Add Recurring</span>
@@ -371,7 +376,7 @@ export const RecurringSubscriptionsCard: React.FC<CardProps> = ({
                   <div className="flex items-center gap-1.5">
                     <span className="font-medium text-[#F4F4F5] truncate">{sub.name}</span>
                     {sub.isAutoDetected && (
-                      <span className="text-[10px] text-zinc-400 bg-zinc-800/70 border border-white/[0.05] px-1.5 py-0.2 rounded">Synced</span>
+                      <span className="text-[10px] text-zinc-400 bg-zinc-800/70 border border-white/[0.05] px-1.5 py-0.5 rounded">Synced</span>
                     )}
                   </div>
                   <div className="flex items-center gap-1.5 text-[11px] text-[#A1A1AA] mt-0.5">
@@ -401,10 +406,11 @@ export const RecurringSubscriptionsCard: React.FC<CardProps> = ({
             <div className="flex items-center gap-1 p-0.5 bg-zinc-900/90 border border-white/[0.06] rounded-lg overflow-x-auto no-scrollbar">
               {['All', 'Entertainment', 'Software & AI', 'Utilities & Phone', 'Health & Fitness', 'Housing & Bills'].map((cat) => (
                 <button
+                  type="button"
                   key={cat}
                   onClick={() => setSelectedCategory(cat)}
                   className={clsx(
-                    "px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0",
+                    "px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer",
                     selectedCategory === cat
                       ? "bg-zinc-800 text-[#F4F4F5] shadow-xs"
                       : "text-[#A1A1AA] hover:text-zinc-200"
@@ -427,7 +433,7 @@ export const RecurringSubscriptionsCard: React.FC<CardProps> = ({
                   className="w-full bg-zinc-900/70 border border-white/[0.07] rounded-lg pl-8 pr-2.5 py-1 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-zinc-500 transition-colors"
                 />
                 {searchQuery && (
-                  <button onClick={() => setSearchQuery('')} className="absolute right-2 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-white">
+                  <button type="button" onClick={() => setSearchQuery('')} className="absolute right-2 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-white cursor-pointer">
                     <X className="w-3 h-3" />
                   </button>
                 )}
@@ -476,12 +482,12 @@ export const RecurringSubscriptionsCard: React.FC<CardProps> = ({
                           {sub.name}
                         </span>
                         {sub.isAutoDetected && (
-                          <span className="text-[10px] font-medium text-zinc-400 bg-zinc-800/60 px-1.5 py-0.2 rounded border border-white/[0.06] shrink-0">
+                          <span className="text-[10px] font-medium text-zinc-400 bg-zinc-800/60 px-1.5 py-0.5 rounded border border-white/[0.06] shrink-0">
                             Synced
                           </span>
                         )}
                         {!sub.isActive && (
-                          <span className="text-[10px] font-medium text-zinc-500 bg-zinc-800/60 px-1.5 py-0.2 rounded shrink-0">
+                          <span className="text-[10px] font-medium text-zinc-500 bg-zinc-800/60 px-1.5 py-0.5 rounded shrink-0">
                             Paused
                           </span>
                         )}
@@ -512,18 +518,20 @@ export const RecurringSubscriptionsCard: React.FC<CardProps> = ({
                     {/* Action buttons */}
                     <div className="flex items-center gap-1 opacity-80 group-hover:opacity-100">
                       <button
+                        type="button"
                         onClick={() => handleTogglePause(sub.id)}
                         title={sub.isActive ? "Pause subscription tracking" : "Reactivate subscription"}
-                        className="p-1.5 rounded-lg border border-white/[0.06] bg-zinc-800/60 text-zinc-400 hover:text-white transition-colors"
+                        className="p-1.5 rounded-lg border border-white/[0.06] bg-zinc-800/60 text-zinc-400 hover:text-white transition-colors cursor-pointer"
                       >
                         {sub.isActive ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
                       </button>
 
                       {sub.id.startsWith('custom_') && (
                         <button
+                          type="button"
                           onClick={() => handleDeleteCustomSub(sub.id)}
                           title="Delete custom subscription"
-                          className="p-1.5 rounded-lg bg-zinc-800/60 text-zinc-400 hover:text-rose-400 border border-white/[0.06] hover:border-rose-500/30 transition-colors"
+                          className="p-1.5 rounded-lg bg-zinc-800/60 text-zinc-400 hover:text-rose-400 border border-white/[0.06] hover:border-rose-500/30 transition-colors cursor-pointer"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>

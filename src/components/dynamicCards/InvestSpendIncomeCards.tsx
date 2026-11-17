@@ -6,11 +6,13 @@ import {
 import { XAxis, YAxis, Tooltip, ResponsiveContainer, BarChart, Bar } from 'recharts';
 import clsx from 'clsx';
 import { CardHeight, CardSize, getCardPadding } from '../../layoutConfig';
-import { cleanTransactionName, isTrueIncomeTransaction, isEligibleSpendTransaction } from '../../lib/transactionUtils';
+import { cleanTransactionName, isTrueIncomeTransaction, isEligibleSpendTransaction, resolveTransactionCategory, calculateTrailingYearMonthlyBurn } from '../../lib/transactionUtils';
+import { getAccountCategory } from '../../lib/accountClassification';
 
 interface CardProps {
   cardHeight: CardHeight;
   cardWidth: CardSize;
+  layoutDensity?: string;
   THEME: {
     bg: string;
     card: string;
@@ -26,12 +28,19 @@ interface CardProps {
   totalSpending?: number;
 }
 
-const CustomTooltip = ({ active, payload, label }: any) => {
+const CustomTooltip = ({ active, payload, label, suffix = '', prefix = '' }: any) => {
   if (active && payload && payload.length) {
     return (
-      <div className="bg-[#18181B] border border-[#27272A] px-2.5 py-1.5 rounded-lg shadow-xl text-xs">
+      <div className="bg-[#18181B] border border-[#27272A] px-2.5 py-1.5 rounded-lg shadow-xl text-xs space-y-0.5">
         <span className="text-[#A1A1AA] block">{label}</span>
-        <span className="text-[#F4F4F5] font-semibold">{payload[0].value}</span>
+        {payload.map((entry: any) => (
+          <div key={entry.dataKey || entry.name} className="flex items-center justify-between gap-3">
+            <span className="text-[#A1A1AA] capitalize">{entry.name || entry.dataKey}:</span>
+            <span className="text-[#F4F4F5] font-semibold tabular-nums">
+              {prefix}{Number(entry.value).toLocaleString()}{suffix}
+            </span>
+          </div>
+        ))}
       </div>
     );
   }
@@ -41,21 +50,25 @@ const CustomTooltip = ({ active, payload, label }: any) => {
 // 1. Asset Allocation vs Target Model
 export const AssetAllocationTargetsCard: React.FC<CardProps> = ({
   cardHeight,
+  layoutDensity,
   THEME,
   accounts = [],
   isSimpleFinConnected = false,
 }) => {
-  const padding = getCardPadding(cardHeight);
+  const padding = getCardPadding(cardHeight, layoutDensity);
   const isH1 = cardHeight === 1;
   const isH2 = cardHeight === 2;
   const isH3 = cardHeight === 3;
   const isH4 = cardHeight === 4;
 
-  const totalAssets = accounts.filter(a => Number(a.balance) > 0).reduce((sum, a) => sum + Number(a.balance), 0);
-  const cashAccounts = accounts.filter(a => (a.type || '').includes('check') || (a.type || '').includes('sav') || (a.type || '').includes('cash'));
+  const totalAssets = accounts.filter(a => Number(a.balance) > 0 && getAccountCategory(a) !== 'credit_card').reduce((sum, a) => sum + Number(a.balance), 0);
+  const cashAccounts = accounts.filter(a => getAccountCategory(a) === 'cash');
   const cashTotal = cashAccounts.reduce((sum, a) => sum + Math.max(0, Number(a.balance)), 0);
 
-  const investAccounts = accounts.filter(a => (a.type || '').includes('invest') || (a.type || '').includes('brokerage') || (a.type || '').includes('retire'));
+  const investAccounts = accounts.filter(a => {
+    const cat = getAccountCategory(a);
+    return cat === 'investment_taxable' || cat === 'investment_retirement';
+  });
   const investTotal = investAccounts.reduce((sum, a) => sum + Math.max(0, Number(a.balance)), 0);
 
   const usEqPct = isSimpleFinConnected ? (totalAssets > 0 ? Math.round((investTotal * 0.8 / totalAssets) * 100) : 0) : 72;
@@ -138,12 +151,12 @@ export const AssetAllocationTargetsCard: React.FC<CardProps> = ({
           </div>
           <div className="h-28 w-full">
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={compareData} margin={{ top: 5, right: 5, bottom: 0, left: -25 }}>
+              <BarChart data={compareData} margin={{ top: 5, right: 5, bottom: 0, left: 0 }}>
                 <XAxis dataKey="cat" tick={{ fill: '#A1A1AA', fontSize: 10 }} axisLine={false} tickLine={false} />
-                <YAxis tick={{ fill: '#71717A', fontSize: 9 }} axisLine={false} tickLine={false} />
-                <Tooltip content={<CustomTooltip />} />
-                <Bar dataKey="actual" fill="#10B981" radius={[4, 4, 0, 0]} />
-                <Bar dataKey="target" fill="#3F3F46" radius={[4, 4, 0, 0]} />
+                <YAxis width={38} tick={{ fill: '#71717A', fontSize: 9 }} tickFormatter={(v) => `${v}%`} axisLine={false} tickLine={false} />
+                <Tooltip content={<CustomTooltip suffix="%" />} />
+                <Bar dataKey="actual" name="Actual" fill="#10B981" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="target" name="Target" fill="#3F3F46" radius={[4, 4, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -163,11 +176,12 @@ export const AssetAllocationTargetsCard: React.FC<CardProps> = ({
 // 2. Dividend Income Schedule
 export const DividendCalendarCard: React.FC<CardProps> = ({
   cardHeight,
+  layoutDensity,
   THEME,
   transactions = [],
   isSimpleFinConnected = false,
 }) => {
-  const padding = getCardPadding(cardHeight);
+  const padding = getCardPadding(cardHeight, layoutDensity);
   const isH1 = cardHeight === 1;
   const isH2 = cardHeight === 2;
   const isH3 = cardHeight === 3;
@@ -185,11 +199,21 @@ export const DividendCalendarCard: React.FC<CardProps> = ({
   const annualized = monthlyAvgDiv * 12;
   const displayTotal = isSimpleFinConnected ? (annualized > 0 ? `$${annualized.toFixed(2)}/yr` : '$0.00/yr') : '$1,680/yr';
 
+  const quarterTotals: Record<'Q1' | 'Q2' | 'Q3' | 'Q4', number> = { Q1: 0, Q2: 0, Q3: 0, Q4: 0 };
+  divTxs.forEach((t) => {
+    if (!t.date) return;
+    const d = new Date(String(t.date).includes('T') ? t.date : `${t.date}T12:00:00`);
+    if (isNaN(d.getTime())) return;
+    const q = Math.floor(d.getMonth() / 3) + 1;
+    const key = `Q${q}` as 'Q1' | 'Q2' | 'Q3' | 'Q4';
+    quarterTotals[key] += Number(t.amount) || 0;
+  });
+
   const divData = [
-    { q: 'Q1', amount: isSimpleFinConnected ? Math.round(totalDiv * 3) : 385 },
-    { q: 'Q2', amount: isSimpleFinConnected ? Math.round(totalDiv * 3) : 410 },
-    { q: 'Q3', amount: isSimpleFinConnected ? Math.round(totalDiv * 3) : 425 },
-    { q: 'Q4 (Est)', amount: isSimpleFinConnected ? Math.round(totalDiv * 3) : 460 },
+    { q: 'Q1', amount: isSimpleFinConnected ? Math.round(quarterTotals.Q1) : 385 },
+    { q: 'Q2', amount: isSimpleFinConnected ? Math.round(quarterTotals.Q2) : 410 },
+    { q: 'Q3', amount: isSimpleFinConnected ? Math.round(quarterTotals.Q3) : 425 },
+    { q: 'Q4', amount: isSimpleFinConnected ? Math.round(quarterTotals.Q4) : 460 },
   ];
 
   return (
@@ -240,11 +264,11 @@ export const DividendCalendarCard: React.FC<CardProps> = ({
           </div>
           <div className="h-28 w-full">
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={divData} margin={{ top: 5, right: 5, bottom: 0, left: -25 }}>
+              <BarChart data={divData} margin={{ top: 5, right: 5, bottom: 0, left: 0 }}>
                 <XAxis dataKey="q" tick={{ fill: '#A1A1AA', fontSize: 10 }} axisLine={false} tickLine={false} />
-                <YAxis tick={{ fill: '#71717A', fontSize: 9 }} axisLine={false} tickLine={false} />
-                <Tooltip content={<CustomTooltip />} />
-                <Bar dataKey="amount" fill="#F59E0B" radius={[4, 4, 0, 0]} />
+                <YAxis width={42} tick={{ fill: '#71717A', fontSize: 9 }} tickFormatter={(v) => `$${v}`} axisLine={false} tickLine={false} />
+                <Tooltip content={<CustomTooltip prefix="$" />} />
+                <Bar dataKey="amount" name="Dividends" fill="#F59E0B" radius={[4, 4, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -264,11 +288,12 @@ export const DividendCalendarCard: React.FC<CardProps> = ({
 // 3. Capital Gains & Tax-Loss Harvesting
 export const CapitalGainsTaxLossCard: React.FC<CardProps> = ({
   cardHeight,
+  layoutDensity,
   THEME,
   accounts = [],
   isSimpleFinConnected = false,
 }) => {
-  const padding = getCardPadding(cardHeight);
+  const padding = getCardPadding(cardHeight, layoutDensity);
   const isH1 = cardHeight === 1;
   const isH2 = cardHeight === 2;
   const isH3 = cardHeight === 3;
@@ -344,11 +369,12 @@ export const CapitalGainsTaxLossCard: React.FC<CardProps> = ({
 // 4. Subscriptions & Recurring Auditor
 export const SubscriptionsOptimizerCard: React.FC<CardProps> = ({
   cardHeight,
+  layoutDensity,
   THEME,
   transactions = [],
   isSimpleFinConnected = false,
 }) => {
-  const padding = getCardPadding(cardHeight);
+  const padding = getCardPadding(cardHeight, layoutDensity);
   const isH1 = cardHeight === 1;
   const isH2 = cardHeight === 2;
   const isH3 = cardHeight === 3;
@@ -448,12 +474,13 @@ export const SubscriptionsOptimizerCard: React.FC<CardProps> = ({
 // 5. Discretionary Safe-to-Spend Gauge
 export const DiscretionaryAllowanceCard: React.FC<CardProps> = ({
   cardHeight,
+  layoutDensity,
   THEME,
   accounts = [],
   transactions = [],
   isSimpleFinConnected = false,
 }) => {
-  const padding = getCardPadding(cardHeight);
+  const padding = getCardPadding(cardHeight, layoutDensity);
   const isH1 = cardHeight === 1;
   const isH2 = cardHeight === 2;
   const isH3 = cardHeight === 3;
@@ -463,11 +490,20 @@ export const DiscretionaryAllowanceCard: React.FC<CardProps> = ({
   const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
   const daysLeft = Math.max(1, daysInMonth - now.getDate());
 
-  const cashAccounts = accounts.filter(a => (a.type || '').includes('check') || (a.type || '').includes('sav') || (a.type || '').includes('cash'));
-  const totalCash = cashAccounts.reduce((sum, a) => sum + Math.max(0, Number(a.balance)), 0);
-  const monthlyBurn = Math.abs(transactions.filter(t => isEligibleSpendTransaction(t, t.category)).reduce((sum, t) => sum + Number(t.amount), 0));
+  const cashAccounts = accounts.filter(a => getAccountCategory(a) === 'cash');
+  const totalCash = cashAccounts.reduce((sum, a) => sum + Math.max(0, Number(a.balance) || 0), 0);
+  const currentMonthSpendTxs = transactions.filter(t => {
+    if (!t?.date || Number(t.amount) >= 0) return false;
+    if (!isEligibleSpendTransaction(t, accounts)) return false;
+    const d = new Date(String(t.date).includes('T') ? t.date : `${t.date}T12:00:00`);
+    return !isNaN(d.getTime()) && d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth();
+  });
+  const currentMonthBurn = currentMonthSpendTxs.reduce((sum, t) => sum + Math.abs(Number(t.amount) || 0), 0);
+  const monthlyBurn = currentMonthBurn > 0
+    ? currentMonthBurn
+    : calculateTrailingYearMonthlyBurn(transactions, accounts, {}, isSimpleFinConnected).avgMonthlyBurn;
   const freeCash = Math.max(0, totalCash - (monthlyBurn * 0.4));
-  const dailySafe = Number((freeCash / daysLeft).toFixed(2));
+  const dailySafe = freeCash / daysLeft;
 
   const displayDaily = isSimpleFinConnected ? (dailySafe > 0 ? dailySafe : 0) : 58.50;
   const displayPool = isSimpleFinConnected ? freeCash : 409.50;
@@ -533,17 +569,19 @@ export const DiscretionaryAllowanceCard: React.FC<CardProps> = ({
 // 6. Top Merchants Spend Breakdown
 export const MerchantLeaderboardCard: React.FC<CardProps> = ({
   cardHeight,
+  layoutDensity,
   THEME,
+  accounts = [],
   transactions = [],
   isSimpleFinConnected = false,
 }) => {
-  const padding = getCardPadding(cardHeight);
+  const padding = getCardPadding(cardHeight, layoutDensity);
   const isH1 = cardHeight === 1;
   const isH2 = cardHeight === 2;
   const isH3 = cardHeight === 3;
   const isH4 = cardHeight === 4;
 
-  const expenseTxs = transactions.filter(t => isEligibleSpendTransaction(t, t.category));
+  const expenseTxs = transactions.filter(t => Number(t.amount) < 0 && isEligibleSpendTransaction(t, accounts));
   const merchantMap: Record<string, { name: string; amount: number; count: number }> = {};
 
   expenseTxs.forEach(t => {
@@ -650,11 +688,12 @@ export const MerchantLeaderboardCard: React.FC<CardProps> = ({
 // 7. Tax Deductions & Withholding Tracker
 export const TaxWithholdingTrackerCard: React.FC<CardProps> = ({
   cardHeight,
+  layoutDensity,
   THEME,
   transactions = [],
   isSimpleFinConnected = false,
 }) => {
-  const padding = getCardPadding(cardHeight);
+  const padding = getCardPadding(cardHeight, layoutDensity);
   const isH1 = cardHeight === 1;
   const isH2 = cardHeight === 2;
   const isH3 = cardHeight === 3;
@@ -742,11 +781,12 @@ export const TaxWithholdingTrackerCard: React.FC<CardProps> = ({
 // 8. Income Streams Diversification Index
 export const IncomeDiversificationCard: React.FC<CardProps> = ({
   cardHeight,
+  layoutDensity,
   THEME,
   transactions = [],
   isSimpleFinConnected = false,
 }) => {
-  const padding = getCardPadding(cardHeight);
+  const padding = getCardPadding(cardHeight, layoutDensity);
   const isH1 = cardHeight === 1;
   const isH2 = cardHeight === 2;
   const isH3 = cardHeight === 3;
@@ -837,29 +877,54 @@ export const IncomeDiversificationCard: React.FC<CardProps> = ({
 };
 
 // 9. 50/30/20 Paycheck Flow Allocator
+const PAYCHECK_NEEDS_CATEGORIES = new Set([
+  'Rent', 'Mortgage', 'Housing', 'Utilities', 'Groceries',
+  'Transportation', 'Healthcare', 'Health/Beauty', 'Insurance',
+  'Taxes', 'Debt', 'Loans',
+]);
+
 export const PaycheckSplitterCard: React.FC<CardProps> = ({
   cardHeight,
+  layoutDensity,
   THEME,
+  accounts = [],
   transactions = [],
   isSimpleFinConnected = false,
 }) => {
-  const padding = getCardPadding(cardHeight);
+  const padding = getCardPadding(cardHeight, layoutDensity);
   const isH1 = cardHeight === 1;
   const isH2 = cardHeight === 2;
   const isH3 = cardHeight === 3;
   const isH4 = cardHeight === 4;
 
   const totalInflow = transactions.filter(t => isTrueIncomeTransaction(t)).reduce((sum, t) => sum + Number(t.amount), 0);
-  const totalSpend = Math.abs(transactions.filter(t => isEligibleSpendTransaction(t, t.category)).reduce((sum, t) => sum + Number(t.amount), 0));
+  const spendTxs = transactions.filter(t => Number(t.amount) < 0 && isEligibleSpendTransaction(t, accounts));
+  const totalSpend = spendTxs.reduce((sum, t) => sum + Math.abs(Number(t.amount) || 0), 0);
   const income = isSimpleFinConnected ? (totalInflow > 0 ? totalInflow : 0) : 8536;
 
-  const needsAmt = Math.round(totalSpend * 0.65);
-  const wantsAmt = Math.round(totalSpend * 0.35);
-  const saveAmt = Math.max(0, income - totalSpend);
+  let needsAmt = 0;
+  let wantsAmt = 0;
+  if (spendTxs.length > 0) {
+    for (const tx of spendTxs) {
+      const cat = resolveTransactionCategory(tx);
+      const amt = Math.abs(Number(tx.amount) || 0);
+      if (PAYCHECK_NEEDS_CATEGORIES.has(cat)) {
+        needsAmt += amt;
+      } else {
+        wantsAmt += amt;
+      }
+    }
+  } else if (!isSimpleFinConnected) {
+    needsAmt = totalSpend * 0.65;
+    wantsAmt = totalSpend * 0.35;
+  }
 
-  const needsPct = income > 0 ? Math.round((needsAmt / income) * 100) : (isSimpleFinConnected ? 0 : 48);
-  const wantsPct = income > 0 ? Math.round((wantsAmt / income) * 100) : (isSimpleFinConnected ? 0 : 25);
-  const savePct = income > 0 ? Math.max(0, 100 - needsPct - wantsPct) : (isSimpleFinConnected ? 0 : 27);
+  const saveAmt = Math.max(0, income - totalSpend);
+  const denom = Math.max(income, totalSpend);
+
+  const needsPct = denom > 0 ? Math.round((needsAmt / denom) * 100) : (isSimpleFinConnected ? 0 : 48);
+  const wantsPct = denom > 0 ? Math.round((wantsAmt / denom) * 100) : (isSimpleFinConnected ? 0 : 25);
+  const savePct = denom > 0 ? Math.max(0, 100 - needsPct - wantsPct) : (isSimpleFinConnected ? 0 : 27);
 
   return (
     <div className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
@@ -897,17 +962,17 @@ export const PaycheckSplitterCard: React.FC<CardProps> = ({
         <div className="grid grid-cols-3 gap-1.5 text-center my-auto">
           <div className="p-1.5 rounded-lg bg-[#18181B] border border-[#27272A]">
             <span className="text-[10px] text-[#71717A] block">Needs (50%)</span>
-            <span className="text-xs font-semibold text-blue-400">${needsAmt.toLocaleString()}</span>
+            <span className="text-xs font-semibold text-blue-400">${Math.round(needsAmt).toLocaleString()}</span>
             <span className="text-[9px] text-[#A1A1AA] block">{needsPct}%</span>
           </div>
           <div className="p-1.5 rounded-lg bg-[#18181B] border border-[#27272A]">
             <span className="text-[10px] text-[#71717A] block">Wants (30%)</span>
-            <span className="text-xs font-semibold text-purple-400">${wantsAmt.toLocaleString()}</span>
+            <span className="text-xs font-semibold text-purple-400">${Math.round(wantsAmt).toLocaleString()}</span>
             <span className="text-[9px] text-[#A1A1AA] block">{wantsPct}%</span>
           </div>
           <div className="p-1.5 rounded-lg bg-emerald-500/10 border border-emerald-500/30">
             <span className="text-[10px] text-emerald-300 block">Save (20%)</span>
-            <span className="text-xs font-semibold text-emerald-400">${saveAmt.toLocaleString()}</span>
+            <span className="text-xs font-semibold text-emerald-400">${Math.round(saveAmt).toLocaleString()}</span>
             <span className="text-[9px] text-emerald-300 block">{savePct}%</span>
           </div>
         </div>
@@ -917,15 +982,15 @@ export const PaycheckSplitterCard: React.FC<CardProps> = ({
         <div className="my-auto space-y-2 py-1 text-xs">
           <div className="p-2 rounded bg-[#18181B] border border-[#27272A] flex justify-between items-center">
             <span className="text-[#A1A1AA]">Needs Allocation (Housing/Bills):</span>
-            <span className="text-blue-400 font-semibold">${needsAmt.toLocaleString()} ({needsPct}%)</span>
+            <span className="text-blue-400 font-semibold">${Math.round(needsAmt).toLocaleString()} ({needsPct}%)</span>
           </div>
           <div className="p-2 rounded bg-[#18181B] border border-[#27272A] flex justify-between items-center">
             <span className="text-[#A1A1AA]">Discretionary & Wants:</span>
-            <span className="text-purple-400 font-semibold">${wantsAmt.toLocaleString()} ({wantsPct}%)</span>
+            <span className="text-purple-400 font-semibold">${Math.round(wantsAmt).toLocaleString()} ({wantsPct}%)</span>
           </div>
           <div className="p-2 rounded bg-[#18181B] border border-[#27272A] flex justify-between items-center">
             <span className="text-[#A1A1AA]">Net Capital Retained & Invested:</span>
-            <span className="text-emerald-400 font-semibold">${saveAmt.toLocaleString()} ({savePct}%)</span>
+            <span className="text-emerald-400 font-semibold">${Math.round(saveAmt).toLocaleString()} ({savePct}%)</span>
           </div>
         </div>
       )}

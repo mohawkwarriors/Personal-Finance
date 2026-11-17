@@ -649,7 +649,7 @@ export function TabCardRenderer({
                 onDragEnd={isEditMode ? (() => handleDragEnd()) : undefined}
                 className={clsx(
                   colSpan,
-                  "group relative rounded-2xl border transition-all duration-200 flex flex-col overflow-hidden",
+                  "bento-card group relative rounded-2xl border transition-all duration-200 flex flex-col overflow-hidden",
                   isEditMode
                     ? (THEME as any)?.mode === 'light'
                       ? "border-blue-400/80 bg-white shadow-sm select-none ring-2 ring-blue-500/15"
@@ -935,8 +935,8 @@ export function TabCardRenderer({
                   </div>
                 )}
 
-                {/* Card Content with Smooth Scrolling if Content Exceeds Height */}
-                <div className="w-full flex-1 min-h-0 overflow-y-auto overflow-x-hidden card-scroll-container flex flex-col [&>*]:min-h-full [&>*]:h-auto">
+                {/* Card Content clipped without creating nested vertical scrollbars (Zero Nested Scrolling Rule) */}
+                <div className="w-full flex-1 min-h-0 overflow-hidden flex flex-col [&>*]:min-h-full [&>*]:h-auto">
                   <ErrorBoundary cardId={cardId} cardTitle={activeTitle}>
                     {rendered}
                   </ErrorBoundary>
@@ -991,7 +991,7 @@ export function TabCardRenderer({
             {hiddenCards.map((cardId) => {
               const size = getCardSize(currentTabConfig, cardId);
               const height = getCardHeight(currentTabConfig, cardId);
-              const heightPx = getCardHeightPx(height);
+              const heightPx = getCardHeightPx(height, activeDensity);
               const colSpan = getCardColSpanClass(size);
               const cardDef = tabDefs.find((d) => d.id === cardId);
               const activeTitle = currentTabConfig.customTitles?.[cardId] ?? cardDef?.title ?? cardId;
@@ -1000,7 +1000,9 @@ export function TabCardRenderer({
                 ...cardProps,
                 isEditMode,
                 isMobile,
+                layoutDensity: activeDensity,
                 customTitles: currentTabConfig.customTitles || {},
+                customIcons: currentTabConfig.customIcons || {},
               }, height, size);
 
               let baseHeightPx = heightPx;
@@ -1031,7 +1033,7 @@ export function TabCardRenderer({
                       <span className="w-2 h-2 rounded-full bg-zinc-600 shrink-0" />
                       <span className="text-xs font-semibold text-zinc-300 truncate">{activeTitle}</span>
                       {cardDef?.category && (
-                        <span className="text-[10px] px-1.5 py-0.2 rounded bg-zinc-800 text-zinc-400 font-normal hidden sm:inline shrink-0">
+                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-400 font-normal hidden sm:inline shrink-0">
                           {cardDef.category}
                         </span>
                       )}

@@ -25,6 +25,7 @@ export interface HomeExpenseItem {
 interface CardProps {
   cardHeight: CardHeight;
   cardWidth: CardSize;
+  layoutDensity?: string;
   THEME: {
     bg: string;
     card: string;
@@ -71,6 +72,7 @@ const PRESET_DEMO_HOME_EXPENSES: HomeExpenseItem[] = [
 export const HomeResidenceSpendingCard: React.FC<CardProps> = ({
   cardHeight,
   cardWidth,
+  layoutDensity,
   THEME,
   accounts = [],
   transactions = [],
@@ -80,7 +82,7 @@ export const HomeResidenceSpendingCard: React.FC<CardProps> = ({
   getTitle = (_, fallback) => fallback,
   customIcons = {},
 }) => {
-  const padding = getCardPadding(cardHeight);
+  const padding = getCardPadding(cardHeight, layoutDensity);
   const isH1 = cardHeight === 1;
   const isH2 = cardHeight === 2;
   const isH3 = cardHeight === 3;
@@ -142,8 +144,10 @@ export const HomeResidenceSpendingCard: React.FC<CardProps> = ({
     const list: HomeExpenseItem[] = [];
     const seenNames = new Set<string>();
 
-    // 1. Auto-detected from transactions if matched with home keywords
-    const autoDetected = detectRecurringObligations(transactions);
+    // 1. Auto-detected from transactions only if recurringExpensesList wasn't already supplied
+    const autoDetected = (recurringExpensesList && recurringExpensesList.length > 0)
+      ? []
+      : detectRecurringObligations(transactions);
     autoDetected.forEach(item => {
       if (isHomeExpenseMatch(item)) {
         const normName = item.name.trim().toLowerCase();
@@ -337,8 +341,9 @@ export const HomeResidenceSpendingCard: React.FC<CardProps> = ({
 
           {!isH1 && (
             <button
+              type="button"
               onClick={() => setIsModalOpen(true)}
-              className="px-2.5 py-1 text-xs font-medium rounded-lg text-zinc-200 bg-zinc-800/70 border border-white/[0.08] hover:bg-zinc-800 hover:text-white transition-colors flex items-center gap-1 shrink-0 whitespace-nowrap"
+              className="px-2.5 py-1 text-xs font-medium rounded-lg text-zinc-200 bg-zinc-800/70 border border-white/[0.08] hover:bg-zinc-800 hover:text-white transition-colors flex items-center gap-1 shrink-0 whitespace-nowrap cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5 text-zinc-400" />
               <span className="hidden sm:inline">Add Home Expense</span>
@@ -346,7 +351,27 @@ export const HomeResidenceSpendingCard: React.FC<CardProps> = ({
           )}
         </div>
 
-        {/* Stats Row */}
+        {/* Compact H1 Summary */}
+        {isH1 ? (
+          <div className="flex items-center justify-between gap-3 pt-2 mt-2 border-t border-white/[0.06] text-xs">
+            <div className="flex items-baseline gap-2 min-w-0">
+              <span className="text-base sm:text-lg font-semibold font-mono tabular-nums text-[#F4F4F5]">
+                ${totalMonthly.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              </span>
+              <span className="text-[11px] text-[#A1A1AA] shrink-0">/mo</span>
+            </div>
+            <div className="flex items-center gap-2 shrink-0 text-[11px] text-[#A1A1AA] tabular-nums">
+              <span>${totalAnnual.toLocaleString('en-US', { maximumFractionDigits: 0 })}/yr</span>
+              {nextRenewal && (
+                <>
+                  <span>·</span>
+                  <span className="truncate max-w-[120px] text-zinc-300 font-medium">{nextRenewal.name}</span>
+                </>
+              )}
+            </div>
+          </div>
+        ) : (
+        /* Stats Row */
         <div className="grid grid-cols-2 sm:grid-cols-3 divide-x divide-white/[0.06] mt-3 pt-2.5 border-t border-white/[0.06]">
           <div className="pr-3">
             <div className="text-[10px] font-medium uppercase tracking-wider text-[#A1A1AA]">
@@ -368,8 +393,7 @@ export const HomeResidenceSpendingCard: React.FC<CardProps> = ({
             </div>
           </div>
 
-          {!isH1 && (
-            <div className="hidden sm:block pl-3">
+          <div className="hidden sm:block pl-3">
               <div className="text-[10px] font-medium uppercase tracking-wider text-[#A1A1AA]">
                 Next Due Date
               </div>
@@ -377,13 +401,13 @@ export const HomeResidenceSpendingCard: React.FC<CardProps> = ({
                 {nextRenewal ? (
                   <>
                     <span>{nextRenewal.name}</span>
-                    <span className="text-xs text-zinc-500 ml-1">({nextRenewal.dueDay}{typeof nextRenewal.dueDay === 'number' ? 'th' : ''})</span>
+                    <span className="text-xs text-zinc-500 ml-1 tabular-nums">({nextRenewal.dueDay}{typeof nextRenewal.dueDay === 'number' ? 'th' : ''})</span>
                   </>
                 ) : 'None'}
               </div>
             </div>
-          )}
         </div>
+        )}
       </div>
 
       {/* Filter / Search Bar (H2, H3, H4) */}
@@ -393,10 +417,11 @@ export const HomeResidenceSpendingCard: React.FC<CardProps> = ({
           <div className="flex items-center gap-1 p-0.5 bg-zinc-900/90 border border-white/[0.06] rounded-lg overflow-x-auto no-scrollbar">
             {CATEGORIES.map(cat => (
               <button
+                type="button"
                 key={cat}
                 onClick={() => setSelectedCategory(cat)}
                 className={clsx(
-                  "px-2.5 py-1 text-xs font-medium rounded-md whitespace-nowrap transition-colors",
+                  "px-2.5 py-1 text-xs font-medium rounded-md whitespace-nowrap transition-colors cursor-pointer",
                   selectedCategory === cat
                     ? "bg-zinc-800 text-[#F4F4F5] shadow-xs"
                     : "text-[#A1A1AA] hover:text-zinc-200"
@@ -434,22 +459,24 @@ export const HomeResidenceSpendingCard: React.FC<CardProps> = ({
         </div>
       )}
 
-      {/* List Feed Section */}
-      <div className="flex-1 min-h-0 overflow-hidden no-scrollbar py-1">
+      {/* List Feed Section (H2, H3, H4 — sliced cleanly to prevent card overflow) */}
+      {!isH1 && (
+      <div className="flex-1 min-h-0 overflow-hidden py-1 flex flex-col justify-between">
         {filteredItems.length === 0 ? (
           <div className="h-full flex flex-col items-center justify-center text-center p-4">
             <Home className="w-7 h-7 text-zinc-600 mb-2" />
             <p className="text-xs font-medium text-[#A1A1AA]">No primary residence expenses match filter.</p>
           </div>
         ) : (
+          <>
           <div className="divide-y divide-white/[0.06]">
-            {filteredItems.map(item => {
+            {filteredItems.slice(0, isH2 ? 2 : isH3 ? 4 : 6).map(item => {
               const isPaused = !item.isActive;
               return (
                 <div
                   key={item.id}
                   className={clsx(
-                    "group py-2.5 first:pt-1 transition-all flex items-center justify-between gap-3",
+                    "group py-2 first:pt-1 transition-all flex items-center justify-between gap-3",
                     isPaused && "opacity-50"
                   )}
                 >
@@ -468,7 +495,7 @@ export const HomeResidenceSpendingCard: React.FC<CardProps> = ({
                           {item.name}
                         </span>
                         {item.isAutoDetected && (
-                          <span className="text-[10px] px-1.5 py-0.2 rounded bg-zinc-800/60 border border-white/[0.06] text-zinc-400 font-medium shrink-0">
+                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-zinc-800/60 border border-white/[0.06] text-zinc-400 font-medium shrink-0">
                             Synced
                           </span>
                         )}
@@ -502,18 +529,20 @@ export const HomeResidenceSpendingCard: React.FC<CardProps> = ({
 
                     <div className="flex items-center gap-1 opacity-80 group-hover:opacity-100 transition-opacity">
                       <button
+                        type="button"
                         onClick={() => handleTogglePause(item.id)}
                         title={isPaused ? "Resume tracking" : "Pause tracking"}
-                        className="p-1.5 rounded-lg border border-white/[0.06] bg-zinc-800/60 text-zinc-400 hover:text-white transition-colors"
+                        className="p-1.5 rounded-lg border border-white/[0.06] bg-zinc-800/60 text-zinc-400 hover:text-white transition-colors cursor-pointer"
                       >
                         {isPaused ? <EyeOff className="w-3.5 h-3.5 text-amber-400" /> : <Eye className="w-3.5 h-3.5" />}
                       </button>
 
                       {item.id.startsWith('custom_home_') && (
                         <button
+                          type="button"
                           onClick={() => handleDeleteCustomItem(item.id)}
                           title="Delete custom home expense"
-                          className="p-1.5 rounded-lg border border-white/[0.06] bg-zinc-800/60 text-zinc-400 hover:text-rose-400 hover:border-rose-500/30 transition-colors"
+                          className="p-1.5 rounded-lg border border-white/[0.06] bg-zinc-800/60 text-zinc-400 hover:text-rose-400 hover:border-rose-500/30 transition-colors cursor-pointer"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -524,8 +553,16 @@ export const HomeResidenceSpendingCard: React.FC<CardProps> = ({
               );
             })}
           </div>
+          {filteredItems.length > (isH2 ? 2 : isH3 ? 4 : 6) && (
+            <div className="pt-1.5 border-t border-white/[0.05] text-[10px] text-zinc-400 flex items-center justify-between shrink-0 tabular-nums">
+              <span>Showing {isH2 ? 2 : isH3 ? 4 : 6} of {filteredItems.length} home items</span>
+              <span>Filter or increase card height to view more</span>
+            </div>
+          )}
+          </>
         )}
       </div>
+      )}
 
       {/* Modal for adding custom home expense */}
       {isModalOpen && (

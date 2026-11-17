@@ -14,6 +14,7 @@ export interface DynamicAccountCardProps {
   account: any;
   cardHeight?: CardHeight;
   cardWidth?: CardSize;
+  layoutDensity?: string;
   THEME: {
     bg: string;
     card: string;
@@ -34,6 +35,7 @@ export const DynamicAccountCard: React.FC<DynamicAccountCardProps> = ({
   account,
   cardHeight = 2,
   cardWidth = 'medium',
+  layoutDensity,
   THEME,
   transactions = [],
   setActiveTab,
@@ -41,7 +43,7 @@ export const DynamicAccountCard: React.FC<DynamicAccountCardProps> = ({
   customIcons = {},
 }) => {
   const effectiveHeight: CardHeight = (Number(cardHeight) >= 1 && Number(cardHeight) <= 4) ? (Number(cardHeight) as CardHeight) : 2;
-  const padding = getCardPadding(effectiveHeight);
+  const padding = getCardPadding(effectiveHeight, layoutDensity);
   const isH1 = effectiveHeight === 1;
   const isH2 = effectiveHeight === 2;
   const isH3 = effectiveHeight === 3;

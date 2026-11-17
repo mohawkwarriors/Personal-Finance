@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts';
 import {
@@ -9,13 +9,15 @@ import {
 } from 'lucide-react';
 import clsx from 'clsx';
 import { CardHeight, CardSize, getCardPadding } from '../../layoutConfig';
-import { getAccountCategory, CATEGORY_LABELS, OWNERSHIP_CONFIG, AccountOwnership, AccountClassificationMap } from '../../lib/accountClassification';
+import { getAccountCategory, isAssetAccount, isLiabilityAccount, CATEGORY_LABELS, OWNERSHIP_CONFIG, AccountOwnership, AccountClassificationMap } from '../../lib/accountClassification';
 import { loadRentalProperties, loadMaintenanceExpenses } from '../../lib/rentalStorage';
+import { makeCurrencyAxisFormatter } from '../../lib/chartPlottingUtils';
 import { RentalProperty, MaintenanceExpense } from '../../types/rental';
 
 interface CardProps {
   cardHeight: CardHeight;
   cardWidth: CardSize;
+  layoutDensity?: string;
   THEME: {
     bg: string;
     card: string;
@@ -54,6 +56,7 @@ const DEMO_LIABILITY_ACCOUNTS = [
 export const TotalAssetsBreakdownCard: React.FC<CardProps> = ({
   cardHeight,
   cardWidth,
+  layoutDensity,
   THEME,
   accounts = [],
   isSimpleFinConnected = false,
@@ -63,29 +66,20 @@ export const TotalAssetsBreakdownCard: React.FC<CardProps> = ({
 }) => {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
-  const padding = getCardPadding(cardHeight);
+  const padding = getCardPadding(cardHeight, layoutDensity);
   const isH1 = cardHeight === 1;
   const isH2 = cardHeight === 2;
 
-  const hasLiveAccounts = accounts.length > 0;
+  const hasLiveAccounts = accounts.length > 0 || isSimpleFinConnected;
   const assetAccounts = hasLiveAccounts
-    ? accounts.filter((a) => {
-        const bal = Number(a.balance);
-        if (bal <= 0) return false;
-        const t = (a.type || '').toLowerCase();
-        const n = (a.name || '').toLowerCase();
-        const c = (a.category || '').toLowerCase();
-        if (t.includes('credit') || n.includes('credit card') || c === 'credit_card' || t.includes('loan') || t.includes('mortgage') || n.includes('loan') || n.includes('mortgage')) {
-          return false;
-        }
-        return true;
-      })
+    ? accounts.filter((a) => isAssetAccount(a, classifications))
     : DEMO_ASSET_ACCOUNTS;
 
   // Rental real estate properties
-  const rentalPropsList = (rentalProperties && rentalProperties.length > 0)
-    ? rentalProperties
-    : loadRentalProperties();
+  const rentalPropsList = useMemo(
+    () => (rentalProperties !== undefined ? rentalProperties : loadRentalProperties()),
+    [rentalProperties]
+  );
   const rentalRealEstateTotal = rentalPropsList.reduce((sum, p) => sum + (Number(p.estimatedMarketValue) || 0), 0);
 
   // Split liquid & invested assets into distinct categories strictly matching Cash, Investments, and Retirement tabs:
@@ -298,7 +292,7 @@ export const TotalAssetsBreakdownCard: React.FC<CardProps> = ({
                     <div className="flex items-center gap-1.5">
                       <Home className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
                       <span className="font-medium text-[#F4F4F5] truncate">{p.name}</span>
-                      <span className="text-[9px] px-1.5 py-0.2 rounded border font-medium shrink-0 bg-zinc-800/70 text-zinc-300 border-white/[0.06]">
+                      <span className="text-[9px] px-1.5 py-0.5 rounded border font-medium shrink-0 bg-zinc-800/70 text-zinc-300 border-white/[0.06]">
                         Real Estate
                       </span>
                     </div>
@@ -332,7 +326,7 @@ export const TotalAssetsBreakdownCard: React.FC<CardProps> = ({
                     <div className="flex items-center gap-1.5">
                       <span className="font-medium text-[#F4F4F5] truncate">{acc.name}</span>
                       {acc.ownership && (
-                        <span className="text-[9px] px-1.5 py-0.2 rounded border font-medium shrink-0 bg-zinc-800/70 text-zinc-300 border-white/[0.06]">
+                        <span className="text-[9px] px-1.5 py-0.5 rounded border font-medium shrink-0 bg-zinc-800/70 text-zinc-300 border-white/[0.06]">
                           {ownConfig.label}
                         </span>
                       )}
@@ -414,7 +408,7 @@ export const TotalAssetsBreakdownCard: React.FC<CardProps> = ({
                         <div className="flex items-center gap-2 mb-1 flex-wrap">
                           <Home className="w-4 h-4 text-zinc-400 shrink-0" />
                           <span className="font-semibold text-sm text-[#F4F4F5] truncate">{p.name}</span>
-                          <span className="text-[10px] px-2 py-0.2 rounded border font-medium shrink-0 bg-zinc-800/70 text-zinc-300 border-white/[0.06]">
+                          <span className="text-[10px] px-2 py-0.5 rounded border font-medium shrink-0 bg-zinc-800/70 text-zinc-300 border-white/[0.06]">
                             Real Estate Asset
                           </span>
                         </div>
@@ -453,7 +447,7 @@ export const TotalAssetsBreakdownCard: React.FC<CardProps> = ({
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-2 mb-1">
                           <span className="font-semibold text-sm text-[#F4F4F5] truncate">{acc.name}</span>
-                          <span className="text-[10px] px-2 py-0.2 rounded border font-medium shrink-0 bg-zinc-800/70 text-zinc-300 border-white/[0.06]">
+                          <span className="text-[10px] px-2 py-0.5 rounded border font-medium shrink-0 bg-zinc-800/70 text-zinc-300 border-white/[0.06]">
                             {ownConfig.label}
                           </span>
                         </div>
@@ -499,6 +493,7 @@ export const TotalAssetsBreakdownCard: React.FC<CardProps> = ({
 export const TotalLiabilitiesBreakdownCard: React.FC<CardProps> = ({
   cardHeight,
   cardWidth,
+  layoutDensity,
   THEME,
   accounts = [],
   isSimpleFinConnected = false,
@@ -509,29 +504,29 @@ export const TotalLiabilitiesBreakdownCard: React.FC<CardProps> = ({
 }) => {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
-  const padding = getCardPadding(cardHeight);
+  const padding = getCardPadding(cardHeight, layoutDensity);
   const isH1 = cardHeight === 1;
   const isH2 = cardHeight === 2;
 
-  const hasLiveAccounts = accounts.length > 0;
+  const hasLiveAccounts = accounts.length > 0 || isSimpleFinConnected;
   const liabilityAccounts = hasLiveAccounts
     ? accounts.filter((a) => {
-        const bal = Number(a.balance);
+        if (!isLiabilityAccount(a, classifications)) return false;
         const t = (a.type || '').toLowerCase();
         const n = (a.name || '').toLowerCase();
-        const c = (a.category || '').toLowerCase();
         const resolvedCat = getAccountCategory(a, classifications);
         // Remove loans and personal mortgages per previous customization
         if (t.includes('loan') || t.includes('mortgage') || n.includes('loan') || n.includes('mortgage') || resolvedCat === 'loan_debt') {
           return false;
         }
-        return bal < 0 || resolvedCat === 'credit_card' || t.includes('credit') || n.includes('card') || t.includes('rent') || n.includes('rent') || c.includes('rent');
+        return true;
       })
     : DEMO_LIABILITY_ACCOUNTS;
 
-  const rentalPropsList = (rentalProperties && rentalProperties.length > 0)
-    ? rentalProperties
-    : loadRentalProperties();
+  const rentalPropsList = useMemo(
+    () => (rentalProperties !== undefined ? rentalProperties : loadRentalProperties()),
+    [rentalProperties]
+  );
 
   const rentalPropsWithDebt = rentalPropsList.filter((p) => (Number(p.mortgageBalance) || 0) > 0);
   const rentalLiabilitiesTotal = rentalPropsWithDebt.reduce((sum, p) => sum + (Number(p.mortgageBalance) || 0), 0);
@@ -714,7 +709,7 @@ export const TotalLiabilitiesBreakdownCard: React.FC<CardProps> = ({
                     <div className="flex items-center gap-1.5">
                       <Building2 className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
                       <span className="font-medium text-[#F4F4F5] truncate">{p.name}</span>
-                      <span className="text-[9px] px-1.5 py-0.2 rounded border font-medium shrink-0 bg-zinc-800/70 text-zinc-300 border-white/[0.06]">
+                      <span className="text-[9px] px-1.5 py-0.5 rounded border font-medium shrink-0 bg-zinc-800/70 text-zinc-300 border-white/[0.06]">
                         Rental Mortgage
                       </span>
                     </div>
@@ -748,7 +743,7 @@ export const TotalLiabilitiesBreakdownCard: React.FC<CardProps> = ({
                     <div className="flex items-center gap-1.5">
                       <span className="font-medium text-[#F4F4F5] truncate">{acc.name}</span>
                       {acc.ownership && (
-                        <span className="text-[9px] px-1.5 py-0.2 rounded border font-medium shrink-0 bg-zinc-800/70 text-zinc-300 border-white/[0.06]">
+                        <span className="text-[9px] px-1.5 py-0.5 rounded border font-medium shrink-0 bg-zinc-800/70 text-zinc-300 border-white/[0.06]">
                           {ownConfig.label}
                         </span>
                       )}
@@ -829,7 +824,7 @@ export const TotalLiabilitiesBreakdownCard: React.FC<CardProps> = ({
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-2 mb-1">
                           <span className="font-semibold text-sm text-[#F4F4F5] truncate">{p.name} - Mortgage Balance</span>
-                          <span className="text-[10px] px-2 py-0.2 rounded border font-medium shrink-0 bg-zinc-800/70 text-zinc-300 border-white/[0.06]">
+                          <span className="text-[10px] px-2 py-0.5 rounded border font-medium shrink-0 bg-zinc-800/70 text-zinc-300 border-white/[0.06]">
                             Rental Mortgage
                           </span>
                         </div>
@@ -862,7 +857,7 @@ export const TotalLiabilitiesBreakdownCard: React.FC<CardProps> = ({
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-2 mb-1">
                           <span className="font-semibold text-sm text-[#F4F4F5] truncate">{acc.name}</span>
-                          <span className="text-[10px] px-2 py-0.2 rounded border font-medium shrink-0 bg-zinc-800/70 text-zinc-300 border-white/[0.06]">
+                          <span className="text-[10px] px-2 py-0.5 rounded border font-medium shrink-0 bg-zinc-800/70 text-zinc-300 border-white/[0.06]">
                             {ownConfig.label}
                           </span>
                         </div>
@@ -914,12 +909,14 @@ export interface NetWorthProjectionCardProps extends CardProps {
 export const NetWorthProjectionCard: React.FC<NetWorthProjectionCardProps> = ({
   cardHeight,
   cardWidth,
+  layoutDensity,
   THEME,
   accounts = [],
   isSimpleFinConnected = false,
   customTitles = {},
   rentalProperties,
   rentalExpenses,
+  classifications = {},
   computedNetWorth,
   computedTotalAssets,
   computedTotalLiabilities,
@@ -929,42 +926,33 @@ export const NetWorthProjectionCard: React.FC<NetWorthProjectionCardProps> = ({
   const [monthlyContribution, setMonthlyContribution] = useState<number>(1000);
   const [showConfig, setShowConfig] = useState<boolean>(false);
 
-  const padding = getCardPadding(cardHeight);
+  const padding = getCardPadding(cardHeight, layoutDensity);
   const isH1 = cardHeight === 1;
   const isH2 = cardHeight === 2;
 
-  const hasLiveAccounts = accounts.length > 0;
+  const hasLiveAccounts = accounts.length > 0 || isSimpleFinConnected;
   const assetAccounts = hasLiveAccounts
-    ? accounts.filter((a) => {
-        const bal = Number(a.balance);
-        if (bal <= 0) return false;
-        const t = (a.type || '').toLowerCase();
-        const n = (a.name || '').toLowerCase();
-        const c = (a.category || '').toLowerCase();
-        if (t.includes('credit') || n.includes('credit card') || c === 'credit_card' || t.includes('loan') || t.includes('mortgage') || n.includes('loan') || n.includes('mortgage')) {
-          return false;
-        }
-        return true;
-      })
+    ? accounts.filter((a) => isAssetAccount(a, classifications))
     : DEMO_ASSET_ACCOUNTS;
 
-  const rentalPropsList = (rentalProperties && rentalProperties.length > 0)
-    ? rentalProperties
-    : loadRentalProperties();
+  const rentalPropsList = useMemo(
+    () => (rentalProperties !== undefined ? rentalProperties : loadRentalProperties()),
+    [rentalProperties]
+  );
   const rentalRealEstateTotal = rentalPropsList.reduce((sum, p) => sum + (Number(p.estimatedMarketValue) || 0), 0);
 
   const liveAssetsTotal = assetAccounts.reduce((sum, a) => sum + Number(a.balance), 0) + rentalRealEstateTotal;
 
   const liabilityAccounts = hasLiveAccounts
     ? accounts.filter((a) => {
-        const bal = Number(a.balance);
+        if (!isLiabilityAccount(a, classifications)) return false;
         const t = (a.type || '').toLowerCase();
         const n = (a.name || '').toLowerCase();
-        const c = (a.category || '').toLowerCase();
-        if (t.includes('loan') || t.includes('mortgage') || n.includes('loan') || n.includes('mortgage')) {
+        const resolvedCat = getAccountCategory(a, classifications);
+        if (t.includes('loan') || t.includes('mortgage') || n.includes('loan') || n.includes('mortgage') || resolvedCat === 'loan_debt') {
           return false;
         }
-        return bal < 0 || t.includes('credit') || n.includes('card') || t.includes('rent') || n.includes('rent') || c.includes('rent');
+        return true;
       })
     : DEMO_LIABILITY_ACCOUNTS;
 
@@ -977,7 +965,7 @@ export const NetWorthProjectionCard: React.FC<NetWorthProjectionCardProps> = ({
     : (liveAssetsTotal - liveLiabilitiesTotal);
 
   const currentYear = new Date().getFullYear();
-  const annualSavingsContribution = monthlyContribution * 12;
+  const monthlyRate = Math.pow(1 + cagrRate, 1 / 12) - 1;
 
   const dynamicProjectionData: { year: number; value: number; gain: number; contributed: number }[] = [];
   let runningVal = exactNetWorth;
@@ -985,24 +973,29 @@ export const NetWorthProjectionCard: React.FC<NetWorthProjectionCardProps> = ({
 
   for (let i = 0; i <= horizonYears; i++) {
     const yr = currentYear + i;
-    const rounded = Math.round(runningVal);
+    const investmentGainExact = Math.max(0, runningVal - exactNetWorth - runningContributed);
     dynamicProjectionData.push({
       year: yr,
-      value: rounded,
-      gain: Math.max(0, rounded - exactNetWorth),
-      contributed: runningContributed,
+      value: Math.round(runningVal),
+      gain: Math.round(investmentGainExact),
+      contributed: Math.round(runningContributed),
     });
-    runningVal = runningVal * (1 + cagrRate) + annualSavingsContribution;
-    runningContributed += annualSavingsContribution;
+    if (i < horizonYears) {
+      for (let m = 0; m < 12; m++) {
+        runningVal = runningVal * (1 + monthlyRate) + monthlyContribution;
+      }
+      runningContributed += monthlyContribution * 12;
+    }
   }
 
   const midpointIndex = Math.floor(horizonYears / 2);
   const midpointVal = dynamicProjectionData[midpointIndex]?.value || Math.round(exactNetWorth * 1.4);
-  const terminalVal = dynamicProjectionData[horizonYears]?.value || Math.round(exactNetWorth * 2.0);
+  const terminalValExact = runningVal;
+  const terminalVal = Math.round(terminalValExact);
   const totalGainPct = exactNetWorth > 0
-    ? Math.round(((terminalVal - exactNetWorth) / exactNetWorth) * 100)
+    ? Math.round(((terminalValExact - exactNetWorth) / exactNetWorth) * 100)
     : 100;
-  const totalGainDollar = Math.max(0, terminalVal - exactNetWorth);
+  const totalGainDollar = Math.max(0, Math.round(terminalValExact - exactNetWorth));
 
   return (
     <div className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
@@ -1027,6 +1020,7 @@ export const NetWorthProjectionCard: React.FC<NetWorthProjectionCardProps> = ({
           <div className="flex items-center bg-[#18181B] p-0.5 rounded-lg border border-white/[0.07]">
             {[5, 10, 15, 20].map((yrs) => (
               <button
+                type="button"
                 key={yrs}
                 onClick={() => setHorizonYears(yrs)}
                 className={clsx(
@@ -1042,6 +1036,7 @@ export const NetWorthProjectionCard: React.FC<NetWorthProjectionCardProps> = ({
           </div>
 
           <button
+            type="button"
             onClick={() => setShowConfig(!showConfig)}
             className={clsx(
               "p-1.5 rounded-lg border text-xs transition-colors cursor-pointer flex items-center gap-1",
@@ -1072,6 +1067,7 @@ export const NetWorthProjectionCard: React.FC<NetWorthProjectionCardProps> = ({
             <span className="text-zinc-400 text-[11px]">Expected CAGR:</span>
             {[0.05, 0.07, 0.08, 0.10].map((rate) => (
               <button
+                type="button"
                 key={rate}
                 onClick={() => setCagrRate(rate)}
                 className={clsx(
@@ -1090,6 +1086,7 @@ export const NetWorthProjectionCard: React.FC<NetWorthProjectionCardProps> = ({
             <span className="text-zinc-400 text-[11px]">Monthly Savings:</span>
             {[0, 500, 1000, 1500, 2000].map((amt) => (
               <button
+                type="button"
                 key={amt}
                 onClick={() => setMonthlyContribution(amt)}
                 className={clsx(
@@ -1132,7 +1129,7 @@ export const NetWorthProjectionCard: React.FC<NetWorthProjectionCardProps> = ({
         <div className="w-full flex-1 min-h-0 flex flex-col justify-between gap-1">
           <div className="w-full flex-1 min-h-0 relative">
             <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={dynamicProjectionData} margin={{ top: 8, right: 12, left: -10, bottom: 0 }}>
+              <AreaChart data={dynamicProjectionData} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
                 <defs>
                   <linearGradient id="nwProjGradUnified" x1="0" y1="0" x2="0" y2="1">
                     <stop offset="5%" stopColor="#10B981" stopOpacity={0.35} />
@@ -1147,9 +1144,10 @@ export const NetWorthProjectionCard: React.FC<NetWorthProjectionCardProps> = ({
                   tickLine={false}
                 />
                 <YAxis
+                  width={48}
                   stroke="#27272A"
                   tick={{ fill: '#A1A1AA', fontSize: 10 }}
-                  tickFormatter={(val) => val >= 1000000 ? `$${(val / 1000000).toFixed(1)}M` : `$${(val / 1000).toFixed(0)}k`}
+                  tickFormatter={makeCurrencyAxisFormatter(dynamicProjectionData.map((d: any) => d.value))}
                   axisLine={false}
                   tickLine={false}
                 />

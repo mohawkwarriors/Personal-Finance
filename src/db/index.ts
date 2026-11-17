@@ -115,6 +115,20 @@ export async function initDatabase() {
       );
     `);
 
+    await sqlite.execute(`
+      CREATE TABLE IF NOT EXISTS account_balance_snapshots (
+        id TEXT PRIMARY KEY,
+        account_id TEXT NOT NULL,
+        date TEXT NOT NULL,
+        balance REAL NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+    `);
+    await sqlite.execute(`
+      CREATE INDEX IF NOT EXISTS idx_snapshots_account_date
+      ON account_balance_snapshots (account_id, date);
+    `);
+
     // Check if transactions table is empty; if so, seed starter transactions only if SimpleFIN is not configured or marked invalid
     const countResult = await sqlite.execute('SELECT COUNT(*) as count FROM transactions;');
     const count = Number(countResult.rows[0]?.count ?? 0);

@@ -9,7 +9,7 @@ import { createServer as createViteServer } from 'vite';
 import bodyParser from 'body-parser';
 import dotenv from 'dotenv';
 import { db, initDatabase, seedDemoTransactionsIfEmpty, seedDemoTransactions } from './src/db';
-import { transactions, investments, backupLogs, appSettings, accounts } from './src/db/schema';
+import { transactions, investments, backupLogs, appSettings, accounts, accountBalanceSnapshots } from './src/db/schema';
 import { eq, desc, like, or } from 'drizzle-orm';
 import fs from 'fs';
 import { exec } from 'child_process';
@@ -358,10 +358,11 @@ async function applyStoredRulesAndOverridesToDatabase() {
     const allTxs = await db.select().from(transactions);
     const sortedRules = [...rules].sort((a, b) => (b.keyword?.length || 0) - (a.keyword?.length || 0));
 
+    const updates: { id: string; category: string }[] = [];
     for (const tx of allTxs) {
       if (overrides[tx.id]) {
         if (tx.category !== overrides[tx.id]) {
-          await db.update(transactions).set({ category: overrides[tx.id] }).where(eq(transactions.id, tx.id));
+          updates.push({ id: tx.id, category: overrides[tx.id] });
         }
         continue;
       }
@@ -371,7 +372,7 @@ async function applyStoredRulesAndOverridesToDatabase() {
       if (matchedUserRule) {
         const targetCat = normalizeCategory(matchedUserRule.category);
         if (tx.category !== targetCat) {
-          await db.update(transactions).set({ category: targetCat }).where(eq(transactions.id, tx.id));
+          updates.push({ id: tx.id, category: targetCat });
         }
         continue;
       }
@@ -379,9 +380,17 @@ async function applyStoredRulesAndOverridesToDatabase() {
       const ruleCat = categorizeTransactionWithRules(tx.description, rules);
       if (ruleCat && ruleCat !== 'Other' && ruleCat !== 'Needs Review' && tx.category !== ruleCat) {
         if (!tx.category || tx.category === 'Needs Review' || tx.category === 'uncategorized' || tx.category === 'unsure') {
-          await db.update(transactions).set({ category: ruleCat }).where(eq(transactions.id, tx.id));
+          updates.push({ id: tx.id, category: ruleCat });
         }
       }
+    }
+
+    if (updates.length > 0) {
+      await db.transaction(async (txDb) => {
+        for (const u of updates) {
+          await txDb.update(transactions).set({ category: u.category }).where(eq(transactions.id, u.id));
+        }
+      });
     }
   } catch (e) {
     console.error('Failed to apply stored rules and overrides to DB:', e);
@@ -394,8 +403,8 @@ app.get('/api/transactions', async (req, res) => {
     const existing = await db.select().from(transactions).limit(1);
     if (existing.length === 0) {
       await seedDemoTransactionsIfEmpty();
+      await applyStoredRulesAndOverridesToDatabase();
     }
-    await applyStoredRulesAndOverridesToDatabase();
     const allTxs = await db.select().from(transactions).orderBy(desc(transactions.date));
     res.json(allTxs);
   } catch (error: any) {
@@ -432,10 +441,66 @@ app.delete('/api/transactions/all', async (req, res) => {
   }
 });
 
+function getLocalDateKey(d: Date = new Date()): string {
+  const yyyy = d.getFullYear();
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd}`;
+}
+
+async function upsertAccountSnapshots(accs: { id: string; balance: number }[], executor: typeof db | Parameters<Parameters<typeof db.transaction>[0]>[0] = db) {
+  if (accs.length === 0) return;
+  const dateKey = getLocalDateKey();
+  const nowTs = Date.now();
+  const runUpserts = async (txDb: any) => {
+    for (const acc of accs) {
+      const bal = Number(acc.balance);
+      if (!acc.id || isNaN(bal)) continue;
+      const snapId = `${acc.id}_${dateKey}`;
+      await txDb.insert(accountBalanceSnapshots).values({
+        id: snapId,
+        accountId: String(acc.id),
+        date: dateKey,
+        balance: bal,
+        updatedAt: nowTs,
+      }).onConflictDoUpdate({
+        target: accountBalanceSnapshots.id,
+        set: {
+          balance: bal,
+          updatedAt: nowTs,
+        },
+      });
+    }
+  };
+  if (executor === db) {
+    await db.transaction(runUpserts);
+  } else {
+    await runUpserts(executor);
+  }
+}
+
 app.get('/api/accounts', async (req, res) => {
   try {
     const allAccs = await db.select().from(accounts);
     res.json(allAccs);
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+app.get('/api/account-snapshots', async (req, res) => {
+  try {
+    const allAccs = await db.select().from(accounts);
+    if (allAccs.length > 0) {
+      await upsertAccountSnapshots(allAccs.map(a => ({ id: a.id, balance: Number(a.balance) || 0 })));
+    }
+    const snaps = await db.select().from(accountBalanceSnapshots);
+    snaps.sort((a, b) => a.date.localeCompare(b.date));
+    res.json(snaps.map(s => ({
+      accountId: s.accountId,
+      date: s.date,
+      balance: Number(s.balance),
+    })));
   } catch (error: any) {
     res.status(500).json({ error: error.message });
   }
@@ -980,49 +1045,52 @@ app.post('/api/transactions/bulk-category', async (req, res) => {
     const newCategory = normalizeCategory(category.trim());
     const allTxs = await db.select().from(transactions);
     const existingRules = await getLearnedCategoryRules();
+    const existingOverrides = getCategoryOverridesFromDisk();
     const updatedTxIds = new Set<string>();
     const learnedKeywords: string[] = [];
 
-    for (const id of ids) {
-      const target = allTxs.find((t) => t.id === id);
-      if (!target) continue;
+    await db.transaction(async (txDb) => {
+      for (const id of ids) {
+        const target = allTxs.find((t) => t.id === id);
+        if (!target) continue;
 
-      // Update the target
-      await db.update(transactions).set({ category: newCategory }).where(eq(transactions.id, id));
-      updatedTxIds.add(id);
+        if (!updatedTxIds.has(id)) {
+          await txDb.update(transactions).set({ category: newCategory }).where(eq(transactions.id, id));
+          updatedTxIds.add(id);
+        }
 
-      if (applyToAllMatchingMerchants) {
-        const keyword = extractMerchantKeyword(target.description).toLowerCase().trim();
-        if (keyword && keyword.length >= 2) {
-          if (!learnedKeywords.includes(keyword)) {
-            learnedKeywords.push(keyword);
-            const existingIndex = existingRules.findIndex((r) => r.keyword === keyword);
-            const newRule: LearnedCategoryRule = {
-              id: `rule_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
-              keyword,
-              category: newCategory,
-              learnedAt: Date.now(),
-            };
-            if (existingIndex >= 0) {
-              existingRules[existingIndex] = newRule;
-            } else {
-              existingRules.unshift(newRule);
-            }
+        if (applyToAllMatchingMerchants) {
+          const keyword = extractMerchantKeyword(target.description).toLowerCase().trim();
+          if (keyword && keyword.length >= 2) {
+            if (!learnedKeywords.includes(keyword)) {
+              learnedKeywords.push(keyword);
+              const existingIndex = existingRules.findIndex((r) => r.keyword === keyword);
+              const newRule: LearnedCategoryRule = {
+                id: `rule_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+                keyword,
+                category: newCategory,
+                learnedAt: Date.now(),
+              };
+              if (existingIndex >= 0) {
+                existingRules[existingIndex] = newRule;
+              } else {
+                existingRules.unshift(newRule);
+              }
 
-            // Find and update past transactions with this keyword that do not have an explicit manual override
-            const existingOverrides = getCategoryOverridesFromDisk();
-            for (const item of allTxs) {
-              if (!existingOverrides[item.id] && matchesMerchantKeyword(item.description, keyword)) {
-                if (!updatedTxIds.has(item.id)) {
-                  await db.update(transactions).set({ category: newCategory }).where(eq(transactions.id, item.id));
-                  updatedTxIds.add(item.id);
+              // Find and update past transactions with this keyword that do not have an explicit manual override
+              for (const item of allTxs) {
+                if (!existingOverrides[item.id] && matchesMerchantKeyword(item.description, keyword)) {
+                  if (!updatedTxIds.has(item.id)) {
+                    await txDb.update(transactions).set({ category: newCategory }).where(eq(transactions.id, item.id));
+                    updatedTxIds.add(item.id);
+                  }
                 }
               }
             }
           }
         }
       }
-    }
+    });
 
     if (learnedKeywords.length > 0) {
       await saveLearnedCategoryRules(existingRules);
@@ -1388,62 +1456,69 @@ async function processAccounts(incomingAccounts: any[]) {
     try { customNamesMap = JSON.parse(customNamesSetting[0].value); } catch {}
   }
 
-  for (const acc of incomingAccounts) {
-    const finalName = customNamesMap[acc.id] || acc.name;
-    await db.insert(accounts).values({
-      id: acc.id,
-      name: finalName,
-      orgName: acc.orgName,
-      balance: acc.balance,
-      availableBalance: acc.availableBalance,
-      currency: acc.currency,
-      type: acc.type,
-      updatedAt: Date.now()
-    }).onConflictDoUpdate({
-      target: accounts.id,
-      set: {
+  const nowTs = Date.now();
+  await db.transaction(async (txDb) => {
+    for (const acc of incomingAccounts) {
+      const finalName = customNamesMap[acc.id] || acc.name;
+      await txDb.insert(accounts).values({
+        id: acc.id,
         name: finalName,
         orgName: acc.orgName,
         balance: acc.balance,
         availableBalance: acc.availableBalance,
         currency: acc.currency,
         type: acc.type,
-        updatedAt: Date.now()
-      }
-    });
-  }
+        updatedAt: nowTs
+      }).onConflictDoUpdate({
+        target: accounts.id,
+        set: {
+          name: finalName,
+          orgName: acc.orgName,
+          balance: acc.balance,
+          availableBalance: acc.availableBalance,
+          currency: acc.currency,
+          type: acc.type,
+          updatedAt: nowTs
+        }
+      });
+    }
+    await upsertAccountSnapshots(incomingAccounts, txDb);
+  });
 }
 
 async function processTransactions(incomingTxs: any[]) {
   const learnedRules = await getLearnedCategoryRules();
   const overrides = getCategoryOverridesFromDisk();
-  for (const tx of incomingTxs) {
-    const manualOverride = overrides[tx.id] ? normalizeCategory(overrides[tx.id]) : null;
-    const smartCategory = categorizeTransactionWithRules(tx.description, learnedRules);
-    const category = manualOverride || ((smartCategory && smartCategory !== 'Other') ? smartCategory : (normalizeCategory(tx.category) || 'Other'));
-    
-    await db.insert(transactions).values({
-      id: tx.id,
-      date: tx.date,
-      amount: tx.amount,
-      description: tx.description,
-      category,
-      accountName: tx.accountName,
-      accountId: tx.accountId || null,
-      status: tx.status,
-      createdAt: Date.now()
-    }).onConflictDoUpdate({
-      target: transactions.id,
-      set: {
+  const nowTs = Date.now();
+  await db.transaction(async (txDb) => {
+    for (const tx of incomingTxs) {
+      const manualOverride = overrides[tx.id] ? normalizeCategory(overrides[tx.id]) : null;
+      const smartCategory = categorizeTransactionWithRules(tx.description, learnedRules);
+      const category = manualOverride || ((smartCategory && smartCategory !== 'Other') ? smartCategory : (normalizeCategory(tx.category) || 'Other'));
+
+      await txDb.insert(transactions).values({
+        id: tx.id,
+        date: tx.date,
         amount: tx.amount,
         description: tx.description,
-        status: tx.status,
-        ...(manualOverride || (smartCategory && smartCategory !== 'Needs Review') ? { category } : {}),
+        category,
         accountName: tx.accountName,
-        accountId: tx.accountId || null
-      }
-    });
-  }
+        accountId: tx.accountId || null,
+        status: tx.status,
+        createdAt: nowTs
+      }).onConflictDoUpdate({
+        target: transactions.id,
+        set: {
+          amount: tx.amount,
+          description: tx.description,
+          status: tx.status,
+          ...(manualOverride || (smartCategory && smartCategory !== 'Needs Review') ? { category } : {}),
+          accountName: tx.accountName,
+          accountId: tx.accountId || null
+        }
+      });
+    }
+  });
 }
 
 // --- 5. SimpleFIN Bridge Configuration & Sync Endpoints ---
@@ -1814,72 +1889,48 @@ app.post('/api/layout', async (req, res) => {
 
 app.get('/api/account-settings', async (req, res) => {
   try {
-    let customNames = await db.select().from(appSettings).where(eq(appSettings.key, 'custom_account_names')).limit(1);
-    let classifications = await db.select().from(appSettings).where(eq(appSettings.key, 'account_classifications')).limit(1);
-    let visibility = await db.select().from(appSettings).where(eq(appSettings.key, 'account_visibility')).limit(1);
-    let ownership = await db.select().from(appSettings).where(eq(appSettings.key, 'account_ownership')).limit(1);
-    let showZakat = await db.select().from(appSettings).where(eq(appSettings.key, 'show_zakat_tab')).limit(1);
-    let zakatSettings = await db.select().from(appSettings).where(eq(appSettings.key, 'zakat_settings')).limit(1);
-    let rentalProps = await db.select().from(appSettings).where(eq(appSettings.key, 'rental_properties')).limit(1);
-    let rentalExp = await db.select().from(appSettings).where(eq(appSettings.key, 'rental_expenses')).limit(1);
-    let rentalUpg = await db.select().from(appSettings).where(eq(appSettings.key, 'rental_upgrades')).limit(1);
-    let finTrackerData = await db.select().from(appSettings).where(eq(appSettings.key, 'finance_tracker_data')).limit(1);
-    let graphFilters = await db.select().from(appSettings).where(eq(appSettings.key, 'graph_account_filters')).limit(1);
-    let hiddenCats = await db.select().from(appSettings).where(eq(appSettings.key, 'spending_hidden_categories')).limit(1);
-    let globalPlotGran = await db.select().from(appSettings).where(eq(appSettings.key, 'global_plot_granularity')).limit(1);
-    let plotGrans = await db.select().from(appSettings).where(eq(appSettings.key, 'plot_granularities')).limit(1);
-    let settingsTime = await db.select().from(appSettings).where(eq(appSettings.key, 'settings_updated_at')).limit(1);
+    const allSettingsRows = await db.select().from(appSettings);
+    const settingsMap: Record<string, string> = {};
+    for (const row of allSettingsRows) {
+      settingsMap[row.key] = row.value;
+    }
 
     // Auto-restore settings from persistent JSON backup file if SQLite database was reset or reinitialized
     const backupPath = path.join(process.cwd(), 'db', 'settings_backup.json');
-    if (settingsTime.length === 0 && fs.existsSync(backupPath)) {
+    if (!settingsMap['settings_updated_at'] && fs.existsSync(backupPath)) {
       try {
         const backupData = JSON.parse(fs.readFileSync(backupPath, 'utf-8'));
         console.log('[Auto-Restore] Restoring account-settings from persistent backup file:', backupPath);
         if (backupData) {
-          const insertSetting = async (key: string, val: any) => {
-            if (val === undefined || val === null) return;
-            const strVal = typeof val === 'string' ? val : JSON.stringify(val);
-            await db.insert(appSettings).values({ key, value: strVal }).onConflictDoUpdate({ target: appSettings.key, set: { value: strVal } });
-          };
+          const entriesToRestore: [string, any][] = [
+            ['custom_account_names', backupData.customNames],
+            ['account_classifications', backupData.classifications],
+            ['account_visibility', backupData.visibility],
+            ['account_ownership', backupData.ownership],
+            ['show_zakat_tab', backupData.showZakatTab !== undefined && backupData.showZakatTab !== null ? String(backupData.showZakatTab) : null],
+            ['zakat_settings', backupData.zakatSettings],
+            ['rental_properties', backupData.rentalProperties],
+            ['rental_expenses', backupData.rentalExpenses],
+            ['rental_upgrades', backupData.rentalUpgrades],
+            ['finance_tracker_data', backupData.financeTrackerData],
+            ['graph_account_filters', backupData.graphAccountFilters],
+            ['spending_hidden_categories', backupData.spendingHiddenCategories],
+            ['global_plot_granularity', backupData.globalPlotGranularity || null],
+            ['plot_granularities', backupData.plotGranularities],
+            ['settings_updated_at', String(backupData.updatedAt || Date.now())],
+          ];
 
-          await insertSetting('custom_account_names', backupData.customNames);
-          await insertSetting('account_classifications', backupData.classifications);
-          await insertSetting('account_visibility', backupData.visibility);
-          await insertSetting('account_ownership', backupData.ownership);
-          if (backupData.showZakatTab !== undefined && backupData.showZakatTab !== null) {
-            await insertSetting('show_zakat_tab', String(backupData.showZakatTab));
-          }
-          await insertSetting('zakat_settings', backupData.zakatSettings);
-          await insertSetting('rental_properties', backupData.rentalProperties);
-          await insertSetting('rental_expenses', backupData.rentalExpenses);
-          await insertSetting('rental_upgrades', backupData.rentalUpgrades);
-          await insertSetting('finance_tracker_data', backupData.financeTrackerData);
-          await insertSetting('graph_account_filters', backupData.graphAccountFilters);
-          await insertSetting('spending_hidden_categories', backupData.spendingHiddenCategories);
-          if (backupData.globalPlotGranularity) {
-            await insertSetting('global_plot_granularity', backupData.globalPlotGranularity);
-          }
-          if (backupData.plotGranularities) {
-            await insertSetting('plot_granularities', backupData.plotGranularities);
-          }
-          await insertSetting('settings_updated_at', String(backupData.updatedAt || Date.now()));
-
-          customNames = await db.select().from(appSettings).where(eq(appSettings.key, 'custom_account_names')).limit(1);
-          classifications = await db.select().from(appSettings).where(eq(appSettings.key, 'account_classifications')).limit(1);
-          visibility = await db.select().from(appSettings).where(eq(appSettings.key, 'account_visibility')).limit(1);
-          ownership = await db.select().from(appSettings).where(eq(appSettings.key, 'account_ownership')).limit(1);
-          showZakat = await db.select().from(appSettings).where(eq(appSettings.key, 'show_zakat_tab')).limit(1);
-          zakatSettings = await db.select().from(appSettings).where(eq(appSettings.key, 'zakat_settings')).limit(1);
-          rentalProps = await db.select().from(appSettings).where(eq(appSettings.key, 'rental_properties')).limit(1);
-          rentalExp = await db.select().from(appSettings).where(eq(appSettings.key, 'rental_expenses')).limit(1);
-          rentalUpg = await db.select().from(appSettings).where(eq(appSettings.key, 'rental_upgrades')).limit(1);
-          finTrackerData = await db.select().from(appSettings).where(eq(appSettings.key, 'finance_tracker_data')).limit(1);
-          graphFilters = await db.select().from(appSettings).where(eq(appSettings.key, 'graph_account_filters')).limit(1);
-          hiddenCats = await db.select().from(appSettings).where(eq(appSettings.key, 'spending_hidden_categories')).limit(1);
-          globalPlotGran = await db.select().from(appSettings).where(eq(appSettings.key, 'global_plot_granularity')).limit(1);
-          plotGrans = await db.select().from(appSettings).where(eq(appSettings.key, 'plot_granularities')).limit(1);
-          settingsTime = await db.select().from(appSettings).where(eq(appSettings.key, 'settings_updated_at')).limit(1);
+          await db.transaction(async (txDb) => {
+            for (const [key, val] of entriesToRestore) {
+              if (val === undefined || val === null) continue;
+              const strVal = typeof val === 'string' ? val : JSON.stringify(val);
+              settingsMap[key] = strVal;
+              await txDb.insert(appSettings).values({ key, value: strVal }).onConflictDoUpdate({
+                target: appSettings.key,
+                set: { value: strVal },
+              });
+            }
+          });
         }
       } catch (backupErr) {
         console.error('Failed to restore settings from backup file:', backupErr);
@@ -1887,21 +1938,21 @@ app.get('/api/account-settings', async (req, res) => {
     }
 
     res.json({
-      customNames: customNames[0]?.value ? JSON.parse(customNames[0].value) : {},
-      classifications: classifications[0]?.value ? JSON.parse(classifications[0].value) : {},
-      visibility: visibility[0]?.value ? JSON.parse(visibility[0].value) : {},
-      ownership: ownership[0]?.value ? JSON.parse(ownership[0].value) : {},
-      showZakatTab: showZakat[0]?.value ? showZakat[0].value === 'true' : null,
-      zakatSettings: zakatSettings[0]?.value ? JSON.parse(zakatSettings[0].value) : null,
-      rentalProperties: rentalProps[0]?.value ? JSON.parse(rentalProps[0].value) : null,
-      rentalExpenses: rentalExp[0]?.value ? JSON.parse(rentalExp[0].value) : null,
-      rentalUpgrades: rentalUpg[0]?.value ? JSON.parse(rentalUpg[0].value) : null,
-      financeTrackerData: finTrackerData[0]?.value ? JSON.parse(finTrackerData[0].value) : null,
-      graphAccountFilters: graphFilters[0]?.value ? JSON.parse(graphFilters[0].value) : null,
-      spendingHiddenCategories: hiddenCats[0]?.value ? JSON.parse(hiddenCats[0].value) : null,
-      globalPlotGranularity: globalPlotGran[0]?.value || null,
-      plotGranularities: plotGrans[0]?.value ? JSON.parse(plotGrans[0].value) : null,
-      updatedAt: settingsTime[0]?.value ? Number(settingsTime[0].value) : 0,
+      customNames: settingsMap['custom_account_names'] ? JSON.parse(settingsMap['custom_account_names']) : {},
+      classifications: settingsMap['account_classifications'] ? JSON.parse(settingsMap['account_classifications']) : {},
+      visibility: settingsMap['account_visibility'] ? JSON.parse(settingsMap['account_visibility']) : {},
+      ownership: settingsMap['account_ownership'] ? JSON.parse(settingsMap['account_ownership']) : {},
+      showZakatTab: settingsMap['show_zakat_tab'] ? settingsMap['show_zakat_tab'] === 'true' : null,
+      zakatSettings: settingsMap['zakat_settings'] ? JSON.parse(settingsMap['zakat_settings']) : null,
+      rentalProperties: settingsMap['rental_properties'] ? JSON.parse(settingsMap['rental_properties']) : null,
+      rentalExpenses: settingsMap['rental_expenses'] ? JSON.parse(settingsMap['rental_expenses']) : null,
+      rentalUpgrades: settingsMap['rental_upgrades'] ? JSON.parse(settingsMap['rental_upgrades']) : null,
+      financeTrackerData: settingsMap['finance_tracker_data'] ? JSON.parse(settingsMap['finance_tracker_data']) : null,
+      graphAccountFilters: settingsMap['graph_account_filters'] ? JSON.parse(settingsMap['graph_account_filters']) : null,
+      spendingHiddenCategories: settingsMap['spending_hidden_categories'] ? JSON.parse(settingsMap['spending_hidden_categories']) : null,
+      globalPlotGranularity: settingsMap['global_plot_granularity'] || null,
+      plotGranularities: settingsMap['plot_granularities'] ? JSON.parse(settingsMap['plot_granularities']) : null,
+      updatedAt: settingsMap['settings_updated_at'] ? Number(settingsMap['settings_updated_at']) : 0,
     });
   } catch (error: any) {
     res.status(500).json({ error: error.message });

@@ -42,3 +42,11 @@ export const accounts = sqliteTable('accounts', {
   type: text('type'), // checking, savings, credit, investment
   updatedAt: integer('updated_at').notNull(),
 });
+
+export const accountBalanceSnapshots = sqliteTable('account_balance_snapshots', {
+  id: text('id').primaryKey(), // `${accountId}_${date}`
+  accountId: text('account_id').notNull(),
+  date: text('date').notNull(), // YYYY-MM-DD
+  balance: real('balance').notNull(),
+  updatedAt: integer('updated_at').notNull(),
+});

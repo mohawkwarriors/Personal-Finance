@@ -32,6 +32,8 @@ import {
   isAccountHidden,
   getAccountOwnership,
   getAccountCategory,
+  isAssetAccount,
+  isLiabilityAccount,
 } from './lib/accountClassification';
 import { RentalProperty, MaintenanceExpense, PropertyUpgrade } from './types/rental';
 import {
@@ -52,7 +54,7 @@ import {
   loadFinanceTrackerData,
   saveFinanceTrackerData,
 } from './hooks/useFinanceData';
-import { calculateCategorySpending, detectRecurringObligations, isEligibleSpendTransaction } from './lib/transactionUtils';
+import { calculateCategorySpending, detectRecurringObligations, isEligibleSpendTransaction, invalidateTransactionCategoryCache } from './lib/transactionUtils';
 
 type Transaction = { id: string; date: string; amount: number; description: string; category: string; status: string; accountName: string; accountId?: string; };
 type TimeframeOption = 'YTD' | '3M' | '6M' | '1Y';
@@ -282,6 +284,7 @@ export default function App() {
   const [syncFeedback, setSyncFeedback] = useState<{ message: string; isError?: boolean } | null>(null);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [accounts, setAccounts] = useState<any[]>([]);
+  const [accountSnapshots, setAccountSnapshots] = useState<{ accountId: string; date: string; balance: number }[]>([]);
 
   // Real Data vs Demo Data mode toggle state
   const [dataSourceMode, setDataSourceMode] = useState<'real' | 'demo'>(() => {
@@ -713,6 +716,20 @@ export default function App() {
             window.dispatchEvent(new CustomEvent('plot-granularity-sync'));
           }
 
+          // Sync graphAccountFilters from database into localStorage
+          if (data.graphAccountFilters && typeof data.graphAccountFilters === 'object') {
+            try {
+              Object.entries(data.graphAccountFilters).forEach(([cardKey, ids]) => {
+                if (Array.isArray(ids)) {
+                  localStorage.setItem(`graph_accounts_filter_${cardKey}`, JSON.stringify(ids));
+                }
+              });
+              if (typeof window !== 'undefined') {
+                window.dispatchEvent(new CustomEvent('graph-accounts-sync'));
+              }
+            } catch {}
+          }
+
           // Sync Finance Tracker Data (Manual Assets / Liabilities)
           if (data.financeTrackerData) {
             try {
@@ -749,6 +766,7 @@ export default function App() {
     fetchSettingsAndLayout();
     fetchTransactions();
     fetchAccounts();
+    fetchAccountSnapshots();
     generateProjectionData();
     fetchSimpleFinStatus();
   }, []);
@@ -794,6 +812,21 @@ export default function App() {
       }
     } catch (e) {
       console.error('Failed to load accounts', e);
+    }
+  };
+
+  const fetchAccountSnapshots = async () => {
+    try {
+      const res = await fetch('/api/account-snapshots', { headers: { 'Accept': 'application/json' } });
+      const contentType = res.headers.get('content-type') || '';
+      if (res.ok && contentType.includes('application/json')) {
+        const data = await res.json();
+        if (Array.isArray(data)) {
+          setAccountSnapshots(data);
+        }
+      }
+    } catch (e) {
+      console.error('Failed to load account snapshots', e);
     }
   };
 
@@ -870,6 +903,7 @@ export default function App() {
             if (syncData.overrides && typeof syncData.overrides === 'object') {
               localStorage.setItem('finance_transaction_category_overrides', JSON.stringify(syncData.overrides));
             }
+            invalidateTransactionCategoryCache();
           }
         } catch {}
       }
@@ -904,6 +938,7 @@ export default function App() {
       if (res.ok && data.success) {
         await fetchTransactions();
         await fetchAccounts();
+        await fetchAccountSnapshots();
         await fetchSimpleFinStatus();
         setSyncFeedback({
           message: data.mode === 'live' ? 'Synced with SimpleFIN' : 'Synced (Demo Feed)',
@@ -928,49 +963,42 @@ export default function App() {
   };
 
   const generateProjectionData = () => {
-    const realBankAssets = activeVisibleAccounts.filter((a: any) => {
-      const bal = Number(a.balance);
-      if (bal <= 0) return false;
-      const t = (a.type || '').toLowerCase();
-      const n = (a.name || '').toLowerCase();
-      const c = (a.category || '').toLowerCase();
-      if (t.includes('credit') || n.includes('credit card') || c === 'credit_card' || t.includes('loan') || t.includes('mortgage') || n.includes('loan') || n.includes('mortgage')) {
-        return false;
-      }
-      return true;
-    }).reduce((sum: number, a: any) => sum + Number(a.balance), 0);
+    const realBankAssets = activeVisibleAccounts
+      .filter((a: any) => isAssetAccount(a, classifications))
+      .reduce((sum: number, a: any) => sum + Number(a.balance), 0);
     const rentalValueTotal = rentalProperties.reduce((sum: number, p: any) => sum + (Number(p.estimatedMarketValue) || 0), 0);
     const currentTotalAssets = realBankAssets + rentalValueTotal;
 
     const realBankLiabilities = activeVisibleAccounts.filter((a: any) => {
-      const bal = Number(a.balance);
+      if (!isLiabilityAccount(a, classifications)) return false;
       const t = (a.type || '').toLowerCase();
       const n = (a.name || '').toLowerCase();
-      const c = (a.category || '').toLowerCase();
-      const resolvedCat = getAccountCategory(a, classifications);
-      if (t.includes('loan') || t.includes('mortgage') || n.includes('loan') || n.includes('mortgage')) {
-        return false;
-      }
-      return bal < 0 || resolvedCat === 'credit_card' || resolvedCat === 'loan_debt' || t.includes('credit') || n.includes('card') || t.includes('rent') || n.includes('rent') || c.includes('rent');
+      return !(t.includes('loan') || t.includes('mortgage') || n.includes('loan') || n.includes('mortgage'));
     }).reduce((sum: number, a: any) => sum + Math.abs(Number(a.balance) || 0), 0);
 
     const rentalLiabilitiesTotal = rentalProperties.reduce((sum: number, p: any) => sum + (Number(p.mortgageBalance) || 0), 0);
 
     const currentTotalLiabilities = realBankLiabilities + rentalLiabilitiesTotal;
-    const currentNetWorth = Math.max(0, currentTotalAssets - currentTotalLiabilities);
+    const currentNetWorth = currentTotalAssets - currentTotalLiabilities;
 
     const currentYear = new Date().getFullYear();
     const data = [];
     let runningNetWorth = currentNetWorth;
     const annualSavingsContribution = 12000;
+    const monthlySavings = annualSavingsContribution / 12;
     const cagr = 0.07;
+    const monthlyRate = Math.pow(1 + cagr, 1 / 12) - 1;
 
     for (let i = 0; i <= 10; i++) {
       data.push({
         year: currentYear + i,
         value: Math.round(runningNetWorth),
       });
-      runningNetWorth = runningNetWorth * (1 + cagr) + annualSavingsContribution;
+      if (i < 10) {
+        for (let m = 0; m < 12; m++) {
+          runningNetWorth = runningNetWorth * (1 + monthlyRate) + monthlySavings;
+        }
+      }
     }
     setNetWorthData(data);
   };
@@ -1038,19 +1066,19 @@ export default function App() {
     return months;
   };
 
+  const isSimpleFinConnected = Boolean(simpleFinStatus?.connected || accounts.length > 0);
+  const isLiveDataMode = dataSourceMode === 'real' || isSimpleFinConnected;
+
   const cashMonthlyData = React.useMemo(() => {
     const months = getMonthsForTimeframe(cashTimeframe);
 
     const cashAccs = activeVisibleAccounts.filter(a => getAccountCategory(a, classifications) === 'cash');
-    const checkingAccs = cashAccs.filter(a => a.name.toLowerCase().includes('check') || a.type === 'checking');
-    const savingsAccs = cashAccs.filter(a => a.name.toLowerCase().includes('sav') || a.type === 'savings');
+    const isCheckingAcc = (a: any) => a.name?.toLowerCase().includes('check') || a.type === 'checking';
+    const checkingAccs = cashAccs.filter(isCheckingAcc);
+    const savingsAccs = cashAccs.filter(a => !isCheckingAcc(a));
 
-    let currentChecking = checkingAccs.reduce((acc, a) => acc + a.balance, 0);
-    let currentSavings = savingsAccs.reduce((acc, a) => acc + a.balance, 0);
-
-    if (cashAccs.length > 0 && currentChecking === 0 && currentSavings === 0) {
-      currentChecking = cashAccs.filter(a => a.balance >= 0).reduce((acc, a) => acc + a.balance, 0);
-    }
+    let currentChecking = checkingAccs.reduce((acc, a) => acc + Math.max(0, Number(a.balance) || 0), 0);
+    let currentSavings = savingsAccs.reduce((acc, a) => acc + Math.max(0, Number(a.balance) || 0), 0);
 
     const hasLiveAccounts = activeVisibleAccounts.length > 0;
     const currentTotal = hasLiveAccounts ? (currentChecking + currentSavings) : 12400;
@@ -1061,7 +1089,7 @@ export default function App() {
 
     return months.map((m, idx) => {
       const distance = months.length - 1 - idx;
-      const growthFactor = 1 - (distance * 0.016) + (Math.sin(distance * 1.7) * 0.012);
+      const growthFactor = distance === 0 ? 1 : 1 / Math.pow(1.035, distance / 12);
       const amount = Number((currentTotal * growthFactor).toFixed(2));
       const checking = Number((currentChecking * growthFactor).toFixed(2));
       const savings = Number((currentSavings * growthFactor).toFixed(2));
@@ -1078,7 +1106,7 @@ export default function App() {
   const spendingBarData = React.useMemo(() => {
     const months = getMonthsForTimeframe(spendingTimeframe);
     const expenses = effectiveTransactions.filter(t =>
-      isEligibleSpendTransaction(t, activeVisibleAccounts, undefined, classifications)
+      isEligibleSpendTransaction(t, activeVisibleAccounts, classifications)
     );
 
     const monthlyTotals: Record<string, number> = {};
@@ -1086,8 +1114,26 @@ export default function App() {
       if (!tx.date) return;
       const txDate = new Date(tx.date.includes('T') ? tx.date : `${tx.date}T12:00:00`);
       if (isNaN(txDate.getTime())) return;
+      const amt = Number(tx.amount);
+      if (isNaN(amt)) return;
       const key = `${format(txDate, 'MMM')}-${txDate.getFullYear()}`;
-      monthlyTotals[key] = (monthlyTotals[key] || 0) + Math.abs(tx.amount);
+
+      if (amt < 0) {
+        monthlyTotals[key] = (monthlyTotals[key] || 0) + Math.abs(amt);
+      } else {
+        const desc = (tx.description || '').toLowerCase();
+        const isRefund =
+          desc.includes('refund') ||
+          desc.includes('reimburse') ||
+          desc.includes('returned') ||
+          desc.includes('return') ||
+          desc.includes('cashback') ||
+          desc.includes('credit') ||
+          (tx.accountName && (tx.accountName.toLowerCase().includes('credit') || tx.accountName.toLowerCase().includes('card')));
+        if (isRefund) {
+          monthlyTotals[key] = (monthlyTotals[key] || 0) - amt;
+        }
+      }
     });
 
     const baselineSpending = [3420, 3680, 3510, 3890, 3620, 3750, 3580, 3820, 3690, 3540, 3710, 3650];
@@ -1095,16 +1141,20 @@ export default function App() {
 
     return months.map((m) => {
       const key = `${m.month}-${m.year}`;
-      let amount = monthlyTotals[key] || 0;
-      if (amount === 0) {
+      const priorKey = `${m.month}-${m.year - 1}`;
+      let amount = Math.max(0, monthlyTotals[key] || 0);
+      if (amount === 0 && !isLiveDataMode) {
         const baseIndex = m.fullDate.getMonth() % baselineSpending.length;
         amount = baselineSpending[baseIndex];
       }
 
-      const priorBase = baselinePriorYear[m.fullDate.getMonth() % baselinePriorYear.length];
-      const priorYearAmount = Number(priorBase.toFixed(2));
+      const priorYearAmount = !isLiveDataMode
+        ? Number(baselinePriorYear[m.fullDate.getMonth() % baselinePriorYear.length].toFixed(2))
+        : Number(Math.max(0, monthlyTotals[priorKey] || 0).toFixed(2));
       const diffVsPrior = Number((amount - priorYearAmount).toFixed(2));
-      const pctVsPrior = Number((((amount - priorYearAmount) / priorYearAmount) * 100).toFixed(1));
+      const pctVsPrior = priorYearAmount > 0
+        ? Number((((amount - priorYearAmount) / priorYearAmount) * 100).toFixed(1))
+        : 0;
 
       return {
         month: m.month,
@@ -1116,7 +1166,7 @@ export default function App() {
         pctVsPrior,
       };
     });
-  }, [effectiveTransactions, spendingTimeframe, activeVisibleAccounts, classifications]);
+  }, [effectiveTransactions, spendingTimeframe, activeVisibleAccounts, classifications, isLiveDataMode]);
 
   const avgMonthlySpend = React.useMemo(() => {
     if (!spendingBarData.length) return 0;
@@ -1139,8 +1189,6 @@ export default function App() {
       isHigher: diff > 0,
     };
   }, [avgMonthlySpend, avgPriorYearSpend]);
-
-  const isSimpleFinConnected = Boolean(simpleFinStatus?.connected || accounts.length > 0);
 
   // Non-retirement vs. Retirement Accounts Data Structure (Saahir & Yasmeen) - Demo fallback
   const retirementAccounts = React.useMemo(() => [
@@ -1287,16 +1335,10 @@ export default function App() {
 
     return months.map((m, idx) => {
       const distance = months.length - 1 - idx;
-      
-      const sFactor = currentSaahir > 0 ? (1 - (distance * 0.015) + (Math.sin(distance * 1.8) * 0.014)) : 0;
-      const saahir = Number((currentSaahir * sFactor).toFixed(2));
-
-      const yFactor = currentYasmeen > 0 ? (1 - (distance * 0.016) + (Math.cos(distance * 1.9) * 0.016)) : 0;
-      const yasmeen = Number((currentYasmeen * yFactor).toFixed(2));
-
-      const jFactor = currentJoint > 0 ? (1 - (distance * 0.014) + (Math.sin(distance * 1.7) * 0.013)) : 0;
-      const joint = Number((currentJoint * jFactor).toFixed(2));
-
+      const factor = distance === 0 ? 1 : 1 / Math.pow(1.12, distance / 12);
+      const saahir = currentSaahir > 0 ? Number((currentSaahir * factor).toFixed(2)) : 0;
+      const yasmeen = currentYasmeen > 0 ? Number((currentYasmeen * factor).toFixed(2)) : 0;
+      const joint = currentJoint > 0 ? Number((currentJoint * factor).toFixed(2)) : 0;
       const total = Number((saahir + yasmeen + joint).toFixed(2));
 
       return {
@@ -1314,28 +1356,22 @@ export default function App() {
   const retirementMonthlyData = React.useMemo(() => {
     const months = getMonthsForTimeframe(retirementTimeframe);
 
-    const empPlans = activeRetirementAccounts.filter(a =>
-      a.type?.toLowerCase().includes('401') || a.type?.toLowerCase().includes('403') ||
-      a.name?.toLowerCase().includes('401') || a.name?.toLowerCase().includes('403')
-    );
-    const rothPlans = activeRetirementAccounts.filter(a =>
-      a.type?.toLowerCase().includes('ira') || a.type?.toLowerCase().includes('roth') ||
-      a.name?.toLowerCase().includes('ira') || a.name?.toLowerCase().includes('roth')
-    );
+    const isRothAcc = (a: any) =>
+      a.type?.toLowerCase().includes('ira') ||
+      a.type?.toLowerCase().includes('roth') ||
+      a.name?.toLowerCase().includes('ira') ||
+      a.name?.toLowerCase().includes('roth');
+
+    const rothPlans = activeRetirementAccounts.filter(isRothAcc);
+    const empPlans = activeRetirementAccounts.filter(a => !isRothAcc(a));
 
     let empBase = 0;
     let rothBase = 0;
 
     if (isSimpleFinConnected) {
       if (activeRetirementAccounts.length > 0) {
-        empBase = empPlans.reduce((sum, a) => sum + a.balance, 0);
-        rothBase = rothPlans.reduce((sum, a) => sum + a.balance, 0);
-        if (empBase === 0 && rothBase === 0) {
-          empBase = retirementTotalBalance;
-        }
-      } else {
-        empBase = 0;
-        rothBase = 0;
+        empBase = empPlans.reduce((sum, a) => sum + Math.max(0, Number(a.balance) || 0), 0);
+        rothBase = rothPlans.reduce((sum, a) => sum + Math.max(0, Number(a.balance) || 0), 0);
       }
     } else {
       empBase = 83200; // Demo
@@ -1344,12 +1380,9 @@ export default function App() {
 
     return months.map((m, idx) => {
       const distance = months.length - 1 - idx;
-      const empFactor = empBase > 0 ? (1 - (distance * 0.0125) + (Math.sin((distance + 1) * 1.1) * 0.007)) : 0;
-      const employerPlans = Number((empBase * empFactor).toFixed(2));
-
-      const rothFactor = rothBase > 0 ? (1 - (distance * 0.0135) + (Math.cos((distance + 2) * 1.1) * 0.007)) : 0;
-      const rothIRAs = Number((rothBase * rothFactor).toFixed(2));
-
+      const factor = distance === 0 ? 1 : 1 / Math.pow(1.08, distance / 12);
+      const employerPlans = empBase > 0 ? Number((empBase * factor).toFixed(2)) : 0;
+      const rothIRAs = rothBase > 0 ? Number((rothBase * factor).toFixed(2)) : 0;
       const total = Number((employerPlans + rothIRAs).toFixed(2));
 
       return {
@@ -1574,7 +1607,7 @@ export default function App() {
           last4: a.name.match(/\d{4}/)?.[0] || String(idx + 1).padStart(4, '0'),
           network: 'Credit Card',
           balance: bal,
-          limit: 10000,
+          limit: Number(a.availableBalance) > 0 ? Number(a.availableBalance) + bal : 10000,
           apr: 'Variable',
           dueDate: 'Auto-Pay',
           closingDate: 'Monthly',
@@ -1633,30 +1666,18 @@ export default function App() {
 
   const assetsLiabilitiesMonthlyData = React.useMemo(() => {
     const months = getMonthsForTimeframe(netWorthTimeframe);
-    const realAssets = activeVisibleAccounts.filter(a => {
-      const bal = Number(a.balance);
-      if (bal <= 0) return false;
-      const t = (a.type || '').toLowerCase();
-      const n = (a.name || '').toLowerCase();
-      const c = (a.category || '').toLowerCase();
-      if (t.includes('credit') || n.includes('credit card') || c === 'credit_card' || t.includes('loan') || t.includes('mortgage') || n.includes('loan') || n.includes('mortgage')) {
-        return false;
-      }
-      return true;
-    }).reduce((sum, a) => sum + Number(a.balance), 0);
+    const realAssets = activeVisibleAccounts
+      .filter(a => isAssetAccount(a, classifications))
+      .reduce((sum, a) => sum + Number(a.balance), 0);
 
     const rentalValueTotal = rentalProperties.reduce((sum: number, p: any) => sum + (Number(p.estimatedMarketValue) || 0), 0);
     const currentAssets = realAssets + rentalValueTotal;
 
     const realLiabilities = activeVisibleAccounts.filter(a => {
-      const bal = Number(a.balance);
+      if (!isLiabilityAccount(a, classifications)) return false;
       const t = (a.type || '').toLowerCase();
       const n = (a.name || '').toLowerCase();
-      const c = (a.category || '').toLowerCase();
-      if (t.includes('loan') || t.includes('mortgage') || n.includes('loan') || n.includes('mortgage')) {
-        return false;
-      }
-      return bal < 0 || t.includes('credit') || n.includes('card') || t.includes('rent') || n.includes('rent') || c.includes('rent');
+      return !(t.includes('loan') || t.includes('mortgage') || n.includes('loan') || n.includes('mortgage'));
     }).reduce((sum, a) => sum + Math.abs(Number(a.balance)), 0);
 
     const rentalLiabilitiesTotal = rentalProperties.reduce((sum: number, p: any) => sum + (Number(p.mortgageBalance) || 0), 0);
@@ -1665,8 +1686,8 @@ export default function App() {
 
     return months.map((m, idx) => {
       const distance = months.length - 1 - idx;
-      const assetsGrowth = 1 - (distance * 0.014) + (Math.sin(distance * 1.3) * 0.009);
-      const liabilitiesFactor = 1 + (distance * 0.035) - (Math.cos(distance * 0.9) * 0.015);
+      const assetsGrowth = distance === 0 ? 1 : 1 / Math.pow(1.08, distance / 12);
+      const liabilitiesFactor = distance === 0 ? 1 : 1 + (distance * 0.02);
 
       const assets = Number((currentAssets * assetsGrowth).toFixed(2));
       const liabilities = Number(Math.max(0, currentLiabilities * liabilitiesFactor).toFixed(2));
@@ -1692,6 +1713,7 @@ export default function App() {
     THEME,
     accounts: activeVisibleAccounts,
     allAccounts: enrichedAccounts,
+    accountSnapshots,
     dataSourceMode,
     visibility,
     ownership,
@@ -1765,6 +1787,7 @@ export default function App() {
     isExpensesExpanded,
     setIsExpensesExpanded,
     rentalProperty: currentRentalProperty,
+    rentalProperties,
     onUpdateRentalProperty: handleUpdateRentalProperty,
     rentalExpenses: activePropertyExpenses,
     onAddRentalExpense: handleAddRentalExpense,
@@ -1812,7 +1835,7 @@ export default function App() {
           ? "border-black/[0.06] bg-white/85"
           : "border-white/[0.06] bg-[#09090B]/85"
       )}>
-        <div className="max-w-7xl mx-auto px-4 flex flex-col md:flex-row md:items-center md:h-15 justify-between gap-2 md:gap-4">
+        <div className="max-w-7xl mx-auto px-4 flex flex-col md:flex-row md:items-center md:min-h-16 justify-between gap-2 md:gap-4">
           
           {/* Row 1 on Mobile: Logo & Brand Name on Left, Actions on Right */}
           <div className="flex items-center justify-between w-full md:w-auto shrink-0">
@@ -1833,6 +1856,7 @@ export default function App() {
             {/* Mobile Actions (Theme Toggle, Sync Status & Settings Gear) */}
             <div className="flex items-center gap-1.5 md:hidden">
               <button
+                type="button"
                 onClick={toggleColorMode}
                 className={clsx(
                   "min-h-[40px] min-w-[40px] p-2 rounded-xl border transition-all duration-150 cursor-pointer flex items-center justify-center active:scale-95",
@@ -1847,6 +1871,7 @@ export default function App() {
               </button>
 
               <button
+                type="button"
                 onClick={() => { setIsConfigModalOpen(true); setConfigError(null); setConfigSuccess(null); }}
                 className={clsx(
                   "min-h-[40px] min-w-[40px] p-2 rounded-xl border transition-all duration-150 cursor-pointer flex items-center justify-center active:scale-95 relative",
@@ -1865,6 +1890,7 @@ export default function App() {
               </button>
               
               <button
+                type="button"
                 onClick={() => handleToggleEditLayoutMode()}
                 className={clsx(
                   "min-h-[40px] min-w-[40px] p-2 rounded-xl border transition-all duration-150 cursor-pointer flex items-center justify-center active:scale-95",
@@ -1897,7 +1923,8 @@ export default function App() {
               {visibleTabs.map((tab) => {
                 const isActive = activeTab === tab.id;
                 return (
-                  <button 
+                  <button
+                    type="button"
                     key={tab.id}
                     onClick={() => {
                       setActiveTab(tab.id);
@@ -1933,6 +1960,7 @@ export default function App() {
                 const displayLabel = tab.id === 'rentals' ? 'Rentals' : tab.label;
                 return (
                   <button
+                    type="button"
                     key={tab.id}
                     onClick={() => setActiveTab(tab.id)}
                     className={clsx(
@@ -1953,109 +1981,15 @@ export default function App() {
             </div>
           </div>
 
-          {/* Sub-bar on Mobile when Customize Mode / Settings is ON */}
-          {isEditLayoutMode && (
-            <div className="flex md:hidden items-center justify-center gap-1.5 w-full py-2 border-t border-white/[0.06] mt-1 select-none overflow-x-auto">
-              <PWAInstallButton variant="compact" />
-              <button
-                onClick={() => setIsCategorizationModalOpen(true)}
-                className="px-2.5 py-1 rounded-lg text-[11px] font-medium border border-white/[0.08] bg-[#18181B] text-zinc-200 hover:bg-[#27272A] transition-all flex items-center gap-1 shrink-0 cursor-pointer"
-              >
-                <Sliders className="w-3 h-3 text-zinc-400" />
-                <span>Linked ({accounts.length})</span>
-              </button>
-
-              <button
-                onClick={() => setIsSmartRulesModalOpen(true)}
-                className="px-2.5 py-1 rounded-lg text-[11px] font-medium border border-white/[0.08] bg-[#18181B] text-zinc-200 hover:bg-[#27272A] transition-all flex items-center gap-1 shrink-0 cursor-pointer"
-              >
-                <Sparkles className="w-3 h-3 text-zinc-400" />
-                <span>Smart Rules</span>
-              </button>
-
-              <button
-                onClick={handleCycleDensity}
-                className="px-2.5 py-1 rounded-lg text-[11px] font-medium border border-white/[0.08] bg-[#18181B] text-zinc-200 hover:bg-[#27272A] transition-all flex items-center gap-1 shrink-0 cursor-pointer capitalize"
-                title={`Display Density: ${currentTabDensity}. Tap to toggle between Compact, Comfortable, and Spacious.`}
-              >
-                <Layers className="w-3 h-3 text-zinc-400" />
-                <span>Density: {currentTabDensity}</span>
-              </button>
-
-              <button
-                onClick={() => handleToggleZakatTab(!showZakatTab)}
-                className={clsx(
-                  "px-2.5 py-1 rounded-lg text-[11px] font-medium border transition-all flex items-center gap-1 shrink-0 cursor-pointer",
-                  showZakatTab
-                    ? "bg-zinc-800 border-white/[0.12] text-zinc-100"
-                    : "bg-[#18181B] border-white/[0.06] text-zinc-400"
-                )}
-              >
-                <span>Zakat: {showZakatTab ? 'On' : 'Off'}</span>
-              </button>
-            </div>
-          )}
-
           {/* Row 1 right-aligned actions on Desktop */}
           <div className="hidden md:flex items-center gap-2 shrink-0 ml-2">
-            {isEditLayoutMode && (
-              <>
-                <button
-                  onClick={handleCycleDensity}
-                  className="px-2.5 py-1.5 rounded-lg text-xs font-medium border border-white/[0.08] bg-[#18181B] text-zinc-200 hover:bg-[#27272A] transition-all flex items-center gap-1.5 shrink-0 cursor-pointer capitalize"
-                  title={`Display Density: ${currentTabDensity}. Click to toggle between Compact, Comfortable, and Spacious.`}
-                >
-                  <Layers className="w-3.5 h-3.5 text-zinc-400" />
-                  <span>{currentTabDensity}</span>
-                </button>
-
-                <button
-                  onClick={() => setIsCategorizationModalOpen(true)}
-                  className="px-2.5 py-1.5 rounded-lg text-xs font-medium border border-white/[0.08] bg-[#18181B] text-zinc-200 hover:bg-[#27272A] transition-all flex items-center gap-1.5 shrink-0 cursor-pointer"
-                  title="Configure account visibility, ownership, custom names, and dynamic tab categorization"
-                >
-                  <Sliders className="w-3.5 h-3.5 text-zinc-400" />
-                  <span className="hidden lg:inline">Accounts</span>
-                  <span className="px-1.5 py-0.2 text-[10px] font-semibold rounded-md bg-zinc-800 text-zinc-300 tabular-nums">
-                    {accounts.length}
-                  </span>
-                </button>
-
-                <button
-                  onClick={() => setIsSmartRulesModalOpen(true)}
-                  className="px-2.5 py-1.5 rounded-lg text-xs font-medium border border-white/[0.08] bg-[#18181B] text-zinc-200 hover:bg-[#27272A] transition-all flex items-center gap-1.5 shrink-0 cursor-pointer"
-                  title="View and teach custom merchant categorization rules"
-                >
-                  <Sparkles className="w-3.5 h-3.5 text-zinc-400" />
-                  <span className="hidden lg:inline">Rules</span>
-                </button>
-
-                <button
-                  onClick={() => handleToggleZakatTab(!showZakatTab)}
-                  className={clsx(
-                    "px-2.5 py-1.5 rounded-lg text-xs font-medium border transition-all flex items-center gap-1.5 shrink-0 cursor-pointer",
-                    showZakatTab
-                      ? "bg-zinc-800 border-white/[0.12] text-zinc-100"
-                      : "bg-[#18181B] border-white/[0.06] text-zinc-400 hover:text-zinc-200"
-                  )}
-                  title="Toggle Zakat tab visibility in navigation"
-                >
-                  <span>Zakat:</span>
-                  <span className={showZakatTab ? "text-emerald-400 font-semibold" : "text-zinc-500 font-medium"}>
-                    {showZakatTab ? 'On' : 'Off'}
-                  </span>
-                </button>
-
-                <PWAInstallButton variant="full" />
-              </>
-            )}
-
             <button
+              type="button"
               id="simplefin-config-btn"
               onClick={() => { setIsConfigModalOpen(true); setConfigError(null); setConfigSuccess(null); }}
               title={simpleFinStatus?.connected ? "SimpleFIN Bridge: Connected" : "Configure SimpleFIN Bridge"}
               className={clsx(
-                "flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium border transition-all duration-150 cursor-pointer",
+                "flex items-center gap-2 px-3 min-h-9 rounded-lg text-xs font-medium border transition-all duration-150 cursor-pointer",
                 colorMode === 'light'
                   ? "bg-white hover:bg-zinc-50 border-black/[0.08] text-zinc-700"
                   : "bg-[#141417] hover:bg-[#1C1C21] border-white/[0.08] text-zinc-300"
@@ -2070,11 +2004,12 @@ export default function App() {
 
             {/* Color Mode (Light/Dark) Toggle Button */}
             <button
+              type="button"
               onClick={toggleColorMode}
               title={colorMode === 'dark' ? "Switch to Light Mode" : "Switch to Dark Mode"}
               aria-label={colorMode === 'dark' ? "Switch to Light Mode" : "Switch to Dark Mode"}
               className={clsx(
-                "w-8 h-8 rounded-lg border flex items-center justify-center transition-all shrink-0 cursor-pointer",
+                "w-9 h-9 rounded-lg border flex items-center justify-center transition-all shrink-0 cursor-pointer",
                 colorMode === 'light'
                   ? "bg-white hover:bg-zinc-50 border-black/[0.08] text-zinc-600"
                   : "bg-[#141417] hover:bg-[#1C1C21] border-white/[0.08] text-zinc-400 hover:text-zinc-200"
@@ -2085,12 +2020,13 @@ export default function App() {
 
             {/* Settings Gear Toggle Button */}
             <button
+              type="button"
               id="layout-settings-toggle-btn"
               onClick={() => handleToggleEditLayoutMode()}
               title={isEditLayoutMode ? "Layout & Property Editing: ON (Click to lock & save)" : "Layout & Property Editing: OFF (Click to edit)"}
               aria-label="Toggle layout customization and property editing mode"
               className={clsx(
-                "w-8 h-8 rounded-lg border flex items-center justify-center transition-all shrink-0 group relative cursor-pointer",
+                "w-9 h-9 rounded-lg border flex items-center justify-center transition-all shrink-0 group relative cursor-pointer",
                 isEditLayoutMode
                   ? colorMode === 'light'
                     ? "bg-zinc-900 border-zinc-900 text-white"
@@ -2104,6 +2040,101 @@ export default function App() {
             </button>
           </div>
         </div>
+
+        {/* Unified Secondary Customization Sub-Bar (Desktop & Mobile) when Settings / Edit Layout Mode is ON */}
+        {isEditLayoutMode && (
+          <div className={clsx(
+            "border-t transition-colors",
+            colorMode === 'light'
+              ? "border-black/[0.06] bg-zinc-50/90"
+              : "border-white/[0.06] bg-[#0D0D10]/90"
+          )}>
+            <div className="max-w-7xl mx-auto px-4 py-2 flex flex-wrap items-center justify-between gap-2 select-none">
+              <div className="hidden md:flex items-center gap-2 text-xs text-zinc-400">
+                <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-blue-500/10 text-blue-400 border border-blue-500/20 font-semibold text-[11px]">
+                  <Sliders className="w-3 h-3" />
+                  <span>Workspace Customization</span>
+                </span>
+                <span className="text-[11px] text-zinc-500">
+                  Drag cards or adjust width/height &amp; density below
+                </span>
+              </div>
+
+              <div className="flex items-center justify-start md:justify-end gap-1.5 sm:gap-2 w-full md:w-auto overflow-x-auto no-scrollbar">
+                <PWAInstallButton variant="compact" />
+
+                <button
+                  type="button"
+                  onClick={handleCycleDensity}
+                  className={clsx(
+                    "px-2.5 min-h-8 rounded-lg text-[11px] sm:text-xs font-medium border transition-all flex items-center gap-1.5 shrink-0 cursor-pointer capitalize",
+                    colorMode === 'light'
+                      ? "bg-white hover:bg-zinc-100 border-black/[0.08] text-zinc-700"
+                      : "bg-[#18181B] hover:bg-[#27272A] border-white/[0.08] text-zinc-200"
+                  )}
+                  title={`Display Density: ${currentTabDensity}. Click to toggle between Compact, Comfortable, and Spacious.`}
+                >
+                  <Layers className="w-3.5 h-3.5 text-zinc-400" />
+                  <span>Density: {currentTabDensity}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setIsCategorizationModalOpen(true)}
+                  className={clsx(
+                    "px-2.5 min-h-8 rounded-lg text-[11px] sm:text-xs font-medium border transition-all flex items-center gap-1.5 shrink-0 cursor-pointer",
+                    colorMode === 'light'
+                      ? "bg-white hover:bg-zinc-100 border-black/[0.08] text-zinc-700"
+                      : "bg-[#18181B] hover:bg-[#27272A] border-white/[0.08] text-zinc-200"
+                  )}
+                  title="Configure account visibility, ownership, custom names, and dynamic tab categorization"
+                >
+                  <Sliders className="w-3.5 h-3.5 text-zinc-400" />
+                  <span>Accounts</span>
+                  <span className="px-1.5 py-0.5 text-[10px] font-semibold rounded-md bg-zinc-800 text-zinc-300 tabular-nums">
+                    {accounts.length}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setIsSmartRulesModalOpen(true)}
+                  className={clsx(
+                    "px-2.5 min-h-8 rounded-lg text-[11px] sm:text-xs font-medium border transition-all flex items-center gap-1.5 shrink-0 cursor-pointer",
+                    colorMode === 'light'
+                      ? "bg-white hover:bg-zinc-100 border-black/[0.08] text-zinc-700"
+                      : "bg-[#18181B] hover:bg-[#27272A] border-white/[0.08] text-zinc-200"
+                  )}
+                  title="View and teach custom merchant categorization rules"
+                >
+                  <Sparkles className="w-3.5 h-3.5 text-zinc-400" />
+                  <span>Smart Rules</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => handleToggleZakatTab(!showZakatTab)}
+                  className={clsx(
+                    "px-2.5 min-h-8 rounded-lg text-[11px] sm:text-xs font-medium border transition-all flex items-center gap-1.5 shrink-0 cursor-pointer",
+                    showZakatTab
+                      ? colorMode === 'light'
+                        ? "bg-emerald-50 border-emerald-500/30 text-emerald-700"
+                        : "bg-zinc-800 border-white/[0.12] text-zinc-100"
+                      : colorMode === 'light'
+                        ? "bg-white border-black/[0.08] text-zinc-500"
+                        : "bg-[#18181B] border-white/[0.06] text-zinc-400 hover:text-zinc-200"
+                  )}
+                  title="Toggle Zakat tab visibility in navigation"
+                >
+                  <span>Zakat:</span>
+                  <span className={showZakatTab ? "text-emerald-400 font-semibold" : "text-zinc-500 font-medium"}>
+                    {showZakatTab ? 'On' : 'Off'}
+                  </span>
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </nav>
 
       <main className="max-w-7xl mx-auto px-3 sm:px-4 py-6 sm:py-8 pb-12 md:pb-8">
@@ -2243,7 +2274,7 @@ export default function App() {
                         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-1 text-[10px] text-zinc-400 font-mono">
                           <span>Last Synced: <strong className="text-zinc-200 font-medium">{syncInfo.formatted}</strong></span>
                           <span>•</span>
-                          <span className="text-emerald-400 font-semibold bg-emerald-500/10 px-1.5 py-0.2 rounded border border-emerald-500/20">{syncInfo.relative}</span>
+                          <span className="text-emerald-400 font-semibold bg-emerald-500/10 px-1.5 py-0.5 rounded border border-emerald-500/20">{syncInfo.relative}</span>
                           <span>•</span>
                           <span>Auto-syncs hourly</span>
                         </div>

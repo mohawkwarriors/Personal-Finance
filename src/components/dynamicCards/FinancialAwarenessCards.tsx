@@ -1,15 +1,16 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import {
   ShieldAlert, Gauge, PieChart, Coffee, PiggyBank,
   CalendarClock, CheckCircle2, AlertCircle, ShoppingCart, Zap
 } from 'lucide-react';
 import clsx from 'clsx';
 import { CardHeight, CardSize, getCardPadding } from '../../layoutConfig';
-import { calculateCategorySpending, cleanTransactionName, isTrueIncomeTransaction, isEligibleSpendTransaction } from '../../lib/transactionUtils';
+import { calculateCategorySpending, calculateTrailingYearMonthlyBurn, cleanTransactionName, isTrueIncomeTransaction, isEligibleSpendTransaction } from '../../lib/transactionUtils';
 
 interface CardProps {
   cardHeight: CardHeight;
   cardWidth: CardSize;
+  layoutDensity?: string;
   THEME: {
     bg: string;
     card: string;
@@ -30,11 +31,12 @@ interface CardProps {
 // ========================================================
 export const CategoryBudgetGuardCard: React.FC<CardProps> = ({
   cardHeight,
+  layoutDensity,
   THEME,
   transactions = [],
   isSimpleFinConnected = false,
 }) => {
-  const padding = getCardPadding(cardHeight);
+  const padding = getCardPadding(cardHeight, layoutDensity);
   const isH1 = cardHeight === 1;
   const isH2 = cardHeight === 2;
   const isH3 = cardHeight === 3;
@@ -57,18 +59,49 @@ export const CategoryBudgetGuardCard: React.FC<CardProps> = ({
     catSpendMap[item.name] = item.value;
   });
 
+  const CATEGORY_DEFAULT_CAPS: Record<string, number> = {
+    Rent: 2200,
+    Mortgage: 2200,
+    Housing: 2200,
+    Groceries: 650,
+    Dining: 500,
+    Restaurants: 500,
+    Shopping: 450,
+    'General Shopping': 450,
+    Transportation: 350,
+    Utilities: 300,
+    Subscriptions: 150,
+    Travel: 500,
+    'Health/Beauty': 250,
+    Healthcare: 300,
+  };
+
+  const trailingBurn = useMemo(
+    () => calculateTrailingYearMonthlyBurn(transactions, [], {}, isSimpleFinConnected),
+    [transactions, isSimpleFinConnected]
+  );
+  const trailingCapMap = useMemo(() => {
+    const map: Record<string, number> = {};
+    trailingBurn.categories.forEach((c) => {
+      map[c.category] = c.monthlyAvg;
+    });
+    return map;
+  }, [trailingBurn]);
+
   const catColors = ['#F97316', '#10B981', '#EF4444', '#06B6D4', '#8B5CF6', '#F59E0B', '#3B82F6'];
   const maxCategoryCount = isH4 ? 7 : isH3 ? 4 : 3;
   const categories = Object.keys(catSpendMap).length > 0
     ? Object.entries(catSpendMap).slice(0, maxCategoryCount).map(([name, spent], idx) => {
-        const cap = Math.max(Math.round(spent * 1.2), 300);
-        const pacing = Number(((spent / cap) * 100).toFixed(1));
+        const trailingAvg = trailingCapMap[name] || 0;
+        const defaultCap = CATEGORY_DEFAULT_CAPS[name] ?? 350;
+        const cap = Math.round(Math.max(defaultCap, trailingAvg * 1.1));
+        const pacing = cap > 0 ? Number(((spent / cap) * 100).toFixed(1)) : 0;
         const overPaced = pacing > daysPct;
         const buffer = Math.round(cap - spent);
         return {
           id: `cat-${idx}`,
           name,
-          spent: Math.round(spent),
+          spent,
           cap,
           pacing,
           daysPct,
@@ -85,10 +118,11 @@ export const CategoryBudgetGuardCard: React.FC<CardProps> = ({
         { id: 'cat-5', name: 'Personal Care & Wellness', spent: 140, cap: 180, pacing: 77.8, daysPct: 83.3, overPaced: false, buffer: 10, color: '#8B5CF6' },
       ]);
 
-  const totalSpent = categories.reduce((sum, c) => sum + c.spent, 0);
+  const totalSpentExact = categories.reduce((sum, c) => sum + c.spent, 0);
+  const totalSpent = Math.round(totalSpentExact);
   const totalCap = categories.reduce((sum, c) => sum + c.cap, 0);
-  const totalRemaining = totalCap - totalSpent;
-  const totalPct = totalCap > 0 ? (totalSpent / totalCap) * 100 : 0;
+  const totalRemaining = Math.round(totalCap - totalSpentExact);
+  const totalPct = totalCap > 0 ? (totalSpentExact / totalCap) * 100 : 0;
 
   const filteredCategories = categories.filter((c) => {
     if (filter === 'alert') return c.overPaced;
@@ -107,7 +141,7 @@ export const CategoryBudgetGuardCard: React.FC<CardProps> = ({
           <div>
             <div className="flex items-center gap-1.5">
               <span className="text-xs md:text-sm font-semibold text-[#F4F4F5]">Budget Caps & Pacing</span>
-              <span className="text-[10px] px-1.5 py-0.2 rounded font-medium bg-amber-500/10 text-amber-400 border border-amber-500/30">
+              <span className="text-[10px] px-1.5 py-0.5 rounded font-medium bg-amber-500/10 text-amber-400 border border-amber-500/30">
                 Day {dayOfMonth}/{daysInMonth}
               </span>
             </div>
@@ -122,6 +156,7 @@ export const CategoryBudgetGuardCard: React.FC<CardProps> = ({
             <div className="flex items-center bg-[#27272A] p-0.5 rounded-lg border border-[#3F3F46]/60 text-xs">
               {(['all', 'alert', 'safe'] as const).map((mode) => (
                 <button
+                  type="button"
                   key={mode}
                   onClick={() => setFilter(mode)}
                   className={clsx(
@@ -172,7 +207,7 @@ export const CategoryBudgetGuardCard: React.FC<CardProps> = ({
                   {cat.name}
                 </span>
                 <span className={clsx(cat.overPaced ? "text-rose-400 font-semibold" : "text-[#A1A1AA]")}>
-                  ${cat.spent} / ${cat.cap} ({cat.pacing.toFixed(0)}%)
+                  ${Math.round(cat.spent).toLocaleString()} / ${cat.cap.toLocaleString()} ({cat.pacing.toFixed(0)}%)
                 </span>
               </div>
               <div className="w-full bg-[#27272A] h-1.5 rounded-full overflow-hidden">
@@ -204,11 +239,12 @@ export const CategoryBudgetGuardCard: React.FC<CardProps> = ({
 // ========================================================
 export const BudgetRule503020Card: React.FC<CardProps> = ({
   cardHeight,
+  layoutDensity,
   THEME,
   transactions = [],
   isSimpleFinConnected = false,
 }) => {
-  const padding = getCardPadding(cardHeight);
+  const padding = getCardPadding(cardHeight, layoutDensity);
   const isH1 = cardHeight === 1;
   const isH2 = cardHeight === 2;
   const isH3 = cardHeight === 3;
@@ -255,7 +291,7 @@ export const BudgetRule503020Card: React.FC<CardProps> = ({
           <div>
             <div className="flex items-center gap-1.5">
               <span className="text-xs md:text-sm font-semibold text-[#F4F4F5]">50 / 30 / 20 Diagnostic</span>
-              <span className="text-[10px] px-1.5 py-0.2 rounded font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">
+              <span className="text-[10px] px-1.5 py-0.5 rounded font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">
                 {savePct >= 20 ? 'Grade: A' : 'Balanced'}
               </span>
             </div>
@@ -268,6 +304,7 @@ export const BudgetRule503020Card: React.FC<CardProps> = ({
         {!isH1 && (
           <div className="flex items-center bg-[#27272A] p-0.5 rounded-lg border border-[#3F3F46]/60 text-xs shrink-0">
             <button
+              type="button"
               onClick={() => setUnitMode('percent')}
               className={clsx(
                 "px-2 py-0.5 rounded text-[11px] font-medium transition-all",
@@ -277,6 +314,7 @@ export const BudgetRule503020Card: React.FC<CardProps> = ({
               %
             </button>
             <button
+              type="button"
               onClick={() => setUnitMode('dollar')}
               className={clsx(
                 "px-2 py-0.5 rounded text-[11px] font-medium transition-all",
@@ -326,12 +364,13 @@ export const BudgetRule503020Card: React.FC<CardProps> = ({
 // ========================================================
 export const MicroTransactionsRadarCard: React.FC<CardProps> = ({
   cardHeight,
+  layoutDensity,
   THEME,
   accounts = [],
   transactions = [],
   isSimpleFinConnected = false,
 }) => {
-  const padding = getCardPadding(cardHeight);
+  const padding = getCardPadding(cardHeight, layoutDensity);
   const isH1 = cardHeight === 1;
   const isH2 = cardHeight === 2;
   const isH3 = cardHeight === 3;
@@ -356,7 +395,7 @@ export const MicroTransactionsRadarCard: React.FC<CardProps> = ({
           <div>
             <div className="flex items-center gap-1.5">
               <span className="text-xs md:text-sm font-semibold text-[#F4F4F5]">Micro-Transaction Radar</span>
-              <span className="text-[10px] px-1.5 py-0.2 rounded font-medium bg-rose-500/10 text-rose-400 border border-rose-500/30">
+              <span className="text-[10px] px-1.5 py-0.5 rounded font-medium bg-rose-500/10 text-rose-400 border border-rose-500/30">
                 Purchases &lt;$30
               </span>
             </div>
@@ -435,11 +474,12 @@ export const MicroTransactionsRadarCard: React.FC<CardProps> = ({
 // ========================================================
 export const SinkingFundsPlannerCard: React.FC<CardProps> = ({
   cardHeight,
+  layoutDensity,
   THEME,
   accounts = [],
   isSimpleFinConnected = false,
 }) => {
-  const padding = getCardPadding(cardHeight);
+  const padding = getCardPadding(cardHeight, layoutDensity);
   const isH1 = cardHeight === 1;
   const isH2 = cardHeight === 2;
   const isH3 = cardHeight === 3;
@@ -462,7 +502,7 @@ export const SinkingFundsPlannerCard: React.FC<CardProps> = ({
           <div>
             <div className="flex items-center gap-1.5">
               <span className="text-xs md:text-sm font-semibold text-[#F4F4F5]">Sinking Funds Planner</span>
-              <span className="text-[10px] px-1.5 py-0.2 rounded font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">
+              <span className="text-[10px] px-1.5 py-0.5 rounded font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">
                 {savingsAccounts.length} Savings Envelopes
               </span>
             </div>
@@ -501,12 +541,13 @@ export const SinkingFundsPlannerCard: React.FC<CardProps> = ({
 // ========================================================
 export const WeekendVelocityMeterCard: React.FC<CardProps> = ({
   cardHeight,
+  layoutDensity,
   THEME,
   accounts = [],
   transactions = [],
   isSimpleFinConnected = false,
 }) => {
-  const padding = getCardPadding(cardHeight);
+  const padding = getCardPadding(cardHeight, layoutDensity);
   const isH1 = cardHeight === 1;
 
   let weekdaySum = 0;
@@ -547,7 +588,7 @@ export const WeekendVelocityMeterCard: React.FC<CardProps> = ({
           <div>
             <div className="flex items-center gap-1.5">
               <span className="text-xs md:text-sm font-semibold text-[#F4F4F5]">Weekend Velocity Meter</span>
-              <span className="text-[10px] px-1.5 py-0.2 rounded font-medium bg-amber-500/10 text-amber-400 border border-amber-500/30">
+              <span className="text-[10px] px-1.5 py-0.5 rounded font-medium bg-amber-500/10 text-amber-400 border border-amber-500/30">
                 {multiplier}x Surge
               </span>
             </div>

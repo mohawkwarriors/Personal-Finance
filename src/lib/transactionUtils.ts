@@ -627,7 +627,8 @@ export interface TrailingYearBurnRate {
 export function calculateTrailingYearMonthlyBurn(
   transactions: any[] = [],
   accounts: any[] = [],
-  classifications: Record<string, string> = {}
+  classifications: Record<string, string> = {},
+  isLiveMode: boolean = false
 ): TrailingYearBurnRate {
   let categorySpending1Y = calculateCategorySpending(transactions, '1Y', {}, accounts, classifications);
   if (categorySpending1Y.length === 0 && (transactions || []).some((t: any) => Number(t.amount) < 0)) {
@@ -653,7 +654,7 @@ export function calculateTrailingYearMonthlyBurn(
   const monthsCount = Math.max(1, Math.min(12, distinctMonths.size || 12));
 
   const totalYearExpenses = categorySpending1Y.reduce((sum, item) => sum + item.value, 0);
-  const avgMonthlyBurn = totalYearExpenses > 0 ? Math.round(totalYearExpenses / monthsCount) : 3850;
+  const avgMonthlyBurn = totalYearExpenses > 0 ? totalYearExpenses / monthsCount : (isLiveMode ? 0 : 3850);
 
   const FIXED_CATEGORY_SET = new Set([
     'Rent',
@@ -672,14 +673,14 @@ export function calculateTrailingYearMonthlyBurn(
     .filter((item) => FIXED_CATEGORY_SET.has(item.name))
     .reduce((sum, item) => sum + item.value, 0);
 
-  const fixedOutflow = totalYearExpenses > 0 ? Math.round(fixedYearTotal / monthsCount) : 0;
+  const fixedOutflow = totalYearExpenses > 0 ? fixedYearTotal / monthsCount : 0;
   const variableOutflow = Math.max(0, avgMonthlyBurn - fixedOutflow);
 
   const categories = categorySpending1Y
     .map((item) => ({
       category: item.name,
       total: item.value,
-      monthlyAvg: Number((item.value / monthsCount).toFixed(2)),
+      monthlyAvg: item.value / monthsCount,
       pct: totalYearExpenses > 0 ? (item.value / totalYearExpenses) * 100 : 0,
     }))
     .sort((a, b) => b.monthlyAvg - a.monthlyAvg);
@@ -1106,6 +1107,57 @@ export function normalizeCategory(cat: string | null | undefined): AppCategory {
  * 2. Explicit category assigned on the transaction (if not Needs Review / uncategorized)
  * 3. User-learned merchant rules in localStorage (`finance_learned_category_rules`)
  */
+let cachedOverrides: Record<string, string> | null = null;
+let cachedSortedLearnedRules: Array<{ keyword: string; category: string }> | null = null;
+const sortedRulesWeakCache = new WeakMap<Array<{ keyword: string; category: string }>, Array<{ keyword: string; category: string }>>();
+
+export function invalidateTransactionCategoryCache(): void {
+  cachedOverrides = null;
+  cachedSortedLearnedRules = null;
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('category-rules-updated', invalidateTransactionCategoryCache);
+  window.addEventListener('storage', (e) => {
+    if (
+      e.key === 'finance_transaction_category_overrides' ||
+      e.key === 'finance_learned_category_rules'
+    ) {
+      invalidateTransactionCategoryCache();
+    }
+  });
+}
+
+function getCachedOverrides(): Record<string, string> {
+  if (cachedOverrides !== null) return cachedOverrides;
+  if (typeof window !== 'undefined' && window.localStorage) {
+    try {
+      const raw = localStorage.getItem('finance_transaction_category_overrides');
+      const parsed = raw ? JSON.parse(raw) : {};
+      cachedOverrides = parsed && typeof parsed === 'object' ? parsed : {};
+      return cachedOverrides;
+    } catch {}
+  }
+  cachedOverrides = {};
+  return cachedOverrides;
+}
+
+function getCachedSortedRules(): Array<{ keyword: string; category: string }> {
+  if (cachedSortedLearnedRules !== null) return cachedSortedLearnedRules;
+  if (typeof window !== 'undefined' && window.localStorage) {
+    try {
+      const raw = localStorage.getItem('finance_learned_category_rules');
+      const parsed = raw ? JSON.parse(raw) : [];
+      if (Array.isArray(parsed)) {
+        cachedSortedLearnedRules = [...parsed].sort((a, b) => (b.keyword?.length || 0) - (a.keyword?.length || 0));
+        return cachedSortedLearnedRules;
+      }
+    } catch {}
+  }
+  cachedSortedLearnedRules = [];
+  return cachedSortedLearnedRules;
+}
+
 export function resolveTransactionCategory(
   tx: any,
   learnedRules?: Array<{ keyword: string; category: string }>,
@@ -1116,13 +1168,7 @@ export function resolveTransactionCategory(
   const txId = tx.id || tx.transaction_id;
 
   // 1. Check explicit per-transaction manual override
-  let activeOverrides = overrides;
-  if (!activeOverrides && typeof window !== 'undefined' && window.localStorage) {
-    try {
-      const raw = localStorage.getItem('finance_transaction_category_overrides');
-      if (raw) activeOverrides = JSON.parse(raw);
-    } catch {}
-  }
+  const activeOverrides = overrides ?? getCachedOverrides();
   if (txId && activeOverrides && activeOverrides[txId]) {
     return normalizeCategory(activeOverrides[txId]);
   }
@@ -1134,17 +1180,21 @@ export function resolveTransactionCategory(
     return normalized;
   }
 
-  // 3. Check user-learned rules
-  let activeRules = learnedRules;
-  if (!activeRules && typeof window !== 'undefined' && window.localStorage) {
-    try {
-      const raw = localStorage.getItem('finance_learned_category_rules');
-      if (raw) activeRules = JSON.parse(raw);
-    } catch {}
+  // 3. Check user-learned rules (pre-sorted descending by keyword length)
+  let sortedRules: Array<{ keyword: string; category: string }>;
+  if (Array.isArray(learnedRules)) {
+    let cached = sortedRulesWeakCache.get(learnedRules);
+    if (!cached) {
+      cached = [...learnedRules].sort((a, b) => (b.keyword?.length || 0) - (a.keyword?.length || 0));
+      sortedRulesWeakCache.set(learnedRules, cached);
+    }
+    sortedRules = cached;
+  } else {
+    sortedRules = getCachedSortedRules();
   }
-  if (Array.isArray(activeRules) && activeRules.length > 0) {
+
+  if (sortedRules.length > 0) {
     const desc = (tx.description || tx.name || '').toLowerCase();
-    const sortedRules = [...activeRules].sort((a, b) => (b.keyword?.length || 0) - (a.keyword?.length || 0));
     const matched = sortedRules.find((r) => r.keyword && matchesMerchantKeyword(desc, r.keyword));
     if (matched && matched.category) {
       return normalizeCategory(matched.category);
@@ -1161,9 +1211,8 @@ export function resolveTransactionCategory(
 export function saveLocalCategoryOverride(txId: string, category: string): void {
   if (!txId || typeof window === 'undefined' || !window.localStorage) return;
   try {
-    const raw = localStorage.getItem('finance_transaction_category_overrides');
-    const current: Record<string, string> = raw ? JSON.parse(raw) : {};
-    current[txId] = category;
+    const current = { ...getCachedOverrides(), [txId]: category };
+    cachedOverrides = current;
     localStorage.setItem('finance_transaction_category_overrides', JSON.stringify(current));
   } catch {}
 }
@@ -1171,11 +1220,11 @@ export function saveLocalCategoryOverride(txId: string, category: string): void 
 export function saveBulkLocalCategoryOverrides(txIds: string[], category: string): void {
   if (!Array.isArray(txIds) || txIds.length === 0 || typeof window === 'undefined' || !window.localStorage) return;
   try {
-    const raw = localStorage.getItem('finance_transaction_category_overrides');
-    const current: Record<string, string> = raw ? JSON.parse(raw) : {};
+    const current = { ...getCachedOverrides() };
     for (const id of txIds) {
       if (id) current[id] = category;
     }
+    cachedOverrides = current;
     localStorage.setItem('finance_transaction_category_overrides', JSON.stringify(current));
   } catch {}
 }

@@ -1,5 +1,5 @@
 import React from 'react';
-import { format, subDays, subMonths, startOfYear, differenceInDays } from 'date-fns';
+import { format, addMonths, subMonths, startOfYear, differenceInDays } from 'date-fns';
 import { SlidersHorizontal } from 'lucide-react';
 import clsx from 'clsx';
 
@@ -49,6 +49,103 @@ export interface TimePoint {
   timestamp: number;
 }
 
+export interface AccountSnapshotPoint {
+  date: string; // YYYY-MM-DD
+  balance: number;
+}
+
+export interface TrajectoryOptions {
+  reconstructFromTransactions?: boolean;
+  snapshots?: AccountSnapshotPoint[];
+}
+
+/**
+ * Formats Y-axis currency ticks cleanly without duplicate rounded labels on narrow spans
+ * and with proper negative sign placement (-$3k instead of $-3k).
+ */
+export function makeCurrencyAxisFormatter(values: number[]): (val: number) => string {
+  const finite = values.filter((v) => typeof v === 'number' && Number.isFinite(v));
+  if (finite.length === 0) {
+    return (val: number) => {
+      const sign = val < 0 ? '-' : '';
+      const abs = Math.abs(val);
+      return abs >= 1000 ? `${sign}$${(abs / 1000).toFixed(0)}k` : `${sign}$${Math.round(abs)}`;
+    };
+  }
+  const minVal = Math.min(...finite);
+  const maxVal = Math.max(...finite);
+  const span = maxVal - minVal;
+  const maxAbs = Math.max(Math.abs(minVal), Math.abs(maxVal));
+
+  return (val: number) => {
+    const sign = val < 0 ? '-' : '';
+    const abs = Math.abs(val);
+    if (maxAbs < 1000 || (abs < 1000 && span < 1000)) {
+      return `${sign}$${Math.round(abs).toLocaleString()}`;
+    }
+    if (maxAbs >= 1_000_000) {
+      const decimals = span > 0 && span < 300_000 ? 2 : 1;
+      return `${sign}$${(abs / 1_000_000).toFixed(decimals)}M`;
+    }
+    if (span > 0 && span < 400) {
+      return `${sign}$${Math.round(abs).toLocaleString()}`;
+    }
+    if (span > 0 && span < 5000) {
+      return `${sign}$${(abs / 1000).toFixed(1)}k`;
+    }
+    return `${sign}$${(abs / 1000).toFixed(0)}k`;
+  };
+}
+
+/**
+ * Aggregates per-account daily snapshots into a combined daily series for a set of account IDs.
+ */
+export function aggregateAccountSnapshots(
+  accountIds: string[],
+  allSnapshots: { accountId: string; date: string; balance: number }[] = []
+): AccountSnapshotPoint[] {
+  if (!accountIds.length || !allSnapshots.length) return [];
+  const idSet = new Set(accountIds.map((id) => String(id)));
+  const relevant = allSnapshots.filter((s) => idSet.has(String(s.accountId)) && s.date);
+  if (relevant.length === 0) return [];
+
+  const byAccount = new Map<string, { date: string; balance: number }[]>();
+  const allDatesSet = new Set<string>();
+  for (const s of relevant) {
+    const id = String(s.accountId);
+    if (!byAccount.has(id)) byAccount.set(id, []);
+    byAccount.get(id)!.push({ date: s.date, balance: Number(s.balance) || 0 });
+    allDatesSet.add(s.date);
+  }
+  for (const list of byAccount.values()) {
+    list.sort((a, b) => a.date.localeCompare(b.date));
+  }
+
+  // Only emit dates once every snapshotted account has at least one snapshot on/before that date
+  const earliestCommonDate = Array.from(byAccount.values())
+    .map((list) => list[0].date)
+    .sort()
+    .pop();
+  if (!earliestCommonDate) return [];
+
+  const sortedDates = Array.from(allDatesSet)
+    .filter((d) => d >= earliestCommonDate)
+    .sort();
+
+  return sortedDates.map((d) => {
+    let total = 0;
+    for (const list of byAccount.values()) {
+      let latestBal = list[0].balance;
+      for (const item of list) {
+        if (item.date <= d) latestBal = item.balance;
+        else break;
+      }
+      total += latestBal;
+    }
+    return { date: d, balance: Number(total.toFixed(2)) };
+  });
+}
+
 /**
  * Returns sampling dates across the given timeframe according to selected granularity.
  */
@@ -57,8 +154,29 @@ export function getTimeframeIntervals(
   granularity: PlotGranularity
 ): TimePoint[] {
   const now = new Date();
-  let startDate: Date;
+  const todayKey = format(now, 'yyyy-MM-dd');
 
+  if (granularity === 'monthly') {
+    let monthCount = 12;
+    if (timeframe === '3M') monthCount = 3;
+    else if (timeframe === '6M') monthCount = 6;
+    else if (timeframe === '1Y') monthCount = 12;
+    else monthCount = Math.max(2, now.getMonth() + 1); // YTD
+
+    const points: TimePoint[] = [];
+    for (let i = monthCount - 1; i >= 0; i--) {
+      const d = i === 0 ? new Date(now) : subMonths(now, i);
+      points.push({
+        date: d,
+        label: format(d, 'MMM'),
+        month: format(d, 'MMM'),
+        timestamp: d.getTime(),
+      });
+    }
+    return points;
+  }
+
+  let startDate: Date;
   if (timeframe === '3M') {
     startDate = subMonths(now, 3);
   } else if (timeframe === '6M') {
@@ -68,7 +186,6 @@ export function getTimeframeIntervals(
   } else {
     // YTD
     startDate = startOfYear(now);
-    // If start of year is today, go back at least 1 month
     if (differenceInDays(now, startDate) < 30) {
       startDate = subMonths(now, 1);
     }
@@ -77,36 +194,28 @@ export function getTimeframeIntervals(
   const totalDays = Math.max(1, differenceInDays(now, startDate));
   const points: TimePoint[] = [];
 
-  let stepDays = 30; // default for monthly
-  if (granularity === 'daily') {
-    stepDays = 1;
-  } else if (granularity === 'weekly') {
-    stepDays = 7;
-  } else if (granularity === 'bi-weekly') {
-    stepDays = 14;
-  } else {
-    stepDays = 30;
-  }
+  let stepDays = 1;
+  if (granularity === 'weekly') stepDays = 7;
+  else if (granularity === 'bi-weekly') stepDays = 14;
 
-  // To prevent rendering too many DOM nodes on 1Y daily, step every 2-3 days if totalDays > 180 and daily
+  // To prevent rendering too many DOM nodes on 1Y daily, step every 2 days if totalDays > 180 and daily
   const effectiveStepDays = granularity === 'daily' && totalDays > 180 ? 2 : stepDays;
 
-  // Generate sequence of dates from startDate to now
   let current = new Date(startDate);
-  while (current < now) {
+  while (format(current, 'yyyy-MM-dd') < todayKey) {
     points.push({
       date: new Date(current),
-      label: granularity === 'monthly' ? format(current, 'MMM') : format(current, 'MMM d'),
+      label: format(current, 'MMM d'),
       month: format(current, 'MMM'),
       timestamp: current.getTime(),
     });
     current = new Date(current.getTime() + effectiveStepDays * 24 * 60 * 60 * 1000);
   }
 
-  // Ensure current date (today) is the final point
+  // Ensure current date (today) is the final point without duplicating today
   points.push({
     date: new Date(now),
-    label: granularity === 'monthly' ? format(now, 'MMM') : format(now, 'MMM d'),
+    label: format(now, 'MMM d'),
     month: format(now, 'MMM'),
     timestamp: now.getTime(),
   });
@@ -115,8 +224,8 @@ export function getTimeframeIntervals(
 }
 
 /**
- * Generates smooth, realistic balance curve points for an account or group of accounts
- * given the timeframe and granularity.
+ * Generates balance curve points for an account or group of accounts given timeframe,
+ * granularity, optional real snapshots, and (for cash/credit accounts) real transactions.
  */
 export function generateAccountTrajectory(
   currentBalance: number,
@@ -126,12 +235,16 @@ export function generateAccountTrajectory(
   seedOffset: number = 0,
   transactions?: any[],
   selectedAccountId?: string,
-  selectedAccountName?: string
+  selectedAccountName?: string,
+  options?: TrajectoryOptions
 ) {
   const intervals = getTimeframeIntervals(timeframe, granularity);
+  const now = new Date();
+  const nowTimestamp = now.getTime();
+  const todayKey = format(now, 'yyyy-MM-dd');
 
-  // Approximate growth drift rate over 1 year
-  let annualizedDrift = 0.08; // 8% annual for investments
+  // Approximate growth drift rate over 1 year for unbacked historical estimates
+  let annualizedDrift = 0.08; // 8% annual for retirement/moderate
   let volatility = 0.015;
   if (growthProfile === 'cash') {
     annualizedDrift = 0.035; // 3.5% APY
@@ -141,14 +254,29 @@ export function generateAccountTrajectory(
     volatility = 0.025;
   }
 
-  // 1. Filter relevant transactions if transaction history is available
+  // Only reconstruct balances from cash-flow tx.amount on cash/credit accounts unless overridden.
+  // Investment & retirement accounts hold securities whose value changes with market prices, not just cash txs.
+  const shouldReconstructFromTx = options?.reconstructFromTransactions ?? (growthProfile === 'cash');
+
+  // Normalize optional real historical snapshots sorted ascending
+  const sortedSnapshots = (options?.snapshots || [])
+    .filter((s) => s && s.date && Number.isFinite(Number(s.balance)))
+    .map((s) => ({ date: String(s.date).slice(0, 10), balance: Number(s.balance) }))
+    .sort((a, b) => a.date.localeCompare(b.date));
+  const earliestSnapshot = sortedSnapshots.length > 0 ? sortedSnapshots[0] : null;
+
+  // Filter relevant transactions only if cash-flow reconstruction is enabled
   let relevantTx: any[] = [];
-  if (transactions && Array.isArray(transactions) && transactions.length > 0) {
+  if (shouldReconstructFromTx && transactions && Array.isArray(transactions) && transactions.length > 0) {
     if (selectedAccountId && selectedAccountId !== 'all') {
       const lowerName = (selectedAccountName || '').toLowerCase();
       relevantTx = transactions.filter((tx) => {
-        if (tx.accountId && String(tx.accountId) === String(selectedAccountId)) return true;
-        if (tx.accountName && lowerName && tx.accountName.toLowerCase() === lowerName) return true;
+        if (tx.accountId != null && tx.accountId !== '') {
+          return String(tx.accountId) === String(selectedAccountId);
+        }
+        if (tx.accountName && lowerName) {
+          return String(tx.accountName).toLowerCase() === lowerName;
+        }
         return false;
       });
     } else {
@@ -159,34 +287,88 @@ export function generateAccountTrajectory(
   const parseLocalTxDate = (dStr: string) =>
     new Date(String(dStr).includes('T') ? dStr : `${dStr}T12:00:00`);
 
-  // Find earliest transaction date if relevant transactions exist
+  const parsedTx = relevantTx
+    .map((tx) => {
+      if (!tx?.date) return null;
+      const d = parseLocalTxDate(tx.date);
+      if (isNaN(d.getTime())) return null;
+      return {
+        date: d,
+        dayKey: format(d, 'yyyy-MM-dd'),
+        amount: Number(tx.amount) || 0,
+      };
+    })
+    .filter((tx): tx is { date: Date; dayKey: string; amount: number } => tx !== null);
+
   let earliestTxDate: Date | null = null;
-  if (relevantTx.length > 0) {
-    const dates = relevantTx
-      .map((tx) => parseLocalTxDate(tx.date).getTime())
-      .filter((t) => !isNaN(t));
-    if (dates.length > 0) {
-      earliestTxDate = new Date(Math.min(...dates));
+  let earliestTxDayKey: string | null = null;
+  if (parsedTx.length > 0) {
+    let earliest = parsedTx[0];
+    for (let i = 1; i < parsedTx.length; i++) {
+      if (parsedTx[i].dayKey < earliest.dayKey) {
+        earliest = parsedTx[i];
+      }
     }
+    earliestTxDate = earliest.date;
+    earliestTxDayKey = earliest.dayKey;
   }
 
-  const nowTimestamp = new Date().getTime();
+  // Anchor point for transaction reconstruction (prefer earliest snapshot if earlier than today)
+  const txAnchorDayKey = earliestSnapshot && earliestSnapshot.date < todayKey ? earliestSnapshot.date : todayKey;
+  const txAnchorBalance = earliestSnapshot && earliestSnapshot.date < todayKey ? earliestSnapshot.balance : currentBalance;
+
+  // Balance right before the earliest known data point (for unbacked earlier dates)
+  let fallbackAnchorDate: Date = earliestSnapshot && earliestSnapshot.date < todayKey
+    ? parseLocalTxDate(earliestSnapshot.date)
+    : now;
+  let fallbackAnchorBalance: number = txAnchorBalance;
+
+  if (shouldReconstructFromTx && earliestTxDayKey && earliestTxDate && earliestTxDayKey <= txAnchorDayKey) {
+    const sumSinceEarliest = parsedTx.reduce((sum, tx) => {
+      return tx.dayKey >= earliestTxDayKey! && tx.dayKey <= txAnchorDayKey ? sum + tx.amount : sum;
+    }, 0);
+    fallbackAnchorDate = earliestTxDate;
+    fallbackAnchorBalance = txAnchorBalance - sumSinceEarliest;
+  }
 
   return intervals.map((pt) => {
     const daysAgo = Math.max(0, (nowTimestamp - pt.timestamp) / (1000 * 60 * 60 * 24));
+    const ptDayKey = format(pt.date, 'yyyy-MM-dd');
 
-    // If transactions exist and point date is on/after earliest transaction date, reconstruct exact balance
-    if (relevantTx.length > 0 && earliestTxDate && pt.date >= earliestTxDate) {
-      // Sum net transactions after pt.date
-      const sumAfter = relevantTx.reduce((sum, tx) => {
-        const txDate = parseLocalTxDate(tx.date);
-        if (!isNaN(txDate.getTime()) && txDate > pt.date) {
-          return sum + (Number(tx.amount) || 0);
-        }
-        return sum;
+    // 1. Today's point always matches exact currentBalance
+    if (daysAgo < 0.1 || ptDayKey >= todayKey) {
+      return {
+        date: pt.date,
+        month: pt.month,
+        label: pt.label,
+        amount: currentBalance,
+        value: currentBalance,
+      };
+    }
+
+    // 2. Real stored balance snapshots take priority for any date on/after earliest snapshot
+    if (earliestSnapshot && ptDayKey >= earliestSnapshot.date) {
+      let snapBalance = earliestSnapshot.balance;
+      for (const s of sortedSnapshots) {
+        if (s.date <= ptDayKey) snapBalance = s.balance;
+        else break;
+      }
+      const rounded = Number(snapBalance.toFixed(2));
+      return {
+        date: pt.date,
+        month: pt.month,
+        label: pt.label,
+        amount: rounded,
+        value: rounded,
+      };
+    }
+
+    // 3. Reconstruct from transactions (cash/credit accounts only) back to earliestTxDayKey
+    if (shouldReconstructFromTx && parsedTx.length > 0 && earliestTxDayKey && ptDayKey >= earliestTxDayKey) {
+      const sumBetween = parsedTx.reduce((sum, tx) => {
+        return tx.dayKey > ptDayKey && tx.dayKey <= txAnchorDayKey ? sum + tx.amount : sum;
       }, 0);
-
-      const reconstructed = Number((currentBalance - sumAfter).toFixed(2));
+      const reconstructed = Number((txAnchorBalance - sumBetween).toFixed(2));
       return {
         date: pt.date,
         month: pt.month,
@@ -196,34 +378,21 @@ export function generateAccountTrajectory(
       };
     }
 
-    // For points prior to earliest transaction date, calculate anchor balance at earliestTxDate
-    let baseBalance = currentBalance;
-    let anchorDaysAgo = daysAgo;
-
-    if (relevantTx.length > 0 && earliestTxDate && pt.date < earliestTxDate) {
-      const sumAfterEarliest = relevantTx.reduce((sum, tx) => {
-        const txDate = parseLocalTxDate(tx.date);
-        if (!isNaN(txDate.getTime()) && txDate > earliestTxDate!) {
-          return sum + (Number(tx.amount) || 0);
-        }
-        return sum;
-      }, 0);
-      baseBalance = currentBalance - sumAfterEarliest;
-      anchorDaysAgo = Math.max(0, (earliestTxDate.getTime() - pt.timestamp) / (1000 * 60 * 60 * 24));
-    }
-
-    // Linear growth drift back in time from baseBalance
+    // 4. Unbacked earlier dates: smooth compound drift anchored to fallbackAnchorBalance
+    const anchorDaysAgo = Math.max(0, (fallbackAnchorDate.getTime() - pt.timestamp) / (1000 * 60 * 60 * 24));
     const yearsAgo = anchorDaysAgo / 365.25;
-    const driftBack = yearsAgo * annualizedDrift;
+    const baseTrend = 1 / Math.pow(1 + annualizedDrift, yearsAgo);
+    const driftMagnitude = Math.max(0, 1 - baseTrend);
 
     const wavePhase = (anchorDaysAgo / 14) + seedOffset;
-    const wave1 = Math.sin(wavePhase * 1.2) * volatility;
-    const wave2 = Math.cos(wavePhase * 1.8) * (volatility * 0.6);
-    const waveDamp = Math.min(1, anchorDaysAgo / 5);
-    const wave = (wave1 + wave2) * waveDamp;
+    const rawWave = (Math.sin(wavePhase * 1.2) * 0.65 + Math.sin(wavePhase * 1.8) * 0.35) * volatility;
+    const easeIn = Math.min(1, anchorDaysAgo / 28);
+    const smoothGate = easeIn * easeIn;
+    const maxAllowedWave = driftMagnitude * 0.45;
+    const boundedWave = Math.max(-maxAllowedWave, Math.min(maxAllowedWave, rawWave * smoothGate));
 
-    const driftFactor = 1 - driftBack + wave;
-    const amount = daysAgo < 0.1 ? currentBalance : Number((baseBalance * Math.max(0.1, driftFactor)).toFixed(2));
+    const driftFactor = baseTrend + boundedWave;
+    const amount = Number((fallbackAnchorBalance * Math.max(0.1, driftFactor)).toFixed(2));
 
     return {
       date: pt.date,
@@ -248,23 +417,34 @@ export const PlotGranularityBar: React.FC<PlotGranularityBarProps> = ({
   className,
   themeColor = 'emerald'
 }) => {
+  const accentTextClass =
+    themeColor === 'rose'
+      ? 'text-rose-400'
+      : themeColor === 'blue'
+      ? 'text-blue-400'
+      : themeColor === 'amber'
+      ? 'text-amber-400'
+      : themeColor === 'indigo'
+      ? 'text-indigo-400'
+      : 'text-emerald-400';
+
   return (
-    <div className={clsx("flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-[#18181B] border border-[#27272A] text-xs shrink-0 select-none", className)}>
+    <div className={clsx("flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-[#18181B]/90 border border-white/[0.07] text-xs shrink-0 select-none", className)}>
       <div className="flex items-center gap-1.5 text-zinc-300 font-medium">
-        <SlidersHorizontal className="w-3.5 h-3.5 text-emerald-400" />
-        <span className="text-[11px]">Plotting:</span>
+        <SlidersHorizontal className={clsx("w-3.5 h-3.5 shrink-0", accentTextClass)} />
+        <span className="text-[11px] ui-trim">Granularity</span>
       </div>
-      <div className="flex items-center gap-1 bg-[#27272A] p-0.5 rounded-md border border-[#3F3F46]/60">
+      <div className="flex items-center gap-0.5 bg-[#111113] p-0.5 rounded-lg border border-white/[0.07]">
         {GRANULARITY_OPTIONS.map((opt) => (
           <button
             key={opt.id}
             type="button"
             onClick={() => onChange(opt.id)}
             className={clsx(
-              "px-2 py-0.5 text-[11px] font-medium rounded transition-all cursor-pointer",
+              "px-2 py-0.5 text-[11px] font-medium rounded-md transition-all cursor-pointer tabular-nums",
               granularity === opt.id
-                ? "bg-[#10B981] text-[#0A0A0A] font-semibold shadow-sm"
-                : "text-zinc-400 hover:text-white"
+                ? "bg-zinc-800 text-[#F4F4F5] font-semibold border border-white/[0.1] shadow-xs"
+                : "text-zinc-400 hover:text-zinc-200 border border-transparent"
             )}
             title={`Plot graph at ${opt.label.toLowerCase()} intervals`}
           >

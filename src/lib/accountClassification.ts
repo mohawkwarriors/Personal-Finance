@@ -165,21 +165,41 @@ export function getAccountOwnership(account: any, ownershipMap: AccountOwnership
   return 'joint';
 }
 
+let cachedClassifications: AccountClassificationMap | null = null;
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', (e) => {
+    if (e.key === STORAGE_KEY) {
+      cachedClassifications = null;
+    }
+  });
+}
+
 export function loadAccountClassifications(): AccountClassificationMap {
+  if (typeof window === 'undefined' || !window.localStorage) {
+    cachedClassifications = cachedClassifications ?? {};
+    return cachedClassifications;
+  }
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) return JSON.parse(raw);
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : {};
+    cachedClassifications = parsed && typeof parsed === 'object' ? parsed : {};
+    return cachedClassifications;
   } catch (e) {
     console.error('Failed to load account classifications', e);
   }
-  return {};
+  cachedClassifications = {};
+  return cachedClassifications;
 }
 
 export function saveAccountClassifications(map: AccountClassificationMap) {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(map));
-  } catch (e) {
-    console.error('Failed to save account classifications', e);
+  cachedClassifications = map;
+  if (typeof window !== 'undefined' && window.localStorage) {
+    try {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(map));
+    } catch (e) {
+      console.error('Failed to save account classifications', e);
+    }
   }
   fetch('/api/account-settings', {
     method: 'POST',
@@ -194,9 +214,13 @@ export function saveAccountClassifications(map: AccountClassificationMap) {
  */
 export function getAccountCategory(account: any, customMap?: AccountClassificationMap): AccountCategory {
   if (!account) return 'cash';
-  const map = (customMap && Object.keys(customMap).length > 0) ? customMap : loadAccountClassifications();
-  if (account.id && map[account.id]) {
-    return map[account.id];
+  const fallbackMap = cachedClassifications ?? loadAccountClassifications();
+  const map = customMap ?? fallbackMap;
+  if (account.id) {
+    const explicit = map[account.id] ?? (customMap ? fallbackMap[account.id] : undefined);
+    if (explicit) {
+      return explicit;
+    }
   }
 
   if (account.category) {
@@ -264,4 +288,15 @@ export function getAccountCategory(account: any, customMap?: AccountClassificati
 
   // Fallback to cash if non-negative, or credit card if negative
   return bal < 0 ? 'credit_card' : 'cash';
+}
+
+export function isLiabilityAccount(account: any, customMap?: AccountClassificationMap): boolean {
+  if (!account) return false;
+  const cat = getAccountCategory(account, customMap);
+  return cat === 'credit_card' || cat === 'loan_debt' || Number(account.balance) < 0;
+}
+
+export function isAssetAccount(account: any, customMap?: AccountClassificationMap): boolean {
+  if (!account) return false;
+  return !isLiabilityAccount(account, customMap) && Number(account.balance) > 0;
 }

@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import {
   Wallet, Banknote, LineChart, PiggyBank, CreditCard,
-  ChevronDown, SlidersHorizontal, ArrowUpRight, ArrowDownRight,
+  ChevronDown, ArrowUpRight, ArrowDownRight,
   Sparkles, Check, Building2
 } from 'lucide-react';
 import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip } from 'recharts';
@@ -9,10 +9,13 @@ import clsx from 'clsx';
 import { CardHeight, CardSize, getCardPadding } from '../../layoutConfig';
 import {
   PlotGranularity,
-  GRANULARITY_OPTIONS,
+  PlotGranularityBar,
   getSavedPlotGranularity,
   savePlotGranularity,
-  generateAccountTrajectory
+  generateAccountTrajectory,
+  aggregateAccountSnapshots,
+  makeCurrencyAxisFormatter,
+  AccountSnapshotPoint
 } from '../../lib/chartPlottingUtils';
 import { getAccountCategory, getAccountOwnership, AccountClassificationMap, AccountOwnershipMap } from '../../lib/accountClassification';
 
@@ -24,8 +27,10 @@ export interface AccountHistoryDeepDiveCardProps {
   ownership: AccountOwnershipMap;
   isSimpleFinConnected: boolean;
   transactions?: any[];
+  accountSnapshots?: { accountId: string; date: string; balance: number }[];
   cardHeight?: CardHeight;
   cardWidth?: CardSize;
+  layoutDensity?: string;
   THEME: {
     bg: string;
     card: string;
@@ -58,15 +63,17 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
   ownership,
   isSimpleFinConnected,
   transactions,
+  accountSnapshots = [],
   cardHeight = 3,
   cardWidth = 'medium',
+  layoutDensity,
   THEME,
   isEditMode = false,
   customTitles = {},
   getTitle,
 }) => {
   const effectiveHeight: CardHeight = (Number(cardHeight) >= 1 && Number(cardHeight) <= 4) ? (Number(cardHeight) as CardHeight) : 3;
-  const padding = getCardPadding(effectiveHeight);
+  const padding = getCardPadding(effectiveHeight, layoutDensity);
   const isH1 = effectiveHeight === 1;
 
   // 1. Timeframe state ('YTD' | '3M' | '6M' | '1Y') with localStorage persistence
@@ -196,7 +203,7 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
 
   const currentBalance = useMemo(() => {
     if (isAllAccounts) {
-      return filteredCandidateAccounts.reduce((sum, a) => sum + Math.max(0, Number(a.balance) || 0), 0);
+      return filteredCandidateAccounts.reduce((sum, a) => sum + (Number(a.balance) || 0), 0);
     }
     return Number(selectedAccount.balance) || 0;
   }, [isAllAccounts, filteredCandidateAccounts, selectedAccount]);
@@ -207,9 +214,12 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
 
   // Account categorization & visual styling
   const accCat = selectedAccount ? getAccountCategory(selectedAccount, classifications) : 'cash';
-  const isRetirement = accCat === 'investment_retirement' || tabKey === 'retirement';
-  const isInvestment = !isRetirement && (accCat === 'investment_taxable' || tabKey === 'investments');
-  const isCash = !isRetirement && !isInvestment;
+  const isRetirement = selectedAccount
+    ? accCat === 'investment_retirement'
+    : tabKey === 'retirement';
+  const isInvestment = !isRetirement && (selectedAccount
+    ? accCat === 'investment_taxable'
+    : tabKey === 'investments');
 
   let themeStroke = '#10B981'; // Emerald for cash
   let gradientId = `grad_${cardId}_cash`;
@@ -232,6 +242,37 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
   const growthProfile = isRetirement ? 'moderate' : isInvestment ? 'aggressive' : 'cash';
   const seed = (selectedAccount?.name || 'seed').charCodeAt(0) % 10;
 
+  // Filter transactions strictly to candidate accounts when "All Accounts" is selected
+  const scopedTransactions = useMemo(() => {
+    if (!transactions || transactions.length === 0) return [];
+    if (!isAllAccounts) return transactions;
+    const candidateIds = new Set(filteredCandidateAccounts.map(a => String(a.id)));
+    const candidateNames = new Set(
+      filteredCandidateAccounts.map(a => (a.name || '').toLowerCase()).filter(Boolean)
+    );
+    return transactions.filter((tx) => {
+      if (tx.accountId != null && tx.accountId !== '') {
+        return candidateIds.has(String(tx.accountId));
+      }
+      if (tx.accountName) {
+        return candidateNames.has(String(tx.accountName).toLowerCase());
+      }
+      return false;
+    });
+  }, [transactions, isAllAccounts, filteredCandidateAccounts]);
+
+  const scopedSnapshots: AccountSnapshotPoint[] = useMemo(() => {
+    const ids = isAllAccounts
+      ? filteredCandidateAccounts.map(a => String(a.id))
+      : (selectedAccount ? [String(selectedAccount.id)] : []);
+    return aggregateAccountSnapshots(ids, accountSnapshots);
+  }, [isAllAccounts, filteredCandidateAccounts, selectedAccount, accountSnapshots]);
+
+  // Only reconstruct from cash-flow transactions on cash/credit accounts (never on investment/retirement accounts)
+  const reconstructFromTransactions = selectedAccount
+    ? (!isInvestment && !isRetirement)
+    : (tabKey === 'cash' || tabKey === 'spending');
+
   // Generate clean graph points (with NO dots for each month)
   const trajectoryData = useMemo(() => {
     return generateAccountTrajectory(
@@ -240,11 +281,31 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
       granularity,
       growthProfile,
       seed,
-      transactions,
+      scopedTransactions,
       selectedAccountId,
-      selectedAccount?.name
+      selectedAccount?.name,
+      {
+        reconstructFromTransactions,
+        snapshots: scopedSnapshots,
+      }
     );
-  }, [currentBalance, timeframe, granularity, growthProfile, seed, transactions, selectedAccountId, selectedAccount?.name]);
+  }, [
+    currentBalance,
+    timeframe,
+    granularity,
+    growthProfile,
+    seed,
+    scopedTransactions,
+    selectedAccountId,
+    selectedAccount?.name,
+    reconstructFromTransactions,
+    scopedSnapshots,
+  ]);
+
+  const yAxisTickFormatter = useMemo(
+    () => makeCurrencyAxisFormatter(trajectoryData.map(d => d.amount)),
+    [trajectoryData]
+  );
 
   // Calculate change over timeframe
   const firstPointVal = trajectoryData[0]?.amount || currentBalance;
@@ -329,29 +390,11 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
 
       {/* Plotting Resolution Granularity Control (Appears when settings is toggled on) */}
       {isEditMode && (
-        <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 mt-2 rounded-lg bg-[#18181B] border border-white/[0.08] text-xs shrink-0 animate-fadeIn">
-          <div className="flex items-center gap-1.5 text-zinc-300 font-medium">
-            <SlidersHorizontal className="w-3.5 h-3.5" />
-            <span>Plotting Resolution:</span>
-          </div>
-          <div className="flex items-center gap-1 bg-zinc-900 p-0.5 rounded-md border border-white/[0.07]">
-            {GRANULARITY_OPTIONS.map((opt) => (
-              <button
-                key={opt.id}
-                onClick={() => handleSelectGranularity(opt.id)}
-                className={clsx(
-                  "px-2 py-0.5 text-[11px] font-medium rounded transition-all cursor-pointer",
-                  granularity === opt.id
-                    ? "bg-zinc-800 text-[#F4F4F5] font-semibold"
-                    : "text-zinc-400 hover:text-[#F4F4F5]"
-                )}
-                title={`Plot graph at ${opt.label.toLowerCase()} intervals`}
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
-        </div>
+        <PlotGranularityBar
+          className="mt-2 animate-fadeIn"
+          granularity={granularity}
+          onChange={handleSelectGranularity}
+        />
       )}
 
       {/* Account Balance KPI & Metadata row */}
@@ -412,7 +455,7 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
       {!isH1 && (
         <div className="w-full flex-1 min-h-[140px] relative">
           <ResponsiveContainer width="100%" height="100%">
-            <AreaChart data={trajectoryData} margin={{ top: 8, right: 10, left: -15, bottom: 0 }}>
+            <AreaChart data={trajectoryData} margin={{ top: 8, right: 10, left: 0, bottom: 0 }}>
               <defs>
                 <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
                   <stop offset="5%" stopColor={themeStroke} stopOpacity={0.35} />
@@ -428,9 +471,10 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
                 minTickGap={20}
               />
               <YAxis
+                width={48}
                 stroke="#27272A"
                 tick={{ fill: '#A1A1AA', fontSize: 10 }}
-                tickFormatter={(val) => `$${(val / 1000).toFixed(0)}k`}
+                tickFormatter={yAxisTickFormatter}
                 axisLine={false}
                 tickLine={false}
                 domain={['auto', 'auto']}

@@ -724,7 +724,7 @@ export const MonthlyExpenseTaggingModal: React.FC<MonthlyExpenseTaggingModalProp
             >
               <Brain className="w-3.5 h-3.5 text-purple-400" />
               <span className="hidden sm:inline">Algorithm</span>
-              <span className="px-1.5 py-0.2 rounded-full text-[9px] bg-purple-500/30 text-purple-200 font-mono font-bold">
+              <span className="px-1.5 py-0.5 rounded-full text-[9px] bg-purple-500/30 text-purple-200 font-mono font-bold">
                 {learnedRules.length}
               </span>
               {showAlgorithmDrawer ? <ChevronUp className="w-3 h-3 ml-0.5" /> : <ChevronDown className="w-3 h-3 ml-0.5" />}
@@ -795,7 +795,7 @@ export const MonthlyExpenseTaggingModal: React.FC<MonthlyExpenseTaggingModalProp
                     <h4 className="text-xs font-bold uppercase tracking-wider text-purple-300">
                       Algorithm Intelligence & Pattern Memory
                     </h4>
-                    <span className="px-2 py-0.2 rounded-full text-[10px] font-mono bg-purple-500/20 text-purple-300 border border-purple-500/30">
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-mono bg-purple-500/20 text-purple-300 border border-purple-500/30">
                       Auto-Synchronizing
                     </span>
                   </div>
@@ -834,7 +834,7 @@ export const MonthlyExpenseTaggingModal: React.FC<MonthlyExpenseTaggingModalProp
                         >
                           <span className="font-semibold text-[#F4F4F5]">"{rule.keyword}"</span>
                           <span className="text-[#71717A]">→</span>
-                          <span className={clsx("px-1.5 py-0.2 rounded text-[10px] font-medium border", style.bg, style.text, style.border)}>
+                          <span className={clsx("px-1.5 py-0.5 rounded text-[10px] font-medium border", style.bg, style.text, style.border)}>
                             {rule.category}
                           </span>
                           {rule.matchCount !== undefined && rule.matchCount > 0 && (
@@ -890,7 +890,7 @@ export const MonthlyExpenseTaggingModal: React.FC<MonthlyExpenseTaggingModalProp
               <AlertCircle className="w-3.5 h-3.5 text-amber-400 shrink-0" />
               <span>Needs Review</span>
               <span className={clsx(
-                "px-1.5 py-0.2 rounded-full text-[10px] font-mono font-bold",
+                "px-1.5 py-0.5 rounded-full text-[10px] font-mono font-bold",
                 filterTab === 'review' ? "bg-black/20 text-black" : "bg-amber-500/25 text-amber-300"
               )}>
                 {monthlyStats.needsReviewCount}
@@ -927,7 +927,7 @@ export const MonthlyExpenseTaggingModal: React.FC<MonthlyExpenseTaggingModalProp
                 <span>⚡ Speed Review</span>
                 {monthlyStats.needsReviewCount > 0 && (
                   <span className={clsx(
-                    "px-1.5 py-0.2 rounded-full text-[9px] font-mono font-bold",
+                    "px-1.5 py-0.5 rounded-full text-[9px] font-mono font-bold",
                     viewMode === 'rapid' ? "bg-white/20 text-white" : "bg-purple-500/30 text-purple-200"
                   )}>
                     {monthlyStats.needsReviewCount}
@@ -1117,7 +1117,7 @@ export const MonthlyExpenseTaggingModal: React.FC<MonthlyExpenseTaggingModalProp
                       ${Math.abs(Number(currentRapidTx.amount)).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                     </div>
                     {isTaxDeductibleCategory(currentRapidTx.category).isTaxDeductible && (
-                      <span className="inline-block mt-1 px-1.5 py-0.2 rounded text-[10px] font-mono font-bold bg-amber-500/15 text-amber-400 border border-amber-500/30">
+                      <span className="inline-block mt-1 px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-amber-500/15 text-amber-400 border border-amber-500/30">
                         {isTaxDeductibleCategory(currentRapidTx.category).schedule} (Tax Deductible)
                       </span>
                     )}

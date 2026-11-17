@@ -30,7 +30,7 @@ import {
   Loader2,
 } from 'lucide-react';
 import clsx from 'clsx';
-import { CardHeight, CardSize } from '../../layoutConfig';
+import { CardHeight, CardSize, getCardPadding } from '../../layoutConfig';
 import { PropertyUpgrade, RentalProperty, UpgradeCategory, TaxTreatmentType } from '../../types/rental';
 import { calculateTaxUpgradeSummary } from '../../lib/rentalStorage';
 
@@ -43,6 +43,7 @@ interface RentalUpgradesReceiptsCardProps {
   onDeleteUpgrade: (id: string) => void;
   height: CardHeight;
   size: CardSize;
+  layoutDensity?: string;
   THEME: {
     bg: string;
     card: string;
@@ -62,8 +63,10 @@ export function RentalUpgradesReceiptsCard({
   onDeleteUpgrade,
   height,
   size,
+  layoutDensity,
   THEME,
 }: RentalUpgradesReceiptsCardProps) {
+  const padding = getCardPadding(height, layoutDensity);
   const [selectedYear, setSelectedYear] = useState<string>('all');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
@@ -170,7 +173,7 @@ ${upgrades
 
   if (isH1) {
     return (
-      <div className="w-full h-full flex items-center justify-between p-3 select-text gap-2">
+      <div className={clsx("w-full h-full flex items-center justify-between select-text gap-2", padding)}>
         <div className="flex items-center gap-2.5 min-w-0">
           <div className="w-8 h-8 rounded-xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-400 shrink-0">
             <Hammer className="w-4 h-4" />
@@ -203,7 +206,7 @@ ${upgrades
   }
 
   return (
-    <div className="w-full min-h-full flex flex-col justify-between p-3.5 sm:p-5 select-text">
+    <div className={clsx("w-full min-h-full flex flex-col justify-between select-text", padding)}>
       {/* Streamlined Header */}
       <div className="flex items-center justify-between gap-2.5 shrink-0 mb-2 sm:mb-3 pb-2 border-b border-[#27272A]">
         <div className="flex items-center gap-2.5 min-w-0">
@@ -348,11 +351,11 @@ ${upgrades
                       <div className="flex items-center gap-1.5 flex-wrap">
                         <h4 className="font-semibold text-xs sm:text-sm text-[#F4F4F5] truncate">{upgrade.title}</h4>
                         {isCapex ? (
-                          <span className="text-[9px] px-1.5 py-0.2 rounded bg-emerald-500/15 text-emerald-400 font-medium shrink-0">
+                          <span className="text-[9px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 font-medium shrink-0">
                             +Basis
                           </span>
                         ) : (
-                          <span className="text-[9px] px-1.5 py-0.2 rounded bg-blue-500/15 text-blue-400 font-medium shrink-0">
+                          <span className="text-[9px] px-1.5 py-0.5 rounded bg-blue-500/15 text-blue-400 font-medium shrink-0">
                             Deductible
                           </span>
                         )}
@@ -1284,15 +1287,18 @@ export function RentalStatUpgradesTaxCard({
   property,
   upgrades,
   THEME,
+  layoutDensity,
 }: {
   key?: React.Key;
   property: RentalProperty;
   upgrades: PropertyUpgrade[];
   THEME: any;
+  layoutDensity?: string;
 }) {
+  const padding = getCardPadding(1, layoutDensity);
   const summary = calculateTaxUpgradeSummary(upgrades);
   return (
-    <div className="w-full h-full flex items-center justify-between p-3 select-text">
+    <div className={clsx("w-full h-full flex items-center justify-between select-text", padding)}>
       <div className="flex items-center gap-3">
         <div className="w-9 h-9 rounded-xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-400 shrink-0">
           <Hammer className="w-4 h-4" />

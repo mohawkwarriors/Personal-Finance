@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import {
   HeartPulse, Gauge, Percent, Flame, ShieldCheck,
   CheckCircle2, ArrowUpRight
@@ -7,11 +7,14 @@ import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, BarChart, 
 import clsx from 'clsx';
 import { CardHeight, CardSize, getCardPadding } from '../../layoutConfig';
 import { loadRentalProperties } from '../../lib/rentalStorage';
-import { isTrueIncomeTransaction, isEligibleSpendTransaction } from '../../lib/transactionUtils';
+import { isTrueIncomeTransaction, isEligibleSpendTransaction, calculateTrailingYearMonthlyBurn } from '../../lib/transactionUtils';
+import { getAccountCategory, isAssetAccount, isLiabilityAccount } from '../../lib/accountClassification';
+import { makeCurrencyAxisFormatter } from '../../lib/chartPlottingUtils';
 
 interface CardProps {
   cardHeight: CardHeight;
   cardWidth: CardSize;
+  layoutDensity?: string;
   THEME: {
     bg: string;
     card: string;
@@ -29,15 +32,25 @@ interface CardProps {
 }
 
 // Custom dark tooltip with frosted glass and subtle bevel
-const CustomTooltip = ({ active, payload, label }: any) => {
+const CustomTooltip = ({ active, payload, label, prefix = '', suffix = '' }: any) => {
   if (active && payload && payload.length) {
     return (
-      <div className="bg-[#121216]/95 backdrop-blur-md border border-white/10 px-3 py-2 rounded-xl shadow-[inset_0_1px_0_0_rgba(255,255,255,0.1),0_8px_32px_rgba(0,0,0,0.6)] text-xs">
-        <span className="text-[#A1A1AA] font-medium block text-[11px] mb-0.5">{label}</span>
-        <div className="flex items-center gap-1.5">
-          <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 drop-shadow-[0_0_6px_rgba(16,185,129,0.8)]" />
-          <span className="text-[#F4F4F5] font-bold tabular-nums text-sm">{payload[0].value}</span>
-        </div>
+      <div className="bg-[#121216]/95 backdrop-blur-md border border-white/10 px-3 py-2 rounded-xl shadow-[inset_0_1px_0_0_rgba(255,255,255,0.1),0_8px_32px_rgba(0,0,0,0.6)] text-xs space-y-1">
+        <span className="text-[#A1A1AA] font-medium block text-[11px]">{label}</span>
+        {payload.map((entry: any) => (
+          <div key={entry.dataKey || entry.name} className="flex items-center justify-between gap-3">
+            <span className="flex items-center gap-1.5 text-[#A1A1AA] capitalize">
+              <span
+                className="w-1.5 h-1.5 rounded-full"
+                style={{ backgroundColor: entry.color || '#10B981' }}
+              />
+              {entry.name || entry.dataKey}:
+            </span>
+            <span className="text-[#F4F4F5] font-bold tabular-nums">
+              {prefix}{Number(entry.value).toLocaleString()}{suffix}
+            </span>
+          </div>
+        ))}
       </div>
     );
   }
@@ -47,12 +60,13 @@ const CustomTooltip = ({ active, payload, label }: any) => {
 // 1. Financial Health Score
 export const FinancialHealthScoreCard: React.FC<CardProps> = ({
   cardHeight,
+  layoutDensity,
   THEME,
   accounts = [],
   transactions = [],
   isSimpleFinConnected = false,
 }) => {
-  const padding = getCardPadding(cardHeight);
+  const padding = getCardPadding(cardHeight, layoutDensity);
   const isH1 = cardHeight === 1;
   const isH2 = cardHeight === 2;
   const isH3 = cardHeight === 3;
@@ -74,7 +88,10 @@ export const FinancialHealthScoreCard: React.FC<CardProps> = ({
     ? (totalInflow > totalOutflow && totalInflow > 0 ? Math.min(96, Math.round(((totalInflow - totalOutflow) / totalInflow) * 100) + 45) : (totalInflow > 0 ? 50 : 60))
     : 84;
   const investingScore = isSimpleFinConnected
-    ? (accounts.some(a => (a.type || '').includes('invest') || (a.type || '').includes('retire') || Number(a.balance) > 5000) ? 88 : 45)
+    ? (accounts.some(a => {
+        const cat = getAccountCategory(a);
+        return cat === 'investment_taxable' || cat === 'investment_retirement' || Number(a.balance) > 5000;
+      }) ? 88 : 45)
     : 80;
 
   const overallScore = Math.round((emergencyScore + debtScore + savingsScore + investingScore) / 4);
@@ -158,12 +175,12 @@ export const FinancialHealthScoreCard: React.FC<CardProps> = ({
           </div>
           <div className="h-28 w-full">
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={pillarData} margin={{ top: 5, right: 5, bottom: 0, left: -25 }}>
+              <BarChart data={pillarData} margin={{ top: 5, right: 5, bottom: 0, left: 0 }}>
                 <XAxis dataKey="name" tick={{ fill: '#A1A1AA', fontSize: 10 }} axisLine={false} tickLine={false} />
-                <YAxis domain={[0, 100]} tick={{ fill: '#71717A', fontSize: 9 }} axisLine={false} tickLine={false} />
-                <Tooltip content={<CustomTooltip />} />
-                <Bar dataKey="score" fill="#10B981" radius={[4, 4, 0, 0]} />
-                <Bar dataKey="benchmark" fill="#27272A" radius={[4, 4, 0, 0]} />
+                <YAxis width={36} domain={[0, 100]} tick={{ fill: '#71717A', fontSize: 9 }} axisLine={false} tickLine={false} />
+                <Tooltip content={<CustomTooltip suffix="/100" />} />
+                <Bar dataKey="score" name="Score" fill="#10B981" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="benchmark" name="Benchmark" fill="#27272A" radius={[4, 4, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -199,13 +216,14 @@ export const FinancialHealthScoreCard: React.FC<CardProps> = ({
 // 2. Budget Pacing Meter
 export const BudgetPacingMeterCard: React.FC<CardProps> = ({
   cardHeight,
+  layoutDensity,
   THEME,
   accounts = [],
   transactions = [],
   isSimpleFinConnected = false,
   totalSpending = 0,
 }) => {
-  const padding = getCardPadding(cardHeight);
+  const padding = getCardPadding(cardHeight, layoutDensity);
   const isH1 = cardHeight === 1;
   const isH2 = cardHeight === 2;
   const isH3 = cardHeight === 3;
@@ -214,25 +232,58 @@ export const BudgetPacingMeterCard: React.FC<CardProps> = ({
   const now = new Date();
   const dayOfMonth = now.getDate();
   const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
-  const monthProgress = Math.round((dayOfMonth / daysInMonth) * 100);
+  const monthProgressExact = (dayOfMonth / daysInMonth) * 100;
+  const monthProgress = Math.round(monthProgressExact);
 
-  const realSpend = totalSpending > 0
-    ? totalSpending
-    : Math.abs(transactions.filter(t => isEligibleSpendTransaction(t, accounts)).reduce((sum, t) => sum + Number(t.amount), 0));
+  const currentMonthSpendTxs = transactions.filter((t) => {
+    if (!t?.date || Number(t.amount) >= 0) return false;
+    if (!isEligibleSpendTransaction(t, accounts)) return false;
+    const d = new Date(String(t.date).includes('T') ? t.date : `${t.date}T12:00:00`);
+    return !isNaN(d.getTime()) && d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth();
+  });
+  const monthTxSpend = currentMonthSpendTxs.reduce((sum, t) => sum + Math.abs(Number(t.amount) || 0), 0);
+  const realSpend = totalSpending > 0 ? totalSpending : monthTxSpend;
   const currentSpend = isSimpleFinConnected ? realSpend : 3750;
-  const targetBudget = Math.max(currentSpend * 1.25, 5000);
-  const spendProgress = Math.min(100, Math.round((currentSpend / (targetBudget || 1)) * 100));
+  const { avgMonthlyBurn: trailingBurn } = useMemo(
+    () => calculateTrailingYearMonthlyBurn(transactions, accounts, {}, isSimpleFinConnected),
+    [transactions, accounts, isSimpleFinConnected]
+  );
+  const targetBudget = isSimpleFinConnected
+    ? Math.max(5000, trailingBurn > 0 ? Math.round(trailingBurn * 1.1) : 5000)
+    : 5000;
+  const spendProgressExact = targetBudget > 0 ? (currentSpend / targetBudget) * 100 : 0;
+  const spendProgress = Math.min(100, Math.round(spendProgressExact));
   const remainingAllowance = Math.max(0, targetBudget - currentSpend);
   const daysLeft = Math.max(1, daysInMonth - dayOfMonth);
   const dailyLeft = remainingAllowance / daysLeft;
 
-  const pacingData = [
-    { day: 'D1', spend: Math.round(currentSpend * 0.1), budget: Math.round(targetBudget * (1 / daysInMonth)) },
-    { day: 'D5', spend: Math.round(currentSpend * 0.25), budget: Math.round(targetBudget * (5 / daysInMonth)) },
-    { day: 'D10', spend: Math.round(currentSpend * 0.45), budget: Math.round(targetBudget * (10 / daysInMonth)) },
-    { day: 'D15', spend: Math.round(currentSpend * 0.65), budget: Math.round(targetBudget * (15 / daysInMonth)) },
-    { day: `D${dayOfMonth}`, spend: Math.round(currentSpend), budget: Math.round(targetBudget * (dayOfMonth / daysInMonth)) },
-  ];
+  const milestoneDays = Array.from(
+    new Set([1, 5, 10, 15, 20, 25, dayOfMonth].filter((d) => d <= dayOfMonth))
+  ).sort((a, b) => a - b);
+
+  const pacingData = milestoneDays.map((mDay) => {
+    let spendVal = 0;
+    if (isSimpleFinConnected && monthTxSpend > 0) {
+      const cumTx = currentMonthSpendTxs
+        .filter((t) => {
+          const d = new Date(String(t.date).includes('T') ? t.date : `${t.date}T12:00:00`);
+          return d.getDate() <= mDay;
+        })
+        .reduce((sum, t) => sum + Math.abs(Number(t.amount) || 0), 0);
+      spendVal = Math.round(mDay === dayOfMonth ? currentSpend : (cumTx * (currentSpend / monthTxSpend)));
+    } else {
+      spendVal = Math.round(currentSpend * (mDay / Math.max(1, dayOfMonth)));
+    }
+    return {
+      day: `D${mDay}`,
+      spend: spendVal,
+      budget: Math.round(targetBudget * (mDay / daysInMonth)),
+    };
+  });
+
+  const pacingYAxisFormatter = makeCurrencyAxisFormatter(
+    pacingData.flatMap((d) => [d.spend, d.budget])
+  );
 
   return (
     <div className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
@@ -289,12 +340,12 @@ export const BudgetPacingMeterCard: React.FC<CardProps> = ({
           </div>
           <div className="h-28 w-full">
             <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={pacingData} margin={{ top: 5, right: 5, bottom: 0, left: -25 }}>
+              <AreaChart data={pacingData} margin={{ top: 5, right: 5, bottom: 0, left: 0 }}>
                 <XAxis dataKey="day" tick={{ fill: '#A1A1AA', fontSize: 10 }} axisLine={false} tickLine={false} />
-                <YAxis tick={{ fill: '#71717A', fontSize: 9 }} axisLine={false} tickLine={false} />
-                <Tooltip content={<CustomTooltip />} />
-                <Area type="monotone" dataKey="budget" stroke="#71717A" strokeDasharray="3 3" fill="transparent" dot={false} />
-                <Area type="monotone" dataKey="spend" stroke="#6366F1" fill="#6366F1" fillOpacity={0.2} dot={false} activeDot={{ r: 4, stroke: '#6366F1', strokeWidth: 2, fill: '#18181B' }} />
+                <YAxis width={44} tick={{ fill: '#71717A', fontSize: 9 }} tickFormatter={pacingYAxisFormatter} axisLine={false} tickLine={false} />
+                <Tooltip content={<CustomTooltip prefix="$" />} />
+                <Area type="monotone" dataKey="budget" name="Budget Pace" stroke="#71717A" strokeDasharray="3 3" fill="transparent" dot={false} />
+                <Area type="monotone" dataKey="spend" name="Actual Spend" stroke="#6366F1" fill="#6366F1" fillOpacity={0.2} dot={false} activeDot={{ r: 4, stroke: '#6366F1', strokeWidth: 2, fill: '#18181B' }} />
               </AreaChart>
             </ResponsiveContainer>
           </div>
@@ -314,21 +365,44 @@ export const BudgetPacingMeterCard: React.FC<CardProps> = ({
 // 3. Savings & Investment Rate
 export const SavingsRateCard: React.FC<CardProps> = ({
   cardHeight,
+  layoutDensity,
   THEME,
   accounts = [],
   transactions = [],
   isSimpleFinConnected = false,
 }) => {
-  const padding = getCardPadding(cardHeight);
+  const padding = getCardPadding(cardHeight, layoutDensity);
   const isH1 = cardHeight === 1;
   const isH2 = cardHeight === 2;
   const isH3 = cardHeight === 3;
   const isH4 = cardHeight === 4;
 
-  const totalInflow = transactions.filter(t => isTrueIncomeTransaction(t)).reduce((sum, t) => sum + Number(t.amount), 0);
-  const totalOutflow = Math.abs(transactions.filter(t => isEligibleSpendTransaction(t, accounts)).reduce((sum, t) => sum + Number(t.amount), 0));
-  const netSaved = Math.max(0, totalInflow - totalOutflow);
-  const realRate = totalInflow > 0 ? Number(((netSaved / totalInflow) * 100).toFixed(1)) : 0;
+  const activeMonths = useMemo(() => {
+    const set = new Set<string>();
+    transactions.forEach((t) => {
+      if (t?.date && (isTrueIncomeTransaction(t) || isEligibleSpendTransaction(t, accounts))) {
+        set.add(String(t.date).slice(0, 7));
+      }
+    });
+    return Math.max(1, set.size);
+  }, [transactions, accounts]);
+
+  const rawInflow = transactions.filter(t => isTrueIncomeTransaction(t)).reduce((sum, t) => sum + Number(t.amount), 0);
+  const rawOutflow = Math.max(0, transactions
+    .filter(t => isEligibleSpendTransaction(t, accounts))
+    .reduce((sum, t) => {
+      const amt = Number(t.amount) || 0;
+      if (amt < 0) return sum + Math.abs(amt);
+      const desc = (t.description || t.name || '').toLowerCase();
+      const acc = (t.accountName || '').toLowerCase();
+      const isRefund = desc.includes('refund') || desc.includes('reimburse') || desc.includes('return') || desc.includes('credit') || acc.includes('credit') || acc.includes('card');
+      return isRefund ? sum - amt : sum;
+    }, 0));
+
+  const monthlyInflow = isSimpleFinConnected ? rawInflow / activeMonths : 6200;
+  const monthlyOutflow = isSimpleFinConnected ? rawOutflow / activeMonths : 3750;
+  const netSaved = Math.max(0, monthlyInflow - monthlyOutflow);
+  const realRate = monthlyInflow > 0 ? Number(((netSaved / monthlyInflow) * 100).toFixed(1)) : 0;
   const displayRate = isSimpleFinConnected ? realRate : 39.5;
   const displaySaved = isSimpleFinConnected ? netSaved : 2450;
 
@@ -369,11 +443,11 @@ export const SavingsRateCard: React.FC<CardProps> = ({
         <div className="my-auto space-y-2 py-1 text-xs">
           <div className="p-2 rounded bg-[#18181B] border border-[#27272A] flex justify-between items-center">
             <span className="text-[#A1A1AA]">Total Verified Inflow:</span>
-            <span className="text-emerald-400 font-semibold">+${totalInflow.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+            <span className="text-emerald-400 font-semibold">+${monthlyInflow.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
           </div>
           <div className="p-2 rounded bg-[#18181B] border border-[#27272A] flex justify-between items-center">
             <span className="text-[#A1A1AA]">Total Spending Outflow:</span>
-            <span className="text-[#F43F5E] font-semibold">-${totalOutflow.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+            <span className="text-[#F43F5E] font-semibold">-${monthlyOutflow.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
           </div>
           <div className="p-2 rounded bg-[#18181B] border border-[#27272A] flex justify-between items-center">
             <span className="text-[#A1A1AA]">Net Capital Retained:</span>
@@ -395,11 +469,12 @@ export const SavingsRateCard: React.FC<CardProps> = ({
 // 4. Credit Score Monitor
 export const CreditScoreMonitorCard: React.FC<CardProps> = ({
   cardHeight,
+  layoutDensity,
   THEME,
   accounts = [],
   isSimpleFinConnected = false,
 }) => {
-  const padding = getCardPadding(cardHeight);
+  const padding = getCardPadding(cardHeight, layoutDensity);
   const isH1 = cardHeight === 1;
   const isH2 = cardHeight === 2;
   const isH3 = cardHeight === 3;
@@ -490,46 +565,33 @@ export const CreditScoreMonitorCard: React.FC<CardProps> = ({
 // 5. FIRE Freedom Milestone Meter
 export const FireMilestoneTrackerCard: React.FC<CardProps> = ({
   cardHeight,
+  layoutDensity,
   THEME,
   accounts = [],
   isSimpleFinConnected = false,
   computedNetWorth,
 }) => {
-  const padding = getCardPadding(cardHeight);
+  const padding = getCardPadding(cardHeight, layoutDensity);
   const isH1 = cardHeight === 1;
   const isH2 = cardHeight === 2;
   const isH3 = cardHeight === 3;
   const isH4 = cardHeight === 4;
 
-  const rentalPropsList = loadRentalProperties();
+  const rentalPropsList = useMemo(() => loadRentalProperties(), []);
   const totalRentalValue = rentalPropsList.reduce((sum: number, p: any) => sum + (Number(p.estimatedMarketValue) || 0), 0);
   const totalRentalLiabilities = rentalPropsList.reduce((sum: number, p: any) => sum + (Number(p.mortgageBalance) || 0), 0);
 
   const hasLiveAccounts = accounts.length > 0;
-  const totalAssets = hasLiveAccounts
-    ? accounts.filter(a => {
-        const bal = Number(a.balance);
-        if (bal <= 0) return false;
-        const t = (a.type || '').toLowerCase();
-        const n = (a.name || '').toLowerCase();
-        const c = (a.category || '').toLowerCase();
-        if (t.includes('credit') || n.includes('credit card') || c === 'credit_card' || t.includes('loan') || t.includes('mortgage') || n.includes('loan') || n.includes('mortgage')) {
-          return false;
-        }
-        return true;
-      }).reduce((sum, a) => sum + Number(a.balance), 0) + totalRentalValue
+  const totalAssets = (hasLiveAccounts || isSimpleFinConnected)
+    ? accounts.filter(a => isAssetAccount(a)).reduce((sum, a) => sum + Number(a.balance), 0) + totalRentalValue
     : 147500 + totalRentalValue;
 
-  const totalLiab = hasLiveAccounts
+  const totalLiab = (hasLiveAccounts || isSimpleFinConnected)
     ? accounts.filter(a => {
-        const bal = Number(a.balance);
+        if (!isLiabilityAccount(a)) return false;
         const t = (a.type || '').toLowerCase();
         const n = (a.name || '').toLowerCase();
-        const c = (a.category || '').toLowerCase();
-        if (t.includes('loan') || t.includes('mortgage') || n.includes('loan') || n.includes('mortgage')) {
-          return false;
-        }
-        return bal < 0 || t.includes('credit') || n.includes('card') || t.includes('rent') || n.includes('rent') || c.includes('rent');
+        return !(t.includes('loan') || t.includes('mortgage') || n.includes('loan') || n.includes('mortgage'));
       }).reduce((sum, a) => sum + Math.abs(Number(a.balance) || 0), 0) + totalRentalLiabilities
     : 4800 + totalRentalLiabilities;
 

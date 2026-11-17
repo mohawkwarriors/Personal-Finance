@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import {
   Flame, Layers, TrendingUp, ShieldCheck, ArrowRightLeft,
   Banknote, ArrowUpRight, CheckCircle2, DollarSign,
@@ -8,10 +8,12 @@ import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, BarChart, 
 import clsx from 'clsx';
 import { CardHeight, CardSize, getCardPadding } from '../../layoutConfig';
 import { isTransferTransaction, isTrueIncomeTransaction, identifyInternalTransfersAndDuplicates, isEligibleSpendTransaction, normalizeCategory, calculateCategorySpending, calculateTrailingYearMonthlyBurn } from '../../lib/transactionUtils';
+import { getAccountCategory, isLiabilityAccount } from '../../lib/accountClassification';
 
 interface CardProps {
   cardHeight: CardHeight;
   cardWidth: CardSize;
+  layoutDensity?: string;
   THEME: {
     bg: string;
     card: string;
@@ -23,6 +25,28 @@ interface CardProps {
   };
   accounts?: any[];
   transactions?: any[];
+  isSimpleFinConnected?: boolean;
+}
+
+function computeNetSpendOutflow(transactions: any[] = [], accounts: any[] = []): number {
+  return transactions
+    .filter(t => isEligibleSpendTransaction(t, accounts))
+    .reduce((sum, t) => {
+      const amt = Number(t.amount) || 0;
+      if (amt < 0) return sum + Math.abs(amt);
+      const desc = (t.description || t.name || '').toLowerCase();
+      const acc = (t.accountName || '').toLowerCase();
+      const isRefund =
+        desc.includes('refund') ||
+        desc.includes('reimburse') ||
+        desc.includes('returned') ||
+        desc.includes('return') ||
+        desc.includes('cashback') ||
+        desc.includes('credit') ||
+        acc.includes('credit') ||
+        acc.includes('card');
+      return isRefund ? sum - amt : sum;
+    }, 0);
 }
 
 const CustomTooltip = ({ active, payload, label }: any) => {
@@ -38,25 +62,33 @@ const CustomTooltip = ({ active, payload, label }: any) => {
 };
 
 // 1. Debt Payoff & Snowball Tracker
-export const DebtPayoffSnowballCard: React.FC<CardProps> = ({ cardHeight, THEME, accounts = [] }) => {
-  const padding = getCardPadding(cardHeight);
+export const DebtPayoffSnowballCard: React.FC<CardProps> = ({ cardHeight, layoutDensity, THEME, accounts = [] }) => {
+  const padding = getCardPadding(cardHeight, layoutDensity);
   const isH1 = cardHeight === 1;
   const isH2 = cardHeight === 2;
   const isH3 = cardHeight === 3;
   const isH4 = cardHeight === 4;
 
-  const debtAccounts = accounts.filter(a => {
-    const t = (a.type || '').toLowerCase();
-    const n = (a.name || '').toLowerCase();
-    const c = (a.category || '').toLowerCase();
-    if (t.includes('loan') || t.includes('mortgage') || n.includes('loan') || n.includes('mortgage')) {
-      return false;
-    }
-    return a.type === 'credit' || c === 'credit_card' || t.includes('credit') || n.includes('card') || Number(a.balance) < 0;
-  });
+  const debtAccounts = accounts
+    .filter(a => {
+      if (!isLiabilityAccount(a)) return false;
+      const t = (a.type || '').toLowerCase();
+      const n = (a.name || '').toLowerCase();
+      if (t.includes('loan') || t.includes('mortgage') || n.includes('loan') || n.includes('mortgage')) {
+        return false;
+      }
+      return Math.abs(Number(a.balance) || 0) > 0;
+    })
+    .sort((a, b) => Math.abs(Number(a.balance) || 0) - Math.abs(Number(b.balance) || 0));
   const totalDebt = debtAccounts.reduce((sum, a) => sum + Math.abs(Number(a.balance) || 0), 0);
   const hasDebt = totalDebt > 0;
   const primaryDebt = debtAccounts[0];
+  const estimatedCreditLine = debtAccounts.reduce((sum, a) => {
+    const bal = Math.abs(Number(a.balance) || 0);
+    const avail = Number(a.availableBalance) > 0 ? Number(a.availableBalance) : 10000;
+    return sum + bal + avail;
+  }, 0);
+  const utilizationPct = hasDebt && estimatedCreditLine > 0 ? Math.min(100, Math.max(4, (totalDebt / estimatedCreditLine) * 100)) : 100;
 
   return (
     <div className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
@@ -90,7 +122,7 @@ export const DebtPayoffSnowballCard: React.FC<CardProps> = ({ cardHeight, THEME,
         <div className="w-full h-2 rounded-full bg-[#27272A] overflow-hidden">
           <div
             className={clsx("h-full rounded-full", hasDebt ? "bg-gradient-to-r from-rose-500 to-amber-500" : "bg-emerald-400")}
-            style={{ width: hasDebt ? '60%' : '100%' }}
+            style={{ width: `${utilizationPct}%` }}
           />
         </div>
         <div className="flex justify-between text-[10px] text-[#71717A]">
@@ -112,24 +144,22 @@ export const DebtPayoffSnowballCard: React.FC<CardProps> = ({ cardHeight, THEME,
 };
 
 // 2. Liquidity Distribution Ratio
-export const LiquidVsIlliquidRatioCard: React.FC<CardProps> = ({ cardHeight, THEME, accounts = [] }) => {
-  const padding = getCardPadding(cardHeight);
+export const LiquidVsIlliquidRatioCard: React.FC<CardProps> = ({ cardHeight, layoutDensity, THEME, accounts = [] }) => {
+  const padding = getCardPadding(cardHeight, layoutDensity);
   const isH1 = cardHeight === 1;
 
-  const cashAccs = accounts.filter(a =>
-    a.type === 'checking' || a.type === 'savings' ||
-    a.name.toLowerCase().includes('check') || a.name.toLowerCase().includes('sav')
-  );
-  const cashTotal = cashAccs.reduce((sum, a) => sum + Math.max(0, a.balance), 0);
+  const cashAccs = accounts.filter(a => getAccountCategory(a) === 'cash');
+  const cashTotal = cashAccs.reduce((sum, a) => sum + Math.max(0, Number(a.balance) || 0), 0);
 
-  const investAccs = accounts.filter(a =>
-    a.type === 'investment' || a.type === 'brokerage' || a.name.toLowerCase().includes('invest')
-  );
-  const investTotal = investAccs.reduce((sum, a) => sum + Math.max(0, a.balance), 0);
+  const investAccs = accounts.filter(a => {
+    const cat = getAccountCategory(a);
+    return cat === 'investment_taxable' || cat === 'investment_retirement';
+  });
+  const investTotal = investAccs.reduce((sum, a) => sum + Math.max(0, Number(a.balance) || 0), 0);
 
-  const totalAssets = Math.max(1, cashTotal + investTotal);
-  const cashPct = Math.round((cashTotal / totalAssets) * 100);
-  const investPct = Math.round((investTotal / totalAssets) * 100);
+  const totalAssets = cashTotal + investTotal;
+  const cashPct = totalAssets > 0 ? Math.round((cashTotal / totalAssets) * 100) : 0;
+  const investPct = totalAssets > 0 ? 100 - cashPct : 0;
 
   return (
     <div className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
@@ -179,17 +209,15 @@ export const LiquidVsIlliquidRatioCard: React.FC<CardProps> = ({ cardHeight, THE
 };
 
 // 3. Net Worth Compounding Velocity
-export const NetWorthVelocityCard: React.FC<CardProps> = ({ cardHeight, THEME, accounts = [], transactions = [] }) => {
-  const padding = getCardPadding(cardHeight);
+export const NetWorthVelocityCard: React.FC<CardProps> = ({ cardHeight, layoutDensity, THEME, accounts = [], transactions = [] }) => {
+  const padding = getCardPadding(cardHeight, layoutDensity);
   const isH1 = cardHeight === 1;
 
   const totalBalance = accounts.reduce((sum, a) => sum + (a.balance || 0), 0);
   const monthlyInflow = transactions
     .filter(t => isTrueIncomeTransaction(t))
     .reduce((sum, t) => sum + Number(t.amount), 0);
-  const monthlyOutflow = transactions
-    .filter(t => isEligibleSpendTransaction(t, accounts))
-    .reduce((sum, t) => sum + Math.abs(Number(t.amount)), 0);
+  const monthlyOutflow = Math.max(0, computeNetSpendOutflow(transactions, accounts));
   const netMonthly = monthlyInflow - monthlyOutflow;
 
   return (
@@ -236,8 +264,8 @@ export const NetWorthVelocityCard: React.FC<CardProps> = ({ cardHeight, THEME, a
 };
 
 // 4. Emergency Runway & Savings Account Gauge
-export const EmergencyRunwayCard: React.FC<CardProps> = ({ cardHeight, THEME, accounts = [], transactions = [] }) => {
-  const padding = getCardPadding(cardHeight);
+export const EmergencyRunwayCard: React.FC<CardProps> = ({ cardHeight, layoutDensity, THEME, accounts = [], transactions = [], isSimpleFinConnected = false }) => {
+  const padding = getCardPadding(cardHeight, layoutDensity);
   const isH1 = cardHeight === 1;
 
   const [selectedAccountId, setSelectedAccountId] = useState<string>(() => {
@@ -258,17 +286,19 @@ export const EmergencyRunwayCard: React.FC<CardProps> = ({ cardHeight, THEME, ac
   const [isConfigOpen, setIsConfigOpen] = useState(false);
   const [searchFilter, setSearchFilter] = useState('');
 
-  const cashAccounts = accounts.filter((a: any) => {
-    const t = (a.type || '').toLowerCase();
-    const bal = Number(a.balance);
-    return t.includes('check') || t.includes('sav') || t.includes('depository') || t.includes('cash') || (bal >= 0 && !t.includes('credit') && !t.includes('loan') && !t.includes('401') && !t.includes('ira'));
-  });
+  const cashAccounts = useMemo(
+    () => accounts.filter((a: any) => getAccountCategory(a) === 'cash'),
+    [accounts]
+  );
 
-  const effectiveAccounts = cashAccounts.length > 0 ? cashAccounts : [
-    { id: 'demo-ally-savings', name: 'Ally High Yield Savings', orgName: 'Ally Bank', balance: 18500, type: 'savings' },
-    { id: 'demo-chase-checking', name: 'Chase Total Checking', orgName: 'Chase', balance: 4250, type: 'checking' },
-    { id: 'demo-sofi-vault', name: 'SoFi Emergency Vault', orgName: 'SoFi', balance: 12000, type: 'savings' },
-  ];
+  const effectiveAccounts = useMemo(() => {
+    if (cashAccounts.length > 0 || isSimpleFinConnected) return cashAccounts;
+    return [
+      { id: 'demo-ally-savings', name: 'Ally High Yield Savings', orgName: 'Ally Bank', balance: 18500, type: 'savings' },
+      { id: 'demo-chase-checking', name: 'Chase Total Checking', orgName: 'Chase', balance: 4250, type: 'checking' },
+      { id: 'demo-sofi-vault', name: 'SoFi Emergency Vault', orgName: 'SoFi', balance: 12000, type: 'savings' },
+    ];
+  }, [cashAccounts, isSimpleFinConnected]);
 
   const totalAllCash = effectiveAccounts.reduce((sum, a: any) => sum + Math.max(0, Number(a.balance) || 0), 0);
 
@@ -277,13 +307,18 @@ export const EmergencyRunwayCard: React.FC<CardProps> = ({ cardHeight, THEME, ac
   const isSingleAccountMode = Boolean(selectedAccount);
   const selectedAccountLabel = selectedAccount ? selectedAccount.name : 'All Liquid Accounts Combined';
 
-  // Use 1-year trailing average monthly burn rate for consistent, realistic runway metrics
-  const { avgMonthlyBurn: actualMonthlyBurn } = calculateTrailingYearMonthlyBurn(transactions, accounts);
-  
-  const runwayMonths = actualMonthlyBurn > 0 ? Number((emergencyFundBalance / actualMonthlyBurn).toFixed(1)) : (emergencyFundBalance > 0 ? 99 : 0);
-  const targetCushionRequired = Math.round(actualMonthlyBurn * targetMonths);
-  const goalFundedPct = targetCushionRequired > 0 ? Math.min(100, Math.round((emergencyFundBalance / targetCushionRequired) * 100)) : 100;
-  const remainingToGoal = Math.max(0, targetCushionRequired - emergencyFundBalance);
+  // Use 1-year trailing average monthly burn rate without intermediate rounding
+  const { avgMonthlyBurn: actualMonthlyBurn } = useMemo(
+    () => calculateTrailingYearMonthlyBurn(transactions, accounts, {}, isSimpleFinConnected),
+    [transactions, accounts, isSimpleFinConnected]
+  );
+
+  const runwayMonthsExact = actualMonthlyBurn > 0 ? emergencyFundBalance / actualMonthlyBurn : (emergencyFundBalance > 0 ? 99 : 0);
+  const runwayMonths = Number(runwayMonthsExact.toFixed(1));
+  const targetCushionExact = actualMonthlyBurn * targetMonths;
+  const targetCushionRequired = Math.round(targetCushionExact);
+  const goalFundedPct = targetCushionExact > 0 ? Math.min(100, Math.round((emergencyFundBalance / targetCushionExact) * 100)) : (emergencyFundBalance > 0 ? 100 : 0);
+  const remainingToGoal = Math.max(0, Math.round(targetCushionExact - emergencyFundBalance));
 
   const handleSelectAccount = (id: string) => {
     setSelectedAccountId(id);
@@ -360,7 +395,7 @@ export const EmergencyRunwayCard: React.FC<CardProps> = ({ cardHeight, THEME, ac
             </span>
             <span className="text-xs text-[#71717A]">Months</span>
           </div>
-          <span className={clsx("text-[9px] font-semibold px-1.5 py-0.2 rounded border inline-block", statusColor)}>
+          <span className={clsx("text-[9px] font-semibold px-1.5 py-0.5 rounded border inline-block", statusColor)}>
             {statusText}
           </span>
         </div>
@@ -514,7 +549,7 @@ export const EmergencyRunwayCard: React.FC<CardProps> = ({ cardHeight, THEME, ac
         <div className={clsx("w-full rounded-full bg-[#27272A] overflow-hidden relative", isH1 ? "h-2 mt-0.5" : "h-2.5")}>
           <div
             className="h-full bg-gradient-to-r from-emerald-500 via-teal-400 to-emerald-400 rounded-full transition-all duration-500"
-            style={{ width: `${Math.min(100, Math.max(3, (runwayMonths / targetMonths) * 100))}%` }}
+            style={{ width: `${Math.min(100, Math.max(3, (runwayMonthsExact / targetMonths) * 100))}%` }}
           />
         </div>
         {!isH1 && (
@@ -545,12 +580,12 @@ export const EmergencyRunwayCard: React.FC<CardProps> = ({ cardHeight, THEME, ac
 };
 
 // 5. Net Cash Velocity
-export const NetCashVelocityCard: React.FC<CardProps> = ({ cardHeight, THEME, accounts = [], transactions = [] }) => {
-  const padding = getCardPadding(cardHeight);
+export const NetCashVelocityCard: React.FC<CardProps> = ({ cardHeight, layoutDensity, THEME, accounts = [], transactions = [] }) => {
+  const padding = getCardPadding(cardHeight, layoutDensity);
   const isH1 = cardHeight === 1;
 
   const totalIn = transactions.filter(t => isTrueIncomeTransaction(t)).reduce((sum, t) => sum + Number(t.amount), 0);
-  const totalOut = transactions.filter(t => isEligibleSpendTransaction(t, accounts)).reduce((sum, t) => sum + Math.abs(Number(t.amount)), 0);
+  const totalOut = Math.max(0, computeNetSpendOutflow(transactions, accounts));
   const net = totalIn - totalOut;
 
   return (
@@ -591,23 +626,23 @@ export const NetCashVelocityCard: React.FC<CardProps> = ({ cardHeight, THEME, ac
 };
 
 // 6. High-Yield Savings Compounding Calculator
-export const HysaYieldCalculatorCard: React.FC<CardProps> = ({ cardHeight, THEME, accounts = [] }) => {
-  const padding = getCardPadding(cardHeight);
+export const HysaYieldCalculatorCard: React.FC<CardProps> = ({ cardHeight, layoutDensity, THEME, accounts = [] }) => {
+  const padding = getCardPadding(cardHeight, layoutDensity);
   const isH1 = cardHeight === 1;
 
-  const savingsAccounts = accounts.filter(a =>
-    a.type === 'savings' ||
-    a.name.toLowerCase().includes('sav') ||
-    a.name.toLowerCase().includes('hysa') ||
-    a.name.toLowerCase().includes('yield')
-  );
+  const savingsAccounts = accounts.filter(a => {
+    if (getAccountCategory(a) !== 'cash') return false;
+    const t = (a.type || '').toLowerCase();
+    const n = (a.name || '').toLowerCase();
+    return t === 'savings' || n.includes('sav') || n.includes('hysa') || n.includes('yield') || n.includes('money market');
+  });
 
   const hasSavings = savingsAccounts.length > 0;
-  const totalSavings = savingsAccounts.reduce((sum, a) => sum + Math.max(0, a.balance), 0);
+  const totalSavings = savingsAccounts.reduce((sum, a) => sum + Math.max(0, Number(a.balance) || 0), 0);
   const primaryAccount = savingsAccounts[0];
   const apy = 4.25;
-  const estAnnualYield = (totalSavings * apy) / 100;
-  const estMonthlyYield = estAnnualYield / 12;
+  const estAnnualYield = totalSavings * (apy / 100);
+  const estMonthlyYield = totalSavings * (Math.pow(1 + apy / 100, 1 / 12) - 1);
 
   return (
     <div className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
@@ -666,12 +701,14 @@ export const HysaYieldCalculatorCard: React.FC<CardProps> = ({ cardHeight, THEME
 // 7. Monthly Burn Rate & Expense Breakdown Card
 export const CashBurnBreakdownDetailCard: React.FC<CardProps & { setActiveTab?: (tab: string) => void }> = ({
   cardHeight,
+  layoutDensity,
   THEME,
   accounts = [],
   transactions = [],
+  isSimpleFinConnected = false,
   setActiveTab,
 }) => {
-  const padding = getCardPadding(cardHeight);
+  const padding = getCardPadding(cardHeight, layoutDensity);
   const isH1 = cardHeight === 1;
   const isH2 = cardHeight === 2;
   const isH3 = cardHeight === 3;
@@ -684,7 +721,10 @@ export const CashBurnBreakdownDetailCard: React.FC<CardProps & { setActiveTab?: 
     variableOutflow,
     monthsCount,
     categories: sortedCategories,
-  } = calculateTrailingYearMonthlyBurn(transactions, accounts);
+  } = useMemo(
+    () => calculateTrailingYearMonthlyBurn(transactions, accounts, {}, isSimpleFinConnected),
+    [transactions, accounts, isSimpleFinConnected]
+  );
 
   const totalExpensesSum = avgMonthlyBurn;
   const FIXED_CATEGORY_SET = new Set([

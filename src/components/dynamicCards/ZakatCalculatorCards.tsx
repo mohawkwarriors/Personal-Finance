@@ -12,6 +12,7 @@ import { CardHeight, CardSize, getCardPadding } from '../../layoutConfig';
 interface CardProps {
   cardHeight: CardHeight;
   cardWidth: CardSize;
+  layoutDensity?: string;
   THEME: {
     bg: string;
     card: string;
@@ -59,7 +60,7 @@ export const DEFAULT_ZAKAT_SETTINGS: ZakatSettings = {
   customLiabilities: null,
   additionalGold: 0,
   additionalBusiness: 0,
-  paidAmount: 600, // Example paid amount toward current year
+  paidAmount: 0,
   selectedYear: 2026,
 };
 
@@ -130,6 +131,7 @@ const APP_DATA = {
 // ========================================================
 export const ZakatStatObligationCard: React.FC<CardProps> = ({
   cardHeight,
+  layoutDensity,
   THEME,
   setActiveTab,
   cashTotal,
@@ -137,7 +139,7 @@ export const ZakatStatObligationCard: React.FC<CardProps> = ({
   retirementTotal,
   liabilitiesTotal,
 }) => {
-  const padding = getCardPadding(cardHeight);
+  const padding = getCardPadding(cardHeight, layoutDensity);
   const isH1 = cardHeight === 1;
   const isH2 = cardHeight === 2;
 
@@ -217,13 +219,14 @@ export const ZakatStatObligationCard: React.FC<CardProps> = ({
 // ========================================================
 export const ZakatStatNetZakatableCard: React.FC<CardProps> = ({
   cardHeight,
+  layoutDensity,
   THEME,
   cashTotal,
   investmentsTotal,
   retirementTotal,
   liabilitiesTotal,
 }) => {
-  const padding = getCardPadding(cardHeight);
+  const padding = getCardPadding(cardHeight, layoutDensity);
   const isH1 = cardHeight === 1;
   const isH2 = cardHeight === 2;
 
@@ -290,13 +293,14 @@ export const ZakatStatNetZakatableCard: React.FC<CardProps> = ({
 // ========================================================
 export const ZakatStatNisabCard: React.FC<CardProps> = ({
   cardHeight,
+  layoutDensity,
   THEME,
   cashTotal,
   investmentsTotal,
   retirementTotal,
   liabilitiesTotal,
 }) => {
-  const padding = getCardPadding(cardHeight);
+  const padding = getCardPadding(cardHeight, layoutDensity);
   const isH1 = cardHeight === 1;
   const isH2 = cardHeight === 2;
 
@@ -369,13 +373,14 @@ export const ZakatStatNisabCard: React.FC<CardProps> = ({
 // ========================================================
 export const ZakatStatPacingCard: React.FC<CardProps> = ({
   cardHeight,
+  layoutDensity,
   THEME,
   cashTotal,
   investmentsTotal,
   retirementTotal,
   liabilitiesTotal,
 }) => {
-  const padding = getCardPadding(cardHeight);
+  const padding = getCardPadding(cardHeight, layoutDensity);
   const isH1 = cardHeight === 1;
   const isH2 = cardHeight === 2;
 
@@ -453,13 +458,14 @@ export const ZakatStatPacingCard: React.FC<CardProps> = ({
 // ========================================================
 export const ZakatCalculatorCard: React.FC<CardProps> = ({
   cardHeight,
+  layoutDensity,
   THEME,
   cashTotal,
   investmentsTotal,
   retirementTotal,
   liabilitiesTotal,
 }) => {
-  const padding = getCardPadding(cardHeight);
+  const padding = getCardPadding(cardHeight, layoutDensity);
   const isH1 = cardHeight === 1;
 
   const [settings, setSettings] = useZakatSettings();
@@ -680,7 +686,7 @@ export const ZakatCalculatorCard: React.FC<CardProps> = ({
                         <span className={clsx("text-xs font-medium", settings.includeRetirement ? "text-[#F4F4F5]" : "text-[#A1A1AA]")}>
                           Retirement Accounts (401k / Roth IRA)
                         </span>
-                        <span className="text-[10px] px-1.5 py-0.2 rounded bg-zinc-800 text-zinc-400">
+                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-400">
                           {settings.includeRetirement ? 'Included' : 'Exempt / Vested Only'}
                         </span>
                       </div>
@@ -820,7 +826,10 @@ export const ZakatCalculatorCard: React.FC<CardProps> = ({
                     </span>
                   </div>
                   <div className="w-full h-1.5 bg-[#27272A] rounded-full overflow-hidden">
-                    <div className="h-full bg-emerald-500 rounded-full" style={{ width: '100%' }} />
+                    <div
+                      className="h-full bg-emerald-500 rounded-full"
+                      style={{ width: `${Math.min(100, nisabThreshold > 0 ? (netZakatableWealth / nisabThreshold) * 100 : 0)}%` }}
+                    />
                   </div>
                 </div>
               </div>
@@ -856,13 +865,14 @@ export const ZakatCalculatorCard: React.FC<CardProps> = ({
 // ========================================================
 export const ZakatDistributionPlannerCard: React.FC<CardProps> = ({
   cardHeight,
+  layoutDensity,
   THEME,
   cashTotal,
   investmentsTotal,
   retirementTotal,
   liabilitiesTotal,
 }) => {
-  const padding = getCardPadding(cardHeight);
+  const padding = getCardPadding(cardHeight, layoutDensity);
   const isH1 = cardHeight === 1;
 
   const [settings, setSettings] = useZakatSettings();
@@ -1024,6 +1034,7 @@ export const ZakatDistributionPlannerCard: React.FC<CardProps> = ({
 // ========================================================
 export const ZakatAssetBreakdownChartCard: React.FC<CardProps> = ({
   cardHeight,
+  layoutDensity,
   THEME,
   cashTotal,
   investmentsTotal,
@@ -1031,7 +1042,7 @@ export const ZakatAssetBreakdownChartCard: React.FC<CardProps> = ({
   liabilitiesTotal,
   isMobile,
 }) => {
-  const padding = getCardPadding(cardHeight);
+  const padding = getCardPadding(cardHeight, layoutDensity);
   const isH1 = cardHeight === 1;
   const isMobileEffective = Boolean(isMobile ?? (typeof window !== 'undefined' ? window.innerWidth < 768 : false));
 
@@ -1047,17 +1058,19 @@ export const ZakatAssetBreakdownChartCard: React.FC<CardProps> = ({
   const retVal = settings.customRetirement ?? defaultRet;
   const liabVal = settings.customLiabilities ?? defaultLiab;
 
-  // Breakdown data
+  // Asset composition breakdown (liabilities shown separately as a deduction, not as a positive asset slice)
   const pieData = [
     { name: 'Liquid Cash', value: cashVal, color: '#3B82F6', status: 'Zakatable' },
     { name: 'Investments', value: invVal, color: '#10B981', status: 'Zakatable' },
     ...(settings.includeRetirement
       ? [{ name: 'Retirement (Included)', value: retVal, color: '#8B5CF6', status: 'Zakatable' }]
       : [{ name: 'Retirement (Exempt)', value: retVal, color: '#6B7280', status: 'Exempt' }]),
-    { name: 'Liabilities Offset', value: liabVal, color: '#F43F5E', status: 'Deduction' },
   ];
 
   const totalZakatable = Math.max(0, cashVal + invVal + (settings.includeRetirement ? retVal : 0) + settings.additionalGold + settings.additionalBusiness - liabVal);
+  const nisabValue = settings.nisabStandard === 'gold' ? APP_DATA.goldNisabValue : APP_DATA.silverNisabValue;
+  const zakatRate = settings.rateType === 'lunar' ? 0.02577 : 0.025;
+  const annualObligation = totalZakatable >= nisabValue ? totalZakatable * zakatRate : 0;
 
   return (
     <div key="zakat_asset_breakdown_chart" className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
@@ -1165,10 +1178,10 @@ export const ZakatAssetBreakdownChartCard: React.FC<CardProps> = ({
             <div className="flex items-center justify-between bg-emerald-500/10 border border-emerald-500/20 px-2.5 py-1.5 rounded-lg text-xs">
               <span className="text-[#A1A1AA] flex items-center gap-1.5">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-                <span>Annual 2.5% Obligation:</span>
+                <span>Annual {(zakatRate * 100).toFixed(zakatRate === 0.025 ? 1 : 3)}% Obligation:</span>
               </span>
               <span className="font-bold font-mono text-emerald-400">
-                ${(totalZakatable * 0.025).toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 0 })}
+                ${annualObligation.toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 0 })}
               </span>
             </div>
           </div>
@@ -1189,6 +1202,15 @@ export const ZakatAssetBreakdownChartCard: React.FC<CardProps> = ({
                 </div>
               </div>
             ))}
+            <div className="flex items-center justify-between p-2 rounded-xl bg-[#18181B] border border-[#27272A] min-w-0 gap-2">
+              <div className="flex items-center gap-2 min-w-0 flex-1">
+                <span className="w-2.5 h-2.5 rounded-full shrink-0 bg-[#F43F5E]" />
+                <span className="text-rose-300 font-medium truncate">Liabilities Offset</span>
+              </div>
+              <div className="shrink-0">
+                <span className="font-semibold text-rose-400 text-xs">-${liabVal.toLocaleString()}</span>
+              </div>
+            </div>
           </div>
 
           {/* Pie graph on Right */}
@@ -1203,6 +1225,7 @@ export const ZakatAssetBreakdownChartCard: React.FC<CardProps> = ({
                   outerRadius="80%"
                   paddingAngle={3}
                   dataKey="value"
+                  stroke="none"
                 >
                   {pieData.map((entry) => (
                     <Cell key={entry.name} fill={entry.color} />
@@ -1215,9 +1238,9 @@ export const ZakatAssetBreakdownChartCard: React.FC<CardProps> = ({
               </PieChart>
             </ResponsiveContainer>
             <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-              <span className="text-[10px] text-[#A1A1AA]">2.5% Due</span>
+              <span className="text-[10px] text-[#A1A1AA]">{(zakatRate * 100).toFixed(zakatRate === 0.025 ? 1 : 3)}% Due</span>
               <span className="text-xs sm:text-sm font-bold text-emerald-400">
-                ${(totalZakatable * 0.025).toFixed(0)}
+                ${annualObligation.toFixed(0)}
               </span>
             </div>
           </div>
@@ -1239,6 +1262,7 @@ export const ZakatAssetBreakdownChartCard: React.FC<CardProps> = ({
 // ========================================================
 export const OverviewStatZakatCard: React.FC<CardProps> = ({
   cardHeight,
+  layoutDensity,
   THEME,
   setActiveTab,
   cashTotal,
@@ -1246,7 +1270,7 @@ export const OverviewStatZakatCard: React.FC<CardProps> = ({
   retirementTotal,
   liabilitiesTotal,
 }) => {
-  const padding = getCardPadding(cardHeight);
+  const padding = getCardPadding(cardHeight, layoutDensity);
   const isH1 = cardHeight === 1;
   const isH2 = cardHeight === 2;
 
