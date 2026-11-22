@@ -308,9 +308,9 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
   );
 
   // Calculate change over timeframe
-  const firstPointVal = trajectoryData[0]?.amount || currentBalance;
+  const firstPointVal = trajectoryData[0]?.amount ?? currentBalance;
   const changeDiff = currentBalance - firstPointVal;
-  const changePct = firstPointVal > 0 ? (changeDiff / firstPointVal) * 100 : 0;
+  const changePct = Math.abs(firstPointVal) > 0 ? (changeDiff / Math.abs(firstPointVal)) * 100 : 0;
   const isPositiveChange = changeDiff >= 0;
 
   // Title calculation
@@ -405,7 +405,7 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
               isH1 ? "text-xl sm:text-2xl" : "text-2xl sm:text-3xl",
               "font-semibold tracking-tight tabular-nums text-[#F4F4F5]"
             )}>
-              ${currentBalance.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              {currentBalance < 0 ? '-' : ''}${Math.abs(currentBalance).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
             </span>
 
             <span className={clsx(
@@ -453,7 +453,7 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
 
       {/* Chart Canvas: CLEAN AREA CHART with NO dots for each month */}
       {!isH1 && (
-        <div className="w-full flex-1 min-h-[140px] relative">
+        <div className="w-full flex-1 min-h-[80px] sm:min-h-0 relative">
           <ResponsiveContainer width="100%" height="100%">
             <AreaChart data={trajectoryData} margin={{ top: 8, right: 10, left: 0, bottom: 0 }}>
               <defs>

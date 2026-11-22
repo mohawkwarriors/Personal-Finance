@@ -10,6 +10,12 @@ import bodyParser from 'body-parser';
 import dotenv from 'dotenv';
 import { db, initDatabase, seedDemoTransactionsIfEmpty, seedDemoTransactions } from './src/db';
 import { transactions, investments, backupLogs, appSettings, accounts, accountBalanceSnapshots } from './src/db/schema';
+import {
+  isCreditCardPaymentTransaction,
+  isSelfTransferOrSelfZelle,
+  isInvestmentTransferOrTrade,
+  cleanTransactionName,
+} from './src/lib/transactionUtils';
 import { eq, desc, like, or } from 'drizzle-orm';
 import fs from 'fs';
 import { exec } from 'child_process';
@@ -571,7 +577,7 @@ async function getLearnedCategoryRules(): Promise<LearnedCategoryRule[]> {
     const saved = await db.select().from(appSettings).where(eq(appSettings.key, 'finance_learned_category_rules')).limit(1);
     if (saved.length > 0 && saved[0].value) {
       const parsed = JSON.parse(saved[0].value);
-      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      if (Array.isArray(parsed)) return parsed;
     }
   } catch (e) {
     console.error('Error loading learned category rules from DB', e);
@@ -873,6 +879,19 @@ function normalizeCategory(cat: string | null | undefined): string {
 
 function categorizeTransactionWithRules(description: string, learnedRules: LearnedCategoryRule[] = []): string {
   const desc = (description || '').toLowerCase();
+
+  // Priority 0: Hard Safeguard — Credit card bill payments, self-Zelles, investment transfers, and bank-to-bank transfers
+  // Always classify as 'Transfers' before learned rules or merchant heuristics so they are never double-counted as spending or income
+  if (
+    isCreditCardPaymentTransaction({ description }) ||
+    isSelfTransferOrSelfZelle({ description }) ||
+    isInvestmentTransferOrTrade({ description }) ||
+    /\b(?:internal\s+transfer|online\s+transfer|external\s+transfer|ext\s+transfer|bank\s+to\s+bank|acct\s+xfer|xfer\s+to|xfer\s+from|transfer\s+to|transfer\s+from|tfr\s+to|tfr\s+from|account\s+transfer|funds\s+transfer|savings\s+transfer|checking\s+transfer)\b/i.test(
+      desc
+    )
+  ) {
+    return 'Transfers';
+  }
 
   // Priority 1: Check user-learned rules first (sort by keyword length descending so more specific patterns like "kroger fuel" or "costco gas" take precedence over base "kroger" or "costco")
   const sortedRules = [...learnedRules].sort((a, b) => (b.keyword?.length || 0) - (a.keyword?.length || 0));
@@ -1489,7 +1508,10 @@ async function processAccounts(incomingAccounts: any[]) {
 async function processTransactions(incomingTxs: any[]) {
   const learnedRules = await getLearnedCategoryRules();
   const overrides = getCategoryOverridesFromDisk();
+  const existingPendingTxs = await db.select().from(transactions).where(eq(transactions.status, 'PENDING'));
+  const incomingIdSet = new Set(incomingTxs.map((t) => String(t.id)));
   const nowTs = Date.now();
+
   await db.transaction(async (txDb) => {
     for (const tx of incomingTxs) {
       const manualOverride = overrides[tx.id] ? normalizeCategory(overrides[tx.id]) : null;
@@ -1517,6 +1539,42 @@ async function processTransactions(incomingTxs: any[]) {
           accountId: tx.accountId || null
         }
       });
+
+      // Clean up superseded PENDING shadow rows when a POSTED transaction arrives for the same account, amount, and merchant within 4 days
+      if (String(tx.status || '').toUpperCase() === 'POSTED' && existingPendingTxs.length > 0) {
+        const txAmt = Number(tx.amount);
+        const txDate = tx.date ? new Date(String(tx.date).includes('T') ? tx.date : `${tx.date}T12:00:00`) : null;
+        const txMerchant = cleanTransactionName(tx.description || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+
+        for (const pend of existingPendingTxs) {
+          if (pend.id === tx.id || incomingIdSet.has(pend.id)) continue;
+          const sameAcc =
+            (tx.accountId && pend.accountId && String(tx.accountId) === String(pend.accountId)) ||
+            (tx.accountName && pend.accountName && String(tx.accountName).toLowerCase() === String(pend.accountName).toLowerCase());
+          if (!sameAcc) continue;
+          if (Math.abs(Number(pend.amount) - txAmt) >= 0.005) continue;
+
+          const pendDate = pend.date ? new Date(String(pend.date).includes('T') ? pend.date : `${pend.date}T12:00:00`) : null;
+          let diffDays = 999;
+          if (txDate && pendDate && !isNaN(txDate.getTime()) && !isNaN(pendDate.getTime())) {
+            diffDays = Math.abs(txDate.getTime() - pendDate.getTime()) / (1000 * 60 * 60 * 24);
+          }
+          if (diffDays > 4) continue;
+
+          const pendMerchant = cleanTransactionName(pend.description || '')
+            .toLowerCase()
+            .replace(/^pending\s*[-:]?\s*/i, '')
+            .replace(/[^a-z0-9]/g, '');
+
+          if (
+            txMerchant.length >= 3 &&
+            pendMerchant.length >= 3 &&
+            (txMerchant === pendMerchant || txMerchant.includes(pendMerchant) || pendMerchant.includes(txMerchant))
+          ) {
+            await txDb.delete(transactions).where(eq(transactions.id, pend.id));
+          }
+        }
+      }
     }
   });
 }
@@ -1917,6 +1975,7 @@ app.get('/api/account-settings', async (req, res) => {
             ['spending_hidden_categories', backupData.spendingHiddenCategories],
             ['global_plot_granularity', backupData.globalPlotGranularity || null],
             ['plot_granularities', backupData.plotGranularities],
+            ['emergency_fund_account_id', backupData.emergencyFundAccountId || null],
             ['settings_updated_at', String(backupData.updatedAt || Date.now())],
           ];
 
@@ -1952,6 +2011,7 @@ app.get('/api/account-settings', async (req, res) => {
       spendingHiddenCategories: settingsMap['spending_hidden_categories'] ? JSON.parse(settingsMap['spending_hidden_categories']) : null,
       globalPlotGranularity: settingsMap['global_plot_granularity'] || null,
       plotGranularities: settingsMap['plot_granularities'] ? JSON.parse(settingsMap['plot_granularities']) : null,
+      emergencyFundAccountId: settingsMap['emergency_fund_account_id'] || null,
       updatedAt: settingsMap['settings_updated_at'] ? Number(settingsMap['settings_updated_at']) : 0,
     });
   } catch (error: any) {
@@ -1976,6 +2036,7 @@ app.post('/api/account-settings', async (req, res) => {
       spendingHiddenCategories,
       globalPlotGranularity,
       plotGranularities,
+      emergencyFundAccountId,
       updatedAt,
     } = req.body;
 
@@ -2072,6 +2133,13 @@ app.post('/api/account-settings', async (req, res) => {
       }).onConflictDoUpdate({ target: appSettings.key, set: { value: globalPlotGranularity } });
     }
 
+    if (typeof emergencyFundAccountId === 'string') {
+      await db.insert(appSettings).values({
+        key: 'emergency_fund_account_id',
+        value: emergencyFundAccountId,
+      }).onConflictDoUpdate({ target: appSettings.key, set: { value: emergencyFundAccountId } });
+    }
+
     let mergedPlotGrans: Record<string, string> | undefined = undefined;
     if (plotGranularities && typeof plotGranularities === 'object') {
       let existingGrans: Record<string, string> = {};
@@ -2116,6 +2184,7 @@ app.post('/api/account-settings', async (req, res) => {
       spendingHiddenCategories: spendingHiddenCategories !== undefined ? spendingHiddenCategories : existingBackup.spendingHiddenCategories,
       globalPlotGranularity: globalPlotGranularity !== undefined ? globalPlotGranularity : existingBackup.globalPlotGranularity,
       plotGranularities: mergedPlotGrans !== undefined ? mergedPlotGrans : existingBackup.plotGranularities,
+      emergencyFundAccountId: emergencyFundAccountId !== undefined ? emergencyFundAccountId : existingBackup.emergencyFundAccountId,
       updatedAt: Number(timeVal),
     };
     fs.writeFileSync(backupPath, JSON.stringify(mergedBackup, null, 2), 'utf-8');

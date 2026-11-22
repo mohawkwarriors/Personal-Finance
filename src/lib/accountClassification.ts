@@ -92,17 +92,19 @@ export function loadAccountCustomNames(): AccountCustomNamesMap {
   return {};
 }
 
-export function saveAccountCustomNames(map: AccountCustomNamesMap) {
+export function saveAccountCustomNames(map: AccountCustomNamesMap, syncServer: boolean = true) {
   try {
     localStorage.setItem(CUSTOM_NAMES_STORAGE_KEY, JSON.stringify(map));
   } catch (e) {
     console.error('Failed to save custom account names', e);
   }
-  fetch('/api/account-settings', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ customNames: map }),
-  }).catch(() => {});
+  if (syncServer) {
+    fetch('/api/account-settings', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ customNames: map }),
+    }).catch(() => {});
+  }
 }
 
 export function loadAccountVisibility(): AccountVisibilityMap {
@@ -115,17 +117,19 @@ export function loadAccountVisibility(): AccountVisibilityMap {
   return {};
 }
 
-export function saveAccountVisibility(map: AccountVisibilityMap) {
+export function saveAccountVisibility(map: AccountVisibilityMap, syncServer: boolean = true) {
   try {
     localStorage.setItem(VISIBILITY_STORAGE_KEY, JSON.stringify(map));
   } catch (e) {
     console.error('Failed to save account visibility', e);
   }
-  fetch('/api/account-settings', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ visibility: map }),
-  }).catch(() => {});
+  if (syncServer) {
+    fetch('/api/account-settings', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ visibility: map }),
+    }).catch(() => {});
+  }
 }
 
 export function loadAccountOwnership(): AccountOwnershipMap {
@@ -138,17 +142,19 @@ export function loadAccountOwnership(): AccountOwnershipMap {
   return {};
 }
 
-export function saveAccountOwnership(map: AccountOwnershipMap) {
+export function saveAccountOwnership(map: AccountOwnershipMap, syncServer: boolean = true) {
   try {
     localStorage.setItem(OWNERSHIP_STORAGE_KEY, JSON.stringify(map));
   } catch (e) {
     console.error('Failed to save account ownership', e);
   }
-  fetch('/api/account-settings', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ ownership: map }),
-  }).catch(() => {});
+  if (syncServer) {
+    fetch('/api/account-settings', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ownership: map }),
+    }).catch(() => {});
+  }
 }
 
 export function isAccountHidden(account: any, visibilityMap: AccountVisibilityMap = {}): boolean {
@@ -192,7 +198,7 @@ export function loadAccountClassifications(): AccountClassificationMap {
   return cachedClassifications;
 }
 
-export function saveAccountClassifications(map: AccountClassificationMap) {
+export function saveAccountClassifications(map: AccountClassificationMap, syncServer: boolean = true) {
   cachedClassifications = map;
   if (typeof window !== 'undefined' && window.localStorage) {
     try {
@@ -201,11 +207,13 @@ export function saveAccountClassifications(map: AccountClassificationMap) {
       console.error('Failed to save account classifications', e);
     }
   }
-  fetch('/api/account-settings', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ classifications: map }),
-  }).catch(() => {});
+  if (syncServer) {
+    fetch('/api/account-settings', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ classifications: map }),
+    }).catch(() => {});
+  }
 }
 
 /**
@@ -259,21 +267,21 @@ export function getAccountCategory(account: any, customMap?: AccountClassificati
     return 'cash';
   }
 
-  // 3. Credit card heuristic
-  if (
-    t.includes('credit') || n.includes('credit') || n.includes('card') || n.includes('visa') ||
-    n.includes('mastercard') || n.includes('amex') || n.includes('discover') || n.includes('apple card') ||
-    (bal < 0 && !t.includes('loan') && !t.includes('mortgage') && !t.includes('invest') && !t.includes('brokerage'))
-  ) {
-    return 'credit_card';
-  }
-
-  // 4. Loan / Debt heuristic
+  // 3. Loan / Debt heuristic (checked before negative-balance credit card fallback)
   if (
     t.includes('loan') || t.includes('mortgage') || t.includes('debt') ||
     n.includes('mortgage') || n.includes('loan') || n.includes('auto') || n.includes('student')
   ) {
     return 'loan_debt';
+  }
+
+  // 4. Credit card heuristic
+  if (
+    t.includes('credit') || n.includes('credit') || n.includes('card') || n.includes('visa') ||
+    n.includes('mastercard') || n.includes('amex') || n.includes('discover') || n.includes('apple card') ||
+    (bal < 0 && !t.includes('invest') && !t.includes('brokerage'))
+  ) {
+    return 'credit_card';
   }
 
   // 5. Taxable investment heuristic (Brokerage, Stocks, Taxable, Crypto, Robinhood, E*Trade, etc.)

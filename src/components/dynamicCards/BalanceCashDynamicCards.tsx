@@ -1,4 +1,5 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Flame, Layers, TrendingUp, ShieldCheck, ArrowRightLeft,
   Banknote, ArrowUpRight, CheckCircle2, DollarSign,
@@ -7,7 +8,16 @@ import {
 import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, BarChart, Bar, Cell } from 'recharts';
 import clsx from 'clsx';
 import { CardHeight, CardSize, getCardPadding } from '../../layoutConfig';
-import { isTransferTransaction, isTrueIncomeTransaction, identifyInternalTransfersAndDuplicates, isEligibleSpendTransaction, normalizeCategory, calculateCategorySpending, calculateTrailingYearMonthlyBurn } from '../../lib/transactionUtils';
+import {
+  isTransferTransaction,
+  isTrueIncomeTransaction,
+  identifyInternalTransfersAndDuplicates,
+  isEligibleSpendTransaction,
+  normalizeCategory,
+  calculateCategorySpending,
+  calculateTrailingYearMonthlyBurn,
+  computeNetSpendOutflow,
+} from '../../lib/transactionUtils';
 import { getAccountCategory, isLiabilityAccount } from '../../lib/accountClassification';
 
 interface CardProps {
@@ -28,31 +38,10 @@ interface CardProps {
   isSimpleFinConnected?: boolean;
 }
 
-function computeNetSpendOutflow(transactions: any[] = [], accounts: any[] = []): number {
-  return transactions
-    .filter(t => isEligibleSpendTransaction(t, accounts))
-    .reduce((sum, t) => {
-      const amt = Number(t.amount) || 0;
-      if (amt < 0) return sum + Math.abs(amt);
-      const desc = (t.description || t.name || '').toLowerCase();
-      const acc = (t.accountName || '').toLowerCase();
-      const isRefund =
-        desc.includes('refund') ||
-        desc.includes('reimburse') ||
-        desc.includes('returned') ||
-        desc.includes('return') ||
-        desc.includes('cashback') ||
-        desc.includes('credit') ||
-        acc.includes('credit') ||
-        acc.includes('card');
-      return isRefund ? sum - amt : sum;
-    }, 0);
-}
-
 const CustomTooltip = ({ active, payload, label }: any) => {
   if (active && payload && payload.length) {
     return (
-      <div className="bg-[#18181B] border border-[#27272A] px-2.5 py-1.5 rounded-lg shadow-xl text-xs">
+      <div className="custom-chart-tooltip bg-[#18181B] border border-[#27272A] px-2.5 py-1.5 rounded-lg shadow-xl text-xs">
         <span className="text-[#A1A1AA] block">{label}</span>
         <span className="text-[#F4F4F5] font-semibold">{payload[0].value}</span>
       </div>
@@ -214,10 +203,12 @@ export const NetWorthVelocityCard: React.FC<CardProps> = ({ cardHeight, layoutDe
   const isH1 = cardHeight === 1;
 
   const totalBalance = accounts.reduce((sum, a) => sum + (a.balance || 0), 0);
-  const monthlyInflow = transactions
-    .filter(t => isTrueIncomeTransaction(t))
-    .reduce((sum, t) => sum + Number(t.amount), 0);
-  const monthlyOutflow = Math.max(0, computeNetSpendOutflow(transactions, accounts));
+  const incomeTxs = transactions.filter(t => isTrueIncomeTransaction(t));
+  const incomeMonths = Math.max(1, new Set(incomeTxs.map(t => String(t.date || '').slice(0, 7)).filter(Boolean)).size);
+  const spendTxs = transactions.filter(t => isEligibleSpendTransaction(t, accounts));
+  const spendMonths = Math.max(1, new Set(spendTxs.map(t => String(t.date || '').slice(0, 7)).filter(Boolean)).size);
+  const monthlyInflow = incomeTxs.reduce((sum, t) => sum + Number(t.amount), 0) / incomeMonths;
+  const monthlyOutflow = Math.max(0, computeNetSpendOutflow(transactions, accounts)) / spendMonths;
   const netMonthly = monthlyInflow - monthlyOutflow;
 
   return (
@@ -402,138 +393,150 @@ export const EmergencyRunwayCard: React.FC<CardProps> = ({ cardHeight, layoutDen
       </div>
 
       {/* Account Configuration Modal Dialog */}
-      {isConfigOpen && (
-        <div className="absolute inset-0 z-40 p-3 sm:p-4 bg-[#18181B] border border-[#3F3F46] rounded-2xl shadow-2xl flex flex-col justify-between overflow-hidden animate-in fade-in duration-200">
-          <div className="space-y-2">
-            <div className="flex items-center justify-between pb-2 border-b border-[#27272A]">
-              <div className="flex items-center gap-2 min-w-0">
-                <div className="w-6 h-6 rounded-lg bg-emerald-500/10 flex items-center justify-center shrink-0">
-                  <SlidersHorizontal className="w-3.5 h-3.5 text-emerald-400" />
+      {isConfigOpen && typeof document !== 'undefined' && createPortal(
+        <div
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setIsConfigOpen(false)}
+          role="dialog"
+          aria-modal="true"
+        >
+          <div
+            className="w-full max-w-md p-4 sm:p-5 bg-[#18181B] border border-[#3F3F46] rounded-2xl shadow-2xl flex flex-col justify-between overflow-hidden gap-3"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="space-y-3">
+              <div className="flex items-center justify-between pb-2 border-b border-[#27272A]">
+                <div className="flex items-center gap-2 min-w-0">
+                  <div className="w-6 h-6 rounded-lg bg-emerald-500/10 flex items-center justify-center shrink-0">
+                    <SlidersHorizontal className="w-3.5 h-3.5 text-emerald-400" />
+                  </div>
+                  <div>
+                    <h4 className="font-semibold text-[#F4F4F5] text-xs sm:text-sm">Configure Emergency Savings Account</h4>
+                    <p className="text-[10px] text-zinc-400">Select a single bank account or combine all cash accounts</p>
+                  </div>
                 </div>
-                <div>
-                  <h4 className="font-semibold text-[#F4F4F5] text-xs sm:text-sm">Configure Emergency Savings Account</h4>
-                  <p className="text-[10px] text-zinc-400">Select a single bank account or combine all cash accounts</p>
+                <button
+                  type="button"
+                  onClick={() => setIsConfigOpen(false)}
+                  aria-label="Close modal"
+                  className="text-zinc-400 hover:text-zinc-200 p-1 rounded-lg bg-[#27272A] hover:bg-[#3F3F46] transition-colors"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {/* Target Months Selector */}
+              <div className="flex items-center justify-between gap-2 p-2 rounded-xl bg-[#27272A]/40 border border-[#27272A] text-xs">
+                <span className="text-[#A1A1AA] text-[11px] font-medium">Target Runway:</span>
+                <div className="flex items-center gap-1">
+                  {[3, 6, 9, 12].map((m) => (
+                    <button
+                      key={m}
+                      type="button"
+                      onClick={() => handleSetTargetMonths(m)}
+                      className={clsx(
+                        "px-2 py-0.5 rounded text-[10px] font-semibold transition-all",
+                        targetMonths === m
+                          ? "bg-emerald-500 text-white shadow-sm"
+                          : "bg-[#27272A] text-zinc-400 hover:text-white"
+                      )}
+                    >
+                      {m}M
+                    </button>
+                  ))}
                 </div>
               </div>
+
+              {/* Bank Accounts List */}
+              <div className="space-y-1.5 max-h-64 overflow-y-auto pr-1 card-scroll-container">
+                {/* Option: All cash accounts combined */}
+                <button
+                  type="button"
+                  onClick={() => handleSelectAccount('all')}
+                  className={clsx(
+                    "w-full flex items-center justify-between p-2 rounded-xl text-left transition-all border",
+                    selectedAccountId === 'all'
+                      ? "bg-emerald-500/15 border-emerald-500/50 text-[#F4F4F5] ring-1 ring-emerald-500/30"
+                      : "bg-[#27272A]/40 border-transparent hover:bg-[#27272A] text-zinc-300"
+                  )}
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <div className="w-6 h-6 rounded-lg bg-emerald-500/10 flex items-center justify-center shrink-0">
+                      <Landmark className="w-3.5 h-3.5 text-emerald-400" />
+                    </div>
+                    <div className="truncate">
+                      <span className="truncate font-medium text-xs block">All Cash Accounts Combined</span>
+                      <span className="text-[10px] text-zinc-400 block">{effectiveAccounts.length} depository accounts</span>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0 font-mono text-xs">
+                    <span className="font-semibold">${totalAllCash.toLocaleString(undefined, { maximumFractionDigits: 0 })}</span>
+                    {selectedAccountId === 'all' ? (
+                      <div className="w-4 h-4 rounded-full bg-emerald-500 flex items-center justify-center text-white">
+                        <Check className="w-2.5 h-2.5" />
+                      </div>
+                    ) : (
+                      <div className="w-4 h-4 rounded-full border border-zinc-600" />
+                    )}
+                  </div>
+                </button>
+
+                {/* Individual Single Bank Accounts */}
+                {filteredAccounts.map((acc: any) => {
+                  const isSelected = selectedAccountId === acc.id;
+                  const bal = Number(acc.balance) || 0;
+                  return (
+                    <button
+                      key={acc.id}
+                      type="button"
+                      onClick={() => handleSelectAccount(acc.id)}
+                      className={clsx(
+                        "w-full flex items-center justify-between p-2 rounded-xl text-left transition-all border",
+                        isSelected
+                          ? "bg-emerald-500/15 border-emerald-500/50 text-[#F4F4F5] ring-1 ring-emerald-500/30"
+                          : "bg-[#27272A]/40 border-transparent hover:bg-[#27272A] text-zinc-300"
+                      )}
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <div className="w-6 h-6 rounded-lg bg-blue-500/10 flex items-center justify-center shrink-0">
+                          <PiggyBank className="w-3.5 h-3.5 text-blue-400" />
+                        </div>
+                        <div className="truncate">
+                          <span className="truncate font-medium text-xs block">{acc.name}</span>
+                          <span className="text-[10px] text-zinc-400 block">{acc.orgName || acc.type || 'Bank Account'}</span>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0 font-mono text-xs">
+                        <span className="font-semibold">${bal.toLocaleString(undefined, { maximumFractionDigits: 0 })}</span>
+                        {isSelected ? (
+                          <div className="w-4 h-4 rounded-full bg-emerald-500 flex items-center justify-center text-white">
+                            <Check className="w-2.5 h-2.5" />
+                          </div>
+                        ) : (
+                          <div className="w-4 h-4 rounded-full border border-zinc-600" />
+                        )}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="pt-2 border-t border-[#27272A] flex items-center justify-between text-xs">
+              <span className="text-[11px] text-zinc-400">
+                Runway: <strong className="text-emerald-400">{runwayMonths} Months</strong>
+              </span>
               <button
                 type="button"
                 onClick={() => setIsConfigOpen(false)}
-                className="text-zinc-400 hover:text-zinc-200 p-1 rounded-lg bg-[#27272A] hover:bg-[#3F3F46] transition-colors"
+                className="px-3 py-1 bg-emerald-600 hover:bg-emerald-500 text-white font-medium rounded-lg text-xs transition-colors"
               >
-                <X className="w-4 h-4" />
+                Done
               </button>
             </div>
-
-            {/* Target Months Selector */}
-            <div className="flex items-center justify-between gap-2 p-2 rounded-xl bg-[#27272A]/40 border border-[#27272A] text-xs">
-              <span className="text-[#A1A1AA] text-[11px] font-medium">Target Runway:</span>
-              <div className="flex items-center gap-1">
-                {[3, 6, 9, 12].map((m) => (
-                  <button
-                    key={m}
-                    type="button"
-                    onClick={() => handleSetTargetMonths(m)}
-                    className={clsx(
-                      "px-2 py-0.5 rounded text-[10px] font-semibold transition-all",
-                      targetMonths === m
-                        ? "bg-emerald-500 text-white shadow-sm"
-                        : "bg-[#27272A] text-zinc-400 hover:text-white"
-                    )}
-                  >
-                    {m}M
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Bank Accounts List */}
-            <div className="space-y-1.5 max-h-[140px] sm:max-h-[180px] overflow-y-auto pr-1 custom-scrollbar">
-              {/* Option: All cash accounts combined */}
-              <button
-                type="button"
-                onClick={() => handleSelectAccount('all')}
-                className={clsx(
-                  "w-full flex items-center justify-between p-2 rounded-xl text-left transition-all border",
-                  selectedAccountId === 'all'
-                    ? "bg-emerald-500/15 border-emerald-500/50 text-[#F4F4F5] ring-1 ring-emerald-500/30"
-                    : "bg-[#27272A]/40 border-transparent hover:bg-[#27272A] text-zinc-300"
-                )}
-              >
-                <div className="flex items-center gap-2 min-w-0">
-                  <div className="w-6 h-6 rounded-lg bg-emerald-500/10 flex items-center justify-center shrink-0">
-                    <Landmark className="w-3.5 h-3.5 text-emerald-400" />
-                  </div>
-                  <div className="truncate">
-                    <span className="truncate font-medium text-xs block">All Cash Accounts Combined</span>
-                    <span className="text-[10px] text-zinc-400 block">{effectiveAccounts.length} depository accounts</span>
-                  </div>
-                </div>
-                <div className="flex items-center gap-2 shrink-0 font-mono text-xs">
-                  <span className="font-semibold">${totalAllCash.toLocaleString(undefined, { maximumFractionDigits: 0 })}</span>
-                  {selectedAccountId === 'all' ? (
-                    <div className="w-4 h-4 rounded-full bg-emerald-500 flex items-center justify-center text-white">
-                      <Check className="w-2.5 h-2.5" />
-                    </div>
-                  ) : (
-                    <div className="w-4 h-4 rounded-full border border-zinc-600" />
-                  )}
-                </div>
-              </button>
-
-              {/* Individual Single Bank Accounts */}
-              {filteredAccounts.map((acc: any) => {
-                const isSelected = selectedAccountId === acc.id;
-                const bal = Number(acc.balance) || 0;
-                return (
-                  <button
-                    key={acc.id}
-                    type="button"
-                    onClick={() => handleSelectAccount(acc.id)}
-                    className={clsx(
-                      "w-full flex items-center justify-between p-2 rounded-xl text-left transition-all border",
-                      isSelected
-                        ? "bg-emerald-500/15 border-emerald-500/50 text-[#F4F4F5] ring-1 ring-emerald-500/30"
-                        : "bg-[#27272A]/40 border-transparent hover:bg-[#27272A] text-zinc-300"
-                    )}
-                  >
-                    <div className="flex items-center gap-2 min-w-0">
-                      <div className="w-6 h-6 rounded-lg bg-blue-500/10 flex items-center justify-center shrink-0">
-                        <PiggyBank className="w-3.5 h-3.5 text-blue-400" />
-                      </div>
-                      <div className="truncate">
-                        <span className="truncate font-medium text-xs block">{acc.name}</span>
-                        <span className="text-[10px] text-zinc-400 block">{acc.orgName || acc.type || 'Bank Account'}</span>
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-2 shrink-0 font-mono text-xs">
-                      <span className="font-semibold">${bal.toLocaleString(undefined, { maximumFractionDigits: 0 })}</span>
-                      {isSelected ? (
-                        <div className="w-4 h-4 rounded-full bg-emerald-500 flex items-center justify-center text-white">
-                          <Check className="w-2.5 h-2.5" />
-                        </div>
-                      ) : (
-                        <div className="w-4 h-4 rounded-full border border-zinc-600" />
-                      )}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
           </div>
-
-          <div className="pt-2 border-t border-[#27272A] flex items-center justify-between text-xs">
-            <span className="text-[11px] text-zinc-400">
-              Runway: <strong className="text-emerald-400">{runwayMonths} Months</strong>
-            </span>
-            <button
-              type="button"
-              onClick={() => setIsConfigOpen(false)}
-              className="px-3 py-1 bg-emerald-600 hover:bg-emerald-500 text-white font-medium rounded-lg text-xs transition-colors"
-            >
-              Done
-            </button>
-          </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* Progress Bar and Goal Visual */}
@@ -584,8 +587,12 @@ export const NetCashVelocityCard: React.FC<CardProps> = ({ cardHeight, layoutDen
   const padding = getCardPadding(cardHeight, layoutDensity);
   const isH1 = cardHeight === 1;
 
-  const totalIn = transactions.filter(t => isTrueIncomeTransaction(t)).reduce((sum, t) => sum + Number(t.amount), 0);
-  const totalOut = Math.max(0, computeNetSpendOutflow(transactions, accounts));
+  const incomeTxs = transactions.filter(t => isTrueIncomeTransaction(t));
+  const incomeMonths = Math.max(1, new Set(incomeTxs.map(t => String(t.date || '').slice(0, 7)).filter(Boolean)).size);
+  const spendTxs = transactions.filter(t => isEligibleSpendTransaction(t, accounts));
+  const spendMonths = Math.max(1, new Set(spendTxs.map(t => String(t.date || '').slice(0, 7)).filter(Boolean)).size);
+  const totalIn = incomeTxs.reduce((sum, t) => sum + Number(t.amount), 0) / incomeMonths;
+  const totalOut = Math.max(0, computeNetSpendOutflow(transactions, accounts)) / spendMonths;
   const net = totalIn - totalOut;
 
   return (

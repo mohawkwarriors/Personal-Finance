@@ -9,7 +9,7 @@ export const transactions = sqliteTable('transactions', {
   accountName: text('account_name').notNull(),
   accountId: text('account_id'),
   status: text('status').notNull(), // 'PENDING' or 'POSTED'
-  createdAt: integer('created_at').notNull().default(Date.now()),
+  createdAt: integer('created_at').notNull().$defaultFn(() => Date.now()),
 });
 
 export const investments = sqliteTable('investments', {
@@ -17,7 +17,7 @@ export const investments = sqliteTable('investments', {
   month: text('month').notNull(), // YYYY-MM format
   totalPortfolioValue: real('total_portfolio_value').notNull(),
   netContributions: real('net_contributions').notNull(), // manual or synced monthly net contributions
-  createdAt: integer('created_at').notNull().default(Date.now()),
+  createdAt: integer('created_at').notNull().$defaultFn(() => Date.now()),
 });
 
 export const backupLogs = sqliteTable('backup_logs', {

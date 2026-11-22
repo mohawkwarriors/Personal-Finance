@@ -631,10 +631,10 @@ export function TabCardRenderer({
               }
             }
 
-            // In Edit Mode, allocate exact extra height for the control header. If renamed, allocate header room so content isn't squeezed.
+            // In Edit Mode, allocate exact extra height for the control header. On desktop, let CSS Grid auto-rows own card height.
             const effectiveHeightPx = isEditMode
               ? baseHeightPx + (isMobile ? 48 : 44)
-              : (hasCustomTitle ? baseHeightPx + (isMobile ? 22 : 28) : baseHeightPx);
+              : (isMobile && (hasCustomTitle || hasCustomIcon) ? baseHeightPx + 22 : baseHeightPx);
 
             return (
               <motion.div
@@ -983,8 +983,7 @@ export function TabCardRenderer({
           {/* Grid of Grayed-out Hidden Cards */}
           <div
             className={clsx(
-              "grid grid-cols-12 gap-3.5 sm:gap-6 items-stretch",
-              (currentTabConfig.layoutDensity || 'dense') === 'dense' && "grid-flow-dense",
+              "grid grid-cols-12 gap-3.5 sm:gap-6 items-stretch grid-flow-dense",
               isMobile ? "auto-rows-auto" : "auto-rows-[159px]"
             )}
           >

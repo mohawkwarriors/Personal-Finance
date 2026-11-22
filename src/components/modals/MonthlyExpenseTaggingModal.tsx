@@ -42,6 +42,7 @@ import {
   isTransferTransaction,
   isEligibleSpendTransaction,
   identifyInternalTransfersAndDuplicates,
+  deduplicateAndSanitizeTransactions,
   resolveTransactionCategory,
 } from '../../lib/transactionUtils';
 
@@ -211,13 +212,14 @@ export const MonthlyExpenseTaggingModal: React.FC<MonthlyExpenseTaggingModalProp
     }
   };
 
-  // User requirement: For transactions view, only include eligible spend transactions (excluding internal transfer pairs)
+  // User requirement: For transactions view, only include eligible spend transactions (excluding internal transfer pairs & shadow duplicates)
   const eligibleTransactions = useMemo(() => {
-    const internalTransferIds = identifyInternalTransfersAndDuplicates(transactions || []);
-    return (transactions || []).filter((tx: any) => {
+    const sanitized = deduplicateAndSanitizeTransactions(transactions || [], accounts, classifications);
+    const internalTransferIds = identifyInternalTransfersAndDuplicates(sanitized, accounts, classifications);
+    return sanitized.filter((tx: any) => {
       const txId = tx.id || tx.transaction_id;
-      if (txId && internalTransferIds.has(txId)) return false;
-      return isEligibleSpendTransaction(tx, accounts, classifications);
+      if (tx._isInternalTransfer || (txId && internalTransferIds.has(String(txId)))) return false;
+      return isEligibleSpendTransaction(tx, accounts, classifications, {}, sanitized);
     });
   }, [transactions, accounts, classifications]);
 
@@ -267,23 +269,22 @@ export const MonthlyExpenseTaggingModal: React.FC<MonthlyExpenseTaggingModalProp
       const tx1 = rawTxs[i];
       if (toExclude.has(tx1.id)) continue;
 
-      const isTx1Transfer = isTransferTransaction(tx1) || tx1.category === 'Transfers';
+      const isTx1Transfer = isTransferTransaction(tx1, accounts, classifications) || tx1.category === 'Transfers';
       if (!isTx1Transfer) continue;
 
       for (let j = i + 1; j < rawTxs.length; j++) {
         const tx2 = rawTxs[j];
         if (toExclude.has(tx2.id)) continue;
 
-        const isTx2Transfer = isTransferTransaction(tx2) || tx2.category === 'Transfers';
+        const isTx2Transfer = isTransferTransaction(tx2, accounts, classifications) || tx2.category === 'Transfers';
         if (!isTx2Transfer) continue;
 
-        const sameAmount = Math.abs(Number(tx1.amount)) === Math.abs(Number(tx2.amount));
+        const sameAmount = Math.abs(Math.abs(Number(tx1.amount)) - Math.abs(Number(tx2.amount))) < 0.005;
         const oppositeSigns = Number(tx1.amount) * Number(tx2.amount) < 0;
-        const sameDate = tx1.date === tx2.date;
 
-        if (sameAmount && oppositeSigns && sameDate) {
-          const positiveLegId = Number(tx1.amount) > 0 ? tx1.id : tx2.id;
-          toExclude.add(positiveLegId);
+        if (sameAmount && oppositeSigns) {
+          toExclude.add(tx1.id);
+          toExclude.add(tx2.id);
           break;
         }
       }
@@ -295,7 +296,7 @@ export const MonthlyExpenseTaggingModal: React.FC<MonthlyExpenseTaggingModalProp
         ...t,
         category: resolveTransactionCategory(t, learnedRules),
       }));
-  }, [eligibleTransactions, selectedMonth, learnedRules]);
+  }, [eligibleTransactions, selectedMonth, learnedRules, accounts, classifications]);
 
   // Unique accounts in this month for filter dropdown
   const uniqueAccountsInMonth = useMemo(() => {
@@ -481,9 +482,9 @@ export const MonthlyExpenseTaggingModal: React.FC<MonthlyExpenseTaggingModalProp
     });
   };
 
-  // Keyboard listener: Only Escape to return to table view; hotkeys removed in favor of button selection
+  // Keyboard listener: Escape returns to table view in rapid mode, or closes modal in table mode
   useEffect(() => {
-    if (!isOpen || viewMode !== 'rapid') return;
+    if (!isOpen) return;
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName || '')) {
@@ -492,13 +493,17 @@ export const MonthlyExpenseTaggingModal: React.FC<MonthlyExpenseTaggingModalProp
 
       if (e.key === 'Escape') {
         e.preventDefault();
-        setViewMode('table');
+        if (viewMode === 'rapid') {
+          setViewMode('table');
+        } else {
+          onClose();
+        }
       }
     };
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, viewMode]);
+  }, [isOpen, viewMode, onClose]);
 
   // Handle single transaction category tag update with algorithm learning
   const handleTagTransaction = async (txId: string, newCategory: string, isUndo: boolean = false) => {

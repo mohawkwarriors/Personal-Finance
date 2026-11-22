@@ -245,9 +245,10 @@ export const GroupedIncomeCard: React.FC<GroupedCardProps> = ({
   // Filter true income transactions (Salary, Direct Deposit, Dividends, Interest)
   // Strictly filter out Zelle, Venmo, CashApp, and internal transfers
   const trueIncomeTxs = transactions.filter(tx => isTrueIncomeTransaction(tx));
+  const incomeMonthsCount = Math.max(1, new Set(trueIncomeTxs.map(tx => String(tx.date || '').slice(0, 7)).filter(Boolean)).size);
 
   const baseEarnedIncome = trueIncomeTxs.length > 0
-    ? trueIncomeTxs.reduce((sum, tx) => sum + Number(tx.amount), 0)
+    ? trueIncomeTxs.reduce((sum, tx) => sum + Number(tx.amount), 0) / incomeMonthsCount
     : (isSimpleFinConnected ? 0 : 6200);
 
   const verifiedMonthlyIncome = baseEarnedIncome + rentalGrossIncome;
@@ -272,7 +273,7 @@ export const GroupedIncomeCard: React.FC<GroupedCardProps> = ({
       const grouped: Record<string, number> = {};
       trueIncomeTxs.forEach((tx) => {
         const cleanName = cleanTransactionName(tx.description || tx.category || 'Income Stream');
-        grouped[cleanName] = (grouped[cleanName] || 0) + Number(tx.amount);
+        grouped[cleanName] = (grouped[cleanName] || 0) + Number(tx.amount) / incomeMonthsCount;
       });
       Object.entries(grouped).forEach(([name, amount]) => {
         list.push({ name, amount });
@@ -283,7 +284,7 @@ export const GroupedIncomeCard: React.FC<GroupedCardProps> = ({
     }
 
     return list.sort((a, b) => b.amount - a.amount);
-  }, [trueIncomeTxs, rentalPropsList, isSimpleFinConnected]);
+  }, [trueIncomeTxs, incomeMonthsCount, rentalPropsList, isSimpleFinConnected]);
 
   return (
     <div className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
@@ -455,9 +456,9 @@ export const GroupedInvestmentsCard: React.FC<GroupedCardProps> = ({
           </div>
 
           {/* Breakdown */}
-          <div className="pt-2 border-t border-white/[0.06] divide-y divide-white/[0.04] text-xs overflow-hidden max-h-[160px] flex-1 min-h-0 pr-0.5 custom-scrollbar pb-1">
+          <div className="pt-2 border-t border-white/[0.06] divide-y divide-white/[0.04] text-xs overflow-hidden flex-1 min-h-0 pr-0.5 pb-1">
             {investAccounts.length > 0 ? (
-              investAccounts.map((acc: any) => {
+              investAccounts.slice(0, effectiveHeight === 2 ? 2 : effectiveHeight === 3 ? 4 : 6).map((acc: any) => {
                 const bal = Math.max(0, Number(acc.balance) || 0);
                 const pct = totalInvestments > 0 ? (bal / totalInvestments) * 100 : 0;
                 return (
@@ -603,9 +604,9 @@ export const GroupedRetirementCard: React.FC<GroupedCardProps> = ({
           </div>
 
           {/* Breakdown */}
-          <div className="pt-2 border-t border-white/[0.06] divide-y divide-white/[0.04] text-xs overflow-hidden max-h-[160px] flex-1 min-h-0 pr-0.5 custom-scrollbar pb-1">
+          <div className="pt-2 border-t border-white/[0.06] divide-y divide-white/[0.04] text-xs overflow-hidden flex-1 min-h-0 pr-0.5 pb-1">
             {retAccounts.length > 0 ? (
-              retAccounts.map((acc: any) => {
+              retAccounts.slice(0, effectiveHeight === 2 ? 2 : effectiveHeight === 3 ? 4 : 6).map((acc: any) => {
                 const bal = Math.max(0, Number(acc.balance) || 0);
                 const pct = totalRetirement > 0 ? (bal / totalRetirement) * 100 : 0;
                 return (
@@ -754,9 +755,9 @@ export const GroupedCashCard: React.FC<GroupedCardProps> = ({
           </div>
 
           {/* Breakdown */}
-          <div className="pt-2 border-t border-white/[0.06] divide-y divide-white/[0.04] text-xs overflow-hidden max-h-[160px] flex-1 min-h-0 pr-0.5 custom-scrollbar pb-1">
+          <div className="pt-2 border-t border-white/[0.06] divide-y divide-white/[0.04] text-xs overflow-hidden flex-1 min-h-0 pr-0.5 pb-1">
             {cashAccounts.length > 0 ? (
-              cashAccounts.map((acc: any) => {
+              cashAccounts.slice(0, effectiveHeight === 2 ? 2 : effectiveHeight === 3 ? 4 : 6).map((acc: any) => {
                 const bal = Math.max(0, Number(acc.balance) || 0);
                 const pct = totalCash > 0 ? (bal / totalCash) * 100 : 0;
                 return (

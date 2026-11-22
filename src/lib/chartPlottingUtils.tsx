@@ -60,6 +60,15 @@ export interface TrajectoryOptions {
 }
 
 /**
+ * Generates a globally unique SVG linearGradient ID per component instance using React.useId()
+ * to prevent duplicate gradient ID collisions across active cards, transitions, and Edit Mode previews.
+ */
+export function useStableGradientId(prefix: string): string {
+  const uid = React.useId().replace(/[^a-zA-Z0-9_-]/g, '');
+  return `${prefix}_${uid}`;
+}
+
+/**
  * Formats Y-axis currency ticks cleanly without duplicate rounded labels on narrow spans
  * and with proper negative sign placement (-$3k instead of $-3k).
  */
@@ -78,8 +87,10 @@ export function makeCurrencyAxisFormatter(values: number[]): (val: number) => st
   const maxAbs = Math.max(Math.abs(minVal), Math.abs(maxVal));
 
   return (val: number) => {
+    if (!Number.isFinite(val)) return '$0';
     const sign = val < 0 ? '-' : '';
     const abs = Math.abs(val);
+    if (abs === 0) return '$0';
     if (maxAbs < 1000 || (abs < 1000 && span < 1000)) {
       return `${sign}$${Math.round(abs).toLocaleString()}`;
     }

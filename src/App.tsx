@@ -52,9 +52,15 @@ import {
 } from './components/dynamicCards/ZakatCalculatorCards';
 import {
   loadFinanceTrackerData,
-  saveFinanceTrackerData,
 } from './hooks/useFinanceData';
-import { calculateCategorySpending, detectRecurringObligations, isEligibleSpendTransaction, invalidateTransactionCategoryCache } from './lib/transactionUtils';
+import {
+  calculateCategorySpending,
+  detectRecurringObligations,
+  isEligibleSpendTransaction,
+  invalidateTransactionCategoryCache,
+  deduplicateAndSanitizeTransactions,
+  isGenuineMerchantRefund,
+} from './lib/transactionUtils';
 
 type Transaction = { id: string; date: string; amount: number; description: string; category: string; status: string; accountName: string; accountId?: string; };
 type TimeframeOption = 'YTD' | '3M' | '6M' | '1Y';
@@ -329,11 +335,12 @@ export default function App() {
   }, [accounts, dataSourceMode]);
 
   const effectiveTransactions = React.useMemo(() => {
-    if (dataSourceMode === 'real') {
-      return transactions.filter((t) => !t.id.startsWith('seed_') && !t.id.startsWith('demo_'));
-    }
-    return transactions;
-  }, [transactions, dataSourceMode]);
+    const raw =
+      dataSourceMode === 'real'
+        ? transactions.filter((t) => !t.id.startsWith('seed_') && !t.id.startsWith('demo_'))
+        : transactions;
+    return deduplicateAndSanitizeTransactions(raw, effectiveAccounts, classifications);
+  }, [transactions, dataSourceMode, effectiveAccounts, classifications]);
 
   const enrichedAccounts = React.useMemo(() => {
     return effectiveAccounts.map((acc) => ({
@@ -562,7 +569,7 @@ export default function App() {
           if (data.customNames && Object.keys(data.customNames).length > 0) {
             setCustomNames((prev) => {
               const merged = { ...prev, ...data.customNames };
-              saveAccountCustomNames(merged);
+              saveAccountCustomNames(merged, false);
               return merged;
             });
           } else {
@@ -577,7 +584,7 @@ export default function App() {
           if (data.classifications && Object.keys(data.classifications).length > 0) {
             setClassifications((prev) => {
               const merged = { ...prev, ...data.classifications };
-              saveAccountClassifications(merged);
+              saveAccountClassifications(merged, false);
               return merged;
             });
           } else {
@@ -592,7 +599,7 @@ export default function App() {
           if (data.visibility && Object.keys(data.visibility).length > 0) {
             setVisibility((prev) => {
               const merged = { ...prev, ...data.visibility };
-              saveAccountVisibility(merged);
+              saveAccountVisibility(merged, false);
               return merged;
             });
           } else {
@@ -607,7 +614,7 @@ export default function App() {
           if (data.ownership && Object.keys(data.ownership).length > 0) {
             setOwnership((prev) => {
               const merged = { ...prev, ...data.ownership };
-              saveAccountOwnership(merged);
+              saveAccountOwnership(merged, false);
               return merged;
             });
           } else {
@@ -1106,7 +1113,7 @@ export default function App() {
   const spendingBarData = React.useMemo(() => {
     const months = getMonthsForTimeframe(spendingTimeframe);
     const expenses = effectiveTransactions.filter(t =>
-      isEligibleSpendTransaction(t, activeVisibleAccounts, classifications)
+      isEligibleSpendTransaction(t, activeVisibleAccounts, classifications, {}, effectiveTransactions)
     );
 
     const monthlyTotals: Record<string, number> = {};
@@ -1120,19 +1127,8 @@ export default function App() {
 
       if (amt < 0) {
         monthlyTotals[key] = (monthlyTotals[key] || 0) + Math.abs(amt);
-      } else {
-        const desc = (tx.description || '').toLowerCase();
-        const isRefund =
-          desc.includes('refund') ||
-          desc.includes('reimburse') ||
-          desc.includes('returned') ||
-          desc.includes('return') ||
-          desc.includes('cashback') ||
-          desc.includes('credit') ||
-          (tx.accountName && (tx.accountName.toLowerCase().includes('credit') || tx.accountName.toLowerCase().includes('card')));
-        if (isRefund) {
-          monthlyTotals[key] = (monthlyTotals[key] || 0) - amt;
-        }
+      } else if (isGenuineMerchantRefund(tx, activeVisibleAccounts, classifications)) {
+        monthlyTotals[key] = (monthlyTotals[key] || 0) - amt;
       }
     });
 
@@ -1282,7 +1278,7 @@ export default function App() {
 
   // Projected retirement trajectory over future years up to target year
   const retirementProjectionData = React.useMemo(() => {
-    const r = (retirementAnnualReturn / 100) / 12; // monthly interest
+    const r = Math.pow(1 + (retirementAnnualReturn / 100), 1 / 12) - 1; // effective monthly compounding rate
     const currentYear = new Date().getFullYear();
     const targetYears = Math.max(1, retirementTargetYear - currentYear);
     const data = [];
@@ -1300,7 +1296,7 @@ export default function App() {
 
     for (let yr = 1; yr <= targetYears; yr++) {
       for (let m = 0; m < 12; m++) {
-        runningBalance = (runningBalance + monthlyAdd) * (1 + r);
+        runningBalance = runningBalance * (1 + r) + monthlyAdd;
         totalContributed += monthlyAdd;
       }
       data.push({
@@ -1454,7 +1450,7 @@ export default function App() {
 
   // Combined 25-Year Long-Term Compound Growth Projection (Taxable + Retirement)
   const combinedProjectionData = React.useMemo(() => {
-    const r = (retirementAnnualReturn / 100) / 12;
+    const r = Math.pow(1 + (retirementAnnualReturn / 100), 1 / 12) - 1;
     const currentYear = new Date().getFullYear();
     const targetYears = Math.max(1, retirementTargetYear - currentYear);
     const data = [];
@@ -1484,8 +1480,8 @@ export default function App() {
 
     for (let yr = 1; yr <= targetYears; yr++) {
       for (let m = 0; m < 12; m++) {
-        runningTaxable = (runningTaxable + monthlyTaxable) * (1 + r);
-        runningRetirement = (runningRetirement + monthlyRetirement) * (1 + r);
+        runningTaxable = runningTaxable * (1 + r) + monthlyTaxable;
+        runningRetirement = runningRetirement * (1 + r) + monthlyRetirement;
         runningCombined = runningTaxable + runningRetirement;
       }
       data.push({
@@ -1912,6 +1908,7 @@ export default function App() {
           <div className="hidden md:flex items-center gap-3 sm:gap-4 min-w-0 flex-1 w-full md:w-auto md:ml-3">
             <div className={clsx("h-4 w-px shrink-0 hidden md:block", colorMode === 'light' ? "bg-black/[0.08]" : "bg-white/[0.08]")} aria-hidden="true" />
             <nav 
+              role="tablist"
               aria-label="Section Headers" 
               className={clsx(
                 "inline-flex items-center gap-0.5 p-1 rounded-xl overflow-x-auto no-scrollbar min-w-0 snap-x snap-mandatory touch-pan-x border",
@@ -1925,6 +1922,8 @@ export default function App() {
                 return (
                   <button
                     type="button"
+                    role="tab"
+                    aria-selected={isActive}
                     key={tab.id}
                     onClick={() => {
                       setActiveTab(tab.id);
@@ -1949,7 +1948,10 @@ export default function App() {
 
           {/* Row 2 on Mobile (Scrollable single-row tab navigation) - Hidden on Desktop */}
           <div className="block md:hidden w-full mt-1.5 select-none overflow-hidden">
-            <div className={clsx(
+            <div
+              role="tablist"
+              aria-label="Mobile Section Headers"
+              className={clsx(
               "flex items-center gap-1 p-1 rounded-xl overflow-x-auto no-scrollbar scroll-smooth snap-x snap-mandatory touch-pan-x transition-colors border",
               colorMode === 'light'
                 ? "bg-zinc-200/60 border-black/[0.05]"
@@ -1961,10 +1963,12 @@ export default function App() {
                 return (
                   <button
                     type="button"
+                    role="tab"
+                    aria-selected={isActive}
                     key={tab.id}
                     onClick={() => setActiveTab(tab.id)}
                     className={clsx(
-                      "py-1.5 px-3 rounded-lg text-xs font-medium transition-all text-center flex items-center justify-center min-h-[36px] cursor-pointer whitespace-nowrap shrink-0 snap-align-start",
+                      "py-1.5 px-3 rounded-lg text-xs font-medium transition-all text-center flex items-center justify-center min-h-[36px] cursor-pointer whitespace-nowrap shrink-0 snap-start",
                       isActive
                         ? colorMode === 'light'
                           ? "bg-white text-[#09090B] font-semibold shadow-xs"
@@ -2166,11 +2170,17 @@ export default function App() {
       {/* SimpleFIN Bridge Modal */}
       <AnimatePresence>
         {isConfigModalOpen && (
-          <div className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+          <div
+            className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-4 overflow-y-auto"
+            onClick={() => setIsConfigModalOpen(false)}
+            role="dialog"
+            aria-modal="true"
+          >
             <motion.div 
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.95 }}
+              onClick={(e) => e.stopPropagation()}
               className="bg-[#18181B] border border-[#27272A] rounded-2xl sm:rounded-3xl w-full max-w-lg p-5 sm:p-6 shadow-2xl relative text-[#F4F4F5] max-h-[88vh] overflow-y-auto"
             >
               <button 

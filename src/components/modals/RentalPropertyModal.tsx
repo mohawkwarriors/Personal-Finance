@@ -190,9 +190,9 @@ export function RentalPropertyModal({
       annualInsurance: Number(annualInsurance),
       annualHoa: Number(annualHoa),
       annualMaintenance: Number(annualMaintenance),
-      monthlyPropertyTax: Math.round(Number(annualPropertyTax) / 12),
-      monthlyInsurance: Math.round(Number(annualInsurance) / 12),
-      monthlyHoa: Math.round(Number(annualHoa) / 12),
+      monthlyPropertyTax: Number(annualPropertyTax) / 12,
+      monthlyInsurance: Number(annualInsurance) / 12,
+      monthlyHoa: Number(annualHoa) / 12,
       monthlyManagementFee: Number(monthlyManagementFee),
       isSelfManaged,
       maintenanceReserveFund: Number(maintenanceReserveFund),
@@ -206,10 +206,19 @@ export function RentalPropertyModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
-      <div className="bg-[#18181B] border border-[#27272A] rounded-2xl w-full max-w-2xl p-5 sm:p-6 shadow-2xl relative max-h-[92vh] flex flex-col">
+    <div
+      className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto"
+      onClick={onClose}
+      role="dialog"
+      aria-modal="true"
+    >
+      <div
+        className="bg-[#18181B] border border-[#27272A] rounded-2xl w-full max-w-2xl p-5 sm:p-6 shadow-2xl relative max-h-[92vh] flex flex-col"
+        onClick={(e) => e.stopPropagation()}
+      >
         <button
           onClick={onClose}
+          aria-label="Close modal"
           className="absolute top-4 right-4 p-1.5 rounded-lg text-[#A1A1AA] hover:text-[#F4F4F5] hover:bg-[#27272A]"
         >
           <X className="w-5 h-5" />

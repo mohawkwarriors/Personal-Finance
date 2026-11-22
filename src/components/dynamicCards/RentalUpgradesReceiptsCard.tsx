@@ -1,4 +1,5 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Wrench,
   FileText,
@@ -326,7 +327,7 @@ ${upgrades
             <p className="text-[11px] text-[#71717A] mt-0.5">Click "Add Upgrade" to track improvements and receipts.</p>
           </div>
         ) : (
-          filteredUpgrades.map((upgrade) => {
+          filteredUpgrades.slice(0, isH2 ? 2 : height === 3 ? 4 : 7).map((upgrade) => {
             const hasReceipt = Boolean(upgrade.receiptAttachment);
             const isCapex = upgrade.adjustedBasisImpact;
 
@@ -476,11 +477,20 @@ ${upgrades
       {/* ========================================================================= */}
       {/* TAX PACKET & FILING SUMMARY MODAL */}
       {/* ========================================================================= */}
-      {isTaxSummaryOpen && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-[#18181B] border border-[#27272A] rounded-2xl w-full max-w-2xl p-5 sm:p-6 shadow-2xl relative max-h-[90vh] flex flex-col">
+      {isTaxSummaryOpen && typeof document !== 'undefined' && createPortal(
+        <div
+          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto"
+          onClick={() => setIsTaxSummaryOpen(false)}
+          role="dialog"
+          aria-modal="true"
+        >
+          <div
+            className="bg-[#18181B] border border-[#27272A] rounded-2xl w-full max-w-2xl p-5 sm:p-6 shadow-2xl relative max-h-[90vh] flex flex-col"
+            onClick={(e) => e.stopPropagation()}
+          >
             <button
               onClick={() => setIsTaxSummaryOpen(false)}
+              aria-label="Close modal"
               className="absolute top-4 right-4 p-1.5 rounded-lg text-[#A1A1AA] hover:text-[#F4F4F5] hover:bg-[#27272A]"
             >
               <X className="w-5 h-5" />
@@ -600,7 +610,8 @@ ${upgrades
               </div>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );
@@ -692,12 +703,31 @@ function UpgradeEditModal({ upgrade, propertyId, onClose, onSave }: UpgradeEditM
     onSave(saved);
   };
 
-  return (
-    <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
-      <div className="bg-[#18181B] border border-[#27272A] rounded-2xl w-full max-w-xl p-5 sm:p-6 shadow-2xl relative max-h-[90vh] flex flex-col">
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
+
+  if (typeof document === 'undefined') return null;
+
+  return createPortal(
+    <div
+      className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto"
+      onClick={onClose}
+      role="dialog"
+      aria-modal="true"
+    >
+      <div
+        className="bg-[#18181B] border border-[#27272A] rounded-2xl w-full max-w-xl p-5 sm:p-6 shadow-2xl relative max-h-[90vh] flex flex-col"
+        onClick={(e) => e.stopPropagation()}
+      >
         <button
           type="button"
           onClick={onClose}
+          aria-label="Close modal"
           className="absolute top-4 right-4 p-1.5 rounded-lg text-[#A1A1AA] hover:text-[#F4F4F5] hover:bg-[#27272A]"
         >
           <X className="w-5 h-5" />
@@ -970,7 +1000,8 @@ function UpgradeEditModal({ upgrade, propertyId, onClose, onSave }: UpgradeEditM
           </div>
         </form>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
 
@@ -1029,12 +1060,31 @@ function ReceiptLightboxModal({ upgrade, property, onClose, onUpdateUpgrade }: R
     link.click();
   };
 
-  return (
-    <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto">
-      <div className="bg-[#18181B] border border-[#27272A] rounded-2xl w-full max-w-xl p-5 sm:p-6 shadow-2xl relative max-h-[90vh] flex flex-col">
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
+
+  if (typeof document === 'undefined') return null;
+
+  return createPortal(
+    <div
+      className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto"
+      onClick={onClose}
+      role="dialog"
+      aria-modal="true"
+    >
+      <div
+        className="bg-[#18181B] border border-[#27272A] rounded-2xl w-full max-w-xl p-5 sm:p-6 shadow-2xl relative max-h-[90vh] flex flex-col"
+        onClick={(e) => e.stopPropagation()}
+      >
         <button
           type="button"
           onClick={onClose}
+          aria-label="Close modal"
           className="absolute top-4 right-4 p-1.5 rounded-lg text-[#A1A1AA] hover:text-[#F4F4F5] hover:bg-[#27272A]"
         >
           <X className="w-5 h-5" />
@@ -1206,7 +1256,8 @@ function ReceiptLightboxModal({ upgrade, property, onClose, onUpdateUpgrade }: R
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
 

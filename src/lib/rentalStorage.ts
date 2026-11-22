@@ -215,7 +215,7 @@ export function loadPropertyUpgrades(): PropertyUpgrade[] {
     const raw = localStorage.getItem(UPGRADES_STORAGE_KEY);
     if (!raw) return DEFAULT_PROPERTY_UPGRADES;
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) && parsed.length > 0 ? parsed : DEFAULT_PROPERTY_UPGRADES;
+    return Array.isArray(parsed) ? parsed : DEFAULT_PROPERTY_UPGRADES;
   } catch (err) {
     console.error('Failed to load property upgrades from localStorage', err);
     return DEFAULT_PROPERTY_UPGRADES;
@@ -392,13 +392,13 @@ export function saveMaintenanceExpenses(expenses: MaintenanceExpense[]): void {
 export function syncRentalDataFromServer(serverData: any): void {
   if (!serverData || typeof window === 'undefined') return;
   try {
-    if (serverData.rentalProperties && Array.isArray(serverData.rentalProperties) && serverData.rentalProperties.length > 0) {
+    if (Array.isArray(serverData.rentalProperties)) {
       localStorage.setItem(RENTAL_STORAGE_KEY, JSON.stringify(serverData.rentalProperties));
     }
-    if (serverData.rentalExpenses && Array.isArray(serverData.rentalExpenses) && serverData.rentalExpenses.length > 0) {
+    if (Array.isArray(serverData.rentalExpenses)) {
       localStorage.setItem(EXPENSES_STORAGE_KEY, JSON.stringify(serverData.rentalExpenses));
     }
-    if (serverData.rentalUpgrades && Array.isArray(serverData.rentalUpgrades) && serverData.rentalUpgrades.length > 0) {
+    if (Array.isArray(serverData.rentalUpgrades)) {
       localStorage.setItem(UPGRADES_STORAGE_KEY, JSON.stringify(serverData.rentalUpgrades));
     }
   } catch (e) {
@@ -472,18 +472,35 @@ export function calculateRentalMetrics(
     .filter((m) => (!m.propertyId || m.propertyId === property.id) && m.taxDeductibleType === 'immediate_expense')
     .reduce((sum, m) => sum + (Number(m.amount) || 0), 0);
 
-  const depreciableBasis = Math.max(0, (property.purchasePrice || 0) - (property.landValue || 0) + cap27_5);
-  const annualDepreciation = (depreciableBasis / 27.5) + (cap15 / 15) + (cap5 / 5);
+  const recoveryYears = property.propertyType === 'commercial' ? 39 : 27.5;
+  const depreciableBasis = Math.max(0, (Number(property.purchasePrice) || 0) - (Number(property.landValue) || 0) + cap27_5);
+  const annualDepreciation = (depreciableBasis / recoveryYears) + (cap15 / 15) + (cap5 / 5);
 
   // Schedule E taxable rental income: Gross Rent - OpEx - Mortgage Interest - Depreciation - Immediate Write-offs
   const interestRatePct = Number(property.interestRate) || 0;
-  const estimatedAnnualInterest = (mortgage > 0 && interestRatePct > 0)
-    ? mortgage * (interestRatePct / 100)
-    : monthlyDebtService * 12 * 0.65;
+  let estimatedAnnualInterest = 0;
+  if (mortgage > 0 && interestRatePct > 0) {
+    const monthlyRate = (interestRatePct / 100) / 12;
+    if (monthlyDebtService > 0) {
+      let runningPrincipal = mortgage;
+      for (let m = 0; m < 12; m++) {
+        const mInterest = runningPrincipal * monthlyRate;
+        const mPrincipal = Math.max(0, monthlyDebtService - mInterest);
+        estimatedAnnualInterest += mInterest;
+        runningPrincipal = Math.max(0, runningPrincipal - mPrincipal);
+      }
+    } else {
+      estimatedAnnualInterest = mortgage * (interestRatePct / 100);
+    }
+  } else if (mortgage > 0 && property.interestRate === undefined && monthlyDebtService > 0) {
+    estimatedAnnualInterest = monthlyDebtService * 12 * 0.65;
+  }
+
   const annualOpEx = monthlyOperatingExpenses * 12;
+  const immediateDeductions = immediateUpgradeWriteoffs + immediateMaintDeductions;
   const taxableRentalIncome = Math.max(
     0,
-    annualGrossRent - annualOpEx - estimatedAnnualInterest - annualDepreciation - immediateUpgradeWriteoffs - immediateMaintDeductions
+    annualGrossRent - annualOpEx - estimatedAnnualInterest - annualDepreciation - immediateDeductions
   );
   const taxShieldedIncome = Math.max(0, annualGrossRent - taxableRentalIncome);
 
@@ -509,6 +526,10 @@ export function calculateRentalMetrics(
     equity,
     annualDepreciation,
     taxShieldedIncome,
+    taxableRentalIncome,
+    estimatedAnnualInterest,
+    immediateDeductions,
+    recoveryYears,
     occupancyRate,
   };
 }

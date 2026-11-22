@@ -31,7 +31,7 @@ interface CardProps {
 const CustomTooltip = ({ active, payload, label, suffix = '', prefix = '' }: any) => {
   if (active && payload && payload.length) {
     return (
-      <div className="bg-[#18181B] border border-[#27272A] px-2.5 py-1.5 rounded-lg shadow-xl text-xs space-y-0.5">
+      <div className="custom-chart-tooltip bg-[#18181B] border border-[#27272A] px-2.5 py-1.5 rounded-lg shadow-xl text-xs space-y-0.5">
         <span className="text-[#A1A1AA] block">{label}</span>
         {payload.map((entry: any) => (
           <div key={entry.dataKey || entry.name} className="flex items-center justify-between gap-3">
@@ -144,12 +144,12 @@ export const AssetAllocationTargetsCard: React.FC<CardProps> = ({
       )}
 
       {(isH3 || isH4) && (
-        <div className="my-auto flex flex-col justify-center flex-1 py-1">
-          <div className="flex items-center justify-between text-xs text-[#A1A1AA] mb-1">
+        <div className="my-auto flex flex-col justify-center flex-1 py-1 min-h-0">
+          <div className="flex items-center justify-between text-xs text-[#A1A1AA] mb-1 shrink-0">
             <span>Actual Allocation vs Target Model</span>
             <span className="text-emerald-400 font-semibold">{isSimpleFinConnected ? 'Live Holdings' : 'Tight Drift'}</span>
           </div>
-          <div className="h-28 w-full">
+          <div className="w-full flex-1 min-h-[100px] relative">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={compareData} margin={{ top: 5, right: 5, bottom: 0, left: 0 }}>
                 <XAxis dataKey="cat" tick={{ fill: '#A1A1AA', fontSize: 10 }} axisLine={false} tickLine={false} />
@@ -257,12 +257,12 @@ export const DividendCalendarCard: React.FC<CardProps> = ({
       )}
 
       {(isH3 || isH4) && (
-        <div className="my-auto flex flex-col justify-center flex-1 py-1">
-          <div className="flex items-center justify-between text-xs text-[#A1A1AA] mb-1">
+        <div className="my-auto flex flex-col justify-center flex-1 py-1 min-h-0">
+          <div className="flex items-center justify-between text-xs text-[#A1A1AA] mb-1 shrink-0">
             <span>Quarterly Reinvested Distributions</span>
             <span className="text-amber-400 font-semibold">{isSimpleFinConnected ? 'Synced' : '100% DRIP'}</span>
           </div>
-          <div className="h-28 w-full">
+          <div className="w-full flex-1 min-h-[100px] relative">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={divData} margin={{ top: 5, right: 5, bottom: 0, left: 0 }}>
                 <XAxis dataKey="q" tick={{ fill: '#A1A1AA', fontSize: 10 }} axisLine={false} tickLine={false} />
@@ -386,7 +386,8 @@ export const SubscriptionsOptimizerCard: React.FC<CardProps> = ({
     return Number(t.amount) < 0 && subKeywords.some(k => d.includes(k));
   });
 
-  const subTotal = detectedSubs.reduce((sum, t) => sum + Math.abs(Number(t.amount)), 0);
+  const subMonths = Math.max(1, new Set(detectedSubs.map(t => String(t.date || '').slice(0, 7)).filter(Boolean)).size);
+  const subTotal = detectedSubs.reduce((sum, t) => sum + Math.abs(Number(t.amount)), 0) / subMonths;
   const displayTotal = isSimpleFinConnected ? subTotal : 109.94;
 
   return (
@@ -705,7 +706,8 @@ export const TaxWithholdingTrackerCard: React.FC<CardProps> = ({
     return isTrueIncomeTransaction(t) && (c.includes('income') || d.includes('payroll') || d.includes('salary') || d.includes('direct dep') || d.includes('employer'));
   });
 
-  const netPay = salaryTxs.reduce((sum, t) => sum + Number(t.amount), 0);
+  const salaryMonths = Math.max(1, new Set(salaryTxs.map(t => String(t.date || '').slice(0, 7)).filter(Boolean)).size);
+  const netPay = salaryTxs.reduce((sum, t) => sum + Number(t.amount), 0) / salaryMonths;
   const displayNet = isSimpleFinConnected ? netPay : 5800;
   const grossEst = displayNet > 0 ? displayNet / 0.773 : 0;
   const withheldEst = Math.max(0, grossEst - displayNet);
@@ -878,8 +880,8 @@ export const IncomeDiversificationCard: React.FC<CardProps> = ({
 
 // 9. 50/30/20 Paycheck Flow Allocator
 const PAYCHECK_NEEDS_CATEGORIES = new Set([
-  'Rent', 'Mortgage', 'Housing', 'Utilities', 'Groceries',
-  'Transportation', 'Healthcare', 'Health/Beauty', 'Insurance',
+  'Rent', 'Rental Property Expenses', 'Mortgage', 'Housing', 'Utilities', 'Groceries',
+  'Transportation', 'Car', 'Healthcare', 'Health / Beauty', 'Health/Beauty', 'Insurance',
   'Taxes', 'Debt', 'Loans',
 ]);
 
@@ -897,9 +899,12 @@ export const PaycheckSplitterCard: React.FC<CardProps> = ({
   const isH3 = cardHeight === 3;
   const isH4 = cardHeight === 4;
 
-  const totalInflow = transactions.filter(t => isTrueIncomeTransaction(t)).reduce((sum, t) => sum + Number(t.amount), 0);
+  const incomeTxs = transactions.filter(t => isTrueIncomeTransaction(t));
+  const incomeMonths = Math.max(1, new Set(incomeTxs.map(t => String(t.date || '').slice(0, 7)).filter(Boolean)).size);
+  const totalInflow = incomeTxs.reduce((sum, t) => sum + Number(t.amount), 0) / incomeMonths;
   const spendTxs = transactions.filter(t => Number(t.amount) < 0 && isEligibleSpendTransaction(t, accounts));
-  const totalSpend = spendTxs.reduce((sum, t) => sum + Math.abs(Number(t.amount) || 0), 0);
+  const spendMonths = Math.max(1, new Set(spendTxs.map(t => String(t.date || '').slice(0, 7)).filter(Boolean)).size);
+  const totalSpend = spendTxs.reduce((sum, t) => sum + Math.abs(Number(t.amount) || 0), 0) / spendMonths;
   const income = isSimpleFinConnected ? (totalInflow > 0 ? totalInflow : 0) : 8536;
 
   let needsAmt = 0;
@@ -907,7 +912,7 @@ export const PaycheckSplitterCard: React.FC<CardProps> = ({
   if (spendTxs.length > 0) {
     for (const tx of spendTxs) {
       const cat = resolveTransactionCategory(tx);
-      const amt = Math.abs(Number(tx.amount) || 0);
+      const amt = Math.abs(Number(tx.amount) || 0) / spendMonths;
       if (PAYCHECK_NEEDS_CATEGORIES.has(cat)) {
         needsAmt += amt;
       } else {

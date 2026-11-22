@@ -33,8 +33,11 @@ export function cleanTransactionName(raw: string): string {
   name = name.replace(/\b\d{3}[-.]?\d{3}[-.]?\d{4}\b/g, '');
   name = name.replace(/\b8\d{2}[-.]?\d{3}[-.]?\d{4}\b/g, '');
 
-  // Strip web addresses
-  name = name.replace(/\b(?:WWW\.)?[A-Z0-9.-]+\.(?:COM|NET|ORG|IO|CO|US)(?:\/[A-Z0-9_.-]*)?/gi, '');
+  // Common brand recognitions & cleanups (detected BEFORE domain stripping so 'NETFLIX.COM' is preserved)
+  const rawLower = raw.toLowerCase();
+
+  // Strip web addresses only if additional words exist, otherwise strip just the TLD (.com/.net) so "NETFLIX.COM" becomes "NETFLIX"
+  name = name.replace(/\b(?:WWW\.)?([A-Z0-9-]+)\.(?:COM|NET|ORG|IO|CO|US)(?:\/[A-Z0-9_.-]*)?/gi, '$1');
 
   // Strip store numbers, pump numbers, terminal numbers
   name = name.replace(/\s+(?:STORE|TERMINAL|PUMP|LOC|LOCATION|UNIT)\s*#?\d+/gi, '');
@@ -189,16 +192,624 @@ export function cleanTransactionName(raw: string): string {
   return finalName || 'Bank Transaction';
 }
 
+const internalTransferCache = new WeakMap<any[], Set<string>>();
+const duplicateIdsCache = new WeakMap<any[], Set<string>>();
+
+/**
+ * Helper to determine if a transaction belongs to a Credit Card account.
+ */
+export function isTransactionOnCreditCardAccount(
+  tx: any,
+  accounts: any[] = [],
+  classifications: Record<string, string> = {}
+): boolean {
+  if (!tx) return false;
+  const rawAcc = String(tx.accountName || '').toLowerCase();
+
+  if (accounts && accounts.length > 0) {
+    const matchedAccount = accounts.find((a: any) => isTransactionMatchForAccount(tx, a));
+    if (matchedAccount) {
+      const accCategory = String(
+        classifications[matchedAccount.id] || matchedAccount.category || matchedAccount.type || ''
+      ).toLowerCase();
+      const accName = String(matchedAccount.name || '').toLowerCase();
+      if (
+        accCategory === 'credit_card' ||
+        accCategory.includes('credit') ||
+        accCategory.includes('card') ||
+        accName.includes('credit') ||
+        accName.includes('card') ||
+        accName.includes('amex') ||
+        accName.includes('american express') ||
+        accName.includes('visa') ||
+        accName.includes('mastercard') ||
+        accName.includes('sapphire') ||
+        accName.includes('discover')
+      ) {
+        return true;
+      }
+      if (
+        accCategory === 'cash' ||
+        accCategory === 'investment_taxable' ||
+        accCategory === 'investment_retirement' ||
+        accName.includes('checking') ||
+        accName.includes('savings')
+      ) {
+        return false;
+      }
+    }
+  }
+
+  return (
+    (tx.accountId && String(tx.accountId).startsWith('demo_liab_')) ||
+    rawAcc.includes('credit') ||
+    rawAcc.includes('card') ||
+    rawAcc.includes('amex') ||
+    rawAcc.includes('american express') ||
+    rawAcc.includes('visa') ||
+    rawAcc.includes('mastercard') ||
+    rawAcc.includes('sapphire') ||
+    rawAcc.includes('gold') ||
+    rawAcc.includes('platinum') ||
+    rawAcc.includes('discover') ||
+    rawAcc.includes('apple card') ||
+    rawAcc.includes('chase credit') ||
+    rawAcc.includes('capital one') ||
+    rawAcc.includes('venture') ||
+    rawAcc.includes('citi')
+  );
+}
+
+/**
+ * Helper to determine if a transaction belongs to an Investment or Retirement account.
+ */
+export function isTransactionOnInvestmentAccount(
+  tx: any,
+  accounts: any[] = [],
+  classifications: Record<string, string> = {}
+): boolean {
+  if (!tx) return false;
+  const rawAcc = String(tx.accountName || '').toLowerCase();
+
+  if (accounts && accounts.length > 0) {
+    const matchedAccount = accounts.find((a: any) => isTransactionMatchForAccount(tx, a));
+    if (matchedAccount) {
+      const accCategory = String(
+        classifications[matchedAccount.id] || matchedAccount.category || matchedAccount.type || ''
+      ).toLowerCase();
+      const accName = String(matchedAccount.name || '').toLowerCase();
+      if (
+        accCategory === 'investment_taxable' ||
+        accCategory === 'investment_retirement' ||
+        accCategory.includes('invest') ||
+        accCategory.includes('retire') ||
+        accCategory.includes('brokerage') ||
+        accCategory.includes('401') ||
+        accCategory.includes('ira') ||
+        accCategory.includes('roth') ||
+        accName.includes('brokerage') ||
+        accName.includes('vanguard') ||
+        accName.includes('fidelity') ||
+        accName.includes('schwab') ||
+        accName.includes('robinhood') ||
+        accName.includes('coinbase') ||
+        accName.includes('401(k)') ||
+        accName.includes('401k') ||
+        accName.includes('roth') ||
+        accName.includes('ira')
+      ) {
+        return true;
+      }
+      if (accCategory === 'cash' || accCategory === 'credit_card') {
+        return false;
+      }
+    }
+  }
+
+  return (
+    (tx.accountId && (String(tx.accountId).startsWith('demo_inv_') || String(tx.accountId).startsWith('demo_ret_'))) ||
+    rawAcc.includes('brokerage') ||
+    rawAcc.includes('vanguard') ||
+    rawAcc.includes('fidelity') ||
+    rawAcc.includes('schwab') ||
+    rawAcc.includes('robinhood') ||
+    rawAcc.includes('coinbase') ||
+    rawAcc.includes('e*trade') ||
+    rawAcc.includes('etrade') ||
+    rawAcc.includes('webull') ||
+    rawAcc.includes('wealthfront') ||
+    rawAcc.includes('betterment') ||
+    rawAcc.includes('401k') ||
+    rawAcc.includes('401(k)') ||
+    rawAcc.includes('roth') ||
+    /\bira\b/i.test(rawAcc) ||
+    rawAcc.includes('investment') ||
+    rawAcc.includes('retirement')
+  );
+}
+
+/**
+ * Determines if a transaction is a credit card bill payment (either the outbound payment from checking/savings
+ * OR the inbound payment credit on the credit card account).
+ */
+export function isCreditCardPaymentTransaction(
+  tx: any,
+  accounts: any[] = [],
+  classifications: Record<string, string> = {}
+): boolean {
+  if (!tx) return false;
+  const desc = (tx.description || tx.name || '').toLowerCase();
+  const amt = Number(tx.amount) || 0;
+  const isOnCreditCard = isTransactionOnCreditCardAccount(tx, accounts, classifications);
+
+  // 1. Explicit credit card payment phrases (outbound or inbound)
+  const explicitCardPaymentPhrases = [
+    'credit card payment',
+    'credit card bill',
+    'credit card payoff',
+    'credit card pmt',
+    'credit crd pmt',
+    'credit crd autopay',
+    'credit crd epay',
+    'card payment',
+    'card payoff',
+    'cc payment',
+    'cc payoff',
+    'payment thank you',
+    'payment - thank you',
+    'thank you for your payment',
+    'online payment thank you',
+    'automatic payment - thank',
+    'mobile payment - thank',
+    'payment received',
+    'electronic payment received',
+    'amex epayment',
+    'amex e-payment',
+    'amex payment',
+    'amex pmt',
+    'amex autopay',
+    'amex auto-pmt',
+    'american express pmt',
+    'american express payment',
+    'american express ach pmt',
+    'american express epay',
+    'american express autopay',
+    'chase credit crd',
+    'chase card pmt',
+    'chase card payment',
+    'chase epay',
+    'chase autopay',
+    'citi card online',
+    'citi card pmt',
+    'citi card payment',
+    'citi autopay',
+    'citicards pmt',
+    'citicard pmt',
+    'citibank credit card',
+    'discover e-payment',
+    'discover e-pmt',
+    'discover epay',
+    'discover card pmt',
+    'discover payment',
+    'discover autopay',
+    'capital one mobile pmt',
+    'capital one online pmt',
+    'capital one card pmt',
+    'capital one payment',
+    'capital one autopay',
+    'cap one pmt',
+    'applecard gsbank',
+    'apple card payment',
+    'apple card pmt',
+    'apple card bill',
+    'gsbank payment',
+    'cardmember serv',
+    'elan financial',
+    'barclaycard us',
+    'barclaycard pmt',
+    'barclays card pmt',
+    'synchrony bank pmt',
+    'synchrony card',
+    'bilt card pmt',
+    'bilt card payment',
+    'bilt rewards pmt',
+    'wells fargo card pmt',
+    'wells fargo credit card',
+    'bofa credit card',
+    'bank of america card pmt',
+    'bank of america credit card',
+    'us bank credit card',
+    'pnc credit card',
+    'td bank credit card',
+    'target card pmt',
+    'target redcard pmt',
+    'costco citi pmt',
+    'payment to chase',
+    'payment to amex',
+    'payment to american express',
+    'payment to citi',
+    'payment to discover',
+    'payment to capital one',
+    'payment to apple',
+    'payment to barclays',
+    'payment to wells fargo',
+    'payment to bofa',
+    'payment to bank of america',
+    'payment to synchrony',
+    'payment to mastercard',
+    'payment to visa',
+  ];
+
+  for (const phrase of explicitCardPaymentPhrases) {
+    if (desc.includes(phrase)) return true;
+  }
+
+  // 2. Card brand / credit card identifier combined with a payment/autopay/transfer action word
+  const hasCardBrandOrCreditKeyword =
+    /\b(?:credit\s*card|credit\s*crd|crd\s*pmt|chase\s*credit|chase\s*card|chase\s*sapphire|chase\s*freedom|amex|american\s*express|citi\s*card|citicards?|discover\s*card|discover\s*it|capital\s*one|venture\s*card|quicksilver|apple\s*card|applecard|barclaycard|synchrony|cardmember|bilt\s*card|mastercard\s*bill|visa\s*bill)\b/i.test(
+      desc
+    );
+  const hasPaymentAction =
+    /\b(?:payment|pmt|pymt|autopay|auto-pay|autopmt|epay|e-pay|epayment|e-payment|bill\s*pay|billpay|payoff|ach|eft|draft|xfer|transfer)\b/i.test(
+      desc
+    );
+
+  if (hasCardBrandOrCreditKeyword && hasPaymentAction) {
+    return true;
+  }
+
+  // 3. Dynamic matching against user's connected credit card accounts (e.g. "Payment to Sapphire Reserve" or matching card last4)
+  if (!isOnCreditCard && amt < 0 && accounts && accounts.length > 0 && hasPaymentAction) {
+    const creditCards = accounts.filter((a: any) => isTransactionOnCreditCardAccount({ accountId: a.id, accountName: a.name }, accounts, classifications));
+    for (const card of creditCards) {
+      const cardName = String(card.name || '').toLowerCase().trim();
+      const last4Match = String(card.last4 || cardName).match(/\b\d{4}\b/);
+      const last4 = last4Match ? last4Match[0] : null;
+      if (cardName && cardName.length >= 4 && desc.includes(cardName)) {
+        return true;
+      }
+      if (last4 && desc.includes(last4)) {
+        return true;
+      }
+    }
+  }
+
+  // 4. Positive inflows (amt > 0) directly ON a Credit Card account
+  if (isOnCreditCard && amt > 0) {
+    const hasExplicitRefundKeyword =
+      /\b(?:refund|reimburse|reimbursement|returned|return|cashback|cash\s*back|rebate|reversal|chargeback|dispute|promo\s*credit|reward\s*credit|fee\s*waiver)\b/i.test(
+        desc
+      );
+    if (!hasExplicitRefundKeyword) {
+      if (
+        /\b(?:payment|pmt|pymt|autopay|auto-pay|autopmt|epay|e-pay|epayment|e-payment|bill\s*pay|billpay|payoff|thank\s*you|thanks|received|online\s*pmt|mobile\s*pmt|web\s*pmt|electronic|ach|eft|wire|transfer|xfer|tfr|check\s*pmt|branch\s*pmt|draft|checking|savings)\b/i.test(
+          desc
+        )
+      ) {
+        return true;
+      }
+    }
+  }
+
+  return false;
+}
+
+/**
+ * Determines if a transaction is a self-transfer or Zelling/Venmoing oneself, another owned account,
+ * or another household account owner (Saahir / Yasmeen).
+ */
+export function isSelfTransferOrSelfZelle(
+  tx: any,
+  accounts: any[] = [],
+  ownership: Record<string, string> = {}
+): boolean {
+  if (!tx) return false;
+  const desc = (tx.description || tx.name || '').toLowerCase();
+
+  // Never classify an employer paycheck / direct deposit / dividend as a self-transfer
+  // (Bank ACH payroll lines frequently include "INDN:SAAHIR" or "FOR SAAHIR")
+  if (
+    /\b(?:payroll|salary|paycheck|direct\s*dep(?:osit)?|dir\s*dep|wages|compensation|employer|dividend|interest\s+paid|interest\s+earned)\b/i.test(
+      desc
+    )
+  ) {
+    return false;
+  }
+
+  // 1. Explicit self-Zelle / self-Venmo / self-transfer patterns
+  if (
+    /\b(?:zelle|venmo|cash\s*app|cashapp|paypal|apple\s*cash|p2p|quickpay|transfer|xfer|tfr|ach|wire)\b.*\b(?:to|from|into|for|between)\s+(?:self|myself|my\s+account|own\s+account|my\s+checking|my\s+savings|my\s+brokerage|saahir|yasmeen)\b/i.test(
+      desc
+    ) ||
+    /\b(?:zelle|venmo|cash\s*app|cashapp|p2p|quickpay|transfer|xfer|tfr)\b.*\b(?:saahir|yasmeen|self|myself)\b/i.test(desc) ||
+    /\b(?:self\s+transfer|transfer\s+to\s+self|transfer\s+from\s+self|zelle\s+self|zelle\s+myself|venmo\s+self|me\s+to\s+me)\b/i.test(
+      desc
+    )
+  ) {
+    return true;
+  }
+
+  // 2. Zelle / Venmo / P2P / Transfer targeting an account type ("Zelle to Savings", "Zelle to Checking", "Transfer to Joint Checking")
+  if (
+    /\b(?:zelle|venmo|cash\s*app|cashapp|paypal|p2p|quickpay|transfer|xfer|tfr)\b.*\b(?:to|from|into)\s+(?:my\s+|own\s+|our\s+|joint\s+|primary\s+|secondary\s+|personal\s+|household\s+)?(?:checking|savings|hysa|high\s+yield|money\s+market|brokerage|investment|account|acct|chk|sav)\b/i.test(
+      desc
+    )
+  ) {
+    return true;
+  }
+
+  // 3. Zelle / Venmo targeting a bank institution name (e.g. "Zelle to Ally", "Zelle from Chase", "Zelle to BofA", "Zelle to SoFi")
+  if (
+    /\b(?:zelle|venmo|quickpay|p2p)\b.*\b(?:to|from|into)\s+(?:chase|ally|bofa|bank\s+of\s+america|wells\s+fargo|citi|citibank|capital\s+one|sofi|marcus|discover|us\s+bank|pnc|td\s+bank|schwab|fidelity|vanguard|navy\s+federal|usaa|chime|citizens\s+bank|huntington|keybank|regions|truist|bmo|hsbc|first\s+republic|silicon\s+valley)\b/i.test(
+      desc
+    )
+  ) {
+    return true;
+  }
+
+  // 4. Dynamic check against the user's connected account names, custom names, orgNames, and last4 digits
+  const isP2POrTransfer = /\b(?:zelle|venmo|cash\s*app|cashapp|quickpay|p2p|transfer|xfer|tfr|ach)\b/i.test(desc);
+  if (isP2POrTransfer && accounts && accounts.length > 0) {
+    for (const acc of accounts) {
+      if (!acc) continue;
+      // Ignore the source account itself unless description explicitly says "to/from <accName>"
+      const accName = String(acc.name || '').toLowerCase().trim();
+      const orgName = String(acc.orgName || acc.bank || '').toLowerCase().trim();
+      const last4Match = String(acc.last4 || accName).match(/\b\d{4}\b/);
+      const last4 = last4Match ? last4Match[0] : null;
+
+      if (accName && accName.length >= 4 && accName !== 'bank account' && accName !== 'account') {
+        const escaped = accName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        if (new RegExp(`\\b(?:to|from|into)\\s+${escaped}\\b`, 'i').test(desc)) {
+          return true;
+        }
+      }
+      if (orgName && orgName.length >= 4 && orgName !== 'bank') {
+        const escapedOrg = orgName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        if (new RegExp(`\\b(?:to|from|into)\\s+${escapedOrg}\\b`, 'i').test(desc)) {
+          return true;
+        }
+      }
+      if (last4 && new RegExp(`\\b(?:to|from|acct|account|chk|sav|ending\\s+in|#)\\s*\\.*${last4}\\b`, 'i').test(desc)) {
+        return true;
+      }
+    }
+  }
+
+  // 5. Check custom ownership names if present on explicit P2P/Transfer lines
+  const isExplicitP2POrXfer = /\b(?:zelle|venmo|cash\s*app|cashapp|quickpay|p2p|transfer|xfer|tfr)\b/i.test(desc);
+  if (isExplicitP2POrXfer && ownership && typeof ownership === 'object') {
+    for (const ownerVal of Object.values(ownership)) {
+      const o = String(ownerVal || '').toLowerCase().trim();
+      if (o && o !== 'joint' && o.length >= 3 && desc.includes(o)) {
+        return true;
+      }
+    }
+  }
+
+  return false;
+}
+
+/**
+ * Determines if a transaction is a transfer between checking/savings and an investment/retirement account,
+ * or an internal brokerage cash movement (contribution, stock purchase, stock sale/redemption, sweep).
+ * Note: True passive income (dividends, interest paid, yield distributions) returns FALSE so it stays under Income.
+ */
+export function isInvestmentTransferOrTrade(
+  tx: any,
+  accounts: any[] = [],
+  classifications: Record<string, string> = {},
+  options: { includeVanguardInvestments?: boolean } = {}
+): boolean {
+  if (!tx) return false;
+  const desc = (tx.description || tx.name || '').toLowerCase();
+  const rawCat = (tx.category || '').toLowerCase();
+  const amt = Number(tx.amount) || 0;
+  const isOnInvestmentAcc = isTransactionOnInvestmentAccount(tx, accounts, classifications);
+
+  // 1. Check if this is a positive dividend / interest / yield distribution (NOT a transfer!)
+  const isReinvestmentOutflow =
+    amt < 0 || /\b(?:reinvest|re-invest|reinvestment|div\s*reinv|buy|bought|purchase)\b/i.test(desc);
+  const isPassiveYieldInflow =
+    amt > 0 &&
+    !isReinvestmentOutflow &&
+    (/\b(?:dividend|interest\s+paid|interest\s+earned|interest\s+credit|interest\s+payment|yield\s+distribution|capital\s+gain\s+dist|cash\s+div)\b/i.test(
+      desc
+    ) ||
+      rawCat === 'dividend' ||
+      rawCat === 'dividends' ||
+      rawCat === 'interest');
+
+  if (isPassiveYieldInflow) {
+    return false;
+  }
+
+  // 2. Any non-yield transaction occurring directly inside an Investment or Retirement account
+  // (e.g., ACH deposit, contribution, stock buy, stock sell, sweep, withdrawal) is an investment transfer/trade
+  if (isOnInvestmentAcc) {
+    return true;
+  }
+
+  // 3. Category explicitly indicates investment/brokerage/securities
+  if (
+    rawCat === 'investment' ||
+    rawCat === 'investments' ||
+    rawCat === 'brokerage' ||
+    rawCat === 'securities' ||
+    rawCat === 'retirement'
+  ) {
+    return true;
+  }
+
+  // 4. Checking / Savings transactions moving money to or from investment brokerages, retirement accounts, or crypto
+  if (!options?.includeVanguardInvestments && /\bvanguard\b/i.test(desc)) {
+    return true;
+  }
+
+  const investmentTransferPatterns = [
+    /\bfidelity\b(?!\s+national\s+title)/i,
+    /\b(?:charles\s+)?schwab\b/i,
+    /\brobinhood\b/i,
+    /\bcoinbase\b/i,
+    /\be\*?trade\b/i,
+    /\bwebull\b/i,
+    /\bmerrill(?:\s+lynch|\s+edge)?\b/i,
+    /\bmorgan\s+stanley\b/i,
+    /\bedward\s+jones\b/i,
+    /\braymond\s+james\b/i,
+    /\binteractive\s+brokers?\b/i,
+    /\bibkr\b/i,
+    /\btd\s+ameritrade\b/i,
+    /\bwealthfront\b/i,
+    /\bbetterment\b/i,
+    /\bacorns\b/i,
+    /\bstash\s+(?:invest|capital|financial)\b/i,
+    /\bm1\s+finance\b/i,
+    /\bsofi\s+(?:invest|securities|wealth)\b/i,
+    /\bpublic\.com\b/i,
+    /\bfundrise\b/i,
+    /\btitan\s+invest/i,
+    /\btreasury\s*direct\b/i,
+    /\b(?:tbill|t-bill|bond\s+purchase|treasury\s+bill)\b/i,
+    /\b(?:kraken|gemini\s+trust|gemini\s+crypto|binance)\b/i,
+    /\b(?:empower\s+retirement|guideline\s+401|human\s+interest|voya\s+financial|tiaa-?cref)\b/i,
+    /\b(?:brokerage|buy\s+stock|stock\s+purchase|purchase\s+of\s+stock|investment\s+transfer|investment\s+purchase|investment\s+deposit|investment\s+withdrawal|security\s+purchase|mutual\s+fund|index\s+fund|etf\s+purchase)\b/i,
+    /\b(?:reinvest|re-invest|reinvestment|buy\s+asset|buy\s+share|share\s+purchase|purchase\s+of\s+share|share\s+buy|security\s+buy|buy\s+security|purchase\s+security)\b/i,
+    /\b(?:ira\s+contribution|roth\s+contribution|roth\s+ira|traditional\s+ira|sep\s+ira|401k\s+contrib|401\(k\)|403b|403\(b\)|529\s+plan|529\s+contrib|hsa\s+contrib|moneylink)\b/i,
+    /\b(?:you\s+bought|you\s+sold|securities\s+bought|securities\s+sold|core\s+sweep|sweep\s+in|sweep\s+out|electronic\s+funding)\b/i,
+  ];
+
+  for (const pat of investmentTransferPatterns) {
+    if (pat.test(desc)) return true;
+  }
+
+  // 5. Dynamic check against user's connected investment/retirement account names
+  if (accounts && accounts.length > 0) {
+    const invAccounts = accounts.filter((a: any) =>
+      isTransactionOnInvestmentAccount({ accountId: a.id, accountName: a.name }, accounts, classifications)
+    );
+    for (const invAcc of invAccounts) {
+      const invName = String(invAcc.name || '').toLowerCase().trim();
+      if (invName && invName.length >= 4 && desc.includes(invName)) {
+        return true;
+      }
+    }
+  }
+
+  return false;
+}
+
+/**
+ * Determines if a positive transaction (amt > 0) is a genuine merchant purchase refund/return/cashback
+ * (which legitimately offsets category spending), as opposed to a credit card bill payment,
+ * self-Zelle, account-to-account transfer, investment withdrawal, or salary/dividend inflow.
+ */
+export function isGenuineMerchantRefund(
+  tx: any,
+  accounts: any[] = [],
+  classifications: Record<string, string> = {}
+): boolean {
+  if (!tx) return false;
+  const amt = Number(tx.amount);
+  if (isNaN(amt) || amt <= 0) return false;
+
+  if (tx._isInternalTransfer) return false;
+  if (isCreditCardPaymentTransaction(tx, accounts, classifications)) return false;
+  if (isSelfTransferOrSelfZelle(tx, accounts)) return false;
+  if (isInvestmentTransferOrTrade(tx, accounts, classifications)) return false;
+  if (isTransferTransaction(tx, accounts, classifications)) return false;
+  if (isTrueIncomeTransaction(tx, accounts, classifications)) return false;
+
+  const desc = (tx.description || tx.name || '').toLowerCase();
+
+  // Exclude P2P inflows unless explicitly labeled refund/reimbursement
+  const isP2P = /\b(?:zelle|venmo|cash\s*app|cashapp|quickpay|p2p)\b/i.test(desc);
+  const hasExplicitRefundKeyword =
+    /\b(?:refund|reimburse|reimbursement|returned|return|merchandise\s+return|purchase\s+return|cashback|cash\s*back|rebate|statement\s+credit|price\s+adj|reversal|chargeback|dispute\s+credit|promo\s+credit|reward\s+credit|fee\s+waiver|fee\s+refund)\b/i.test(
+      desc
+    );
+
+  if (hasExplicitRefundKeyword) {
+    return true;
+  }
+
+  if (isP2P) {
+    return false;
+  }
+
+  // If on a credit card account and NOT a payment/transfer/bank credit, a positive merchant credit is a refund
+  const isOnCreditCard = isTransactionOnCreditCardAccount(tx, accounts, classifications);
+  if (isOnCreditCard) {
+    const looksLikeBankPayment =
+      /\b(?:payment|pmt|pymt|autopay|auto-pay|epay|e-pay|epayment|bill\s*pay|payoff|thank\s*you|received|ach|eft|wire|transfer|xfer|tfr|online|mobile|web|automatic|electronic|checking|savings|bank|draft|check)\b/i.test(
+        desc
+      );
+    if (!looksLikeBankPayment) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
 /**
  * Determines if an inflow transaction is true earned/passive income (salary, payroll, dividends, interest, consulting)
- * versus an internal transfer, Zelle transfer, Venmo/CashApp, or refund.
+ * versus an internal transfer, credit card bill payment, investment transfer/contribution/withdrawal, Zelle transfer, Venmo/CashApp, or refund.
  */
-export function isTrueIncomeTransaction(tx: { amount: number; description?: string; name?: string; category?: string }): boolean {
-  if (Number(tx.amount) <= 0) return false;
+export function isTrueIncomeTransaction(
+  tx: { id?: string; transaction_id?: string; amount: number; description?: string; name?: string; category?: string; accountId?: string; accountName?: string; _isInternalTransfer?: boolean },
+  accounts: any[] = [],
+  classifications: Record<string, string> = {},
+  allTransactions?: any[]
+): boolean {
+  if (!tx || Number(tx.amount) <= 0) return false;
+  if (tx._isInternalTransfer) return false;
+
+  if (allTransactions && Array.isArray(allTransactions)) {
+    const txId = tx.id || tx.transaction_id;
+    if (txId && identifyInternalTransfersAndDuplicates(allTransactions, accounts, classifications).has(String(txId))) {
+      return false;
+    }
+  }
+
   const desc = (tx.description || tx.name || '').toLowerCase();
   const cat = (tx.category || '').toLowerCase();
+  const rawAcc = (tx.accountName || '').toLowerCase();
 
-  // Explicitly exclude Zelle, Venmo, CashApp, PayPal peer transfers, internal transfers, refunds
+  // 1. Credit card and loan accounts NEVER receive earned income (positive inflows on credit cards are bill payments or refunds)
+  if (isTransactionOnCreditCardAccount(tx, accounts, classifications)) {
+    return false;
+  }
+  if (rawAcc.includes('loan') || rawAcc.includes('mortgage')) {
+    return false;
+  }
+
+  // 2. Check for true passive yield (dividends, interest paid, yield distributions) BEFORE excluding brokerage names
+  // so e.g. "VANGUARD VTI DIVIDEND DIST" or "FIDELITY DIVIDEND RECEIVED" is preserved as passive income
+  const isReinvestmentOrBuy =
+    /\b(?:reinvest|re-invest|reinvestment|div\s*reinv|buy|bought|purchase)\b/i.test(desc);
+  if (
+    !isReinvestmentOrBuy &&
+    /\b(?:dividend|interest\s+paid|interest\s+earned|interest\s+credit|interest\s+payment|yield\s+distribution|capital\s+gain\s+dist|cash\s+div)\b/i.test(
+      desc
+    )
+  ) {
+    return true;
+  }
+
+  // 3. Exclude credit card payments, self-Zelles, investment transfers/contributions/sales, and general transfers
+  if (
+    cat === 'transfers' ||
+    cat === 'transfer' ||
+    isCreditCardPaymentTransaction(tx, accounts, classifications) ||
+    isSelfTransferOrSelfZelle(tx, accounts) ||
+    isInvestmentTransferOrTrade(tx, accounts, classifications) ||
+    isTransferTransaction(tx as any, accounts, classifications)
+  ) {
+    return false;
+  }
+
+  // 3. Explicitly exclude P2P, internal transfers, deposits from own accounts/brokerages, refunds, and payment credits
   const excludedPatterns = [
     'zelle',
     'quickpay',
@@ -206,20 +817,75 @@ export function isTrueIncomeTransaction(tx: { amount: number; description?: stri
     'cash app',
     'cashapp',
     'paypal transfer',
+    'apple cash',
     'internal transfer',
     'online transfer',
+    'external transfer',
+    'ext transfer',
+    'bank to bank',
     'acct xfer',
+    'xfer from',
+    'xfer to',
     'funds transfer',
     'transfer from',
     'transfer to',
     'tfr from',
     'tfr to',
+    'account transfer',
     'mobile deposit transfer',
+    'savings transfer',
+    'checking transfer',
+    'brokerage',
+    'vanguard',
+    'fidelity',
+    'schwab',
+    'robinhood',
+    'coinbase',
+    'e*trade',
+    'etrade',
+    'webull',
+    'wealthfront',
+    'betterment',
+    'acorns',
+    'm1 finance',
+    'moneylink',
+    'electronic funding',
+    'contribution',
+    'you sold',
+    'securities sold',
+    'redemption',
+    'sweep',
     'refund',
+    'reimburse',
     'reimbursement',
+    'returned',
     'return deposit',
+    'merchandise return',
+    'purchase return',
+    'cashback',
+    'cash back',
+    'rebate',
+    'chargeback',
+    'reversal',
     'atm deposit',
     'adjustment',
+    'automatic payment',
+    'autopay',
+    'auto-pay',
+    'online payment',
+    'mobile payment',
+    'electronic payment',
+    'epayment',
+    'e-payment',
+    'epay',
+    'bill pay',
+    'thank you',
+    'payment received',
+    'credit card',
+    'card payment',
+    'payoff',
+    'loan proceeds',
+    'escrow',
   ];
 
   for (const pattern of excludedPatterns) {
@@ -228,7 +894,14 @@ export function isTrueIncomeTransaction(tx: { amount: number; description?: stri
     }
   }
 
-  // Check positive indicators of income
+  // 4. If on an investment/retirement account, only allow true passive yield (dividends, interest, capital gain distributions)
+  if (isTransactionOnInvestmentAccount(tx, accounts, classifications)) {
+    return /\b(?:dividend|interest\s+paid|interest\s+earned|interest\s+credit|interest\s+payment|yield|capital\s+gain\s+dist|cash\s+div)\b/i.test(
+      desc
+    );
+  }
+
+  // 5. Check positive indicators of earned or passive income
   const incomeKeywords = [
     'payroll',
     'salary',
@@ -240,23 +913,27 @@ export function isTrueIncomeTransaction(tx: { amount: number; description?: stri
     'dividend',
     'interest payment',
     'interest paid',
+    'interest earned',
+    'interest credit',
+    'yield',
     'consulting',
     'bonus',
     'wages',
     'compensation',
     'distribution',
+    'commission',
+    'stipend',
+    'fellowship',
+    'royalty',
+    'rental income',
+    'tenant rent',
   ];
-
-  if (cat === 'income' || cat === 'salary' || cat === 'dividends') {
-    return true;
-  }
 
   for (const kw of incomeKeywords) {
     if (desc.includes(kw)) return true;
   }
 
-  // If amount is significant and category isn't transfer or zelle
-  if (Number(tx.amount) >= 500 && !desc.includes('transfer') && !desc.includes('zelle')) {
+  if (cat === 'income' || cat === 'salary' || cat === 'dividends' || cat === 'interest') {
     return true;
   }
 
@@ -264,77 +941,76 @@ export function isTrueIncomeTransaction(tx: { amount: number; description?: stri
 }
 
 /**
- * Determines if a transaction is an internal transfer or credit card payoff
- * (which shouldn't count as real consumer category spending).
+ * Determines if a transaction is an internal transfer, self-Zelle, investment transfer/trade, or credit card payoff
+ * (which shouldn't count as real consumer category spending or earned income).
  */
-export function isTransferTransaction(tx: { id?: string; transaction_id?: string; description?: string; name?: string; category?: string }): boolean {
+export function isTransferTransaction(
+  tx: { id?: string; transaction_id?: string; description?: string; name?: string; category?: string; accountId?: string; accountName?: string; amount?: number; _isInternalTransfer?: boolean },
+  accounts: any[] = [],
+  classifications: Record<string, string> = {},
+  allTransactions?: any[]
+): boolean {
+  if (!tx) return false;
+  if (tx._isInternalTransfer) return true;
+
+  if (allTransactions && Array.isArray(allTransactions)) {
+    const txId = tx.id || tx.transaction_id;
+    if (txId && identifyInternalTransfersAndDuplicates(allTransactions, accounts, classifications).has(String(txId))) {
+      return true;
+    }
+  }
+
   const desc = (tx.description || tx.name || '').toLowerCase();
   const cat = (tx.category || '').toLowerCase();
 
-  // 1. Always treat investment/brokerage purchases and credit card bill payoffs as transfers
+  // 1. Always treat credit card bill payments, self-transfers/self-Zelles, and investment/brokerage transfers as transfers
+  // (Regardless of what category string was previously assigned!)
+  if (isCreditCardPaymentTransaction(tx, accounts, classifications)) return true;
+  if (isSelfTransferOrSelfZelle(tx, accounts)) return true;
+  if (isInvestmentTransferOrTrade(tx, accounts, classifications)) return true;
+
   const hardTransferKeywords = [
-    'credit card payment',
-    'payment to chase',
-    'payment to amex',
-    'payment to citi',
-    'payment to discover',
-    'payment to capital one',
-    'payment to apple',
-    'card payment',
-    'credit card payoff',
-    'payment thank you',
-    'payment - thank you',
-    'payment received',
-    'amex epayment',
-    'chase credit crd',
-    'citi card online',
     'internal transfer',
+    'online transfer',
+    'external transfer',
+    'ext transfer',
+    'bank to bank',
     'acct xfer',
+    'xfer to',
+    'xfer from',
     'transfer from',
     'transfer to',
     'tfr from',
     'tfr to',
     'account transfer',
+    'funds transfer',
+    'savings transfer',
+    'checking transfer',
+    'mobile deposit transfer',
+    'recurring transfer',
+    'auto transfer',
+    'automatic transfer',
+    'overdraft transfer',
+    'sweep transfer',
+    'keep the change',
+    'round up transfer',
     'stripe payout',
-    'mutual fund',
-    'security purchase',
-    'fidelity purchase',
-    'vanguard purchase',
-    'schwab purchase',
-    'buy stock',
-    'stock purchase',
-    'investment purchase',
-    'purchase of stock',
-    'reinvest',
-    're-invest',
-    'reinvestment',
-    'buy asset',
-    'buy share',
-    'share purchase',
-    'purchase of share',
-    'share buy',
-    'security buy',
-    'buy security',
-    'purchase security',
-    'fidelity investment',
-    'vanguard investment',
-    'schwab investment',
   ];
-
-  if (
-    cat.includes('investment') ||
-    cat.includes('brokerage') ||
-    cat.includes('securities')
-  ) {
-    return true;
-  }
 
   for (const kw of hardTransferKeywords) {
     if (desc.includes(kw)) return true;
   }
 
+  if (
+    /\b(?:transfer|xfer|tfr)\s+(?:to|from|between)\s+(?:chk|sav|checking|savings|acct|account|hysa|money\s+market|brokerage|investment)\b/i.test(
+      desc
+    )
+  ) {
+    return true;
+  }
+
   // 2. If the transaction has been resolved/assigned to a concrete spending category
-  // (e.g., 'Rent', 'Utilities', 'Charity', 'Dining', 'Groceries', etc.), it is NOT a transfer
+  // (e.g., 'Rent', 'Utilities', 'Charity', 'Dining', 'Groceries', etc.), and did NOT match any hard transfer rule above, it is NOT a transfer
   const resolvedCat = resolveTransactionCategory(tx);
   if (
     resolvedCat &&
@@ -346,14 +1022,13 @@ export function isTransferTransaction(tx: { id?: string; transaction_id?: string
   }
 
   // 3. Otherwise check general transfer categories or keywords
-  if (cat === 'transfers' || cat === 'transfer' || cat.includes('payment')) {
+  if (cat === 'transfers' || cat === 'transfer' || resolvedCat === 'Transfers') {
     return true;
   }
 
   const softTransferKeywords = [
-    'online transfer',
-    'funds transfer',
     'transfer',
+    'xfer',
     'payoff',
   ];
 
@@ -365,96 +1040,407 @@ export function isTransferTransaction(tx: { id?: string; transaction_id?: string
 }
 
 /**
- * Automatically scans all transactions for matching opposite-sign pairs on close dates
- * or with related transaction IDs to identify internal transfers (e.g. transfers between accounts, credit card payments, brokerage cash moves).
- * Hardened with strict safety boundaries to prevent false positives for unrelated consumer transactions.
+ * Identifies duplicate transaction IDs caused by:
+ * 1. Exact duplicate IDs in the array
+ * 2. Pending-vs-Posted shadow duplicates (same account, same amount, within 4 days, where one is PENDING and one is POSTED for the same merchant)
+ * 3. Multi-sync / fallback-ID duplicates (same account, same date, exact same amount, identical normalized description, with synthetic/fallback IDs)
  */
-export function identifyInternalTransfersAndDuplicates(transactions: any[]): Set<string> {
-  const transferIds = new Set<string>();
-  const rawTxs = [...(transactions || [])];
+export function findDuplicateTransactionIds(transactions: any[]): Set<string> {
+  if (!transactions || !Array.isArray(transactions) || transactions.length < 2) {
+    return new Set<string>();
+  }
+  const cached = duplicateIdsCache.get(transactions);
+  if (cached) return cached;
+
+  const duplicateIds = new Set<string>();
+  const seenExactIds = new Map<string, number>();
+
+  const normalizeDescForDedup = (raw: string) =>
+    cleanTransactionName(raw || '')
+      .toLowerCase()
+      .replace(/^pending\s*[-:]?\s*/i, '')
+      .replace(/[^a-z0-9]/g, '');
+
+  const isPendingTx = (tx: any) => {
+    const st = String(tx.status || '').toUpperCase();
+    const d = String(tx.description || tx.name || '').trim();
+    return st === 'PENDING' || /^pending\b/i.test(d);
+  };
+
+  const isSyntheticOrFallbackId = (id: string) => {
+    // Matches sfin_<acc>_<epoch>_<amt> (even when <acc> contains underscores) or tx_<timestamp>_<idx> or import_... or local_...
+    return (
+      /^sfin_.+_\d{9,13}_-?\d+(?:\.\d+)?$/i.test(id) ||
+      /^(?:tx|import|local|dup|temp)_/i.test(id)
+    );
+  };
+
+  // Pass 1: Exact ID duplicates (if one is POSTED and one is PENDING with same ID, keep POSTED)
+  for (let i = 0; i < transactions.length; i++) {
+    const tx = transactions[i];
+    const id = String(tx?.id || tx?.transaction_id || '');
+    if (!id) continue;
+    if (seenExactIds.has(id)) {
+      duplicateIds.add(`__idx_${i}`);
+    } else {
+      seenExactIds.set(id, i);
+    }
+  }
+
+  // Pass 2: Pending-vs-Posted shadow duplicates & Multi-sync fallback duplicates
+  const matchedShadowTarget = new Set<number>();
+
+  for (let i = 0; i < transactions.length; i++) {
+    if (duplicateIds.has(`__idx_${i}`)) continue;
+    const tx1 = transactions[i];
+    const id1 = String(tx1?.id || tx1?.transaction_id || '');
+    if (!id1 || duplicateIds.has(id1)) continue;
+
+    const amt1 = Number(tx1.amount);
+    if (isNaN(amt1) || amt1 === 0) continue;
+
+    const accId1 = String(tx1.accountId || '').trim().toLowerCase();
+    const accName1 = String(tx1.accountName || '').trim().toLowerCase();
+    const pend1 = isPendingTx(tx1);
+    const norm1 = normalizeDescForDedup(tx1.description || tx1.name || '');
+    const d1 = tx1.date ? new Date(String(tx1.date).includes('T') ? tx1.date : `${tx1.date}T12:00:00`) : null;
+
+    for (let j = i + 1; j < transactions.length; j++) {
+      if (duplicateIds.has(`__idx_${j}`)) continue;
+      const tx2 = transactions[j];
+      const id2 = String(tx2?.id || tx2?.transaction_id || '');
+      if (!id2 || duplicateIds.has(id2)) continue;
+
+      const amt2 = Number(tx2.amount);
+      if (isNaN(amt2) || Math.abs(amt1 - amt2) >= 0.005) continue;
+
+      // Must belong to the same account
+      const accId2 = String(tx2.accountId || '').trim().toLowerCase();
+      const accName2 = String(tx2.accountName || '').trim().toLowerCase();
+      const sameAccount =
+        (accId1 && accId2 && accId1 === accId2) ||
+        (!accId1 && !accId2 && accName1 && accName2 && accName1 === accName2) ||
+        (accName1 && accName2 && accName1 === accName2);
+      if (!sameAccount) continue;
+
+      const d2 = tx2.date ? new Date(String(tx2.date).includes('T') ? tx2.date : `${tx2.date}T12:00:00`) : null;
+      let diffDays = 999;
+      if (d1 && d2 && !isNaN(d1.getTime()) && !isNaN(d2.getTime())) {
+        diffDays = Math.abs(d1.getTime() - d2.getTime()) / (1000 * 60 * 60 * 24);
+      }
+
+      const pend2 = isPendingTx(tx2);
+      const norm2 = normalizeDescForDedup(tx2.description || tx2.name || '');
+      const sameMerchant =
+        norm1.length >= 3 &&
+        norm2.length >= 3 &&
+        (norm1 === norm2 || norm1.includes(norm2) || norm2.includes(norm1));
+
+      if (!sameMerchant) continue;
+
+      // Case A: Pending vs Posted shadow within 4 days on the same account
+      if (pend1 !== pend2 && diffDays <= 4) {
+        const postedIdx = pend1 ? j : i;
+        const pendingId = pend1 ? id1 : id2;
+        if (!matchedShadowTarget.has(postedIdx)) {
+          matchedShadowTarget.add(postedIdx);
+          duplicateIds.add(pendingId);
+          if (pend1) break;
+        }
+      }
+
+      // Case B: Exact same date, same account, same amount, same merchant, and synthetic/fallback or cross-prefix ID
+      if (pend1 === pend2 && diffDays === 0) {
+        const prefix1 = id1.split('_')[0];
+        const prefix2 = id2.split('_')[0];
+        if (
+          id1 === id2 ||
+          isSyntheticOrFallbackId(id1) ||
+          isSyntheticOrFallbackId(id2) ||
+          prefix1 !== prefix2
+        ) {
+          duplicateIds.add(id2);
+        }
+      }
+    }
+  }
+
+  duplicateIdsCache.set(transactions, duplicateIds);
+  return duplicateIds;
+}
+
+/**
+ * Automatically scans all transactions for matching opposite-sign pairs on close dates (up to 5 days for ACH/Zelle/CC settlement)
+ * or with related transaction IDs to identify internal transfers (e.g. transfers between accounts, credit card payments,
+ * Zelling oneself or another owned account, brokerage cash moves), PLUS duplicate shadow transactions.
+ * Uses 1-to-1 bipartite matching so a single inflow only pairs with its single best matching outflow.
+ */
+export function identifyInternalTransfersAndDuplicates(
+  transactions: any[],
+  accounts: any[] = [],
+  classifications: Record<string, string> = {}
+): Set<string> {
+  if (!transactions || !Array.isArray(transactions) || transactions.length === 0) {
+    return new Set<string>();
+  }
+
+  const cached = internalTransferCache.get(transactions);
+  if (cached) return cached;
+
+  const excludedIds = new Set<string>();
+  const dupIds = findDuplicateTransactionIds(transactions);
+  dupIds.forEach((id) => excludedIds.add(id));
+
+  const rawTxs = transactions.filter((tx, idx) => {
+    const id = String(tx?.id || tx?.transaction_id || '');
+    return id && !dupIds.has(id) && !dupIds.has(`__idx_${idx}`);
+  });
 
   const getBaseId = (id: string) => {
     if (!id) return '';
-    return String(id).replace(/_(?:checking|savings|investment|credit|depository|brokerage|local|import|cc)$/i, '');
+    return String(id).replace(/_(?:checking|savings|investment|credit|depository|brokerage|local|import|cc|out|in|debit|credit)$/i, '');
   };
 
-  // Strong indicators that a transaction is an external consumer transaction (NEVER an internal transfer)
+  // Strong indicators that a transaction is an external retail consumer merchant (never an internal transfer unless explicitly P2P/payment)
   const consumerMerchants = [
     'starbucks', 'whole foods', 'trader joe', 'netflix', 'amazon', 'target', 'walmart', 'costco',
     'mcdonald', 'uber', 'lyft', 'chevron', 'shell', 'con edison', 'verizon', 'comcast', 'spotify',
-    'itunes', 'apple.com', 'hulu', 'google', 'sweetgreen', 'chipotle', 'eats', 'shop', 'store', 'pub',
-    'cafe', 'restaurant', 'diner', 'pizza', 'taxi', 'market', 'grocer', 'gas', 'station', 'bill'
+    'itunes', 'apple.com/bill', 'apple store', 'hulu', 'sweetgreen', 'chipotle', 'doordash', 'grubhub',
+    'instacart', 'safeway', 'kroger', 'publix', 'walgreens', 'cvs', 'home depot', 'lowes', 'ikea',
+    'nordstrom', 'zara', 'nike', 'equinox', 'amc', 'delta air', 'united air', 'marriott', 'hilton', 'airbnb'
   ];
 
-  // Positive transfer / payroll descriptors
+  // Positive transfer / P2P / credit card / investment descriptors
   const transferIndicators = [
-    'transfer', 'tfr', 'xfer', 'payoff', 'payment', 'payout', 'brokerage', 'fidelity', 'vanguard',
-    'schwab', 'investment', 'deposit', 'withdrawal', 'ira', '401k', 'payroll', 'direct dep', 'internal'
+    'transfer', 'tfr', 'xfer', 'payoff', 'payment', 'pmt', 'pymt', 'autopay', 'auto-pay', 'epay', 'epayment',
+    'bill pay', 'billpay', 'thank you', 'payout', 'brokerage', 'fidelity', 'vanguard', 'schwab', 'robinhood',
+    'coinbase', 'etrade', 'e*trade', 'webull', 'wealthfront', 'betterment', 'acorns', 'm1 finance', 'sofi',
+    'moneylink', 'investment', 'contribution', 'electronic funding', 'deposit', 'withdrawal', 'ira', 'roth',
+    '401k', '401(k)', 'internal', 'zelle', 'venmo', 'quickpay', 'cash app', 'cashapp', 'p2p', 'ach', 'wire',
+    'eft', 'checking', 'savings', 'hysa', 'credit card', 'credit crd', 'cardmember', 'applecard', 'amex',
+    'chase', 'citi', 'discover', 'capital one', 'ally', 'bofa', 'wells fargo'
   ];
+
+  const isVerifiedPayrollInflow = (desc: string) =>
+    /\b(?:payroll|salary|paycheck|direct\s+dep(?:osit)?|dir\s+dep|tech\s+corp|employer|dividend|interest\s+paid|interest\s+earned|interest\s+credit|interest\s+payment|yield\s+distribution|capital\s+gain\s+dist)\b/i.test(
+      desc
+    );
+
+  // First, mark any single-leg transaction that is unambiguously an internal transfer, credit card payment, self-Zelle, or investment transfer
+  for (const tx of rawTxs) {
+    const id = String(tx.id || tx.transaction_id || '');
+    if (!id) continue;
+    if (
+      tx._isInternalTransfer ||
+      isCreditCardPaymentTransaction(tx, accounts, classifications) ||
+      isSelfTransferOrSelfZelle(tx, accounts) ||
+      isInvestmentTransferOrTrade(tx, accounts, classifications)
+    ) {
+      excludedIds.add(id);
+    }
+  }
+
+  // Build candidate opposite-sign pairs and score them so 1-to-1 matching pairs the closest/most specific legs
+  interface CandidatePair {
+    id1: string;
+    id2: string;
+    score: number;
+    diffDays: number;
+  }
+  const candidates: CandidatePair[] = [];
 
   for (let i = 0; i < rawTxs.length; i++) {
     const tx1 = rawTxs[i];
-    const id1 = tx1.id || tx1.transaction_id;
+    const id1 = String(tx1.id || tx1.transaction_id || '');
     if (!id1) continue;
     const amount1 = Number(tx1.amount);
     if (isNaN(amount1) || amount1 === 0) continue;
 
     const desc1 = (tx1.description || tx1.name || '').toLowerCase();
     const cat1 = (tx1.category || '').toLowerCase();
+    const accId1 = String(tx1.accountId || '').trim().toLowerCase();
+    const accName1 = String(tx1.accountName || '').trim().toLowerCase();
 
-    // Skip if it is clearly an external consumer transaction
-    const isConsumer1 = consumerMerchants.some(m => desc1.includes(m));
+    const hasTransferKw1 = transferIndicators.some((k) => desc1.includes(k));
+    const isConsumer1 = !hasTransferKw1 && consumerMerchants.some((m) => desc1.includes(m));
+    if (isConsumer1) continue;
 
     for (let j = i + 1; j < rawTxs.length; j++) {
       const tx2 = rawTxs[j];
-      const id2 = tx2.id || tx2.transaction_id;
+      const id2 = String(tx2.id || tx2.transaction_id || '');
       if (!id2) continue;
       const amount2 = Number(tx2.amount);
       if (isNaN(amount2) || amount2 === 0) continue;
 
+      // 1. Must be opposite signs of the exact same absolute amount
+      const isOppositeSignSameAmount =
+        Math.abs(Math.abs(amount1) - Math.abs(amount2)) < 0.005 && amount1 * amount2 < 0;
+      if (!isOppositeSignSameAmount) continue;
+
       const desc2 = (tx2.description || tx2.name || '').toLowerCase();
       const cat2 = (tx2.category || '').toLowerCase();
+      const accId2 = String(tx2.accountId || '').trim().toLowerCase();
+      const accName2 = String(tx2.accountName || '').trim().toLowerCase();
 
-      // Skip if either leg is clearly an external consumer transaction
-      const isConsumer2 = consumerMerchants.some(m => desc2.includes(m));
-      if (isConsumer1 || isConsumer2) continue;
+      const hasTransferKw2 = transferIndicators.some((k) => desc2.includes(k));
+      const isConsumer2 = !hasTransferKw2 && consumerMerchants.some((m) => desc2.includes(m));
+      if (isConsumer2) continue;
 
-      // 1. Check if they are opposite signs of the same absolute value
-      const isOppositeSignSameAmount = Math.abs(amount1) === Math.abs(amount2) && (amount1 * amount2 < 0);
-      if (!isOppositeSignSameAmount) continue;
-      
-      // 2. Check if dates are within 2 days of each other
-      let isCloseDate = false;
+      // Never pair a verified employer paycheck inflow with a random same-amount expense
+      const posDesc = amount1 > 0 ? desc1 : desc2;
+      if (isVerifiedPayrollInflow(posDesc)) continue;
+
+      // 2. Date proximity (up to 5 days for ACH/bank/credit-card/brokerage settlement)
+      let diffDays = 999;
       if (tx1.date && tx2.date) {
-        const d1 = new Date(tx1.date);
-        const d2 = new Date(tx2.date);
+        const d1 = new Date(String(tx1.date).includes('T') ? tx1.date : `${tx1.date}T12:00:00`);
+        const d2 = new Date(String(tx2.date).includes('T') ? tx2.date : `${tx2.date}T12:00:00`);
         if (!isNaN(d1.getTime()) && !isNaN(d2.getTime())) {
-          const diffDays = Math.abs(d1.getTime() - d2.getTime()) / (1000 * 60 * 60 * 24);
-          isCloseDate = diffDays <= 2;
+          diffDays = Math.abs(d1.getTime() - d2.getTime()) / (1000 * 60 * 60 * 24);
         }
       }
+      const isCloseDate = diffDays <= 5;
 
       // 3. Compare Transaction IDs
       const baseId1 = getBaseId(id1);
       const baseId2 = getBaseId(id2);
-      const hasRelatedIds = baseId1 && baseId2 && (baseId1 === baseId2 || String(id1).includes(String(id2)) || String(id2).includes(String(id1)));
+      const hasRelatedIds =
+        Boolean(baseId1 && baseId2) &&
+        (baseId1 === baseId2 || id1.includes(id2) || id2.includes(id1));
 
-      // 4. Category and name indicators
-      const hasTransferCategory = cat1.includes('transfer') || cat2.includes('transfer') || cat1.includes('payment') || cat2.includes('payment') || cat1.includes('transfers') || cat2.includes('transfers');
-      const hasTransferKeywords = transferIndicators.some(k => desc1.includes(k) || desc2.includes(k));
+      // 4. Account relationship (different accounts strongly indicate an inter-account transfer)
+      const isDifferentAccounts =
+        (accId1 && accId2 && accId1 !== accId2) ||
+        (!accId1 && !accId2 && accName1 && accName2 && accName1 !== accName2) ||
+        (accName1 && accName2 && accName1 !== accName2);
 
-      // We only consider it an internal transfer if:
-      // A. They share a related/similar transaction ID (highly secure bank-matching!)
-      // B. OR they have a transfer category or transfer keywords AND their dates are close
-      // This strictly prevents matching random unrelated consumer transactions of the same amount (e.g., $10 coffee vs $10 refund)
-      if (hasRelatedIds || (isCloseDate && (hasTransferCategory || hasTransferKeywords))) {
-        transferIds.add(id1);
-        transferIds.add(id2);
+      // 5. Category and keyword indicators
+      const hasTransferCategory =
+        cat1.includes('transfer') ||
+        cat2.includes('transfer') ||
+        cat1.includes('payment') ||
+        cat2.includes('payment');
+      const hasTransferKeywords = hasTransferKw1 || hasTransferKw2;
+      const bothHaveSelfOrTransferSignals =
+        (hasTransferKw1 && hasTransferKw2) ||
+        isSelfTransferOrSelfZelle(tx1, accounts) ||
+        isSelfTransferOrSelfZelle(tx2, accounts) ||
+        isCreditCardPaymentTransaction(tx1, accounts, classifications) ||
+        isCreditCardPaymentTransaction(tx2, accounts, classifications) ||
+        isInvestmentTransferOrTrade(tx1, accounts, classifications) ||
+        isInvestmentTransferOrTrade(tx2, accounts, classifications);
+
+      if (
+        hasRelatedIds ||
+        (isCloseDate && (hasTransferCategory || hasTransferKeywords || isDifferentAccounts))
+      ) {
+        let score = 100 - Math.min(diffDays, 10) * 5;
+        if (hasRelatedIds) score += 100;
+        if (isDifferentAccounts) score += 40;
+        if (bothHaveSelfOrTransferSignals) score += 50;
+        if (hasTransferCategory) score += 20;
+        candidates.push({ id1, id2, score, diffDays });
       }
     }
   }
 
-  return transferIds;
+  // Sort candidates by highest score first (closest date, explicit self/transfer signals, different accounts)
+  candidates.sort((a, b) => b.score - a.score || a.diffDays - b.diffDays);
+
+  const pairedIds = new Set<string>();
+  for (const c of candidates) {
+    if (pairedIds.has(c.id1) || pairedIds.has(c.id2)) continue;
+    pairedIds.add(c.id1);
+    pairedIds.add(c.id2);
+    excludedIds.add(c.id1);
+    excludedIds.add(c.id2);
+  }
+
+  internalTransferCache.set(transactions, excludedIds);
+  return excludedIds;
+}
+
+/**
+ * Deduplicates shadow/duplicate transactions and annotates internal transfer legs with `_isInternalTransfer: true`.
+ * Safe to call at the root (`effectiveTransactions`) so every card and chart operates on clean, non-double-counted data.
+ */
+export function deduplicateAndSanitizeTransactions(
+  transactions: any[],
+  accounts: any[] = [],
+  classifications: Record<string, string> = {}
+): any[] {
+  if (!transactions || !Array.isArray(transactions) || transactions.length === 0) {
+    return [];
+  }
+
+  const dupIds = findDuplicateTransactionIds(transactions);
+  const deduped = transactions.filter((tx, idx) => {
+    if (!tx) return false;
+    const id = String(tx.id || tx.transaction_id || '');
+    if (dupIds.has(`__idx_${idx}`)) return false;
+    if (id && dupIds.has(id)) return false;
+    return true;
+  });
+
+  const internalTransferIds = identifyInternalTransfersAndDuplicates(deduped, accounts, classifications);
+
+  const sanitized = deduped.map((tx) => {
+    const id = String(tx.id || tx.transaction_id || '');
+    const isInternal =
+      Boolean(id && internalTransferIds.has(id)) ||
+      isCreditCardPaymentTransaction(tx, accounts, classifications) ||
+      isSelfTransferOrSelfZelle(tx, accounts) ||
+      isInvestmentTransferOrTrade(tx, accounts, classifications);
+
+    if (isInternal) {
+      const rawCat = String(tx.category || '').trim().toLowerCase();
+      const shouldSetTransferCat =
+        !rawCat || rawCat === 'needs review' || rawCat === 'uncategorized' || rawCat === 'unsure' || rawCat === 'other';
+      return {
+        ...tx,
+        _isInternalTransfer: true,
+        ...(shouldSetTransferCat ? { category: 'Transfers' } : {}),
+      };
+    }
+    return tx;
+  });
+
+  // Pre-seed caches for the sanitized array reference so downstream calls are O(1)
+  internalTransferCache.set(sanitized, internalTransferIds);
+  duplicateIdsCache.set(sanitized, new Set<string>());
+
+  return sanitized;
+}
+
+/**
+ * Computes net spending outflow across a list of transactions, subtracting only genuine merchant refunds
+ * and strictly excluding internal transfers, self-Zelles, credit card bill payments, and investment transfers.
+ */
+export function computeNetSpendOutflow(
+  transactions: any[] = [],
+  accounts: any[] = [],
+  classifications: Record<string, string> = {}
+): number {
+  if (!transactions || transactions.length === 0) return 0;
+  const cleanTxs = deduplicateAndSanitizeTransactions(transactions, accounts, classifications);
+  const internalTransferIds = identifyInternalTransfersAndDuplicates(cleanTxs, accounts, classifications);
+
+  return cleanTxs
+    .filter((t) => {
+      const txId = t.id || t.transaction_id;
+      if (txId && internalTransferIds.has(String(txId))) return false;
+      if (!isEligibleSpendTransaction(t, accounts, classifications, {}, cleanTxs)) return false;
+      if (resolveTransactionCategory(t) === 'Transfers') return false;
+      return true;
+    })
+    .reduce((sum, t) => {
+      const amt = Number(t.amount) || 0;
+      if (amt < 0) return sum + Math.abs(amt);
+      if (isGenuineMerchantRefund(t, accounts, classifications)) {
+        return sum - amt;
+      }
+      return sum;
+    }, 0);
 }
 
 export function calculateCategorySpending(
@@ -464,21 +1450,22 @@ export function calculateCategorySpending(
   accounts: any[] = [],
   classifications: Record<string, string> = {}
 ) {
-  // Find all internal transfers using our utility
-  const internalTransferIds = identifyInternalTransfersAndDuplicates(transactions);
+  // Deduplicate shadow/duplicate rows and identify all internal transfers (paired & single-leg)
+  const sanitizedTxs = deduplicateAndSanitizeTransactions(transactions || [], accounts, classifications);
+  const internalTransferIds = identifyInternalTransfersAndDuplicates(sanitizedTxs, accounts, classifications);
 
   // Step 1: Filter to eligible spend transactions (100% parity with MonthlyTransactionsCard & MonthlyExpenseTaggingModal)
-  const eligibleCandidates = (transactions || []).filter((tx) => {
+  const eligibleCandidates = sanitizedTxs.filter((tx) => {
     const txId = tx.id || tx.transaction_id;
 
     // 1. Exclude hidden accounts
     if (tx.accountId && hiddenAccountsMap[tx.accountId]) return false;
 
-    // 2. Exclude smart-detected internal transfer pairs
-    if (txId && internalTransferIds.has(txId)) return false;
+    // 2. Exclude smart-detected internal transfer pairs and single-leg internal transfers
+    if (tx._isInternalTransfer || (txId && internalTransferIds.has(String(txId)))) return false;
 
     // 3. Must pass isEligibleSpendTransaction
-    if (!isEligibleSpendTransaction(tx, accounts, classifications)) return false;
+    if (!isEligibleSpendTransaction(tx, accounts, classifications, {}, sanitizedTxs)) return false;
 
     // 4. Exclude items explicitly categorized as 'Transfers' (e.g. non-expense P2P transfers)
     const resolvedCat = resolveTransactionCategory(tx);
@@ -487,29 +1474,28 @@ export function calculateCategorySpending(
     return true;
   });
 
-  // Deduplicate same-day opposite-sign transfer pairs just like MonthlyTransactionsCard
+  // Exclude BOTH legs of any remaining opposite-sign transfer pairs
   const toExclude = new Set<string>();
   for (let i = 0; i < eligibleCandidates.length; i++) {
     const tx1 = eligibleCandidates[i];
     const id1 = tx1.id || tx1.transaction_id;
     if (!id1 || toExclude.has(id1)) continue;
-    const isTx1Transfer = isTransferTransaction(tx1) || tx1.category === 'Transfers';
+    const isTx1Transfer = isTransferTransaction(tx1, accounts, classifications) || tx1.category === 'Transfers';
     if (!isTx1Transfer) continue;
 
     for (let j = i + 1; j < eligibleCandidates.length; j++) {
       const tx2 = eligibleCandidates[j];
       const id2 = tx2.id || tx2.transaction_id;
       if (!id2 || toExclude.has(id2)) continue;
-      const isTx2Transfer = isTransferTransaction(tx2) || tx2.category === 'Transfers';
+      const isTx2Transfer = isTransferTransaction(tx2, accounts, classifications) || tx2.category === 'Transfers';
       if (!isTx2Transfer) continue;
 
-      const sameAmount = Math.abs(Number(tx1.amount)) === Math.abs(Number(tx2.amount));
+      const sameAmount = Math.abs(Math.abs(Number(tx1.amount)) - Math.abs(Number(tx2.amount))) < 0.005;
       const oppositeSigns = Number(tx1.amount) * Number(tx2.amount) < 0;
-      const sameDate = tx1.date === tx2.date;
 
-      if (sameAmount && oppositeSigns && sameDate) {
-        const positiveLegId = Number(tx1.amount) > 0 ? id1 : id2;
-        toExclude.add(positiveLegId);
+      if (sameAmount && oppositeSigns) {
+        toExclude.add(id1);
+        toExclude.add(id2);
         break;
       }
     }
@@ -573,7 +1559,7 @@ export function calculateCategorySpending(
     return true;
   });
 
-  // Group by category, supporting negative values for expenses and positive values for refunds
+  // Group by category, supporting negative values for expenses and positive values ONLY for genuine merchant refunds
   const grouped: Record<string, number> = {};
   for (const tx of filtered) {
     const resolvedCat = resolveTransactionCategory(tx);
@@ -581,22 +1567,11 @@ export function calculateCategorySpending(
     const amt = Number(tx.amount);
     if (isNaN(amt)) continue;
 
-    const desc = (tx.description || tx.name || '').toLowerCase();
-    const isRefund = amt > 0 && (
-      desc.includes('refund') ||
-      desc.includes('reimburse') ||
-      desc.includes('returned') ||
-      desc.includes('return') ||
-      desc.includes('cashback') ||
-      desc.includes('credit') ||
-      (tx.accountName && (tx.accountName.toLowerCase().includes('credit') || tx.accountName.toLowerCase().includes('card')))
-    );
-
     if (amt < 0) {
       // Regular expense: add absolute amount to category total
       grouped[assignedCat] = (grouped[assignedCat] || 0) + Math.abs(amt);
-    } else if (isRefund) {
-      // Refund: subtract/deduct the refund amount from this spending category
+    } else if (isGenuineMerchantRefund(tx, accounts, classifications)) {
+      // Genuine merchant refund: subtract/deduct the refund amount from this spending category
       grouped[assignedCat] = (grouped[assignedCat] || 0) - amt;
     }
   }
@@ -645,13 +1620,25 @@ export function calculateTrailingYearMonthlyBurn(
   const distinctMonths = new Set<string>();
   (transactions || []).forEach((tx) => {
     if (!tx.date || Number(tx.amount) >= 0) return;
+    if (!isEligibleSpendTransaction(tx, accounts, classifications)) return;
     const d = new Date(tx.date.includes('T') ? tx.date : `${tx.date}T12:00:00`);
     if (!isNaN(d.getTime()) && d >= oneYearStart && d <= endOfCurrentMonth) {
       distinctMonths.add(`${d.getFullYear()}-${d.getMonth()}`);
     }
   });
 
-  const monthsCount = Math.max(1, Math.min(12, distinctMonths.size || 12));
+  if (distinctMonths.size === 0) {
+    (transactions || []).forEach((tx) => {
+      if (!tx.date || Number(tx.amount) >= 0) return;
+      if (!isEligibleSpendTransaction(tx, accounts, classifications)) return;
+      const d = new Date(tx.date.includes('T') ? tx.date : `${tx.date}T12:00:00`);
+      if (!isNaN(d.getTime())) {
+        distinctMonths.add(`${d.getFullYear()}-${d.getMonth()}`);
+      }
+    });
+  }
+
+  const monthsCount = Math.max(1, Math.min(12, distinctMonths.size || 1));
 
   const totalYearExpenses = categorySpending1Y.reduce((sum, item) => sum + item.value, 0);
   const avgMonthlyBurn = totalYearExpenses > 0 ? totalYearExpenses / monthsCount : (isLiveMode ? 0 : 3850);
@@ -732,10 +1719,14 @@ export function detectRecurringObligations(
   ];
 
   const merchantGroups: Record<string, { txs: any[]; totalAmount: number; lastDate: Date; accountName: string; category: string }> = {};
+  const sanitizedTxs = deduplicateAndSanitizeTransactions(transactions || []);
+  const internalTransferIds = identifyInternalTransfersAndDuplicates(sanitizedTxs);
 
-  for (const tx of transactions) {
+  for (const tx of sanitizedTxs) {
     if (Number(tx.amount) >= 0) continue;
     if (tx.accountId && hiddenAccountsMap[tx.accountId]) continue;
+    const txId = String(tx.id || tx.transaction_id || '');
+    if (tx._isInternalTransfer || (txId && internalTransferIds.has(txId))) continue;
     const resolvedCat = resolveTransactionCategory(tx);
     if (resolvedCat === 'Transfers' || (resolvedCat !== 'Rent' && isTransferTransaction(tx))) continue;
 
@@ -1230,21 +2221,37 @@ export function saveBulkLocalCategoryOverrides(txIds: string[], category: string
 }
 
 /**
- * Determines whether a transaction should be shown in the Spending Transactions Card.
- * User requirement:
- * "for the transactions card, only include zelle / venmo transfers and credit card expenses. not transfers to buy stocks or dividends (that should go under income tab)"
+ * Determines whether a transaction should be counted as an eligible spending transaction
+ * (or genuine merchant refund offsetting spending).
+ * Strictly excludes:
+ * - Paired internal transfers & duplicate shadow rows
+ * - Credit card bill payments (both checking outflow and credit card inflow legs)
+ * - Self-Zelles, Zelling another owned account, or household self-transfers
+ * - Transfers between checking/savings and investment/retirement accounts (and internal brokerage trades)
+ * - Dividends, interest, and salary/payroll inflows
  */
 export function isEligibleSpendTransaction(
   tx: any,
   accounts: any[] = [],
   classifications: Record<string, string> = {},
-  options: { includeVanguardInvestments?: boolean } = {}
+  options: { includeVanguardInvestments?: boolean; includeCategorizedP2PTransfers?: boolean } = {},
+  allTransactions?: any[]
 ): boolean {
   if (!tx) return false;
+  if (tx._isInternalTransfer) return false;
+
+  if (allTransactions && Array.isArray(allTransactions)) {
+    const txId = tx.id || tx.transaction_id;
+    if (txId && identifyInternalTransfersAndDuplicates(allTransactions, accounts, classifications).has(String(txId))) {
+      return false;
+    }
+  }
+
+  const amt = Number(tx.amount);
+  if (isNaN(amt) || amt === 0) return false;
 
   const desc = (tx.description || tx.name || '').toLowerCase();
   const rawCat = (tx.category || '').toLowerCase();
-  const rawAcc = (tx.accountName || '').toLowerCase();
 
   // 1. Exclude dividends, passive yield, and direct income (these belong under the Income tab)
   if (
@@ -1263,170 +2270,59 @@ export function isEligibleSpendTransaction(
     desc.includes('salary') ||
     desc.includes('direct dep') ||
     desc.includes('paycheck') ||
-    desc.includes('employer')
+    desc.includes('employer') ||
+    isTrueIncomeTransaction(tx, accounts, classifications)
   ) {
     return false;
   }
 
-  // 2. Exclude transfers to buy stocks / investment brokerages
-  if (
-    (!options?.includeVanguardInvestments && desc.includes("vanguard")) ||
-    desc.includes('fidelity') ||
-    desc.includes('schwab') ||
-    desc.includes('charles schwab') ||
-    desc.includes('robinhood') ||
-    desc.includes('coinbase') ||
-    desc.includes('brokerage') ||
-    desc.includes('buy stock') ||
-    desc.includes('stock purchase') ||
-    desc.includes('stocks') ||
-    desc.includes('investment transfer') ||
-    desc.includes('etrade') ||
-    desc.includes('e*trade') ||
-    desc.includes('merrill') ||
-    desc.includes('crypto') ||
-    desc.includes('kraken') ||
-    desc.includes('webull') ||
-    desc.includes('interactive broker') ||
-    desc.includes('ibkr') ||
-    desc.includes('td ameritrade') ||
-    desc.includes('wealthfront') ||
-    desc.includes('betterment') ||
-    desc.includes('acorns') ||
-    desc.includes('stash') ||
-    desc.includes('m1 finance') ||
-    desc.includes('treasury') ||
-    desc.includes('tbill') ||
-    desc.includes('t-bill') ||
-    desc.includes('bond purchase') ||
-    rawCat === 'investment' ||
-    rawCat === 'investments' ||
-    rawCat === 'brokerage'
-  ) {
+  // 2. Unconditionally exclude credit card bill payments, self-Zelles/self-transfers, and investment transfers/trades
+  if (isCreditCardPaymentTransaction(tx, accounts, classifications)) {
+    return false;
+  }
+  if (isSelfTransferOrSelfZelle(tx, accounts)) {
+    return false;
+  }
+  if (isInvestmentTransferOrTrade(tx, accounts, classifications, options)) {
     return false;
   }
 
-  // Check if the account itself is classified as an investment or retirement account
-  if (accounts && accounts.length > 0) {
-    const matchedAccount = accounts.find((a: any) =>
-      isTransactionMatchForAccount(tx, a)
-    );
-    if (matchedAccount) {
-      const accCategory = classifications[matchedAccount.id] || matchedAccount.category || matchedAccount.type;
-      if (
-        accCategory === 'investment_taxable' ||
-        accCategory === 'investment_retirement' ||
-        accCategory === 'retirement' ||
-        accCategory === 'brokerage' ||
-        matchedAccount.type === 'investment'
-      ) {
-        return false;
-      }
-    }
+  // 3. For positive transactions (amt > 0), ONLY include genuine merchant purchase refunds
+  if (amt > 0) {
+    return isGenuineMerchantRefund(tx, accounts, classifications);
   }
 
-  // 3. Include Zelle / Venmo transfers
+  // From here on, amt < 0 (outbound outflow)
+  const resolvedCat = resolveTransactionCategory(tx);
+  if ((resolvedCat as string) === 'Income') {
+    return false;
+  }
+
+  // 4. Include external outbound Zelle / Venmo transfers (since self-Zelles and paired internal transfers were excluded above)
   const isZelleVenmo =
     desc.includes('zelle') ||
     desc.includes('venmo') ||
     ((rawCat === 'transfers' || rawCat === 'transfer') && (desc.includes('zelle') || desc.includes('venmo')));
 
   if (isZelleVenmo) {
-    return true;
-  }
-
-  // 4. Include Credit Card expenses
-  // Check if account is a credit card
-  let isCreditCard = false;
-  if (accounts && accounts.length > 0) {
-    const matchedAccount = accounts.find((a: any) =>
-      isTransactionMatchForAccount(tx, a)
-    );
-    if (matchedAccount) {
-      const accCategory = classifications[matchedAccount.id] || matchedAccount.category || matchedAccount.type;
-      if (accCategory === 'credit_card' || accCategory === 'credit' || matchedAccount.type === 'credit') {
-        isCreditCard = true;
-      }
+    if (resolvedCat === 'Transfers' && !options?.includeCategorizedP2PTransfers) {
+      return false;
     }
-  }
-
-  if (!isCreditCard) {
-    if (
-      (tx.accountId && String(tx.accountId).startsWith('demo_liab_')) ||
-      rawAcc.includes('credit') ||
-      rawAcc.includes('card') ||
-      rawAcc.includes('amex') ||
-      rawAcc.includes('american express') ||
-      rawAcc.includes('visa') ||
-      rawAcc.includes('mastercard') ||
-      rawAcc.includes('sapphire') ||
-      rawAcc.includes('gold') ||
-      rawAcc.includes('platinum') ||
-      rawAcc.includes('discover') ||
-      rawAcc.includes('apple card') ||
-      rawAcc.includes('chase credit') ||
-      rawAcc.includes('capital one') ||
-      rawAcc.includes('venture') ||
-      rawAcc.includes('citi')
-    ) {
-      isCreditCard = true;
-    }
-  }
-
-  // If it's a credit card bill payment from checking or credit card payment credit, exclude it
-  const hasCardBrandOrCreditKeyword =
-    desc.includes('credit card') ||
-    desc.includes('card payment') ||
-    desc.includes('chase credit') ||
-    desc.includes('chase card') ||
-    desc.includes('amex') ||
-    desc.includes('american express') ||
-    desc.includes('citi card') ||
-    desc.includes('discover card') ||
-    desc.includes('capital one') ||
-    desc.includes('apple card');
-
-  const isCardPaymentTransfer =
-    desc.includes('payment thank you') ||
-    desc.includes('payment - thank you') ||
-    desc.includes('payment received') ||
-    desc.includes('payment to chase') ||
-    desc.includes('payment to amex') ||
-    desc.includes('payment to citi') ||
-    desc.includes('payment to discover') ||
-    desc.includes('payment to capital one') ||
-    desc.includes('payment to apple') ||
-    desc.includes('credit card payment') ||
-    desc.includes('chase credit crd') ||
-    desc.includes('amex epayment') ||
-    (hasCardBrandOrCreditKeyword && (desc.includes('autopay') || desc.includes('epay') || desc.includes('online payment') || desc.includes('bill pay') || desc.includes('payment')));
-
-  if (isCreditCard && !isCardPaymentTransfer) {
     return true;
   }
 
-  // 5. If user or learned rule assigned a concrete spending category (e.g., 'Rent', 'Utilities', 'Charity', etc.),
-  // always include negative outflows unless it's a credit card bill payoff
-  const amt = Number(tx.amount);
-  const resolvedCat = resolveTransactionCategory(tx);
-  if (
-    amt < 0 &&
-    !isCardPaymentTransfer &&
-    resolvedCat &&
-    resolvedCat !== 'Transfers' &&
-    resolvedCat !== 'Needs Review' &&
-    (resolvedCat as string) !== 'Income'
-  ) {
+  // 5. Exclude any remaining internal bank-to-bank transfers or items categorized as 'Transfers'
+  if (resolvedCat === 'Transfers' || isTransferTransaction(tx, accounts, classifications)) {
+    return false;
+  }
+
+  // 6. Include Credit Card expenses (non-payment outflows)
+  if (isTransactionOnCreditCardAccount(tx, accounts, classifications)) {
     return true;
   }
 
-  // 6. Checking / Cash account expenses (e.g. debit card purchases, ACH bills, rent, checks, CPA fees)
-  // Include real expenditures from checking while excluding internal transfers between own accounts
-  if (amt < 0 && !isCardPaymentTransfer && !isTransferTransaction(tx)) {
-    return true;
-  }
-
-  return false;
+  // 7. Include Checking / Cash account expenses (debit card purchases, ACH utility bills, rent, checks, CPA fees, etc.)
+  return true;
 }
 
 export interface AutoTagInfo {

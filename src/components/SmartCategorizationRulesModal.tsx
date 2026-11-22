@@ -125,16 +125,23 @@ export const SmartCategorizationRulesModal: React.FC<SmartCategorizationRulesMod
 
   return (
     <AnimatePresence>
-      <div className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-6">
+      <div
+        className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-6"
+        onClick={onClose}
+        role="dialog"
+        aria-modal="true"
+      >
         <motion.div
           initial={{ opacity: 0, scale: 0.96 }}
           animate={{ opacity: 1, scale: 1 }}
           exit={{ opacity: 0, scale: 0.96 }}
+          onClick={(e) => e.stopPropagation()}
           className="bg-[#18181B] border border-[#27272A] rounded-2xl w-[96vw] max-w-4xl p-5 sm:p-7 shadow-2xl relative text-[#F4F4F5] flex flex-col max-h-[90vh]"
         >
           {/* Close button */}
           <button
             onClick={onClose}
+            aria-label="Close modal"
             className="absolute top-5 right-5 text-[#A1A1AA] hover:text-[#F4F4F5] p-2 rounded-xl hover:bg-[#27272A] transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />

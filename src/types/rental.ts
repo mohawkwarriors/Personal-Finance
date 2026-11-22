@@ -122,5 +122,9 @@ export interface RentalCalculations {
   equity: number;
   annualDepreciation: number;
   taxShieldedIncome: number;
+  taxableRentalIncome: number;
+  estimatedAnnualInterest: number;
+  immediateDeductions: number;
+  recoveryYears: number;
   occupancyRate: number;
 }

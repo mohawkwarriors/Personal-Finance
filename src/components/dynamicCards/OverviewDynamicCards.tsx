@@ -7,7 +7,12 @@ import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, BarChart, 
 import clsx from 'clsx';
 import { CardHeight, CardSize, getCardPadding } from '../../layoutConfig';
 import { loadRentalProperties } from '../../lib/rentalStorage';
-import { isTrueIncomeTransaction, isEligibleSpendTransaction, calculateTrailingYearMonthlyBurn } from '../../lib/transactionUtils';
+import {
+  isTrueIncomeTransaction,
+  isEligibleSpendTransaction,
+  calculateTrailingYearMonthlyBurn,
+  computeNetSpendOutflow,
+} from '../../lib/transactionUtils';
 import { getAccountCategory, isAssetAccount, isLiabilityAccount } from '../../lib/accountClassification';
 import { makeCurrencyAxisFormatter } from '../../lib/chartPlottingUtils';
 
@@ -35,7 +40,7 @@ interface CardProps {
 const CustomTooltip = ({ active, payload, label, prefix = '', suffix = '' }: any) => {
   if (active && payload && payload.length) {
     return (
-      <div className="bg-[#121216]/95 backdrop-blur-md border border-white/10 px-3 py-2 rounded-xl shadow-[inset_0_1px_0_0_rgba(255,255,255,0.1),0_8px_32px_rgba(0,0,0,0.6)] text-xs space-y-1">
+      <div className="custom-chart-tooltip bg-[#121216]/95 backdrop-blur-md border border-white/10 px-3 py-2 rounded-xl shadow-[inset_0_1px_0_0_rgba(255,255,255,0.1),0_8px_32px_rgba(0,0,0,0.6)] text-xs space-y-1">
         <span className="text-[#A1A1AA] font-medium block text-[11px]">{label}</span>
         {payload.map((entry: any) => (
           <div key={entry.dataKey || entry.name} className="flex items-center justify-between gap-3">
@@ -74,8 +79,12 @@ export const FinancialHealthScoreCard: React.FC<CardProps> = ({
 
   const totalAssets = accounts.filter(a => Number(a.balance) > 0 && (a.category || '') !== 'credit_card').reduce((sum, a) => sum + Number(a.balance), 0);
   const totalLiab = accounts.filter(a => Number(a.balance) < 0 || (a.category || '') === 'credit_card' || (a.type || '').toLowerCase().includes('credit')).reduce((sum, a) => sum + Math.abs(Number(a.balance) || 0), 0);
-  const totalInflow = transactions.filter(t => isTrueIncomeTransaction(t)).reduce((sum, t) => sum + Number(t.amount), 0);
-  const totalOutflow = Math.abs(transactions.filter(t => isEligibleSpendTransaction(t, accounts)).reduce((sum, t) => sum + Number(t.amount), 0));
+  const incomeTxs = transactions.filter(t => isTrueIncomeTransaction(t, accounts, {}, transactions));
+  const incomeMonths = Math.max(1, new Set(incomeTxs.map(t => String(t.date || '').slice(0, 7)).filter(Boolean)).size);
+  const spendTxs = transactions.filter(t => isEligibleSpendTransaction(t, accounts, {}, {}, transactions));
+  const spendMonths = Math.max(1, new Set(spendTxs.map(t => String(t.date || '').slice(0, 7)).filter(Boolean)).size);
+  const totalInflow = incomeTxs.reduce((sum, t) => sum + Number(t.amount), 0) / incomeMonths;
+  const totalOutflow = Math.max(0, computeNetSpendOutflow(transactions, accounts)) / spendMonths;
 
   // Compute live scores
   const emergencyScore = isSimpleFinConnected
@@ -168,12 +177,12 @@ export const FinancialHealthScoreCard: React.FC<CardProps> = ({
 
       {/* H3 / H4 Chart View */}
       {(isH3 || isH4) && (
-        <div className="my-auto flex flex-col justify-center flex-1 py-1">
-          <div className="flex items-center justify-between text-xs text-[#A1A1AA] mb-1">
+        <div className="my-auto flex flex-col justify-center flex-1 py-1 min-h-0">
+          <div className="flex items-center justify-between text-xs text-[#A1A1AA] mb-1 shrink-0">
             <span>Score vs Top 10% Benchmark</span>
             <span className="text-emerald-400 font-medium">{overallScore} vs 80 target</span>
           </div>
-          <div className="h-28 w-full">
+          <div className="w-full flex-1 min-h-[100px] relative">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={pillarData} margin={{ top: 5, right: 5, bottom: 0, left: 0 }}>
                 <XAxis dataKey="name" tick={{ fill: '#A1A1AA', fontSize: 10 }} axisLine={false} tickLine={false} />
@@ -248,12 +257,13 @@ export const BudgetPacingMeterCard: React.FC<CardProps> = ({
     () => calculateTrailingYearMonthlyBurn(transactions, accounts, {}, isSimpleFinConnected),
     [transactions, accounts, isSimpleFinConnected]
   );
-  const targetBudget = isSimpleFinConnected
-    ? Math.max(5000, trailingBurn > 0 ? Math.round(trailingBurn * 1.1) : 5000)
+  const targetBudgetExact = isSimpleFinConnected
+    ? Math.max(5000, trailingBurn > 0 ? trailingBurn * 1.1 : 5000)
     : 5000;
-  const spendProgressExact = targetBudget > 0 ? (currentSpend / targetBudget) * 100 : 0;
+  const targetBudget = Math.round(targetBudgetExact);
+  const spendProgressExact = targetBudgetExact > 0 ? (currentSpend / targetBudgetExact) * 100 : 0;
   const spendProgress = Math.min(100, Math.round(spendProgressExact));
-  const remainingAllowance = Math.max(0, targetBudget - currentSpend);
+  const remainingAllowance = Math.max(0, targetBudgetExact - currentSpend);
   const daysLeft = Math.max(1, daysInMonth - dayOfMonth);
   const dailyLeft = remainingAllowance / daysLeft;
 
@@ -333,12 +343,12 @@ export const BudgetPacingMeterCard: React.FC<CardProps> = ({
       )}
 
       {(isH3 || isH4) && (
-        <div className="my-auto flex flex-col justify-center flex-1 py-1">
-          <div className="flex justify-between text-xs text-[#A1A1AA] mb-1">
+        <div className="my-auto flex flex-col justify-center flex-1 py-1 min-h-0">
+          <div className="flex justify-between text-xs text-[#A1A1AA] mb-1 shrink-0">
             <span>Spend Pacing vs Linear Timeline</span>
             <span className="text-emerald-400 font-semibold">${remainingAllowance.toLocaleString(undefined, { maximumFractionDigits: 0 })} left</span>
           </div>
-          <div className="h-28 w-full">
+          <div className="w-full flex-1 min-h-[100px] relative">
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart data={pacingData} margin={{ top: 5, right: 5, bottom: 0, left: 0 }}>
                 <XAxis dataKey="day" tick={{ fill: '#A1A1AA', fontSize: 10 }} axisLine={false} tickLine={false} />
@@ -387,17 +397,8 @@ export const SavingsRateCard: React.FC<CardProps> = ({
     return Math.max(1, set.size);
   }, [transactions, accounts]);
 
-  const rawInflow = transactions.filter(t => isTrueIncomeTransaction(t)).reduce((sum, t) => sum + Number(t.amount), 0);
-  const rawOutflow = Math.max(0, transactions
-    .filter(t => isEligibleSpendTransaction(t, accounts))
-    .reduce((sum, t) => {
-      const amt = Number(t.amount) || 0;
-      if (amt < 0) return sum + Math.abs(amt);
-      const desc = (t.description || t.name || '').toLowerCase();
-      const acc = (t.accountName || '').toLowerCase();
-      const isRefund = desc.includes('refund') || desc.includes('reimburse') || desc.includes('return') || desc.includes('credit') || acc.includes('credit') || acc.includes('card');
-      return isRefund ? sum - amt : sum;
-    }, 0));
+  const rawInflow = transactions.filter(t => isTrueIncomeTransaction(t, accounts, {}, transactions)).reduce((sum, t) => sum + Number(t.amount), 0);
+  const rawOutflow = Math.max(0, computeNetSpendOutflow(transactions, accounts));
 
   const monthlyInflow = isSimpleFinConnected ? rawInflow / activeMonths : 6200;
   const monthlyOutflow = isSimpleFinConnected ? rawOutflow / activeMonths : 3750;

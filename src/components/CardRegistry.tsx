@@ -1,4 +1,5 @@
 import React from 'react';
+import { createPortal } from 'react-dom';
 import { motion } from 'framer-motion';
 import {
   Wallet, Banknote, LineChart, PiggyBank, ArrowDownCircle, ArrowUpCircle,
@@ -11,7 +12,24 @@ import {
 import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, BarChart, Bar, ReferenceLine } from 'recharts';
 import clsx from 'clsx';
 import { format } from 'date-fns';
-import { cleanTransactionName, formatSmartDate, isTransferTransaction, isTrueIncomeTransaction, isTransactionMatchForAccount, isEligibleSpendTransaction, normalizeCategory, APP_CATEGORIES, getCategoryStyle, getCategoryPieColor, isTaxDeductibleCategory, isUnsureTransaction, getCategoryEmoji } from '../lib/transactionUtils';
+import {
+  cleanTransactionName,
+  formatSmartDate,
+  isTransferTransaction,
+  isTrueIncomeTransaction,
+  isTransactionMatchForAccount,
+  isEligibleSpendTransaction,
+  identifyInternalTransfersAndDuplicates,
+  deduplicateAndSanitizeTransactions,
+  computeNetSpendOutflow,
+  normalizeCategory,
+  APP_CATEGORIES,
+  getCategoryStyle,
+  getCategoryPieColor,
+  isTaxDeductibleCategory,
+  isUnsureTransaction,
+  getCategoryEmoji,
+} from '../lib/transactionUtils';
 import { MonthlyExpenseTaggingModal, LearnedCategoryRule } from './modals/MonthlyExpenseTaggingModal';
 import { CardHeight, CardSize, getCardPadding as getGlobalCardPadding, DisplayDensity } from '../layoutConfig';
 import { getAccountCategory, getAccountOwnership, isAssetAccount, isLiabilityAccount, AccountClassificationMap, AccountOwnershipMap } from '../lib/accountClassification';
@@ -401,11 +419,23 @@ const SpendRecentExpensesCard: React.FC<{
   };
 
   // User requirement: For the transactions card, only include zelle / venmo transfers and credit card expenses.
-  // Not transfers to buy stocks or dividends (that should go under income tab).
+  // Not transfers to buy stocks or dividends (that should go under income tab), nor internal transfers / credit card bill payoffs / self-Zelles.
   const eligibleTransactions = React.useMemo(() => {
-    return (props.transactions || []).filter((tx: any) =>
-      isEligibleSpendTransaction(tx, props.accounts, props.classifications)
+    const sanitized = deduplicateAndSanitizeTransactions(
+      props.transactions || [],
+      props.accounts,
+      props.classifications
     );
+    const internalTransferIds = identifyInternalTransfersAndDuplicates(
+      sanitized,
+      props.accounts,
+      props.classifications
+    );
+    return sanitized.filter((tx: any) => {
+      const txId = tx.id || tx.transaction_id;
+      if (tx._isInternalTransfer || (txId && internalTransferIds.has(String(txId)))) return false;
+      return isEligibleSpendTransaction(tx, props.accounts, props.classifications, {}, sanitized);
+    });
   }, [props.transactions, props.accounts, props.classifications]);
 
   const monthsList = React.useMemo(() => {
@@ -440,31 +470,28 @@ const SpendRecentExpensesCard: React.FC<{
   const monthlyTransactions = React.useMemo(() => {
     const rawTxs = eligibleTransactions.filter((t: any) => t.date && t.date.startsWith(currentMonthStr));
     
-    // Deduplicate matching transfer pairs (done between accounts)
+    // Exclude BOTH legs of any matching opposite-sign transfer pairs between accounts
     const toExclude = new Set<string>();
     for (let i = 0; i < rawTxs.length; i++) {
       const tx1 = rawTxs[i];
       if (toExclude.has(tx1.id)) continue;
       
-      const isTx1Transfer = isTransferTransaction(tx1) || tx1.category === 'Transfers';
+      const isTx1Transfer = isTransferTransaction(tx1, props.accounts, props.classifications) || tx1.category === 'Transfers';
       if (!isTx1Transfer) continue;
 
       for (let j = i + 1; j < rawTxs.length; j++) {
         const tx2 = rawTxs[j];
         if (toExclude.has(tx2.id)) continue;
 
-        const isTx2Transfer = isTransferTransaction(tx2) || tx2.category === 'Transfers';
+        const isTx2Transfer = isTransferTransaction(tx2, props.accounts, props.classifications) || tx2.category === 'Transfers';
         if (!isTx2Transfer) continue;
 
-        // Check if same absolute amount and opposite signs, and date matches exactly
-        const sameAmount = Math.abs(Number(tx1.amount)) === Math.abs(Number(tx2.amount));
+        const sameAmount = Math.abs(Math.abs(Number(tx1.amount)) - Math.abs(Number(tx2.amount))) < 0.005;
         const oppositeSigns = Number(tx1.amount) * Number(tx2.amount) < 0;
-        const sameDate = tx1.date === tx2.date;
 
-        if (sameAmount && oppositeSigns && sameDate) {
-          // Exclude the positive leg (the credit/deposit leg) of the internal transfer to avoid duplication
-          const positiveLegId = Number(tx1.amount) > 0 ? tx1.id : tx2.id;
-          toExclude.add(positiveLegId);
+        if (sameAmount && oppositeSigns) {
+          toExclude.add(tx1.id);
+          toExclude.add(tx2.id);
           break;
         }
       }
@@ -473,7 +500,7 @@ const SpendRecentExpensesCard: React.FC<{
     return rawTxs
       .filter(t => !toExclude.has(t.id))
       .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
-  }, [eligibleTransactions, currentMonthStr]);
+  }, [eligibleTransactions, currentMonthStr, props.accounts, props.classifications]);
 
   const formatMonthNameOnly = (yearMonthStr: string) => {
     if (!yearMonthStr) return '';
@@ -600,7 +627,15 @@ const SpendRecentExpensesCard: React.FC<{
             return (
               <div
                 key={tx.id || idx}
+                role="button"
+                tabIndex={0}
                 onClick={() => setSelectedTx(tx)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    setSelectedTx(tx);
+                  }
+                }}
                 className="flex items-center justify-between py-2 px-1.5 hover:bg-white/[0.03] rounded-lg transition-colors cursor-pointer group"
               >
                 <div className="min-w-0 pr-3 flex-1">
@@ -660,15 +695,24 @@ const SpendRecentExpensesCard: React.FC<{
       </div>
 
       {/* Detailed View Modal */}
-      {selectedTx && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
-          <div className="w-full max-w-sm rounded-2xl bg-[#18181B] border border-[#27272A] p-5 shadow-2xl space-y-4">
+      {selectedTx && typeof document !== 'undefined' && createPortal(
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4"
+          onClick={() => setSelectedTx(null)}
+          role="dialog"
+          aria-modal="true"
+        >
+          <div
+            className="w-full max-w-sm rounded-2xl bg-[#18181B] border border-[#27272A] p-5 shadow-2xl space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="flex items-center justify-between border-b border-[#27272A] pb-3">
               <h4 className="text-sm font-semibold text-white uppercase tracking-wider">
                 Transaction Detail
               </h4>
               <button
                 onClick={() => setSelectedTx(null)}
+                aria-label="Close detail"
                 className="text-stone-400 hover:text-white transition-colors cursor-pointer"
               >
                 <X className="w-4 h-4" />
@@ -738,7 +782,8 @@ const SpendRecentExpensesCard: React.FC<{
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* Robust Monthly Expense Tagging Center Modal */}
@@ -781,11 +826,7 @@ const SpendCategoryBreakdownCardComponent: React.FC<{
     : null;
   const hoveredIndex = hoveredItem ? props.spendingData.indexOf(hoveredItem) : -1;
   const hoveredColor = hoveredItem ? getCategoryPieColor(hoveredItem.name, hoveredIndex) : '#10B981';
-  const effectivePadding = isH4
-    ? "p-4 sm:p-5"
-    : isH3
-    ? "p-3.5 sm:p-4"
-    : padding;
+  const effectivePadding = padding;
       return (
         <div
           key="ov_spending_category"
@@ -817,79 +858,97 @@ const SpendCategoryBreakdownCardComponent: React.FC<{
                       <ChevronDown className="w-3 h-3 opacity-60" />
                     </button>
 
-                    {isCategoryFilterOpen && (
-                      <div className="absolute left-0 mt-1.5 w-64 bg-[#18181B] border border-[#27272A] rounded-xl shadow-2xl p-2.5 z-50 flex flex-col gap-1.5 select-none">
-                        <div className="flex items-center justify-between border-b border-[#27272A] pb-1.5">
-                          <div className="flex items-center gap-1.5">
-                            <Filter className="w-3.5 h-3.5 text-blue-400" />
-                            <span className="text-xs font-semibold text-white">Filter Chart Categories</span>
-                          </div>
-                          <div className="flex gap-1.5">
-                            <button
-                              onClick={() => {
-                                (props.spendingHiddenCategories || []).forEach((c) => props.onToggleSpendingCategory?.(c));
-                              }}
-                              className="text-[10px] text-blue-400 hover:underline cursor-pointer"
-                            >
-                              Show All
-                            </button>
-                            <span className="text-[10px] text-zinc-600">·</span>
-                            <button
-                              onClick={() => {
-                                allAvailableCategories.forEach((c) => {
-                                  if (!props.spendingHiddenCategories?.includes(c)) {
-                                    props.onToggleSpendingCategory?.(c);
-                                  }
-                                });
-                              }}
-                              className="text-[10px] text-blue-400 hover:underline cursor-pointer"
-                            >
-                              Hide All
-                            </button>
-                          </div>
-                        </div>
-
-                        <p className="text-[10px] text-zinc-400 px-0.5">
-                          Toggle categories to include or exclude them from the pie chart (e.g. uncheck Taxes to hide anomalies).
-                        </p>
-
-                        <div className="max-h-52 overflow-y-auto space-y-1 pr-1 mt-1">
-                          {allAvailableCategories.map((catName) => {
-                            const isShown = !(props.spendingHiddenCategories || []).includes(catName);
-                            const catStyle = getCategoryStyle(catName);
-                            return (
-                              <label
-                                key={catName}
-                                className={clsx(
-                                  "flex items-center justify-between p-1.5 rounded-lg border transition-all cursor-pointer text-xs",
-                                  isShown
-                                    ? "bg-[#27272A]/50 border-[#3F3F46]/50 text-white hover:bg-[#27272A]"
-                                    : "bg-[#18181B] border-[#27272A]/40 text-zinc-500 opacity-60 hover:opacity-80"
-                                )}
+                    {isCategoryFilterOpen && typeof document !== 'undefined' && createPortal(
+                      <div
+                        className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4"
+                        onClick={() => setIsCategoryFilterOpen(false)}
+                        role="dialog"
+                        aria-modal="true"
+                      >
+                        <div
+                          className="w-full max-w-xs bg-[#18181B] border border-[#27272A] rounded-2xl shadow-2xl p-4 flex flex-col gap-2 select-none"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <div className="flex items-center justify-between border-b border-[#27272A] pb-2">
+                            <div className="flex items-center gap-1.5">
+                              <Filter className="w-3.5 h-3.5 text-blue-400" />
+                              <span className="text-xs font-semibold text-white">Filter Chart Categories</span>
+                            </div>
+                            <div className="flex items-center gap-2">
+                              <button
+                                onClick={() => {
+                                  (props.spendingHiddenCategories || []).forEach((c) => props.onToggleSpendingCategory?.(c));
+                                }}
+                                className="text-[10px] text-blue-400 hover:underline cursor-pointer"
                               >
-                                <div className="flex items-center gap-2 min-w-0 pr-2">
-                                  <input
-                                    type="checkbox"
-                                    checked={isShown}
-                                    onChange={() => props.onToggleSpendingCategory?.(catName)}
-                                    className="rounded border-[#3F3F46] bg-[#18181B] text-emerald-500 focus:ring-emerald-500/20 cursor-pointer w-3.5 h-3.5"
-                                  />
-                                  <span
-                                    className="w-2 h-2 rounded-full shrink-0"
-                                    style={{ backgroundColor: catStyle?.dot || "#71717A" }}
-                                  />
-                                  <span className="font-medium truncate">
-                                    {getCategoryEmoji(catName)} {catName}
+                                Show All
+                              </button>
+                              <span className="text-[10px] text-zinc-600">·</span>
+                              <button
+                                onClick={() => {
+                                  allAvailableCategories.forEach((c) => {
+                                    if (!props.spendingHiddenCategories?.includes(c)) {
+                                      props.onToggleSpendingCategory?.(c);
+                                    }
+                                  });
+                                }}
+                                className="text-[10px] text-blue-400 hover:underline cursor-pointer"
+                              >
+                                Hide All
+                              </button>
+                              <button
+                                onClick={() => setIsCategoryFilterOpen(false)}
+                                aria-label="Close category filter"
+                                className="text-zinc-400 hover:text-white ml-1"
+                              >
+                                <X className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </div>
+
+                          <p className="text-[10px] text-zinc-400 px-0.5">
+                            Toggle categories to include or exclude them from the pie chart (e.g. uncheck Taxes to hide anomalies).
+                          </p>
+
+                          <div className="max-h-60 overflow-y-auto space-y-1 pr-1 mt-1 card-scroll-container">
+                            {allAvailableCategories.map((catName) => {
+                              const isShown = !(props.spendingHiddenCategories || []).includes(catName);
+                              const catStyle = getCategoryStyle(catName);
+                              return (
+                                <label
+                                  key={catName}
+                                  className={clsx(
+                                    "flex items-center justify-between p-1.5 rounded-lg border transition-all cursor-pointer text-xs",
+                                    isShown
+                                      ? "bg-[#27272A]/50 border-[#3F3F46]/50 text-white hover:bg-[#27272A]"
+                                      : "bg-[#18181B] border-[#27272A]/40 text-zinc-500 opacity-60 hover:opacity-80"
+                                  )}
+                                >
+                                  <div className="flex items-center gap-2 min-w-0 pr-2">
+                                    <input
+                                      type="checkbox"
+                                      checked={isShown}
+                                      onChange={() => props.onToggleSpendingCategory?.(catName)}
+                                      className="rounded border-[#3F3F46] bg-[#18181B] text-emerald-500 focus:ring-emerald-500/20 cursor-pointer w-3.5 h-3.5"
+                                    />
+                                    <span
+                                      className="w-2 h-2 rounded-full shrink-0"
+                                      style={{ backgroundColor: catStyle?.dot || "#71717A" }}
+                                    />
+                                    <span className="font-medium truncate">
+                                      {getCategoryEmoji(catName)} {catName}
+                                    </span>
+                                  </div>
+                                  <span className={clsx("text-[10px] font-mono shrink-0 px-1.5 py-0.5 rounded", isShown ? "bg-emerald-500/10 text-emerald-400" : "bg-zinc-800 text-zinc-500")}>
+                                    {isShown ? "Shown" : "Hidden"}
                                   </span>
-                                </div>
-                                <span className={clsx("text-[10px] font-mono shrink-0 px-1.5 py-0.5 rounded", isShown ? "bg-emerald-500/10 text-emerald-400" : "bg-zinc-800 text-zinc-500")}>
-                                  {isShown ? "Shown" : "Hidden"}
-                                </span>
-                              </label>
-                            );
-                          })}
+                                </label>
+                              );
+                            })}
+                          </div>
                         </div>
-                      </div>
+                      </div>,
+                      document.body
                     )}
                   </div>
                 )}
@@ -1530,17 +1589,15 @@ export function renderCardComponent(
   const retirementTotal = props.retirementTotalBalance || retirementAccounts.reduce((sum: number, a: any) => sum + Math.max(0, Number(a.balance) || 0), 0);
 
   // Real monthly inflow (normalized per active month + monthly rental gross rent)
-  const incomeTxs = props.transactions.filter((t: any) => isTrueIncomeTransaction(t));
+  const incomeTxs = props.transactions.filter((t: any) =>
+    isTrueIncomeTransaction(t, accountsList, classifications, props.transactions)
+  );
   const incomeMonthsCount = Math.max(1, new Set(incomeTxs.map((t: any) => String(t.date || '').slice(0, 7)).filter(Boolean)).size);
   const bankInflow = incomeTxs.reduce((sum: number, t: any) => sum + Number(t.amount), 0) / incomeMonthsCount;
   const realInflow = bankInflow + totalRentalMonthlyIncome;
 
   // Real spending (excluding internal transfers/payments)
-  const realSpending = props.totalSpending || Math.abs(
-    props.transactions
-      .filter((t: any) => isEligibleSpendTransaction(t, accountsList, classifications))
-      .reduce((sum: number, t: any) => sum + Number(t.amount), 0)
-  );
+  const realSpending = props.totalSpending || Math.max(0, computeNetSpendOutflow(props.transactions, accountsList, classifications));
 
   switch (cardId) {
     // ----------------------------------------------------
@@ -1562,7 +1619,7 @@ export function renderCardComponent(
 
           <div className="mt-2">
             <div className={clsx(isH1 ? "text-xl sm:text-2xl" : isH2 ? "text-2xl sm:text-3xl" : "text-3xl sm:text-4xl", "font-semibold tracking-tight tabular-nums text-[#F4F4F5]")}>
-              ${netWorthVal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              {netWorthVal < 0 ? '-' : ''}${Math.abs(netWorthVal).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
             </div>
           </div>
         </div>
@@ -1585,7 +1642,7 @@ export function renderCardComponent(
 
           <div className="mt-2">
             <div className={clsx(isH1 ? "text-xl sm:text-2xl" : isH2 ? "text-2xl sm:text-3xl" : "text-3xl sm:text-4xl", "font-semibold tracking-tight tabular-nums text-[#F4F4F5]")}>
-              ${cashVal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              {cashVal < 0 ? '-' : ''}${Math.abs(cashVal).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
             </div>
           </div>
         </div>
@@ -1676,7 +1733,7 @@ export function renderCardComponent(
 
           <div className="mt-2">
             <div className={clsx(isH1 ? "text-xl sm:text-2xl" : isH2 ? "text-2xl sm:text-3xl" : "text-3xl sm:text-4xl", "font-semibold tracking-tight tabular-nums text-[#F4F4F5]")}>
-              -${realSpending.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              {realSpending > 0 ? '-' : ''}${Math.abs(realSpending).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
             </div>
           </div>
         </div>
@@ -2444,7 +2501,7 @@ export function renderCardComponent(
             <span className={clsx("text-xs md:text-sm font-medium", THEME.textSecondary)}>{getTitle('spend_kpi_anomalous', 'Highest Outflow')}</span>
           </div>
           <div>
-            <div className={clsx(isH1 ? "text-xl sm:text-2xl" : isH2 ? "text-2xl sm:text-3xl" : "text-3xl sm:text-4xl", "font-semibold text-[#F4F4F5]")}>
+            <div className={clsx(isH1 ? "text-xl sm:text-2xl" : isH2 ? "text-2xl sm:text-3xl" : "text-3xl sm:text-4xl", "font-semibold text-[#F4F4F5] truncate")}>
               {displayCat}
             </div>
             <div className="text-xs text-[#A1A1AA] tabular-nums mt-0.5">
@@ -2472,7 +2529,7 @@ export function renderCardComponent(
             <span className={clsx("text-xs md:text-sm font-medium", THEME.textSecondary)}>{getTitle('spend_kpi_top_category', 'Top Category')}</span>
           </div>
           <div>
-            <div className={clsx(isH1 ? "text-xl sm:text-2xl" : isH2 ? "text-2xl sm:text-3xl" : "text-3xl sm:text-4xl", "font-semibold text-[#F4F4F5]")}>
+            <div className={clsx(isH1 ? "text-xl sm:text-2xl" : isH2 ? "text-2xl sm:text-3xl" : "text-3xl sm:text-4xl", "font-semibold text-[#F4F4F5] truncate")}>
               {topCat ? topCat.name : 'None'}
             </div>
             <div className="text-xs text-[#A1A1AA] tabular-nums mt-0.5">
@@ -2555,12 +2612,14 @@ export function renderCardComponent(
               </span>
               <button
                 onClick={() => props.setCreditCardCarouselIndex((props.creditCardCarouselIndex - 1 + props.creditCardAccounts.length) % props.creditCardAccounts.length)}
+                aria-label="Previous credit card"
                 className="p-1 rounded-md bg-zinc-800/60 border border-white/[0.05] text-[#A1A1AA] hover:text-[#F4F4F5]"
               >
                 <ChevronLeft className="w-3.5 h-3.5" />
               </button>
               <button
                 onClick={() => props.setCreditCardCarouselIndex((props.creditCardCarouselIndex + 1) % props.creditCardAccounts.length)}
+                aria-label="Next credit card"
                 className="p-1 rounded-md bg-zinc-800/60 border border-white/[0.05] text-[#A1A1AA] hover:text-[#F4F4F5]"
               >
                 <ChevronRight className="w-3.5 h-3.5" />
@@ -3316,6 +3375,7 @@ export function renderCardComponent(
           property={props.rentalProperty}
           onUpdateProperty={props.onUpdateRentalProperty || (() => {})}
           maintenanceExpenses={props.rentalExpenses || []}
+          upgrades={props.rentalUpgrades || []}
           onAddExpense={props.onAddRentalExpense || (() => {})}
           height={cardHeight}
           size={cardWidth}
@@ -3332,6 +3392,7 @@ export function renderCardComponent(
           property={props.rentalProperty}
           onUpdateProperty={props.onUpdateRentalProperty || (() => {})}
           maintenanceExpenses={props.rentalExpenses || []}
+          upgrades={props.rentalUpgrades || []}
           onAddExpense={props.onAddRentalExpense || (() => {})}
           height={cardHeight}
           size={cardWidth}
@@ -3347,6 +3408,7 @@ export function renderCardComponent(
           property={props.rentalProperty}
           onUpdateProperty={props.onUpdateRentalProperty || (() => {})}
           maintenanceExpenses={props.rentalExpenses || []}
+          upgrades={props.rentalUpgrades || []}
           onAddExpense={props.onAddRentalExpense || (() => {})}
           height={cardHeight}
           size={cardWidth}
@@ -3362,6 +3424,7 @@ export function renderCardComponent(
           property={props.rentalProperty}
           onUpdateProperty={props.onUpdateRentalProperty || (() => {})}
           maintenanceExpenses={props.rentalExpenses || []}
+          upgrades={props.rentalUpgrades || []}
           onAddExpense={props.onAddRentalExpense || (() => {})}
           height={cardHeight}
           size={cardWidth}
@@ -3377,6 +3440,7 @@ export function renderCardComponent(
           property={props.rentalProperty}
           onUpdateProperty={props.onUpdateRentalProperty || (() => {})}
           maintenanceExpenses={props.rentalExpenses || []}
+          upgrades={props.rentalUpgrades || []}
           onAddExpense={props.onAddRentalExpense || (() => {})}
           height={cardHeight}
           size={cardWidth}
@@ -3392,6 +3456,7 @@ export function renderCardComponent(
           property={props.rentalProperty}
           onUpdateProperty={props.onUpdateRentalProperty || (() => {})}
           maintenanceExpenses={props.rentalExpenses || []}
+          upgrades={props.rentalUpgrades || []}
           onAddExpense={props.onAddRentalExpense || (() => {})}
           height={cardHeight}
           size={cardWidth}
@@ -3434,6 +3499,7 @@ export function renderCardComponent(
           property={props.rentalProperty}
           onUpdateProperty={props.onUpdateRentalProperty || (() => {})}
           maintenanceExpenses={props.rentalExpenses || []}
+          upgrades={props.rentalUpgrades || []}
           onAddExpense={props.onAddRentalExpense || (() => {})}
           height={cardHeight}
           size={cardWidth}
@@ -3449,6 +3515,7 @@ export function renderCardComponent(
           property={props.rentalProperty}
           onUpdateProperty={props.onUpdateRentalProperty || (() => {})}
           maintenanceExpenses={props.rentalExpenses || []}
+          upgrades={props.rentalUpgrades || []}
           onAddExpense={props.onAddRentalExpense || (() => {})}
           height={cardHeight}
           size={cardWidth}
@@ -3469,11 +3536,11 @@ export function renderCardComponent(
           layoutDensity={props.layoutDensity}
           THEME={THEME}
           setActiveTab={props.setActiveTab}
-          cashTotal={isSimpleFinConnected ? realLiquidCash : undefined}
-          investmentsTotal={isSimpleFinConnected ? investTotal : undefined}
-          retirementTotal={isSimpleFinConnected ? retirementTotal : undefined}
-          liabilitiesTotal={isSimpleFinConnected ? realTotalLiabilities : undefined}
-          netWorthTotal={isSimpleFinConnected ? realNetWorth : undefined}
+          cashTotal={realLiquidCash}
+          investmentsTotal={investTotal}
+          retirementTotal={retirementTotal}
+          liabilitiesTotal={realTotalLiabilities}
+          netWorthTotal={realNetWorth}
           isSimpleFinConnected={isSimpleFinConnected}
         />
       );
@@ -3487,11 +3554,11 @@ export function renderCardComponent(
           layoutDensity={props.layoutDensity}
           THEME={THEME}
           setActiveTab={props.setActiveTab}
-          cashTotal={isSimpleFinConnected ? realLiquidCash : undefined}
-          investmentsTotal={isSimpleFinConnected ? investTotal : undefined}
-          retirementTotal={isSimpleFinConnected ? retirementTotal : undefined}
-          liabilitiesTotal={isSimpleFinConnected ? realTotalLiabilities : undefined}
-          netWorthTotal={isSimpleFinConnected ? realNetWorth : undefined}
+          cashTotal={realLiquidCash}
+          investmentsTotal={investTotal}
+          retirementTotal={retirementTotal}
+          liabilitiesTotal={realTotalLiabilities}
+          netWorthTotal={realNetWorth}
           isSimpleFinConnected={isSimpleFinConnected}
         />
       );
@@ -3504,11 +3571,11 @@ export function renderCardComponent(
           cardWidth={cardWidth}
           layoutDensity={props.layoutDensity}
           THEME={THEME}
-          cashTotal={isSimpleFinConnected ? realLiquidCash : undefined}
-          investmentsTotal={isSimpleFinConnected ? investTotal : undefined}
-          retirementTotal={isSimpleFinConnected ? retirementTotal : undefined}
-          liabilitiesTotal={isSimpleFinConnected ? realTotalLiabilities : undefined}
-          netWorthTotal={isSimpleFinConnected ? realNetWorth : undefined}
+          cashTotal={realLiquidCash}
+          investmentsTotal={investTotal}
+          retirementTotal={retirementTotal}
+          liabilitiesTotal={realTotalLiabilities}
+          netWorthTotal={realNetWorth}
           isSimpleFinConnected={isSimpleFinConnected}
         />
       );
@@ -3521,11 +3588,11 @@ export function renderCardComponent(
           cardWidth={cardWidth}
           layoutDensity={props.layoutDensity}
           THEME={THEME}
-          cashTotal={isSimpleFinConnected ? realLiquidCash : undefined}
-          investmentsTotal={isSimpleFinConnected ? investTotal : undefined}
-          retirementTotal={isSimpleFinConnected ? retirementTotal : undefined}
-          liabilitiesTotal={isSimpleFinConnected ? realTotalLiabilities : undefined}
-          netWorthTotal={isSimpleFinConnected ? realNetWorth : undefined}
+          cashTotal={realLiquidCash}
+          investmentsTotal={investTotal}
+          retirementTotal={retirementTotal}
+          liabilitiesTotal={realTotalLiabilities}
+          netWorthTotal={realNetWorth}
           isSimpleFinConnected={isSimpleFinConnected}
         />
       );
@@ -3538,11 +3605,11 @@ export function renderCardComponent(
           cardWidth={cardWidth}
           layoutDensity={props.layoutDensity}
           THEME={THEME}
-          cashTotal={isSimpleFinConnected ? realLiquidCash : undefined}
-          investmentsTotal={isSimpleFinConnected ? investTotal : undefined}
-          retirementTotal={isSimpleFinConnected ? retirementTotal : undefined}
-          liabilitiesTotal={isSimpleFinConnected ? realTotalLiabilities : undefined}
-          netWorthTotal={isSimpleFinConnected ? realNetWorth : undefined}
+          cashTotal={realLiquidCash}
+          investmentsTotal={investTotal}
+          retirementTotal={retirementTotal}
+          liabilitiesTotal={realTotalLiabilities}
+          netWorthTotal={realNetWorth}
           isSimpleFinConnected={isSimpleFinConnected}
         />
       );
@@ -3555,11 +3622,11 @@ export function renderCardComponent(
           cardWidth={cardWidth}
           layoutDensity={props.layoutDensity}
           THEME={THEME}
-          cashTotal={isSimpleFinConnected ? realLiquidCash : undefined}
-          investmentsTotal={isSimpleFinConnected ? investTotal : undefined}
-          retirementTotal={isSimpleFinConnected ? retirementTotal : undefined}
-          liabilitiesTotal={isSimpleFinConnected ? realTotalLiabilities : undefined}
-          netWorthTotal={isSimpleFinConnected ? realNetWorth : undefined}
+          cashTotal={realLiquidCash}
+          investmentsTotal={investTotal}
+          retirementTotal={retirementTotal}
+          liabilitiesTotal={realTotalLiabilities}
+          netWorthTotal={realNetWorth}
           isSimpleFinConnected={isSimpleFinConnected}
         />
       );
@@ -3572,11 +3639,11 @@ export function renderCardComponent(
           cardWidth={cardWidth}
           layoutDensity={props.layoutDensity}
           THEME={THEME}
-          cashTotal={isSimpleFinConnected ? realLiquidCash : undefined}
-          investmentsTotal={isSimpleFinConnected ? investTotal : undefined}
-          retirementTotal={isSimpleFinConnected ? retirementTotal : undefined}
-          liabilitiesTotal={isSimpleFinConnected ? realTotalLiabilities : undefined}
-          netWorthTotal={isSimpleFinConnected ? realNetWorth : undefined}
+          cashTotal={realLiquidCash}
+          investmentsTotal={investTotal}
+          retirementTotal={retirementTotal}
+          liabilitiesTotal={realTotalLiabilities}
+          netWorthTotal={realNetWorth}
           isSimpleFinConnected={isSimpleFinConnected}
         />
       );
@@ -3589,11 +3656,11 @@ export function renderCardComponent(
           cardWidth={cardWidth}
           layoutDensity={props.layoutDensity}
           THEME={THEME}
-          cashTotal={isSimpleFinConnected ? realLiquidCash : undefined}
-          investmentsTotal={isSimpleFinConnected ? investTotal : undefined}
-          retirementTotal={isSimpleFinConnected ? retirementTotal : undefined}
-          liabilitiesTotal={isSimpleFinConnected ? realTotalLiabilities : undefined}
-          netWorthTotal={isSimpleFinConnected ? realNetWorth : undefined}
+          cashTotal={realLiquidCash}
+          investmentsTotal={investTotal}
+          retirementTotal={retirementTotal}
+          liabilitiesTotal={realTotalLiabilities}
+          netWorthTotal={realNetWorth}
           isSimpleFinConnected={isSimpleFinConnected}
           isMobile={isMobile}
         />

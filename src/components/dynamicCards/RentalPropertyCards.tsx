@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Home, DollarSign, Percent, TrendingUp, ShieldCheck, Users, Wrench,
   Calendar, ArrowUpRight, ArrowDownRight, Edit3, Plus, CheckCircle,
@@ -20,15 +21,16 @@ import {
 } from 'recharts';
 import clsx from 'clsx';
 import { CardHeight, CardSize, getCardPadding } from '../../layoutConfig';
-import { RentalProperty, MaintenanceExpense, RentalCalculations } from '../../types/rental';
+import { RentalProperty, MaintenanceExpense, PropertyUpgrade, RentalCalculations } from '../../types/rental';
 import { calculateRentalMetrics } from '../../lib/rentalStorage';
-import { makeCurrencyAxisFormatter } from '../../lib/chartPlottingUtils';
+import { makeCurrencyAxisFormatter, useStableGradientId } from '../../lib/chartPlottingUtils';
 
 interface RentalCardProps {
   key?: React.Key;
   property: RentalProperty;
   onUpdateProperty: (updated: RentalProperty) => void;
   maintenanceExpenses: MaintenanceExpense[];
+  upgrades?: PropertyUpgrade[];
   onAddExpense: (expense: MaintenanceExpense) => void;
   height: CardHeight;
   size: CardSize;
@@ -48,6 +50,8 @@ interface RentalCardProps {
 export function RentalPropertyOverviewCard({
   property,
   onUpdateProperty,
+  maintenanceExpenses = [],
+  upgrades = [],
   height,
   size,
   layoutDensity,
@@ -57,7 +61,16 @@ export function RentalPropertyOverviewCard({
   const padding = getCardPadding(height, layoutDensity);
   const [isEditing, setIsEditing] = useState(false);
   const [editForm, setEditForm] = useState(property);
-  const metrics = calculateRentalMetrics(property);
+  const metrics = calculateRentalMetrics(property, upgrades, maintenanceExpenses);
+
+  useEffect(() => {
+    if (!isEditing) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsEditing(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isEditing]);
 
   const isH1 = height === 1;
   const isH2 = height === 2;
@@ -255,9 +268,17 @@ export function RentalPropertyOverviewCard({
       )}
 
       {/* Interactive Modal to Edit Property */}
-      {isEditing && (
-        <div className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-[#18181B] border border-[#27272A] rounded-2xl w-full max-w-lg p-5 sm:p-6 shadow-2xl text-[#F4F4F5] max-h-[90vh] overflow-y-auto no-scrollbar">
+      {isEditing && typeof document !== 'undefined' && createPortal(
+        <div
+          className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4"
+          onClick={() => setIsEditing(false)}
+          role="dialog"
+          aria-modal="true"
+        >
+          <div
+            className="bg-[#18181B] border border-[#27272A] rounded-2xl w-full max-w-lg p-5 sm:p-6 shadow-2xl text-[#F4F4F5] max-h-[90vh] overflow-y-auto no-scrollbar"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="flex items-center justify-between border-b border-[#27272A] pb-3 mb-4">
               <h3 className="font-bold text-base text-[#F4F4F5] flex items-center gap-2">
                 <Building className="w-4 h-4 text-emerald-400" />
@@ -266,6 +287,7 @@ export function RentalPropertyOverviewCard({
               <button
                 type="button"
                 onClick={() => setIsEditing(false)}
+                aria-label="Close modal"
                 className="text-[#A1A1AA] hover:text-[#F4F4F5] p-1 rounded-lg"
               >
                 <X className="w-5 h-5" />
@@ -391,7 +413,7 @@ export function RentalPropertyOverviewCard({
                       value={editForm.annualPropertyTax ?? (editForm.monthlyPropertyTax ? editForm.monthlyPropertyTax * 12 : 3600)}
                       onChange={(e) => {
                         const val = parseFloat(e.target.value) || 0;
-                        setEditForm({ ...editForm, annualPropertyTax: val, monthlyPropertyTax: Math.round(val / 12) });
+                        setEditForm({ ...editForm, annualPropertyTax: val, monthlyPropertyTax: val / 12 });
                       }}
                       className="w-full px-2 py-1.5 rounded-lg bg-[#27272A] border border-[#3F3F46] text-[#F4F4F5] text-xs font-mono"
                     />
@@ -403,7 +425,7 @@ export function RentalPropertyOverviewCard({
                       value={editForm.annualInsurance ?? (editForm.monthlyInsurance ? editForm.monthlyInsurance * 12 : 1440)}
                       onChange={(e) => {
                         const val = parseFloat(e.target.value) || 0;
-                        setEditForm({ ...editForm, annualInsurance: val, monthlyInsurance: Math.round(val / 12) });
+                        setEditForm({ ...editForm, annualInsurance: val, monthlyInsurance: val / 12 });
                       }}
                       className="w-full px-2 py-1.5 rounded-lg bg-[#27272A] border border-[#3F3F46] text-[#F4F4F5] text-xs font-mono"
                     />
@@ -415,7 +437,7 @@ export function RentalPropertyOverviewCard({
                       value={editForm.annualHoa ?? (editForm.monthlyHoa ? editForm.monthlyHoa * 12 : 0)}
                       onChange={(e) => {
                         const val = parseFloat(e.target.value) || 0;
-                        setEditForm({ ...editForm, annualHoa: val, monthlyHoa: Math.round(val / 12) });
+                        setEditForm({ ...editForm, annualHoa: val, monthlyHoa: val / 12 });
                       }}
                       className="w-full px-2 py-1.5 rounded-lg bg-[#27272A] border border-[#3F3F46] text-[#F4F4F5] text-xs font-mono"
                     />
@@ -540,7 +562,8 @@ export function RentalPropertyOverviewCard({
               </div>
             </form>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );
@@ -549,6 +572,8 @@ export function RentalPropertyOverviewCard({
 export function RentalCashflowPnlCard({
   property,
   onUpdateProperty,
+  maintenanceExpenses = [],
+  upgrades = [],
   height,
   size,
   layoutDensity,
@@ -556,7 +581,7 @@ export function RentalCashflowPnlCard({
 }: RentalCardProps) {
   const padding = getCardPadding(height, layoutDensity);
   const [viewMode, setViewMode] = useState<'monthly' | 'annual'>('monthly');
-  const metrics = calculateRentalMetrics(property);
+  const metrics = calculateRentalMetrics(property, upgrades, maintenanceExpenses);
   const isCash = property.monthlyMortgagePI === 0;
   const multiplier = viewMode === 'annual' ? 12 : 1;
   const isH1 = height === 1;
@@ -667,9 +692,15 @@ export function RentalCashflowPnlCard({
       </div>
 
       {/* Breakdown Rows */}
-      <div className="space-y-1.5 sm:space-y-2 flex-1 overflow-hidden no-scrollbar pr-1 text-xs">
+      <div className={clsx(
+        "flex-1 overflow-hidden no-scrollbar pr-1 text-xs",
+        isH2 ? "grid grid-cols-2 gap-1.5 content-start" : "space-y-1.5 sm:space-y-2"
+      )}>
         {/* Gross Rent */}
-        <div className="flex items-center justify-between p-1.5 sm:p-2 rounded-lg bg-[#18181B] border border-[#27272A]">
+        <div className={clsx(
+          "flex items-center justify-between p-1.5 sm:p-2 rounded-lg bg-[#18181B] border border-[#27272A]",
+          isH2 && "col-span-2"
+        )}>
           <span className="font-medium text-[#F4F4F5] flex items-center gap-1.5 truncate">
             <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" />
             Gross Rental Income ({property.units.length} units)
@@ -682,7 +713,7 @@ export function RentalCashflowPnlCard({
           <div className="flex items-center justify-between p-1.5 sm:p-2 rounded-lg bg-[#18181B]/70 border border-[#27272A]">
             <span className="text-[#A1A1AA] flex items-center gap-1.5 truncate">
               <span className="w-2 h-2 rounded-full bg-rose-400 shrink-0" />
-              Mortgage Principal & Interest (P&I)
+              {isH2 ? 'Mortgage P&I' : 'Mortgage Principal & Interest (P&I)'}
             </span>
             <span className="font-mono text-[#F4F4F5] shrink-0 pl-2">-${Math.round(mortgagePI).toLocaleString()}</span>
           </div>
@@ -692,7 +723,7 @@ export function RentalCashflowPnlCard({
         <div className="flex items-center justify-between p-1.5 sm:p-2 rounded-lg bg-[#18181B]/70 border border-[#27272A]">
           <span className="text-[#A1A1AA] flex items-center gap-1.5 truncate">
             <span className="w-2 h-2 rounded-full bg-amber-400 shrink-0" />
-            Property Taxes (Annual: ${annualTax.toLocaleString()})
+            {isH2 ? 'Property Taxes' : `Property Taxes (Annual: $${annualTax.toLocaleString()})`}
           </span>
           <span className="font-mono text-[#F4F4F5] shrink-0 pl-2">-${Math.round(propertyTax).toLocaleString()}</span>
         </div>
@@ -701,7 +732,7 @@ export function RentalCashflowPnlCard({
         <div className="flex items-center justify-between p-1.5 sm:p-2 rounded-lg bg-[#18181B]/70 border border-[#27272A]">
           <span className="text-[#A1A1AA] flex items-center gap-1.5 truncate">
             <span className="w-2 h-2 rounded-full bg-blue-400 shrink-0" />
-            Hazard & Landlord Insurance (Annual: ${annualIns.toLocaleString()})
+            {isH2 ? 'Insurance' : `Hazard & Landlord Insurance (Annual: $${annualIns.toLocaleString()})`}
           </span>
           <span className="font-mono text-[#F4F4F5] shrink-0 pl-2">-${Math.round(insurance).toLocaleString()}</span>
         </div>
@@ -711,7 +742,7 @@ export function RentalCashflowPnlCard({
           <div className="flex items-center justify-between p-1.5 sm:p-2 rounded-lg bg-[#18181B]/70 border border-[#27272A]">
             <span className="text-[#A1A1AA] flex items-center gap-1.5 truncate">
               <span className="w-2 h-2 rounded-full bg-cyan-400 shrink-0" />
-              HOA Dues (Annual: ${annualHoa.toLocaleString()})
+              {isH2 ? 'HOA Dues' : `HOA Dues (Annual: $${annualHoa.toLocaleString()})`}
             </span>
             <span className="font-mono text-[#F4F4F5] shrink-0 pl-2">-${Math.round(hoa).toLocaleString()}</span>
           </div>
@@ -721,7 +752,7 @@ export function RentalCashflowPnlCard({
         <div className="flex items-center justify-between p-1.5 sm:p-2 rounded-lg bg-[#18181B]/70 border border-[#27272A]">
           <span className="text-[#A1A1AA] flex items-center gap-1.5 truncate">
             <span className="w-2 h-2 rounded-full bg-purple-400 shrink-0" />
-            Maintenance & CapEx (Annual: ${annualMaint.toLocaleString()})
+            {isH2 ? 'Maintenance' : `Maintenance & CapEx (Annual: $${annualMaint.toLocaleString()})`}
           </span>
           <span className="font-mono text-[#F4F4F5] shrink-0 pl-2">-${Math.round(maintenanceEst).toLocaleString()}</span>
         </div>
@@ -731,7 +762,7 @@ export function RentalCashflowPnlCard({
           <div className="flex items-center justify-between p-1.5 sm:p-2 rounded-lg bg-[#18181B]/70 border border-[#27272A]">
             <span className="text-[#A1A1AA] flex items-center gap-1.5 truncate">
               <span className="w-2 h-2 rounded-full bg-indigo-400 shrink-0" />
-              Management Fee (Annual: ${annualMgmt.toLocaleString()})
+              {isH2 ? 'Mgmt Fee' : `Management Fee (Annual: $${annualMgmt.toLocaleString()})`}
             </span>
             <span className="font-mono text-[#F4F4F5] shrink-0 pl-2">-${Math.round(mgmtFee).toLocaleString()}</span>
           </div>
@@ -743,13 +774,15 @@ export function RentalCashflowPnlCard({
 
 export function RentalInvestmentMetricsCard({
   property,
+  maintenanceExpenses = [],
+  upgrades = [],
   height,
   size,
   layoutDensity,
   THEME,
 }: RentalCardProps) {
   const padding = getCardPadding(height, layoutDensity);
-  const metrics = calculateRentalMetrics(property);
+  const metrics = calculateRentalMetrics(property, upgrades, maintenanceExpenses);
   const isCash = property.monthlyMortgagePI === 0;
   const invested = property.initialCashInvested || property.purchasePrice || 350000;
   const appreciation = property.estimatedMarketValue * 0.03;
@@ -1199,9 +1232,17 @@ export function RentalMaintenanceCapexCard({
       </div>
 
       {/* Modal to Log Expense */}
-      {isModalOpen && (
-        <div className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-[#18181B] border border-[#27272A] rounded-2xl w-full max-w-md p-5 shadow-2xl text-[#F4F4F5] max-h-[90vh] overflow-y-auto card-scroll-container">
+      {isModalOpen && typeof document !== 'undefined' && createPortal(
+        <div
+          className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4"
+          onClick={() => setIsModalOpen(false)}
+          role="dialog"
+          aria-modal="true"
+        >
+          <div
+            className="bg-[#18181B] border border-[#27272A] rounded-2xl w-full max-w-md p-5 shadow-2xl text-[#F4F4F5] max-h-[90vh] overflow-y-auto card-scroll-container"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="flex items-center justify-between border-b border-[#27272A] pb-3 mb-4">
               <h3 className="font-bold text-sm text-[#F4F4F5] flex items-center gap-2">
                 <Wrench className="w-4 h-4 text-amber-400" />
@@ -1210,6 +1251,7 @@ export function RentalMaintenanceCapexCard({
               <button
                 type="button"
                 onClick={() => setIsModalOpen(false)}
+                aria-label="Close modal"
                 className="text-[#A1A1AA] hover:text-[#F4F4F5]"
               >
                 <X className="w-5 h-5" />
@@ -1299,7 +1341,8 @@ export function RentalMaintenanceCapexCard({
               </div>
             </form>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );
@@ -1308,24 +1351,23 @@ export function RentalMaintenanceCapexCard({
 export function RentalTaxDepreciationCard({
   property,
   maintenanceExpenses = [],
+  upgrades = [],
   height,
   size,
   layoutDensity,
   THEME,
 }: RentalCardProps) {
   const padding = getCardPadding(height, layoutDensity);
-  const metrics = calculateRentalMetrics(property, [], maintenanceExpenses);
+  const metrics = calculateRentalMetrics(property, upgrades, maintenanceExpenses);
   const isH1 = height === 1;
   const isH2 = height === 2;
   const isSmall = size === 'small';
 
-  const mortgage = Number(property.mortgageBalance) || 0;
-  const interestRatePct = Number(property.interestRate) || 0;
-  const estimatedAnnualInterest = (mortgage > 0 && interestRatePct > 0)
-    ? mortgage * (interestRatePct / 100)
-    : (Number(property.monthlyMortgagePI) || 0) * 12 * 0.65;
+  const recoveryYears = metrics.recoveryYears;
+  const estimatedAnnualInterest = metrics.estimatedAnnualInterest;
   const annualOpEx = metrics.monthlyOperatingExpenses * 12;
-  const taxableIncome = Math.max(0, metrics.annualGrossRent - annualOpEx - estimatedAnnualInterest - metrics.annualDepreciation);
+  const immediateDeductions = metrics.immediateDeductions;
+  const taxableIncome = metrics.taxableRentalIncome;
   const shieldPct = metrics.annualGrossRent > 0 ? Math.min(100, (metrics.taxShieldedIncome / metrics.annualGrossRent) * 100) : 100;
 
   if (isH1) {
@@ -1346,7 +1388,7 @@ export function RentalTaxDepreciationCard({
           <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 font-semibold block">
             {shieldPct.toFixed(0)}% Tax Shielded
           </span>
-          <span className="text-[10px] text-[#71717A] mt-0.5 block truncate">27.5-Yr Basis</span>
+          <span className="text-[10px] text-[#71717A] mt-0.5 block truncate">{recoveryYears}-Yr Basis</span>
         </div>
       </div>
     );
@@ -1362,7 +1404,9 @@ export function RentalTaxDepreciationCard({
           </div>
           <div className="min-w-0">
             <h3 className="font-bold text-xs sm:text-base text-[#F4F4F5] truncate">Schedule E Tax Shield & Depreciation</h3>
-            <p className="text-[11px] sm:text-xs text-[#A1A1AA] truncate">27.5-Year Residential Asset Depreciation</p>
+            <p className="text-[11px] sm:text-xs text-[#A1A1AA] truncate">
+              {recoveryYears}-Year {property.propertyType === 'commercial' ? 'Commercial' : 'Residential'} MACRS Asset Depreciation
+            </p>
           </div>
         </div>
       </div>
@@ -1375,7 +1419,7 @@ export function RentalTaxDepreciationCard({
           </span>
         </div>
         <p className="text-[10px] sm:text-[11px] text-[#71717A] truncate">
-          Calculated on ${(property.purchasePrice - property.landValue).toLocaleString()} building basis over 27.5 years.
+          Calculated on ${Math.max(0, (property.purchasePrice || 0) - (property.landValue || 0)).toLocaleString()} building basis over {recoveryYears} years (+ CapEx upgrades).
         </p>
       </div>
 
@@ -1384,7 +1428,7 @@ export function RentalTaxDepreciationCard({
           <span className="text-[#A1A1AA] text-[11px] sm:text-xs">Annual Gross Rent Collected</span>
           <span className="font-semibold text-[#F4F4F5] font-mono text-xs sm:text-sm">+${Math.round(metrics.annualGrossRent).toLocaleString()}</span>
         </div>
-        {property.monthlyMortgagePI > 0 && (
+        {estimatedAnnualInterest > 0 && (
           <div className="flex items-center justify-between p-1.5 sm:p-2 rounded-lg bg-[#18181B] border border-[#27272A]">
             <span className="text-[#A1A1AA] text-[11px] sm:text-xs">Estimated Mortgage Interest Write-Off</span>
             <span className="font-semibold text-rose-400 font-mono text-xs sm:text-sm">-${Math.round(estimatedAnnualInterest).toLocaleString()}</span>
@@ -1392,10 +1436,10 @@ export function RentalTaxDepreciationCard({
         )}
         <div className="flex items-center justify-between p-1.5 sm:p-2 rounded-lg bg-[#18181B] border border-[#27272A]">
           <span className="text-[#A1A1AA] text-[11px] sm:text-xs">Operating Expenses (Tax, Ins, Maint)</span>
-          <span className="font-semibold text-rose-400 font-mono text-xs sm:text-sm">-${Math.round(annualOpEx).toLocaleString()}</span>
+          <span className="font-semibold text-rose-400 font-mono text-xs sm:text-sm">-${Math.round(annualOpEx + immediateDeductions).toLocaleString()}</span>
         </div>
         <div className="flex items-center justify-between p-1.5 sm:p-2 rounded-lg bg-[#18181B] border border-[#27272A]">
-          <span className="text-[#A1A1AA] text-[11px] sm:text-xs">Residential Building Depreciation</span>
+          <span className="text-[#A1A1AA] text-[11px] sm:text-xs">MACRS Depreciation ({recoveryYears}-Yr + Upgrades)</span>
           <span className="font-semibold text-emerald-400 font-mono text-xs sm:text-sm">-${Math.round(metrics.annualDepreciation).toLocaleString()}</span>
         </div>
       </div>
@@ -1532,6 +1576,7 @@ export function RentalStatGrossIncomeCard({ property, THEME, layoutDensity }: Re
 export function RentalCashflowTrendCard({
   property,
   maintenanceExpenses = [],
+  upgrades = [],
   height = 3,
   size = 'medium',
   layoutDensity,
@@ -1539,7 +1584,8 @@ export function RentalCashflowTrendCard({
 }: RentalCardProps) {
   const padding = getCardPadding(height, layoutDensity);
   const [chartType, setChartType] = useState<'area' | 'bar'>('area');
-  const metrics = calculateRentalMetrics(property);
+  const metrics = calculateRentalMetrics(property, upgrades, maintenanceExpenses);
+  const cashflowGradId = useStableGradientId('colorCashflow');
   const isCash = property.monthlyMortgagePI === 0;
   const isH1 = height === 1;
   const isH2 = height === 2;
@@ -1654,36 +1700,38 @@ export function RentalCashflowTrendCard({
       </div>
 
       {/* KPI Stats Strip */}
-      <div className="grid grid-cols-3 gap-2 mb-2 sm:mb-3 shrink-0">
-        <div className="p-2 sm:p-2.5 rounded-xl bg-[#18181B] border border-[#27272A]">
-          <span className="text-[10px] text-[#A1A1AA] uppercase tracking-wider block font-medium">Avg Net / Mo</span>
-          <span className="text-sm sm:text-base font-bold text-emerald-400 font-mono mt-0.5 block">
-            +${avgMonthlyNet.toLocaleString()}
-          </span>
-        </div>
+      {!isH2 && (
+        <div className="grid grid-cols-3 gap-2 mb-2 sm:mb-3 shrink-0">
+          <div className="p-2 sm:p-2.5 rounded-xl bg-[#18181B] border border-[#27272A]">
+            <span className="text-[10px] text-[#A1A1AA] uppercase tracking-wider block font-medium">Avg Net / Mo</span>
+            <span className="text-sm sm:text-base font-bold text-emerald-400 font-mono mt-0.5 block">
+              +${avgMonthlyNet.toLocaleString()}
+            </span>
+          </div>
 
-        <div className="p-2 sm:p-2.5 rounded-xl bg-[#18181B] border border-[#27272A]">
-          <span className="text-[10px] text-[#A1A1AA] uppercase tracking-wider block font-medium">Gross Inflow</span>
-          <span className="text-sm sm:text-base font-bold text-[#F4F4F5] font-mono mt-0.5 block">
-            ${baseGross.toLocaleString()}/mo
-          </span>
-        </div>
+          <div className="p-2 sm:p-2.5 rounded-xl bg-[#18181B] border border-[#27272A]">
+            <span className="text-[10px] text-[#A1A1AA] uppercase tracking-wider block font-medium">Gross Inflow</span>
+            <span className="text-sm sm:text-base font-bold text-[#F4F4F5] font-mono mt-0.5 block">
+              ${baseGross.toLocaleString()}/mo
+            </span>
+          </div>
 
-        <div className="p-2 sm:p-2.5 rounded-xl bg-[#18181B] border border-[#27272A]">
-          <span className="text-[10px] text-[#A1A1AA] uppercase tracking-wider block font-medium">Net Margin</span>
-          <span className="text-sm sm:text-base font-bold text-emerald-400 font-mono mt-0.5 block">
-            {baseGross > 0 ? ((avgMonthlyNetExact / baseGross) * 100).toFixed(1) : '0.0'}%
-          </span>
+          <div className="p-2 sm:p-2.5 rounded-xl bg-[#18181B] border border-[#27272A]">
+            <span className="text-[10px] text-[#A1A1AA] uppercase tracking-wider block font-medium">Net Margin</span>
+            <span className="text-sm sm:text-base font-bold text-emerald-400 font-mono mt-0.5 block">
+              {baseGross > 0 ? ((avgMonthlyNetExact / baseGross) * 100).toFixed(1) : '0.0'}%
+            </span>
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Responsive Graph Container */}
-      <div className={clsx('w-full min-h-[140px] flex-1 mt-1', isH2 ? 'h-[140px]' : 'h-[190px]')}>
+      <div className="w-full flex-1 min-h-0 mt-1 relative">
         <ResponsiveContainer width="100%" height="100%">
           {chartType === 'area' ? (
             <AreaChart data={chartData} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
               <defs>
-                <linearGradient id="colorCashflow" x1="0" y1="0" x2="0" y2="1">
+                <linearGradient id={cashflowGradId} x1="0" y1="0" x2="0" y2="1">
                   <stop offset="5%" stopColor="#10b981" stopOpacity={0.4} />
                   <stop offset="95%" stopColor="#10b981" stopOpacity={0.0} />
                 </linearGradient>
@@ -1718,7 +1766,7 @@ export function RentalCashflowTrendCard({
                 stroke="#10b981"
                 strokeWidth={2.5}
                 fillOpacity={1}
-                fill="url(#colorCashflow)"
+                fill={`url(#${cashflowGradId})`}
                 dot={false}
                 activeDot={{ r: 4, stroke: '#10b981', strokeWidth: 2, fill: '#18181B' }}
               />
@@ -1777,6 +1825,8 @@ export function RentalCashflowTrendCard({
 // =========================================================================
 export function RentalEquityOverTimeCard({
   property,
+  maintenanceExpenses = [],
+  upgrades = [],
   height = 3,
   size = 'medium',
   layoutDensity,
@@ -1784,7 +1834,9 @@ export function RentalEquityOverTimeCard({
 }: RentalCardProps) {
   const padding = getCardPadding(height, layoutDensity);
   const [timeframe, setTimeframe] = useState<'5yr' | '10yr' | '30yr'>('10yr');
-  const metrics = calculateRentalMetrics(property);
+  const metrics = calculateRentalMetrics(property, upgrades, maintenanceExpenses);
+  const equityGradId = useStableGradientId('colorEquity');
+  const loanGradId = useStableGradientId('colorLoan');
   const isCash = property.monthlyMortgagePI === 0;
   const isH1 = height === 1;
   const isH2 = height === 2;
@@ -1907,48 +1959,50 @@ export function RentalEquityOverTimeCard({
       </div>
 
       {/* Metric Cards Row */}
-      <div className="grid grid-cols-3 gap-2 mb-2 sm:mb-3 shrink-0">
-        <div className="p-2 sm:p-2.5 rounded-xl bg-[#18181B] border border-[#27272A]">
-          <span className="text-[10px] text-[#A1A1AA] uppercase tracking-wider block font-medium">Current Equity</span>
-          <span className="text-sm sm:text-base font-bold text-[#F4F4F5] font-mono mt-0.5 block">
-            ${metrics.equity.toLocaleString()}
-          </span>
-          <span className="text-[10px] text-emerald-400 block">
-            {isCash ? '100% Owned' : `${(100 - metrics.loanToValue).toFixed(1)}% Owned`}
-          </span>
-        </div>
+      {!isH2 && (
+        <div className="grid grid-cols-3 gap-2 mb-2 sm:mb-3 shrink-0">
+          <div className="p-2 sm:p-2.5 rounded-xl bg-[#18181B] border border-[#27272A]">
+            <span className="text-[10px] text-[#A1A1AA] uppercase tracking-wider block font-medium">Current Equity</span>
+            <span className="text-sm sm:text-base font-bold text-[#F4F4F5] font-mono mt-0.5 block">
+              ${metrics.equity.toLocaleString()}
+            </span>
+            <span className="text-[10px] text-emerald-400 block">
+              {isCash ? '100% Owned' : `${(100 - metrics.loanToValue).toFixed(1)}% Owned`}
+            </span>
+          </div>
 
-        <div className="p-2 sm:p-2.5 rounded-xl bg-[#18181B] border border-blue-500/20">
-          <span className="text-[10px] text-blue-400 uppercase tracking-wider block font-medium">
-            Projected ({timeframe})
-          </span>
-          <span className="text-sm sm:text-base font-bold text-blue-400 font-mono mt-0.5 block">
-            ${projectedEndingEquity.toLocaleString()}
-          </span>
-          <span className="text-[10px] text-[#71717A] block">At 3.2% CAGR</span>
-        </div>
+          <div className="p-2 sm:p-2.5 rounded-xl bg-[#18181B] border border-blue-500/20">
+            <span className="text-[10px] text-blue-400 uppercase tracking-wider block font-medium">
+              Projected ({timeframe})
+            </span>
+            <span className="text-sm sm:text-base font-bold text-blue-400 font-mono mt-0.5 block">
+              ${projectedEndingEquity.toLocaleString()}
+            </span>
+            <span className="text-[10px] text-[#71717A] block">At 3.2% CAGR</span>
+          </div>
 
-        <div className="p-2 sm:p-2.5 rounded-xl bg-[#18181B] border border-emerald-500/20">
-          <span className="text-[10px] text-emerald-400 uppercase tracking-wider block font-medium">Equity Built</span>
-          <span className="text-sm sm:text-base font-bold text-emerald-400 font-mono mt-0.5 block">
-            +${equityGrowth.toLocaleString()}
-          </span>
-          <span className="text-[10px] text-[#71717A] block">
-            +{metrics.equity > 0 ? Math.round((equityGrowthExact / metrics.equity) * 100) : 0}% Gain
-          </span>
+          <div className="p-2 sm:p-2.5 rounded-xl bg-[#18181B] border border-emerald-500/20">
+            <span className="text-[10px] text-emerald-400 uppercase tracking-wider block font-medium">Equity Built</span>
+            <span className="text-sm sm:text-base font-bold text-emerald-400 font-mono mt-0.5 block">
+              +${equityGrowth.toLocaleString()}
+            </span>
+            <span className="text-[10px] text-[#71717A] block">
+              +{metrics.equity > 0 ? Math.round((equityGrowthExact / metrics.equity) * 100) : 0}% Gain
+            </span>
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Chart Canvas */}
-      <div className={clsx('w-full min-h-[140px] flex-1 mt-1', isH2 ? 'h-[140px]' : 'h-[190px]')}>
+      <div className="w-full flex-1 min-h-0 mt-1 relative">
         <ResponsiveContainer width="100%" height="100%">
           <AreaChart data={projectionData} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
             <defs>
-              <linearGradient id="colorEquity" x1="0" y1="0" x2="0" y2="1">
+              <linearGradient id={equityGradId} x1="0" y1="0" x2="0" y2="1">
                 <stop offset="5%" stopColor="#3b82f6" stopOpacity={0.4} />
                 <stop offset="95%" stopColor="#3b82f6" stopOpacity={0.0} />
               </linearGradient>
-              <linearGradient id="colorLoan" x1="0" y1="0" x2="0" y2="1">
+              <linearGradient id={loanGradId} x1="0" y1="0" x2="0" y2="1">
                 <stop offset="5%" stopColor="#f43f5e" stopOpacity={0.3} />
                 <stop offset="95%" stopColor="#f43f5e" stopOpacity={0.0} />
               </linearGradient>
@@ -1987,7 +2041,7 @@ export function RentalEquityOverTimeCard({
               stroke="#3b82f6"
               strokeWidth={2.5}
               fillOpacity={1}
-              fill="url(#colorEquity)"
+              fill={`url(#${equityGradId})`}
               dot={false}
               activeDot={{ r: 4, stroke: '#3b82f6', strokeWidth: 2, fill: '#18181B' }}
             />
@@ -2000,7 +2054,7 @@ export function RentalEquityOverTimeCard({
                 strokeWidth={1.5}
                 strokeDasharray="4 4"
                 fillOpacity={1}
-                fill="url(#colorLoan)"
+                fill={`url(#${loanGradId})`}
                 dot={false}
                 activeDot={{ r: 4, stroke: '#f43f5e', strokeWidth: 2, fill: '#18181B' }}
               />

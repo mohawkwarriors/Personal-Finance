@@ -13,7 +13,8 @@ import {
   savePlotGranularity,
   generateAccountTrajectory,
   aggregateAccountSnapshots,
-  makeCurrencyAxisFormatter
+  makeCurrencyAxisFormatter,
+  useStableGradientId
 } from '../../lib/chartPlottingUtils';
 
 // Demo datasets
@@ -274,7 +275,7 @@ export const AssetsLiabilitiesHistoryCard: React.FC<AssetsLiabilitiesHistoryCard
             <span>{getTitle('nw_assets_liabilities_history', 'Assets & Liabilities History')}</span>
             
             {/* Account Settings Overlay Dropdown Select Box (Only visible when Settings is on) */}
-            {props.isEditMode && (
+            {props.isEditMode && !isH1 && (
               <div className="relative inline-block text-left" ref={containerRef}>
                 <button
                   onClick={() => setIsSettingsOpen(!isSettingsOpen)}
@@ -295,7 +296,7 @@ export const AssetsLiabilitiesHistoryCard: React.FC<AssetsLiabilitiesHistoryCard
                         <button onClick={selectNone} className="text-[10px] text-blue-400 hover:underline cursor-pointer">None</button>
                       </div>
                     </div>
-                    <div className="max-h-48 overflow-y-auto space-y-1 pr-1">
+                    <div className={clsx("overflow-y-auto space-y-1 pr-1 card-scroll-container", cardHeight === 2 ? "max-h-28" : "max-h-48")}>
                       {candidateAccounts.map(a => (
                         <label key={a.id} className="flex items-center justify-between p-1.5 rounded hover:bg-[#27272A] cursor-pointer text-xs transition-colors">
                           <div className="flex items-center gap-2 min-w-0 pr-2">
@@ -429,6 +430,7 @@ export const CashMonthlyTrendCard: React.FC<CashMonthlyTrendCardProps> = (props)
   const [granularity, setGranularity] = useState<PlotGranularity>(() => {
     return getSavedPlotGranularity('cash_monthly_trend', 'monthly');
   });
+  const cashGradId = useStableGradientId('cashGradientDynamic');
 
   useEffect(() => {
     const onSync = () => setGranularity(getSavedPlotGranularity('cash_monthly_trend', 'monthly'));
@@ -541,7 +543,7 @@ export const CashMonthlyTrendCard: React.FC<CashMonthlyTrendCardProps> = (props)
             <span>{getTitle('cash_monthly_trend', 'Monthly Cash Balance')}</span>
             
             {/* Account Settings Overlay Dropdown Select Box (Only visible when Settings is on) */}
-            {props.isEditMode && (
+            {props.isEditMode && !isH1 && (
               <div className="relative inline-block text-left" ref={containerRef}>
                 <button
                   onClick={() => setIsSettingsOpen(!isSettingsOpen)}
@@ -562,7 +564,7 @@ export const CashMonthlyTrendCard: React.FC<CashMonthlyTrendCardProps> = (props)
                         <button onClick={selectNone} className="text-[10px] text-blue-400 hover:underline cursor-pointer">None</button>
                       </div>
                     </div>
-                    <div className="max-h-48 overflow-y-auto space-y-1 pr-1">
+                    <div className={clsx("overflow-y-auto space-y-1 pr-1 card-scroll-container", cardHeight === 2 ? "max-h-28" : "max-h-48")}>
                       {candidateAccounts.map(a => (
                         <label key={a.id} className="flex items-center justify-between p-1.5 rounded hover:bg-[#27272A] cursor-pointer text-xs transition-colors">
                           <div className="flex items-center gap-2 min-w-0 pr-2">
@@ -638,7 +640,7 @@ export const CashMonthlyTrendCard: React.FC<CashMonthlyTrendCardProps> = (props)
           <ResponsiveContainer width="100%" height="100%">
             <AreaChart data={scaledData} margin={{ top: 5, right: 10, left: 0, bottom: 0 }}>
               <defs>
-                <linearGradient id="cashGradientDynamic" x1="0" y1="0" x2="0" y2="1">
+                <linearGradient id={cashGradId} x1="0" y1="0" x2="0" y2="1">
                   <stop offset="5%" stopColor="#10B981" stopOpacity={0.35} />
                   <stop offset="95%" stopColor="#10B981" stopOpacity={0} />
                 </linearGradient>
@@ -663,7 +665,7 @@ export const CashMonthlyTrendCard: React.FC<CashMonthlyTrendCardProps> = (props)
                 stroke="#10B981"
                 strokeWidth={2.5}
                 fillOpacity={1}
-                fill="url(#cashGradientDynamic)"
+                fill={`url(#${cashGradId})`}
                 dot={false}
                 activeDot={{ r: 4, stroke: '#10B981', strokeWidth: 2, fill: '#18181B' }}
               />
@@ -709,6 +711,10 @@ export const InvestPortfolioTrendCard: React.FC<InvestPortfolioTrendCardProps> =
   const [granularity, setGranularity] = useState<PlotGranularity>(() => {
     return getSavedPlotGranularity('inv_portfolio_trend', 'monthly');
   });
+  const invTotalGradId = useStableGradientId('invNonRetTotalGradDynamic');
+  const invSaahirGradId = useStableGradientId('invNonRetSaahirGradDynamic');
+  const invYasmeenGradId = useStableGradientId('invNonRetYasmeenGradDynamic');
+  const invJointGradId = useStableGradientId('invNonRetJointGradDynamic');
 
   useEffect(() => {
     const onSync = () => setGranularity(getSavedPlotGranularity('inv_portfolio_trend', 'monthly'));
@@ -840,7 +846,7 @@ export const InvestPortfolioTrendCard: React.FC<InvestPortfolioTrendCardProps> =
             <span>{getTitle('inv_portfolio_trend', 'Investments')}</span>
             
             {/* Account Settings Overlay Dropdown Select Box (Only visible when Settings is on) */}
-            {props.isEditMode && (
+            {props.isEditMode && !isH1 && (
               <div className="relative inline-block text-left" ref={containerRef}>
                 <button
                   onClick={() => setIsSettingsOpen(!isSettingsOpen)}
@@ -861,7 +867,7 @@ export const InvestPortfolioTrendCard: React.FC<InvestPortfolioTrendCardProps> =
                         <button onClick={selectNone} className="text-[10px] text-blue-400 hover:underline cursor-pointer">None</button>
                       </div>
                     </div>
-                    <div className="max-h-48 overflow-y-auto space-y-1 pr-1">
+                    <div className={clsx("overflow-y-auto space-y-1 pr-1 card-scroll-container", cardHeight === 2 ? "max-h-28" : "max-h-48")}>
                       {candidateAccounts.map(a => (
                         <label key={a.id} className="flex items-center justify-between p-1.5 rounded hover:bg-[#27272A] cursor-pointer text-xs transition-colors">
                           <div className="flex items-center gap-2 min-w-0 pr-2">
@@ -954,19 +960,19 @@ export const InvestPortfolioTrendCard: React.FC<InvestPortfolioTrendCardProps> =
           <ResponsiveContainer width="100%" height="100%">
             <AreaChart data={scaledData} margin={{ top: 5, right: 10, left: 0, bottom: 0 }}>
               <defs>
-                <linearGradient id="invNonRetTotalGradDynamic" x1="0" y1="0" x2="0" y2="1">
+                <linearGradient id={invTotalGradId} x1="0" y1="0" x2="0" y2="1">
                   <stop offset="5%" stopColor="#10B981" stopOpacity={0.35} />
                   <stop offset="95%" stopColor="#10B981" stopOpacity={0.02} />
                 </linearGradient>
-                <linearGradient id="invNonRetSaahirGradDynamic" x1="0" y1="0" x2="0" y2="1">
+                <linearGradient id={invSaahirGradId} x1="0" y1="0" x2="0" y2="1">
                   <stop offset="5%" stopColor="#10B981" stopOpacity={0.35} />
                   <stop offset="95%" stopColor="#10B981" stopOpacity={0.02} />
                 </linearGradient>
-                <linearGradient id="invNonRetYasmeenGradDynamic" x1="0" y1="0" x2="0" y2="1">
+                <linearGradient id={invYasmeenGradId} x1="0" y1="0" x2="0" y2="1">
                   <stop offset="5%" stopColor="#A855F7" stopOpacity={0.35} />
                   <stop offset="95%" stopColor="#A855F7" stopOpacity={0.02} />
                 </linearGradient>
-                <linearGradient id="invNonRetJointGradDynamic" x1="0" y1="0" x2="0" y2="1">
+                <linearGradient id={invJointGradId} x1="0" y1="0" x2="0" y2="1">
                   <stop offset="5%" stopColor="#6366F1" stopOpacity={0.35} />
                   <stop offset="95%" stopColor="#6366F1" stopOpacity={0.02} />
                 </linearGradient>
@@ -992,7 +998,7 @@ export const InvestPortfolioTrendCard: React.FC<InvestPortfolioTrendCardProps> =
                   name="Total Investments"
                   stroke="#10B981"
                   strokeWidth={2.5}
-                  fill="url(#invNonRetTotalGradDynamic)"
+                  fill={`url(#${invTotalGradId})`}
                   dot={false}
                   activeDot={{ r: 4, stroke: '#10B981', strokeWidth: 2, fill: '#18181B' }}
                 />
@@ -1004,7 +1010,7 @@ export const InvestPortfolioTrendCard: React.FC<InvestPortfolioTrendCardProps> =
                     name={`Saahir's Investments ($${(currentSaahir/1000).toFixed(1)}k)`}
                     stroke="#10B981"
                     strokeWidth={2}
-                    fill="url(#invNonRetSaahirGradDynamic)"
+                    fill={`url(#${invSaahirGradId})`}
                     dot={false}
                     activeDot={{ r: 4, stroke: '#10B981', strokeWidth: 2, fill: '#18181B' }}
                   />
@@ -1014,7 +1020,7 @@ export const InvestPortfolioTrendCard: React.FC<InvestPortfolioTrendCardProps> =
                     name={`Yasmeen's Investments ($${(currentYasmeen/1000).toFixed(1)}k)`}
                     stroke="#A855F7"
                     strokeWidth={2}
-                    fill="url(#invNonRetYasmeenGradDynamic)"
+                    fill={`url(#${invYasmeenGradId})`}
                     dot={false}
                     activeDot={{ r: 4, stroke: '#A855F7', strokeWidth: 2, fill: '#18181B' }}
                   />
@@ -1025,7 +1031,7 @@ export const InvestPortfolioTrendCard: React.FC<InvestPortfolioTrendCardProps> =
                       name={`Joint Investments ($${(currentJoint/1000).toFixed(1)}k)`}
                       stroke="#6366F1"
                       strokeWidth={2}
-                      fill="url(#invNonRetJointGradDynamic)"
+                      fill={`url(#${invJointGradId})`}
                       dot={false}
                       activeDot={{ r: 4, stroke: '#6366F1', strokeWidth: 2, fill: '#18181B' }}
                     />
@@ -1095,6 +1101,9 @@ export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProp
   const [granularity, setGranularity] = useState<PlotGranularity>(() => {
     return getSavedPlotGranularity('inv_retirement_bento', 'monthly');
   });
+  const retTotalGradId = useStableGradientId('invRetTotalGradDynamic');
+  const retEmpGradId = useStableGradientId('invRetEmployerGradDynamic');
+  const retRothGradId = useStableGradientId('invRetRothGradDynamic');
 
   useEffect(() => {
     const onSync = () => setGranularity(getSavedPlotGranularity('inv_retirement_bento', 'monthly'));
@@ -1237,7 +1246,7 @@ export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProp
             <span>Retirement</span>
             
             {/* Account Settings Overlay Dropdown Select Box (Only visible when Settings is on) */}
-            {props.isEditMode && (
+            {props.isEditMode && !isH1 && (
               <div className="relative inline-block text-left" ref={containerRef}>
                 <button
                   onClick={() => setIsSettingsOpen(!isSettingsOpen)}
@@ -1258,7 +1267,7 @@ export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProp
                         <button onClick={selectNone} className="text-[10px] text-blue-400 hover:underline cursor-pointer">None</button>
                       </div>
                     </div>
-                    <div className="max-h-48 overflow-y-auto space-y-1 pr-1">
+                    <div className={clsx("overflow-y-auto space-y-1 pr-1 card-scroll-container", cardHeight === 2 ? "max-h-28" : "max-h-48")}>
                       {candidateAccounts.map(a => (
                         <label key={a.id} className="flex items-center justify-between p-1.5 rounded hover:bg-[#27272A] cursor-pointer text-xs transition-colors">
                           <div className="flex items-center gap-2 min-w-0 pr-2">
@@ -1403,15 +1412,15 @@ export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProp
           <ResponsiveContainer width="100%" height="100%">
             <AreaChart data={scaledData} margin={{ top: 5, right: 10, left: 0, bottom: 0 }}>
               <defs>
-                <linearGradient id="invRetTotalGradDynamic" x1="0" y1="0" x2="0" y2="1">
+                <linearGradient id={retTotalGradId} x1="0" y1="0" x2="0" y2="1">
                   <stop offset="5%" stopColor="#6366F1" stopOpacity={0.35} />
                   <stop offset="95%" stopColor="#6366F1" stopOpacity={0.02} />
                 </linearGradient>
-                <linearGradient id="invRetEmployerGradDynamic" x1="0" y1="0" x2="0" y2="1">
+                <linearGradient id={retEmpGradId} x1="0" y1="0" x2="0" y2="1">
                   <stop offset="5%" stopColor="#6366F1" stopOpacity={0.35} />
                   <stop offset="95%" stopColor="#6366F1" stopOpacity={0.02} />
                 </linearGradient>
-                <linearGradient id="invRetRothGradDynamic" x1="0" y1="0" x2="0" y2="1">
+                <linearGradient id={retRothGradId} x1="0" y1="0" x2="0" y2="1">
                   <stop offset="5%" stopColor="#10B981" stopOpacity={0.35} />
                   <stop offset="95%" stopColor="#10B981" stopOpacity={0.02} />
                 </linearGradient>
@@ -1437,7 +1446,7 @@ export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProp
                   name="Total Retirement"
                   stroke="#6366F1"
                   strokeWidth={2.5}
-                  fill="url(#invRetTotalGradDynamic)"
+                  fill={`url(#${retTotalGradId})`}
                   dot={false}
                   activeDot={{ r: 4, stroke: '#6366F1', strokeWidth: 2, fill: '#18181B' }}
                 />
@@ -1449,7 +1458,7 @@ export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProp
                     name={`Employer Plans ($${(currentEmp/1000).toFixed(1)}k)`}
                     stroke="#6366F1"
                     strokeWidth={2}
-                    fill="url(#invRetEmployerGradDynamic)"
+                    fill={`url(#${retEmpGradId})`}
                     dot={false}
                     activeDot={{ r: 4, stroke: '#6366F1', strokeWidth: 2, fill: '#18181B' }}
                   />
@@ -1459,7 +1468,7 @@ export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProp
                     name={`Roth IRAs ($${(currentRoth/1000).toFixed(1)}k)`}
                     stroke="#10B981"
                     strokeWidth={2}
-                    fill="url(#invRetRothGradDynamic)"
+                    fill={`url(#${retRothGradId})`}
                     dot={false}
                     activeDot={{ r: 4, stroke: '#10B981', strokeWidth: 2, fill: '#18181B' }}
                   />
@@ -1488,6 +1497,8 @@ export interface RetirementProjectionCardProps extends CommonProps {
 export const RetirementProjectionCard: React.FC<RetirementProjectionCardProps> = (props) => {
   const { cardHeight, THEME, padding, isH1 } = props;
   const [isOptionsOpen, setIsOptionsOpen] = useState(false);
+  const retProjNestGradId = useStableGradientId('invRetProjNestGrad');
+  const retProjContribGradId = useStableGradientId('invRetProjContribGrad');
 
   const currentYear = new Date().getFullYear();
   const targetYear = props.retirementTargetYear || 2055;
@@ -1627,11 +1638,11 @@ export const RetirementProjectionCard: React.FC<RetirementProjectionCardProps> =
           <ResponsiveContainer width="100%" height="100%">
             <AreaChart data={props.retirementProjectionData} margin={{ top: 5, right: 10, left: 0, bottom: 0 }}>
               <defs>
-                <linearGradient id="invRetProjNestGrad" x1="0" y1="0" x2="0" y2="1">
+                <linearGradient id={retProjNestGradId} x1="0" y1="0" x2="0" y2="1">
                   <stop offset="5%" stopColor="#F59E0B" stopOpacity={0.4} />
                   <stop offset="95%" stopColor="#F59E0B" stopOpacity={0.02} />
                 </linearGradient>
-                <linearGradient id="invRetProjContribGrad" x1="0" y1="0" x2="0" y2="1">
+                <linearGradient id={retProjContribGradId} x1="0" y1="0" x2="0" y2="1">
                   <stop offset="5%" stopColor="#6366F1" stopOpacity={0.35} />
                   <stop offset="95%" stopColor="#6366F1" stopOpacity={0.02} />
                 </linearGradient>
@@ -1648,7 +1659,7 @@ export const RetirementProjectionCard: React.FC<RetirementProjectionCardProps> =
                 name="Projected Nest Egg"
                 stroke="#F59E0B"
                 strokeWidth={2.5}
-                fill="url(#invRetProjNestGrad)"
+                fill={`url(#${retProjNestGradId})`}
                 dot={false}
                 activeDot={{ r: 4, stroke: '#F59E0B', strokeWidth: 2, fill: '#18181B' }}
               />
@@ -1658,7 +1669,7 @@ export const RetirementProjectionCard: React.FC<RetirementProjectionCardProps> =
                 name="Principal Contributions"
                 stroke="#6366F1"
                 strokeWidth={1.5}
-                fill="url(#invRetProjContribGrad)"
+                fill={`url(#${retProjContribGradId})`}
                 dot={false}
                 activeDot={{ r: 4, stroke: '#6366F1', strokeWidth: 2, fill: '#18181B' }}
               />

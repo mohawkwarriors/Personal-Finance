@@ -52,11 +52,13 @@ export const CategoryBudgetGuardCard: React.FC<CardProps> = ({
   // Compute category spend from real transactions using calculateCategorySpending
   const catSpendMap: Record<string, number> = {};
   let activeCatSpend = calculateCategorySpending(transactions, 'current_month');
+  let catMonths = 1;
   if (activeCatSpend.length === 0 && (transactions || []).some((t: any) => Number(t.amount) < 0)) {
     activeCatSpend = calculateCategorySpending(transactions, 'all');
+    catMonths = Math.max(1, new Set(transactions.filter(t => Number(t.amount) < 0).map(t => String(t.date || '').slice(0, 7)).filter(Boolean)).size);
   }
   activeCatSpend.forEach((item) => {
-    catSpendMap[item.name] = item.value;
+    catSpendMap[item.name] = item.value / catMonths;
   });
 
   const CATEGORY_DEFAULT_CAPS: Record<string, number> = {
@@ -72,6 +74,7 @@ export const CategoryBudgetGuardCard: React.FC<CardProps> = ({
     Utilities: 300,
     Subscriptions: 150,
     Travel: 500,
+    'Health / Beauty': 250,
     'Health/Beauty': 250,
     Healthcare: 300,
   };
@@ -252,28 +255,37 @@ export const BudgetRule503020Card: React.FC<CardProps> = ({
 
   const [unitMode, setUnitMode] = useState<'percent' | 'dollar'>('percent');
 
-  const totalInflow = transactions.filter(t => isTrueIncomeTransaction(t)).reduce((sum, t) => sum + Number(t.amount), 0);
+  const incomeTxs = transactions.filter(t => isTrueIncomeTransaction(t));
+  const incomeMonths = Math.max(1, new Set(incomeTxs.map(t => String(t.date || '').slice(0, 7)).filter(Boolean)).size);
+  const totalInflow = incomeTxs.reduce((sum, t) => sum + Number(t.amount), 0) / incomeMonths;
   let activeCatSpend = calculateCategorySpending(transactions, 'current_month');
+  let spendMonths = 1;
   if (activeCatSpend.length === 0 && (transactions || []).some((t: any) => Number(t.amount) < 0)) {
     activeCatSpend = calculateCategorySpending(transactions, 'all');
+    spendMonths = Math.max(1, new Set(transactions.filter(t => Number(t.amount) < 0).map(t => String(t.date || '').slice(0, 7)).filter(Boolean)).size);
   }
-  const NEEDS_SET = new Set(['Rent', 'Groceries', 'Utilities', 'Transportation', 'Health / Beauty', 'Taxes', 'Rental Property Expenses']);
+  const NEEDS_SET = new Set(['Rent', 'Groceries', 'Utilities', 'Transportation', 'Car', 'Health / Beauty', 'Taxes', 'Rental Property Expenses']);
   let calcNeeds = 0;
   let calcWants = 0;
   activeCatSpend.forEach((item) => {
-    if (NEEDS_SET.has(item.name)) calcNeeds += item.value;
-    else calcWants += item.value;
+    if (NEEDS_SET.has(item.name)) calcNeeds += item.value / spendMonths;
+    else calcWants += item.value / spendMonths;
   });
   const totalSpend = calcNeeds + calcWants;
   const income = isSimpleFinConnected ? (totalInflow > 0 ? totalInflow : 0) : (totalInflow > 0 ? totalInflow : 8536);
 
-  const needsAmt = totalSpend > 0 ? Math.round(calcNeeds) : Math.round(totalSpend * 0.65);
-  const wantsAmt = totalSpend > 0 ? Math.round(calcWants) : Math.round(totalSpend * 0.35);
-  const saveAmt = Math.max(0, income - totalSpend);
+  const needsExact = totalSpend > 0 ? calcNeeds : totalSpend * 0.65;
+  const wantsExact = totalSpend > 0 ? calcWants : totalSpend * 0.35;
+  const saveExact = Math.max(0, income - totalSpend);
+  const denom = Math.max(income, totalSpend);
 
-  const needsPct = income > 0 ? Math.round((needsAmt / income) * 100) : (isSimpleFinConnected ? 0 : 48.5);
-  const wantsPct = income > 0 ? Math.round((wantsAmt / income) * 100) : (isSimpleFinConnected ? 0 : 24.5);
-  const savePct = income > 0 ? Math.max(0, 100 - needsPct - wantsPct) : (isSimpleFinConnected ? 0 : 27.0);
+  const needsAmt = Math.round(needsExact);
+  const wantsAmt = Math.round(wantsExact);
+  const saveAmt = Math.round(saveExact);
+
+  const needsPct = denom > 0 ? Math.round((needsExact / denom) * 100) : (isSimpleFinConnected ? 0 : 48.5);
+  const wantsPct = denom > 0 ? Math.round((wantsExact / denom) * 100) : (isSimpleFinConnected ? 0 : 24.5);
+  const savePct = denom > 0 ? Math.max(0, 100 - needsPct - wantsPct) : (isSimpleFinConnected ? 0 : 27.0);
 
   const metrics = [
     { label: 'Needs (50%)', targetPct: 50, actualPct: needsPct, actualAmt: needsAmt, color: '#3B82F6' },
@@ -376,10 +388,12 @@ export const MicroTransactionsRadarCard: React.FC<CardProps> = ({
   const isH3 = cardHeight === 3;
   const isH4 = cardHeight === 4;
 
-  const microTxs = transactions.filter(t => isEligibleSpendTransaction(t, accounts) && Math.abs(Number(t.amount)) <= 30);
-  const totalMicro = microTxs.reduce((sum, t) => sum + Math.abs(Number(t.amount)), 0);
+  const microTxs = transactions.filter(t => isEligibleSpendTransaction(t, accounts) && Number(t.amount) < 0 && Math.abs(Number(t.amount)) <= 30);
+  const microMonths = Math.max(1, new Set(microTxs.map(t => String(t.date || '').slice(0, 7)).filter(Boolean)).size);
+  const totalMicroRaw = microTxs.reduce((sum, t) => sum + Math.abs(Number(t.amount)), 0);
+  const totalMicro = totalMicroRaw / microMonths;
   const totalCount = microTxs.length;
-  const avgTx = totalCount > 0 ? totalMicro / totalCount : 0;
+  const avgTx = totalCount > 0 ? totalMicroRaw / totalCount : 0;
   const annualLeakage = totalMicro * 12;
 
   const displayTotal = isSimpleFinConnected ? totalMicro : 442.80;
@@ -555,7 +569,7 @@ export const WeekendVelocityMeterCard: React.FC<CardProps> = ({
   const weekdayDates = new Set<string>();
   const weekendDates = new Set<string>();
 
-  transactions.filter(t => isEligibleSpendTransaction(t, accounts)).forEach(t => {
+  transactions.filter(t => isEligibleSpendTransaction(t, accounts) && Number(t.amount) < 0).forEach(t => {
     if (!t.date) return;
     const dStr = String(t.date).slice(0, 10);
     const d = new Date(String(t.date).includes('T') ? t.date : `${t.date}T12:00:00`);

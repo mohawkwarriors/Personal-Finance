@@ -115,20 +115,28 @@ body {
 }
 
 .theme-light .bg-\[\#18181B\],
+.theme-light .bg-\[\#141416\],
 .theme-light .bg-\[\#141417\],
 .theme-light .bg-\[\#141418\],
 .theme-light .bg-\[\#121214\],
+.theme-light .bg-\[\#121214\]\/60,
 .theme-light .bg-\[\#121215\],
 .theme-light .bg-\[\#121215\]\/80,
 .theme-light .bg-\[\#121216\],
+.theme-light .bg-\[\#121216\]\/95,
 .theme-light .bg-\[\#161619\],
 .theme-light .bg-\[\#16161b\],
 .theme-light .bg-\[\#1A1A1E\],
 .theme-light .bg-\[\#1F1F23\],
-.theme-light .bg-\[\#18181B\]\/80,
-.theme-light .bg-\[\#18181B\]\/60,
+.theme-light .bg-\[\#222226\],
+.theme-light .bg-\[\#18181B\]\/95,
 .theme-light .bg-\[\#18181B\]\/90,
+.theme-light .bg-\[\#18181B\]\/80,
+.theme-light .bg-\[\#18181B\]\/70,
+.theme-light .bg-\[\#18181B\]\/60,
+.theme-light .bg-\[\#18181B\]\/50,
 .theme-light .bg-\[\#18181B\]\/40,
+.theme-light .bg-\[\#18181B\]\/30,
 .theme-light .bg-zinc-900:not(.text-white),
 .theme-light .bg-zinc-900\/90,
 .theme-light .bg-zinc-900\/80,
@@ -146,6 +154,8 @@ body {
 
 .theme-light .bg-\[\#0A0A0A\],
 .theme-light .bg-\[\#09090B\],
+.theme-light .bg-\[\#0D0D10\]\/90,
+.theme-light .bg-\[\#0E0E10\],
 .theme-light .bg-\[\#0E0E11\],
 .theme-light .bg-\[\#0A0A0C\] {
   background-color: #F5F5F7 !important; /* Apple canvas neutral */
@@ -196,11 +206,16 @@ body {
 
 /* Recharts tooltip in light mode */
 .theme-light .recharts-default-tooltip,
+.theme-light .custom-chart-tooltip,
 .theme-light [class*="CustomTooltip"] {
   background-color: rgba(255, 255, 255, 0.96) !important;
   border-color: rgba(0, 0, 0, 0.08) !important;
   color: #09090B !important;
   box-shadow: 0 12px 32px -4px rgba(0, 0, 0, 0.08), 0 4px 12px -2px rgba(0, 0, 0, 0.04) !important;
+}
+.theme-light .recharts-tooltip-label,
+.theme-light .recharts-tooltip-item {
+  color: #09090B !important;
 }
 
 /* Card inner surfaces in light mode */
@@ -209,7 +224,8 @@ body {
 }
 
 /* Restrained semantic colors in Light Mode */
-.theme-light .text-amber-400 {
+.theme-light .text-amber-400,
+.theme-light .text-amber-300 {
   color: #B45309 !important;
 }
 .theme-light .bg-amber-500\/10 {
@@ -220,14 +236,16 @@ body {
   border-color: rgba(245, 158, 11, 0.2) !important;
 }
 
-.theme-light .text-purple-400 {
+.theme-light .text-purple-400,
+.theme-light .text-purple-300 {
   color: #6D28D9 !important;
 }
 .theme-light .bg-purple-500\/10 {
   background-color: rgba(139, 92, 246, 0.08) !important;
 }
 
-.theme-light .text-blue-400 {
+.theme-light .text-blue-400,
+.theme-light .text-blue-300 {
   color: #1D4ED8 !important;
 }
 .theme-light .bg-blue-500\/10 {
@@ -235,6 +253,7 @@ body {
 }
 
 .theme-light .text-emerald-400,
+.theme-light .text-emerald-300,
 .theme-light .text-\[\#10B981\] {
   color: #059669 !important; /* Emerald 600 */
 }
@@ -243,11 +262,33 @@ body {
 }
 
 .theme-light .text-rose-400,
+.theme-light .text-rose-300,
 .theme-light .text-\[\#F43F5E\] {
   color: #E11D48 !important; /* Rose 600 */
 }
 .theme-light .bg-rose-500\/10 {
   background-color: rgba(244, 63, 94, 0.08) !important;
+}
+
+.theme-light .text-cyan-400,
+.theme-light .text-cyan-300 {
+  color: #0E7490 !important;
+}
+
+@keyframes spinSlow {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+.animate-spin-slow {
+  animation: spinSlow 6s linear infinite;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(2px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.animate-fadeIn {
+  animation: fadeIn 180ms ease-out forwards;
 }
 
 /* Hide scrollbars while allowing touch scrolling */

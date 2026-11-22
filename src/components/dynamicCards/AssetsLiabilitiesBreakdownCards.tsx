@@ -1,4 +1,5 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts';
 import {
@@ -11,8 +12,15 @@ import clsx from 'clsx';
 import { CardHeight, CardSize, getCardPadding } from '../../layoutConfig';
 import { getAccountCategory, isAssetAccount, isLiabilityAccount, CATEGORY_LABELS, OWNERSHIP_CONFIG, AccountOwnership, AccountClassificationMap } from '../../lib/accountClassification';
 import { loadRentalProperties, loadMaintenanceExpenses } from '../../lib/rentalStorage';
-import { makeCurrencyAxisFormatter } from '../../lib/chartPlottingUtils';
+import { makeCurrencyAxisFormatter, useStableGradientId } from '../../lib/chartPlottingUtils';
 import { RentalProperty, MaintenanceExpense } from '../../types/rental';
+
+function formatCompactSignedCurrency(val: number): string {
+  const sign = val < 0 ? '-' : '';
+  const abs = Math.abs(val);
+  if (abs >= 1_000_000) return `${sign}$${(abs / 1_000_000).toFixed(2)}M`;
+  return `${sign}$${(abs / 1_000).toFixed(1)}k`;
+}
 
 interface CardProps {
   cardHeight: CardHeight;
@@ -350,21 +358,29 @@ export const TotalAssetsBreakdownCard: React.FC<CardProps> = ({
       </div>
 
       {/* Itemized Asset Accounts Modal */}
-      <AnimatePresence>
-        {isModalOpen && (
-          <div className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-6">
-            <motion.div
-              initial={{ opacity: 0, scale: 0.96 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.96 }}
-              className="bg-[#18181B] border border-[#27272A] rounded-2xl w-[96vw] max-w-3xl p-5 sm:p-7 shadow-2xl relative text-[#F4F4F5] flex flex-col max-h-[88vh]"
+      {typeof document !== 'undefined' && createPortal(
+        <AnimatePresence>
+          {isModalOpen && (
+            <div
+              className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-6"
+              onClick={() => setIsModalOpen(false)}
+              role="dialog"
+              aria-modal="true"
             >
-              <button
-                onClick={() => setIsModalOpen(false)}
-                className="absolute top-5 right-5 text-[#A1A1AA] hover:text-[#F4F4F5] p-2 rounded-xl hover:bg-[#27272A] transition-colors cursor-pointer"
+              <motion.div
+                initial={{ opacity: 0, scale: 0.96 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.96 }}
+                onClick={(e) => e.stopPropagation()}
+                className="bg-[#18181B] border border-[#27272A] rounded-2xl w-[96vw] max-w-3xl p-5 sm:p-7 shadow-2xl relative text-[#F4F4F5] flex flex-col max-h-[88vh]"
               >
-                <X className="w-5 h-5" />
-              </button>
+                <button
+                  onClick={() => setIsModalOpen(false)}
+                  aria-label="Close modal"
+                  className="absolute top-5 right-5 text-[#A1A1AA] hover:text-[#F4F4F5] p-2 rounded-xl hover:bg-[#27272A] transition-colors cursor-pointer"
+                >
+                  <X className="w-5 h-5" />
+                </button>
 
               <div className="flex items-center gap-3.5 mb-5 pb-4 border-b border-[#27272A] pr-10">
                 <div className="w-10 h-10 rounded-xl bg-zinc-800/60 border border-white/[0.06] flex items-center justify-center text-zinc-300 shrink-0">
@@ -395,7 +411,7 @@ export const TotalAssetsBreakdownCard: React.FC<CardProps> = ({
               </div>
 
               {/* Itemized List */}
-              <div className="overflow-hidden flex-1 divide-y divide-white/[0.06] pr-1">
+              <div className="overflow-y-auto flex-1 divide-y divide-white/[0.06] pr-1 card-scroll-container">
                 {filteredRentalsModal.map((p) => {
                   const val = Number(p.estimatedMarketValue);
                   const pct = totalAssets > 0 ? (val / totalAssets) * 100 : 0;
@@ -482,7 +498,9 @@ export const TotalAssetsBreakdownCard: React.FC<CardProps> = ({
             </motion.div>
           </div>
         )}
-      </AnimatePresence>
+      </AnimatePresence>,
+      document.body
+      )}
     </>
   );
 };
@@ -572,7 +590,7 @@ export const TotalLiabilitiesBreakdownCard: React.FC<CardProps> = ({
               isH1 ? "text-xl sm:text-2xl" : isH2 ? "text-2xl sm:text-3xl" : "text-3xl sm:text-4xl",
               "font-semibold tabular-nums text-[#F4F4F5] tracking-tight mt-0.5"
             )}>
-              -${totalLiabilities.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              {totalLiabilities > 0 ? '-' : ''}${totalLiabilities.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
             </div>
           </div>
           <button
@@ -767,21 +785,29 @@ export const TotalLiabilitiesBreakdownCard: React.FC<CardProps> = ({
       </div>
 
       {/* Itemized Liabilities Modal */}
-      <AnimatePresence>
-        {isModalOpen && (
-          <div className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-6">
-            <motion.div
-              initial={{ opacity: 0, scale: 0.96 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.96 }}
-              className="bg-[#18181B] border border-[#27272A] rounded-2xl w-[96vw] max-w-3xl p-5 sm:p-7 shadow-2xl relative text-[#F4F4F5] flex flex-col max-h-[88vh]"
+      {typeof document !== 'undefined' && createPortal(
+        <AnimatePresence>
+          {isModalOpen && (
+            <div
+              className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-6"
+              onClick={() => setIsModalOpen(false)}
+              role="dialog"
+              aria-modal="true"
             >
-              <button
-                onClick={() => setIsModalOpen(false)}
-                className="absolute top-5 right-5 text-[#A1A1AA] hover:text-[#F4F4F5] p-2 rounded-xl hover:bg-[#27272A] transition-colors cursor-pointer"
+              <motion.div
+                initial={{ opacity: 0, scale: 0.96 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.96 }}
+                onClick={(e) => e.stopPropagation()}
+                className="bg-[#18181B] border border-[#27272A] rounded-2xl w-[96vw] max-w-3xl p-5 sm:p-7 shadow-2xl relative text-[#F4F4F5] flex flex-col max-h-[88vh]"
               >
-                <X className="w-5 h-5" />
-              </button>
+                <button
+                  onClick={() => setIsModalOpen(false)}
+                  aria-label="Close modal"
+                  className="absolute top-5 right-5 text-[#A1A1AA] hover:text-[#F4F4F5] p-2 rounded-xl hover:bg-[#27272A] transition-colors cursor-pointer"
+                >
+                  <X className="w-5 h-5" />
+                </button>
 
               <div className="flex items-center gap-3.5 mb-5 pb-4 border-b border-[#27272A] pr-10">
                 <div className="w-10 h-10 rounded-xl bg-zinc-800/60 border border-white/[0.06] flex items-center justify-center text-zinc-300 shrink-0">
@@ -892,7 +918,9 @@ export const TotalLiabilitiesBreakdownCard: React.FC<CardProps> = ({
             </motion.div>
           </div>
         )}
-      </AnimatePresence>
+      </AnimatePresence>,
+      document.body
+      )}
     </>
   );
 };
@@ -997,6 +1025,8 @@ export const NetWorthProjectionCard: React.FC<NetWorthProjectionCardProps> = ({
     : 100;
   const totalGainDollar = Math.max(0, Math.round(terminalValExact - exactNetWorth));
 
+  const nwProjGradId = useStableGradientId('nwProjGradUnified');
+
   return (
     <div className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
       {/* Top Header */}
@@ -1007,7 +1037,7 @@ export const NetWorthProjectionCard: React.FC<NetWorthProjectionCardProps> = ({
               {customTitles['nw_projection_10yr'] || `${horizonYears}-Year Net Worth Projection`}
             </h3>
             <span className="text-[10px] tabular-nums px-2 py-0.5 rounded-full bg-zinc-800/70 text-zinc-300 border border-white/[0.06] font-medium">
-              Now: ${exactNetWorth >= 1000000 ? `${(exactNetWorth / 1000000).toFixed(2)}M` : `${(exactNetWorth / 1000).toFixed(1)}k`}
+              Now: {formatCompactSignedCurrency(exactNetWorth)}
             </span>
           </div>
           <p className={clsx("text-xs mt-0.5 tabular-nums", THEME.textSecondary)}>
@@ -1109,19 +1139,19 @@ export const NetWorthProjectionCard: React.FC<NetWorthProjectionCardProps> = ({
           <div className="px-2">
             <span className="text-[11px] text-[#A1A1AA] block">Current ({currentYear})</span>
             <span className="text-sm font-semibold text-[#F4F4F5] tabular-nums">
-              ${(exactNetWorth / 1000).toFixed(1)}k
+              {formatCompactSignedCurrency(exactNetWorth)}
             </span>
           </div>
           <div className="px-2">
             <span className="text-[11px] text-[#A1A1AA] block">Year {midpointIndex} ({currentYear + midpointIndex})</span>
             <span className="text-sm font-semibold text-[#F4F4F5] tabular-nums">
-              ${(midpointVal / 1000).toFixed(1)}k
+              {formatCompactSignedCurrency(midpointVal)}
             </span>
           </div>
           <div className="px-2">
             <span className="text-[11px] text-[#A1A1AA] block">Year {horizonYears} ({currentYear + horizonYears})</span>
             <span className="text-sm font-semibold text-emerald-400 tabular-nums">
-              ${(terminalVal / 1000).toFixed(1)}k
+              {formatCompactSignedCurrency(terminalVal)}
             </span>
           </div>
         </div>
@@ -1131,7 +1161,7 @@ export const NetWorthProjectionCard: React.FC<NetWorthProjectionCardProps> = ({
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart data={dynamicProjectionData} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
                 <defs>
-                  <linearGradient id="nwProjGradUnified" x1="0" y1="0" x2="0" y2="1">
+                  <linearGradient id={nwProjGradId} x1="0" y1="0" x2="0" y2="1">
                     <stop offset="5%" stopColor="#10B981" stopOpacity={0.35} />
                     <stop offset="95%" stopColor="#10B981" stopOpacity={0.02} />
                   </linearGradient>
@@ -1167,7 +1197,7 @@ export const NetWorthProjectionCard: React.FC<NetWorthProjectionCardProps> = ({
                   stroke="#10B981"
                   strokeWidth={2.5}
                   fillOpacity={1}
-                  fill="url(#nwProjGradUnified)"
+                  fill={`url(#${nwProjGradId})`}
                   dot={false}
                   activeDot={{ r: 4, stroke: '#10B981', strokeWidth: 2, fill: '#18181B' }}
                 />
@@ -1180,19 +1210,19 @@ export const NetWorthProjectionCard: React.FC<NetWorthProjectionCardProps> = ({
             <div className="px-2">
               <span className="text-[10px] text-zinc-400 block font-medium">Current Net Worth</span>
               <span className="text-xs sm:text-sm font-semibold text-[#F4F4F5] tabular-nums">
-                ${exactNetWorth >= 1000000 ? `${(exactNetWorth / 1000000).toFixed(2)}M` : `${(exactNetWorth / 1000).toFixed(1)}k`}
+                {formatCompactSignedCurrency(exactNetWorth)}
               </span>
             </div>
             <div className="px-2">
               <span className="text-[10px] text-zinc-400 block font-medium">{midpointIndex}-Year Milestone</span>
               <span className="text-xs sm:text-sm font-semibold text-[#F4F4F5] tabular-nums">
-                ${midpointVal >= 1000000 ? `${(midpointVal / 1000000).toFixed(2)}M` : `${(midpointVal / 1000).toFixed(1)}k`}
+                {formatCompactSignedCurrency(midpointVal)}
               </span>
             </div>
             <div className="px-2">
               <span className="text-[10px] text-zinc-400 block font-medium">{horizonYears}-Year Target</span>
               <span className="text-xs sm:text-sm font-semibold text-emerald-400 tabular-nums">
-                ${terminalVal >= 1000000 ? `${(terminalVal / 1000000).toFixed(2)}M` : `${(terminalVal / 1000).toFixed(1)}k`}
+                {formatCompactSignedCurrency(terminalVal)}
               </span>
             </div>
           </div>
