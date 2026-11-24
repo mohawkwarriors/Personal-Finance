@@ -1,12 +1,11 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { RefreshCw, TrendingUp, AlertTriangle, Wallet, ArrowRightLeft, Banknote, LineChart, PiggyBank, ArrowDownCircle, ArrowUpCircle, Briefcase, CheckCircle2, Link2, ExternalLink, X, ShieldCheck, ChevronDown, Check, Layers, CreditCard, Repeat, Calendar, ChevronLeft, ChevronRight, Calculator, Users, User, Sliders, Settings, Trash2, Sparkles, Landmark, Building2, Clock, Sun, Moon } from 'lucide-react';
-import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, BarChart, Bar, Line, ReferenceLine, ComposedChart } from 'recharts';
 import clsx from 'clsx';
 import { format, formatDistanceToNow } from 'date-fns';
-import { LayoutConfig, loadLayoutConfig, saveLayoutConfig, parseLayoutConfigObject, DisplayDensity, normalizeDensity, DEFAULT_LAYOUT } from './layoutConfig';
-import { renderCardComponent, CardRenderProps } from './components/CardRegistry';
-import { TabCardRenderer } from './components/TabCardRenderer';
+import { LayoutConfig, loadLayoutConfig, saveLayoutConfig, flushPendingLayoutSave, parseLayoutConfigObject, DisplayDensity, normalizeDensity, DEFAULT_LAYOUT } from './layoutConfig';
+import { CardRenderProps } from './components/CardRegistry';
+import { TabCardRenderer, LayoutConfigUpdater } from './components/TabCardRenderer';
 import { RentalPropertyToolbar } from './components/RentalPropertyToolbar';
 import { BrandIcon } from './components/BrandIcon';
 import { OfflineIndicator } from './components/OfflineIndicator';
@@ -112,6 +111,20 @@ const DEMO_FALLBACK_ACCOUNTS = [
   { id: 'demo_liab_2', name: 'Amex Gold Card', balance: -1850, category: 'credit_card', ownership: 'joint', orgName: 'American Express' },
 ];
 
+const PIE_COLORS = [
+  '#10B981', '#3B82F6', '#6366F1', '#8B5CF6', '#EC4899', '#F43F5E',
+  '#F59E0B', '#14B8A6', '#0EA5E9', '#64748B', '#71717A', '#A1A1AA'
+];
+
+const PAGE_VARIANTS = {
+  initial: { opacity: 0, x: 12 },
+  animate: { opacity: 1, x: 0, transition: { duration: 0.16, ease: 'easeOut' } },
+  exit: { opacity: 0, x: -12, transition: { duration: 0.12, ease: 'easeIn' } }
+};
+
+const NOOP_HOVER = (_val: string | null) => {};
+const EMPTY_STR_RECORD: Record<string, string> = {};
+
 export default function App() {
   const [colorMode, setColorMode] = useState<ColorMode>(() => {
     if (typeof window !== 'undefined' && window.localStorage) {
@@ -138,11 +151,13 @@ export default function App() {
 
   const [activeTab, setActiveTab] = useState<'overview' | 'networth' | 'cash' | 'investments' | 'retirement' | 'spending' | 'income' | 'rentals' | 'zakat'>('overview');
 
-  // Touch swipe states
-  const [touchStartX, setTouchStartX] = useState<number | null>(null);
-  const [touchStartY, setTouchStartY] = useState<number | null>(null);
-  const [touchEndX, setTouchEndX] = useState<number | null>(null);
-  const [touchEndY, setTouchEndY] = useState<number | null>(null);
+  // Touch swipe ref (avoids triggering React re-renders on every touchmove pixel)
+  const touchSwipeRef = useRef<{
+    startX: number | null;
+    startY: number | null;
+    endX: number | null;
+    endY: number | null;
+  }>({ startX: null, startY: null, endX: null, endY: null });
 
   // Linked Account Custom Classifications, Visibility & Ownership (Dynamic tab routing)
   const [classifications, setClassifications] = useState<AccountClassificationMap>(() => loadAccountClassifications());
@@ -245,27 +260,30 @@ export default function App() {
     return tabs;
   }, [showZakatTab]);
 
-  const handleTouchStart = (e: React.TouchEvent) => {
+  const handleTouchStart = useCallback((e: React.TouchEvent) => {
     const target = e.target as HTMLElement | null;
     if (target?.closest('button, input, select, textarea, [role="slider"], .recharts-responsive-container, canvas, a')) {
       return;
     }
-    setTouchEndX(null);
-    setTouchEndY(null);
-    setTouchStartX(e.targetTouches[0].clientX);
-    setTouchStartY(e.targetTouches[0].clientY);
-  };
+    touchSwipeRef.current = {
+      startX: e.targetTouches[0].clientX,
+      startY: e.targetTouches[0].clientY,
+      endX: null,
+      endY: null,
+    };
+  }, []);
 
-  const handleTouchMove = (e: React.TouchEvent) => {
-    if (touchStartX === null) return;
-    setTouchEndX(e.targetTouches[0].clientX);
-    setTouchEndY(e.targetTouches[0].clientY);
-  };
+  const handleTouchMove = useCallback((e: React.TouchEvent) => {
+    if (touchSwipeRef.current.startX === null) return;
+    touchSwipeRef.current.endX = e.targetTouches[0].clientX;
+    touchSwipeRef.current.endY = e.targetTouches[0].clientY;
+  }, []);
 
-  const handleTouchEnd = () => {
-    if (touchStartX === null || touchEndX === null || touchStartY === null || touchEndY === null) return;
-    const distanceX = touchStartX - touchEndX;
-    const distanceY = touchStartY - touchEndY;
+  const handleTouchEnd = useCallback(() => {
+    const { startX, startY, endX, endY } = touchSwipeRef.current;
+    if (startX === null || endX === null || startY === null || endY === null) return;
+    const distanceX = startX - endX;
+    const distanceY = startY - endY;
 
     // Only switch tabs if swipe was primarily horizontal and exceeded 60px
     if (Math.abs(distanceX) > Math.abs(distanceY) * 1.4 && Math.abs(distanceX) > 60) {
@@ -281,11 +299,8 @@ export default function App() {
         }
       }
     }
-    setTouchStartX(null);
-    setTouchStartY(null);
-    setTouchEndX(null);
-    setTouchEndY(null);
-  };
+    touchSwipeRef.current = { startX: null, startY: null, endX: null, endY: null };
+  }, [visibleTabs, activeTab]);
   const [isSyncing, setIsSyncing] = useState(false);
   const [syncFeedback, setSyncFeedback] = useState<{ message: string; isError?: boolean } | null>(null);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
@@ -367,7 +382,6 @@ export default function App() {
   const [retirementChartHorizon, setRetirementChartHorizon] = useState<'trend' | 'projection'>('trend');
   const [isCashExpanded, setIsCashExpanded] = useState(false);
   const [isExpensesExpanded, setIsExpensesExpanded] = useState(false);
-  const [hoveredCategory, setHoveredCategory] = useState<string | null>(null);
   const [spendingHiddenCategories, setSpendingHiddenCategories] = useState<string[]>(() => {
     if (typeof window !== 'undefined' && window.localStorage) {
       try {
@@ -378,7 +392,7 @@ export default function App() {
     return [];
   });
 
-  const handleToggleSpendingCategory = (catName: string) => {
+  const handleToggleSpendingCategory = useCallback((catName: string) => {
     setSpendingHiddenCategories((prev) => {
       const next = prev.includes(catName) ? prev.filter((c) => c !== catName) : [...prev, catName];
       if (typeof window !== 'undefined' && window.localStorage) {
@@ -391,28 +405,35 @@ export default function App() {
       }).catch(() => {});
       return next;
     });
-  };
+  }, []);
 
   // Tab Layout Customization (Show/Hide cards, sizing & reordering)
   const [layoutConfig, setLayoutConfig] = useState<LayoutConfig>(() => loadLayoutConfig());
   const [isEditLayoutMode, setIsEditLayoutMode] = useState(false);
 
-  const handleUpdateLayoutConfig = (newConfig: LayoutConfig) => {
-    const timestamp = Date.now();
-    setLayoutConfig(newConfig);
-    saveLayoutConfig(newConfig, timestamp);
-  };
+  const handleUpdateLayoutConfig = useCallback(
+    (updater: LayoutConfigUpdater, options?: { immediate?: boolean }) => {
+      const timestamp = Date.now();
+      setLayoutConfig((prev) => {
+        const next = typeof updater === 'function' ? updater(prev) : updater;
+        if (next === prev) return prev;
+        saveLayoutConfig(next, timestamp, options);
+        return next;
+      });
+    },
+    []
+  );
 
-  const handleToggleEditLayoutMode = (val?: boolean) => {
+  const handleToggleEditLayoutMode = useCallback((val?: boolean) => {
     setIsEditLayoutMode((prev) => {
       const nextVal = typeof val === 'boolean' ? val : !prev;
       if (!nextVal) {
-        // Toggling off customize mode -> save current layout config
-        saveLayoutConfig(layoutConfig, Date.now());
+        // Flush any pending debounced layout edits immediately when leaving Settings mode
+        flushPendingLayoutSave(false);
       }
       return nextVal;
     });
-  };
+  }, []);
 
   // Retirement Projection Settings & Filter
   const [retirementPersonFilter, setRetirementPersonFilter] = useState<'joint' | 'saahir' | 'yasmeen'>('joint');
@@ -432,54 +453,70 @@ export default function App() {
   const [rentalExpenses, setRentalExpenses] = useState<MaintenanceExpense[]>(() => loadMaintenanceExpenses());
   const [rentalUpgrades, setRentalUpgrades] = useState<PropertyUpgrade[]>(() => loadPropertyUpgrades());
 
-  const handleAddRentalProperty = (newProperty: RentalProperty) => {
-    const updatedList = [newProperty, ...rentalProperties];
-    setRentalProperties(updatedList);
+  const handleAddRentalProperty = useCallback((newProperty: RentalProperty) => {
+    setRentalProperties((prev) => {
+      const updatedList = [newProperty, ...prev];
+      saveRentalProperties(updatedList);
+      return updatedList;
+    });
     setSelectedPropertyId(newProperty.id);
-    saveRentalProperties(updatedList);
-  };
+  }, []);
 
-  const handleUpdateRentalProperty = (updated: RentalProperty) => {
-    const updatedList = rentalProperties.map((p) => (p.id === updated.id ? updated : p));
-    setRentalProperties(updatedList);
-    saveRentalProperties(updatedList);
-  };
+  const handleUpdateRentalProperty = useCallback((updated: RentalProperty) => {
+    setRentalProperties((prev) => {
+      const updatedList = prev.map((p) => (p.id === updated.id ? updated : p));
+      saveRentalProperties(updatedList);
+      return updatedList;
+    });
+  }, []);
 
-  const handleDeleteRentalProperty = (id: string) => {
-    const updatedList = rentalProperties.filter((p) => p.id !== id);
-    setRentalProperties(updatedList);
-    if (selectedPropertyId === id && updatedList.length > 0) {
-      setSelectedPropertyId(updatedList[0].id);
-    }
-    saveRentalProperties(updatedList);
-  };
+  const handleDeleteRentalProperty = useCallback((id: string) => {
+    setRentalProperties((prev) => {
+      const updatedList = prev.filter((p) => p.id !== id);
+      saveRentalProperties(updatedList);
+      setSelectedPropertyId((curId) =>
+        curId === id && updatedList.length > 0 ? updatedList[0].id : curId
+      );
+      return updatedList;
+    });
+  }, []);
 
-  const handleAddRentalExpense = (expense: MaintenanceExpense) => {
-    const updatedList = [expense, ...rentalExpenses];
-    setRentalExpenses(updatedList);
-    saveMaintenanceExpenses(updatedList);
-  };
+  const handleAddRentalExpense = useCallback((expense: MaintenanceExpense) => {
+    setRentalExpenses((prev) => {
+      const updatedList = [expense, ...prev];
+      saveMaintenanceExpenses(updatedList);
+      return updatedList;
+    });
+  }, []);
 
-  const handleAddRentalUpgrade = (upgrade: PropertyUpgrade) => {
-    const updatedList = [upgrade, ...rentalUpgrades];
-    setRentalUpgrades(updatedList);
-    savePropertyUpgrades(updatedList);
-  };
+  const handleAddRentalUpgrade = useCallback((upgrade: PropertyUpgrade) => {
+    setRentalUpgrades((prev) => {
+      const updatedList = [upgrade, ...prev];
+      savePropertyUpgrades(updatedList);
+      return updatedList;
+    });
+  }, []);
 
-  const handleUpdateRentalUpgrade = (upgrade: PropertyUpgrade) => {
-    const updatedList = rentalUpgrades.map((u) => (u.id === upgrade.id ? upgrade : u));
-    setRentalUpgrades(updatedList);
-    savePropertyUpgrades(updatedList);
-  };
+  const handleUpdateRentalUpgrade = useCallback((upgrade: PropertyUpgrade) => {
+    setRentalUpgrades((prev) => {
+      const updatedList = prev.map((u) => (u.id === upgrade.id ? upgrade : u));
+      savePropertyUpgrades(updatedList);
+      return updatedList;
+    });
+  }, []);
 
-  const handleDeleteRentalUpgrade = (id: string) => {
-    const updatedList = rentalUpgrades.filter((u) => u.id !== id);
-    setRentalUpgrades(updatedList);
-    savePropertyUpgrades(updatedList);
-  };
+  const handleDeleteRentalUpgrade = useCallback((id: string) => {
+    setRentalUpgrades((prev) => {
+      const updatedList = prev.filter((u) => u.id !== id);
+      savePropertyUpgrades(updatedList);
+      return updatedList;
+    });
+  }, []);
 
-  const currentRentalProperty =
-    rentalProperties.find((p) => p.id === selectedPropertyId) || rentalProperties[0] || null;
+  const currentRentalProperty = useMemo(
+    () => rentalProperties.find((p) => p.id === selectedPropertyId) || rentalProperties[0] || null,
+    [rentalProperties, selectedPropertyId]
+  );
 
   // Filter expenses and upgrades for current property
   const activePropertyExpenses = React.useMemo(() => {
@@ -491,8 +528,6 @@ export default function App() {
     if (!currentRentalProperty) return rentalUpgrades;
     return rentalUpgrades.filter((u) => !u.propertyId || u.propertyId === currentRentalProperty.id);
   }, [rentalUpgrades, currentRentalProperty]);
-
-  const [hoveredRecurringExpense, setHoveredRecurringExpense] = useState<string | null>(null);
 
   // SimpleFIN Bridge status & configuration modal
   const [simpleFinStatus, setSimpleFinStatus] = useState<{
@@ -802,7 +837,7 @@ export default function App() {
     }
   };
 
-  const fetchAccounts = async () => {
+  const fetchAccounts = useCallback(async () => {
     try {
       const res = await fetch('/api/accounts', { headers: { 'Accept': 'application/json' } });
       const contentType = res.headers.get('content-type') || '';
@@ -820,7 +855,7 @@ export default function App() {
     } catch (e) {
       console.error('Failed to load accounts', e);
     }
-  };
+  }, []);
 
   const fetchAccountSnapshots = async () => {
     try {
@@ -890,7 +925,7 @@ export default function App() {
     }
   };
 
-  const fetchTransactions = async () => {
+  const fetchTransactions = useCallback(async () => {
     try {
       // Sync local category rules and manual overrides with backend before loading transactions
       if (typeof window !== 'undefined' && window.localStorage) {
@@ -934,7 +969,7 @@ export default function App() {
     } catch (e) {
       console.warn('Failed to fetch transactions', e);
     }
-  };
+  }, []);
 
   const handleSync = async () => {
     setIsSyncing(true);
@@ -1047,11 +1082,6 @@ export default function App() {
   const totalSpending = React.useMemo(() => {
     return spendingData.reduce((acc, curr) => acc + curr.value, 0);
   }, [spendingData]);
-
-  const PIE_COLORS = [
-    '#10B981', '#3B82F6', '#6366F1', '#8B5CF6', '#EC4899', '#F43F5E',
-    '#F59E0B', '#14B8A6', '#0EA5E9', '#64748B', '#71717A', '#A1A1AA'
-  ];
 
   const getMonthsForTimeframe = (timeframe: TimeframeOption) => {
     const now = new Date();
@@ -1699,119 +1729,187 @@ export default function App() {
     });
   }, [netWorthTimeframe, activeVisibleAccounts, rentalProperties]);
 
-  const pageVariants = {
-    initial: { opacity: 0, x: 20 },
-    animate: { opacity: 1, x: 0, transition: { duration: 0.2, ease: 'easeOut' } },
-    exit: { opacity: 0, x: -20, transition: { duration: 0.2, ease: 'easeIn' } }
-  };
+  const pageVariants = PAGE_VARIANTS;
 
-  const cardRenderProps: CardRenderProps = {
-    THEME,
-    accounts: activeVisibleAccounts,
-    allAccounts: enrichedAccounts,
-    accountSnapshots,
-    dataSourceMode,
-    visibility,
-    ownership,
-    customTitles: layoutConfig[activeTab]?.customTitles || {},
-    customIcons: layoutConfig[activeTab]?.customIcons || {},
-    transactions: effectiveTransactions,
-    netWorthData,
-    netWorthTimeframe,
-    setNetWorthTimeframe,
-    cashTimeframe,
-    setCashTimeframe,
-    cashMonthlyData,
-    isCashExpanded,
-    setIsCashExpanded,
-    assetsLiabilitiesMonthlyData,
-    totalSpending,
-    currentMonthName,
-    spendingData,
-    spendingHiddenCategories,
-    onToggleSpendingCategory: handleToggleSpendingCategory,
-    hoveredCategory,
-    setHoveredCategory,
-    PIE_COLORS,
-    setActiveTab,
-    investmentsTimeframe,
-    setInvestmentsTimeframe,
-    investmentsViewMode,
-    setInvestmentsViewMode,
-    nonRetirementInvestmentsMonthlyData,
-    retirementTimeframe,
-    setRetirementTimeframe,
-    retirementViewMode,
-    setRetirementViewMode,
-    retirementChartHorizon,
-    setRetirementChartHorizon,
-    retirementMonthlyData,
-    retirementPersonFilter,
-    setRetirementPersonFilter,
-    retirementAnnualReturn,
-    setRetirementAnnualReturn,
-    retirementTargetYear,
-    setRetirementTargetYear,
-    retirementAccountsList: retirementAccounts,
-    filteredRetirementAccounts: activeRetirementAccounts,
-    retirementTotalBalance,
-    retirementTotalMonthlyContribution,
-    retirementProjectionData,
-    totalYoYDiff,
-    avgMonthlySpend,
-    avgPriorYearSpend,
-    showSpendAvgOverlay,
-    showSpendPriorYearOverlay,
-    isSpendOverlayMenuOpen,
-    setIsSpendOverlayMenuOpen,
-    spendingTimeframe,
-    setSpendingTimeframe,
-    filteredSpendingMonthlyData,
-    creditCardCarouselIndex,
-    setCreditCardCarouselIndex,
-    isCreditCardDetailsOpen,
-    setIsCreditCardDetailsOpen,
-    creditCardAccounts,
-    currentCard,
-    totalCreditCardBalance,
-    totalCreditCardLimit,
-    totalCreditUtilization,
-    hoveredRecurringExpense,
-    setHoveredRecurringExpense,
-    recurringExpensesList,
-    totalMonthlyRecurring,
-    isExpensesExpanded,
-    setIsExpensesExpanded,
-    rentalProperty: currentRentalProperty,
-    rentalProperties,
-    onUpdateRentalProperty: handleUpdateRentalProperty,
-    rentalExpenses: activePropertyExpenses,
-    onAddRentalExpense: handleAddRentalExpense,
-    rentalUpgrades: activePropertyUpgrades,
-    onAddRentalUpgrade: handleAddRentalUpgrade,
-    onUpdateRentalUpgrade: handleUpdateRentalUpgrade,
-    onDeleteRentalUpgrade: handleDeleteRentalUpgrade,
-    isEditMode: isEditLayoutMode,
-    isSimpleFinConnected,
-    classifications,
-    fetchTransactions,
-    fetchAccounts,
-  } as any;
+  const cardRenderProps: CardRenderProps = useMemo(
+    () =>
+      ({
+        THEME,
+        accounts: activeVisibleAccounts,
+        allAccounts: enrichedAccounts,
+        accountSnapshots,
+        dataSourceMode,
+        visibility,
+        ownership,
+        customTitles: EMPTY_STR_RECORD,
+        customIcons: EMPTY_STR_RECORD,
+        transactions: effectiveTransactions,
+        netWorthData,
+        netWorthTimeframe,
+        setNetWorthTimeframe,
+        cashTimeframe,
+        setCashTimeframe,
+        cashMonthlyData,
+        isCashExpanded,
+        setIsCashExpanded,
+        assetsLiabilitiesMonthlyData,
+        totalSpending,
+        currentMonthName,
+        spendingData,
+        spendingHiddenCategories,
+        onToggleSpendingCategory: handleToggleSpendingCategory,
+        hoveredCategory: null,
+        setHoveredCategory: NOOP_HOVER,
+        PIE_COLORS,
+        setActiveTab,
+        investmentsTimeframe,
+        setInvestmentsTimeframe,
+        investmentsViewMode,
+        setInvestmentsViewMode,
+        nonRetirementInvestmentsMonthlyData,
+        retirementTimeframe,
+        setRetirementTimeframe,
+        retirementViewMode,
+        setRetirementViewMode,
+        retirementChartHorizon,
+        setRetirementChartHorizon,
+        retirementMonthlyData,
+        retirementPersonFilter,
+        setRetirementPersonFilter,
+        retirementAnnualReturn,
+        setRetirementAnnualReturn,
+        retirementTargetYear,
+        setRetirementTargetYear,
+        retirementAccountsList: retirementAccounts,
+        filteredRetirementAccounts: activeRetirementAccounts,
+        retirementTotalBalance,
+        retirementTotalMonthlyContribution,
+        retirementProjectionData,
+        totalYoYDiff,
+        avgMonthlySpend,
+        avgPriorYearSpend,
+        showSpendAvgOverlay,
+        showSpendPriorYearOverlay,
+        isSpendOverlayMenuOpen,
+        setIsSpendOverlayMenuOpen,
+        spendingTimeframe,
+        setSpendingTimeframe,
+        filteredSpendingMonthlyData,
+        creditCardCarouselIndex,
+        setCreditCardCarouselIndex,
+        isCreditCardDetailsOpen,
+        setIsCreditCardDetailsOpen,
+        creditCardAccounts,
+        currentCard,
+        totalCreditCardBalance,
+        totalCreditCardLimit,
+        totalCreditUtilization,
+        hoveredRecurringExpense: null,
+        setHoveredRecurringExpense: NOOP_HOVER,
+        recurringExpensesList,
+        totalMonthlyRecurring,
+        isExpensesExpanded,
+        setIsExpensesExpanded,
+        rentalProperty: currentRentalProperty,
+        rentalProperties,
+        onUpdateRentalProperty: handleUpdateRentalProperty,
+        rentalExpenses: activePropertyExpenses,
+        onAddRentalExpense: handleAddRentalExpense,
+        rentalUpgrades: activePropertyUpgrades,
+        onAddRentalUpgrade: handleAddRentalUpgrade,
+        onUpdateRentalUpgrade: handleUpdateRentalUpgrade,
+        onDeleteRentalUpgrade: handleDeleteRentalUpgrade,
+        isEditMode: false,
+        isSimpleFinConnected,
+        classifications,
+        fetchTransactions,
+        fetchAccounts,
+      } as any),
+    [
+      THEME,
+      activeVisibleAccounts,
+      enrichedAccounts,
+      accountSnapshots,
+      dataSourceMode,
+      visibility,
+      ownership,
+      effectiveTransactions,
+      netWorthData,
+      netWorthTimeframe,
+      cashTimeframe,
+      cashMonthlyData,
+      isCashExpanded,
+      assetsLiabilitiesMonthlyData,
+      totalSpending,
+      currentMonthName,
+      spendingData,
+      spendingHiddenCategories,
+      handleToggleSpendingCategory,
+      investmentsTimeframe,
+      investmentsViewMode,
+      nonRetirementInvestmentsMonthlyData,
+      retirementTimeframe,
+      retirementViewMode,
+      retirementChartHorizon,
+      retirementMonthlyData,
+      retirementPersonFilter,
+      retirementAnnualReturn,
+      retirementTargetYear,
+      retirementAccounts,
+      activeRetirementAccounts,
+      retirementTotalBalance,
+      retirementTotalMonthlyContribution,
+      retirementProjectionData,
+      totalYoYDiff,
+      avgMonthlySpend,
+      avgPriorYearSpend,
+      showSpendAvgOverlay,
+      showSpendPriorYearOverlay,
+      isSpendOverlayMenuOpen,
+      spendingTimeframe,
+      filteredSpendingMonthlyData,
+      creditCardCarouselIndex,
+      isCreditCardDetailsOpen,
+      creditCardAccounts,
+      currentCard,
+      totalCreditCardBalance,
+      totalCreditCardLimit,
+      totalCreditUtilization,
+      recurringExpensesList,
+      totalMonthlyRecurring,
+      isExpensesExpanded,
+      currentRentalProperty,
+      rentalProperties,
+      handleUpdateRentalProperty,
+      activePropertyExpenses,
+      handleAddRentalExpense,
+      activePropertyUpgrades,
+      handleAddRentalUpgrade,
+      handleUpdateRentalUpgrade,
+      handleDeleteRentalUpgrade,
+      isSimpleFinConnected,
+      classifications,
+      fetchTransactions,
+      fetchAccounts,
+    ]
+  );
 
   const currentTabDensity = normalizeDensity(layoutConfig[activeTab]?.layoutDensity);
-  const handleCycleDensity = () => {
+  const handleCycleDensity = useCallback(() => {
     const cycle: DisplayDensity[] = ['compact', 'comfortable', 'spacious'];
-    const nextIdx = (cycle.indexOf(currentTabDensity) + 1) % cycle.length;
-    const nextDensity = cycle[nextIdx];
-    const updated: LayoutConfig = {
-      ...layoutConfig,
-      [activeTab]: {
-        ...(layoutConfig[activeTab] || DEFAULT_LAYOUT[activeTab] || DEFAULT_LAYOUT.overview),
-        layoutDensity: nextDensity,
-      },
-    };
-    handleUpdateLayoutConfig(updated);
-  };
+    handleUpdateLayoutConfig((prev) => {
+      const prevTab = prev[activeTab] || DEFAULT_LAYOUT[activeTab] || DEFAULT_LAYOUT.overview;
+      const curDensity = normalizeDensity(prevTab.layoutDensity);
+      const nextDensity = cycle[(cycle.indexOf(curDensity) + 1) % cycle.length];
+      return {
+        ...prev,
+        [activeTab]: {
+          ...prevTab,
+          layoutDensity: nextDensity,
+        },
+      };
+    });
+  }, [activeTab, handleUpdateLayoutConfig]);
 
   return (
     <div 

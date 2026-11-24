@@ -183,13 +183,13 @@ export const FinancialHealthScoreCard: React.FC<CardProps> = ({
             <span className="text-emerald-400 font-medium">{overallScore} vs 80 target</span>
           </div>
           <div className="w-full flex-1 min-h-[100px] relative">
-            <ResponsiveContainer width="100%" height="100%">
+            <ResponsiveContainer width="100%" height="100%" debounce={60}>
               <BarChart data={pillarData} margin={{ top: 5, right: 5, bottom: 0, left: 0 }}>
                 <XAxis dataKey="name" tick={{ fill: '#A1A1AA', fontSize: 10 }} axisLine={false} tickLine={false} />
                 <YAxis width={36} domain={[0, 100]} tick={{ fill: '#71717A', fontSize: 9 }} axisLine={false} tickLine={false} />
                 <Tooltip content={<CustomTooltip suffix="/100" />} />
-                <Bar dataKey="score" name="Score" fill="#10B981" radius={[4, 4, 0, 0]} />
-                <Bar dataKey="benchmark" name="Benchmark" fill="#27272A" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="score" name="Score" fill="#10B981" radius={[4, 4, 0, 0]} isAnimationActive={false} />
+                <Bar dataKey="benchmark" name="Benchmark" fill="#27272A" radius={[4, 4, 0, 0]} isAnimationActive={false} />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -349,13 +349,13 @@ export const BudgetPacingMeterCard: React.FC<CardProps> = ({
             <span className="text-emerald-400 font-semibold">${remainingAllowance.toLocaleString(undefined, { maximumFractionDigits: 0 })} left</span>
           </div>
           <div className="w-full flex-1 min-h-[100px] relative">
-            <ResponsiveContainer width="100%" height="100%">
+            <ResponsiveContainer width="100%" height="100%" debounce={60}>
               <AreaChart data={pacingData} margin={{ top: 5, right: 5, bottom: 0, left: 0 }}>
                 <XAxis dataKey="day" tick={{ fill: '#A1A1AA', fontSize: 10 }} axisLine={false} tickLine={false} />
                 <YAxis width={44} tick={{ fill: '#71717A', fontSize: 9 }} tickFormatter={pacingYAxisFormatter} axisLine={false} tickLine={false} />
                 <Tooltip content={<CustomTooltip prefix="$" />} />
-                <Area type="monotone" dataKey="budget" name="Budget Pace" stroke="#71717A" strokeDasharray="3 3" fill="transparent" dot={false} />
-                <Area type="monotone" dataKey="spend" name="Actual Spend" stroke="#6366F1" fill="#6366F1" fillOpacity={0.2} dot={false} activeDot={{ r: 4, stroke: '#6366F1', strokeWidth: 2, fill: '#18181B' }} />
+                <Area type="monotone" dataKey="budget" name="Budget Pace" stroke="#71717A" strokeDasharray="3 3" fill="transparent" dot={false} isAnimationActive={false} />
+                <Area type="monotone" dataKey="spend" name="Actual Spend" stroke="#6366F1" fill="#6366F1" fillOpacity={0.2} dot={false} activeDot={{ r: 4, stroke: '#6366F1', strokeWidth: 2, fill: '#18181B' }} isAnimationActive={false} />
               </AreaChart>
             </ResponsiveContainer>
           </div>

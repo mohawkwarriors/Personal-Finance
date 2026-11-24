@@ -194,6 +194,50 @@ export function cleanTransactionName(raw: string): string {
 
 const internalTransferCache = new WeakMap<any[], Set<string>>();
 const duplicateIdsCache = new WeakMap<any[], Set<string>>();
+const sanitizedTransactionsCache = new WeakMap<
+  any[],
+  Array<{ accounts: any[]; classifications: Record<string, string>; result: any[] }>
+>();
+const alreadySanitizedMeta = new WeakMap<
+  any[],
+  { accounts: any[]; classifications: Record<string, string> }
+>();
+let transactionCategoryCacheVersion = 0;
+const netSpendOutflowCache = new WeakMap<
+  any[],
+  Array<{ accounts: any[]; classifications: Record<string, string>; version: number; result: number }>
+>();
+const categorySpendingCache = new WeakMap<
+  any[],
+  Array<{
+    timeframe: string;
+    hiddenAccountsMap: Record<string, boolean>;
+    accounts: any[];
+    classifications: Record<string, string>;
+    version: number;
+    result: Array<{ name: string; value: number }>;
+  }>
+>();
+const trailingBurnCache = new WeakMap<
+  any[],
+  Array<{
+    accounts: any[];
+    classifications: Record<string, string>;
+    isLiveMode: boolean;
+    version: number;
+    result: TrailingYearBurnRate;
+  }>
+>();
+
+function isSameAccountsRef(a: any[], b: any[]): boolean {
+  if (a === b) return true;
+  return a.length === 0 && b.length === 0;
+}
+
+function isSameRecordRef(a: Record<string, any>, b: Record<string, any>): boolean {
+  if (a === b) return true;
+  return Object.keys(a).length === 0 && Object.keys(b).length === 0;
+}
 
 /**
  * Helper to determine if a transaction belongs to a Credit Card account.
@@ -1088,7 +1132,46 @@ export function findDuplicateTransactionIds(transactions: any[]): Set<string> {
   }
 
   // Pass 2: Pending-vs-Posted shadow duplicates & Multi-sync fallback duplicates
+  // Bucket by amount in cents (checking cents-1, cents, cents+1) to keep matching O(N) with exact equivalence to |amt1-amt2| < 0.005
   const matchedShadowTarget = new Set<number>();
+  const amountBuckets = new Map<number, number[]>();
+
+  for (let i = 0; i < transactions.length; i++) {
+    if (duplicateIds.has(`__idx_${i}`)) continue;
+    const tx = transactions[i];
+    const id = String(tx?.id || tx?.transaction_id || '');
+    if (!id) continue;
+    const amt = Number(tx.amount);
+    if (isNaN(amt) || amt === 0) continue;
+    const cents = Math.round(amt * 100);
+    let bucket = amountBuckets.get(cents);
+    if (!bucket) {
+      bucket = [];
+      amountBuckets.set(cents, bucket);
+    }
+    bucket.push(i);
+  }
+
+  const parsedDateMsCache = new Map<number, number>();
+  const normDescCache = new Map<number, string>();
+  const getDateMs = (idx: number, rawDate: any): number => {
+    const cachedMs = parsedDateMsCache.get(idx);
+    if (cachedMs !== undefined) return cachedMs;
+    if (!rawDate) {
+      parsedDateMsCache.set(idx, NaN);
+      return NaN;
+    }
+    const ms = new Date(String(rawDate).includes('T') ? rawDate : `${rawDate}T12:00:00`).getTime();
+    parsedDateMsCache.set(idx, ms);
+    return ms;
+  };
+  const getNormDesc = (idx: number, tx: any): string => {
+    const cachedDesc = normDescCache.get(idx);
+    if (cachedDesc !== undefined) return cachedDesc;
+    const norm = normalizeDescForDedup(tx.description || tx.name || '');
+    normDescCache.set(idx, norm);
+    return norm;
+  };
 
   for (let i = 0; i < transactions.length; i++) {
     if (duplicateIds.has(`__idx_${i}`)) continue;
@@ -1099,13 +1182,27 @@ export function findDuplicateTransactionIds(transactions: any[]): Set<string> {
     const amt1 = Number(tx1.amount);
     if (isNaN(amt1) || amt1 === 0) continue;
 
+    const cents1 = Math.round(amt1 * 100);
+    const candidateIndices: number[] = [];
+    for (let dc = -1; dc <= 1; dc++) {
+      const bucket = amountBuckets.get(cents1 + dc);
+      if (!bucket) continue;
+      for (let k = 0; k < bucket.length; k++) {
+        const j = bucket[k];
+        if (j > i) candidateIndices.push(j);
+      }
+    }
+    if (candidateIndices.length === 0) continue;
+    if (candidateIndices.length > 1) candidateIndices.sort((a, b) => a - b);
+
     const accId1 = String(tx1.accountId || '').trim().toLowerCase();
     const accName1 = String(tx1.accountName || '').trim().toLowerCase();
     const pend1 = isPendingTx(tx1);
-    const norm1 = normalizeDescForDedup(tx1.description || tx1.name || '');
-    const d1 = tx1.date ? new Date(String(tx1.date).includes('T') ? tx1.date : `${tx1.date}T12:00:00`) : null;
+    const norm1 = getNormDesc(i, tx1);
+    const ms1 = getDateMs(i, tx1.date);
 
-    for (let j = i + 1; j < transactions.length; j++) {
+    for (let cIdx = 0; cIdx < candidateIndices.length; cIdx++) {
+      const j = candidateIndices[cIdx];
       if (duplicateIds.has(`__idx_${j}`)) continue;
       const tx2 = transactions[j];
       const id2 = String(tx2?.id || tx2?.transaction_id || '');
@@ -1123,14 +1220,14 @@ export function findDuplicateTransactionIds(transactions: any[]): Set<string> {
         (accName1 && accName2 && accName1 === accName2);
       if (!sameAccount) continue;
 
-      const d2 = tx2.date ? new Date(String(tx2.date).includes('T') ? tx2.date : `${tx2.date}T12:00:00`) : null;
+      const ms2 = getDateMs(j, tx2.date);
       let diffDays = 999;
-      if (d1 && d2 && !isNaN(d1.getTime()) && !isNaN(d2.getTime())) {
-        diffDays = Math.abs(d1.getTime() - d2.getTime()) / (1000 * 60 * 60 * 24);
+      if (!isNaN(ms1) && !isNaN(ms2)) {
+        diffDays = Math.abs(ms1 - ms2) / (1000 * 60 * 60 * 24);
       }
 
       const pend2 = isPendingTx(tx2);
-      const norm2 = normalizeDescForDedup(tx2.description || tx2.name || '');
+      const norm2 = getNormDesc(j, tx2);
       const sameMerchant =
         norm1.length >= 3 &&
         norm2.length >= 3 &&
@@ -1249,97 +1346,128 @@ export function identifyInternalTransfersAndDuplicates(
   }
   const candidates: CandidatePair[] = [];
 
+  // Pre-compute lightweight per-transaction metadata and bucket positive transactions by abs(amount) in cents
+  // to evaluate opposite-sign same-amount pairs in O(N) instead of O(N^2)
+  interface PreparedTx {
+    tx: any;
+    id: string;
+    amount: number;
+    cents: number;
+    desc: string;
+    cat: string;
+    accId: string;
+    accName: string;
+    hasTransferKw: boolean;
+    dateMs: number;
+    baseId: string;
+  }
+
+  const posBuckets = new Map<number, PreparedTx[]>();
+  const negItems: PreparedTx[] = [];
+
   for (let i = 0; i < rawTxs.length; i++) {
-    const tx1 = rawTxs[i];
-    const id1 = String(tx1.id || tx1.transaction_id || '');
-    if (!id1) continue;
-    const amount1 = Number(tx1.amount);
-    if (isNaN(amount1) || amount1 === 0) continue;
+    const tx = rawTxs[i];
+    const id = String(tx.id || tx.transaction_id || '');
+    if (!id) continue;
+    const amount = Number(tx.amount);
+    if (isNaN(amount) || amount === 0) continue;
 
-    const desc1 = (tx1.description || tx1.name || '').toLowerCase();
-    const cat1 = (tx1.category || '').toLowerCase();
-    const accId1 = String(tx1.accountId || '').trim().toLowerCase();
-    const accName1 = String(tx1.accountName || '').trim().toLowerCase();
+    const desc = (tx.description || tx.name || '').toLowerCase();
+    const hasTransferKw = transferIndicators.some((k) => desc.includes(k));
+    const isConsumer = !hasTransferKw && consumerMerchants.some((m) => desc.includes(m));
+    if (isConsumer) continue;
 
-    const hasTransferKw1 = transferIndicators.some((k) => desc1.includes(k));
-    const isConsumer1 = !hasTransferKw1 && consumerMerchants.some((m) => desc1.includes(m));
-    if (isConsumer1) continue;
+    // Never pair a verified employer paycheck inflow with a random same-amount expense
+    if (amount > 0 && isVerifiedPayrollInflow(desc)) continue;
 
-    for (let j = i + 1; j < rawTxs.length; j++) {
-      const tx2 = rawTxs[j];
-      const id2 = String(tx2.id || tx2.transaction_id || '');
-      if (!id2) continue;
-      const amount2 = Number(tx2.amount);
-      if (isNaN(amount2) || amount2 === 0) continue;
+    const dateMs = tx.date
+      ? new Date(String(tx.date).includes('T') ? tx.date : `${tx.date}T12:00:00`).getTime()
+      : NaN;
 
-      // 1. Must be opposite signs of the exact same absolute amount
-      const isOppositeSignSameAmount =
-        Math.abs(Math.abs(amount1) - Math.abs(amount2)) < 0.005 && amount1 * amount2 < 0;
-      if (!isOppositeSignSameAmount) continue;
+    const prepared: PreparedTx = {
+      tx,
+      id,
+      amount,
+      cents: Math.round(Math.abs(amount) * 100),
+      desc,
+      cat: (tx.category || '').toLowerCase(),
+      accId: String(tx.accountId || '').trim().toLowerCase(),
+      accName: String(tx.accountName || '').trim().toLowerCase(),
+      hasTransferKw,
+      dateMs,
+      baseId: getBaseId(id),
+    };
 
-      const desc2 = (tx2.description || tx2.name || '').toLowerCase();
-      const cat2 = (tx2.category || '').toLowerCase();
-      const accId2 = String(tx2.accountId || '').trim().toLowerCase();
-      const accName2 = String(tx2.accountName || '').trim().toLowerCase();
-
-      const hasTransferKw2 = transferIndicators.some((k) => desc2.includes(k));
-      const isConsumer2 = !hasTransferKw2 && consumerMerchants.some((m) => desc2.includes(m));
-      if (isConsumer2) continue;
-
-      // Never pair a verified employer paycheck inflow with a random same-amount expense
-      const posDesc = amount1 > 0 ? desc1 : desc2;
-      if (isVerifiedPayrollInflow(posDesc)) continue;
-
-      // 2. Date proximity (up to 5 days for ACH/bank/credit-card/brokerage settlement)
-      let diffDays = 999;
-      if (tx1.date && tx2.date) {
-        const d1 = new Date(String(tx1.date).includes('T') ? tx1.date : `${tx1.date}T12:00:00`);
-        const d2 = new Date(String(tx2.date).includes('T') ? tx2.date : `${tx2.date}T12:00:00`);
-        if (!isNaN(d1.getTime()) && !isNaN(d2.getTime())) {
-          diffDays = Math.abs(d1.getTime() - d2.getTime()) / (1000 * 60 * 60 * 24);
-        }
+    if (amount > 0) {
+      let bucket = posBuckets.get(prepared.cents);
+      if (!bucket) {
+        bucket = [];
+        posBuckets.set(prepared.cents, bucket);
       }
-      const isCloseDate = diffDays <= 5;
+      bucket.push(prepared);
+    } else {
+      negItems.push(prepared);
+    }
+  }
 
-      // 3. Compare Transaction IDs
-      const baseId1 = getBaseId(id1);
-      const baseId2 = getBaseId(id2);
-      const hasRelatedIds =
-        Boolean(baseId1 && baseId2) &&
-        (baseId1 === baseId2 || id1.includes(id2) || id2.includes(id1));
+  for (let nIdx = 0; nIdx < negItems.length; nIdx++) {
+    const p1 = negItems[nIdx];
 
-      // 4. Account relationship (different accounts strongly indicate an inter-account transfer)
-      const isDifferentAccounts =
-        (accId1 && accId2 && accId1 !== accId2) ||
-        (!accId1 && !accId2 && accName1 && accName2 && accName1 !== accName2) ||
-        (accName1 && accName2 && accName1 !== accName2);
+    for (let dc = -1; dc <= 1; dc++) {
+      const bucket = posBuckets.get(p1.cents + dc);
+      if (!bucket) continue;
 
-      // 5. Category and keyword indicators
-      const hasTransferCategory =
-        cat1.includes('transfer') ||
-        cat2.includes('transfer') ||
-        cat1.includes('payment') ||
-        cat2.includes('payment');
-      const hasTransferKeywords = hasTransferKw1 || hasTransferKw2;
-      const bothHaveSelfOrTransferSignals =
-        (hasTransferKw1 && hasTransferKw2) ||
-        isSelfTransferOrSelfZelle(tx1, accounts) ||
-        isSelfTransferOrSelfZelle(tx2, accounts) ||
-        isCreditCardPaymentTransaction(tx1, accounts, classifications) ||
-        isCreditCardPaymentTransaction(tx2, accounts, classifications) ||
-        isInvestmentTransferOrTrade(tx1, accounts, classifications) ||
-        isInvestmentTransferOrTrade(tx2, accounts, classifications);
+      for (let pIdx = 0; pIdx < bucket.length; pIdx++) {
+        const p2 = bucket[pIdx];
 
-      if (
-        hasRelatedIds ||
-        (isCloseDate && (hasTransferCategory || hasTransferKeywords || isDifferentAccounts))
-      ) {
-        let score = 100 - Math.min(diffDays, 10) * 5;
-        if (hasRelatedIds) score += 100;
-        if (isDifferentAccounts) score += 40;
-        if (bothHaveSelfOrTransferSignals) score += 50;
-        if (hasTransferCategory) score += 20;
-        candidates.push({ id1, id2, score, diffDays });
+        // 1. Must be opposite signs of the exact same absolute amount
+        if (Math.abs(Math.abs(p1.amount) - Math.abs(p2.amount)) >= 0.005) continue;
+
+        // 2. Date proximity (up to 5 days for ACH/bank/credit-card/brokerage settlement)
+        let diffDays = 999;
+        if (!isNaN(p1.dateMs) && !isNaN(p2.dateMs)) {
+          diffDays = Math.abs(p1.dateMs - p2.dateMs) / (1000 * 60 * 60 * 24);
+        }
+        const isCloseDate = diffDays <= 5;
+
+        // 3. Compare Transaction IDs
+        const hasRelatedIds =
+          Boolean(p1.baseId && p2.baseId) &&
+          (p1.baseId === p2.baseId || p1.id.includes(p2.id) || p2.id.includes(p1.id));
+
+        // 4. Account relationship (different accounts strongly indicate an inter-account transfer)
+        const isDifferentAccounts =
+          (p1.accId && p2.accId && p1.accId !== p2.accId) ||
+          (!p1.accId && !p2.accId && p1.accName && p2.accName && p1.accName !== p2.accName) ||
+          (p1.accName && p2.accName && p1.accName !== p2.accName);
+
+        // 5. Category and keyword indicators
+        const hasTransferCategory =
+          p1.cat.includes('transfer') ||
+          p2.cat.includes('transfer') ||
+          p1.cat.includes('payment') ||
+          p2.cat.includes('payment');
+        const hasTransferKeywords = p1.hasTransferKw || p2.hasTransferKw;
+        const bothHaveSelfOrTransferSignals =
+          (p1.hasTransferKw && p2.hasTransferKw) ||
+          isSelfTransferOrSelfZelle(p1.tx, accounts) ||
+          isSelfTransferOrSelfZelle(p2.tx, accounts) ||
+          isCreditCardPaymentTransaction(p1.tx, accounts, classifications) ||
+          isCreditCardPaymentTransaction(p2.tx, accounts, classifications) ||
+          isInvestmentTransferOrTrade(p1.tx, accounts, classifications) ||
+          isInvestmentTransferOrTrade(p2.tx, accounts, classifications);
+
+        if (
+          hasRelatedIds ||
+          (isCloseDate && (hasTransferCategory || hasTransferKeywords || isDifferentAccounts))
+        ) {
+          let score = 100 - Math.min(diffDays, 10) * 5;
+          if (hasRelatedIds) score += 100;
+          if (isDifferentAccounts) score += 40;
+          if (bothHaveSelfOrTransferSignals) score += 50;
+          if (hasTransferCategory) score += 20;
+          candidates.push({ id1: p1.id, id2: p2.id, score, diffDays });
+        }
       }
     }
   }
@@ -1371,6 +1499,27 @@ export function deduplicateAndSanitizeTransactions(
 ): any[] {
   if (!transactions || !Array.isArray(transactions) || transactions.length === 0) {
     return [];
+  }
+
+  // Fast O(1) short-circuit if this exact array is already a sanitized output
+  const selfMeta = alreadySanitizedMeta.get(transactions);
+  if (
+    selfMeta &&
+    ((accounts.length === 0 && Object.keys(classifications).length === 0) ||
+      (isSameAccountsRef(selfMeta.accounts, accounts) &&
+        isSameRecordRef(selfMeta.classifications, classifications)))
+  ) {
+    return transactions;
+  }
+
+  const cachedEntries = sanitizedTransactionsCache.get(transactions);
+  if (cachedEntries) {
+    const hit = cachedEntries.find(
+      (entry) =>
+        isSameAccountsRef(entry.accounts, accounts) &&
+        isSameRecordRef(entry.classifications, classifications)
+    );
+    if (hit) return hit.result;
   }
 
   const dupIds = findDuplicateTransactionIds(transactions);
@@ -1408,6 +1557,13 @@ export function deduplicateAndSanitizeTransactions(
   // Pre-seed caches for the sanitized array reference so downstream calls are O(1)
   internalTransferCache.set(sanitized, internalTransferIds);
   duplicateIdsCache.set(sanitized, new Set<string>());
+  alreadySanitizedMeta.set(sanitized, { accounts, classifications });
+
+  if (cachedEntries) {
+    cachedEntries.push({ accounts, classifications, result: sanitized });
+  } else {
+    sanitizedTransactionsCache.set(transactions, [{ accounts, classifications, result: sanitized }]);
+  }
 
   return sanitized;
 }
@@ -1422,10 +1578,22 @@ export function computeNetSpendOutflow(
   classifications: Record<string, string> = {}
 ): number {
   if (!transactions || transactions.length === 0) return 0;
+
+  const cachedEntries = netSpendOutflowCache.get(transactions);
+  if (cachedEntries) {
+    const hit = cachedEntries.find(
+      (entry) =>
+        entry.version === transactionCategoryCacheVersion &&
+        isSameAccountsRef(entry.accounts, accounts) &&
+        isSameRecordRef(entry.classifications, classifications)
+    );
+    if (hit) return hit.result;
+  }
+
   const cleanTxs = deduplicateAndSanitizeTransactions(transactions, accounts, classifications);
   const internalTransferIds = identifyInternalTransfersAndDuplicates(cleanTxs, accounts, classifications);
 
-  return cleanTxs
+  const result = cleanTxs
     .filter((t) => {
       const txId = t.id || t.transaction_id;
       if (txId && internalTransferIds.has(String(txId))) return false;
@@ -1441,6 +1609,21 @@ export function computeNetSpendOutflow(
       }
       return sum;
     }, 0);
+
+  if (cachedEntries) {
+    cachedEntries.push({
+      accounts,
+      classifications,
+      version: transactionCategoryCacheVersion,
+      result,
+    });
+  } else {
+    netSpendOutflowCache.set(transactions, [
+      { accounts, classifications, version: transactionCategoryCacheVersion, result },
+    ]);
+  }
+
+  return result;
 }
 
 export function calculateCategorySpending(
@@ -1450,8 +1633,22 @@ export function calculateCategorySpending(
   accounts: any[] = [],
   classifications: Record<string, string> = {}
 ) {
+  const txList = transactions || [];
+  const cachedEntries = categorySpendingCache.get(txList);
+  if (cachedEntries) {
+    const hit = cachedEntries.find(
+      (entry) =>
+        entry.version === transactionCategoryCacheVersion &&
+        entry.timeframe === timeframe &&
+        isSameRecordRef(entry.hiddenAccountsMap, hiddenAccountsMap) &&
+        isSameAccountsRef(entry.accounts, accounts) &&
+        isSameRecordRef(entry.classifications, classifications)
+    );
+    if (hit) return hit.result;
+  }
+
   // Deduplicate shadow/duplicate rows and identify all internal transfers (paired & single-leg)
-  const sanitizedTxs = deduplicateAndSanitizeTransactions(transactions || [], accounts, classifications);
+  const sanitizedTxs = deduplicateAndSanitizeTransactions(txList, accounts, classifications);
   const internalTransferIds = identifyInternalTransfersAndDuplicates(sanitizedTxs, accounts, classifications);
 
   // Step 1: Filter to eligible spend transactions (100% parity with MonthlyTransactionsCard & MonthlyExpenseTaggingModal)
@@ -1576,10 +1773,34 @@ export function calculateCategorySpending(
     }
   }
 
-  return Object.entries(grouped)
+  const result = Object.entries(grouped)
     .map(([name, value]) => ({ name, value: Number(value.toFixed(2)) }))
     .filter(item => item.value > 0) // Only display positive net spending categories
     .sort((a, b) => b.value - a.value);
+
+  if (cachedEntries) {
+    cachedEntries.push({
+      timeframe,
+      hiddenAccountsMap,
+      accounts,
+      classifications,
+      version: transactionCategoryCacheVersion,
+      result,
+    });
+  } else {
+    categorySpendingCache.set(txList, [
+      {
+        timeframe,
+        hiddenAccountsMap,
+        accounts,
+        classifications,
+        version: transactionCategoryCacheVersion,
+        result,
+      },
+    ]);
+  }
+
+  return result;
 }
 
 export interface TrailingYearBurnRate {
@@ -1605,9 +1826,22 @@ export function calculateTrailingYearMonthlyBurn(
   classifications: Record<string, string> = {},
   isLiveMode: boolean = false
 ): TrailingYearBurnRate {
-  let categorySpending1Y = calculateCategorySpending(transactions, '1Y', {}, accounts, classifications);
-  if (categorySpending1Y.length === 0 && (transactions || []).some((t: any) => Number(t.amount) < 0)) {
-    categorySpending1Y = calculateCategorySpending(transactions, 'all', {}, accounts, classifications);
+  const txList = transactions || [];
+  const cachedEntries = trailingBurnCache.get(txList);
+  if (cachedEntries) {
+    const hit = cachedEntries.find(
+      (entry) =>
+        entry.version === transactionCategoryCacheVersion &&
+        entry.isLiveMode === isLiveMode &&
+        isSameAccountsRef(entry.accounts, accounts) &&
+        isSameRecordRef(entry.classifications, classifications)
+    );
+    if (hit) return hit.result;
+  }
+
+  let categorySpending1Y = calculateCategorySpending(txList, '1Y', {}, accounts, classifications);
+  if (categorySpending1Y.length === 0 && txList.some((t: any) => Number(t.amount) < 0)) {
+    categorySpending1Y = calculateCategorySpending(txList, 'all', {}, accounts, classifications);
   }
 
   // Determine effective number of active months represented in the dataset (up to 12)
@@ -1618,7 +1852,7 @@ export function calculateTrailingYearMonthlyBurn(
   const endOfCurrentMonth = new Date(currentYear, currentMonth + 1, 0, 23, 59, 59, 999);
 
   const distinctMonths = new Set<string>();
-  (transactions || []).forEach((tx) => {
+  txList.forEach((tx) => {
     if (!tx.date || Number(tx.amount) >= 0) return;
     if (!isEligibleSpendTransaction(tx, accounts, classifications)) return;
     const d = new Date(tx.date.includes('T') ? tx.date : `${tx.date}T12:00:00`);
@@ -1628,7 +1862,7 @@ export function calculateTrailingYearMonthlyBurn(
   });
 
   if (distinctMonths.size === 0) {
-    (transactions || []).forEach((tx) => {
+    txList.forEach((tx) => {
       if (!tx.date || Number(tx.amount) >= 0) return;
       if (!isEligibleSpendTransaction(tx, accounts, classifications)) return;
       const d = new Date(tx.date.includes('T') ? tx.date : `${tx.date}T12:00:00`);
@@ -1672,13 +1906,35 @@ export function calculateTrailingYearMonthlyBurn(
     }))
     .sort((a, b) => b.monthlyAvg - a.monthlyAvg);
 
-  return {
+  const result: TrailingYearBurnRate = {
     avgMonthlyBurn,
     fixedOutflow,
     variableOutflow,
     monthsCount,
     categories,
   };
+
+  if (cachedEntries) {
+    cachedEntries.push({
+      accounts,
+      classifications,
+      isLiveMode,
+      version: transactionCategoryCacheVersion,
+      result,
+    });
+  } else {
+    trailingBurnCache.set(txList, [
+      {
+        accounts,
+        classifications,
+        isLiveMode,
+        version: transactionCategoryCacheVersion,
+        result,
+      },
+    ]);
+  }
+
+  return result;
 }
 
 export interface RecurringObligation {
@@ -2105,6 +2361,7 @@ const sortedRulesWeakCache = new WeakMap<Array<{ keyword: string; category: stri
 export function invalidateTransactionCategoryCache(): void {
   cachedOverrides = null;
   cachedSortedLearnedRules = null;
+  transactionCategoryCacheVersion++;
 }
 
 if (typeof window !== 'undefined') {

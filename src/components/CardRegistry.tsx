@@ -118,6 +118,8 @@ import { DynamicAccountCard } from './dynamicCards/DynamicAccountCard';
 import { AccountHistoryDeepDiveCard } from './dynamicCards/AccountHistoryDeepDiveCard';
 import { RecurringSubscriptionsCard } from './dynamicCards/RecurringSubscriptionsCard';
 import { HomeResidenceSpendingCard } from './dynamicCards/HomeResidenceSpendingCard';
+import { MonthlyBurnRateCard } from './dynamicCards/MonthlyBurnRateCard';
+import { InflowOutflowSankeyCard } from './dynamicCards/InflowOutflowSankeyCard';
 import { RentalProperty, MaintenanceExpense, PropertyUpgrade } from '../types/rental';
 import { loadRentalProperties, calculateRentalMetrics } from '../lib/rentalStorage';
 
@@ -307,7 +309,7 @@ const SpendTrendOverlaysCard: React.FC<{
         </div>
       ) : (
         <div className="w-full flex-1 min-h-0 relative">
-          <ResponsiveContainer width="100%" height="100%">
+          <ResponsiveContainer width="100%" height="100%" debounce={60}>
             <BarChart data={props.filteredSpendingMonthlyData} margin={{ top: 15, right: 10, left: 0, bottom: 0 }}>
               <XAxis dataKey="month" stroke="#27272A" tick={{ fill: '#A1A1AA', fontSize: 11 }} axisLine={false} tickLine={false} minTickGap={15} />
               <YAxis
@@ -322,7 +324,7 @@ const SpendTrendOverlaysCard: React.FC<{
                 contentStyle={{ backgroundColor: '#18181B', border: '1px solid rgba(255,255,255,0.08)', borderRadius: '10px', color: '#F4F4F5' }}
                 formatter={(val: number) => [`$${val.toLocaleString()}`, 'Total Spend']}
               />
-              <Bar dataKey="current" fill="#F43F5E" fillOpacity={0.85} radius={[4, 4, 0, 0]} />
+              <Bar dataKey="current" fill="#F43F5E" fillOpacity={0.85} radius={[4, 4, 0, 0]} isAnimationActive={false} />
               
               {showAverageLine && (
                 <ReferenceLine
@@ -810,6 +812,7 @@ const SpendCategoryBreakdownCardComponent: React.FC<{
   THEME: any;
 }> = ({ props, cardHeight, cardWidth, padding, THEME }) => {
   const [isCategoryFilterOpen, setIsCategoryFilterOpen] = React.useState(false);
+  const [hoveredCategory, setHoveredCategory] = React.useState<string | null>(null);
   const allAvailableCategories = React.useMemo(() => {
     return APP_CATEGORIES.filter((c) => c !== 'Transfers');
   }, []);
@@ -821,8 +824,8 @@ const SpendCategoryBreakdownCardComponent: React.FC<{
   const isMedium = cardWidth === 'medium';
   const isSmall = cardWidth === 'small';
   const isMobile = Boolean(props.isMobile ?? (typeof window !== 'undefined' ? window.innerWidth < 768 : false));
-  const hoveredItem = props.hoveredCategory
-    ? props.spendingData.find((d) => d.name === props.hoveredCategory)
+  const hoveredItem = hoveredCategory
+    ? props.spendingData.find((d) => d.name === hoveredCategory)
     : null;
   const hoveredIndex = hoveredItem ? props.spendingData.indexOf(hoveredItem) : -1;
   const hoveredColor = hoveredItem ? getCategoryPieColor(hoveredItem.name, hoveredIndex) : '#10B981';
@@ -1021,12 +1024,12 @@ const SpendCategoryBreakdownCardComponent: React.FC<{
                   {props.spendingData.slice(0, 6).map((entry, idx) => {
                     const color = getCategoryPieColor(entry.name, idx);
                     const percentage = props.totalSpending > 0 ? ((entry.value / props.totalSpending) * 100).toFixed(1) : '0';
-                    const isHovered = props.hoveredCategory === entry.name;
+                    const isHovered = hoveredCategory === entry.name;
                     return (
                       <div
                         key={entry.name}
-                        onMouseEnter={() => props.setHoveredCategory(entry.name)}
-                        onMouseLeave={() => props.setHoveredCategory(null)}
+                        onMouseEnter={() => setHoveredCategory(entry.name)}
+                        onMouseLeave={() => setHoveredCategory(null)}
                         className={clsx(
                           "flex flex-col justify-center p-1.5 px-2 rounded-xl border transition-all cursor-pointer text-xs min-w-0",
                           isHovered ? "bg-[#27272A] border-[#3F3F46] ring-1 ring-white/10" : "bg-[#18181B]/80 border-[#27272A]/70 hover:bg-[#27272A]/50"
@@ -1056,19 +1059,19 @@ const SpendCategoryBreakdownCardComponent: React.FC<{
                     {props.spendingData.map((entry, idx) => {
                       const pct = props.totalSpending > 0 ? (entry.value / props.totalSpending) * 100 : 0;
                       const color = getCategoryPieColor(entry.name, idx);
-                      const isHovered = props.hoveredCategory === entry.name;
+                      const isHovered = hoveredCategory === entry.name;
                       return (
                         <div
                           key={entry.name}
                           style={{ width: `${pct}%`, backgroundColor: color }}
                           className={clsx(
                             "h-full transition-all cursor-pointer relative flex items-center justify-center overflow-hidden rounded-sm",
-                            props.hoveredCategory && !isHovered ? "opacity-35" : "opacity-100 hover:brightness-110",
+                            hoveredCategory && !isHovered ? "opacity-35" : "opacity-100 hover:brightness-110",
                             isHovered && "ring-2 ring-white z-10"
                           )}
                           title={`${entry.name}: $${entry.value.toLocaleString()} (${pct.toFixed(1)}%)`}
-                          onMouseEnter={() => props.setHoveredCategory(entry.name)}
-                          onMouseLeave={() => props.setHoveredCategory(null)}
+                          onMouseEnter={() => setHoveredCategory(entry.name)}
+                          onMouseLeave={() => setHoveredCategory(null)}
                         >
                           {pct > 16 && (
                             <span className="text-[9px] font-bold text-white drop-shadow truncate px-0.5">
@@ -1107,12 +1110,12 @@ const SpendCategoryBreakdownCardComponent: React.FC<{
                     {props.spendingData.slice(0, isH4 ? 8 : 6).map((entry, idx) => {
                       const color = getCategoryPieColor(entry.name, idx);
                       const percentage = props.totalSpending > 0 ? ((entry.value / props.totalSpending) * 100).toFixed(1) : '0';
-                      const isHovered = props.hoveredCategory === entry.name;
+                      const isHovered = hoveredCategory === entry.name;
                       return (
                         <div
                           key={entry.name}
-                          onMouseEnter={() => props.setHoveredCategory(entry.name)}
-                          onMouseLeave={() => props.setHoveredCategory(null)}
+                          onMouseEnter={() => setHoveredCategory(entry.name)}
+                          onMouseLeave={() => setHoveredCategory(null)}
                           className={clsx(
                             "flex flex-col justify-between p-2 sm:p-2.5 rounded-xl border transition-all cursor-pointer min-w-0",
                             isHovered
@@ -1149,19 +1152,19 @@ const SpendCategoryBreakdownCardComponent: React.FC<{
                     {props.spendingData.map((entry, idx) => {
                       const pct = props.totalSpending > 0 ? (entry.value / props.totalSpending) * 100 : 0;
                       const color = getCategoryPieColor(entry.name, idx);
-                      const isHovered = props.hoveredCategory === entry.name;
+                      const isHovered = hoveredCategory === entry.name;
                       return (
                         <div
                           key={entry.name}
                           style={{ width: `${pct}%`, backgroundColor: color }}
                           className={clsx(
                             "h-full transition-all cursor-pointer relative flex items-center justify-center overflow-hidden rounded",
-                            props.hoveredCategory && !isHovered ? "opacity-35" : "opacity-100 hover:brightness-110",
+                            hoveredCategory && !isHovered ? "opacity-35" : "opacity-100 hover:brightness-110",
                             isHovered && "ring-2 ring-white z-10"
                           )}
                           title={`${entry.name}: $${entry.value.toLocaleString()} (${pct.toFixed(1)}%)`}
-                          onMouseEnter={() => props.setHoveredCategory(entry.name)}
-                          onMouseLeave={() => props.setHoveredCategory(null)}
+                          onMouseEnter={() => setHoveredCategory(entry.name)}
+                          onMouseLeave={() => setHoveredCategory(null)}
                         >
                           {pct > 12 && (
                             <div className="flex flex-col items-center justify-center leading-none px-1 text-center pointer-events-none">
@@ -1224,7 +1227,7 @@ const SpendCategoryBreakdownCardComponent: React.FC<{
                   })}
                 </div>
                 <div className="w-1/2 h-full min-h-[60px] relative flex items-center justify-center shrink-0">
-                  <ResponsiveContainer width="100%" height="100%">
+                  <ResponsiveContainer width="100%" height="100%" debounce={60}>
                     <PieChart margin={{ top: 1, right: 1, bottom: 1, left: 1 }}>
                       <Pie
                         data={props.spendingData}
@@ -1238,15 +1241,15 @@ const SpendCategoryBreakdownCardComponent: React.FC<{
                         stroke="none"
                         isAnimationActive={false}
                         onMouseEnter={(data: any) => {
-                          if (data && data.name != null) props.setHoveredCategory(String(data.name));
+                          if (data && data.name != null) setHoveredCategory(String(data.name));
                         }}
-                        onMouseLeave={() => props.setHoveredCategory(null)}
+                        onMouseLeave={() => setHoveredCategory(null)}
                       >
                         {props.spendingData.map((entry, index) => (
                           <Cell
                             key={`cell-h1-${index}`}
                             fill={getCategoryPieColor(entry.name, index)}
-                            opacity={props.hoveredCategory && props.hoveredCategory !== entry.name ? 0.35 : 1}
+                            opacity={hoveredCategory && hoveredCategory !== entry.name ? 0.35 : 1}
                           />
                         ))}
                       </Pie>
@@ -1271,12 +1274,12 @@ const SpendCategoryBreakdownCardComponent: React.FC<{
                     {props.spendingData.slice(0, 4).map((entry, idx) => {
                       const color = getCategoryPieColor(entry.name, idx);
                       const percentage = props.totalSpending > 0 ? ((entry.value / props.totalSpending) * 100).toFixed(1) : '0';
-                      const isHovered = props.hoveredCategory === entry.name;
+                      const isHovered = hoveredCategory === entry.name;
                       return (
                         <div
                           key={entry.name}
-                          onMouseEnter={() => props.setHoveredCategory(entry.name)}
-                          onMouseLeave={() => props.setHoveredCategory(null)}
+                          onMouseEnter={() => setHoveredCategory(entry.name)}
+                          onMouseLeave={() => setHoveredCategory(null)}
                           className={clsx(
                             "flex items-center justify-between py-2 px-2 rounded-lg transition-colors cursor-pointer text-xs min-w-0 gap-2",
                             isHovered ? "bg-white/[0.06]" : "hover:bg-white/[0.03]"
@@ -1298,7 +1301,7 @@ const SpendCategoryBreakdownCardComponent: React.FC<{
 
                 {/* Pie graph on the Right Side */}
                 <div className="w-1/2 h-full min-h-[110px] relative flex items-center justify-center shrink-0">
-                  <ResponsiveContainer width="100%" height="100%">
+                  <ResponsiveContainer width="100%" height="100%" debounce={60}>
                     <PieChart margin={{ top: 2, right: 2, bottom: 2, left: 2 }}>
                       <Pie
                         data={props.spendingData}
@@ -1312,17 +1315,17 @@ const SpendCategoryBreakdownCardComponent: React.FC<{
                         stroke="none"
                         isAnimationActive={false}
                         onMouseEnter={(data: any) => {
-                          if (data && data.name != null) props.setHoveredCategory(String(data.name));
+                          if (data && data.name != null) setHoveredCategory(String(data.name));
                         }}
-                        onMouseLeave={() => props.setHoveredCategory(null)}
+                        onMouseLeave={() => setHoveredCategory(null)}
                       >
                         {props.spendingData.map((entry, index) => (
                           <Cell
                             key={`cell-h2-${index}`}
                             fill={getCategoryPieColor(entry.name, index)}
-                            opacity={props.hoveredCategory && props.hoveredCategory !== entry.name ? 0.35 : 1}
-                            stroke={props.hoveredCategory === entry.name ? 'currentColor' : 'none'}
-                            strokeWidth={props.hoveredCategory === entry.name ? 1.5 : 0}
+                            opacity={hoveredCategory && hoveredCategory !== entry.name ? 0.35 : 1}
+                            stroke={hoveredCategory === entry.name ? 'currentColor' : 'none'}
+                            strokeWidth={hoveredCategory === entry.name ? 1.5 : 0}
                           />
                         ))}
                       </Pie>
@@ -1372,12 +1375,12 @@ const SpendCategoryBreakdownCardComponent: React.FC<{
                   {props.spendingData.slice(0, isH4 ? 7 : 5).map((entry, idx) => {
                       const color = getCategoryPieColor(entry.name, idx);
                       const percentage = props.totalSpending > 0 ? ((entry.value / props.totalSpending) * 100).toFixed(1) : '0';
-                      const isHovered = props.hoveredCategory === entry.name;
+                      const isHovered = hoveredCategory === entry.name;
                       return (
                         <div
                           key={entry.name}
-                          onMouseEnter={() => props.setHoveredCategory(entry.name)}
-                          onMouseLeave={() => props.setHoveredCategory(null)}
+                          onMouseEnter={() => setHoveredCategory(entry.name)}
+                          onMouseLeave={() => setHoveredCategory(null)}
                           className={clsx(
                             "flex items-center justify-between py-2.5 px-2 rounded-lg transition-colors cursor-pointer min-w-0 gap-2",
                             isHovered
@@ -1400,7 +1403,7 @@ const SpendCategoryBreakdownCardComponent: React.FC<{
 
                 {/* Pie Chart on the Right Side */}
                 <div className="w-1/2 h-full min-h-[160px] sm:min-h-[200px] relative flex items-center justify-center shrink-0">
-                  <ResponsiveContainer width="100%" height="100%">
+                  <ResponsiveContainer width="100%" height="100%" debounce={60}>
                     <PieChart margin={{ top: 6, right: 6, bottom: 6, left: 6 }}>
                       <Pie
                         data={props.spendingData}
@@ -1414,17 +1417,17 @@ const SpendCategoryBreakdownCardComponent: React.FC<{
                         stroke="none"
                         isAnimationActive={false}
                         onMouseEnter={(data: any) => {
-                          if (data && data.name != null) props.setHoveredCategory(String(data.name));
+                          if (data && data.name != null) setHoveredCategory(String(data.name));
                         }}
-                        onMouseLeave={() => props.setHoveredCategory(null)}
+                        onMouseLeave={() => setHoveredCategory(null)}
                       >
                         {props.spendingData.map((entry, index) => (
                           <Cell
                             key={`cell-${index}`}
                             fill={getCategoryPieColor(entry.name, index)}
-                            opacity={props.hoveredCategory && props.hoveredCategory !== entry.name ? 0.35 : 1}
-                            stroke={props.hoveredCategory === entry.name ? 'currentColor' : 'none'}
-                            strokeWidth={props.hoveredCategory === entry.name ? 2 : 0}
+                            opacity={hoveredCategory && hoveredCategory !== entry.name ? 0.35 : 1}
+                            stroke={hoveredCategory === entry.name ? 'currentColor' : 'none'}
+                            strokeWidth={hoveredCategory === entry.name ? 2 : 0}
                           />
                         ))}
                       </Pie>
@@ -1503,25 +1506,38 @@ const SpendCategoryBreakdownCardComponent: React.FC<{
       );
 };
 
-export function renderCardComponent(
-  cardId: string,
-  props: CardRenderProps,
-  cardHeight: CardHeight = 3,
-  cardWidth: CardSize = 'large'
-): React.ReactNode {
-  const { THEME } = props;
-  const padding = getCardPadding(cardHeight, props.layoutDensity);
-  const isH1 = cardHeight === 1;
-  const isH2 = cardHeight === 2;
-  const isH3 = cardHeight === 3;
-  const isH4 = cardHeight === 4;
-  const isWide = cardWidth === 'large';
-  const isMedium = cardWidth === 'medium';
-  const isSmall = cardWidth === 'small';
-  const isMobile = Boolean(props.isMobile ?? (typeof window !== 'undefined' ? window.innerWidth < 768 : false));
+export interface CardRegistryComputedMetrics {
+  accountsList: any[];
+  isDemoMode: boolean;
+  hasLiveAccounts: boolean;
+  isSimpleFinConnected: boolean;
+  classifications: AccountClassificationMap;
+  ownership: AccountOwnershipMap;
+  rentalPropsList: RentalProperty[];
+  totalRentalValue: number;
+  totalRentalMonthlyIncome: number;
+  totalRentalLiabilities: number;
+  liquidAccounts: any[];
+  realLiquidCash: number;
+  realBankAssets: number;
+  realBankLiabilities: number;
+  realTotalAssets: number;
+  realTotalLiabilities: number;
+  realNetWorth: number;
+  computedTotalAssets: number;
+  computedTotalLiabilities: number;
+  computedNetWorth: number;
+  checkingAcc: any;
+  savingsAcc: any;
+  investAccounts: any[];
+  investTotal: number;
+  retirementAccounts: any[];
+  retirementTotal: number;
+  realInflow: number;
+  realSpending: number;
+}
 
-  const getTitle = (id: string, fallback: string) => props.customTitles?.[id] || fallback;
-
+export function computeCardRegistryMetrics(props: CardRenderProps): CardRegistryComputedMetrics {
   const accountsList = props.accounts || [];
   const isDemoMode = props.dataSourceMode === 'demo';
   const hasLiveAccounts = !isDemoMode && accountsList.length > 0;
@@ -1598,6 +1614,83 @@ export function renderCardComponent(
 
   // Real spending (excluding internal transfers/payments)
   const realSpending = props.totalSpending || Math.max(0, computeNetSpendOutflow(props.transactions, accountsList, classifications));
+
+  return {
+    accountsList,
+    isDemoMode,
+    hasLiveAccounts,
+    isSimpleFinConnected,
+    classifications,
+    ownership,
+    rentalPropsList,
+    totalRentalValue,
+    totalRentalMonthlyIncome,
+    totalRentalLiabilities,
+    liquidAccounts,
+    realLiquidCash,
+    realBankAssets,
+    realBankLiabilities,
+    realTotalAssets,
+    realTotalLiabilities,
+    realNetWorth,
+    computedTotalAssets,
+    computedTotalLiabilities,
+    computedNetWorth,
+    checkingAcc,
+    savingsAcc,
+    investAccounts,
+    investTotal,
+    retirementAccounts,
+    retirementTotal,
+    realInflow,
+    realSpending,
+  };
+}
+
+export function renderCardComponent(
+  cardId: string,
+  props: CardRenderProps,
+  cardHeight: CardHeight = 3,
+  cardWidth: CardSize = 'large',
+  precomputedMetrics?: CardRegistryComputedMetrics
+): React.ReactNode {
+  const { THEME } = props;
+  const padding = getCardPadding(cardHeight, props.layoutDensity);
+  const isH1 = cardHeight === 1;
+  const isH2 = cardHeight === 2;
+  const isH3 = cardHeight === 3;
+  const isH4 = cardHeight === 4;
+  const isWide = cardWidth === 'large';
+  const isMedium = cardWidth === 'medium';
+  const isSmall = cardWidth === 'small';
+  const isMobile = Boolean(props.isMobile ?? (typeof window !== 'undefined' ? window.innerWidth < 768 : false));
+
+  const getTitle = (id: string, fallback: string) => props.customTitles?.[id] || fallback;
+
+  const {
+    accountsList,
+    hasLiveAccounts,
+    isSimpleFinConnected,
+    classifications,
+    ownership,
+    rentalPropsList,
+    liquidAccounts,
+    realLiquidCash,
+    realTotalAssets,
+    realTotalLiabilities,
+    realNetWorth,
+    computedTotalAssets,
+    computedTotalLiabilities,
+    computedNetWorth,
+    checkingAcc,
+    savingsAcc,
+    investAccounts,
+    investTotal,
+    retirementAccounts,
+    retirementTotal,
+    realInflow,
+    realSpending,
+  } = precomputedMetrics || computeCardRegistryMetrics(props);
 
   switch (cardId) {
     // ----------------------------------------------------
@@ -2854,7 +2947,7 @@ export function renderCardComponent(
           {/* Graphical Inflow Trend */}
           {!isH1 && (
             <div className="w-full flex-1 min-h-[65px] relative my-2">
-              <ResponsiveContainer width="100%" height="100%">
+              <ResponsiveContainer width="100%" height="100%" debounce={60}>
                 <BarChart data={chartData} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
                   <XAxis dataKey="month" stroke="#27272A" tick={{ fill: '#A1A1AA', fontSize: 10 }} axisLine={false} tickLine={false} />
                   <YAxis width={46} stroke="#27272A" tick={{ fill: '#71717A', fontSize: 9 }} tickFormatter={salaryYAxisFormatter} axisLine={false} tickLine={false} />
@@ -2862,7 +2955,7 @@ export function renderCardComponent(
                     contentStyle={{ backgroundColor: '#18181B', border: '1px solid #27272A', borderRadius: '8px', color: '#F4F4F5' }}
                     formatter={(val: number) => [`$${Number(val).toLocaleString()}`, `${earnerName} Inflow`]}
                   />
-                  <Bar dataKey="amount" fill={themeColor} radius={[4, 4, 0, 0]} />
+                  <Bar dataKey="amount" fill={themeColor} radius={[4, 4, 0, 0]} isAnimationActive={false} />
                 </BarChart>
               </ResponsiveContainer>
             </div>
@@ -3173,7 +3266,45 @@ export function renderCardComponent(
         />
       );
 
-    // Spending Cards
+    // Spending & Household Cashflow Sankey Cards
+    case 'ov_inflow_outflow_sankey':
+    case 'spend_inflow_outflow_sankey':
+    case 'income_inflow_outflow_sankey':
+      return (
+        <InflowOutflowSankeyCard
+          key={cardId}
+          cardHeight={cardHeight}
+          cardWidth={cardWidth}
+          layoutDensity={props.layoutDensity}
+          THEME={THEME}
+          accounts={props.accounts}
+          transactions={props.transactions}
+          classifications={classifications}
+          ownership={ownership}
+          visibility={(props as any).visibility}
+          rentalProperties={rentalPropsList}
+          isSimpleFinConnected={isSimpleFinConnected}
+          customTitle={props.customTitles?.[cardId]}
+        />
+      );
+
+    case 'spend_monthly_burn_rate':
+      return (
+        <MonthlyBurnRateCard
+          key="spend_monthly_burn_rate"
+          cardHeight={cardHeight}
+          cardWidth={cardWidth}
+          layoutDensity={props.layoutDensity}
+          THEME={THEME}
+          accounts={props.accounts}
+          transactions={props.transactions}
+          classifications={classifications}
+          visibility={(props as any).visibility}
+          isSimpleFinConnected={isSimpleFinConnected}
+          customTitle={props.customTitles?.['spend_monthly_burn_rate']}
+        />
+      );
+
     case 'spend_subscriptions_optimizer':
       return (
         <RecurringSubscriptionsCard

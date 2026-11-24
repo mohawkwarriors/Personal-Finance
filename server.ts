@@ -1929,15 +1929,18 @@ app.post('/api/layout', async (req, res) => {
       set: { value: timeVal }
     });
 
-    // Write persistent backup files to guarantee data survival across container resets
+    // Write persistent backup files asynchronously so layout saves never block the event loop
     const backupDir = path.join(process.cwd(), 'db');
-    if (!fs.existsSync(backupDir)) {
-      try { fs.mkdirSync(backupDir, { recursive: true }); } catch {}
-    }
-
     const backupPayload = JSON.stringify({ layoutConfig, updatedAt: Number(timeVal) }, null, 2);
-    try { fs.writeFileSync(path.join(backupDir, 'layout_backup.json'), backupPayload, 'utf-8'); } catch {}
-    try { fs.writeFileSync(path.join(process.cwd(), 'layout_backup.json'), backupPayload, 'utf-8'); } catch {}
+    void fs.promises
+      .mkdir(backupDir, { recursive: true })
+      .then(() =>
+        Promise.allSettled([
+          fs.promises.writeFile(path.join(backupDir, 'layout_backup.json'), backupPayload, 'utf-8'),
+          fs.promises.writeFile(path.join(process.cwd(), 'layout_backup.json'), backupPayload, 'utf-8'),
+        ])
+      )
+      .catch(() => {});
 
     res.json({ success: true, updatedAt: Number(timeVal) });
   } catch (error: any) {
