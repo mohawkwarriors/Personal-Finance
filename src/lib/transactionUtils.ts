@@ -318,8 +318,12 @@ export function isTransactionOnInvestmentAccount(
   if (accounts && accounts.length > 0) {
     const matchedAccount = accounts.find((a: any) => isTransactionMatchForAccount(tx, a));
     if (matchedAccount) {
+      const explicitClass = String(classifications[matchedAccount.id] || '').toLowerCase();
+      if (explicitClass === 'cash' || explicitClass === 'credit_card') {
+        return false;
+      }
       const accCategory = String(
-        classifications[matchedAccount.id] || matchedAccount.category || matchedAccount.type || ''
+        explicitClass || matchedAccount.category || matchedAccount.type || ''
       ).toLowerCase();
       const accName = String(matchedAccount.name || '').toLowerCase();
       if (
@@ -1801,6 +1805,212 @@ export function calculateCategorySpending(
   }
 
   return result;
+}
+
+/**
+ * Computes net category spending strictly within an explicit [startDate, endDate] window,
+ * maintaining 100% parity with calculateCategorySpending (dedup, transfer/CC/investment exclusion, refund netting).
+ */
+export function calculateCategorySpendingInWindow(
+  transactions: any[],
+  startDate: Date,
+  endDate: Date,
+  hiddenAccountsMap: Record<string, boolean> = {},
+  accounts: any[] = [],
+  classifications: Record<string, string> = {}
+): Array<{ name: string; value: number }> {
+  const txList = transactions || [];
+  const sanitizedTxs = deduplicateAndSanitizeTransactions(txList, accounts, classifications);
+  const internalTransferIds = identifyInternalTransfersAndDuplicates(sanitizedTxs, accounts, classifications);
+
+  const hiddenAccounts = (accounts || []).filter((a: any) => a?.id && hiddenAccountsMap[a.id]);
+  const isTxOnHiddenAccount = (tx: any): boolean => {
+    if (tx?.accountId && hiddenAccountsMap[tx.accountId]) return true;
+    if (hiddenAccounts.length > 0 && hiddenAccounts.some((acc: any) => isTransactionMatchForAccount(tx, acc))) {
+      return true;
+    }
+    return false;
+  };
+
+  const eligibleCandidates = sanitizedTxs.filter((tx) => {
+    const txId = tx.id || tx.transaction_id;
+    if (isTxOnHiddenAccount(tx)) return false;
+    if (tx._isInternalTransfer || (txId && internalTransferIds.has(String(txId)))) return false;
+    if (!isEligibleSpendTransaction(tx, accounts, classifications, {}, sanitizedTxs)) return false;
+    if (resolveTransactionCategory(tx) === 'Transfers') return false;
+    return true;
+  });
+
+  const grouped: Record<string, number> = {};
+  for (const tx of eligibleCandidates) {
+    if (!tx.date) continue;
+    const txDate = new Date(String(tx.date).includes('T') ? tx.date : `${tx.date}T12:00:00`);
+    if (isNaN(txDate.getTime()) || txDate < startDate || txDate > endDate) continue;
+
+    const resolvedCat = resolveTransactionCategory(tx);
+    const assignedCat = resolvedCat === 'Needs Review' || isUnsureTransaction(tx) ? 'Needs Review' : resolvedCat;
+    const amt = Number(tx.amount);
+    if (isNaN(amt)) continue;
+
+    if (amt < 0) {
+      grouped[assignedCat] = (grouped[assignedCat] || 0) + Math.abs(amt);
+    } else if (isGenuineMerchantRefund(tx, accounts, classifications)) {
+      grouped[assignedCat] = (grouped[assignedCat] || 0) - amt;
+    }
+  }
+
+  return Object.entries(grouped)
+    .map(([name, value]) => ({ name, value }))
+    .filter((item) => item.value > 0)
+    .sort((a, b) => b.value - a.value);
+}
+
+export interface InvestmentCashflowSummary {
+  grossContributions: number;
+  grossWithdrawals: number;
+  netInvested: number;
+  contributionCount: number;
+  withdrawalCount: number;
+  activeMonths: Set<string>;
+}
+
+/**
+ * Computes true household cash flowing from depository (checking/savings) accounts into
+ * investment/retirement accounts (Vanguard, Fidelity, Schwab, Robinhood, IRA, 401k, etc.)
+ * within [startDate, endDate].
+ *
+ * Safeguards:
+ * - Only counts the depository-side leg so brokerage deposits, stock buys ("YOU BOUGHT"),
+ *   core sweeps, and dividend reinvestments are NEVER double-counted.
+ * - Detects both named brokerage transfers (via isInvestmentTransferOrTrade) AND unlabeled
+ *   generic bank transfers paired with an opposite-sign deposit/withdrawal on a linked
+ *   investment/retirement account within ±5 calendar days.
+ * - Subtracts non-dividend principal withdrawals flowing back from investments -> checking.
+ * - Never overlaps with isEligibleSpendTransaction (0% overlap with Expenses).
+ */
+export function calculateInvestmentCashflow(
+  transactions: any[] = [],
+  startDate: Date | null,
+  endDate: Date | null,
+  hiddenAccountsMap: Record<string, boolean> = {},
+  accounts: any[] = [],
+  classifications: Record<string, string> = {}
+): InvestmentCashflowSummary {
+  const txList = transactions || [];
+  const sanitizedTxs = deduplicateAndSanitizeTransactions(txList, accounts, classifications);
+
+  const hiddenAccounts = (accounts || []).filter((a: any) => a?.id && hiddenAccountsMap[a.id]);
+  const isTxOnHiddenAccount = (tx: any): boolean => {
+    if (tx?.accountId && hiddenAccountsMap[tx.accountId]) return true;
+    if (hiddenAccounts.length > 0 && hiddenAccounts.some((acc: any) => isTransactionMatchForAccount(tx, acc))) {
+      return true;
+    }
+    return false;
+  };
+
+  const isLoanAccountTx = (tx: any): boolean => {
+    const rawAcc = String(tx?.accountName || '').toLowerCase();
+    return rawAcc.includes('loan') || rawAcc.includes('mortgage');
+  };
+
+  const parseTxTime = (tx: any): number => {
+    if (!tx?.date) return NaN;
+    const d = new Date(String(tx.date).includes('T') ? tx.date : `${tx.date}T12:00:00`);
+    return d.getTime();
+  };
+
+  // Partition into depository vs investment/retirement transactions (excluding hidden accounts)
+  const depositoryTxs: any[] = [];
+  const investmentAccTxs: any[] = [];
+
+  for (const tx of sanitizedTxs) {
+    if (!tx || isTxOnHiddenAccount(tx)) continue;
+    const amt = Number(tx.amount);
+    if (isNaN(amt) || amt === 0) continue;
+
+    if (isTransactionOnInvestmentAccount(tx, accounts, classifications)) {
+      investmentAccTxs.push(tx);
+    } else if (!isTransactionOnCreditCardAccount(tx, accounts, classifications) && !isLoanAccountTx(tx)) {
+      depositoryTxs.push(tx);
+    }
+  }
+
+  // Pair generic checking/savings transfers with opposite-sign legs on linked investment/retirement accounts
+  const pairedDepositorySet = new Set<any>();
+  const usedInvestmentIdx = new Set<number>();
+  const FIVE_DAYS_MS = 5 * 86400000;
+
+  for (const dTx of depositoryTxs) {
+    if (isCreditCardPaymentTransaction(dTx, accounts, classifications)) continue;
+    const dAmt = Number(dTx.amount);
+    const dTime = parseTxTime(dTx);
+    if (isNaN(dTime)) continue;
+
+    for (let i = 0; i < investmentAccTxs.length; i++) {
+      if (usedInvestmentIdx.has(i)) continue;
+      const iTx = investmentAccTxs[i];
+      const iAmt = Number(iTx.amount);
+      if (dAmt * iAmt >= 0) continue; // must be opposite signs
+      if (Math.abs(Math.abs(dAmt) - Math.abs(iAmt)) >= 0.01) continue;
+      const iTime = parseTxTime(iTx);
+      if (isNaN(iTime) || Math.abs(dTime - iTime) > FIVE_DAYS_MS) continue;
+
+      // Ensure the investment leg isn't a passive dividend payout
+      const iDesc = String(iTx.description || iTx.name || '').toLowerCase();
+      if (/\b(?:dividend|interest\s+paid|interest\s+earned|yield\s+distribution)\b/i.test(iDesc)) {
+        continue;
+      }
+
+      pairedDepositorySet.add(dTx);
+      usedInvestmentIdx.add(i);
+      break;
+    }
+  }
+
+  let grossContributions = 0;
+  let grossWithdrawals = 0;
+  let contributionCount = 0;
+  let withdrawalCount = 0;
+  const activeMonths = new Set<string>();
+
+  for (const tx of depositoryTxs) {
+    if (!tx.date) continue;
+    const txDate = new Date(String(tx.date).includes('T') ? tx.date : `${tx.date}T12:00:00`);
+    if (isNaN(txDate.getTime())) continue;
+    if (startDate && txDate < startDate) continue;
+    if (endDate && txDate > endDate) continue;
+
+    if (isCreditCardPaymentTransaction(tx, accounts, classifications)) continue;
+    if (isTrueIncomeTransaction(tx, accounts, classifications)) continue;
+
+    const isPaired = pairedDepositorySet.has(tx);
+    const isNamedInvTransfer = isInvestmentTransferOrTrade(tx, accounts, classifications);
+    if (!isPaired && !isNamedInvTransfer) continue;
+
+    // Guarantee zero double-counting with Consumption Expenses
+    if (isEligibleSpendTransaction(tx, accounts, classifications, {}, sanitizedTxs)) continue;
+
+    const amt = Number(tx.amount);
+    const ym = String(tx.date).slice(0, 7);
+    if (ym) activeMonths.add(ym);
+
+    if (amt < 0) {
+      grossContributions += Math.abs(amt);
+      contributionCount += 1;
+    } else if (amt > 0) {
+      grossWithdrawals += amt;
+      withdrawalCount += 1;
+    }
+  }
+
+  return {
+    grossContributions,
+    grossWithdrawals,
+    netInvested: grossContributions - grossWithdrawals,
+    contributionCount,
+    withdrawalCount,
+    activeMonths,
+  };
 }
 
 export interface TrailingYearBurnRate {

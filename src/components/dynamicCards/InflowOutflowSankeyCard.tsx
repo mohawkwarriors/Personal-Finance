@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { GitFork, Users, Calendar, Clock } from 'lucide-react';
+import { GitFork, Calendar, Clock } from 'lucide-react';
 import clsx from 'clsx';
 import {
   CardHeight,
@@ -9,9 +9,12 @@ import {
   normalizeDensity,
 } from '../../layoutConfig';
 import {
-  calculateCategorySpending,
+  calculateCategorySpendingInWindow,
+  calculateInvestmentCashflow,
   calculateTrailingYearMonthlyBurn,
+  deduplicateAndSanitizeTransactions,
   getCategoryPieColor,
+  isTransactionMatchForAccount,
   isTrueIncomeTransaction,
 } from '../../lib/transactionUtils';
 import {
@@ -55,14 +58,61 @@ interface FlowItem {
   amount: number;
   pct: number;
   color: string;
-  kind?: 'inflow' | 'expense' | 'surplus' | 'deficit';
+  kind?: 'inflow' | 'expense' | 'investment' | 'surplus' | 'deficit';
 }
+
+const DEFAULT_DEMO_RENTAL_ADDRESS = '742 Evergreen Terrace, Unit A & B';
 
 function formatCompactMoney(val: number): string {
   const abs = Math.abs(val);
   if (abs >= 1000000) return `$${(val / 1000000).toFixed(2)}M`;
   if (abs >= 10000) return `$${(val / 1000).toFixed(1)}k`;
   return `$${Math.round(val).toLocaleString()}`;
+}
+
+function truncateLabel(label: string, maxLen: number): string {
+  if (label.length <= maxLen) return label;
+  if (label === 'Rental Property Expenses') return 'Rental Prop. Exp.';
+  return `${label.slice(0, Math.max(4, maxLen - 1)).trimEnd()}…`;
+}
+
+function parseLocalTxDate(dateStr?: string): Date | null {
+  if (!dateStr) return null;
+  const d = new Date(String(dateStr).includes('T') ? dateStr : `${dateStr}T12:00:00`);
+  return isNaN(d.getTime()) ? null : d;
+}
+
+/**
+ * Computes an exact rolling 1-calendar-month window anchored to `latestDate`.
+ * Guarantees we never double-count 1st-of-the-month bills (Rent/Auto-Invest) and never
+ * distort mid-month cashflow with partial paychecks.
+ */
+function getRollingOneMonthWindow(latestDate: Date): { start: Date; end: Date; label: string } {
+  const y = latestDate.getFullYear();
+  const m = latestDate.getMonth();
+  const d = latestDate.getDate();
+  const daysInCurrentMonth = new Date(y, m + 1, 0).getDate();
+
+  let start: Date;
+  let isFullCalendarMonth = false;
+  if (d >= daysInCurrentMonth) {
+    start = new Date(y, m, 1, 0, 0, 0, 0);
+    isFullCalendarMonth = true;
+  } else {
+    const prevMonthYear = m === 0 ? y - 1 : y;
+    const prevMonthIdx = m === 0 ? 11 : m - 1;
+    const daysInPrevMonth = new Date(prevMonthYear, prevMonthIdx + 1, 0).getDate();
+    const clampedDay = Math.min(d, daysInPrevMonth);
+    start = new Date(prevMonthYear, prevMonthIdx, clampedDay + 1, 0, 0, 0, 0);
+  }
+
+  const end = new Date(y, m, d, 23, 59, 59, 999);
+
+  const label = isFullCalendarMonth
+    ? start.toLocaleDateString('en-US', { month: 'short', year: 'numeric' })
+    : `${start.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} – ${end.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`;
+
+  return { start, end, label };
 }
 
 export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = React.memo(
@@ -86,27 +136,39 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
     const isH2 = cardHeight === 2;
     const isH3 = cardHeight === 3;
     const isH4 = cardHeight >= 4;
-    const isWide = cardWidth === 'large';
     const isSmall = cardWidth === 'small';
     const isLight = THEME?.mode === 'light';
 
     const [periodMode, setPeriodMode] = useState<SankeyPeriodMode>('12m');
     const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null);
 
-    // Filter out hidden accounts only when at least one account is hidden (preserves WeakMap cache ref otherwise)
+    // Filter out hidden accounts by both accountId and matched account name/ref
     const visibleTransactions = useMemo(() => {
       const hasHidden = Object.values(visibility).some(Boolean);
       if (!hasHidden) return transactions;
-      return transactions.filter((tx: any) => !tx?.accountId || !visibility[tx.accountId]);
-    }, [transactions, visibility]);
+      const hiddenAccounts = accounts.filter((a: any) => a?.id && visibility[a.id]);
+      return transactions.filter((tx: any) => {
+        if (tx?.accountId && visibility[tx.accountId]) return false;
+        if (hiddenAccounts.length > 0 && hiddenAccounts.some((acc: any) => isTransactionMatchForAccount(tx, acc))) {
+          return false;
+        }
+        return true;
+      });
+    }, [transactions, visibility, accounts]);
 
-    // Rental Properties gross monthly income
+    // Rental Properties gross monthly income (suppress untouched Simpsons demo duplex in live mode)
     const rentalPropsList = useMemo(() => {
-      if (rentalProperties && rentalProperties.length > 0) return rentalProperties;
-      return loadRentalProperties();
-    }, [rentalProperties]);
+      const list =
+        rentalProperties && rentalProperties.length > 0
+          ? rentalProperties
+          : loadRentalProperties();
+      if (isSimpleFinConnected) {
+        return list.filter((prop) => prop.address !== DEFAULT_DEMO_RENTAL_ADDRESS);
+      }
+      return list;
+    }, [rentalProperties, isSimpleFinConnected]);
 
-    const rentalMonthlyIncome = useMemo(
+    const configuredRentalMonthlyIncome = useMemo(
       () =>
         rentalPropsList.reduce(
           (sum, prop) => sum + calculateRentalMetrics(prop).grossMonthlyRent,
@@ -115,9 +177,15 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
       [rentalPropsList]
     );
 
-    // Compute combined household inflows (Saahir + Yasmeen + Dividends/Yield + Rental Income)
-    // and outflows (by category + Net Cash Retained) for both 'live' (past month) and '12m' (12-month avg)
+    // Compute combined household inflows (Saahir + Yasmeen + Rental + Dividends/Yield)
+    // and outflows (Consumption Categories + Explicit Investments + Net Cash Retained)
     const sankeyData = useMemo(() => {
+      const sanitizedTxs = deduplicateAndSanitizeTransactions(
+        visibleTransactions,
+        accounts,
+        classifications
+      );
+
       const accountById = new Map<string, any>();
       const accountByName = new Map<string, any>();
       for (const acc of accounts) {
@@ -164,59 +232,58 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
         );
       };
 
-      const allIncomeTxs = visibleTransactions.filter((tx: any) =>
-        isTrueIncomeTransaction(tx, accounts, classifications, visibleTransactions)
+      const isBankRentalIncome = (tx: any): boolean => {
+        const desc = String(tx?.description || tx?.name || '').toLowerCase();
+        const cat = String(tx?.category || '').toLowerCase();
+        return (
+          desc.includes('rental income') ||
+          desc.includes('tenant rent') ||
+          cat === 'rental income'
+        );
+      };
+
+      const allIncomeTxs = sanitizedTxs.filter((tx: any) =>
+        isTrueIncomeTransaction(tx, accounts, classifications, sanitizedTxs)
       );
 
       const now = new Date();
+      const maxReasonableMs = now.getTime() + 2 * 86400000;
       const currentYear = now.getFullYear();
       const currentMonth = now.getMonth();
 
-      // Determine active target month for "Live (Past Month)" mode
-      let liveYear = currentYear;
-      let liveMonth = currentMonth;
-      const hasCurrentMonthActivity = visibleTransactions.some((tx: any) => {
-        if (!tx?.date) return false;
-        const d = new Date(String(tx.date).includes('T') ? tx.date : `${tx.date}T12:00:00`);
-        return !isNaN(d.getTime()) && d.getFullYear() === currentYear && d.getMonth() === currentMonth;
-      });
-
-      if (!hasCurrentMonthActivity && visibleTransactions.length > 0) {
-        let latestMs = -Infinity;
-        for (const tx of visibleTransactions) {
-          if (!tx?.date) continue;
-          const d = new Date(String(tx.date).includes('T') ? tx.date : `${tx.date}T12:00:00`);
-          const ms = d.getTime();
-          if (!isNaN(ms) && ms > latestMs) {
-            latestMs = ms;
-            liveYear = d.getFullYear();
-            liveMonth = d.getMonth();
-          }
+      // Anchor latest transaction date cleanly (ignoring future-dated anomalies)
+      let latestTxDate: Date = now;
+      let latestMs = -Infinity;
+      for (const tx of sanitizedTxs) {
+        const d = parseLocalTxDate(tx?.date);
+        if (!d) continue;
+        const ms = d.getTime();
+        if (ms <= maxReasonableMs && ms > latestMs) {
+          latestMs = ms;
+          latestTxDate = d;
         }
       }
-
-      const liveMonthLabel = new Date(liveYear, liveMonth, 1).toLocaleDateString('en-US', {
-        month: 'short',
-        year: 'numeric',
-      });
 
       let saahirIncome = 0;
       let yasmeenIncome = 0;
       let passiveYieldIncome = 0;
+      let bankRentalIncome = 0;
+      let netInvestedMonthly = 0;
       let rawCategories: Array<{ category: string; amount: number }> = [];
-      let activeMonthsLabel = liveMonthLabel;
+      let activeMonthsLabel = '';
 
       if (periodMode === 'live') {
-        // 1. Live (Past Month) Inflows
+        // Exact 1-calendar-month rolling window shared by Inflows, Expenses, and Investments
+        const rollingWindow = getRollingOneMonthWindow(latestTxDate);
+        activeMonthsLabel = rollingWindow.label;
+
         const liveIncomeTxs = allIncomeTxs.filter((tx: any) => {
-          if (!tx?.date) return false;
-          const d = new Date(String(tx.date).includes('T') ? tx.date : `${tx.date}T12:00:00`);
-          return !isNaN(d.getTime()) && d.getFullYear() === liveYear && d.getMonth() === liveMonth;
+          const d = parseLocalTxDate(tx?.date);
+          return d !== null && d >= rollingWindow.start && d <= rollingWindow.end;
         });
 
-        // If no income posted in the target month yet, fall back to trailing average per earner so household flow stays balanced
-        const sourceTxs = liveIncomeTxs.length > 0 ? liveIncomeTxs : allIncomeTxs;
-        const divisor =
+        const incomeSourceTxs = liveIncomeTxs.length > 0 ? liveIncomeTxs : allIncomeTxs;
+        const incomeDivisor =
           liveIncomeTxs.length > 0
             ? 1
             : Math.max(
@@ -224,80 +291,92 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
                 new Set(allIncomeTxs.map((t: any) => String(t.date || '').slice(0, 7)).filter(Boolean)).size
               );
 
-        for (const tx of sourceTxs) {
+        for (const tx of incomeSourceTxs) {
           const amt = Number(tx.amount) || 0;
           if (amt <= 0) continue;
           if (isPassiveDividendOrInterest(tx)) {
-            passiveYieldIncome += amt / divisor;
+            passiveYieldIncome += amt / incomeDivisor;
+          } else if (isBankRentalIncome(tx)) {
+            bankRentalIncome += amt / incomeDivisor;
           } else if (resolveEarner(tx) === 'yasmeen') {
-            yasmeenIncome += amt / divisor;
+            yasmeenIncome += amt / incomeDivisor;
           } else {
-            saahirIncome += amt / divisor;
+            saahirIncome += amt / incomeDivisor;
           }
         }
 
-        // Demo / unlinked fallback so combined household (Me + Wife) is always represented in Demo mode
-        if (!isSimpleFinConnected) {
-          if (saahirIncome === 0) saahirIncome = 5800;
-          if (yasmeenIncome === 0) yasmeenIncome = 5300;
-          if (passiveYieldIncome === 0) passiveYieldIncome = 400;
-        }
-
-        // 2. Live (Past Month) Outflows by Category
-        let liveCatSpend = calculateCategorySpending(
-          visibleTransactions,
-          'current_month',
+        // Expenses strictly in the exact same rolling 1M window
+        const liveCatSpend = calculateCategorySpendingInWindow(
+          sanitizedTxs,
+          rollingWindow.start,
+          rollingWindow.end,
           visibility,
           accounts,
           classifications
         );
-        let catDivisor = 1;
-        if (
-          liveCatSpend.length === 0 &&
-          visibleTransactions.some((t: any) => Number(t.amount) < 0)
-        ) {
-          liveCatSpend = calculateCategorySpending(
-            visibleTransactions,
-            'all',
-            visibility,
-            accounts,
-            classifications
-          );
-          catDivisor = Math.max(
-            1,
-            new Set(
-              visibleTransactions
-                .filter((t: any) => Number(t.amount) < 0 && t.date)
-                .map((t: any) => String(t.date).slice(0, 7))
-            ).size
-          );
-        }
 
         rawCategories = liveCatSpend.map((c) => ({
           category: c.name,
-          amount: c.value / catDivisor,
+          amount: c.value,
         }));
+
+        // Investment contributions strictly in the exact same rolling 1M window
+        const invFlow = calculateInvestmentCashflow(
+          sanitizedTxs,
+          rollingWindow.start,
+          rollingWindow.end,
+          visibility,
+          accounts,
+          classifications
+        );
+        netInvestedMonthly = invFlow.netInvested;
+
+        // Demo mode fallbacks when no live bank connection exists
+        if (!isSimpleFinConnected) {
+          if (saahirIncome === 0) saahirIncome = 5800;
+          if (yasmeenIncome === 0) yasmeenIncome = 5300;
+          if (passiveYieldIncome === 0) passiveYieldIncome = 400;
+          if (netInvestedMonthly === 0 && invFlow.contributionCount === 0) {
+            netInvestedMonthly = 2400;
+          }
+        }
       } else {
-        // 1. 12-Month Average Inflows (Past 12 Months window)
-        const oneYearStart = new Date(currentYear, currentMonth - 11, 1);
+        // 12-Month Trailing Average window aligned with MonthlyBurnRateCard
+        const oneYearStart = new Date(currentYear, currentMonth - 11, 1, 0, 0, 0, 0);
         const endOfCurrentMonth = new Date(currentYear, currentMonth + 1, 0, 23, 59, 59, 999);
 
+        // 1. Outflows by Category (100% parity with Monthly Burn Rate card)
+        const trailingBurn = calculateTrailingYearMonthlyBurn(
+          sanitizedTxs,
+          accounts,
+          classifications,
+          isSimpleFinConnected
+        );
+
+        rawCategories = trailingBurn.categories.map((c) => ({
+          category: c.category,
+          amount: c.monthlyAvg,
+        }));
+
+        const unifiedMonthsCount = Math.max(1, trailingBurn.monthsCount);
+
+        // 2. Trailing 12M Inflows
         let trailingIncomeTxs = allIncomeTxs.filter((tx: any) => {
-          if (!tx?.date) return false;
-          const d = new Date(String(tx.date).includes('T') ? tx.date : `${tx.date}T12:00:00`);
-          return !isNaN(d.getTime()) && d >= oneYearStart && d <= endOfCurrentMonth;
+          const d = parseLocalTxDate(tx?.date);
+          return d !== null && d >= oneYearStart && d <= endOfCurrentMonth;
         });
 
-        if (trailingIncomeTxs.length === 0) {
+        const usedAllTimeFallback = trailingIncomeTxs.length === 0;
+        if (usedAllTimeFallback) {
           trailingIncomeTxs = allIncomeTxs;
         }
 
         const saahirMonths = new Set<string>();
         const yasmeenMonths = new Set<string>();
-        const passiveMonths = new Set<string>();
         let saahirSum = 0;
         let yasmeenSum = 0;
         let passiveSum = 0;
+        let bankRentalSum = 0;
 
         for (const tx of trailingIncomeTxs) {
           const amt = Number(tx.amount) || 0;
@@ -305,7 +384,8 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
           const ym = String(tx.date || '').slice(0, 7);
           if (isPassiveDividendOrInterest(tx)) {
             passiveSum += amt;
-            if (ym) passiveMonths.add(ym);
+          } else if (isBankRentalIncome(tx)) {
+            bankRentalSum += amt;
           } else if (resolveEarner(tx) === 'yasmeen') {
             yasmeenSum += amt;
             if (ym) yasmeenMonths.add(ym);
@@ -320,39 +400,58 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
           Math.min(
             12,
             new Set(trailingIncomeTxs.map((t: any) => String(t.date || '').slice(0, 7)).filter(Boolean))
-              .size || 1
+              .size || unifiedMonthsCount
           )
         );
 
+        // Divide each earner's regular payroll by their own active payroll months (so a recently linked
+        // spouse account isn't diluted across earlier unlinked months), while dividing passive yield,
+        // bank rental income, expenses, and investments by the shared household window denominator.
         saahirIncome =
-          saahirSum > 0 ? saahirSum / Math.max(1, saahirMonths.size || allActiveIncomeMonths) : 0;
+          saahirSum > 0
+            ? saahirSum / Math.max(1, Math.min(unifiedMonthsCount, saahirMonths.size || allActiveIncomeMonths))
+            : 0;
         yasmeenIncome =
-          yasmeenSum > 0 ? yasmeenSum / Math.max(1, yasmeenMonths.size || allActiveIncomeMonths) : 0;
-        passiveYieldIncome =
-          passiveSum > 0 ? passiveSum / Math.max(1, allActiveIncomeMonths) : 0;
+          yasmeenSum > 0
+            ? yasmeenSum / Math.max(1, Math.min(unifiedMonthsCount, yasmeenMonths.size || allActiveIncomeMonths))
+            : 0;
+        passiveYieldIncome = passiveSum > 0 ? passiveSum / unifiedMonthsCount : 0;
+        bankRentalIncome = bankRentalSum > 0 ? bankRentalSum / unifiedMonthsCount : 0;
+
+        // 3. Trailing 12M Net Investment Contributions over the exact same window & unified divisor
+        let invFlow = calculateInvestmentCashflow(
+          sanitizedTxs,
+          oneYearStart,
+          endOfCurrentMonth,
+          visibility,
+          accounts,
+          classifications
+        );
+        if (invFlow.contributionCount === 0 && invFlow.withdrawalCount === 0 && usedAllTimeFallback) {
+          invFlow = calculateInvestmentCashflow(
+            sanitizedTxs,
+            null,
+            null,
+            visibility,
+            accounts,
+            classifications
+          );
+        }
+        netInvestedMonthly = invFlow.netInvested / unifiedMonthsCount;
 
         if (!isSimpleFinConnected) {
           if (saahirIncome === 0) saahirIncome = 5800;
           if (yasmeenIncome === 0) yasmeenIncome = 5300;
           if (passiveYieldIncome === 0) passiveYieldIncome = 400;
+          if (netInvestedMonthly === 0 && invFlow.contributionCount === 0) {
+            netInvestedMonthly = 2400;
+          }
         }
 
-        // 2. 12-Month Average Outflows by Category
-        const trailingBurn = calculateTrailingYearMonthlyBurn(
-          visibleTransactions,
-          accounts,
-          classifications,
-          isSimpleFinConnected
-        );
-
-        rawCategories = trailingBurn.categories.map((c) => ({
-          category: c.category,
-          amount: c.monthlyAvg,
-        }));
         activeMonthsLabel =
-          trailingBurn.monthsCount >= 12
+          unifiedMonthsCount >= 12
             ? '12-Mo Monthly Avg'
-            : `${trailingBurn.monthsCount}-Mo Trailing Avg`;
+            : `${unifiedMonthsCount}-Mo Trailing Avg`;
       }
 
       // Demo fallback categories if no transactions are present in Demo mode
@@ -368,70 +467,91 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
         ];
       }
 
-      // Build Inflow Sources (Combined Household: Saahir + Yasmeen + Rental + Passive Yield)
-      const rawInflows: Array<{ id: string; label: string; sublabel: string; amount: number; color: string }> = [];
-      if (saahirIncome > 0) {
+      // Deduplicate rental income between Rental Tab config and bank feed
+      const effectiveRentalIncome = Math.max(configuredRentalMonthlyIncome, bankRentalIncome);
+
+      // Build Left-Side Inflow Sources
+      const rawInflows: Array<{
+        id: string;
+        label: string;
+        sublabel: string;
+        amount: number;
+        color: string;
+        kind: 'inflow' | 'deficit';
+      }> = [];
+
+      if (saahirIncome > 1) {
         rawInflows.push({
           id: 'in_saahir',
           label: 'Saahir (Me)',
           sublabel: 'Primary Payroll',
           amount: saahirIncome,
           color: '#10B981', // Emerald
+          kind: 'inflow',
         });
       }
-      if (yasmeenIncome > 0) {
+      if (yasmeenIncome > 1) {
         rawInflows.push({
           id: 'in_yasmeen',
           label: 'Yasmeen (Wife)',
           sublabel: 'Partner Payroll',
           amount: yasmeenIncome,
           color: '#6366F1', // Indigo
+          kind: 'inflow',
         });
       }
-      if (rentalMonthlyIncome > 0) {
+      if (effectiveRentalIncome > 1) {
         rawInflows.push({
           id: 'in_rental',
           label: 'Rental Properties',
           sublabel: 'Gross Rent Inflow',
-          amount: rentalMonthlyIncome,
+          amount: effectiveRentalIncome,
           color: '#06B6D4', // Cyan
+          kind: 'inflow',
         });
       }
-      if (passiveYieldIncome > 0) {
+      if (passiveYieldIncome > 1) {
         rawInflows.push({
           id: 'in_yield',
           label: 'Dividends & Yield',
           sublabel: 'Passive Income',
           amount: passiveYieldIncome,
           color: '#F59E0B', // Amber
+          kind: 'inflow',
         });
       }
 
-      const totalInflow = rawInflows.reduce((sum, item) => sum + item.amount, 0);
-      const totalOutflow = rawCategories.reduce((sum, item) => sum + item.amount, 0);
-      const netCashFlow = totalInflow - totalOutflow;
-      const savingsRatePct = totalInflow > 0 ? (netCashFlow / totalInflow) * 100 : 0;
+      const totalEarnedAndPassiveInflow = rawInflows.reduce((sum, item) => sum + item.amount, 0);
+      const totalExpenses = rawCategories.reduce((sum, item) => sum + item.amount, 0);
+      const totalInvested = netInvestedMonthly > 1 ? netInvestedMonthly : 0;
+      const portfolioDrawdown = netInvestedMonthly < -1 ? Math.abs(netInvestedMonthly) : 0;
 
-      // Cap right-side category nodes based on card height so SVG labels never collide or scroll
-      const maxExpenseNodes = isH4 ? 7 : isH3 ? 5 : 4;
-      const sortedExpenses = [...rawCategories].sort((a, b) => b.amount - a.amount);
-      const topExpenses = sortedExpenses.slice(0, maxExpenseNodes);
-      const remainingExpenses = sortedExpenses.slice(maxExpenseNodes);
-
-      if (remainingExpenses.length > 0) {
-        const otherSum = remainingExpenses.reduce((sum, item) => sum + item.amount, 0);
-        if (otherSum > 0) {
-          topExpenses.push({
-            category: `Other (${remainingExpenses.length} cats)`,
-            amount: otherSum,
-          });
-        }
+      if (portfolioDrawdown > 1) {
+        rawInflows.push({
+          id: 'in_portfolio_drawdown',
+          label: 'Portfolio Drawdown',
+          sublabel: 'Net Brokerage Withdrawal',
+          amount: portfolioDrawdown,
+          color: '#A855F7', // Purple
+          kind: 'deficit',
+        });
       }
 
-      // Balance the Sankey flow:
-      // - If totalInflow >= totalOutflow, add "Net Savings / Retained" on the right side
-      // - If totalOutflow > totalInflow, add "Cash Reserve Drawdown" on the left side
-      const totalFlowVolume = Math.max(totalInflow, totalOutflow, 1);
+      const totalCashSources = totalEarnedAndPassiveInflow + portfolioDrawdown;
+      const totalAllocatedOut = totalExpenses + totalInvested;
+      const uninvestedCashRetained = totalCashSources - totalAllocatedOut;
+      const cashDrawdown = uninvestedCashRetained < -1 ? Math.abs(uninvestedCashRetained) : 0;
+
+      // True Wealth Retained = Earned/Passive Inflow minus Consumption Spend
+      // (Investments count as wealth saved, NOT consumption burned)
+      const totalWealthSaved = totalEarnedAndPassiveInflow - totalExpenses;
+      const savingsRatePct =
+        totalEarnedAndPassiveInflow > 0
+          ? (totalWealthSaved / totalEarnedAndPassiveInflow) * 100
+          : 0;
+
+      // Exact Flow Conservation: sum(left) === totalFlowVolume === sum(right)
+      const totalFlowVolume = Math.max(totalCashSources, totalAllocatedOut, 1);
 
       const inflowItems: FlowItem[] = rawInflows.map((item) => ({
         id: item.id,
@@ -440,20 +560,41 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
         amount: item.amount,
         pct: (item.amount / totalFlowVolume) * 100,
         color: item.color,
-        kind: 'inflow',
+        kind: item.kind,
       }));
 
-      if (totalOutflow > totalInflow && totalOutflow - totalInflow > 1) {
-        const deficit = totalOutflow - totalInflow;
+      if (cashDrawdown > 1) {
         inflowItems.push({
           id: 'in_drawdown',
           label: 'Cash Drawdown',
-          sublabel: 'Reserve Deficit',
-          amount: deficit,
-          pct: (deficit / totalFlowVolume) * 100,
+          sublabel: 'Savings / Reserve Used',
+          amount: cashDrawdown,
+          pct: (cashDrawdown / totalFlowVolume) * 100,
           color: '#F43F5E',
           kind: 'deficit',
         });
+      }
+
+      // Cap right-side consumption expense nodes based on card height & whether Investments node is shown
+      const hasInvestmentNode = totalInvested > 1;
+      const maxExpenseNodes = isH4
+        ? hasInvestmentNode ? 6 : 7
+        : isH3
+        ? hasInvestmentNode ? 4 : 5
+        : hasInvestmentNode ? 3 : 4;
+
+      const sortedExpenses = [...rawCategories].sort((a, b) => b.amount - a.amount);
+      const topExpenses = sortedExpenses.slice(0, maxExpenseNodes);
+      const remainingExpenses = sortedExpenses.slice(maxExpenseNodes);
+
+      if (remainingExpenses.length > 0) {
+        const otherSum = remainingExpenses.reduce((sum, item) => sum + item.amount, 0);
+        if (otherSum > 0) {
+          topExpenses.push({
+            category: `Other (${remainingExpenses.length})`,
+            amount: otherSum,
+          });
+        }
       }
 
       const outflowItems: FlowItem[] = topExpenses.map((item, idx) => ({
@@ -467,14 +608,28 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
         kind: 'expense',
       }));
 
-      if (netCashFlow > 1) {
+      // Dedicated Investments & Retirement Outflow Stream (never collapsed into "Other")
+      if (hasInvestmentNode) {
+        outflowItems.push({
+          id: 'out_investments',
+          label: 'Investments',
+          sublabel: 'Brokerage & Retirement',
+          amount: totalInvested,
+          pct: (totalInvested / totalFlowVolume) * 100,
+          color: '#38BDF8', // Crisp Sky Blue
+          kind: 'investment',
+        });
+      }
+
+      // Remaining uninvested cash staying in Checking/Savings
+      if (uninvestedCashRetained > 1) {
         outflowItems.push({
           id: 'out_retained_savings',
           label: 'Net Cash Retained',
-          sublabel: 'Savings & Investments',
-          amount: netCashFlow,
-          pct: (netCashFlow / totalFlowVolume) * 100,
-          color: '#10B981',
+          sublabel: 'Liquid Cash Surplus',
+          amount: uninvestedCashRetained,
+          pct: (uninvestedCashRetained / totalFlowVolume) * 100,
+          color: '#10B981', // Emerald
           kind: 'surplus',
         });
       }
@@ -482,24 +637,24 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
       return {
         inflowItems,
         outflowItems,
-        totalInflow,
-        totalOutflow,
-        netCashFlow,
+        totalInflow: totalEarnedAndPassiveInflow,
+        totalExpenses,
+        totalInvested,
+        uninvestedCashRetained,
+        totalWealthSaved,
         savingsRatePct,
         totalFlowVolume,
         activeMonthsLabel,
-        saahirIncome,
-        yasmeenIncome,
       };
     }, [
       accounts,
       classifications,
+      configuredRentalMonthlyIncome,
       isH3,
       isH4,
       isSimpleFinConnected,
       ownership,
       periodMode,
-      rentalMonthlyIncome,
       visibility,
       visibleTransactions,
     ]);
@@ -508,13 +663,13 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
       inflowItems,
       outflowItems,
       totalInflow,
-      totalOutflow,
-      netCashFlow,
+      totalExpenses,
+      totalInvested,
+      uninvestedCashRetained,
+      totalWealthSaved,
       savingsRatePct,
       totalFlowVolume,
       activeMonthsLabel,
-      saahirIncome,
-      yasmeenIncome,
     } = sankeyData;
 
     // Precompute deterministic SVG Sankey node positions and cubic Bezier ribbon paths
@@ -526,9 +681,9 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
       const usableH = H - padTop - padBottom;
       const nodeW = 14;
 
-      const leftX = isSmall ? 175 : 225;
-      const centerX = Math.round(W * 0.48) - nodeW / 2;
-      const rightX = W - (isSmall ? 205 : 275) - nodeW;
+      const leftX = isSmall ? 185 : 230;
+      const centerX = Math.round(W * 0.475) - nodeW / 2;
+      const rightX = W - (isSmall ? 225 : 290) - nodeW;
 
       const layoutColumn = (items: FlowItem[], gap: number) => {
         if (items.length === 0) return { nodes: [], totalH: 0, startY: padTop };
@@ -561,8 +716,8 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
         return { nodes, totalH: totalColH, startY };
       };
 
-      const leftCol = layoutColumn(inflowItems, isH2 ? 10 : 12);
-      const rightCol = layoutColumn(outflowItems, isH2 ? 7 : 9);
+      const leftCol = layoutColumn(inflowItems, isH2 ? 8 : 11);
+      const rightCol = layoutColumn(outflowItems, isH2 ? 6 : 9);
 
       const hubH = Math.max(
         70,
@@ -588,7 +743,6 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
         return `M ${x0} ${y0Top} C ${cx} ${y0Top}, ${cx} ${y1Top}, ${x1} ${y1Top} L ${x1} ${y1Bot} C ${cx} ${y1Bot}, ${cx} ${y0Bot}, ${x0} ${y0Bot} Z`;
       };
 
-      // Left inflows -> Center Household Pool ribbons
       const leftTotalH = Math.max(
         1,
         leftCol.nodes.reduce((s, n) => s + n.h, 0)
@@ -613,7 +767,6 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
         };
       });
 
-      // Center Household Pool -> Right Outflows + Retained Savings ribbons
       const rightTotalH = Math.max(
         1,
         rightCol.nodes.reduce((s, n) => s + n.h, 0)
@@ -680,31 +833,42 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
                 </span>
               </div>
               {!isH1 && (
-                <div className="flex items-center gap-2.5 text-xs tabular-nums mt-0.5 flex-wrap">
+                <div className="flex items-center gap-2 sm:gap-2.5 text-xs tabular-nums mt-0.5 flex-wrap">
                   <span className="text-[#A1A1AA]">
                     Inflow{' '}
-                    <strong className="text-emerald-400 font-semibold">
+                    <strong className="text-emerald-400 font-semibold kpi-value">
                       +${Math.round(totalInflow).toLocaleString()}/mo
                     </strong>
                   </span>
                   <span className="text-zinc-700">·</span>
                   <span className="text-[#A1A1AA]">
-                    Outflow{' '}
-                    <strong className="text-rose-400 font-semibold">
-                      -${Math.round(totalOutflow).toLocaleString()}/mo
+                    Spend{' '}
+                    <strong className="text-rose-400 font-semibold kpi-value">
+                      -${Math.round(totalExpenses).toLocaleString()}/mo
                     </strong>
                   </span>
+                  {totalInvested > 1 && (
+                    <>
+                      <span className="text-zinc-700">·</span>
+                      <span className="text-[#A1A1AA]">
+                        Invested{' '}
+                        <strong className="text-sky-400 font-semibold kpi-value">
+                          ${Math.round(totalInvested).toLocaleString()}/mo
+                        </strong>
+                      </span>
+                    </>
+                  )}
                   <span className="text-zinc-700">·</span>
                   <span className="text-[#A1A1AA]">
-                    Retained{' '}
+                    Saved{' '}
                     <strong
                       className={clsx(
-                        'font-semibold',
-                        netCashFlow >= 0 ? 'text-emerald-400' : 'text-rose-400'
+                        'font-semibold kpi-value',
+                        totalWealthSaved >= 0 ? 'text-emerald-400' : 'text-rose-400'
                       )}
                     >
-                      {netCashFlow >= 0 ? '+' : '-'}$
-                      {Math.abs(Math.round(netCashFlow)).toLocaleString()}/mo (
+                      {totalWealthSaved >= 0 ? '+' : '-'}$
+                      {Math.abs(Math.round(totalWealthSaved)).toLocaleString()}/mo (
                       {savingsRatePct.toFixed(0)}%)
                     </strong>
                   </span>
@@ -713,7 +877,7 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
             </div>
           </div>
 
-          {/* Segmented Toggle: Live (Past Month) vs 12M Average */}
+          {/* Segmented Toggle: Live (Rolling 1M) vs 12M Average */}
           <div className="inline-flex items-center p-0.5 rounded-xl bg-[#18181B] border border-[#27272A] shrink-0">
             <button
               type="button"
@@ -724,7 +888,7 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
                   ? 'bg-emerald-500 text-black font-semibold shadow-xs'
                   : 'text-[#A1A1AA] hover:text-[#F4F4F5]'
               )}
-              title="Show live cashflow from the past month"
+              title="Show rolling 1-month live inflows, spending, and investment contributions"
             >
               <Clock className="w-3 h-3" />
               <span>Live (1M)</span>
@@ -738,7 +902,7 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
                   ? 'bg-emerald-500 text-black font-semibold shadow-xs'
                   : 'text-[#A1A1AA] hover:text-[#F4F4F5]'
               )}
-              title="Show monthly average calculated over the past 12 months"
+              title="Show trailing 12-month monthly average inflows, spending, and investment contributions"
             >
               <Calendar className="w-3 h-3" />
               <span>12M Avg</span>
@@ -750,13 +914,18 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
         {isH1 ? (
           <div className="flex items-center justify-between gap-2 my-auto text-xs tabular-nums">
             <span className="text-[#A1A1AA] truncate">
-              Inflow: <strong className="text-emerald-400">+${Math.round(totalInflow).toLocaleString()}/mo</strong>
+              In: <strong className="text-emerald-400 kpi-value">+${Math.round(totalInflow).toLocaleString()}</strong>
             </span>
             <span className="text-[#A1A1AA] truncate">
-              Outflow: <strong className="text-rose-400">-${Math.round(totalOutflow).toLocaleString()}/mo</strong>
+              Spend: <strong className="text-rose-400 kpi-value">-${Math.round(totalExpenses).toLocaleString()}</strong>
             </span>
-            <span className={clsx('font-semibold shrink-0', netCashFlow >= 0 ? 'text-emerald-400' : 'text-rose-400')}>
-              {netCashFlow >= 0 ? '+' : '-'}${Math.abs(Math.round(netCashFlow)).toLocaleString()} ({savingsRatePct.toFixed(0)}%)
+            {totalInvested > 1 && (
+              <span className="text-[#A1A1AA] truncate hidden sm:inline">
+                Inv: <strong className="text-sky-400 kpi-value">${Math.round(totalInvested).toLocaleString()}</strong>
+              </span>
+            )}
+            <span className={clsx('font-semibold shrink-0 kpi-value', totalWealthSaved >= 0 ? 'text-emerald-400' : 'text-rose-400')}>
+              {totalWealthSaved >= 0 ? '+' : '-'}${Math.abs(Math.round(totalWealthSaved)).toLocaleString()} ({savingsRatePct.toFixed(0)}%)
             </span>
           </div>
         ) : (
@@ -841,13 +1010,16 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
                   fontSize={12}
                   fontWeight={700}
                 >
-                  Household Pool · {formatCompactMoney(totalInflow)}/mo
+                  Household Pool ·{' '}
+                  <tspan className="kpi-value">{formatCompactMoney(totalFlowVolume)}/mo</tspan>
                 </text>
               </g>
 
               {/* Left Inflow Nodes & Labels */}
               {svgLayout.leftNodes.map((node) => {
                 const isHovered = hoveredNodeId === node.id;
+                const useSingleLine = node.h < 27;
+                const shortLabel = truncateLabel(node.label, isSmall ? 14 : 18);
                 return (
                   <g
                     key={node.id}
@@ -865,35 +1037,73 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
                       stroke={isHovered ? '#FFFFFF' : 'none'}
                       strokeWidth={isHovered ? 1.5 : 0}
                     />
-                    <text
-                      x={svgLayout.leftX - 10}
-                      y={node.midY - 6}
-                      textAnchor="end"
-                      dominantBaseline="middle"
-                      fill={isLight ? '#09090B' : '#F4F4F5'}
-                      fontSize={12.5}
-                      fontWeight={600}
-                    >
-                      {node.label}
-                    </text>
-                    <text
-                      x={svgLayout.leftX - 10}
-                      y={node.midY + 9}
-                      textAnchor="end"
-                      dominantBaseline="middle"
-                      fill={node.color}
-                      fontSize={11.5}
-                      fontWeight={700}
-                    >
-                      ${Math.round(node.amount).toLocaleString()}/mo ({node.pct.toFixed(0)}%)
-                    </text>
+                    {useSingleLine ? (
+                      <text
+                        x={svgLayout.leftX - 10}
+                        y={node.midY}
+                        textAnchor="end"
+                        dominantBaseline="middle"
+                        fill={isLight ? '#09090B' : '#F4F4F5'}
+                        fontSize={11.5}
+                        fontWeight={600}
+                      >
+                        {shortLabel}
+                        <tspan fill={node.color} fontWeight={700} className="kpi-value">
+                          {' · '}${Math.round(node.amount).toLocaleString()} ({node.pct.toFixed(0)}%)
+                        </tspan>
+                      </text>
+                    ) : (
+                      <>
+                        <text
+                          x={svgLayout.leftX - 10}
+                          y={node.midY - 6}
+                          textAnchor="end"
+                          dominantBaseline="middle"
+                          fill={isLight ? '#09090B' : '#F4F4F5'}
+                          fontSize={12.5}
+                          fontWeight={600}
+                        >
+                          {shortLabel}
+                        </text>
+                        <text
+                          x={svgLayout.leftX - 10}
+                          y={node.midY + 9}
+                          textAnchor="end"
+                          dominantBaseline="middle"
+                          fill={node.color}
+                          fontSize={11.5}
+                          fontWeight={700}
+                          className="kpi-value"
+                        >
+                          ${Math.round(node.amount).toLocaleString()}/mo ({node.pct.toFixed(0)}%)
+                        </text>
+                      </>
+                    )}
                   </g>
                 );
               })}
 
-              {/* Right Outflow + Retained Savings Nodes & Labels */}
+              {/* Right Outflow (Expenses + Investments + Net Cash Retained) Nodes & Labels */}
               {svgLayout.rightNodes.map((node) => {
                 const isHovered = hoveredNodeId === node.id;
+                const shortLabel = truncateLabel(node.label, isSmall ? 15 : 20);
+                const labelFill =
+                  node.kind === 'surplus'
+                    ? isLight ? '#059669' : '#10B981'
+                    : node.kind === 'investment'
+                    ? isLight ? '#0284C7' : '#38BDF8'
+                    : isLight
+                    ? '#09090B'
+                    : '#F4F4F5';
+                const amountFill =
+                  node.kind === 'surplus'
+                    ? isLight ? '#059669' : '#34D399'
+                    : node.kind === 'investment'
+                    ? isLight ? '#0369A1' : '#7DD3FC'
+                    : isLight
+                    ? '#52525B'
+                    : '#A1A1AA';
+
                 return (
                   <g
                     key={node.id}
@@ -916,21 +1126,12 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
                       y={node.midY}
                       textAnchor="start"
                       dominantBaseline="middle"
-                      fill={
-                        node.kind === 'surplus'
-                          ? '#10B981'
-                          : isLight
-                          ? '#09090B'
-                          : '#F4F4F5'
-                      }
+                      fill={labelFill}
                       fontSize={12.5}
-                      fontWeight={node.kind === 'surplus' ? 700 : 600}
+                      fontWeight={node.kind === 'surplus' || node.kind === 'investment' ? 700 : 600}
                     >
-                      {node.label}
-                      <tspan
-                        fill={node.kind === 'surplus' ? '#34D399' : '#A1A1AA'}
-                        fontWeight={600}
-                      >
+                      {shortLabel}
+                      <tspan fill={amountFill} fontWeight={600} className="kpi-value">
                         {' · '}${Math.round(node.amount).toLocaleString()} ({node.pct.toFixed(0)}%)
                       </tspan>
                     </text>
