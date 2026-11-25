@@ -1285,9 +1285,10 @@ export const ZakatAssetBreakdownChartCard: React.FC<CardProps> = ({
 
           {/* Pie graph on Right */}
           <div className="w-1/2 h-full min-h-[120px] sm:min-h-[160px] relative flex items-center justify-center shrink-0">
-            <ResponsiveContainer width="100%" height="100%">
+            <ResponsiveContainer width="100%" height="100%" debounce={60}>
               <PieChart margin={{ top: 4, right: 4, bottom: 4, left: 4 }}>
                 <Pie
+                  isAnimationActive={false}
                   data={safePieData}
                   cx="50%"
                   cy="50%"

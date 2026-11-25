@@ -121,6 +121,8 @@ import { DynamicAccountCard } from './dynamicCards/DynamicAccountCard';
 import { AccountHistoryDeepDiveCard } from './dynamicCards/AccountHistoryDeepDiveCard';
 import { RecurringSubscriptionsCard } from './dynamicCards/RecurringSubscriptionsCard';
 import { HomeResidenceSpendingCard } from './dynamicCards/HomeResidenceSpendingCard';
+import { MonthlyBurnRateCard } from './dynamicCards/MonthlyBurnRateCard';
+import { InflowOutflowSankeyCard } from './dynamicCards/InflowOutflowSankeyCard';
 import { RentalProperty, MaintenanceExpense, PropertyUpgrade } from '../types/rental';
 import { loadRentalProperties, calculateRentalMetrics } from '../lib/rentalStorage';
 
@@ -333,7 +335,7 @@ const SpendTrendOverlaysCard: React.FC<{
         </div>
       ) : (
         <div className="w-full flex-1 min-h-0 relative">
-          <ResponsiveContainer width="100%" height="100%">
+          <ResponsiveContainer width="100%" height="100%" debounce={60}>
             <BarChart data={props.filteredSpendingMonthlyData} margin={{ top: 15, right: 10, left: 0, bottom: 0 }}>
               <XAxis dataKey="month" stroke="#27272A" tick={{ fill: '#A1A1AA', fontSize: 11 }} axisLine={false} tickLine={false} minTickGap={15} />
               <YAxis
@@ -348,7 +350,7 @@ const SpendTrendOverlaysCard: React.FC<{
                 contentStyle={{ backgroundColor: '#18181B', border: '1px solid rgba(255,255,255,0.08)', borderRadius: '10px', color: '#F4F4F5' }}
                 formatter={(val: number) => [`$${val.toLocaleString()}`, 'Total Spend']}
               />
-              <Bar dataKey="current" fill="#F43F5E" fillOpacity={0.85} radius={[4, 4, 0, 0]} />
+              <Bar dataKey="current" fill="#F43F5E" fillOpacity={0.85} radius={[4, 4, 0, 0]} isAnimationActive={false} />
               
               {showAverageLine && (
                 <ReferenceLine
@@ -1260,7 +1262,7 @@ const SpendCategoryBreakdownCardComponent: React.FC<{
                   })}
                 </div>
                 <div className="w-1/2 h-full min-h-[60px] relative flex items-center justify-center shrink-0">
-                  <ResponsiveContainer width="100%" height="100%">
+                  <ResponsiveContainer width="100%" height="100%" debounce={60}>
                     <PieChart margin={{ top: 1, right: 1, bottom: 1, left: 1 }}>
                       <Pie
                         data={props.spendingData}
@@ -1334,7 +1336,7 @@ const SpendCategoryBreakdownCardComponent: React.FC<{
 
                 {/* Pie graph on the Right Side */}
                 <div className="w-1/2 h-full min-h-[110px] relative flex items-center justify-center shrink-0">
-                  <ResponsiveContainer width="100%" height="100%">
+                  <ResponsiveContainer width="100%" height="100%" debounce={60}>
                     <PieChart margin={{ top: 2, right: 2, bottom: 2, left: 2 }}>
                       <Pie
                         data={props.spendingData}
@@ -1436,7 +1438,7 @@ const SpendCategoryBreakdownCardComponent: React.FC<{
 
                 {/* Pie Chart on the Right Side */}
                 <div className="w-1/2 h-full min-h-[160px] sm:min-h-[200px] relative flex items-center justify-center shrink-0">
-                  <ResponsiveContainer width="100%" height="100%">
+                  <ResponsiveContainer width="100%" height="100%" debounce={60}>
                     <PieChart margin={{ top: 6, right: 6, bottom: 6, left: 6 }}>
                       <Pie
                         data={props.spendingData}
@@ -1539,25 +1541,38 @@ const SpendCategoryBreakdownCardComponent: React.FC<{
       );
 };
 
-export function renderCardComponent(
-  cardId: string,
-  props: CardRenderProps,
-  cardHeight: CardHeight = 3,
-  cardWidth: CardSize = 'large'
-): React.ReactNode {
-  const { THEME } = props;
-  const padding = getCardPadding(cardHeight, props.layoutDensity);
-  const isH1 = cardHeight === 1;
-  const isH2 = cardHeight === 2;
-  const isH3 = cardHeight === 3;
-  const isH4 = cardHeight === 4;
-  const isWide = cardWidth === 'large';
-  const isMedium = cardWidth === 'medium';
-  const isSmall = cardWidth === 'small';
-  const isMobile = Boolean(props.isMobile ?? (typeof window !== 'undefined' ? window.innerWidth < 768 : false));
+export interface CardRegistryComputedMetrics {
+  accountsList: any[];
+  isDemoMode: boolean;
+  hasLiveAccounts: boolean;
+  isSimpleFinConnected: boolean;
+  classifications: AccountClassificationMap;
+  ownership: AccountOwnershipMap;
+  rentalPropsList: RentalProperty[];
+  totalRentalValue: number;
+  totalRentalMonthlyIncome: number;
+  totalRentalLiabilities: number;
+  liquidAccounts: any[];
+  realLiquidCash: number;
+  realBankAssets: number;
+  realBankLiabilities: number;
+  realTotalAssets: number;
+  realTotalLiabilities: number;
+  realNetWorth: number;
+  computedTotalAssets: number;
+  computedTotalLiabilities: number;
+  computedNetWorth: number;
+  checkingAcc: any;
+  savingsAcc: any;
+  investAccounts: any[];
+  investTotal: number;
+  retirementAccounts: any[];
+  retirementTotal: number;
+  realInflow: number;
+  realSpending: number;
+}
 
-  const getTitle = (id: string, fallback: string) => props.customTitles?.[id] || fallback;
-
+export function computeCardRegistryMetrics(props: CardRenderProps): CardRegistryComputedMetrics {
   const accountsList = props.accounts || [];
   const isDemoMode = props.dataSourceMode === 'demo';
   const hasLiveAccounts = !isDemoMode && accountsList.length > 0;
@@ -1636,6 +1651,84 @@ export function renderCardComponent(
 
   // Real spending (excluding internal transfers/payments)
   const realSpending = rollups ? rollups.realSpending : (props.totalSpending || Math.max(0, computeNetSpendOutflow(props.transactions, accountsList, classifications)));
+
+  return {
+    accountsList,
+    isDemoMode,
+    hasLiveAccounts,
+    isSimpleFinConnected,
+    classifications,
+    ownership,
+    rentalPropsList,
+    totalRentalValue,
+    totalRentalMonthlyIncome,
+    totalRentalLiabilities,
+    liquidAccounts,
+    realLiquidCash,
+    realBankAssets,
+    realBankLiabilities,
+    realTotalAssets,
+    realTotalLiabilities,
+    realNetWorth,
+    computedTotalAssets,
+    computedTotalLiabilities,
+    computedNetWorth,
+    checkingAcc,
+    savingsAcc,
+    investAccounts,
+    investTotal,
+    retirementAccounts,
+    retirementTotal,
+    realInflow,
+    realSpending,
+  };
+}
+
+export function renderCardComponent(
+  cardId: string,
+  props: CardRenderProps,
+  cardHeight: CardHeight = 3,
+  cardWidth: CardSize = 'large',
+  precomputedMetrics?: CardRegistryComputedMetrics
+): React.ReactNode {
+  const { THEME } = props;
+  const padding = getCardPadding(cardHeight, props.layoutDensity);
+  const isH1 = cardHeight === 1;
+  const isH2 = cardHeight === 2;
+  const isH3 = cardHeight === 3;
+  const isH4 = cardHeight === 4;
+  const isWide = cardWidth === 'large';
+  const isMedium = cardWidth === 'medium';
+  const isSmall = cardWidth === 'small';
+  const isMobile = Boolean(props.isMobile ?? (typeof window !== 'undefined' ? window.innerWidth < 768 : false));
+
+  const getTitle = (id: string, fallback: string) => props.customTitles?.[id] || fallback;
+
+  const {
+    accountsList,
+    hasLiveAccounts,
+    isSimpleFinConnected,
+    classifications,
+    ownership,
+    rentalPropsList,
+    liquidAccounts,
+    realLiquidCash,
+    realBankLiabilities,
+    realTotalAssets,
+    realTotalLiabilities,
+    realNetWorth,
+    computedTotalAssets,
+    computedTotalLiabilities,
+    computedNetWorth,
+    checkingAcc,
+    savingsAcc,
+    investAccounts,
+    investTotal,
+    retirementAccounts,
+    retirementTotal,
+    realInflow,
+    realSpending,
+  } = precomputedMetrics || computeCardRegistryMetrics(props);
 
   switch (cardId) {
     // ----------------------------------------------------
@@ -2893,7 +2986,7 @@ export function renderCardComponent(
           {/* Graphical Inflow Trend */}
           {!isH1 && (
             <div className="w-full flex-1 min-h-[65px] relative my-2">
-              <ResponsiveContainer width="100%" height="100%">
+              <ResponsiveContainer width="100%" height="100%" debounce={60}>
                 <BarChart data={chartData} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
                   <XAxis dataKey="month" stroke="#27272A" tick={{ fill: '#A1A1AA', fontSize: 10 }} axisLine={false} tickLine={false} />
                   <YAxis width={46} stroke="#27272A" tick={{ fill: '#71717A', fontSize: 9 }} tickFormatter={salaryYAxisFormatter} axisLine={false} tickLine={false} />
@@ -2901,7 +2994,7 @@ export function renderCardComponent(
                     contentStyle={{ backgroundColor: '#18181B', border: '1px solid #27272A', borderRadius: '8px', color: '#F4F4F5' }}
                     formatter={(val: number) => [`$${Number(val).toLocaleString()}`, `${earnerName} Inflow`]}
                   />
-                  <Bar dataKey="amount" fill={themeColor} radius={[4, 4, 0, 0]} />
+                  <Bar dataKey="amount" fill={themeColor} radius={[4, 4, 0, 0]} isAnimationActive={false} />
                 </BarChart>
               </ResponsiveContainer>
             </div>
@@ -3212,7 +3305,45 @@ export function renderCardComponent(
         />
       );
 
-    // Spending Cards
+    // Spending & Household Cashflow Sankey Cards
+    case 'ov_inflow_outflow_sankey':
+    case 'spend_inflow_outflow_sankey':
+    case 'income_inflow_outflow_sankey':
+      return (
+        <InflowOutflowSankeyCard
+          key={cardId}
+          cardHeight={cardHeight}
+          cardWidth={cardWidth}
+          layoutDensity={props.layoutDensity}
+          THEME={THEME}
+          accounts={props.accounts}
+          transactions={props.transactions}
+          classifications={classifications}
+          ownership={ownership}
+          visibility={(props as any).visibility}
+          rentalProperties={rentalPropsList}
+          isSimpleFinConnected={isSimpleFinConnected}
+          customTitle={props.customTitles?.[cardId]}
+        />
+      );
+
+    case 'spend_monthly_burn_rate':
+      return (
+        <MonthlyBurnRateCard
+          key="spend_monthly_burn_rate"
+          cardHeight={cardHeight}
+          cardWidth={cardWidth}
+          layoutDensity={props.layoutDensity}
+          THEME={THEME}
+          accounts={props.accounts}
+          transactions={props.transactions}
+          classifications={classifications}
+          visibility={(props as any).visibility}
+          isSimpleFinConnected={isSimpleFinConnected}
+          customTitle={props.customTitles?.['spend_monthly_burn_rate']}
+        />
+      );
+
     case 'spend_subscriptions_optimizer':
       return (
         <RecurringSubscriptionsCard

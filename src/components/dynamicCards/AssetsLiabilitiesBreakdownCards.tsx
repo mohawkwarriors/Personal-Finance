@@ -1158,7 +1158,7 @@ export const NetWorthProjectionCard: React.FC<NetWorthProjectionCardProps> = ({
       ) : (
         <div className="w-full flex-1 min-h-0 flex flex-col justify-between gap-1">
           <div className="w-full flex-1 min-h-0 relative">
-            <ResponsiveContainer width="100%" height="100%">
+            <ResponsiveContainer width="100%" height="100%" debounce={60}>
               <AreaChart data={dynamicProjectionData} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
                 <defs>
                   <linearGradient id={nwProjGradId} x1="0" y1="0" x2="0" y2="1">
@@ -1191,6 +1191,7 @@ export const NetWorthProjectionCard: React.FC<NetWorthProjectionCardProps> = ({
                   labelFormatter={(label) => `Year ${label} (${Number(label) - currentYear === 0 ? 'Current Baseline' : `${Number(label) - currentYear} yrs from now`})`}
                 />
                 <Area
+                  isAnimationActive={false}
                   type="monotone"
                   dataKey="value"
                   name="Net Worth"

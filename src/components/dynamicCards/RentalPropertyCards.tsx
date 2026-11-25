@@ -1734,7 +1734,7 @@ export function RentalCashflowTrendCard({
 
       {/* Responsive Graph Container */}
       <div className="w-full flex-1 min-h-0 mt-1 relative">
-        <ResponsiveContainer width="100%" height="100%">
+        <ResponsiveContainer width="100%" height="100%" debounce={60}>
           {chartType === 'area' ? (
             <AreaChart data={chartData} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
               <defs>
@@ -1767,6 +1767,7 @@ export function RentalCashflowTrendCard({
                 ]}
               />
               <Area
+                isAnimationActive={false}
                 type="monotone"
                 dataKey="netCashFlow"
                 name="Net Cash Flow"
@@ -1800,8 +1801,8 @@ export function RentalCashflowTrendCard({
                 }}
                 formatter={(value: number) => [`$${value.toLocaleString()}`]}
               />
-              <Bar dataKey="grossRent" name="Gross Rent" fill="#10b981" radius={[3, 3, 0, 0]} maxBarSize={14} />
-              <Bar dataKey="expenses" name="Expenses" fill="#f43f5e" radius={[3, 3, 0, 0]} maxBarSize={14} />
+              <Bar dataKey="grossRent" name="Gross Rent" fill="#10b981" radius={[3, 3, 0, 0]} maxBarSize={14} isAnimationActive={false} />
+              <Bar dataKey="expenses" name="Expenses" fill="#f43f5e" radius={[3, 3, 0, 0]} maxBarSize={14} isAnimationActive={false} />
             </BarChart>
           )}
         </ResponsiveContainer>
@@ -2002,7 +2003,7 @@ export function RentalEquityOverTimeCard({
 
       {/* Chart Canvas */}
       <div className="w-full flex-1 min-h-0 mt-1 relative">
-        <ResponsiveContainer width="100%" height="100%">
+        <ResponsiveContainer width="100%" height="100%" debounce={60}>
           <AreaChart data={projectionData} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
             <defs>
               <linearGradient id={equityGradId} x1="0" y1="0" x2="0" y2="1">
@@ -2042,6 +2043,7 @@ export function RentalEquityOverTimeCard({
               ]}
             />
             <Area
+              isAnimationActive={false}
               type="monotone"
               dataKey="equity"
               name="Net Equity"
@@ -2054,6 +2056,7 @@ export function RentalEquityOverTimeCard({
             />
             {!isCash && currentLoan > 0 && (
               <Area
+                isAnimationActive={false}
                 type="monotone"
                 dataKey="loanBalance"
                 name="Mortgage Debt"

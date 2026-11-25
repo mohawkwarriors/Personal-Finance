@@ -437,7 +437,7 @@ export const AssetsLiabilitiesHistoryCard: React.FC<AssetsLiabilitiesHistoryCard
         </div>
       ) : (
         <div className="w-full flex-1 min-h-0 relative">
-          <ResponsiveContainer width="100%" height="100%">
+          <ResponsiveContainer width="100%" height="100%" debounce={60}>
             <BarChart data={scaledData} margin={{ top: 5, right: 10, left: 0, bottom: 0 }}>
               <XAxis dataKey="month" stroke="#27272A" tick={{ fill: '#A1A1AA', fontSize: 11 }} axisLine={false} tickLine={false} />
               <YAxis
@@ -453,8 +453,8 @@ export const AssetsLiabilitiesHistoryCard: React.FC<AssetsLiabilitiesHistoryCard
                 contentStyle={{ backgroundColor: '#18181B', border: '1px solid #27272A', borderRadius: '8px', color: '#F4F4F5' }}
                 formatter={(val: number, name: string) => [`$${val.toLocaleString()}`, name === 'assets' ? 'Assets' : 'Liabilities']}
               />
-              <Bar dataKey="assets" fill="#10B981" radius={[4, 4, 0, 0]} />
-              <Bar dataKey="liabilities" fill="#F43F5E" radius={[4, 4, 0, 0]} />
+              <Bar dataKey="assets" fill="#10B981" radius={[4, 4, 0, 0]} isAnimationActive={false} />
+              <Bar dataKey="liabilities" fill="#F43F5E" radius={[4, 4, 0, 0]} isAnimationActive={false} />
             </BarChart>
           </ResponsiveContainer>
         </div>
@@ -666,7 +666,7 @@ export const CashMonthlyTrendCard: React.FC<CashMonthlyTrendCardProps> = (props)
         </div>
       ) : (
         <div className="w-full flex-1 min-h-0 relative">
-          <ResponsiveContainer width="100%" height="100%">
+          <ResponsiveContainer width="100%" height="100%" debounce={60}>
             <AreaChart data={scaledData} margin={{ top: 5, right: 10, left: 0, bottom: 0 }}>
               <defs>
                 <linearGradient id={cashGradId} x1="0" y1="0" x2="0" y2="1">
@@ -695,6 +695,7 @@ export const CashMonthlyTrendCard: React.FC<CashMonthlyTrendCardProps> = (props)
                 strokeWidth={2.5}
                 fillOpacity={1}
                 fill={`url(#${cashGradId})`}
+                isAnimationActive={false}
                 dot={false}
                 activeDot={{ r: 4, stroke: '#10B981', strokeWidth: 2, fill: '#18181B' }}
               />
@@ -951,7 +952,7 @@ export const InvestPortfolioTrendCard: React.FC<InvestPortfolioTrendCardProps> =
         </div>
       ) : (
         <div className="w-full flex-1 min-h-0 relative">
-          <ResponsiveContainer width="100%" height="100%">
+          <ResponsiveContainer width="100%" height="100%" debounce={60}>
             <AreaChart data={scaledData} margin={{ top: 5, right: 10, left: 0, bottom: 0 }}>
               <defs>
                 <linearGradient id={invTotalGradId} x1="0" y1="0" x2="0" y2="1">
@@ -993,7 +994,8 @@ export const InvestPortfolioTrendCard: React.FC<InvestPortfolioTrendCardProps> =
                   stroke="#10B981"
                   strokeWidth={2.5}
                   fill={`url(#${invTotalGradId})`}
-                  dot={false}
+                  isAnimationActive={false}
+                dot={false}
                   activeDot={{ r: 4, stroke: '#10B981', strokeWidth: 2, fill: '#18181B' }}
                 />
               ) : (
@@ -1005,7 +1007,8 @@ export const InvestPortfolioTrendCard: React.FC<InvestPortfolioTrendCardProps> =
                     stroke="#10B981"
                     strokeWidth={2}
                     fill={`url(#${invSaahirGradId})`}
-                    dot={false}
+                    isAnimationActive={false}
+                dot={false}
                     activeDot={{ r: 4, stroke: '#10B981', strokeWidth: 2, fill: '#18181B' }}
                   />
                   <Area
@@ -1015,7 +1018,8 @@ export const InvestPortfolioTrendCard: React.FC<InvestPortfolioTrendCardProps> =
                     stroke="#A855F7"
                     strokeWidth={2}
                     fill={`url(#${invYasmeenGradId})`}
-                    dot={false}
+                    isAnimationActive={false}
+                dot={false}
                     activeDot={{ r: 4, stroke: '#A855F7', strokeWidth: 2, fill: '#18181B' }}
                   />
                   {currentJoint > 0 && (
@@ -1026,7 +1030,8 @@ export const InvestPortfolioTrendCard: React.FC<InvestPortfolioTrendCardProps> =
                       stroke="#6366F1"
                       strokeWidth={2}
                       fill={`url(#${invJointGradId})`}
-                      dot={false}
+                      isAnimationActive={false}
+                dot={false}
                       activeDot={{ r: 4, stroke: '#6366F1', strokeWidth: 2, fill: '#18181B' }}
                     />
                   )}
@@ -1369,7 +1374,7 @@ export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProp
         </div>
       ) : (
         <div className="w-full flex-1 min-h-0 relative">
-          <ResponsiveContainer width="100%" height="100%">
+          <ResponsiveContainer width="100%" height="100%" debounce={60}>
             <AreaChart data={scaledData} margin={{ top: 5, right: 10, left: 0, bottom: 0 }}>
               <defs>
                 <linearGradient id={retTotalGradId} x1="0" y1="0" x2="0" y2="1">
@@ -1407,7 +1412,8 @@ export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProp
                   stroke="#6366F1"
                   strokeWidth={2.5}
                   fill={`url(#${retTotalGradId})`}
-                  dot={false}
+                  isAnimationActive={false}
+                dot={false}
                   activeDot={{ r: 4, stroke: '#6366F1', strokeWidth: 2, fill: '#18181B' }}
                 />
               ) : (
@@ -1419,7 +1425,8 @@ export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProp
                     stroke="#6366F1"
                     strokeWidth={2}
                     fill={`url(#${retEmpGradId})`}
-                    dot={false}
+                    isAnimationActive={false}
+                dot={false}
                     activeDot={{ r: 4, stroke: '#6366F1', strokeWidth: 2, fill: '#18181B' }}
                   />
                   <Area
@@ -1429,7 +1436,8 @@ export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProp
                     stroke="#10B981"
                     strokeWidth={2}
                     fill={`url(#${retRothGradId})`}
-                    dot={false}
+                    isAnimationActive={false}
+                dot={false}
                     activeDot={{ r: 4, stroke: '#10B981', strokeWidth: 2, fill: '#18181B' }}
                   />
                 </>
@@ -1595,7 +1603,7 @@ export const RetirementProjectionCard: React.FC<RetirementProjectionCardProps> =
         </div>
       ) : (
         <div className="w-full flex-1 min-h-0 relative">
-          <ResponsiveContainer width="100%" height="100%">
+          <ResponsiveContainer width="100%" height="100%" debounce={60}>
             <AreaChart data={props.retirementProjectionData} margin={{ top: 5, right: 10, left: 0, bottom: 0 }}>
               <defs>
                 <linearGradient id={retProjNestGradId} x1="0" y1="0" x2="0" y2="1">
@@ -1620,6 +1628,7 @@ export const RetirementProjectionCard: React.FC<RetirementProjectionCardProps> =
                 stroke="#F59E0B"
                 strokeWidth={2.5}
                 fill={`url(#${retProjNestGradId})`}
+                isAnimationActive={false}
                 dot={false}
                 activeDot={{ r: 4, stroke: '#F59E0B', strokeWidth: 2, fill: '#18181B' }}
               />
@@ -1630,6 +1639,7 @@ export const RetirementProjectionCard: React.FC<RetirementProjectionCardProps> =
                 stroke="#6366F1"
                 strokeWidth={1.5}
                 fill={`url(#${retProjContribGradId})`}
+                isAnimationActive={false}
                 dot={false}
                 activeDot={{ r: 4, stroke: '#6366F1', strokeWidth: 2, fill: '#18181B' }}
               />

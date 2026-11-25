@@ -100,6 +100,7 @@ export const DEFAULT_CARD_SIZES: Record<CardId, CardSize> = {
   ov_stat_retirement: 'small',
   ov_stat_inflow: 'small',
   ov_stat_spending: 'small',
+  ov_inflow_outflow_sankey: 'large',
   ov_group_credit_cards: 'medium',
   ov_group_income: 'medium',
   ov_group_investments: 'medium',
@@ -161,6 +162,8 @@ export const DEFAULT_CARD_SIZES: Record<CardId, CardSize> = {
   // Spending Tab Cards
   spend_kpi_anomalous: 'medium',
   spend_kpi_top_category: 'medium',
+  spend_inflow_outflow_sankey: 'large',
+  spend_monthly_burn_rate: 'large',
   spend_category_pie: 'medium',
   spend_trend_overlays: 'medium',
   spend_credit_card_snapshot: 'medium',
@@ -178,6 +181,7 @@ export const DEFAULT_CARD_SIZES: Record<CardId, CardSize> = {
   spend_kpi_cards: 'large', // Legacy fallback
 
   // Income Tab Cards
+  income_inflow_outflow_sankey: 'large',
   income_card_salary_saahir: 'medium',
   income_card_salary_yasmeen: 'medium',
   income_card_salary: 'medium',
@@ -229,6 +233,7 @@ export const DEFAULT_CARD_HEIGHTS: Record<CardId, CardHeight> = {
   ov_stat_retirement: 1,
   ov_stat_inflow: 1,
   ov_stat_spending: 1,
+  ov_inflow_outflow_sankey: 3,
   ov_group_credit_cards: 2,
   ov_group_income: 2,
   ov_group_investments: 2,
@@ -289,6 +294,8 @@ export const DEFAULT_CARD_HEIGHTS: Record<CardId, CardHeight> = {
   // Spending Tab Cards
   spend_kpi_anomalous: 1,
   spend_kpi_top_category: 1,
+  spend_inflow_outflow_sankey: 3,
+  spend_monthly_burn_rate: 3,
   spend_category_pie: 3,
   spend_trend_overlays: 3,
   spend_credit_card_snapshot: 2,
@@ -305,6 +312,7 @@ export const DEFAULT_CARD_HEIGHTS: Record<CardId, CardHeight> = {
   spend_weekend_velocity_meter: 2,
 
   // Income Tab Cards
+  income_inflow_outflow_sankey: 3,
   income_card_salary_saahir: 2,
   income_card_salary_yasmeen: 2,
   income_card_salary: 2,
@@ -424,6 +432,7 @@ export const DEFAULT_LAYOUT: LayoutConfig = {
       'ov_stat_retirement',
       'ov_stat_inflow',
       'ov_stat_spending',
+      'ov_inflow_outflow_sankey',
       'ov_account_balance_history',
       'ov_spending_category',
       'ov_recent_activity',
@@ -460,6 +469,7 @@ export const DEFAULT_LAYOUT: LayoutConfig = {
       ov_stat_zakat: 'small',
       ov_stat_inflow: 'small',
       ov_stat_spending: 'small',
+      ov_inflow_outflow_sankey: 'large',
       ov_group_credit_cards: 'medium',
       ov_group_income: 'medium',
       ov_group_investments: 'medium',
@@ -482,6 +492,7 @@ export const DEFAULT_LAYOUT: LayoutConfig = {
       ov_stat_zakat: 1,
       ov_stat_inflow: 1,
       ov_stat_spending: 1,
+      ov_inflow_outflow_sankey: 3,
       ov_group_credit_cards: 2,
       ov_group_income: 2,
       ov_group_investments: 2,
@@ -651,6 +662,8 @@ export const DEFAULT_LAYOUT: LayoutConfig = {
       'spend_account_balance_history',
       'spend_kpi_anomalous',
       'spend_kpi_top_category',
+      'spend_inflow_outflow_sankey',
+      'spend_monthly_burn_rate',
       'spend_category_pie',
       'spend_trend_overlays',
       'spend_credit_card_snapshot',
@@ -680,6 +693,8 @@ export const DEFAULT_LAYOUT: LayoutConfig = {
       spend_account_balance_history: 'large',
       spend_kpi_anomalous: 'medium',
       spend_kpi_top_category: 'medium',
+      spend_inflow_outflow_sankey: 'large',
+      spend_monthly_burn_rate: 'large',
       spend_category_pie: 'medium',
       spend_trend_overlays: 'medium',
       spend_credit_card_snapshot: 'medium',
@@ -699,6 +714,8 @@ export const DEFAULT_LAYOUT: LayoutConfig = {
       spend_account_balance_history: 3,
       spend_kpi_anomalous: 1,
       spend_kpi_top_category: 1,
+      spend_inflow_outflow_sankey: 3,
+      spend_monthly_burn_rate: 3,
       spend_category_pie: 3,
       spend_trend_overlays: 3,
       spend_credit_card_snapshot: 2,
@@ -717,6 +734,7 @@ export const DEFAULT_LAYOUT: LayoutConfig = {
   },
   income: {
     cardOrder: [
+      'income_inflow_outflow_sankey',
       'income_account_balance_history',
       'income_card_salary_saahir',
       'income_card_salary_yasmeen',
@@ -732,6 +750,7 @@ export const DEFAULT_LAYOUT: LayoutConfig = {
       'income_paycheck_splitter',
     ],
     cardSizes: {
+      income_inflow_outflow_sankey: 'large',
       income_account_balance_history: 'large',
       income_card_salary_saahir: 'medium',
       income_card_salary_yasmeen: 'medium',
@@ -743,6 +762,7 @@ export const DEFAULT_LAYOUT: LayoutConfig = {
       income_paycheck_splitter: 'medium',
     },
     cardHeights: {
+      income_inflow_outflow_sankey: 3,
       income_account_balance_history: 3,
       income_card_salary_saahir: 2,
       income_card_salary_yasmeen: 2,
@@ -895,6 +915,12 @@ export const TAB_CARD_DEFINITIONS: Record<string, CardDefinition[]> = {
       title: 'Spending Stat Card',
       category: 'Metrics',
       description: 'Quick top card showing month-to-date expenses (-$3,750.00)',
+    },
+    {
+      id: 'ov_inflow_outflow_sankey',
+      title: 'Household Cashflow Sankey (Me & Wife)',
+      category: 'Cashflow Diagram',
+      description: 'Interactive Sankey diagram combining Saahir & Yasmeen inflows into category outflows and net savings, with Live (1M) vs 12M Avg toggle',
     },
     {
       id: 'ov_group_credit_cards',
@@ -1219,6 +1245,18 @@ export const TAB_CARD_DEFINITIONS: Record<string, CardDefinition[]> = {
       description: 'Top expenditure category card (Rent: $2,100.00 this month)',
     },
     {
+      id: 'spend_inflow_outflow_sankey',
+      title: 'Household Cashflow Sankey (Me & Wife)',
+      category: 'Cashflow Diagram',
+      description: 'Interactive Sankey diagram combining Saahir & Yasmeen inflows into category outflows and net savings, with Live (1M) vs 12M Avg toggle',
+    },
+    {
+      id: 'spend_monthly_burn_rate',
+      title: 'Monthly Burn Rate (12M)',
+      category: 'Burn Rate',
+      description: 'Trailing 12-month monthly burn rate with Fixed vs. Variable split and per-category spending breakdown',
+    },
+    {
       id: 'spend_category_pie',
       title: 'Monthly Spending by Category',
       category: 'Categories',
@@ -1304,6 +1342,12 @@ export const TAB_CARD_DEFINITIONS: Record<string, CardDefinition[]> = {
     },
   ],
   income: [
+    {
+      id: 'income_inflow_outflow_sankey',
+      title: 'Household Cashflow Sankey (Me & Wife)',
+      category: 'Cashflow Diagram',
+      description: 'Interactive Sankey diagram combining Saahir & Yasmeen inflows into category outflows and net savings, with Live (1M) vs 12M Avg toggle',
+    },
     {
       id: 'income_account_balance_history',
       title: 'Income Account Balance Inspector',
@@ -1736,27 +1780,96 @@ export function loadLayoutConfig(): LayoutConfig {
   }
 }
 
-export function saveLayoutConfig(config: LayoutConfig, customTimestamp?: number) {
-  const timestamp = customTimestamp || Date.now();
+let pendingLayoutLocalTimer: ReturnType<typeof setTimeout> | null = null;
+let pendingLayoutServerTimer: ReturnType<typeof setTimeout> | null = null;
+let latestPendingLayout: { config: LayoutConfig; timestamp: number } | null = null;
+
+function persistLayoutToLocalStorage(config: LayoutConfig, timestamp: number) {
+  if (typeof window === 'undefined' || !window.localStorage) return;
   try {
-    const envelope = {
-      updatedAt: timestamp,
-      layoutConfig: config,
-    };
-    localStorage.setItem(STABLE_LAYOUT_STORAGE_KEY, JSON.stringify(envelope));
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(config));
+    const configJson = JSON.stringify(config);
+    localStorage.setItem(
+      STABLE_LAYOUT_STORAGE_KEY,
+      `{"updatedAt":${timestamp},"layoutConfig":${configJson}}`
+    );
+    localStorage.setItem(STORAGE_KEY, configJson);
     localStorage.setItem(LAYOUT_TIMESTAMP_KEY, String(timestamp));
   } catch (e) {
     console.error('Failed to save layout config to localStorage', e);
   }
+}
 
+function persistLayoutToServer(config: LayoutConfig, timestamp: number, keepalive = false) {
+  if (typeof fetch === 'undefined') return;
   fetch('/api/layout', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ layoutConfig: config, updatedAt: timestamp }),
+    keepalive,
   }).catch((e) => {
     console.error('Failed to save layout config to database API', e);
   });
+}
+
+export function flushPendingLayoutSave(keepalive = false) {
+  if (pendingLayoutLocalTimer) {
+    clearTimeout(pendingLayoutLocalTimer);
+    pendingLayoutLocalTimer = null;
+  }
+  if (pendingLayoutServerTimer) {
+    clearTimeout(pendingLayoutServerTimer);
+    pendingLayoutServerTimer = null;
+  }
+  if (latestPendingLayout) {
+    const { config, timestamp } = latestPendingLayout;
+    latestPendingLayout = null;
+    persistLayoutToLocalStorage(config, timestamp);
+    persistLayoutToServer(config, timestamp, keepalive);
+  }
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('beforeunload', () => flushPendingLayoutSave(true));
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') {
+      flushPendingLayoutSave(true);
+    }
+  });
+}
+
+export function saveLayoutConfig(
+  config: LayoutConfig,
+  customTimestamp?: number,
+  options?: { immediate?: boolean }
+) {
+  const timestamp = customTimestamp || Date.now();
+  latestPendingLayout = { config, timestamp };
+
+  if (options?.immediate) {
+    flushPendingLayoutSave(false);
+    return;
+  }
+
+  // Defer localStorage serialization slightly so click/resize paints immediately on the next frame
+  if (pendingLayoutLocalTimer) clearTimeout(pendingLayoutLocalTimer);
+  pendingLayoutLocalTimer = setTimeout(() => {
+    pendingLayoutLocalTimer = null;
+    if (latestPendingLayout) {
+      persistLayoutToLocalStorage(latestPendingLayout.config, latestPendingLayout.timestamp);
+    }
+  }, 120);
+
+  // Coalesce rapid resize/rename/reorder updates into a single /api/layout write
+  if (pendingLayoutServerTimer) clearTimeout(pendingLayoutServerTimer);
+  pendingLayoutServerTimer = setTimeout(() => {
+    pendingLayoutServerTimer = null;
+    if (latestPendingLayout) {
+      const { config: latestCfg, timestamp: latestTs } = latestPendingLayout;
+      latestPendingLayout = null;
+      persistLayoutToLocalStorage(latestCfg, latestTs);
+      persistLayoutToServer(latestCfg, latestTs, false);
+    }
+  }, 450);
 }
 
 /**
