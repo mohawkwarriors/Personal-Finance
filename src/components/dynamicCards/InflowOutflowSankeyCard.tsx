@@ -519,22 +519,22 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
 
     // Precompute deterministic SVG Sankey node positions and cubic Bezier ribbon paths
     const svgLayout = useMemo(() => {
-      const W = 760;
-      const H = isH2 ? 175 : isH4 ? 320 : 235;
-      const padTop = 12;
-      const padBottom = 12;
+      const W = 1040;
+      const H = isH2 ? 210 : isH4 ? 390 : 285;
+      const padTop = 26;
+      const padBottom = 14;
       const usableH = H - padTop - padBottom;
-      const nodeW = 12;
+      const nodeW = 14;
 
-      const leftX = isSmall ? 128 : 168;
-      const centerX = W / 2 - nodeW / 2;
-      const rightX = W - (isSmall ? 140 : 185) - nodeW;
+      const leftX = isSmall ? 175 : 225;
+      const centerX = Math.round(W * 0.48) - nodeW / 2;
+      const rightX = W - (isSmall ? 205 : 275) - nodeW;
 
       const layoutColumn = (items: FlowItem[], gap: number) => {
         if (items.length === 0) return { nodes: [], totalH: 0, startY: padTop };
         const totalGap = Math.max(0, items.length - 1) * gap;
-        const availH = Math.max(40, usableH - totalGap);
-        const minNodeH = isH2 ? 12 : 15;
+        const availH = Math.max(50, usableH - totalGap);
+        const minNodeH = isH2 ? 15 : 19;
 
         const rawHeights = items.map((it) =>
           Math.max(minNodeH, (it.amount / totalFlowVolume) * availH)
@@ -561,17 +561,17 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
         return { nodes, totalH: totalColH, startY };
       };
 
-      const leftCol = layoutColumn(inflowItems, isH2 ? 7 : 9);
-      const rightCol = layoutColumn(outflowItems, isH2 ? 5 : 7);
+      const leftCol = layoutColumn(inflowItems, isH2 ? 10 : 12);
+      const rightCol = layoutColumn(outflowItems, isH2 ? 7 : 9);
 
       const hubH = Math.max(
-        56,
+        70,
         Math.min(
-          usableH - 12,
+          usableH - 8,
           Math.max(
             leftCol.nodes.reduce((s, n) => s + n.h, 0),
             rightCol.nodes.reduce((s, n) => s + n.h, 0)
-          ) * 0.86
+          ) * 0.92
         )
       );
       const hubY = padTop + (usableH - hubH) / 2;
@@ -654,7 +654,7 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
       };
     }, [inflowItems, outflowItems, isH2, isH4, isSmall, totalFlowVolume]);
 
-    const title = customTitle || 'Household Cashflow Sankey (Me & Wife)';
+    const title = customTitle || 'Household Cashflow Sankey';
 
     return (
       <div
@@ -663,27 +663,53 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
           padding
         )}
       >
-        {/* Header Bar with Live (Past Month) vs 12M Avg Segmented Toggle */}
-        <div className="flex flex-wrap items-center justify-between gap-2 shrink-0 mb-1.5">
-          <div className="flex items-center gap-2 min-w-0">
+        {/* Streamlined Single-Row Header: Title + Inline KPI Summary + Live/12M Toggle */}
+        <div className="flex flex-wrap items-center justify-between gap-2 shrink-0 mb-1">
+          <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-7 h-7 rounded-lg bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center shrink-0">
               <GitFork className="w-4 h-4 text-emerald-400 rotate-90" />
             </div>
             <div className="min-w-0">
-              <div className="flex items-center gap-1.5 min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
                 <h3 className="font-semibold text-xs sm:text-sm text-[#F4F4F5] truncate leading-tight">
                   {title}
                 </h3>
-                {!isSmall && (
-                  <span className="hidden sm:inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-indigo-500/10 border border-indigo-500/20 text-[10px] font-medium text-indigo-300 shrink-0">
-                    <Users className="w-2.5 h-2.5" />
-                    <span>Saahir + Yasmeen</span>
-                  </span>
-                )}
+                <span className="text-[11px] text-[#71717A] hidden sm:inline">·</span>
+                <span className={clsx('text-[11px] truncate', THEME.textSecondary)}>
+                  {activeMonthsLabel}
+                </span>
               </div>
-              <p className={clsx('text-[10px] truncate mt-0.5', THEME.textSecondary)}>
-                Combined Household Flow · {activeMonthsLabel}
-              </p>
+              {!isH1 && (
+                <div className="flex items-center gap-2.5 text-xs tabular-nums mt-0.5 flex-wrap">
+                  <span className="text-[#A1A1AA]">
+                    Inflow{' '}
+                    <strong className="text-emerald-400 font-semibold">
+                      +${Math.round(totalInflow).toLocaleString()}/mo
+                    </strong>
+                  </span>
+                  <span className="text-zinc-700">·</span>
+                  <span className="text-[#A1A1AA]">
+                    Outflow{' '}
+                    <strong className="text-rose-400 font-semibold">
+                      -${Math.round(totalOutflow).toLocaleString()}/mo
+                    </strong>
+                  </span>
+                  <span className="text-zinc-700">·</span>
+                  <span className="text-[#A1A1AA]">
+                    Retained{' '}
+                    <strong
+                      className={clsx(
+                        'font-semibold',
+                        netCashFlow >= 0 ? 'text-emerald-400' : 'text-rose-400'
+                      )}
+                    >
+                      {netCashFlow >= 0 ? '+' : '-'}$
+                      {Math.abs(Math.round(netCashFlow)).toLocaleString()}/mo (
+                      {savingsRatePct.toFixed(0)}%)
+                    </strong>
+                  </span>
+                </div>
+              )}
             </div>
           </div>
 
@@ -734,216 +760,184 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
             </span>
           </div>
         ) : (
-          /* Heights 2, 3, 4: Summary KPI Strip + Full Interactive SVG Sankey Flow Diagram */
-          <div className="flex-1 min-h-0 flex flex-col justify-between gap-1.5 overflow-hidden">
-            {/* KPI Summary Pill Bar */}
-            <div className="grid grid-cols-3 gap-1.5 sm:gap-2 shrink-0 tabular-nums">
-              <div className="px-2.5 py-1 rounded-xl bg-[#18181B] border border-[#27272A] flex items-center justify-between gap-1 min-w-0">
-                <span className="text-[10px] text-[#A1A1AA] truncate">Combined Inflow</span>
-                <span className="text-xs sm:text-sm font-bold text-emerald-400 shrink-0">
-                  +${Math.round(totalInflow).toLocaleString()}
-                </span>
-              </div>
-              <div className="px-2.5 py-1 rounded-xl bg-[#18181B] border border-[#27272A] flex items-center justify-between gap-1 min-w-0">
-                <span className="text-[10px] text-[#A1A1AA] truncate">Total Outflow</span>
-                <span className="text-xs sm:text-sm font-bold text-rose-400 shrink-0">
-                  -${Math.round(totalOutflow).toLocaleString()}
-                </span>
-              </div>
-              <div className="px-2.5 py-1 rounded-xl bg-[#18181B] border border-[#27272A] flex items-center justify-between gap-1 min-w-0">
-                <span className="text-[10px] text-[#A1A1AA] truncate">Net Retained</span>
-                <span
-                  className={clsx(
-                    'text-xs sm:text-sm font-bold shrink-0',
-                    netCashFlow >= 0 ? 'text-emerald-400' : 'text-rose-400'
-                  )}
-                >
-                  {netCashFlow >= 0 ? '+' : '-'}${Math.abs(Math.round(netCashFlow)).toLocaleString()}{' '}
-                  <span className="text-[10px] font-medium opacity-80 hidden sm:inline">
-                    ({savingsRatePct.toFixed(0)}%)
-                  </span>
-                </span>
-              </div>
-            </div>
+          /* Heights 2, 3, 4: Full-Bleed Hero SVG Sankey Flow Diagram */
+          <div className="w-full flex-1 min-h-0 relative flex items-center justify-center overflow-hidden">
+            <svg
+              viewBox={`0 0 ${svgLayout.W} ${svgLayout.H}`}
+              preserveAspectRatio="xMidYMid meet"
+              className="w-full h-full max-h-full select-none"
+            >
+              <defs>
+                {svgLayout.leftLinks.map((link) => (
+                  <linearGradient key={`grad_${link.id}`} id={`grad_${link.id}`} x1="0%" y1="0%" x2="100%" y2="0%">
+                    <stop offset="0%" stopColor={link.color} stopOpacity={0.62} />
+                    <stop offset="100%" stopColor={link.color} stopOpacity={0.28} />
+                  </linearGradient>
+                ))}
+                {svgLayout.rightLinks.map((link) => (
+                  <linearGradient key={`grad_${link.id}`} id={`grad_${link.id}`} x1="0%" y1="0%" x2="100%" y2="0%">
+                    <stop offset="0%" stopColor={link.color} stopOpacity={0.28} />
+                    <stop offset="100%" stopColor={link.color} stopOpacity={0.62} />
+                  </linearGradient>
+                ))}
+              </defs>
 
-            {/* Interactive SVG Sankey Canvas */}
-            <div className="w-full flex-1 min-h-0 relative flex items-center justify-center overflow-hidden rounded-xl bg-[#141417]/60 border border-white/[0.04] px-1">
-              <svg
-                viewBox={`0 0 ${svgLayout.W} ${svgLayout.H}`}
-                preserveAspectRatio="xMidYMid meet"
-                className="w-full h-full max-h-full select-none"
-              >
-                {/* Left -> Center Ribbons */}
-                {svgLayout.leftLinks.map((link) => {
-                  const isHovered = hoveredNodeId === link.nodeId;
-                  const isDimmed = hoveredNodeId !== null && !isHovered;
-                  return (
-                    <path
-                      key={link.id}
-                      d={link.path}
-                      fill={link.color}
-                      fillOpacity={isHovered ? 0.58 : isDimmed ? 0.12 : 0.34}
-                      stroke={link.color}
-                      strokeOpacity={isHovered ? 0.85 : 0.25}
-                      strokeWidth={isHovered ? 1.25 : 0.5}
-                      onMouseEnter={() => setHoveredNodeId(link.nodeId)}
-                      onMouseLeave={() => setHoveredNodeId(null)}
-                      className="cursor-pointer transition-opacity duration-150"
-                    />
-                  );
-                })}
-
-                {/* Center -> Right Ribbons */}
-                {svgLayout.rightLinks.map((link) => {
-                  const isHovered = hoveredNodeId === link.nodeId;
-                  const isDimmed = hoveredNodeId !== null && !isHovered;
-                  return (
-                    <path
-                      key={link.id}
-                      d={link.path}
-                      fill={link.color}
-                      fillOpacity={isHovered ? 0.58 : isDimmed ? 0.12 : 0.34}
-                      stroke={link.color}
-                      strokeOpacity={isHovered ? 0.85 : 0.25}
-                      strokeWidth={isHovered ? 1.25 : 0.5}
-                      onMouseEnter={() => setHoveredNodeId(link.nodeId)}
-                      onMouseLeave={() => setHoveredNodeId(null)}
-                      className="cursor-pointer transition-opacity duration-150"
-                    />
-                  );
-                })}
-
-                {/* Center Household Pool Hub */}
-                <g>
-                  <rect
-                    x={svgLayout.centerX}
-                    y={svgLayout.hubY}
-                    width={svgLayout.nodeW}
-                    height={svgLayout.hubH}
-                    rx={4}
-                    fill={isLight ? '#18181B' : '#E4E4E7'}
-                    fillOpacity={0.9}
+              {/* Left -> Center Ribbons */}
+              {svgLayout.leftLinks.map((link) => {
+                const isHovered = hoveredNodeId === link.nodeId;
+                const isDimmed = hoveredNodeId !== null && !isHovered;
+                return (
+                  <path
+                    key={link.id}
+                    d={link.path}
+                    fill={`url(#grad_${link.id})`}
+                    fillOpacity={isHovered ? 1 : isDimmed ? 0.2 : 0.85}
+                    stroke={link.color}
+                    strokeOpacity={isHovered ? 0.9 : 0.25}
+                    strokeWidth={isHovered ? 1.5 : 0.5}
+                    onMouseEnter={() => setHoveredNodeId(link.nodeId)}
+                    onMouseLeave={() => setHoveredNodeId(null)}
+                    className="cursor-pointer transition-opacity duration-150"
                   />
-                  <text
-                    x={svgLayout.centerX + svgLayout.nodeW / 2}
-                    y={Math.max(11, svgLayout.hubY - 5)}
-                    textAnchor="middle"
-                    fill={isLight ? '#27272A' : '#E4E4E7'}
-                    fontSize={10.5}
-                    fontWeight={700}
-                  >
-                    Household Pool ({formatCompactMoney(totalInflow)}/mo)
-                  </text>
-                </g>
+                );
+              })}
 
-                {/* Left Inflow Nodes & Labels */}
-                {svgLayout.leftNodes.map((node) => {
-                  const isHovered = hoveredNodeId === node.id;
-                  return (
-                    <g
-                      key={node.id}
-                      onMouseEnter={() => setHoveredNodeId(node.id)}
-                      onMouseLeave={() => setHoveredNodeId(null)}
-                      className="cursor-pointer"
+              {/* Center -> Right Ribbons */}
+              {svgLayout.rightLinks.map((link) => {
+                const isHovered = hoveredNodeId === link.nodeId;
+                const isDimmed = hoveredNodeId !== null && !isHovered;
+                return (
+                  <path
+                    key={link.id}
+                    d={link.path}
+                    fill={`url(#grad_${link.id})`}
+                    fillOpacity={isHovered ? 1 : isDimmed ? 0.2 : 0.85}
+                    stroke={link.color}
+                    strokeOpacity={isHovered ? 0.9 : 0.25}
+                    strokeWidth={isHovered ? 1.5 : 0.5}
+                    onMouseEnter={() => setHoveredNodeId(link.nodeId)}
+                    onMouseLeave={() => setHoveredNodeId(null)}
+                    className="cursor-pointer transition-opacity duration-150"
+                  />
+                );
+              })}
+
+              {/* Center Household Pool Hub */}
+              <g>
+                <rect
+                  x={svgLayout.centerX}
+                  y={svgLayout.hubY}
+                  width={svgLayout.nodeW}
+                  height={svgLayout.hubH}
+                  rx={4}
+                  fill={isLight ? '#18181B' : '#F4F4F5'}
+                  fillOpacity={0.92}
+                />
+                <text
+                  x={svgLayout.centerX + svgLayout.nodeW / 2}
+                  y={Math.max(14, svgLayout.hubY - 8)}
+                  textAnchor="middle"
+                  fill={isLight ? '#27272A' : '#E4E4E7'}
+                  fontSize={12}
+                  fontWeight={700}
+                >
+                  Household Pool · {formatCompactMoney(totalInflow)}/mo
+                </text>
+              </g>
+
+              {/* Left Inflow Nodes & Labels */}
+              {svgLayout.leftNodes.map((node) => {
+                const isHovered = hoveredNodeId === node.id;
+                return (
+                  <g
+                    key={node.id}
+                    onMouseEnter={() => setHoveredNodeId(node.id)}
+                    onMouseLeave={() => setHoveredNodeId(null)}
+                    className="cursor-pointer"
+                  >
+                    <rect
+                      x={svgLayout.leftX}
+                      y={node.y}
+                      width={svgLayout.nodeW}
+                      height={node.h}
+                      rx={3.5}
+                      fill={node.color}
+                      stroke={isHovered ? '#FFFFFF' : 'none'}
+                      strokeWidth={isHovered ? 1.5 : 0}
+                    />
+                    <text
+                      x={svgLayout.leftX - 10}
+                      y={node.midY - 6}
+                      textAnchor="end"
+                      dominantBaseline="middle"
+                      fill={isLight ? '#09090B' : '#F4F4F5'}
+                      fontSize={12.5}
+                      fontWeight={600}
                     >
-                      <rect
-                        x={svgLayout.leftX}
-                        y={node.y}
-                        width={svgLayout.nodeW}
-                        height={node.h}
-                        rx={3}
-                        fill={node.color}
-                        stroke={isHovered ? '#FFFFFF' : 'none'}
-                        strokeWidth={isHovered ? 1.5 : 0}
-                      />
-                      <text
-                        x={svgLayout.leftX - 8}
-                        y={node.midY - (isH2 ? 0 : 4)}
-                        textAnchor="end"
-                        dominantBaseline="middle"
-                        fill={isLight ? '#09090B' : '#F4F4F5'}
-                        fontSize={11}
+                      {node.label}
+                    </text>
+                    <text
+                      x={svgLayout.leftX - 10}
+                      y={node.midY + 9}
+                      textAnchor="end"
+                      dominantBaseline="middle"
+                      fill={node.color}
+                      fontSize={11.5}
+                      fontWeight={700}
+                    >
+                      ${Math.round(node.amount).toLocaleString()}/mo ({node.pct.toFixed(0)}%)
+                    </text>
+                  </g>
+                );
+              })}
+
+              {/* Right Outflow + Retained Savings Nodes & Labels */}
+              {svgLayout.rightNodes.map((node) => {
+                const isHovered = hoveredNodeId === node.id;
+                return (
+                  <g
+                    key={node.id}
+                    onMouseEnter={() => setHoveredNodeId(node.id)}
+                    onMouseLeave={() => setHoveredNodeId(null)}
+                    className="cursor-pointer"
+                  >
+                    <rect
+                      x={svgLayout.rightX}
+                      y={node.y}
+                      width={svgLayout.nodeW}
+                      height={node.h}
+                      rx={3.5}
+                      fill={node.color}
+                      stroke={isHovered ? '#FFFFFF' : 'none'}
+                      strokeWidth={isHovered ? 1.5 : 0}
+                    />
+                    <text
+                      x={svgLayout.rightX + svgLayout.nodeW + 10}
+                      y={node.midY}
+                      textAnchor="start"
+                      dominantBaseline="middle"
+                      fill={
+                        node.kind === 'surplus'
+                          ? '#10B981'
+                          : isLight
+                          ? '#09090B'
+                          : '#F4F4F5'
+                      }
+                      fontSize={12.5}
+                      fontWeight={node.kind === 'surplus' ? 700 : 600}
+                    >
+                      {node.label}
+                      <tspan
+                        fill={node.kind === 'surplus' ? '#34D399' : '#A1A1AA'}
                         fontWeight={600}
                       >
-                        {node.label}
-                      </text>
-                      {!isH2 && (
-                        <text
-                          x={svgLayout.leftX - 8}
-                          y={node.midY + 9}
-                          textAnchor="end"
-                          dominantBaseline="middle"
-                          fill={node.color}
-                          fontSize={10}
-                          fontWeight={700}
-                        >
-                          ${Math.round(node.amount).toLocaleString()}/mo ({node.pct.toFixed(0)}%)
-                        </text>
-                      )}
-                    </g>
-                  );
-                })}
-
-                {/* Right Outflow + Retained Savings Nodes & Labels */}
-                {svgLayout.rightNodes.map((node) => {
-                  const isHovered = hoveredNodeId === node.id;
-                  return (
-                    <g
-                      key={node.id}
-                      onMouseEnter={() => setHoveredNodeId(node.id)}
-                      onMouseLeave={() => setHoveredNodeId(null)}
-                      className="cursor-pointer"
-                    >
-                      <rect
-                        x={svgLayout.rightX}
-                        y={node.y}
-                        width={svgLayout.nodeW}
-                        height={node.h}
-                        rx={3}
-                        fill={node.color}
-                        stroke={isHovered ? '#FFFFFF' : 'none'}
-                        strokeWidth={isHovered ? 1.5 : 0}
-                      />
-                      <text
-                        x={svgLayout.rightX + svgLayout.nodeW + 8}
-                        y={node.midY}
-                        textAnchor="start"
-                        dominantBaseline="middle"
-                        fill={
-                          node.kind === 'surplus'
-                            ? '#10B981'
-                            : isLight
-                            ? '#09090B'
-                            : '#F4F4F5'
-                        }
-                        fontSize={11}
-                        fontWeight={node.kind === 'surplus' ? 700 : 600}
-                      >
-                        {node.label} · ${Math.round(node.amount).toLocaleString()} ({node.pct.toFixed(0)}%)
-                      </text>
-                    </g>
-                  );
-                })}
-              </svg>
-            </div>
-
-            {/* Footer Breakdown Note */}
-            <div className="pt-1 border-t border-white/[0.06] flex items-center justify-between gap-2 text-[10px] sm:text-[11px] text-[#A1A1AA] shrink-0 tabular-nums">
-              <span className="truncate">
-                Saahir: <strong className="text-emerald-400">${Math.round(saahirIncome).toLocaleString()}/mo</strong>
-                {' · '}
-                Yasmeen: <strong className="text-indigo-400">${Math.round(yasmeenIncome).toLocaleString()}/mo</strong>
-                {rentalMonthlyIncome > 0 && (
-                  <>
-                    {' · '}
-                    Rental: <strong className="text-cyan-400">${Math.round(rentalMonthlyIncome).toLocaleString()}/mo</strong>
-                  </>
-                )}
-              </span>
-              <span className="text-[#71717A] shrink-0">
-                {periodMode === 'live' ? 'Live (Past Month)' : '12-Month Avg'}
-              </span>
-            </div>
+                        {' · '}${Math.round(node.amount).toLocaleString()} ({node.pct.toFixed(0)}%)
+                      </tspan>
+                    </text>
+                  </g>
+                );
+              })}
+            </svg>
           </div>
         )}
       </div>
