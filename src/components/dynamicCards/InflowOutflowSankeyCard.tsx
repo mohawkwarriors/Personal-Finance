@@ -722,56 +722,16 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
 
         {/* Height 1 Compact KPI View */}
         {isH1 ? (
-          <div className={clsx('grid gap-2 my-auto', isWide ? 'grid-cols-3' : 'grid-cols-2')}>
-            <div className="px-2.5 py-1.5 rounded-xl bg-[#18181B] border border-[#27272A] min-w-0">
-              <span className="text-[10px] text-[#A1A1AA] block truncate">
-                Combined Inflow (Me + Wife)
-              </span>
-              <div className="flex items-baseline justify-between gap-1 mt-0.5 tabular-nums">
-                <span className="text-xs sm:text-sm font-semibold text-emerald-400">
-                  +${Math.round(totalInflow).toLocaleString()}/mo
-                </span>
-                <span className="text-[10px] text-[#71717A] truncate">
-                  {formatCompactMoney(saahirIncome)} + {formatCompactMoney(yasmeenIncome)}
-                </span>
-              </div>
-            </div>
-
-            <div className="px-2.5 py-1.5 rounded-xl bg-[#18181B] border border-[#27272A] min-w-0">
-              <span className="text-[10px] text-[#A1A1AA] block truncate">Total Outflow</span>
-              <div className="flex items-baseline justify-between gap-1 mt-0.5 tabular-nums">
-                <span className="text-xs sm:text-sm font-semibold text-rose-400">
-                  -${Math.round(totalOutflow).toLocaleString()}/mo
-                </span>
-                <span
-                  className={clsx(
-                    'text-[10px] font-medium',
-                    netCashFlow >= 0 ? 'text-emerald-400' : 'text-rose-400'
-                  )}
-                >
-                  {savingsRatePct >= 0 ? `${savingsRatePct.toFixed(0)}% saved` : 'Deficit'}
-                </span>
-              </div>
-            </div>
-
-            {isWide && (
-              <div className="px-2.5 py-1.5 rounded-xl bg-[#18181B] border border-[#27272A] min-w-0">
-                <span className="text-[10px] text-[#A1A1AA] block truncate">Net Cash Retained</span>
-                <div className="flex items-baseline justify-between gap-1 mt-0.5 tabular-nums">
-                  <span
-                    className={clsx(
-                      'text-xs sm:text-sm font-semibold',
-                      netCashFlow >= 0 ? 'text-emerald-400' : 'text-rose-400'
-                    )}
-                  >
-                    {netCashFlow >= 0 ? '+' : '-'}${Math.abs(Math.round(netCashFlow)).toLocaleString()}/mo
-                  </span>
-                  <span className="text-[10px] text-[#A1A1AA]">
-                    {periodMode === 'live' ? 'Past Month' : '12M Avg'}
-                  </span>
-                </div>
-              </div>
-            )}
+          <div className="flex items-center justify-between gap-2 my-auto text-xs tabular-nums">
+            <span className="text-[#A1A1AA] truncate">
+              Inflow: <strong className="text-emerald-400">+${Math.round(totalInflow).toLocaleString()}/mo</strong>
+            </span>
+            <span className="text-[#A1A1AA] truncate">
+              Outflow: <strong className="text-rose-400">-${Math.round(totalOutflow).toLocaleString()}/mo</strong>
+            </span>
+            <span className={clsx('font-semibold shrink-0', netCashFlow >= 0 ? 'text-emerald-400' : 'text-rose-400')}>
+              {netCashFlow >= 0 ? '+' : '-'}${Math.abs(Math.round(netCashFlow)).toLocaleString()} ({savingsRatePct.toFixed(0)}%)
+            </span>
           </div>
         ) : (
           /* Heights 2, 3, 4: Summary KPI Strip + Full Interactive SVG Sankey Flow Diagram */

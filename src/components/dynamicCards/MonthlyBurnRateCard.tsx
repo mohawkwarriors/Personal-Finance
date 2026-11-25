@@ -216,36 +216,13 @@ export const MonthlyBurnRateCard: React.FC<MonthlyBurnRateCardProps> = React.mem
           </div>
         ) : isH1 ? (
           /* Height 1: Ultra-compact KPI strip */
-          <div className={clsx('grid gap-2 my-auto', isWide ? 'grid-cols-3' : 'grid-cols-2')}>
-            <div className="px-2.5 py-1.5 rounded-xl bg-[#18181B] border border-[#27272A] min-w-0">
-              <span className="text-[10px] text-[#A1A1AA] block truncate">Fixed / Essential</span>
-              <div className="flex items-baseline justify-between gap-1 mt-0.5 tabular-nums">
-                <span className="text-xs sm:text-sm font-semibold text-[#F4F4F5]">
-                  ${Math.round(fixedOutflow).toLocaleString()}/mo
-                </span>
-                <span className="text-[10px] text-rose-400 font-medium">{fixedSharePct.toFixed(0)}%</span>
-              </div>
-            </div>
-            <div className="px-2.5 py-1.5 rounded-xl bg-[#18181B] border border-[#27272A] min-w-0">
-              <span className="text-[10px] text-[#A1A1AA] block truncate">Variable Spend</span>
-              <div className="flex items-baseline justify-between gap-1 mt-0.5 tabular-nums">
-                <span className="text-xs sm:text-sm font-semibold text-amber-400">
-                  ${Math.round(variableOutflow).toLocaleString()}/mo
-                </span>
-                <span className="text-[10px] text-amber-400/90 font-medium">{variableSharePct.toFixed(0)}%</span>
-              </div>
-            </div>
-            {isWide && categories[0] && (
-              <div className="px-2.5 py-1.5 rounded-xl bg-[#18181B] border border-[#27272A] min-w-0">
-                <span className="text-[10px] text-[#A1A1AA] block truncate">Top Driver: {categories[0].category}</span>
-                <div className="flex items-baseline justify-between gap-1 mt-0.5 tabular-nums">
-                  <span className="text-xs sm:text-sm font-semibold text-[#F4F4F5]">
-                    ${Math.round(categories[0].monthlyAvg).toLocaleString()}/mo
-                  </span>
-                  <span className="text-[10px] text-[#A1A1AA]">{categories[0].pct.toFixed(0)}%</span>
-                </div>
-              </div>
-            )}
+          <div className="flex items-center justify-between gap-2 my-auto text-xs tabular-nums">
+            <span className="text-[#A1A1AA] truncate">
+              Fixed: <strong className="text-[#F4F4F5]">${Math.round(fixedOutflow).toLocaleString()}/mo</strong> ({fixedSharePct.toFixed(0)}%)
+            </span>
+            <span className="text-[#A1A1AA] truncate">
+              Variable: <strong className="text-amber-400">${Math.round(variableOutflow).toLocaleString()}/mo</strong> ({variableSharePct.toFixed(0)}%)
+            </span>
           </div>
         ) : (
           /* Heights 2, 3, 4: Segmented Proportion Bar + Filter Pills + Category Breakdown */

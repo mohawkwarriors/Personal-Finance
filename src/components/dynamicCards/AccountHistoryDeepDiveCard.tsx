@@ -398,12 +398,12 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
       )}
 
       {/* Account Balance KPI & Metadata row */}
-      <div className={clsx("flex flex-wrap items-baseline justify-between gap-3 shrink-0", isH1 ? "my-1" : "my-2")}>
-        <div>
-          <div className="flex items-baseline gap-2.5">
+      <div className={clsx("flex flex-wrap items-baseline justify-between gap-2 shrink-0", isH1 ? "my-auto" : "my-2")}>
+        <div className="min-w-0">
+          <div className="flex items-baseline gap-2.5 flex-wrap">
             <span className={clsx(
-              isH1 ? "text-xl sm:text-2xl" : "text-2xl sm:text-3xl",
-              "font-semibold tracking-tight tabular-nums text-[#F4F4F5]"
+              isH1 ? "text-lg sm:text-xl" : "text-2xl sm:text-3xl",
+              "font-semibold tracking-tight tabular-nums text-[#F4F4F5] leading-tight"
             )}>
               {currentBalance < 0 ? '-' : ''}${Math.abs(currentBalance).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
             </span>
@@ -418,36 +418,40 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
             </span>
           </div>
 
-          <div className="flex items-center gap-2 mt-0.5 text-xs text-zinc-400">
-            {selectedAccount?.orgName && (
-              <span className="flex items-center gap-1">
-                <Building2 className="w-3 h-3 text-zinc-500" />
-                {selectedAccount.orgName}
-              </span>
-            )}
-            {availableBalance !== null && availableBalance !== currentBalance && (
-              <span className="tabular-nums">
-                · Available: ${availableBalance.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-              </span>
-            )}
-            {isAllAccounts && (
-              <span>
-                Combined portfolio across {filteredCandidateAccounts.length} accounts
-              </span>
-            )}
-          </div>
+          {!isH1 && (
+            <div className="flex items-center gap-2 mt-0.5 text-xs text-zinc-400">
+              {selectedAccount?.orgName && (
+                <span className="flex items-center gap-1">
+                  <Building2 className="w-3 h-3 text-zinc-500" />
+                  {selectedAccount.orgName}
+                </span>
+              )}
+              {availableBalance !== null && Math.abs(availableBalance - currentBalance) > 0.005 && availableBalance > 0 && (
+                <span className="tabular-nums">
+                  · Available: ${availableBalance.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                </span>
+              )}
+              {isAllAccounts && (
+                <span>
+                  Combined portfolio across {filteredCandidateAccounts.length} accounts
+                </span>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Badges */}
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1.5 shrink-0">
           {ownerLabel && (
             <span className="text-[10px] font-medium px-2 py-0.5 rounded-full border border-white/[0.06] bg-zinc-800/70 text-zinc-300">
               {ownerLabel}
             </span>
           )}
-          <span className="text-[10px] font-medium px-2 py-0.5 rounded-full border border-white/[0.06] bg-zinc-800/70 text-zinc-400">
-            {granularity.charAt(0).toUpperCase() + granularity.slice(1)} Plot
-          </span>
+          {!isH1 && (
+            <span className="text-[10px] font-medium px-2 py-0.5 rounded-full border border-white/[0.06] bg-zinc-800/70 text-zinc-400">
+              {granularity.charAt(0).toUpperCase() + granularity.slice(1)} Plot
+            </span>
+          )}
         </div>
       </div>
 

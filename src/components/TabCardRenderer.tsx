@@ -114,7 +114,7 @@ const MemoizedCardBody = React.memo<MemoizedCardBodyProps>(
 
     return (
       <div
-        className="w-full flex-1 min-h-0 overflow-hidden flex flex-col [&>*]:min-h-full [&>*]:h-auto"
+        className="w-full flex-1 min-h-0 overflow-hidden flex flex-col [&>*]:h-full [&>*]:max-h-full [&>*]:min-h-0 [&>*]:overflow-hidden"
         style={{ contain: 'layout style' }}
       >
         <ErrorBoundary cardId={cardId} cardTitle={activeTitle}>

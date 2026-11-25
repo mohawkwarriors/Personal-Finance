@@ -321,10 +321,10 @@ export const HomeResidenceSpendingCard: React.FC<CardProps> = ({
   const titleText = getTitle(cardId, 'Home & Primary Residence Spending');
 
   return (
-    <div className={clsx("w-full min-h-full flex flex-col justify-between relative select-text", padding)}>
+    <div className={clsx("w-full h-full flex flex-col justify-between relative select-text", padding)}>
       
       {/* Header Section */}
-      <div className="flex-none pb-2">
+      <div className={clsx("flex-none", !isH1 && "pb-2")}>
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-7 h-7 rounded-lg bg-zinc-800/60 border border-white/[0.05] flex items-center justify-center shrink-0">
@@ -334,9 +334,11 @@ export const HomeResidenceSpendingCard: React.FC<CardProps> = ({
               <h3 className="font-semibold text-xs sm:text-sm text-[#F4F4F5] truncate leading-tight">
                 {titleText}
               </h3>
-              <p className="text-[11px] text-[#A1A1AA] truncate mt-0.5">
-                HOA, home insurance, rent/mortgage, lawn care & utilities
-              </p>
+              {!isH1 && (
+                <p className="text-[11px] text-[#A1A1AA] truncate mt-0.5">
+                  HOA, home insurance, rent/mortgage, lawn care & utilities
+                </p>
+              )}
             </div>
           </div>
 
@@ -354,8 +356,8 @@ export const HomeResidenceSpendingCard: React.FC<CardProps> = ({
 
         {/* Compact H1 Summary */}
         {isH1 ? (
-          <div className="flex items-center justify-between gap-3 pt-2 mt-2 border-t border-white/[0.06] text-xs">
-            <div className="flex items-baseline gap-2 min-w-0">
+          <div className="flex items-center justify-between gap-3 pt-1.5 mt-1.5 border-t border-white/[0.06] text-xs">
+            <div className="flex items-baseline gap-1.5 min-w-0">
               <span className="text-base sm:text-lg font-semibold font-mono tabular-nums text-[#F4F4F5]">
                 ${totalMonthly.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
               </span>

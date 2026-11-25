@@ -577,22 +577,26 @@ const SpendRecentExpensesCard: React.FC<{
 
   const headerTitle = `${formatMonthNameOnly(currentMonthStr)} Transactions`;
 
+  const visibleItemLimit = isH1 ? 1 : isH2 ? 2 : isH3 ? 4 : 6;
+
   return (
     <div className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
       {/* Header */}
-      <div className="flex items-center justify-between gap-3 mb-2 shrink-0 border-b border-white/[0.06] pb-2.5">
+      <div className={clsx("flex items-center justify-between gap-3 shrink-0", isH1 ? "mb-1" : "mb-2 border-b border-white/[0.06] pb-2")}>
         <div className="min-w-0 flex-1">
-          <h3 className="font-semibold text-sm sm:text-base text-[#F4F4F5] leading-tight truncate">
+          <h3 className="font-semibold text-xs sm:text-sm text-[#F4F4F5] leading-tight truncate">
             {headerTitle}
           </h3>
-          {bulkMessage ? (
-            <p className="text-xs text-emerald-400 mt-0.5 font-medium truncate" title={bulkMessage}>
-              {bulkMessage}
-            </p>
-          ) : (
-            <p className="text-xs text-[#A1A1AA] mt-0.5 tabular-nums">
-              {monthlyTransactions.length} items · {currentMonthStr}
-            </p>
+          {!isH1 && (
+            bulkMessage ? (
+              <p className="text-xs text-emerald-400 mt-0.5 font-medium truncate" title={bulkMessage}>
+                {bulkMessage}
+              </p>
+            ) : (
+              <p className="text-xs text-[#A1A1AA] mt-0.5 tabular-nums">
+                {monthlyTransactions.length} items · {currentMonthStr}
+              </p>
+            )
           )}
         </div>
 
@@ -644,13 +648,13 @@ const SpendRecentExpensesCard: React.FC<{
       {/* Transaction List with Clean Hairline Dividers (adaptively sliced, zero nested scrolling) */}
       <div className="flex-1 min-h-0 overflow-hidden flex flex-col justify-between">
         {monthlyTransactions.length === 0 ? (
-          <div className="text-center py-6 text-xs text-[#A1A1AA] my-auto">
+          <div className={clsx("text-center text-xs text-[#A1A1AA] my-auto", isH1 ? "py-1" : "py-6")}>
             No transactions found for this month.
           </div>
         ) : (
           <>
-          <div className="divide-y divide-white/[0.06]">
-          {monthlyTransactions.slice(0, isH1 ? 1 : isH2 ? 3 : isH3 ? 5 : 8).map((tx: any, idx: number) => {
+          <div className="divide-y divide-white/[0.06] my-auto">
+          {monthlyTransactions.slice(0, visibleItemLimit).map((tx: any, idx: number) => {
             const isPositive = Number(tx.amount) > 0;
             const cat = normalizeCategory(tx.category);
             const catStyle = getCategoryStyle(cat);
@@ -669,24 +673,27 @@ const SpendRecentExpensesCard: React.FC<{
                     setSelectedTx(tx);
                   }
                 }}
-                className="flex items-center justify-between py-2 px-1.5 hover:bg-white/[0.03] rounded-lg transition-colors cursor-pointer group"
+                className={clsx(
+                  "flex items-center justify-between px-1.5 hover:bg-white/[0.03] rounded-lg transition-colors cursor-pointer group",
+                  isH1 ? "py-1" : "py-1.5"
+                )}
               >
                 <div className="min-w-0 pr-3 flex-1">
                   <div className="flex items-center gap-1.5 min-w-0">
-                    <span className="font-medium text-xs sm:text-sm text-[#F4F4F5] truncate block">
+                    <span className="font-medium text-xs sm:text-sm text-[#F4F4F5] truncate block leading-tight">
                       {cleanTransactionName(tx.description || tx.name)}
                     </span>
-                    {taxInfo.isTaxDeductible && (
+                    {!isH1 && taxInfo.isTaxDeductible && (
                       <span className="px-1.5 py-0.5 rounded text-[10px] font-medium bg-zinc-800/80 text-zinc-400 border border-white/[0.06] shrink-0">
                         {taxInfo.schedule}
                       </span>
                     )}
                   </div>
                   <div className="flex items-center gap-2 mt-0.5">
-                    <span className="text-[11px] text-[#A1A1AA] tabular-nums">
+                    <span className="text-[10px] sm:text-[11px] text-[#A1A1AA] tabular-nums truncate">
                       {tx.date}{tx.accountName ? ` · ${tx.accountName}` : ''}
                     </span>
-                    <span className={clsx("inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium border", catStyle.bg, catStyle.text, catStyle.border)}>
+                    <span className={clsx("inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium border shrink-0", catStyle.bg, catStyle.text, catStyle.border)}>
                       <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ backgroundColor: catStyle.dot }} />
                       <span>{needsRev ? 'Needs Review' : cat}</span>
                     </span>
@@ -707,7 +714,7 @@ const SpendRecentExpensesCard: React.FC<{
             );
           })}
           </div>
-          {monthlyTransactions.length > (isH1 ? 1 : isH2 ? 3 : isH3 ? 5 : 8) && (
+          {!isH1 && monthlyTransactions.length > visibleItemLimit && (
             <button
               type="button"
               onClick={() => {
@@ -716,7 +723,7 @@ const SpendRecentExpensesCard: React.FC<{
               }}
               className="mt-1 pt-1.5 border-t border-white/[0.06] w-full flex items-center justify-between text-[11px] text-[#A1A1AA] hover:text-[#F4F4F5] transition-colors cursor-pointer shrink-0 tabular-nums"
             >
-              <span>Showing {isH1 ? 1 : isH2 ? 3 : isH3 ? 5 : 8} of {monthlyTransactions.length} expenses</span>
+              <span>Showing {visibleItemLimit} of {monthlyTransactions.length} expenses</span>
               <span className="text-emerald-400 font-medium inline-flex items-center gap-1">
                 <span>View All</span>
                 <ExternalLink className="w-3 h-3" />
@@ -2016,21 +2023,21 @@ export function renderCardComponent(
 
       return (
         <div key="ov_recent_activity" className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
-          <div className="flex justify-between items-center mb-2 shrink-0">
-            <div>
-              <h3 className="font-semibold text-sm sm:text-base leading-tight text-[#F4F4F5]">
+          <div className={clsx("flex justify-between items-center shrink-0", isH1 ? "mb-1" : "mb-2")}>
+            <div className="min-w-0">
+              <h3 className="font-semibold text-xs sm:text-sm leading-tight text-[#F4F4F5] truncate">
                 {getTitle('ov_recent_activity', 'Recent Activity')}
               </h3>
-              <p className={clsx("text-xs mt-0.5", THEME.textSecondary)}>Verified ledger records</p>
+              {!isH1 && <p className={clsx("text-xs mt-0.5", THEME.textSecondary)}>Verified ledger records</p>}
             </div>
             <button onClick={() => props.setActiveTab('cash')} className="text-xs font-medium text-[#A1A1AA] hover:text-[#F4F4F5] transition-colors shrink-0">
               View All
             </button>
           </div>
 
-          <div className="divide-y divide-white/[0.06] flex-1 min-h-0 overflow-hidden my-auto">
+          <div className="divide-y divide-white/[0.06] flex-1 min-h-0 overflow-hidden my-auto flex flex-col justify-center">
             {displayTx.length === 0 ? (
-              <div className="py-6 text-center text-xs text-zinc-500 italic">
+              <div className={clsx("text-center text-xs text-zinc-500 italic", isH1 ? "py-1" : "py-6")}>
                 No recent transactions recorded in synced accounts.
               </div>
             ) : displayTx.map((tx, idx) => {
@@ -2038,9 +2045,9 @@ export function renderCardComponent(
               const smartDate = formatSmartDate(tx.date);
               const isPositive = tx.amount > 0;
               return (
-                <div key={tx.id || idx} className="flex items-center justify-between py-2.5 px-1 hover:bg-white/[0.02] transition-colors">
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <div className="w-7 h-7 rounded-lg flex items-center justify-center bg-zinc-800/60 border border-white/[0.05] shrink-0">
+                <div key={tx.id || idx} className={clsx("flex items-center justify-between px-1 hover:bg-white/[0.02] transition-colors", isH1 ? "py-1" : "py-2.5")}>
+                  <div className="flex items-center gap-2 min-w-0">
+                    <div className={clsx("rounded-lg flex items-center justify-center bg-zinc-800/60 border border-white/[0.05] shrink-0", isH1 ? "w-6 h-6" : "w-7 h-7")}>
                       {isPositive ? (
                         <ArrowDownCircle className="w-3.5 h-3.5 text-emerald-400" />
                       ) : (
@@ -2048,8 +2055,8 @@ export function renderCardComponent(
                       )}
                     </div>
                     <div className="min-w-0">
-                      <div className="font-medium text-xs sm:text-sm truncate text-[#F4F4F5]">{cleanName}</div>
-                      <div className="text-[11px] text-[#A1A1AA] truncate">
+                      <div className="font-medium text-xs sm:text-sm truncate text-[#F4F4F5] leading-tight">{cleanName}</div>
+                      <div className="text-[10px] sm:text-[11px] text-[#A1A1AA] truncate leading-tight">
                         {smartDate}
                       </div>
                     </div>
@@ -2270,33 +2277,35 @@ export function renderCardComponent(
 
       return (
         <div key="cash_recent_transactions" className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
-          <div className="flex items-center justify-between mb-2 shrink-0">
-            <div>
-              <h3 className="font-semibold text-sm sm:text-base text-[#F4F4F5]">
+          <div className={clsx("flex items-center justify-between shrink-0", isH1 ? "mb-1" : "mb-2")}>
+            <div className="min-w-0">
+              <h3 className="font-semibold text-xs sm:text-sm text-[#F4F4F5] truncate leading-tight">
                 {getTitle('cash_recent_transactions', 'Recent Cash Transactions')}
               </h3>
-              <p className={clsx("text-xs mt-0.5", THEME.textSecondary)}>
-                Showing {Math.min(itemsToShow, props.transactions.length)} cleared records
-              </p>
+              {!isH1 && (
+                <p className={clsx("text-xs mt-0.5", THEME.textSecondary)}>
+                  Showing {Math.min(itemsToShow, props.transactions.length)} cleared records
+                </p>
+              )}
             </div>
             <button
               onClick={() => props.setActiveTab('spending')}
-              className="text-xs font-medium text-[#A1A1AA] hover:text-[#F4F4F5] px-2.5 py-1 rounded-md bg-zinc-800/60 border border-white/[0.06] transition-colors flex items-center gap-1 cursor-pointer"
+              className="text-xs font-medium text-[#A1A1AA] hover:text-[#F4F4F5] px-2 py-0.5 rounded-md bg-zinc-800/60 border border-white/[0.06] transition-colors flex items-center gap-1 cursor-pointer shrink-0"
             >
               <span>View All</span>
               <ExternalLink className="w-3 h-3" />
             </button>
           </div>
 
-          <div className="divide-y divide-white/[0.06] flex-1 min-h-0 overflow-hidden my-auto">
+          <div className="divide-y divide-white/[0.06] flex-1 min-h-0 overflow-hidden my-auto flex flex-col justify-center">
             {txs.map((tx, idx) => {
               const cleanName = cleanTransactionName(tx.description);
               const smartDate = formatSmartDate(tx.date);
               const isPositive = tx.amount > 0;
               return (
-                <div key={tx.id || idx} className="flex items-center justify-between py-2.5 px-1 hover:bg-white/[0.02] transition-colors">
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <div className="w-7 h-7 rounded-lg flex items-center justify-center bg-zinc-800/60 border border-white/[0.05] shrink-0">
+                <div key={tx.id || idx} className={clsx("flex items-center justify-between px-1 hover:bg-white/[0.02] transition-colors", isH1 ? "py-1" : "py-2.5")}>
+                  <div className="flex items-center gap-2 min-w-0">
+                    <div className={clsx("rounded-lg flex items-center justify-center bg-zinc-800/60 border border-white/[0.05] shrink-0", isH1 ? "w-6 h-6" : "w-7 h-7")}>
                       {isPositive ? (
                         <ArrowDownCircle className="w-3.5 h-3.5 text-emerald-400" />
                       ) : (
@@ -2304,8 +2313,8 @@ export function renderCardComponent(
                       )}
                     </div>
                     <div className="min-w-0">
-                      <span className="font-medium text-xs sm:text-sm truncate block text-[#F4F4F5]">{cleanName}</span>
-                      <span className="text-[11px] text-[#A1A1AA] block">{smartDate}</span>
+                      <span className="font-medium text-xs sm:text-sm truncate block text-[#F4F4F5] leading-tight">{cleanName}</span>
+                      <span className="text-[10px] sm:text-[11px] text-[#A1A1AA] block leading-tight">{smartDate}</span>
                     </div>
                   </div>
                   <span className={clsx("text-xs sm:text-sm font-semibold shrink-0 pl-2 tabular-nums", isPositive ? "text-emerald-400" : "text-[#F4F4F5]")}>
@@ -2590,28 +2599,37 @@ export function renderCardComponent(
 
       return (
         <div key="ret_withdrawal_4percent_rule" className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
-          <div className="flex items-center justify-between gap-2 mb-2">
-            <div>
-              <h3 className="font-semibold text-xs sm:text-sm text-[#F4F4F5]">4% Safe Withdrawal Rule</h3>
-              <p className="text-[11px] text-zinc-400">Trinity study sustainable passive paycheck</p>
+          <div className={clsx("flex items-center justify-between gap-2", !isH1 && "mb-2")}>
+            <div className="min-w-0">
+              <h3 className="font-semibold text-xs sm:text-sm text-[#F4F4F5] truncate">4% Safe Withdrawal Rule</h3>
+              {!isH1 && <p className="text-[11px] text-zinc-400">Trinity study sustainable passive paycheck</p>}
             </div>
-            <div className="px-2 py-1 rounded-md bg-zinc-800/70 text-zinc-300 font-medium text-xs border border-white/[0.06]">
+            <div className="px-2 py-0.5 rounded-md bg-zinc-800/70 text-zinc-300 font-medium text-[11px] border border-white/[0.06] shrink-0">
               4.0% SWR
             </div>
           </div>
-          <div className="grid grid-cols-2 divide-x divide-white/[0.06] my-auto py-2 border-y border-white/[0.06]">
-            <div className="pr-3">
-              <span className="text-[11px] text-zinc-400 block">Annual Passive Income</span>
-              <span className="text-base font-semibold tabular-nums text-[#F4F4F5]">${Math.round(annual4pct).toLocaleString()}/yr</span>
+          {isH1 ? (
+            <div className="flex items-center justify-between text-xs my-auto tabular-nums">
+              <span className="text-[#A1A1AA]">Annual: <strong className="text-[#F4F4F5]">${Math.round(annual4pct).toLocaleString()}/yr</strong></span>
+              <span className="text-[#A1A1AA]">Monthly: <strong className="text-emerald-400">+${Math.round(monthly4pct).toLocaleString()}/mo</strong></span>
             </div>
-            <div className="pl-3">
-              <span className="text-[11px] text-zinc-400 block">Monthly Passive Paycheck</span>
-              <span className="text-base font-semibold tabular-nums text-emerald-400">+${Math.round(monthly4pct).toLocaleString()}/mo</span>
-            </div>
-          </div>
-          <p className="text-[11px] text-zinc-500 pt-2">
-            Based on current accumulated tax-sheltered retirement balance (${totalRet.toLocaleString()}).
-          </p>
+          ) : (
+            <>
+              <div className="grid grid-cols-2 divide-x divide-white/[0.06] my-auto py-2 border-y border-white/[0.06]">
+                <div className="pr-3">
+                  <span className="text-[11px] text-zinc-400 block">Annual Passive Income</span>
+                  <span className="text-base font-semibold tabular-nums text-[#F4F4F5]">${Math.round(annual4pct).toLocaleString()}/yr</span>
+                </div>
+                <div className="pl-3">
+                  <span className="text-[11px] text-zinc-400 block">Monthly Passive Paycheck</span>
+                  <span className="text-base font-semibold tabular-nums text-emerald-400">+${Math.round(monthly4pct).toLocaleString()}/mo</span>
+                </div>
+              </div>
+              <p className="text-[11px] text-zinc-500 pt-2">
+                Based on current accumulated tax-sheltered retirement balance (${totalRet.toLocaleString()}).
+              </p>
+            </>
+          )}
         </div>
       );
     }
@@ -2625,19 +2643,19 @@ export function renderCardComponent(
       const displayCat = topCat ? topCat.name : 'None';
       const displayAmt = topCat ? topCat.value : 0;
       return (
-        <div key="spend_kpi_anomalous" className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
-          <div className="flex items-center gap-2 mb-1">
+        <div key="spend_kpi_anomalous" className={clsx("w-full h-full flex flex-col select-text", isH1 ? "justify-center gap-1" : "justify-between", padding)}>
+          <div className="flex items-center gap-2">
             <div className="w-6 h-6 rounded-md bg-zinc-800/60 border border-white/[0.05] flex items-center justify-center shrink-0">
               <AlertTriangle className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
             </div>
-            <span className={clsx("text-xs md:text-sm font-medium", THEME.textSecondary)}>{getTitle('spend_kpi_anomalous', 'Highest Outflow')}</span>
+            <span className={clsx("text-xs md:text-sm font-medium truncate", THEME.textSecondary)}>{getTitle('spend_kpi_anomalous', 'Highest Outflow')}</span>
           </div>
-          <div>
-            <div className={clsx(isH1 ? "text-xl sm:text-2xl" : isH2 ? "text-2xl sm:text-3xl" : "text-3xl sm:text-4xl", "font-semibold text-[#F4F4F5] truncate")}>
+          <div className={clsx(isH1 ? "flex items-baseline justify-between gap-2 min-w-0" : "")}>
+            <div className={clsx(isH1 ? "text-lg sm:text-xl" : isH2 ? "text-2xl sm:text-3xl" : "text-3xl sm:text-4xl", "font-semibold text-[#F4F4F5] truncate leading-tight")}>
               {displayCat}
             </div>
-            <div className="text-xs text-[#A1A1AA] tabular-nums mt-0.5">
-              {topCat ? `$${displayAmt.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} outflow this period` : 'No expenses recorded'}
+            <div className={clsx("text-xs text-[#A1A1AA] tabular-nums", isH1 ? "shrink-0" : "mt-0.5")}>
+              {topCat ? (isH1 ? `$${displayAmt.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : `$${displayAmt.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} outflow this period`) : 'No expenses recorded'}
             </div>
           </div>
           {!isH1 && (
@@ -2653,19 +2671,19 @@ export function renderCardComponent(
       const topCat = props.spendingData && props.spendingData.length > 0 ? props.spendingData[0] : null;
       const topPct = props.totalSpending > 0 && topCat ? ((topCat.value / props.totalSpending) * 100).toFixed(1) : '0';
       return (
-        <div key="spend_kpi_top_category" className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
-          <div className="flex items-center gap-2 mb-1">
+        <div key="spend_kpi_top_category" className={clsx("w-full h-full flex flex-col select-text", isH1 ? "justify-center gap-1" : "justify-between", padding)}>
+          <div className="flex items-center gap-2">
             <div className="w-6 h-6 rounded-md bg-zinc-800/60 border border-white/[0.05] flex items-center justify-center shrink-0">
               <ArrowUpCircle className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
             </div>
-            <span className={clsx("text-xs md:text-sm font-medium", THEME.textSecondary)}>{getTitle('spend_kpi_top_category', 'Top Category')}</span>
+            <span className={clsx("text-xs md:text-sm font-medium truncate", THEME.textSecondary)}>{getTitle('spend_kpi_top_category', 'Top Category')}</span>
           </div>
-          <div>
-            <div className={clsx(isH1 ? "text-xl sm:text-2xl" : isH2 ? "text-2xl sm:text-3xl" : "text-3xl sm:text-4xl", "font-semibold text-[#F4F4F5] truncate")}>
+          <div className={clsx(isH1 ? "flex items-baseline justify-between gap-2 min-w-0" : "")}>
+            <div className={clsx(isH1 ? "text-lg sm:text-xl" : isH2 ? "text-2xl sm:text-3xl" : "text-3xl sm:text-4xl", "font-semibold text-[#F4F4F5] truncate leading-tight")}>
               {topCat ? topCat.name : 'None'}
             </div>
-            <div className="text-xs text-[#A1A1AA] tabular-nums mt-0.5">
-              {topCat ? `$${topCat.value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} (${topPct}% of total)` : 'No expenses recorded'}
+            <div className={clsx("text-xs text-[#A1A1AA] tabular-nums", isH1 ? "shrink-0" : "mt-0.5")}>
+              {topCat ? (isH1 ? `$${topCat.value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} (${topPct}%)` : `$${topCat.value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} (${topPct}% of total)`) : 'No expenses recorded'}
             </div>
           </div>
           {!isH1 && topCat && (
@@ -2701,21 +2719,27 @@ export function renderCardComponent(
       if (!card) {
         return (
           <div key="spend_credit_card_snapshot" className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
-            <div className="flex items-center gap-2 mb-2 shrink-0">
+            <div className="flex items-center gap-2 shrink-0">
               <div className="w-6 h-6 rounded-md bg-zinc-800/60 border border-white/[0.05] flex items-center justify-center shrink-0">
                 <CreditCard className="w-3.5 h-3.5 text-zinc-400" />
               </div>
               <div>
                 <h3 className="font-semibold text-xs sm:text-sm text-[#F4F4F5] leading-tight">{ccTitle}</h3>
-                <span className="text-[11px] text-[#A1A1AA]">0 active cards</span>
+                {!isH1 && <span className="text-[11px] text-[#A1A1AA]">0 active cards</span>}
               </div>
             </div>
-            <div className="py-3 border-t border-white/[0.06] my-auto text-xs text-[#A1A1AA] space-y-1">
-              <span className="text-[#F4F4F5] font-medium block">No Credit Cards Synced</span>
-              <span className="text-[11px] block">
-                {props.accounts?.length ? "No credit card accounts found among your synced institutions." : "Connect credit cards via SimpleFIN to track balances and auto-pay dates."}
-              </span>
-            </div>
+            {isH1 ? (
+              <div className="text-xs text-[#A1A1AA] truncate my-auto">
+                No credit cards synced in SimpleFIN
+              </div>
+            ) : (
+              <div className="py-3 border-t border-white/[0.06] my-auto text-xs text-[#A1A1AA] space-y-1">
+                <span className="text-[#F4F4F5] font-medium block">No Credit Cards Synced</span>
+                <span className="text-[11px] block">
+                  {props.accounts?.length ? "No credit card accounts found among your synced institutions." : "Connect credit cards via SimpleFIN to track balances and auto-pay dates."}
+                </span>
+              </div>
+            )}
           </div>
         );
       }
@@ -2727,14 +2751,14 @@ export function renderCardComponent(
 
       return (
         <div key="spend_credit_card_snapshot" className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
-          <div className="flex items-center justify-between gap-2 mb-2 shrink-0">
-            <div className="flex items-center gap-2">
+          <div className={clsx("flex items-center justify-between gap-2 shrink-0", !isH1 && "mb-2")}>
+            <div className="flex items-center gap-2 min-w-0">
               <div className="w-6 h-6 rounded-md bg-zinc-800/60 border border-white/[0.05] flex items-center justify-center shrink-0">
                 <CreditCard className="w-3.5 h-3.5 text-zinc-400" />
               </div>
-              <div>
-                <h3 className="font-semibold text-xs sm:text-sm text-[#F4F4F5] leading-tight">{ccTitle}</h3>
-                <span className="text-[11px] text-[#A1A1AA]">{props.creditCardAccounts.length} active cards</span>
+              <div className="min-w-0">
+                <h3 className="font-semibold text-xs sm:text-sm text-[#F4F4F5] leading-tight truncate">{ccTitle}</h3>
+                {!isH1 && <span className="text-[11px] text-[#A1A1AA]">{props.creditCardAccounts.length} active cards</span>}
               </div>
             </div>
 
@@ -2759,23 +2783,30 @@ export function renderCardComponent(
             </div>
           </div>
 
-          <div className="bg-zinc-900/60 p-3 rounded-xl border border-white/[0.07] shrink-0">
-            <div className="flex items-center justify-between">
-              <span className="font-semibold text-xs text-[#F4F4F5] tracking-wide">{card.name || card.bank}</span>
-              <span className="text-[11px] tabular-nums text-zinc-400">•••• {card.last4}</span>
+          {isH1 ? (
+            <div className="flex items-center justify-between text-xs my-auto tabular-nums">
+              <span className="text-[#F4F4F5] font-medium truncate">{card.name || card.bank} (•••• {card.last4})</span>
+              <span className="font-semibold text-[#F4F4F5] shrink-0">${card.balance.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
             </div>
+          ) : (
+            <div className="bg-zinc-900/60 p-3 rounded-xl border border-white/[0.07] shrink-0">
+              <div className="flex items-center justify-between">
+                <span className="font-semibold text-xs text-[#F4F4F5] tracking-wide">{card.name || card.bank}</span>
+                <span className="text-[11px] tabular-nums text-zinc-400">•••• {card.last4}</span>
+              </div>
 
-            <div className="flex items-end justify-between mt-2">
-              <div>
-                <span className="text-[10px] text-zinc-400 block">Balance</span>
-                <span className="text-base sm:text-lg font-semibold tabular-nums text-[#F4F4F5]">${card.balance.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
-              </div>
-              <div className="text-right">
-                <span className="text-[10px] text-zinc-400 block">Due Date</span>
-                <span className="text-xs font-medium text-[#F4F4F5]">{card.paymentDueDate}</span>
+              <div className="flex items-end justify-between mt-2">
+                <div>
+                  <span className="text-[10px] text-zinc-400 block">Balance</span>
+                  <span className="text-base sm:text-lg font-semibold tabular-nums text-[#F4F4F5]">${card.balance.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                </div>
+                <div className="text-right">
+                  <span className="text-[10px] text-zinc-400 block">Due Date</span>
+                  <span className="text-xs font-medium text-[#F4F4F5]">{card.paymentDueDate}</span>
+                </div>
               </div>
             </div>
-          </div>
+          )}
 
           {/* Recent Card Transactions for H2, H3, H4 */}
           {!isH1 && (
@@ -2968,8 +2999,8 @@ export function renderCardComponent(
                   {orgName}
                 </span>
               </div>
-              <div className="flex items-baseline gap-2 mt-1">
-                <div className={clsx(isH1 ? "text-xl sm:text-2xl" : isH2 ? "text-2xl sm:text-3xl" : "text-3xl sm:text-4xl", "font-semibold tracking-tight tabular-nums text-[#F4F4F5]")}>
+              <div className="flex items-baseline gap-2 mt-0.5">
+                <div className={clsx(isH1 ? "text-lg sm:text-xl" : isH2 ? "text-2xl sm:text-3xl" : "text-3xl sm:text-4xl", "font-semibold tracking-tight tabular-nums text-[#F4F4F5] leading-tight")}>
                   +${monthlyAvg.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                   <span className="text-xs font-normal text-zinc-400 ml-1">/mo</span>
                 </div>
@@ -3002,7 +3033,7 @@ export function renderCardComponent(
 
           {/* Footer Metrics */}
           {isH1 ? (
-            <div className="text-[11px] text-[#A1A1AA] flex items-center justify-between pt-1 border-t border-white/[0.06]">
+            <div className="text-[11px] text-[#A1A1AA] flex items-center justify-between">
               <span>{orgName} Direct Deposit</span>
               <span className="font-medium text-zinc-300">Bi-weekly Schedule</span>
             </div>
@@ -3119,28 +3150,28 @@ export function renderCardComponent(
 
       return (
         <div key="income_recent_inflows" className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
-          <div className="flex items-center justify-between mb-2 shrink-0">
-            <div>
-              <h3 className="font-semibold text-sm sm:text-base text-[#F4F4F5]">
+          <div className={clsx("flex items-center justify-between shrink-0", isH1 ? "mb-1" : "mb-2")}>
+            <div className="min-w-0">
+              <h3 className="font-semibold text-xs sm:text-sm text-[#F4F4F5] truncate leading-tight">
                 {props.customTitles?.['income_recent_inflows'] || 'Recent Inflows'}
               </h3>
-              <p className={clsx("text-xs mt-0.5", THEME.textSecondary)}>Verified direct deposits and investment yield</p>
+              {!isH1 && <p className={clsx("text-xs mt-0.5", THEME.textSecondary)}>Verified direct deposits and investment yield</p>}
             </div>
           </div>
 
-          <div className="divide-y divide-white/[0.06] flex-1 min-h-0 overflow-hidden my-auto">
+          <div className="divide-y divide-white/[0.06] flex-1 min-h-0 overflow-hidden my-auto flex flex-col justify-center">
             {inflows.map((tx, idx) => {
               const cleanName = cleanTransactionName(tx.description);
               const smartDate = formatSmartDate(tx.date);
               return (
-                <div key={tx.id || idx} className="flex items-center justify-between py-2.5 px-1 hover:bg-white/[0.02] transition-colors">
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <div className="w-7 h-7 rounded-lg flex items-center justify-center bg-zinc-800/60 border border-white/[0.05] shrink-0">
+                <div key={tx.id || idx} className={clsx("flex items-center justify-between px-1 hover:bg-white/[0.02] transition-colors", isH1 ? "py-1" : "py-2.5")}>
+                  <div className="flex items-center gap-2 min-w-0">
+                    <div className={clsx("rounded-lg flex items-center justify-center bg-zinc-800/60 border border-white/[0.05] shrink-0", isH1 ? "w-6 h-6" : "w-7 h-7")}>
                       <ArrowDownCircle className="w-3.5 h-3.5 text-emerald-400" />
                     </div>
                     <div className="min-w-0">
-                      <span className="font-medium text-xs sm:text-sm text-[#F4F4F5] truncate block">{cleanName}</span>
-                      <span className="text-[11px] text-[#A1A1AA]">{smartDate} {tx.category ? `· ${tx.category}` : ''}</span>
+                      <span className="font-medium text-xs sm:text-sm text-[#F4F4F5] truncate block leading-tight">{cleanName}</span>
+                      <span className="text-[10px] sm:text-[11px] text-[#A1A1AA] block leading-tight">{smartDate} {tx.category ? `· ${tx.category}` : ''}</span>
                     </div>
                   </div>
                   <span className="font-semibold text-xs sm:text-sm text-emerald-400 shrink-0 pl-2 tabular-nums">

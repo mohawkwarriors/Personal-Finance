@@ -342,34 +342,51 @@ export const BudgetRule503020Card: React.FC<CardProps> = ({
         )}
       </div>
 
-      <div className="my-auto space-y-2">
-        <div className="w-full bg-[#27272A] h-3.5 rounded-full overflow-hidden flex">
-          <div style={{ width: `${needsPct}%` }} className="bg-blue-500 h-full transition-all" />
-          <div style={{ width: `${wantsPct}%` }} className="bg-orange-500 h-full transition-all" />
-          <div style={{ width: `${savePct}%` }} className="bg-emerald-500 h-full transition-all" />
+      {isH1 ? (
+        <div className="my-auto space-y-1">
+          <div className="w-full bg-[#27272A] h-2 rounded-full overflow-hidden flex">
+            <div style={{ width: `${needsPct}%` }} className="bg-blue-500 h-full transition-all" />
+            <div style={{ width: `${wantsPct}%` }} className="bg-orange-500 h-full transition-all" />
+            <div style={{ width: `${savePct}%` }} className="bg-emerald-500 h-full transition-all" />
+          </div>
+          <div className="flex justify-between text-[10px] tabular-nums">
+            <span className="text-blue-400">Needs {needsPct}%</span>
+            <span className="text-orange-400">Wants {wantsPct}%</span>
+            <span className="text-emerald-400">Savings {savePct}%</span>
+          </div>
         </div>
+      ) : (
+        <div className="my-auto space-y-2">
+          <div className="w-full bg-[#27272A] h-3.5 rounded-full overflow-hidden flex">
+            <div style={{ width: `${needsPct}%` }} className="bg-blue-500 h-full transition-all" />
+            <div style={{ width: `${wantsPct}%` }} className="bg-orange-500 h-full transition-all" />
+            <div style={{ width: `${savePct}%` }} className="bg-emerald-500 h-full transition-all" />
+          </div>
 
-        <div className="grid grid-cols-3 gap-2 text-center">
-          {metrics.map((m) => (
-            <div key={m.label} className="p-2 rounded-xl bg-[#18181B] border border-[#27272A]">
-              <span className="text-[10px] text-[#A1A1AA] block truncate">{m.label.split(' ')[0]}</span>
-              <span className="text-sm font-bold text-[#F4F4F5] block">
-                {unitMode === 'percent' ? `${m.actualPct}%` : `$${m.actualAmt.toLocaleString()}`}
-              </span>
-              <span className="text-[9px] font-medium" style={{ color: m.color }}>
-                Target: {m.targetPct}%
-              </span>
-            </div>
-          ))}
+          <div className="grid grid-cols-3 gap-2 text-center">
+            {metrics.map((m) => (
+              <div key={m.label} className="p-2 rounded-xl bg-[#18181B] border border-[#27272A]">
+                <span className="text-[10px] text-[#A1A1AA] block truncate">{m.label.split(' ')[0]}</span>
+                <span className="text-sm font-bold text-[#F4F4F5] block">
+                  {unitMode === 'percent' ? `${m.actualPct}%` : `$${m.actualAmt.toLocaleString()}`}
+                </span>
+                <span className="text-[9px] font-medium" style={{ color: m.color }}>
+                  Target: {m.targetPct}%
+                </span>
+              </div>
+            ))}
+          </div>
         </div>
-      </div>
+      )}
 
-      <div className="pt-2 border-t border-[#27272A]/80 flex items-center justify-between text-[11px] text-[#A1A1AA] shrink-0">
-        <span className="flex items-center gap-1.5 text-emerald-400 font-medium">
-          <CheckCircle2 className="w-3.5 h-3.5" /> Savings: {savePct}% of total income
-        </span>
-        <span className="text-[#71717A] hidden sm:block">Verified via transactions</span>
-      </div>
+      {!isH1 && (
+        <div className="pt-2 border-t border-[#27272A]/80 flex items-center justify-between text-[11px] text-[#A1A1AA] shrink-0">
+          <span className="flex items-center gap-1.5 text-emerald-400 font-medium">
+            <CheckCircle2 className="w-3.5 h-3.5" /> Savings: {savePct}% of total income
+          </span>
+          <span className="text-[#71717A] hidden sm:block">Verified via transactions</span>
+        </div>
+      )}
     </div>
   );
 };
@@ -478,10 +495,12 @@ export const MicroTransactionsRadarCard: React.FC<CardProps> = ({
         </div>
       )}
 
-      <div className="pt-2 border-t border-[#27272A]/80 flex items-center justify-between text-[11px] text-[#A1A1AA] shrink-0">
-        <span>Annualized Drain: <strong className="text-rose-400 font-semibold">${(displayTotal * 12).toFixed(2)}/yr</strong></span>
-        <span className="text-emerald-400 font-medium">Tracking small transactions</span>
-      </div>
+      {!isH1 && (
+        <div className="pt-2 border-t border-[#27272A]/80 flex items-center justify-between text-[11px] text-[#A1A1AA] shrink-0">
+          <span>Annualized Drain: <strong className="text-rose-400 font-semibold">${(displayTotal * 12).toFixed(2)}/yr</strong></span>
+          <span className="text-emerald-400 font-medium">Tracking small transactions</span>
+        </div>
+      )}
     </div>
   );
 };
@@ -535,20 +554,22 @@ export const SinkingFundsPlannerCard: React.FC<CardProps> = ({
         </div>
       </div>
 
-      <div className="my-auto space-y-2">
-        <div className="w-full bg-[#27272A] h-2.5 rounded-full overflow-hidden">
+      <div className={clsx("my-auto", isH1 ? "space-y-1" : "space-y-2")}>
+        <div className={clsx("w-full bg-[#27272A] rounded-full overflow-hidden", isH1 ? "h-2" : "h-2.5")}>
           <div className="bg-emerald-500 h-full rounded-full transition-all" style={{ width: `${Math.min(100, fundedPct)}%` }} />
         </div>
-        <div className="flex justify-between text-xs text-[#A1A1AA]">
+        <div className="flex justify-between text-[11px] text-[#A1A1AA]">
           <span>${displaySaved.toLocaleString()} saved in reserves</span>
           <span>${Math.max(0, targetTotal - displaySaved).toLocaleString()} target buffer</span>
         </div>
       </div>
 
-      <div className="pt-2 border-t border-[#27272A]/80 flex items-center justify-between text-[11px] text-[#A1A1AA] shrink-0">
-        <span>Prevents surprise credit card spikes</span>
-        <span className="text-emerald-400 font-semibold">{fundedPct.toFixed(0)}% cushion ready</span>
-      </div>
+      {!isH1 && (
+        <div className="pt-2 border-t border-[#27272A]/80 flex items-center justify-between text-[11px] text-[#A1A1AA] shrink-0">
+          <span>Prevents surprise credit card spikes</span>
+          <span className="text-emerald-400 font-semibold">{fundedPct.toFixed(0)}% cushion ready</span>
+        </div>
+      )}
     </div>
   );
 };
@@ -621,25 +642,34 @@ export const WeekendVelocityMeterCard: React.FC<CardProps> = ({
         </div>
       </div>
 
-      <div className="my-auto space-y-2.5">
-        <div className="grid grid-cols-2 gap-2 text-center text-xs">
-          <div className="p-2 rounded-xl bg-[#18181B] border border-[#27272A]">
-            <span className="text-[10px] text-[#A1A1AA] block">Mon–Thu Avg</span>
-            <span className="text-sm font-bold text-cyan-400">${weekdayDaily.toFixed(2)}/day</span>
-            <span className="text-[10px] text-[#71717A] block">Structured Routine</span>
-          </div>
-          <div className="p-2 rounded-xl bg-[#18181B] border border-[#27272A]">
-            <span className="text-[10px] text-[#A1A1AA] block">Fri–Sun Avg</span>
-            <span className="text-sm font-bold text-amber-400">${weekendDaily.toFixed(2)}/day</span>
-            <span className="text-[10px] text-rose-400 block font-medium">+{multiplier}x Acceleration</span>
+      {isH1 ? (
+        <div className="flex items-center justify-between text-xs my-auto tabular-nums">
+          <span className="text-[#A1A1AA]">Mon–Thu: <strong className="text-cyan-400">${weekdayDaily.toFixed(2)}/day</strong></span>
+          <span className="text-[#A1A1AA]">Fri–Sun: <strong className="text-amber-400">${weekendDaily.toFixed(2)}/day</strong></span>
+        </div>
+      ) : (
+        <div className="my-auto space-y-2.5">
+          <div className="grid grid-cols-2 gap-2 text-center text-xs">
+            <div className="p-2 rounded-xl bg-[#18181B] border border-[#27272A]">
+              <span className="text-[10px] text-[#A1A1AA] block">Mon–Thu Avg</span>
+              <span className="text-sm font-bold text-cyan-400">${weekdayDaily.toFixed(2)}/day</span>
+              <span className="text-[10px] text-[#71717A] block">Structured Routine</span>
+            </div>
+            <div className="p-2 rounded-xl bg-[#18181B] border border-[#27272A]">
+              <span className="text-[10px] text-[#A1A1AA] block">Fri–Sun Avg</span>
+              <span className="text-sm font-bold text-amber-400">${weekendDaily.toFixed(2)}/day</span>
+              <span className="text-[10px] text-rose-400 block font-medium">+{multiplier}x Acceleration</span>
+            </div>
           </div>
         </div>
-      </div>
+      )}
 
-      <div className="pt-2 border-t border-[#27272A]/80 flex items-center justify-between text-[11px] text-[#A1A1AA] shrink-0">
-        <span>Awareness Tip:</span>
-        <span className="text-amber-400 font-medium">Weekday spend is structured</span>
-      </div>
+      {!isH1 && (
+        <div className="pt-2 border-t border-[#27272A]/80 flex items-center justify-between text-[11px] text-[#A1A1AA] shrink-0">
+          <span>Awareness Tip:</span>
+          <span className="text-amber-400 font-medium">Weekday spend is structured</span>
+        </div>
+      )}
     </div>
   );
 };

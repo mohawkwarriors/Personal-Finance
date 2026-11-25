@@ -207,7 +207,7 @@ ${upgrades
   }
 
   return (
-    <div className={clsx("w-full min-h-full flex flex-col justify-between select-text", padding)}>
+    <div className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
       {/* Streamlined Header */}
       <div className="flex items-center justify-between gap-2.5 shrink-0 mb-2 sm:mb-3 pb-2 border-b border-[#27272A]">
         <div className="flex items-center gap-2.5 min-w-0">

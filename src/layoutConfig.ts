@@ -25,7 +25,7 @@ export function getCardPadding(height: CardHeight, densityInput?: string): strin
   if (density === 'compact') {
     switch (height) {
       case 1:
-        return 'p-3 sm:px-4 sm:py-3.5';
+        return 'px-3.5 py-2.5 sm:px-4 sm:py-3';
       case 2:
         return 'p-3.5 sm:px-4.5 sm:py-4';
       case 3:
@@ -39,7 +39,7 @@ export function getCardPadding(height: CardHeight, densityInput?: string): strin
   if (density === 'spacious') {
     switch (height) {
       case 1:
-        return 'p-4 sm:px-6 sm:py-5';
+        return 'px-4 py-3 sm:px-6 sm:py-3.5';
       case 2:
         return 'p-4.5 sm:px-7 sm:py-6';
       case 3:
@@ -53,7 +53,7 @@ export function getCardPadding(height: CardHeight, densityInput?: string): strin
   // 'comfortable' (default)
   switch (height) {
     case 1:
-      return 'p-3.5 sm:px-5 sm:py-4.5';
+      return 'px-3.5 py-3 sm:px-5 sm:py-3.5';
     case 2:
       return 'p-4 sm:px-5.5 sm:py-5';
     case 3:

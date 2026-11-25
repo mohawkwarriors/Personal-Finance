@@ -164,8 +164,8 @@ export const LiquidVsIlliquidRatioCard: React.FC<CardProps> = ({ cardHeight, lay
         </span>
       </div>
 
-      <div className="space-y-2 my-auto">
-        <div className="w-full h-2.5 rounded-full flex overflow-hidden bg-[#27272A]">
+      <div className="space-y-1.5 my-auto">
+        <div className="w-full h-2 rounded-full flex overflow-hidden bg-[#27272A]">
           <div className="bg-blue-500 h-full" style={{ width: `${cashPct}%` }} />
           <div className="bg-emerald-500 h-full" style={{ width: `${investPct}%` }} />
         </div>
@@ -173,18 +173,20 @@ export const LiquidVsIlliquidRatioCard: React.FC<CardProps> = ({ cardHeight, lay
           <span className="text-blue-400">● Liquid Cash ({cashPct}%)</span>
           <span className="text-emerald-400">● Investments ({investPct}%)</span>
         </div>
-        <div className="p-2 rounded-lg bg-[#18181B] border border-[#27272A] space-y-1 text-xs">
-          <div className="flex justify-between text-[#A1A1AA]">
-            <span>Instant Liquid ({cashAccs.length} accounts):</span>
-            <span className="text-[#F4F4F5] font-semibold">${cashTotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
-          </div>
-          {investTotal > 0 && (
+        {!isH1 && (
+          <div className="p-2 rounded-lg bg-[#18181B] border border-[#27272A] space-y-1 text-xs">
             <div className="flex justify-between text-[#A1A1AA]">
-              <span>Investments ({investAccs.length} accounts):</span>
-              <span className="text-[#F4F4F5] font-semibold">${investTotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+              <span>Instant Liquid ({cashAccs.length} accounts):</span>
+              <span className="text-[#F4F4F5] font-semibold">${cashTotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
             </div>
-          )}
-        </div>
+            {investTotal > 0 && (
+              <div className="flex justify-between text-[#A1A1AA]">
+                <span>Investments ({investAccs.length} accounts):</span>
+                <span className="text-[#F4F4F5] font-semibold">${investTotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       {!isH1 && (
@@ -220,27 +222,34 @@ export const NetWorthVelocityCard: React.FC<CardProps> = ({ cardHeight, layoutDe
           </div>
           <div>
             <span className={clsx("text-xs md:text-sm font-medium truncate block", THEME.textSecondary)}>Net Worth Velocity</span>
-            <span className="text-[10px] text-emerald-400 font-medium">Real-Time Delta</span>
+            {!isH1 && <span className="text-[10px] text-emerald-400 font-medium">Real-Time Delta</span>}
           </div>
         </div>
         <div className="text-right shrink-0">
           <span className={clsx(isH1 ? "text-base sm:text-lg" : "text-lg sm:text-xl", "font-bold", netMonthly >= 0 ? "text-emerald-400" : "text-rose-400")}>
             {netMonthly >= 0 ? '+' : '-'}${Math.abs(netMonthly).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
           </span>
-          <span className="text-[10px] text-[#71717A] block">recent net flow</span>
+          {!isH1 && <span className="text-[10px] text-[#71717A] block">recent net flow</span>}
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-2 my-auto text-xs">
-        <div className="p-2 rounded-lg bg-[#18181B] border border-[#27272A]">
-          <span className="text-[10px] text-[#71717A] uppercase font-semibold block">Total Inflows</span>
-          <span className="text-base font-bold text-emerald-400">+${monthlyInflow.toLocaleString(undefined, { maximumFractionDigits: 0 })}</span>
+      {isH1 ? (
+        <div className="flex items-center justify-between text-xs my-auto tabular-nums">
+          <span className="text-[#A1A1AA]">Inflow: <strong className="text-emerald-400">+${monthlyInflow.toLocaleString(undefined, { maximumFractionDigits: 0 })}</strong></span>
+          <span className="text-[#A1A1AA]">Outflow: <strong className="text-rose-400">-${monthlyOutflow.toLocaleString(undefined, { maximumFractionDigits: 0 })}</strong></span>
         </div>
-        <div className="p-2 rounded-lg bg-[#18181B] border border-[#27272A]">
-          <span className="text-[10px] text-[#71717A] uppercase font-semibold block">Total Outflows</span>
-          <span className="text-base font-bold text-rose-400">-${monthlyOutflow.toLocaleString(undefined, { maximumFractionDigits: 0 })}</span>
+      ) : (
+        <div className="grid grid-cols-2 gap-2 my-auto text-xs">
+          <div className="p-2 rounded-lg bg-[#18181B] border border-[#27272A]">
+            <span className="text-[10px] text-[#71717A] uppercase font-semibold block">Total Inflows</span>
+            <span className="text-base font-bold text-emerald-400">+${monthlyInflow.toLocaleString(undefined, { maximumFractionDigits: 0 })}</span>
+          </div>
+          <div className="p-2 rounded-lg bg-[#18181B] border border-[#27272A]">
+            <span className="text-[10px] text-[#71717A] uppercase font-semibold block">Total Outflows</span>
+            <span className="text-base font-bold text-rose-400">-${monthlyOutflow.toLocaleString(undefined, { maximumFractionDigits: 0 })}</span>
+          </div>
         </div>
-      </div>
+      )}
 
       {!isH1 && (
         <div className="pt-2 border-t border-[#27272A]/80 text-xs text-[#A1A1AA] flex items-center justify-between">
@@ -609,16 +618,23 @@ export const NetCashVelocityCard: React.FC<CardProps> = ({ cardHeight, layoutDen
         </span>
       </div>
 
-      <div className="grid grid-cols-2 gap-2 my-auto">
-        <div className="p-2 rounded-xl bg-[#18181B] border border-[#27272A]">
-          <span className="text-[10px] text-[#71717A] uppercase font-semibold block">Total Inflows</span>
-          <span className="text-base sm:text-lg font-bold text-emerald-400">+${totalIn.toLocaleString(undefined, { maximumFractionDigits: 2 })}</span>
+      {isH1 ? (
+        <div className="flex items-center justify-between text-xs my-auto tabular-nums">
+          <span className="text-[#A1A1AA]">Inflows: <strong className="text-emerald-400">+${totalIn.toLocaleString(undefined, { maximumFractionDigits: 0 })}</strong></span>
+          <span className="text-[#A1A1AA]">Outflows: <strong className="text-rose-400">-${totalOut.toLocaleString(undefined, { maximumFractionDigits: 0 })}</strong></span>
         </div>
-        <div className="p-2 rounded-xl bg-[#18181B] border border-[#27272A]">
-          <span className="text-[10px] text-[#71717A] uppercase font-semibold block">Total Outflows</span>
-          <span className="text-base sm:text-lg font-bold text-rose-400">-${totalOut.toLocaleString(undefined, { maximumFractionDigits: 2 })}</span>
+      ) : (
+        <div className="grid grid-cols-2 gap-2 my-auto">
+          <div className="p-2 rounded-xl bg-[#18181B] border border-[#27272A]">
+            <span className="text-[10px] text-[#71717A] uppercase font-semibold block">Total Inflows</span>
+            <span className="text-base sm:text-lg font-bold text-emerald-400">+${totalIn.toLocaleString(undefined, { maximumFractionDigits: 2 })}</span>
+          </div>
+          <div className="p-2 rounded-xl bg-[#18181B] border border-[#27272A]">
+            <span className="text-[10px] text-[#71717A] uppercase font-semibold block">Total Outflows</span>
+            <span className="text-base sm:text-lg font-bold text-rose-400">-${totalOut.toLocaleString(undefined, { maximumFractionDigits: 2 })}</span>
+          </div>
         </div>
-      </div>
+      )}
 
       {!isH1 && (
         <div className="pt-2 border-t border-[#27272A]/80 text-xs text-[#A1A1AA] flex items-center justify-between">
@@ -660,39 +676,54 @@ export const HysaYieldCalculatorCard: React.FC<CardProps> = ({ cardHeight, layou
           </div>
           <div>
             <span className={clsx("text-xs md:text-sm font-medium truncate block", THEME.textSecondary)}>HYSA Yield Accrual</span>
-            <span className="text-[10px] text-teal-400 font-medium">
-              {hasSavings ? `${primaryAccount.name} · ~${apy}% APY` : 'No Savings Account Synced'}
-            </span>
+            {!isH1 && (
+              <span className="text-[10px] text-teal-400 font-medium">
+                {hasSavings ? `${primaryAccount.name} · ~${apy}% APY` : 'No Savings Account Synced'}
+              </span>
+            )}
           </div>
         </div>
         <div className="text-right shrink-0">
           <span className={clsx(isH1 ? "text-base sm:text-lg" : "text-lg sm:text-xl", "font-bold text-teal-400")}>
             {hasSavings ? `+$${estMonthlyYield.toFixed(2)}/mo` : '$0.00'}
           </span>
-          <span className="text-[10px] text-[#71717A] block">{hasSavings ? "estimated interest" : "no balance"}</span>
+          {!isH1 && <span className="text-[10px] text-[#71717A] block">{hasSavings ? "estimated interest" : "no balance"}</span>}
         </div>
       </div>
 
       {hasSavings ? (
-        <div className={clsx("grid grid-cols-2 gap-2 text-xs", isH1 ? "my-auto flex-1 flex items-center" : "my-auto")}>
-          <div className={clsx(isH1 ? "p-1.5 px-2.5" : "p-2", "rounded-lg bg-[#18181B] border border-[#27272A] w-full")}>
-            <span className="text-[10px] text-[#71717A] uppercase font-semibold block">Savings Balance</span>
-            <span className="text-sm sm:text-base font-bold text-teal-400 font-mono">${totalSavings.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+        isH1 ? (
+          <div className="flex items-center justify-between text-xs my-auto tabular-nums">
+            <span className="text-[#A1A1AA]">Savings: <strong className="text-teal-400">${totalSavings.toLocaleString(undefined, { maximumFractionDigits: 0 })}</strong></span>
+            <span className="text-[#A1A1AA]">12-Mo Est: <strong className="text-[#F4F4F5]">+${estAnnualYield.toFixed(2)}</strong></span>
           </div>
-          <div className={clsx(isH1 ? "p-1.5 px-2.5" : "p-2", "rounded-lg bg-[#18181B] border border-[#27272A] w-full")}>
-            <span className="text-[10px] text-[#71717A] uppercase font-semibold block">12-Mo Projected Yield</span>
-            <span className="text-sm sm:text-base font-bold text-[#F4F4F5] font-mono">+${estAnnualYield.toFixed(2)}</span>
+        ) : (
+          <div className="grid grid-cols-2 gap-2 text-xs my-auto">
+            <div className="p-2 rounded-lg bg-[#18181B] border border-[#27272A] w-full">
+              <span className="text-[10px] text-[#71717A] uppercase font-semibold block">Savings Balance</span>
+              <span className="text-sm sm:text-base font-bold text-teal-400 font-mono">${totalSavings.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+            </div>
+            <div className="p-2 rounded-lg bg-[#18181B] border border-[#27272A] w-full">
+              <span className="text-[10px] text-[#71717A] uppercase font-semibold block">12-Mo Projected Yield</span>
+              <span className="text-sm sm:text-base font-bold text-[#F4F4F5] font-mono">+${estAnnualYield.toFixed(2)}</span>
+            </div>
           </div>
-        </div>
+        )
       ) : (
-        <div className="p-3 rounded-xl bg-[#18181B] border border-[#27272A] my-auto text-xs text-[#A1A1AA] space-y-1">
-          <span className="text-white font-medium block">No High-Yield Savings Account Linked</span>
-          <span className="text-[11px] block">
-            {accounts.length > 0
-              ? `Connected banks (${accounts.length} accounts) do not include a designated savings account.`
-              : 'Link your bank via Configure to calculate interest and yield automatically.'}
-          </span>
-        </div>
+        isH1 ? (
+          <div className="text-[11px] text-[#A1A1AA] truncate my-auto">
+            No High-Yield Savings account linked
+          </div>
+        ) : (
+          <div className="p-3 rounded-xl bg-[#18181B] border border-[#27272A] my-auto text-xs text-[#A1A1AA] space-y-1">
+            <span className="text-white font-medium block">No High-Yield Savings Account Linked</span>
+            <span className="text-[11px] block">
+              {accounts.length > 0
+                ? `Connected banks (${accounts.length} accounts) do not include a designated savings account.`
+                : 'Link your bank via Configure to calculate interest and yield automatically.'}
+            </span>
+          </div>
+        )
       )}
 
       {!isH1 && (
@@ -748,9 +779,9 @@ export const CashBurnBreakdownDetailCard: React.FC<CardProps & { setActiveTab?: 
   ]);
 
   return (
-    <div className={clsx("w-full min-h-full flex flex-col justify-between select-text", padding)}>
+    <div className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
       {/* Header */}
-      <div className="flex items-center justify-between gap-2 shrink-0 mb-1.5 sm:mb-2">
+      <div className="flex items-center justify-between gap-2 shrink-0 mb-1">
         <div className="flex items-center gap-2 min-w-0">
           <div className="w-7 h-7 rounded-lg bg-amber-500/10 flex items-center justify-center shrink-0">
             <Flame className="w-4 h-4 text-amber-400" />
@@ -759,9 +790,11 @@ export const CashBurnBreakdownDetailCard: React.FC<CardProps & { setActiveTab?: 
             <h3 className="font-semibold text-xs sm:text-sm text-[#F4F4F5] truncate">
               Burn Rate Breakdown
             </h3>
-            <p className={clsx("text-[10px]", THEME.textSecondary)}>
-              Past 1-Year Average · {sortedCategories.length} Categories
-            </p>
+            {!isH1 && (
+              <p className={clsx("text-[10px]", THEME.textSecondary)}>
+                Past 1-Year Average · {sortedCategories.length} Categories
+              </p>
+            )}
           </div>
         </div>
 
@@ -769,25 +802,15 @@ export const CashBurnBreakdownDetailCard: React.FC<CardProps & { setActiveTab?: 
           <div className="text-sm sm:text-base font-bold text-rose-400 font-mono">
             ${avgMonthlyBurn.toLocaleString(undefined, { maximumFractionDigits: 0 })}/mo
           </div>
-          <span className="text-[9px] text-zinc-400 font-medium block">1-Year Monthly Average</span>
+          {!isH1 && <span className="text-[9px] text-zinc-400 font-medium block">1-Year Monthly Average</span>}
         </div>
       </div>
 
       {/* Main Content Area */}
       {isH1 ? (
-        <div className="grid grid-cols-2 gap-2 my-auto text-xs flex-1 flex items-center">
-          <div className="p-1.5 px-2.5 rounded-xl bg-[#18181B] border border-[#27272A] w-full">
-            <span className="text-[10px] text-zinc-400 block font-medium">Fixed / Essential</span>
-            <span className="font-bold text-zinc-100 font-mono text-xs sm:text-sm">
-              ${fixedOutflow.toLocaleString(undefined, { maximumFractionDigits: 0 })}/mo
-            </span>
-          </div>
-          <div className="p-1.5 px-2.5 rounded-xl bg-[#18181B] border border-[#27272A] w-full">
-            <span className="text-[10px] text-amber-400 block font-medium">Variable Spend</span>
-            <span className="font-bold text-amber-400 font-mono text-xs sm:text-sm">
-              ${variableOutflow.toLocaleString(undefined, { maximumFractionDigits: 0 })}/mo
-            </span>
-          </div>
+        <div className="flex items-center justify-between text-xs my-auto tabular-nums">
+          <span className="text-[#A1A1AA]">Fixed: <strong className="text-zinc-100">${fixedOutflow.toLocaleString(undefined, { maximumFractionDigits: 0 })}/mo</strong></span>
+          <span className="text-[#A1A1AA]">Variable: <strong className="text-amber-400">${variableOutflow.toLocaleString(undefined, { maximumFractionDigits: 0 })}/mo</strong></span>
         </div>
       ) : isH2 ? (
         /* Height 2: Macro breakdown with zero subcategories to eliminate scrolling */

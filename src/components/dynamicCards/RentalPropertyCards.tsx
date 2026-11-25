@@ -117,7 +117,7 @@ export function RentalPropertyOverviewCard({
   }
 
   return (
-    <div className={clsx("w-full min-h-full flex flex-col justify-between select-text relative", padding)}>
+    <div className={clsx("w-full h-full flex flex-col justify-between select-text relative", padding)}>
       {/* Header */}
       <div className="flex items-center justify-between gap-2 shrink-0 mb-2 sm:mb-3">
         <div className="flex items-center gap-2.5 min-w-0">
@@ -636,7 +636,7 @@ export function RentalCashflowPnlCard({
   }
 
   return (
-    <div className={clsx("w-full min-h-full flex flex-col justify-between select-text", padding)}>
+    <div className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
       {/* Header */}
       <div className="flex items-center justify-between gap-2 shrink-0 mb-2 sm:mb-3 flex-wrap">
         <div className="flex items-center gap-2 min-w-0">
@@ -841,7 +841,7 @@ export function RentalInvestmentMetricsCard({
   }
 
   return (
-    <div className={clsx("w-full min-h-full flex flex-col justify-between select-text", padding)}>
+    <div className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
       {/* Header */}
       <div className="flex items-center justify-between gap-2 shrink-0 mb-2 sm:mb-3">
         <div className="flex items-center gap-2 min-w-0">
@@ -1008,7 +1008,7 @@ export function RentalTenantLeasesCard({
   }
 
   return (
-    <div className={clsx("w-full min-h-full flex flex-col justify-between select-text", padding)}>
+    <div className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
       {/* Header */}
       <div className="flex items-center justify-between gap-2 shrink-0 mb-2 sm:mb-3">
         <div className="flex items-center gap-2 min-w-0">
@@ -1169,7 +1169,7 @@ export function RentalMaintenanceCapexCard({
   }
 
   return (
-    <div className={clsx("w-full min-h-full flex flex-col justify-between select-text relative", padding)}>
+    <div className={clsx("w-full h-full flex flex-col justify-between select-text relative", padding)}>
       {/* Header */}
       <div className="flex items-center justify-between gap-2 shrink-0 mb-2 sm:mb-3">
         <div className="flex items-center gap-2 min-w-0">
@@ -1395,7 +1395,7 @@ export function RentalTaxDepreciationCard({
   }
 
   return (
-    <div className={clsx("w-full min-h-full flex flex-col justify-between select-text", padding)}>
+    <div className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
       {/* Header */}
       <div className="flex items-center justify-between gap-2 shrink-0 mb-2 sm:mb-3">
         <div className="flex items-center gap-2 min-w-0">
@@ -1662,7 +1662,7 @@ export function RentalCashflowTrendCard({
   }
 
   return (
-    <div className={clsx("w-full min-h-full flex flex-col justify-between select-text", padding)}>
+    <div className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
       {/* Header */}
       <div className="flex items-center justify-between gap-2 shrink-0 mb-2 sm:mb-3 flex-wrap">
         <div className="flex items-center gap-2.5 min-w-0">
@@ -1930,7 +1930,7 @@ export function RentalEquityOverTimeCard({
   }
 
   return (
-    <div className={clsx("w-full min-h-full flex flex-col justify-between select-text", padding)}>
+    <div className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
       {/* Header */}
       <div className="flex items-center justify-between gap-2 shrink-0 mb-2 sm:mb-3 flex-wrap">
         <div className="flex items-center gap-2.5 min-w-0">

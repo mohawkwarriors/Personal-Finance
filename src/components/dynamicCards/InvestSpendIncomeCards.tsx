@@ -611,7 +611,7 @@ export const MerchantLeaderboardCard: React.FC<CardProps> = ({
   const topTotal = topMerchants.reduce((sum, m) => sum + m.amount, 0);
 
   return (
-    <div className={clsx("w-full min-h-full flex flex-col justify-between select-text", padding)}>
+    <div className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
           <div className="w-7 h-7 rounded-lg bg-orange-500/10 flex items-center justify-center shrink-0">
