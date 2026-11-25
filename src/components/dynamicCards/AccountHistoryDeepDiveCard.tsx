@@ -4,7 +4,7 @@ import {
   ChevronDown, ArrowUpRight, ArrowDownRight,
   Sparkles, Check, Building2
 } from 'lucide-react';
-import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip } from 'recharts';
+import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip, CartesianGrid } from 'recharts';
 import clsx from 'clsx';
 import { CardHeight, CardSize, getCardPadding } from '../../layoutConfig';
 import {
@@ -307,11 +307,21 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
     [trajectoryData]
   );
 
-  // Calculate change over timeframe
+  // Live scrub state (Apple Stocks-style chart scrubbing)
+  const [scrubPoint, setScrubPoint] = useState<{ label: string; amount: number } | null>(null);
+
+  // Calculate change over timeframe (dynamically updates while scrubbing)
+  const displayBalance = scrubPoint ? scrubPoint.amount : currentBalance;
   const firstPointVal = trajectoryData[0]?.amount ?? currentBalance;
-  const changeDiff = currentBalance - firstPointVal;
+  const changeDiff = displayBalance - firstPointVal;
   const changePct = Math.abs(firstPointVal) > 0 ? (changeDiff / Math.abs(firstPointVal)) * 100 : 0;
   const isPositiveChange = changeDiff >= 0;
+
+  const formattedAbsBalance = Math.abs(displayBalance).toLocaleString(undefined, {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+  const [balanceWhole, balanceCents] = formattedAbsBalance.split('.');
 
   // Title calculation
   const defaultTitle = tabKey === 'cash'
@@ -403,9 +413,10 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
           <div className="flex items-baseline gap-2.5 flex-wrap">
             <span className={clsx(
               isH1 ? "text-lg sm:text-xl" : "text-2xl sm:text-3xl",
-              "font-semibold tracking-tight tabular-nums text-[#F4F4F5] leading-tight"
+              "kpi-value kpi-hero font-semibold text-[#F4F4F5] leading-tight"
             )}>
-              {currentBalance < 0 ? '-' : ''}${Math.abs(currentBalance).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              {displayBalance < 0 ? '-' : ''}${balanceWhole}
+              <span className="text-[0.65em] font-medium text-zinc-500">.{balanceCents}</span>
             </span>
 
             <span className={clsx(
@@ -413,35 +424,59 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
               isPositiveChange ? "text-emerald-400" : "text-rose-400"
             )}>
               {isPositiveChange ? <ArrowUpRight className="w-3.5 h-3.5 inline" /> : <ArrowDownRight className="w-3.5 h-3.5 inline" />}
-              {isPositiveChange ? '+' : ''}${Math.abs(changeDiff).toLocaleString(undefined, { maximumFractionDigits: 0 })}
-              {' '}({isPositiveChange ? '+' : ''}{changePct.toFixed(1)}% {timeframe})
+              <span className="kpi-value">
+                {isPositiveChange ? '+' : ''}${Math.abs(changeDiff).toLocaleString(undefined, { maximumFractionDigits: 0 })}
+              </span>
+              {' '}({isPositiveChange ? '+' : ''}{changePct.toFixed(1)}% {scrubPoint ? `· ${scrubPoint.label}` : timeframe})
             </span>
           </div>
 
           {!isH1 && (
             <div className="flex items-center gap-2 mt-0.5 text-xs text-zinc-400">
-              {selectedAccount?.orgName && (
-                <span className="flex items-center gap-1">
-                  <Building2 className="w-3 h-3 text-zinc-500" />
-                  {selectedAccount.orgName}
+              {scrubPoint ? (
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-emerald-400">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                  <span>Viewing {scrubPoint.label}</span>
                 </span>
-              )}
-              {availableBalance !== null && Math.abs(availableBalance - currentBalance) > 0.005 && availableBalance > 0 && (
-                <span className="tabular-nums">
-                  · Available: ${availableBalance.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                </span>
-              )}
-              {isAllAccounts && (
-                <span>
-                  Combined portfolio across {filteredCandidateAccounts.length} accounts
-                </span>
+              ) : (
+                <>
+                  {selectedAccount?.orgName && (
+                    <span className="flex items-center gap-1">
+                      <Building2 className="w-3 h-3 text-zinc-500" />
+                      {selectedAccount.orgName}
+                    </span>
+                  )}
+                  {availableBalance !== null && Math.abs(availableBalance - currentBalance) > 0.005 && availableBalance > 0 && (
+                    <span className="tabular-nums kpi-value">
+                      · Available: ${availableBalance.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    </span>
+                  )}
+                  {isAllAccounts && (
+                    <span>
+                      Combined portfolio across {filteredCandidateAccounts.length} accounts
+                    </span>
+                  )}
+                </>
               )}
             </div>
           )}
         </div>
 
-        {/* Badges */}
+        {/* Badges & Inspect Action */}
         <div className="flex items-center gap-1.5 shrink-0">
+          {selectedAccount && (
+            <button
+              type="button"
+              onClick={() =>
+                window.dispatchEvent(new CustomEvent('open-account-drawer', { detail: selectedAccount }))
+              }
+              className="text-[10px] font-medium px-2.5 py-0.5 rounded-full border border-white/[0.08] bg-zinc-800/80 hover:bg-zinc-700/80 text-zinc-200 transition-colors cursor-pointer inline-flex items-center gap-1"
+              title="Inspect account transactions and activity"
+            >
+              <span>Inspect</span>
+              <ArrowUpRight className="w-3 h-3 opacity-70" />
+            </button>
+          )}
           {ownerLabel && (
             <span className="text-[10px] font-medium px-2 py-0.5 rounded-full border border-white/[0.06] bg-zinc-800/70 text-zinc-300">
               {ownerLabel}
@@ -455,17 +490,32 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
         </div>
       </div>
 
-      {/* Chart Canvas: CLEAN AREA CHART with NO dots for each month */}
+      {/* Chart Canvas: CLEAN AREA CHART with live scrubbing */}
       {!isH1 && (
         <div className="w-full flex-1 min-h-[80px] sm:min-h-0 relative">
           <ResponsiveContainer width="100%" height="100%" debounce={60}>
-            <AreaChart data={trajectoryData} margin={{ top: 8, right: 10, left: 0, bottom: 0 }}>
+            <AreaChart
+              data={trajectoryData}
+              margin={{ top: 8, right: 10, left: 0, bottom: 0 }}
+              onMouseMove={(state: any) => {
+                const pt = state?.activePayload?.[0]?.payload;
+                if (pt && typeof pt.amount === 'number') {
+                  setScrubPoint({ label: String(pt.label ?? ''), amount: pt.amount });
+                }
+              }}
+              onMouseLeave={() => setScrubPoint(null)}
+            >
               <defs>
                 <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor={themeStroke} stopOpacity={0.35} />
-                  <stop offset="95%" stopColor={themeStroke} stopOpacity={0.02} />
+                  <stop offset="5%" stopColor={themeStroke} stopOpacity={0.26} />
+                  <stop offset="95%" stopColor={themeStroke} stopOpacity={0.0} />
                 </linearGradient>
               </defs>
+              <CartesianGrid
+                strokeDasharray="3 3"
+                vertical={false}
+                stroke="rgba(161, 161, 170, 0.1)"
+              />
               <XAxis
                 dataKey="label"
                 stroke="#27272A"
@@ -484,28 +534,29 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
                 domain={['auto', 'auto']}
               />
               <Tooltip
+                cursor={{ stroke: themeStroke, strokeWidth: 1, strokeDasharray: '3 3', strokeOpacity: 0.6 }}
                 contentStyle={{
-                  backgroundColor: '#18181B',
-                  border: '1px solid #27272A',
-                  borderRadius: '8px',
+                  backgroundColor: 'rgba(18, 18, 22, 0.94)',
+                  backdropFilter: 'blur(12px)',
+                  border: '1px solid rgba(255,255,255,0.1)',
+                  borderRadius: '10px',
                   color: '#F4F4F5',
-                  boxShadow: '0 10px 25px -5px rgba(0, 0, 0, 0.5)',
+                  boxShadow: '0 10px 28px -5px rgba(0, 0, 0, 0.55)',
                   fontSize: '12px'
                 }}
                 formatter={(val: number) => [`$${val.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`, 'Balance']}
-                labelFormatter={(lbl: string) => `Date: ${lbl}`}
+                labelFormatter={(lbl: string) => `${lbl}`}
               />
-              {/* NOTE: dot={false} ensures no points are plotted for each month for a super clean graph */}
               <Area
                 isAnimationActive={false}
                 type="monotone"
                 dataKey="amount"
                 stroke={themeStroke}
-                strokeWidth={2.5}
+                strokeWidth={2.25}
                 fillOpacity={1}
                 fill={`url(#${gradientId})`}
                 dot={false}
-                activeDot={{ r: 4, stroke: themeStroke, strokeWidth: 2, fill: '#18181B' }}
+                activeDot={{ r: 4.5, stroke: themeStroke, strokeWidth: 2, fill: '#09090B' }}
               />
             </AreaChart>
           </ResponsiveContainer>

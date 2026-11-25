@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef, Suspense, lazy } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { RefreshCw, AlertTriangle, Wallet, CheckCircle2, ExternalLink, X, ShieldCheck, Layers, Sliders, Settings, Sparkles, Sun, Moon } from 'lucide-react';
+import { motion, AnimatePresence, MotionConfig } from 'framer-motion';
+import { RefreshCw, AlertTriangle, Wallet, CheckCircle2, ExternalLink, X, ShieldCheck, Layers, Sliders, Settings, Sparkles, Sun, Moon, Eye, EyeOff, Search } from 'lucide-react';
 import clsx from 'clsx';
 import { format, formatDistanceToNow } from 'date-fns';
 import { LayoutConfig, loadLayoutConfig, saveLayoutConfig, flushPendingLayoutSave, parseLayoutConfigObject, DisplayDensity, normalizeDensity, DEFAULT_LAYOUT } from './layoutConfig';
@@ -10,6 +10,10 @@ import { RentalPropertyToolbar } from './components/RentalPropertyToolbar';
 import { BrandIcon } from './components/BrandIcon';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { PWAInstallButton } from './components/PWAInstallButton';
+import { CommandPalette } from './components/CommandPalette';
+import { ToastBanner, ToastItem } from './components/ToastBanner';
+import { MobileBottomNav } from './components/MobileBottomNav';
+import { AccountDetailDrawer } from './components/AccountDetailDrawer';
 
 const AccountCategorizationModal = lazy(() =>
   import('./components/AccountCategorizationModal').then((m) => ({ default: m.AccountCategorizationModal }))
@@ -146,13 +150,72 @@ export default function App() {
 
   const THEME = colorMode === 'light' ? LIGHT_THEME : DARK_THEME;
 
-  const toggleColorMode = () => {
+  const [toasts, setToasts] = useState<ToastItem[]>([]);
+
+  const dismissToast = useCallback((id: string) => {
+    setToasts((prev) => prev.filter((t) => t.id !== id));
+  }, []);
+
+  const pushToast = useCallback((message: string, tone: ToastItem['tone'] = 'success') => {
+    const id = `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    setToasts((prev) => [...prev.slice(-2), { id, message, tone }]);
+    setTimeout(() => {
+      setToasts((prev) => prev.filter((t) => t.id !== id));
+    }, 2800);
+  }, []);
+
+  const toggleColorMode = useCallback(() => {
     const next = colorMode === 'dark' ? 'light' : 'dark';
     setColorMode(next);
     if (typeof window !== 'undefined') {
       localStorage.setItem('personal_finance_color_mode', next);
     }
-  };
+    pushToast(next === 'light' ? 'Light appearance' : 'Dark appearance', 'info');
+  }, [colorMode, pushToast]);
+
+  const [isPrivacyMode, setIsPrivacyMode] = useState<boolean>(() => {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      return localStorage.getItem('personal_finance_privacy_mode') === 'true';
+    }
+    return false;
+  });
+
+  const togglePrivacyMode = useCallback(() => {
+    setIsPrivacyMode((prev) => {
+      const next = !prev;
+      if (typeof window !== 'undefined') {
+        localStorage.setItem('personal_finance_privacy_mode', String(next));
+      }
+      pushToast(next ? 'Privacy mode enabled' : 'Balances revealed', 'info');
+      return next;
+    });
+  }, [pushToast]);
+
+  const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
+  const [inspectedAccount, setInspectedAccount] = useState<any | null>(null);
+
+  useEffect(() => {
+    const handleOpenDrawer = (e: Event) => {
+      const detail = (e as CustomEvent).detail;
+      if (detail) setInspectedAccount(detail);
+    };
+    window.addEventListener('open-account-drawer', handleOpenDrawer);
+    return () => window.removeEventListener('open-account-drawer', handleOpenDrawer);
+  }, []);
+
+  useEffect(() => {
+    const handleGlobalShortcuts = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setIsCommandPaletteOpen((prev) => !prev);
+      } else if ((e.metaKey || e.ctrlKey) && e.key === '.') {
+        e.preventDefault();
+        togglePrivacyMode();
+      }
+    };
+    window.addEventListener('keydown', handleGlobalShortcuts);
+    return () => window.removeEventListener('keydown', handleGlobalShortcuts);
+  }, [togglePrivacyMode]);
 
   const [showZakatTab, setShowZakatTab] = useState<boolean>(() => {
     return localStorage.getItem('finance_show_zakat_tab') === 'true'; // false by default
@@ -1907,7 +1970,9 @@ export default function App() {
   }, [activeTab, handleUpdateLayoutConfig]);
 
   return (
+    <MotionConfig reducedMotion="user">
     <div 
+      data-privacy={isPrivacyMode ? "true" : "false"}
       className={clsx(
         "min-h-screen font-sans antialiased transition-colors duration-200",
         colorMode === 'light' ? "theme-light" : "theme-dark",
@@ -1942,8 +2007,40 @@ export default function App() {
               </span>
             </div>
             
-            {/* Mobile Actions (Theme Toggle, Sync Status & Settings Gear) */}
+            {/* Mobile Actions (Search, Privacy, Theme, Sync Status & Settings Gear) */}
             <div className="flex items-center gap-1.5 md:hidden">
+              <button
+                type="button"
+                onClick={() => setIsCommandPaletteOpen(true)}
+                className={clsx(
+                  "min-h-[40px] min-w-[40px] p-2 rounded-xl border transition-all duration-150 cursor-pointer flex items-center justify-center active:scale-95",
+                  colorMode === 'light'
+                    ? "bg-white border-black/[0.08] text-zinc-700"
+                    : "bg-[#141417] border-white/[0.08] text-zinc-300"
+                )}
+                title="Quick Search & Commands"
+                aria-label="Quick Search & Commands"
+              >
+                <Search className="w-4 h-4" />
+              </button>
+
+              <button
+                type="button"
+                onClick={togglePrivacyMode}
+                className={clsx(
+                  "min-h-[40px] min-w-[40px] p-2 rounded-xl border transition-all duration-150 cursor-pointer flex items-center justify-center active:scale-95",
+                  isPrivacyMode
+                    ? "bg-emerald-500/15 border-emerald-500/30 text-emerald-500"
+                    : colorMode === 'light'
+                    ? "bg-white border-black/[0.08] text-zinc-700"
+                    : "bg-[#141417] border-white/[0.08] text-zinc-300"
+                )}
+                title={isPrivacyMode ? "Show Balances" : "Hide Balances"}
+                aria-label={isPrivacyMode ? "Show Balances" : "Hide Balances"}
+              >
+                {isPrivacyMode ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
+
               <button
                 type="button"
                 onClick={toggleColorMode}
@@ -1997,7 +2094,7 @@ export default function App() {
             </div>
           </div>
 
-          {/* Row 2 on Desktop (Normal in-line tabs) - Hidden on Mobile */}
+          {/* Row 2 on Desktop (Normal in-line tabs with spring layoutId indicator) - Hidden on Mobile */}
           <div className="hidden md:flex items-center gap-3 sm:gap-4 min-w-0 flex-1 w-full md:w-auto md:ml-3">
             <div className={clsx("h-4 w-px shrink-0 hidden md:block", colorMode === 'light' ? "bg-black/[0.08]" : "bg-white/[0.08]")} aria-hidden="true" />
             <nav 
@@ -2022,64 +2119,61 @@ export default function App() {
                       setActiveTab(tab.id);
                     }}
                     className={clsx(
-                      "px-3 py-1 rounded-lg text-xs font-medium transition-all duration-150 whitespace-nowrap shrink-0 flex items-center cursor-pointer", 
+                      "relative px-3 py-1 rounded-lg text-xs font-medium transition-colors duration-150 whitespace-nowrap shrink-0 flex items-center cursor-pointer", 
                       isActive 
                         ? colorMode === 'light'
-                          ? "bg-white text-[#09090B] font-semibold shadow-[0_1px_2px_rgba(0,0,0,0.06)]"
-                          : "bg-[#222227] text-[#F4F4F5] font-semibold shadow-[0_1px_2px_rgba(0,0,0,0.4)]" 
+                          ? "text-[#09090B] font-semibold"
+                          : "text-[#F4F4F5] font-semibold" 
                         : colorMode === 'light'
                           ? "text-zinc-500 hover:text-zinc-900"
                           : "text-[#A1A1AA] hover:text-[#F4F4F5]"
                     )}
                   >
-                    {tab.label}
+                    {isActive && (
+                      <motion.span
+                        layoutId="desktop-active-tab"
+                        transition={{ type: 'spring', stiffness: 450, damping: 34 }}
+                        className={clsx(
+                          "absolute inset-0 rounded-lg",
+                          colorMode === 'light'
+                            ? "bg-white shadow-[0_1px_2px_rgba(0,0,0,0.06)]"
+                            : "bg-[#222227] shadow-[0_1px_2px_rgba(0,0,0,0.4)]"
+                        )}
+                      />
+                    )}
+                    <span className="relative z-10">{tab.label}</span>
                   </button>
                 );
               })}
             </nav>
           </div>
 
-          {/* Row 2 on Mobile (Scrollable single-row tab navigation) - Hidden on Desktop */}
-          <div className="block md:hidden w-full mt-1.5 select-none overflow-hidden">
-            <div
-              role="tablist"
-              aria-label="Mobile Section Headers"
-              className={clsx(
-              "flex items-center gap-1 p-1 rounded-xl overflow-x-auto no-scrollbar scroll-smooth snap-x snap-mandatory touch-pan-x transition-colors border",
-              colorMode === 'light'
-                ? "bg-zinc-200/60 border-black/[0.05]"
-                : "bg-[#121215] border-white/[0.06]"
-            )}>
-              {visibleTabs.map((tab) => {
-                const isActive = activeTab === tab.id;
-                const displayLabel = tab.id === 'rentals' ? 'Rentals' : tab.label;
-                return (
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={isActive}
-                    key={tab.id}
-                    onClick={() => setActiveTab(tab.id)}
-                    className={clsx(
-                      "py-1.5 px-3 rounded-lg text-xs font-medium transition-all text-center flex items-center justify-center min-h-[36px] cursor-pointer whitespace-nowrap shrink-0 snap-start",
-                      isActive
-                        ? colorMode === 'light'
-                          ? "bg-white text-[#09090B] font-semibold shadow-xs"
-                          : "bg-[#222227] text-[#F4F4F5] font-semibold shadow-xs"
-                        : colorMode === 'light'
-                          ? "text-zinc-600 hover:text-zinc-900"
-                          : "text-[#A1A1AA] hover:text-[#F4F4F5]"
-                    )}
-                  >
-                    <span>{displayLabel}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
           {/* Row 1 right-aligned actions on Desktop */}
           <div className="hidden md:flex items-center gap-2 shrink-0 ml-2">
+            {/* ⌘K Command Palette Trigger */}
+            <button
+              type="button"
+              onClick={() => setIsCommandPaletteOpen(true)}
+              title="Quick Search & Commands (⌘K)"
+              aria-label="Open Command Palette"
+              className={clsx(
+                "flex items-center gap-2 px-2.5 min-h-9 rounded-lg text-xs font-medium border transition-all duration-150 cursor-pointer",
+                colorMode === 'light'
+                  ? "bg-white hover:bg-zinc-50 border-black/[0.08] text-zinc-500 hover:text-zinc-900"
+                  : "bg-[#141417] hover:bg-[#1C1C21] border-white/[0.08] text-zinc-400 hover:text-zinc-200"
+              )}
+            >
+              <Search className="w-3.5 h-3.5" />
+              <kbd className={clsx(
+                "px-1.5 py-0.5 text-[10px] font-mono rounded border leading-none",
+                colorMode === 'light'
+                  ? "bg-zinc-100 border-black/[0.06] text-zinc-500"
+                  : "bg-zinc-900 border-white/[0.08] text-zinc-400"
+              )}>
+                ⌘K
+              </kbd>
+            </button>
+
             <button
               type="button"
               id="simplefin-config-btn"
@@ -2097,6 +2191,24 @@ export default function App() {
                 simpleFinStatus?.connected ? "bg-emerald-500" : "bg-amber-500"
               )} />
               <span>{simpleFinStatus?.connected ? 'Synced' : 'Connect Bank'}</span>
+            </button>
+
+            {/* Privacy Mode Toggle Button */}
+            <button
+              type="button"
+              onClick={togglePrivacyMode}
+              title={isPrivacyMode ? "Show Balances (⌘.)" : "Hide Balances (⌘.)"}
+              aria-label={isPrivacyMode ? "Show Balances" : "Hide Balances"}
+              className={clsx(
+                "w-9 h-9 rounded-lg border flex items-center justify-center transition-all shrink-0 cursor-pointer",
+                isPrivacyMode
+                  ? "bg-emerald-500/15 border-emerald-500/30 text-emerald-500"
+                  : colorMode === 'light'
+                  ? "bg-white hover:bg-zinc-50 border-black/[0.08] text-zinc-600"
+                  : "bg-[#141417] hover:bg-[#1C1C21] border-white/[0.08] text-zinc-400 hover:text-zinc-200"
+              )}
+            >
+              {isPrivacyMode ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
             </button>
 
             {/* Color Mode (Light/Dark) Toggle Button */}
@@ -2234,7 +2346,7 @@ export default function App() {
         )}
       </nav>
 
-      <main className="max-w-7xl mx-auto px-3 sm:px-4 py-6 sm:py-8 pb-12 md:pb-8">
+      <main className="max-w-7xl mx-auto px-3 sm:px-4 py-6 sm:py-8 pb-24 md:pb-10">
         {activeTab === 'rentals' && currentRentalProperty && (
           <RentalPropertyToolbar
             properties={rentalProperties}
@@ -2569,6 +2681,47 @@ export default function App() {
       )}
 
       <OfflineIndicator />
+
+      <MobileBottomNav
+        activeTab={activeTab}
+        visibleTabs={visibleTabs}
+        colorMode={colorMode}
+        onSelectTab={setActiveTab}
+      />
+
+      <CommandPalette
+        isOpen={isCommandPaletteOpen}
+        onClose={() => setIsCommandPaletteOpen(false)}
+        colorMode={colorMode}
+        isPrivacyMode={isPrivacyMode}
+        isEditLayoutMode={isEditLayoutMode}
+        visibleTabs={visibleTabs}
+        accounts={enrichedAccounts}
+        onSelectTab={setActiveTab}
+        onTogglePrivacy={togglePrivacyMode}
+        onToggleColorMode={toggleColorMode}
+        onOpenSyncModal={() => { setIsConfigModalOpen(true); setConfigError(null); setConfigSuccess(null); }}
+        onToggleEditMode={() => handleToggleEditLayoutMode()}
+        onOpenAccountsModal={() => setIsCategorizationModalOpen(true)}
+        onOpenSmartRulesModal={() => setIsSmartRulesModalOpen(true)}
+        onInspectAccount={(acc) => setInspectedAccount(acc)}
+      />
+
+      <AccountDetailDrawer
+        account={inspectedAccount}
+        transactions={transactions}
+        colorMode={colorMode}
+        isPrivacyMode={isPrivacyMode}
+        onClose={() => setInspectedAccount(null)}
+        onNavigateTab={setActiveTab}
+      />
+
+      <ToastBanner
+        toasts={toasts}
+        colorMode={colorMode}
+        onDismiss={dismissToast}
+      />
     </div>
+    </MotionConfig>
   );
 }
