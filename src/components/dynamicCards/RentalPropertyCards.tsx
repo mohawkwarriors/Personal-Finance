@@ -784,7 +784,7 @@ export function RentalInvestmentMetricsCard({
   const padding = getCardPadding(height, layoutDensity);
   const metrics = calculateRentalMetrics(property, upgrades, maintenanceExpenses);
   const isCash = property.monthlyMortgagePI === 0;
-  const invested = property.initialCashInvested || property.purchasePrice || 350000;
+  const invested = Number(property.initialCashInvested) || Math.max(0, (Number(property.purchasePrice) || 0) - (Number(property.mortgageBalance) || 0)) || 350000;
   const appreciation = property.estimatedMarketValue * 0.03;
   const monthlyRate = (Number(property.interestRate) || 0) / 100 / 12;
   const monthlyPI = Number(property.monthlyMortgagePI) || 0;
@@ -1454,17 +1454,21 @@ export function RentalTaxDepreciationCard({
   );
 }
 
-// KPI Stat Cards for Height 1
+// KPI Stat Cards for Height 1-4
 interface RentalStatCardProps {
   key?: React.Key;
   property: RentalProperty;
+  upgrades?: PropertyUpgrade[];
+  maintenanceExpenses?: MaintenanceExpense[];
+  height?: CardHeight;
   THEME: any;
   layoutDensity?: string;
 }
 
-export function RentalStatCashflowCard({ property, THEME, layoutDensity }: RentalStatCardProps) {
-  const padding = getCardPadding(1, layoutDensity);
-  const metrics = calculateRentalMetrics(property);
+export function RentalStatCashflowCard({ property, upgrades, maintenanceExpenses, height = 1, THEME, layoutDensity }: RentalStatCardProps) {
+  const padding = getCardPadding(height, layoutDensity);
+  const metrics = calculateRentalMetrics(property, upgrades, maintenanceExpenses);
+  const isH1 = height === 1;
   return (
     <div className={clsx("w-full h-full flex items-center justify-between select-text", padding)}>
       <div className="flex items-center gap-3">
@@ -1473,7 +1477,7 @@ export function RentalStatCashflowCard({ property, THEME, layoutDensity }: Renta
         </div>
         <div>
           <span className="text-xs text-[#A1A1AA] uppercase font-semibold tracking-wider block">Net Rental Cashflow</span>
-          <span className="text-base sm:text-lg font-bold text-emerald-400 tabular-nums block mt-0.5">
+          <span className={clsx(isH1 ? "text-base sm:text-lg" : "text-xl sm:text-2xl", "font-bold text-emerald-400 tabular-nums block mt-0.5")}>
             +${metrics.monthlyNetCashFlow.toLocaleString()}<span className="text-xs text-[#A1A1AA] font-normal">/mo</span>
           </span>
         </div>
@@ -1487,10 +1491,11 @@ export function RentalStatCashflowCard({ property, THEME, layoutDensity }: Renta
   );
 }
 
-export function RentalStatEquityCard({ property, THEME, layoutDensity }: RentalStatCardProps) {
-  const padding = getCardPadding(1, layoutDensity);
-  const metrics = calculateRentalMetrics(property);
+export function RentalStatEquityCard({ property, upgrades, maintenanceExpenses, height = 1, THEME, layoutDensity }: RentalStatCardProps) {
+  const padding = getCardPadding(height, layoutDensity);
+  const metrics = calculateRentalMetrics(property, upgrades, maintenanceExpenses);
   const isCash = property.monthlyMortgagePI === 0;
+  const isH1 = height === 1;
   return (
     <div className={clsx("w-full h-full flex items-center justify-between select-text", padding)}>
       <div className="flex items-center gap-3">
@@ -1499,7 +1504,7 @@ export function RentalStatEquityCard({ property, THEME, layoutDensity }: RentalS
         </div>
         <div>
           <span className="text-xs text-[#A1A1AA] uppercase font-semibold tracking-wider block">Property Equity</span>
-          <span className="text-base sm:text-lg font-bold text-[#F4F4F5] tabular-nums block mt-0.5">
+          <span className={clsx(isH1 ? "text-base sm:text-lg" : "text-xl sm:text-2xl", "font-bold text-[#F4F4F5] tabular-nums block mt-0.5")}>
             ${metrics.equity.toLocaleString()}
           </span>
         </div>
@@ -1521,10 +1526,11 @@ export function RentalStatEquityCard({ property, THEME, layoutDensity }: RentalS
   );
 }
 
-export function RentalStatOccupancyCard({ property, THEME, layoutDensity }: RentalStatCardProps) {
-  const padding = getCardPadding(1, layoutDensity);
-  const metrics = calculateRentalMetrics(property);
+export function RentalStatOccupancyCard({ property, upgrades, maintenanceExpenses, height = 1, THEME, layoutDensity }: RentalStatCardProps) {
+  const padding = getCardPadding(height, layoutDensity);
+  const metrics = calculateRentalMetrics(property, upgrades, maintenanceExpenses);
   const occupiedCount = property.units.filter((u) => u.status === 'occupied').length;
+  const isH1 = height === 1;
   return (
     <div className={clsx("w-full h-full flex items-center justify-between select-text", padding)}>
       <div className="flex items-center gap-3">
@@ -1533,7 +1539,7 @@ export function RentalStatOccupancyCard({ property, THEME, layoutDensity }: Rent
         </div>
         <div>
           <span className="text-xs text-[#A1A1AA] uppercase font-semibold tracking-wider block">Occupancy Rate</span>
-          <span className="text-base sm:text-lg font-bold text-[#F4F4F5] tabular-nums block mt-0.5">
+          <span className={clsx(isH1 ? "text-base sm:text-lg" : "text-xl sm:text-2xl", "font-bold text-[#F4F4F5] tabular-nums block mt-0.5")}>
             {Math.round(metrics.occupancyRate)}%
           </span>
         </div>
@@ -1546,9 +1552,10 @@ export function RentalStatOccupancyCard({ property, THEME, layoutDensity }: Rent
   );
 }
 
-export function RentalStatGrossIncomeCard({ property, THEME, layoutDensity }: RentalStatCardProps) {
-  const padding = getCardPadding(1, layoutDensity);
-  const metrics = calculateRentalMetrics(property);
+export function RentalStatGrossIncomeCard({ property, upgrades, maintenanceExpenses, height = 1, THEME, layoutDensity }: RentalStatCardProps) {
+  const padding = getCardPadding(height, layoutDensity);
+  const metrics = calculateRentalMetrics(property, upgrades, maintenanceExpenses);
+  const isH1 = height === 1;
   return (
     <div className={clsx("w-full h-full flex items-center justify-between select-text", padding)}>
       <div className="flex items-center gap-3">
@@ -1557,7 +1564,7 @@ export function RentalStatGrossIncomeCard({ property, THEME, layoutDensity }: Re
         </div>
         <div>
           <span className="text-xs text-[#A1A1AA] uppercase font-semibold tracking-wider block">Gross Rental Inflow</span>
-          <span className="text-base sm:text-lg font-bold text-[#F4F4F5] tabular-nums block mt-0.5">
+          <span className={clsx(isH1 ? "text-base sm:text-lg" : "text-xl sm:text-2xl", "font-bold text-[#F4F4F5] tabular-nums block mt-0.5")}>
             ${metrics.grossMonthlyRent.toLocaleString()}<span className="text-xs text-[#A1A1AA] font-normal">/mo</span>
           </span>
         </div>

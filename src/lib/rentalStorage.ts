@@ -468,12 +468,16 @@ export function calculateRentalMetrics(
   const immediateUpgradeWriteoffs = propUpgrades
     .filter((u) => u.taxTreatment === 'de_minimis_safe_harbor' || u.taxTreatment === 'routine_repair_schedule_e')
     .reduce((sum, u) => sum + (Number(u.totalCost) || 0), 0);
-  const immediateMaintDeductions = maintenanceExpenses
-    .filter((m) => (!m.propertyId || m.propertyId === property.id) && m.taxDeductibleType === 'immediate_expense')
+  const propMaint = maintenanceExpenses.filter((m) => !m.propertyId || m.propertyId === property.id);
+  const immediateMaintDeductions = propMaint
+    .filter((m) => m.taxDeductibleType === 'immediate_expense')
+    .reduce((sum, m) => sum + (Number(m.amount) || 0), 0);
+  const capexMaintBasis = propMaint
+    .filter((m) => m.taxDeductibleType === 'depreciable_capex')
     .reduce((sum, m) => sum + (Number(m.amount) || 0), 0);
 
   const recoveryYears = property.propertyType === 'commercial' ? 39 : 27.5;
-  const depreciableBasis = Math.max(0, (Number(property.purchasePrice) || 0) - (Number(property.landValue) || 0) + cap27_5);
+  const depreciableBasis = Math.max(0, (Number(property.purchasePrice) || 0) - (Number(property.landValue) || 0) + cap27_5 + capexMaintBasis);
   const annualDepreciation = (depreciableBasis / recoveryYears) + (cap15 / 15) + (cap5 / 5);
 
   // Schedule E taxable rental income: Gross Rent - OpEx - Mortgage Interest - Depreciation - Immediate Write-offs

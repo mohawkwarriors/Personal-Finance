@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import {
-  Sliders, Eye, Check, Banknote, CreditCard, TrendingUp, PiggyBank, Landmark, SlidersHorizontal, Settings, ChevronDown
+  Sliders, Eye, Check, Banknote, CreditCard, TrendingUp, PiggyBank, Landmark, SlidersHorizontal, Settings, ChevronDown, X
 } from 'lucide-react';
 import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip, BarChart, Bar } from 'recharts';
 import clsx from 'clsx';
@@ -16,6 +17,103 @@ import {
   makeCurrencyAxisFormatter,
   useStableGradientId
 } from '../../lib/chartPlottingUtils';
+
+const GraphAccountFilterPortal: React.FC<{
+  title: string;
+  buttonTitle: string;
+  candidateAccounts: any[];
+  selectedIds: string[];
+  toggleAccount: (id: string) => void;
+  selectAll: () => void;
+  selectNone: () => void;
+  showNegativeColor?: boolean;
+  positiveColorClass?: string;
+}> = ({
+  title,
+  buttonTitle,
+  candidateAccounts,
+  selectedIds,
+  toggleAccount,
+  selectAll,
+  selectNone,
+  showNegativeColor = false,
+  positiveColorClass = 'text-[#F4F4F5]',
+}) => {
+  const [isOpen, setIsOpen] = useState(false);
+
+  return (
+    <div className="relative inline-block text-left">
+      <button
+        type="button"
+        onClick={() => setIsOpen(!isOpen)}
+        className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg text-[11px] text-[#A1A1AA] hover:text-[#F4F4F5] bg-[#27272A]/40 hover:bg-[#27272A]/80 border border-[#3F3F46]/30 transition-all cursor-pointer font-medium"
+        title={buttonTitle}
+      >
+        <span>Accounts ({selectedIds.length}/{candidateAccounts.length})</span>
+        <ChevronDown className="w-3 h-3 opacity-60" />
+      </button>
+
+      {isOpen && typeof document !== 'undefined' && createPortal(
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4"
+          onClick={() => setIsOpen(false)}
+          role="dialog"
+          aria-modal="true"
+        >
+          <div
+            className="w-full max-w-sm bg-[#18181B] border border-[#27272A] rounded-2xl shadow-2xl p-4 flex flex-col gap-2.5 text-[#F4F4F5]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-[#27272A] pb-2.5">
+              <span className="text-xs font-semibold text-white">{title}</span>
+              <div className="flex items-center gap-2">
+                <button type="button" onClick={selectAll} className="text-[11px] text-blue-400 hover:underline cursor-pointer">All</button>
+                <span className="text-[10px] text-zinc-600">·</span>
+                <button type="button" onClick={selectNone} className="text-[11px] text-blue-400 hover:underline cursor-pointer">None</button>
+                <button
+                  type="button"
+                  onClick={() => setIsOpen(false)}
+                  aria-label="Close account filter"
+                  className="text-zinc-400 hover:text-white ml-1 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+            <div className="max-h-60 overflow-y-auto space-y-1 pr-1 card-scroll-container">
+              {candidateAccounts.map((a) => {
+                const bal = Number(a.balance) || 0;
+                const balColor = showNegativeColor
+                  ? (bal < 0 ? 'text-rose-400' : 'text-emerald-400')
+                  : positiveColorClass;
+                return (
+                  <label key={a.id} className="flex items-center justify-between p-1.5 rounded-lg hover:bg-[#27272A] cursor-pointer text-xs transition-colors">
+                    <div className="flex items-center gap-2 min-w-0 pr-2">
+                      <input
+                        type="checkbox"
+                        checked={selectedIds.includes(a.id)}
+                        onChange={() => toggleAccount(a.id)}
+                        className="rounded border-[#3F3F46] bg-[#18181B] text-[#10B981] focus:ring-emerald-500/20 cursor-pointer"
+                      />
+                      <div className="truncate">
+                        <span className="font-medium text-[#F4F4F5] truncate block">{a.name}</span>
+                        {a.orgName && <span className="text-[9px] text-zinc-500 block leading-none">{a.orgName}</span>}
+                      </div>
+                    </div>
+                    <span className={clsx('font-mono tabular-nums text-[11px]', balColor)}>
+                      ${(showNegativeColor ? Math.abs(bal) : Math.max(0, bal)).toLocaleString(undefined, { maximumFractionDigits: 0 })}
+                    </span>
+                  </label>
+                );
+              })}
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
+    </div>
+  );
+};
 
 // Demo datasets
 const DEMO_ASSETS = [
@@ -276,50 +374,16 @@ export const AssetsLiabilitiesHistoryCard: React.FC<AssetsLiabilitiesHistoryCard
             
             {/* Account Settings Overlay Dropdown Select Box (Only visible when Settings is on) */}
             {props.isEditMode && !isH1 && (
-              <div className="relative inline-block text-left" ref={containerRef}>
-                <button
-                  onClick={() => setIsSettingsOpen(!isSettingsOpen)}
-                  className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg text-[11px] text-[#A1A1AA] hover:text-[#F4F4F5] bg-[#27272A]/40 hover:bg-[#27272A]/80 border border-[#3F3F46]/30 transition-all cursor-pointer font-medium"
-                  title="Choose displayed accounts"
-                >
-                  <span>Accounts ({selectedIds.length}/{candidateAccounts.length})</span>
-                  <ChevronDown className="w-3 h-3 opacity-60" />
-                </button>
-                
-                {isSettingsOpen && (
-                  <div className="absolute left-0 mt-1.5 w-64 bg-[#18181B] border border-[#27272A] rounded-xl shadow-2xl p-2.5 z-50 flex flex-col gap-1.5">
-                    <div className="flex items-center justify-between border-b border-[#27272A] pb-1.5">
-                      <span className="text-xs font-semibold text-white">Display Accounts</span>
-                      <div className="flex gap-1.5">
-                        <button onClick={selectAll} className="text-[10px] text-blue-400 hover:underline cursor-pointer">All</button>
-                        <span className="text-[10px] text-zinc-600">·</span>
-                        <button onClick={selectNone} className="text-[10px] text-blue-400 hover:underline cursor-pointer">None</button>
-                      </div>
-                    </div>
-                    <div className={clsx("overflow-y-auto space-y-1 pr-1 card-scroll-container", cardHeight === 2 ? "max-h-28" : "max-h-48")}>
-                      {candidateAccounts.map(a => (
-                        <label key={a.id} className="flex items-center justify-between p-1.5 rounded hover:bg-[#27272A] cursor-pointer text-xs transition-colors">
-                          <div className="flex items-center gap-2 min-w-0 pr-2">
-                            <input
-                              type="checkbox"
-                              checked={selectedIds.includes(a.id)}
-                              onChange={() => toggleAccount(a.id)}
-                              className="rounded border-[#3F3F46] bg-[#18181B] text-[#10B981] focus:ring-emerald-500/20 cursor-pointer"
-                            />
-                            <div className="truncate">
-                              <span className="font-medium text-[#F4F4F5] truncate block">{a.name}</span>
-                              {a.orgName && <span className="text-[9px] text-zinc-500 block leading-none">{a.orgName}</span>}
-                            </div>
-                          </div>
-                          <span className={clsx("font-mono text-[11px]", Number(a.balance) < 0 ? "text-rose-400" : "text-emerald-400")}>
-                            ${Math.abs(Number(a.balance) || 0).toLocaleString(undefined, { maximumFractionDigits: 0 })}
-                          </span>
-                        </label>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </div>
+              <GraphAccountFilterPortal
+                title="Display Accounts"
+                buttonTitle="Choose displayed accounts"
+                candidateAccounts={candidateAccounts}
+                selectedIds={selectedIds}
+                toggleAccount={toggleAccount}
+                selectAll={selectAll}
+                selectNone={selectNone}
+                showNegativeColor={true}
+              />
             )}
           </h3>
           <div className="flex items-center gap-3 mt-0.5 text-xs">
@@ -544,50 +608,15 @@ export const CashMonthlyTrendCard: React.FC<CashMonthlyTrendCardProps> = (props)
             
             {/* Account Settings Overlay Dropdown Select Box (Only visible when Settings is on) */}
             {props.isEditMode && !isH1 && (
-              <div className="relative inline-block text-left" ref={containerRef}>
-                <button
-                  onClick={() => setIsSettingsOpen(!isSettingsOpen)}
-                  className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg text-[11px] text-[#A1A1AA] hover:text-[#F4F4F5] bg-[#27272A]/40 hover:bg-[#27272A]/80 border border-[#3F3F46]/30 transition-all cursor-pointer font-medium"
-                  title="Choose displayed cash accounts"
-                >
-                  <span>Accounts ({selectedIds.length}/{candidateAccounts.length})</span>
-                  <ChevronDown className="w-3 h-3 opacity-60" />
-                </button>
-                
-                {isSettingsOpen && (
-                  <div className="absolute left-0 mt-1.5 w-64 bg-[#18181B] border border-[#27272A] rounded-xl shadow-2xl p-2.5 z-50 flex flex-col gap-1.5">
-                    <div className="flex items-center justify-between border-b border-[#27272A] pb-1.5">
-                      <span className="text-xs font-semibold text-white">Display Cash Accounts</span>
-                      <div className="flex gap-1.5">
-                        <button onClick={selectAll} className="text-[10px] text-blue-400 hover:underline cursor-pointer">All</button>
-                        <span className="text-[10px] text-zinc-600">·</span>
-                        <button onClick={selectNone} className="text-[10px] text-blue-400 hover:underline cursor-pointer">None</button>
-                      </div>
-                    </div>
-                    <div className={clsx("overflow-y-auto space-y-1 pr-1 card-scroll-container", cardHeight === 2 ? "max-h-28" : "max-h-48")}>
-                      {candidateAccounts.map(a => (
-                        <label key={a.id} className="flex items-center justify-between p-1.5 rounded hover:bg-[#27272A] cursor-pointer text-xs transition-colors">
-                          <div className="flex items-center gap-2 min-w-0 pr-2">
-                            <input
-                              type="checkbox"
-                              checked={selectedIds.includes(a.id)}
-                              onChange={() => toggleAccount(a.id)}
-                              className="rounded border-[#3F3F46] bg-[#18181B] text-[#10B981] focus:ring-emerald-500/20 cursor-pointer"
-                            />
-                            <div className="truncate">
-                              <span className="font-medium text-[#F4F4F5] truncate block">{a.name}</span>
-                              {a.orgName && <span className="text-[9px] text-zinc-500 block leading-none">{a.orgName}</span>}
-                            </div>
-                          </div>
-                          <span className="tabular-nums text-[11px] text-[#F4F4F5]">
-                            ${Math.max(0, Number(a.balance) || 0).toLocaleString(undefined, { maximumFractionDigits: 0 })}
-                          </span>
-                        </label>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </div>
+              <GraphAccountFilterPortal
+                title="Display Cash Accounts"
+                buttonTitle="Choose displayed cash accounts"
+                candidateAccounts={candidateAccounts}
+                selectedIds={selectedIds}
+                toggleAccount={toggleAccount}
+                selectAll={selectAll}
+                selectNone={selectNone}
+              />
             )}
           </h3>
           <p className={clsx("text-xs mt-0.5 tabular-nums", THEME.textSecondary)}>
@@ -847,50 +876,15 @@ export const InvestPortfolioTrendCard: React.FC<InvestPortfolioTrendCardProps> =
             
             {/* Account Settings Overlay Dropdown Select Box (Only visible when Settings is on) */}
             {props.isEditMode && !isH1 && (
-              <div className="relative inline-block text-left" ref={containerRef}>
-                <button
-                  onClick={() => setIsSettingsOpen(!isSettingsOpen)}
-                  className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg text-[11px] text-[#A1A1AA] hover:text-[#F4F4F5] bg-[#27272A]/40 hover:bg-[#27272A]/80 border border-[#3F3F46]/30 transition-all cursor-pointer font-medium"
-                  title="Choose displayed investment accounts"
-                >
-                  <span>Accounts ({selectedIds.length}/{candidateAccounts.length})</span>
-                  <ChevronDown className="w-3 h-3 opacity-60" />
-                </button>
-                
-                {isSettingsOpen && (
-                  <div className="absolute left-0 mt-1.5 w-64 bg-[#18181B] border border-[#27272A] rounded-xl shadow-2xl p-2.5 z-50 flex flex-col gap-1.5">
-                    <div className="flex items-center justify-between border-b border-[#27272A] pb-1.5">
-                      <span className="text-xs font-semibold text-white">Display Investments</span>
-                      <div className="flex gap-1.5">
-                        <button onClick={selectAll} className="text-[10px] text-blue-400 hover:underline cursor-pointer">All</button>
-                        <span className="text-[10px] text-zinc-600">·</span>
-                        <button onClick={selectNone} className="text-[10px] text-blue-400 hover:underline cursor-pointer">None</button>
-                      </div>
-                    </div>
-                    <div className={clsx("overflow-y-auto space-y-1 pr-1 card-scroll-container", cardHeight === 2 ? "max-h-28" : "max-h-48")}>
-                      {candidateAccounts.map(a => (
-                        <label key={a.id} className="flex items-center justify-between p-1.5 rounded hover:bg-[#27272A] cursor-pointer text-xs transition-colors">
-                          <div className="flex items-center gap-2 min-w-0 pr-2">
-                            <input
-                              type="checkbox"
-                              checked={selectedIds.includes(a.id)}
-                              onChange={() => toggleAccount(a.id)}
-                              className="rounded border-[#3F3F46] bg-[#18181B] text-[#10B981] focus:ring-emerald-500/20 cursor-pointer"
-                            />
-                            <div className="truncate">
-                              <span className="font-medium text-[#F4F4F5] truncate block">{a.name}</span>
-                              {a.orgName && <span className="text-[9px] text-zinc-500 block leading-none">{a.orgName}</span>}
-                            </div>
-                          </div>
-                          <span className="tabular-nums text-[11px] text-[#F4F4F5]">
-                            ${Math.max(0, Number(a.balance) || 0).toLocaleString(undefined, { maximumFractionDigits: 0 })}
-                          </span>
-                        </label>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </div>
+              <GraphAccountFilterPortal
+                title="Display Investments"
+                buttonTitle="Choose displayed investment accounts"
+                candidateAccounts={candidateAccounts}
+                selectedIds={selectedIds}
+                toggleAccount={toggleAccount}
+                selectAll={selectAll}
+                selectNone={selectNone}
+              />
             )}
           </h3>
           <p className={clsx("text-xs mt-0.5 tabular-nums", THEME.textSecondary)}>
@@ -1247,50 +1241,16 @@ export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProp
             
             {/* Account Settings Overlay Dropdown Select Box (Only visible when Settings is on) */}
             {props.isEditMode && !isH1 && (
-              <div className="relative inline-block text-left" ref={containerRef}>
-                <button
-                  onClick={() => setIsSettingsOpen(!isSettingsOpen)}
-                  className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg text-[11px] text-[#A1A1AA] hover:text-[#F4F4F5] bg-[#27272A]/40 hover:bg-[#27272A]/80 border border-[#3F3F46]/30 transition-all cursor-pointer font-medium"
-                  title="Choose displayed retirement accounts"
-                >
-                  <span>Accounts ({selectedIds.length}/{candidateAccounts.length})</span>
-                  <ChevronDown className="w-3 h-3 opacity-60" />
-                </button>
-                
-                {isSettingsOpen && (
-                  <div className="absolute left-0 mt-1.5 w-64 bg-[#18181B] border border-[#27272A] rounded-xl shadow-2xl p-2.5 z-50 flex flex-col gap-1.5">
-                    <div className="flex items-center justify-between border-b border-[#27272A] pb-1.5">
-                      <span className="text-xs font-semibold text-white">Display Retirement</span>
-                      <div className="flex gap-1.5">
-                        <button onClick={selectAll} className="text-[10px] text-blue-400 hover:underline cursor-pointer">All</button>
-                        <span className="text-[10px] text-zinc-600">·</span>
-                        <button onClick={selectNone} className="text-[10px] text-blue-400 hover:underline cursor-pointer">None</button>
-                      </div>
-                    </div>
-                    <div className={clsx("overflow-y-auto space-y-1 pr-1 card-scroll-container", cardHeight === 2 ? "max-h-28" : "max-h-48")}>
-                      {candidateAccounts.map(a => (
-                        <label key={a.id} className="flex items-center justify-between p-1.5 rounded hover:bg-[#27272A] cursor-pointer text-xs transition-colors">
-                          <div className="flex items-center gap-2 min-w-0 pr-2">
-                            <input
-                              type="checkbox"
-                              checked={selectedIds.includes(a.id)}
-                              onChange={() => toggleAccount(a.id)}
-                              className="rounded border-[#3F3F46] bg-[#18181B] text-[#10B981] focus:ring-emerald-500/20 cursor-pointer"
-                            />
-                            <div className="truncate">
-                              <span className="font-medium text-[#F4F4F5] truncate block">{a.name}</span>
-                              {a.orgName && <span className="text-[9px] text-zinc-500 block leading-none">{a.orgName}</span>}
-                            </div>
-                          </div>
-                          <span className="font-mono text-[11px] text-emerald-400">
-                            ${Math.max(0, Number(a.balance) || 0).toLocaleString(undefined, { maximumFractionDigits: 0 })}
-                          </span>
-                        </label>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </div>
+              <GraphAccountFilterPortal
+                title="Display Retirement"
+                buttonTitle="Choose displayed retirement accounts"
+                candidateAccounts={candidateAccounts}
+                selectedIds={selectedIds}
+                toggleAccount={toggleAccount}
+                selectAll={selectAll}
+                selectNone={selectNone}
+                positiveColorClass="text-emerald-400"
+              />
             )}
 
             <span className="text-[10px] font-medium px-2 py-0.5 rounded-full border border-white/[0.06] bg-zinc-800/70 text-zinc-300">

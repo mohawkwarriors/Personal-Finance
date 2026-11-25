@@ -639,7 +639,7 @@ export function TabCardRenderer({
             return (
               <motion.div
                 key={cardId}
-                layout
+                layout={isEditMode}
                 transition={{ duration: 0.2 }}
                 data-card-index={index}
                 draggable={isEditMode}
@@ -831,8 +831,8 @@ export function TabCardRenderer({
                             )}
                             title={
                               h === 1
-                                ? "Height 1 (Matches Net Worth card ~115px)"
-                                : `Height ${h} (${getCardHeightPx(h)}px)`
+                                ? `Height 1 (~${getCardHeightPx(1, activeDensity)}px)`
+                                : `Height ${h} (${getCardHeightPx(h, activeDensity)}px)`
                             }
                           >
                             {h}
@@ -983,8 +983,19 @@ export function TabCardRenderer({
           {/* Grid of Grayed-out Hidden Cards */}
           <div
             className={clsx(
-              "grid grid-cols-12 gap-3.5 sm:gap-6 items-stretch grid-flow-dense",
-              isMobile ? "auto-rows-auto" : "auto-rows-[159px]"
+              "grid grid-cols-12 items-stretch grid-flow-dense",
+              activeDensity === 'compact'
+                ? "gap-2.5 sm:gap-4"
+                : activeDensity === 'spacious'
+                ? "gap-4 sm:gap-7"
+                : "gap-3.5 sm:gap-6",
+              isMobile
+                ? "auto-rows-auto"
+                : activeDensity === 'compact'
+                ? "auto-rows-[140px]"
+                : activeDensity === 'spacious'
+                ? "auto-rows-[178px]"
+                : "auto-rows-[159px]"
             )}
           >
             {hiddenCards.map((cardId) => {
@@ -1006,10 +1017,22 @@ export function TabCardRenderer({
 
               let baseHeightPx = heightPx;
               if (isMobile) {
-                if (height === 1) baseHeightPx = 136;
-                else if (height === 2) baseHeightPx = 266;
-                else if (height === 3) baseHeightPx = 411;
-                else if (height === 4) baseHeightPx = 545;
+                if (activeDensity === 'compact') {
+                  if (height === 1) baseHeightPx = 118;
+                  else if (height === 2) baseHeightPx = 236;
+                  else if (height === 3) baseHeightPx = 360;
+                  else if (height === 4) baseHeightPx = 480;
+                } else if (activeDensity === 'spacious') {
+                  if (height === 1) baseHeightPx = 150;
+                  else if (height === 2) baseHeightPx = 300;
+                  else if (height === 3) baseHeightPx = 460;
+                  else if (height === 4) baseHeightPx = 610;
+                } else {
+                  if (height === 1) baseHeightPx = 136;
+                  else if (height === 2) baseHeightPx = 266;
+                  else if (height === 3) baseHeightPx = 411;
+                  else if (height === 4) baseHeightPx = 545;
+                }
               }
               const effectiveHeightPx = baseHeightPx + (isMobile ? 48 : 44);
 

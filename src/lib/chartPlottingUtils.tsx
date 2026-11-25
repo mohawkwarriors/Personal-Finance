@@ -153,7 +153,7 @@ export function aggregateAccountSnapshots(
       }
       total += latestBal;
     }
-    return { date: d, balance: Number(total.toFixed(2)) };
+    return { date: d, balance: total };
   });
 }
 

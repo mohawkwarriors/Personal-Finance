@@ -48,7 +48,7 @@ export function calculateProjections(data: FinanceData, years: number = 30) {
 
     currentAssets = currentAssets.map(a => ({
       ...a,
-      value: a.value * (1 + (a.growthRate / 100))
+      value: a.value * (1 + ((a.growthRate ?? 0) / 100))
     }));
     
     const savingsAsset = currentAssets.find(a => a.id === 'accumulated_savings');

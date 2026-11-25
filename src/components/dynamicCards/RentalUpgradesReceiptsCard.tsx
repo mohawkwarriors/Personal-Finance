@@ -519,10 +519,10 @@ ${upgrades
                 <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20">
                   <span className="text-emerald-400 block font-medium">Adjusted Depreciable Cost Basis</span>
                   <span className="text-base font-bold text-emerald-400 font-mono">
-                    ${(property.purchasePrice + summary.basisAdditions).toLocaleString()}
+                    ${Math.max(0, (Number(property.purchasePrice) || 0) - (Number(property.landValue) || 0) + summary.basisAdditions).toLocaleString()}
                   </span>
                   <span className="text-[10px] text-[#A1A1AA]">
-                    (+${summary.basisAdditions.toLocaleString()} Capital Improvements)
+                    (+${summary.basisAdditions.toLocaleString()} Capital Improvements, excl. Land)
                   </span>
                 </div>
               </div>
@@ -1337,17 +1337,20 @@ function getTaxTreatmentShortPill(type: TaxTreatmentType) {
 export function RentalStatUpgradesTaxCard({
   property,
   upgrades,
+  height = 1,
   THEME,
   layoutDensity,
 }: {
   key?: React.Key;
   property: RentalProperty;
   upgrades: PropertyUpgrade[];
+  height?: CardHeight;
   THEME: any;
   layoutDensity?: string;
 }) {
-  const padding = getCardPadding(1, layoutDensity);
+  const padding = getCardPadding(height, layoutDensity);
   const summary = calculateTaxUpgradeSummary(upgrades);
+  const isH1 = height === 1;
   return (
     <div className={clsx("w-full h-full flex items-center justify-between select-text", padding)}>
       <div className="flex items-center gap-3">
@@ -1358,7 +1361,7 @@ export function RentalStatUpgradesTaxCard({
           <span className="text-xs text-[#A1A1AA] uppercase font-semibold tracking-wider block">
             Upgrades & Tax Basis
           </span>
-          <span className="text-base sm:text-lg font-bold text-amber-400 block mt-0.5 font-mono">
+          <span className={clsx(isH1 ? "text-base sm:text-lg" : "text-xl sm:text-2xl", "font-bold text-amber-400 block mt-0.5 font-mono")}>
             +${summary.totalSpent.toLocaleString()}
           </span>
         </div>

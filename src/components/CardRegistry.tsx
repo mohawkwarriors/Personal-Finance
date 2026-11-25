@@ -30,7 +30,10 @@ import {
   isUnsureTransaction,
   getCategoryEmoji,
 } from '../lib/transactionUtils';
-import { MonthlyExpenseTaggingModal, LearnedCategoryRule } from './modals/MonthlyExpenseTaggingModal';
+import type { LearnedCategoryRule } from './modals/MonthlyExpenseTaggingModal';
+const MonthlyExpenseTaggingModal = React.lazy(() =>
+  import('./modals/MonthlyExpenseTaggingModal').then(m => ({ default: m.MonthlyExpenseTaggingModal }))
+);
 import { CardHeight, CardSize, getCardPadding as getGlobalCardPadding, DisplayDensity } from '../layoutConfig';
 import { getAccountCategory, getAccountOwnership, isAssetAccount, isLiabilityAccount, AccountClassificationMap, AccountOwnershipMap } from '../lib/accountClassification';
 import { makeCurrencyAxisFormatter } from '../lib/chartPlottingUtils';
@@ -224,6 +227,29 @@ export interface CardRenderProps {
   onToggleSpendingCategory?: (category: string) => void;
   isSimpleFinConnected?: boolean;
   layoutDensity?: DisplayDensity;
+  visibility?: Record<string, boolean>;
+  fetchTransactions?: () => Promise<void>;
+  fetchAccounts?: () => Promise<void>;
+  computedRollups?: {
+    totalRentalValue: number;
+    totalRentalMonthlyIncome: number;
+    totalRentalLiabilities: number;
+    liquidAccounts: any[];
+    realLiquidCash: number;
+    realBankAssets: number;
+    realBankLiabilities: number;
+    realTotalAssets: number;
+    realTotalLiabilities: number;
+    realNetWorth: number;
+    checkingAcc: any;
+    savingsAcc: any;
+    investAccounts: any[];
+    investTotal: number;
+    retirementAccounts: any[];
+    retirementTotal: number;
+    realInflow: number;
+    realSpending: number;
+  };
 }
 
 /**
@@ -377,21 +403,26 @@ const SpendRecentExpensesCard: React.FC<{
 
   React.useEffect(() => {
     let isMounted = true;
-    fetch('/api/categories/rules')
-      .then((res) => (res.ok ? res.json() : []))
-      .then((rules) => {
-        if (isMounted && Array.isArray(rules)) {
-          setLearnedRules(rules);
-          if (typeof window !== 'undefined' && window.localStorage) {
-            localStorage.setItem('finance_learned_category_rules', JSON.stringify(rules));
+    const loadRules = () => {
+      fetch('/api/categories/rules')
+        .then((res) => (res.ok ? res.json() : []))
+        .then((rules) => {
+          if (isMounted && Array.isArray(rules)) {
+            setLearnedRules(rules);
+            if (typeof window !== 'undefined' && window.localStorage) {
+              localStorage.setItem('finance_learned_category_rules', JSON.stringify(rules));
+            }
           }
-        }
-      })
-      .catch(() => {});
+        })
+        .catch(() => {});
+    };
+    loadRules();
+    window.addEventListener('category-rules-updated', loadRules);
     return () => {
       isMounted = false;
+      window.removeEventListener('category-rules-updated', loadRules);
     };
-  }, [props.transactions]);
+  }, []);
 
   const handleBulkCategorize = async () => {
     setIsBulkCategorizing(true);
@@ -787,17 +818,21 @@ const SpendRecentExpensesCard: React.FC<{
       )}
 
       {/* Robust Monthly Expense Tagging Center Modal */}
-      <MonthlyExpenseTaggingModal
-        isOpen={isBulkTaggingOpen}
-        onClose={() => setIsBulkTaggingOpen(false)}
-        transactions={props.transactions || []}
-        accounts={props.accounts || []}
-        classifications={props.classifications || {}}
-        initialMonth={currentMonthStr}
-        initialMode={bulkTaggingInitialMode}
-        fetchTransactions={(props as any).fetchTransactions}
-        fetchAccounts={(props as any).fetchAccounts}
-      />
+      {isBulkTaggingOpen && (
+        <React.Suspense fallback={null}>
+          <MonthlyExpenseTaggingModal
+            isOpen={isBulkTaggingOpen}
+            onClose={() => setIsBulkTaggingOpen(false)}
+            transactions={props.transactions || []}
+            accounts={props.accounts || []}
+            classifications={props.classifications || {}}
+            initialMonth={currentMonthStr}
+            initialMode={bulkTaggingInitialMode}
+            fetchTransactions={(props as any).fetchTransactions}
+            fetchAccounts={(props as any).fetchAccounts}
+          />
+        </React.Suspense>
+      )}
     </div>
   );
 };
@@ -810,6 +845,7 @@ const SpendCategoryBreakdownCardComponent: React.FC<{
   THEME: any;
 }> = ({ props, cardHeight, cardWidth, padding, THEME }) => {
   const [isCategoryFilterOpen, setIsCategoryFilterOpen] = React.useState(false);
+  const [hoveredCategory, setHoveredCategory] = React.useState<string | null>(null);
   const allAvailableCategories = React.useMemo(() => {
     return APP_CATEGORIES.filter((c) => c !== 'Transfers');
   }, []);
@@ -821,8 +857,8 @@ const SpendCategoryBreakdownCardComponent: React.FC<{
   const isMedium = cardWidth === 'medium';
   const isSmall = cardWidth === 'small';
   const isMobile = Boolean(props.isMobile ?? (typeof window !== 'undefined' ? window.innerWidth < 768 : false));
-  const hoveredItem = props.hoveredCategory
-    ? props.spendingData.find((d) => d.name === props.hoveredCategory)
+  const hoveredItem = hoveredCategory
+    ? props.spendingData.find((d) => d.name === hoveredCategory)
     : null;
   const hoveredIndex = hoveredItem ? props.spendingData.indexOf(hoveredItem) : -1;
   const hoveredColor = hoveredItem ? getCategoryPieColor(hoveredItem.name, hoveredIndex) : '#10B981';
@@ -1008,8 +1044,8 @@ const SpendCategoryBreakdownCardComponent: React.FC<{
                         style={{ width: `${pct}%`, backgroundColor: getCategoryPieColor(entry.name, idx) }}
                         className="h-full hover:opacity-80 transition-opacity cursor-pointer"
                         title={`${entry.name}: $${entry.value} (${pct.toFixed(0)}%)`}
-                        onMouseEnter={() => props.setHoveredCategory(entry.name)}
-                        onMouseLeave={() => props.setHoveredCategory(null)}
+                        onMouseEnter={() => setHoveredCategory(entry.name)}
+                        onMouseLeave={() => setHoveredCategory(null)}
                       />
                     );
                   })}
@@ -1021,12 +1057,12 @@ const SpendCategoryBreakdownCardComponent: React.FC<{
                   {props.spendingData.slice(0, 6).map((entry, idx) => {
                     const color = getCategoryPieColor(entry.name, idx);
                     const percentage = props.totalSpending > 0 ? ((entry.value / props.totalSpending) * 100).toFixed(1) : '0';
-                    const isHovered = props.hoveredCategory === entry.name;
+                    const isHovered = hoveredCategory === entry.name;
                     return (
                       <div
                         key={entry.name}
-                        onMouseEnter={() => props.setHoveredCategory(entry.name)}
-                        onMouseLeave={() => props.setHoveredCategory(null)}
+                        onMouseEnter={() => setHoveredCategory(entry.name)}
+                        onMouseLeave={() => setHoveredCategory(null)}
                         className={clsx(
                           "flex flex-col justify-center p-1.5 px-2 rounded-xl border transition-all cursor-pointer text-xs min-w-0",
                           isHovered ? "bg-[#27272A] border-[#3F3F46] ring-1 ring-white/10" : "bg-[#18181B]/80 border-[#27272A]/70 hover:bg-[#27272A]/50"
@@ -1056,19 +1092,19 @@ const SpendCategoryBreakdownCardComponent: React.FC<{
                     {props.spendingData.map((entry, idx) => {
                       const pct = props.totalSpending > 0 ? (entry.value / props.totalSpending) * 100 : 0;
                       const color = getCategoryPieColor(entry.name, idx);
-                      const isHovered = props.hoveredCategory === entry.name;
+                      const isHovered = hoveredCategory === entry.name;
                       return (
                         <div
                           key={entry.name}
                           style={{ width: `${pct}%`, backgroundColor: color }}
                           className={clsx(
                             "h-full transition-all cursor-pointer relative flex items-center justify-center overflow-hidden rounded-sm",
-                            props.hoveredCategory && !isHovered ? "opacity-35" : "opacity-100 hover:brightness-110",
+                            hoveredCategory && !isHovered ? "opacity-35" : "opacity-100 hover:brightness-110",
                             isHovered && "ring-2 ring-white z-10"
                           )}
                           title={`${entry.name}: $${entry.value.toLocaleString()} (${pct.toFixed(1)}%)`}
-                          onMouseEnter={() => props.setHoveredCategory(entry.name)}
-                          onMouseLeave={() => props.setHoveredCategory(null)}
+                          onMouseEnter={() => setHoveredCategory(entry.name)}
+                          onMouseLeave={() => setHoveredCategory(null)}
                         >
                           {pct > 16 && (
                             <span className="text-[9px] font-bold text-white drop-shadow truncate px-0.5">
@@ -1107,12 +1143,12 @@ const SpendCategoryBreakdownCardComponent: React.FC<{
                     {props.spendingData.slice(0, isH4 ? 8 : 6).map((entry, idx) => {
                       const color = getCategoryPieColor(entry.name, idx);
                       const percentage = props.totalSpending > 0 ? ((entry.value / props.totalSpending) * 100).toFixed(1) : '0';
-                      const isHovered = props.hoveredCategory === entry.name;
+                      const isHovered = hoveredCategory === entry.name;
                       return (
                         <div
                           key={entry.name}
-                          onMouseEnter={() => props.setHoveredCategory(entry.name)}
-                          onMouseLeave={() => props.setHoveredCategory(null)}
+                          onMouseEnter={() => setHoveredCategory(entry.name)}
+                          onMouseLeave={() => setHoveredCategory(null)}
                           className={clsx(
                             "flex flex-col justify-between p-2 sm:p-2.5 rounded-xl border transition-all cursor-pointer min-w-0",
                             isHovered
@@ -1149,19 +1185,19 @@ const SpendCategoryBreakdownCardComponent: React.FC<{
                     {props.spendingData.map((entry, idx) => {
                       const pct = props.totalSpending > 0 ? (entry.value / props.totalSpending) * 100 : 0;
                       const color = getCategoryPieColor(entry.name, idx);
-                      const isHovered = props.hoveredCategory === entry.name;
+                      const isHovered = hoveredCategory === entry.name;
                       return (
                         <div
                           key={entry.name}
                           style={{ width: `${pct}%`, backgroundColor: color }}
                           className={clsx(
                             "h-full transition-all cursor-pointer relative flex items-center justify-center overflow-hidden rounded",
-                            props.hoveredCategory && !isHovered ? "opacity-35" : "opacity-100 hover:brightness-110",
+                            hoveredCategory && !isHovered ? "opacity-35" : "opacity-100 hover:brightness-110",
                             isHovered && "ring-2 ring-white z-10"
                           )}
                           title={`${entry.name}: $${entry.value.toLocaleString()} (${pct.toFixed(1)}%)`}
-                          onMouseEnter={() => props.setHoveredCategory(entry.name)}
-                          onMouseLeave={() => props.setHoveredCategory(null)}
+                          onMouseEnter={() => setHoveredCategory(entry.name)}
+                          onMouseLeave={() => setHoveredCategory(null)}
                         >
                           {pct > 12 && (
                             <div className="flex flex-col items-center justify-center leading-none px-1 text-center pointer-events-none">
@@ -1238,15 +1274,15 @@ const SpendCategoryBreakdownCardComponent: React.FC<{
                         stroke="none"
                         isAnimationActive={false}
                         onMouseEnter={(data: any) => {
-                          if (data && data.name != null) props.setHoveredCategory(String(data.name));
+                          if (data && data.name != null) setHoveredCategory(String(data.name));
                         }}
-                        onMouseLeave={() => props.setHoveredCategory(null)}
+                        onMouseLeave={() => setHoveredCategory(null)}
                       >
                         {props.spendingData.map((entry, index) => (
                           <Cell
                             key={`cell-h1-${index}`}
                             fill={getCategoryPieColor(entry.name, index)}
-                            opacity={props.hoveredCategory && props.hoveredCategory !== entry.name ? 0.35 : 1}
+                            opacity={hoveredCategory && hoveredCategory !== entry.name ? 0.35 : 1}
                           />
                         ))}
                       </Pie>
@@ -1271,12 +1307,12 @@ const SpendCategoryBreakdownCardComponent: React.FC<{
                     {props.spendingData.slice(0, 4).map((entry, idx) => {
                       const color = getCategoryPieColor(entry.name, idx);
                       const percentage = props.totalSpending > 0 ? ((entry.value / props.totalSpending) * 100).toFixed(1) : '0';
-                      const isHovered = props.hoveredCategory === entry.name;
+                      const isHovered = hoveredCategory === entry.name;
                       return (
                         <div
                           key={entry.name}
-                          onMouseEnter={() => props.setHoveredCategory(entry.name)}
-                          onMouseLeave={() => props.setHoveredCategory(null)}
+                          onMouseEnter={() => setHoveredCategory(entry.name)}
+                          onMouseLeave={() => setHoveredCategory(null)}
                           className={clsx(
                             "flex items-center justify-between py-2 px-2 rounded-lg transition-colors cursor-pointer text-xs min-w-0 gap-2",
                             isHovered ? "bg-white/[0.06]" : "hover:bg-white/[0.03]"
@@ -1312,17 +1348,17 @@ const SpendCategoryBreakdownCardComponent: React.FC<{
                         stroke="none"
                         isAnimationActive={false}
                         onMouseEnter={(data: any) => {
-                          if (data && data.name != null) props.setHoveredCategory(String(data.name));
+                          if (data && data.name != null) setHoveredCategory(String(data.name));
                         }}
-                        onMouseLeave={() => props.setHoveredCategory(null)}
+                        onMouseLeave={() => setHoveredCategory(null)}
                       >
                         {props.spendingData.map((entry, index) => (
                           <Cell
                             key={`cell-h2-${index}`}
                             fill={getCategoryPieColor(entry.name, index)}
-                            opacity={props.hoveredCategory && props.hoveredCategory !== entry.name ? 0.35 : 1}
-                            stroke={props.hoveredCategory === entry.name ? 'currentColor' : 'none'}
-                            strokeWidth={props.hoveredCategory === entry.name ? 1.5 : 0}
+                            opacity={hoveredCategory && hoveredCategory !== entry.name ? 0.35 : 1}
+                            stroke={hoveredCategory === entry.name ? 'currentColor' : 'none'}
+                            strokeWidth={hoveredCategory === entry.name ? 1.5 : 0}
                           />
                         ))}
                       </Pie>
@@ -1372,12 +1408,12 @@ const SpendCategoryBreakdownCardComponent: React.FC<{
                   {props.spendingData.slice(0, isH4 ? 7 : 5).map((entry, idx) => {
                       const color = getCategoryPieColor(entry.name, idx);
                       const percentage = props.totalSpending > 0 ? ((entry.value / props.totalSpending) * 100).toFixed(1) : '0';
-                      const isHovered = props.hoveredCategory === entry.name;
+                      const isHovered = hoveredCategory === entry.name;
                       return (
                         <div
                           key={entry.name}
-                          onMouseEnter={() => props.setHoveredCategory(entry.name)}
-                          onMouseLeave={() => props.setHoveredCategory(null)}
+                          onMouseEnter={() => setHoveredCategory(entry.name)}
+                          onMouseLeave={() => setHoveredCategory(null)}
                           className={clsx(
                             "flex items-center justify-between py-2.5 px-2 rounded-lg transition-colors cursor-pointer min-w-0 gap-2",
                             isHovered
@@ -1414,17 +1450,17 @@ const SpendCategoryBreakdownCardComponent: React.FC<{
                         stroke="none"
                         isAnimationActive={false}
                         onMouseEnter={(data: any) => {
-                          if (data && data.name != null) props.setHoveredCategory(String(data.name));
+                          if (data && data.name != null) setHoveredCategory(String(data.name));
                         }}
-                        onMouseLeave={() => props.setHoveredCategory(null)}
+                        onMouseLeave={() => setHoveredCategory(null)}
                       >
                         {props.spendingData.map((entry, index) => (
                           <Cell
                             key={`cell-${index}`}
                             fill={getCategoryPieColor(entry.name, index)}
-                            opacity={props.hoveredCategory && props.hoveredCategory !== entry.name ? 0.35 : 1}
-                            stroke={props.hoveredCategory === entry.name ? 'currentColor' : 'none'}
-                            strokeWidth={props.hoveredCategory === entry.name ? 2 : 0}
+                            opacity={hoveredCategory && hoveredCategory !== entry.name ? 0.35 : 1}
+                            stroke={hoveredCategory === entry.name ? 'currentColor' : 'none'}
+                            strokeWidth={hoveredCategory === entry.name ? 2 : 0}
                           />
                         ))}
                       </Pie>
@@ -1530,41 +1566,41 @@ export function renderCardComponent(
   const classifications = props.classifications || {};
   const ownership = props.ownership || {};
 
+  const rollups = props.computedRollups;
+
   // Rental properties calculation for net worth, assets, liabilities, and income
   const rentalPropsList = props.rentalProperties !== undefined
     ? props.rentalProperties
     : (props.rentalProperty ? [props.rentalProperty] : loadRentalProperties());
 
-  const totalRentalValue = rentalPropsList.reduce((sum: number, p: any) => sum + (Number(p.estimatedMarketValue) || 0), 0);
-  const totalRentalMonthlyIncome = rentalPropsList.reduce((sum: number, p: any) => sum + calculateRentalMetrics(p).grossMonthlyRent, 0);
-  const totalRentalLiabilities = rentalPropsList.reduce((sum: number, p: any) => sum + (Number(p.mortgageBalance) || 0), 0);
+  const totalRentalValue = rollups ? rollups.totalRentalValue : rentalPropsList.reduce((sum: number, p: any) => sum + (Number(p.estimatedMarketValue) || 0), 0);
+  const totalRentalMonthlyIncome = rollups ? rollups.totalRentalMonthlyIncome : rentalPropsList.reduce((sum: number, p: any) => sum + calculateRentalMetrics(p, props.rentalUpgrades, props.rentalExpenses).grossMonthlyRent, 0);
+  const totalRentalLiabilities = rollups ? rollups.totalRentalLiabilities : rentalPropsList.reduce((sum: number, p: any) => sum + (Number(p.mortgageBalance) || 0), 0);
 
   // Real liquid cash accounts (checking, savings, depository, cash)
-  const liquidAccounts = accountsList.filter((a: any) => {
+  const liquidAccounts = rollups ? rollups.liquidAccounts : accountsList.filter((a: any) => {
     return getAccountCategory(a, classifications) === 'cash';
   });
 
-  const realLiquidCash = liquidAccounts.length > 0
+  const realLiquidCash = rollups ? rollups.realLiquidCash : (liquidAccounts.length > 0
     ? liquidAccounts.reduce((sum: number, a: any) => sum + (Number(a.balance) || 0), 0)
-    : (accountsList.some((a: any) => getAccountCategory(a, classifications) === 'cash')
-      ? accountsList.filter((a: any) => getAccountCategory(a, classifications) === 'cash').reduce((sum: number, a: any) => sum + Number(a.balance), 0)
-      : 0);
+    : 0);
 
   // Real Assets and Liabilities from connected accounts + Rental Property Portfolio
-  const realBankAssets = accountsList
+  const realBankAssets = rollups ? rollups.realBankAssets : accountsList
     .filter((a: any) => isAssetAccount(a, classifications))
     .reduce((sum: number, a: any) => sum + Number(a.balance), 0);
 
-  const realBankLiabilities = accountsList.filter((a: any) => {
+  const realBankLiabilities = rollups ? rollups.realBankLiabilities : accountsList.filter((a: any) => {
     if (!isLiabilityAccount(a, classifications)) return false;
     const t = (a.type || '').toLowerCase();
     const n = (a.name || '').toLowerCase();
     return !(t.includes('loan') || t.includes('mortgage') || n.includes('loan') || n.includes('mortgage'));
   }).reduce((sum: number, a: any) => sum + Math.abs(Number(a.balance) || 0), 0);
 
-  const realTotalAssets = realBankAssets + totalRentalValue;
-  const realTotalLiabilities = realBankLiabilities + totalRentalLiabilities;
-  const realNetWorth = realTotalAssets - realTotalLiabilities;
+  const realTotalAssets = rollups ? rollups.realTotalAssets : (realBankAssets + totalRentalValue);
+  const realTotalLiabilities = rollups ? rollups.realTotalLiabilities : (realBankLiabilities + totalRentalLiabilities);
+  const realNetWorth = rollups ? rollups.realNetWorth : (realTotalAssets - realTotalLiabilities);
 
   // Unified computed metrics matching Breakdown cards across Demo and Live modes
   const computedTotalAssets = realTotalAssets;
@@ -1572,32 +1608,34 @@ export function renderCardComponent(
   const computedNetWorth = realNetWorth;
 
   // Real primary checking and secondary savings accounts
-  const checkingAcc = liquidAccounts.find((a: any) => (a.type || '').toLowerCase() === 'checking' || (a.name || '').toLowerCase().includes('check')) || liquidAccounts[0] || null;
-  const savingsAcc = liquidAccounts.find((a: any) => ((a.type || '').toLowerCase() === 'savings' || (a.name || '').toLowerCase().includes('sav')) && a.id !== checkingAcc?.id) ||
-    (liquidAccounts.length > 1 ? liquidAccounts.find((a: any) => a.id !== checkingAcc?.id) : null) || null;
+  const checkingAcc = rollups ? rollups.checkingAcc : (liquidAccounts.find((a: any) => (a.type || '').toLowerCase() === 'checking' || (a.name || '').toLowerCase().includes('check')) || liquidAccounts[0] || null);
+  const savingsAcc = rollups ? rollups.savingsAcc : (liquidAccounts.find((a: any) => ((a.type || '').toLowerCase() === 'savings' || (a.name || '').toLowerCase().includes('sav')) && a.id !== checkingAcc?.id) ||
+    (liquidAccounts.length > 1 ? liquidAccounts.find((a: any) => a.id !== checkingAcc?.id) : null) || null);
 
   // Real investments accounts (Taxable brokerage only - excludes cash and retirement)
-  const investAccounts = accountsList.filter((a: any) => {
+  const investAccounts = rollups ? rollups.investAccounts : accountsList.filter((a: any) => {
     return getAccountCategory(a, classifications) === 'investment_taxable';
   });
-  const investTotal = investAccounts.reduce((sum: number, a: any) => sum + Math.max(0, Number(a.balance) || 0), 0);
+  const investTotal = rollups ? rollups.investTotal : investAccounts.reduce((sum: number, a: any) => sum + Math.max(0, Number(a.balance) || 0), 0);
 
   // Real retirement accounts (Tax-sheltered 401k, IRA, Roth, Pension only)
-  const retirementAccounts = accountsList.filter((a: any) => {
+  const retirementAccounts = rollups ? rollups.retirementAccounts : accountsList.filter((a: any) => {
     return getAccountCategory(a, classifications) === 'investment_retirement';
   });
-  const retirementTotal = props.retirementTotalBalance || retirementAccounts.reduce((sum: number, a: any) => sum + Math.max(0, Number(a.balance) || 0), 0);
+  const retirementTotal = rollups ? rollups.retirementTotal : (props.retirementTotalBalance || retirementAccounts.reduce((sum: number, a: any) => sum + Math.max(0, Number(a.balance) || 0), 0));
 
   // Real monthly inflow (normalized per active month + monthly rental gross rent)
-  const incomeTxs = props.transactions.filter((t: any) =>
-    isTrueIncomeTransaction(t, accountsList, classifications, props.transactions)
-  );
-  const incomeMonthsCount = Math.max(1, new Set(incomeTxs.map((t: any) => String(t.date || '').slice(0, 7)).filter(Boolean)).size);
-  const bankInflow = incomeTxs.reduce((sum: number, t: any) => sum + Number(t.amount), 0) / incomeMonthsCount;
-  const realInflow = bankInflow + totalRentalMonthlyIncome;
+  const realInflow = rollups ? rollups.realInflow : (() => {
+    const incomeTxs = props.transactions.filter((t: any) =>
+      isTrueIncomeTransaction(t, accountsList, classifications, props.transactions)
+    );
+    const incomeMonthsCount = Math.max(1, new Set(incomeTxs.map((t: any) => String(t.date || '').slice(0, 7)).filter(Boolean)).size);
+    const bankInflow = incomeTxs.reduce((sum: number, t: any) => sum + Number(t.amount), 0) / incomeMonthsCount;
+    return bankInflow + totalRentalMonthlyIncome;
+  })();
 
   // Real spending (excluding internal transfers/payments)
-  const realSpending = props.totalSpending || Math.max(0, computeNetSpendOutflow(props.transactions, accountsList, classifications));
+  const realSpending = rollups ? rollups.realSpending : (props.totalSpending || Math.max(0, computeNetSpendOutflow(props.transactions, accountsList, classifications)));
 
   switch (cardId) {
     // ----------------------------------------------------
@@ -2149,10 +2187,11 @@ export function renderCardComponent(
               </p>
             </div>
             <button
-              onClick={() => props.setIsCashExpanded(!props.isCashExpanded)}
-              className="text-xs font-medium text-[#A1A1AA] hover:text-[#F4F4F5] px-2.5 py-1 rounded-md bg-zinc-800/60 border border-white/[0.06] transition-colors"
+              onClick={() => props.setActiveTab('spending')}
+              className="text-xs font-medium text-[#A1A1AA] hover:text-[#F4F4F5] px-2.5 py-1 rounded-md bg-zinc-800/60 border border-white/[0.06] transition-colors flex items-center gap-1 cursor-pointer"
             >
-              {props.isCashExpanded ? 'Collapse' : 'Expand'}
+              <span>View All</span>
+              <ExternalLink className="w-3 h-3" />
             </button>
           </div>
 
@@ -3345,27 +3384,67 @@ export function renderCardComponent(
     // ==========================================
     case 'rental_stat_cashflow':
       return props.rentalProperty ? (
-        <RentalStatCashflowCard key="rental_stat_cashflow" property={props.rentalProperty} layoutDensity={props.layoutDensity} THEME={THEME} />
+        <RentalStatCashflowCard
+          key="rental_stat_cashflow"
+          property={props.rentalProperty}
+          upgrades={props.rentalUpgrades || []}
+          maintenanceExpenses={props.rentalExpenses || []}
+          height={cardHeight}
+          layoutDensity={props.layoutDensity}
+          THEME={THEME}
+        />
       ) : null;
 
     case 'rental_stat_equity':
       return props.rentalProperty ? (
-        <RentalStatEquityCard key="rental_stat_equity" property={props.rentalProperty} layoutDensity={props.layoutDensity} THEME={THEME} />
+        <RentalStatEquityCard
+          key="rental_stat_equity"
+          property={props.rentalProperty}
+          upgrades={props.rentalUpgrades || []}
+          maintenanceExpenses={props.rentalExpenses || []}
+          height={cardHeight}
+          layoutDensity={props.layoutDensity}
+          THEME={THEME}
+        />
       ) : null;
 
     case 'rental_stat_occupancy':
       return props.rentalProperty ? (
-        <RentalStatOccupancyCard key="rental_stat_occupancy" property={props.rentalProperty} layoutDensity={props.layoutDensity} THEME={THEME} />
+        <RentalStatOccupancyCard
+          key="rental_stat_occupancy"
+          property={props.rentalProperty}
+          upgrades={props.rentalUpgrades || []}
+          maintenanceExpenses={props.rentalExpenses || []}
+          height={cardHeight}
+          layoutDensity={props.layoutDensity}
+          THEME={THEME}
+        />
       ) : null;
 
     case 'rental_stat_gross_income':
       return props.rentalProperty ? (
-        <RentalStatGrossIncomeCard key="rental_stat_gross_income" property={props.rentalProperty} layoutDensity={props.layoutDensity} THEME={THEME} />
+        <RentalStatGrossIncomeCard
+          key="rental_stat_gross_income"
+          property={props.rentalProperty}
+          upgrades={props.rentalUpgrades || []}
+          maintenanceExpenses={props.rentalExpenses || []}
+          height={cardHeight}
+          layoutDensity={props.layoutDensity}
+          THEME={THEME}
+        />
       ) : null;
 
     case 'ov_stat_rental_cashflow':
       return props.rentalProperty ? (
-        <RentalStatCashflowCard key="ov_stat_rental_cashflow" property={props.rentalProperty} layoutDensity={props.layoutDensity} THEME={THEME} />
+        <RentalStatCashflowCard
+          key="ov_stat_rental_cashflow"
+          property={props.rentalProperty}
+          upgrades={props.rentalUpgrades || []}
+          maintenanceExpenses={props.rentalExpenses || []}
+          height={cardHeight}
+          layoutDensity={props.layoutDensity}
+          THEME={THEME}
+        />
       ) : null;
 
     case 'rental_property_overview':
@@ -3487,6 +3566,7 @@ export function renderCardComponent(
           key="rental_stat_upgrades_tax"
           property={props.rentalProperty}
           upgrades={props.rentalUpgrades || []}
+          height={cardHeight}
           layoutDensity={props.layoutDensity}
           THEME={THEME}
         />
@@ -3539,7 +3619,7 @@ export function renderCardComponent(
           cashTotal={realLiquidCash}
           investmentsTotal={investTotal}
           retirementTotal={retirementTotal}
-          liabilitiesTotal={realTotalLiabilities}
+          liabilitiesTotal={realBankLiabilities}
           netWorthTotal={realNetWorth}
           isSimpleFinConnected={isSimpleFinConnected}
         />
@@ -3557,7 +3637,7 @@ export function renderCardComponent(
           cashTotal={realLiquidCash}
           investmentsTotal={investTotal}
           retirementTotal={retirementTotal}
-          liabilitiesTotal={realTotalLiabilities}
+          liabilitiesTotal={realBankLiabilities}
           netWorthTotal={realNetWorth}
           isSimpleFinConnected={isSimpleFinConnected}
         />
@@ -3574,7 +3654,7 @@ export function renderCardComponent(
           cashTotal={realLiquidCash}
           investmentsTotal={investTotal}
           retirementTotal={retirementTotal}
-          liabilitiesTotal={realTotalLiabilities}
+          liabilitiesTotal={realBankLiabilities}
           netWorthTotal={realNetWorth}
           isSimpleFinConnected={isSimpleFinConnected}
         />
@@ -3591,7 +3671,7 @@ export function renderCardComponent(
           cashTotal={realLiquidCash}
           investmentsTotal={investTotal}
           retirementTotal={retirementTotal}
-          liabilitiesTotal={realTotalLiabilities}
+          liabilitiesTotal={realBankLiabilities}
           netWorthTotal={realNetWorth}
           isSimpleFinConnected={isSimpleFinConnected}
         />
@@ -3608,7 +3688,7 @@ export function renderCardComponent(
           cashTotal={realLiquidCash}
           investmentsTotal={investTotal}
           retirementTotal={retirementTotal}
-          liabilitiesTotal={realTotalLiabilities}
+          liabilitiesTotal={realBankLiabilities}
           netWorthTotal={realNetWorth}
           isSimpleFinConnected={isSimpleFinConnected}
         />
@@ -3625,7 +3705,7 @@ export function renderCardComponent(
           cashTotal={realLiquidCash}
           investmentsTotal={investTotal}
           retirementTotal={retirementTotal}
-          liabilitiesTotal={realTotalLiabilities}
+          liabilitiesTotal={realBankLiabilities}
           netWorthTotal={realNetWorth}
           isSimpleFinConnected={isSimpleFinConnected}
         />
@@ -3642,7 +3722,7 @@ export function renderCardComponent(
           cashTotal={realLiquidCash}
           investmentsTotal={investTotal}
           retirementTotal={retirementTotal}
-          liabilitiesTotal={realTotalLiabilities}
+          liabilitiesTotal={realBankLiabilities}
           netWorthTotal={realNetWorth}
           isSimpleFinConnected={isSimpleFinConnected}
         />
@@ -3659,7 +3739,7 @@ export function renderCardComponent(
           cashTotal={realLiquidCash}
           investmentsTotal={investTotal}
           retirementTotal={retirementTotal}
-          liabilitiesTotal={realTotalLiabilities}
+          liabilitiesTotal={realBankLiabilities}
           netWorthTotal={realNetWorth}
           isSimpleFinConnected={isSimpleFinConnected}
           isMobile={isMobile}

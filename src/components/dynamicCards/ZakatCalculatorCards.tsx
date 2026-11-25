@@ -33,7 +33,8 @@ interface CardProps {
 }
 
 // Local storage key for persistent custom user zakat settings
-const ZAKAT_STORAGE_KEY = 'persoanal_finance_zakat_settings_v1';
+const ZAKAT_STORAGE_KEY = 'personal_finance_zakat_settings_v1';
+const LEGACY_ZAKAT_STORAGE_KEY = 'persoanal_finance_zakat_settings_v1';
 const ZAKAT_UPDATED_EVENT = 'zakat-settings-updated';
 
 interface ZakatSettings {
@@ -52,7 +53,7 @@ interface ZakatSettings {
 
 export const DEFAULT_ZAKAT_SETTINGS: ZakatSettings = {
   includeRetirement: false, // Default is strictly cash + investments - liabilities as requested
-  rateType: 'solar', // 2.5%
+  rateType: 'solar', // 2.577% (Gregorian solar year adjustment)
   nisabStandard: 'gold', // Gold (~$7,140)
   customCash: null,
   customInvestments: null,
@@ -67,7 +68,7 @@ export const DEFAULT_ZAKAT_SETTINGS: ZakatSettings = {
 export function loadZakatSettings(): ZakatSettings {
   if (typeof window === 'undefined' || !window.localStorage) return DEFAULT_ZAKAT_SETTINGS;
   try {
-    const raw = localStorage.getItem(ZAKAT_STORAGE_KEY);
+    const raw = localStorage.getItem(ZAKAT_STORAGE_KEY) || localStorage.getItem(LEGACY_ZAKAT_STORAGE_KEY);
     if (!raw) return DEFAULT_ZAKAT_SETTINGS;
     return { ...DEFAULT_ZAKAT_SETTINGS, ...JSON.parse(raw) };
   } catch {
@@ -79,6 +80,7 @@ export function saveZakatSettings(settings: ZakatSettings) {
   if (typeof window === 'undefined' || !window.localStorage) return;
   try {
     localStorage.setItem(ZAKAT_STORAGE_KEY, JSON.stringify(settings));
+    localStorage.removeItem(LEGACY_ZAKAT_STORAGE_KEY);
     window.dispatchEvent(new Event(ZAKAT_UPDATED_EVENT));
   } catch (e) {
     console.error('Failed to save Zakat settings', e);
@@ -611,7 +613,7 @@ export const ZakatCalculatorCard: React.FC<CardProps> = ({
             <span className="text-base font-semibold text-white">${netZakatableWealth.toLocaleString()}</span>
           </div>
           <div className="bg-[#18181B] p-2.5 rounded-xl border border-[#27272A]">
-            <span className="text-[10px] text-[#A1A1AA] block">Annual Obligation (2.5%)</span>
+            <span className="text-[10px] text-[#A1A1AA] block">Annual Obligation ({settings.rateType === 'solar' ? '2.577%' : '2.5%'})</span>
             <span className="text-base font-semibold text-emerald-400">${annualZakatDue.toFixed(2)}</span>
           </div>
           <div className="bg-[#18181B] p-2.5 rounded-xl border border-[#27272A]">
@@ -1147,7 +1149,7 @@ export const ZakatAssetBreakdownChartCard: React.FC<CardProps> = ({
         <div>
           <h3 className="font-medium text-sm sm:text-base text-[#F4F4F5]">Zakatable Asset Composition</h3>
           <p className={clsx("text-xs", THEME.textSecondary)}>
-            Proportion of liquid wealth subject to annual 2.5% obligation
+            Proportion of liquid wealth subject to annual {settings.rateType === 'solar' ? '2.577%' : '2.5%'} obligation
           </p>
         </div>
         <span className="text-xs px-2.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 font-medium border border-emerald-500/20 shrink-0">

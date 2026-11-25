@@ -308,3 +308,24 @@ export function isAssetAccount(account: any, customMap?: AccountClassificationMa
   if (!account) return false;
   return !isLiabilityAccount(account, customMap) && Number(account.balance) > 0;
 }
+
+export function getRealBankAssets(accounts: any[], customMap?: AccountClassificationMap): number {
+  if (!Array.isArray(accounts)) return 0;
+  return accounts
+    .filter((a) => isAssetAccount(a, customMap))
+    .reduce((sum, a) => sum + (Number(a.balance) || 0), 0);
+}
+
+export function getRealBankLiabilities(accounts: any[], customMap?: AccountClassificationMap): number {
+  if (!Array.isArray(accounts)) return 0;
+  return accounts
+    .filter((a) => {
+      if (!isLiabilityAccount(a, customMap)) return false;
+      const t = (a.type || '').toLowerCase();
+      const n = (a.name || '').toLowerCase();
+      const resolvedCat = getAccountCategory(a, customMap);
+      return !(t.includes('loan') || t.includes('mortgage') || n.includes('loan') || n.includes('mortgage') || resolvedCat === 'loan_debt');
+    })
+    .reduce((sum, a) => sum + Math.abs(Number(a.balance) || 0), 0);
+}
+

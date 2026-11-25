@@ -13,7 +13,7 @@ import {
   calculateTrailingYearMonthlyBurn,
   computeNetSpendOutflow,
 } from '../../lib/transactionUtils';
-import { getAccountCategory, isAssetAccount, isLiabilityAccount } from '../../lib/accountClassification';
+import { getAccountCategory, isAssetAccount, isLiabilityAccount, getRealBankAssets, getRealBankLiabilities } from '../../lib/accountClassification';
 import { makeCurrencyAxisFormatter } from '../../lib/chartPlottingUtils';
 
 interface CardProps {
@@ -77,8 +77,8 @@ export const FinancialHealthScoreCard: React.FC<CardProps> = ({
   const isH3 = cardHeight === 3;
   const isH4 = cardHeight === 4;
 
-  const totalAssets = accounts.filter(a => Number(a.balance) > 0 && (a.category || '') !== 'credit_card').reduce((sum, a) => sum + Number(a.balance), 0);
-  const totalLiab = accounts.filter(a => Number(a.balance) < 0 || (a.category || '') === 'credit_card' || (a.type || '').toLowerCase().includes('credit')).reduce((sum, a) => sum + Math.abs(Number(a.balance) || 0), 0);
+  const totalAssets = getRealBankAssets(accounts);
+  const totalLiab = getRealBankLiabilities(accounts);
   const incomeTxs = transactions.filter(t => isTrueIncomeTransaction(t, accounts, {}, transactions));
   const incomeMonths = Math.max(1, new Set(incomeTxs.map(t => String(t.date || '').slice(0, 7)).filter(Boolean)).size);
   const spendTxs = transactions.filter(t => isEligibleSpendTransaction(t, accounts, {}, {}, transactions));
@@ -287,7 +287,7 @@ export const BudgetPacingMeterCard: React.FC<CardProps> = ({
     return {
       day: `D${mDay}`,
       spend: spendVal,
-      budget: Math.round(targetBudget * (mDay / daysInMonth)),
+      budget: Math.round(targetBudgetExact * (mDay / daysInMonth)),
     };
   });
 

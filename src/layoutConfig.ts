@@ -1634,7 +1634,7 @@ export function parseLayoutConfigObject(parsed: any): LayoutConfig {
     }
   }
 
-  // One-time migration to streamlined Overview layout (eliminates redundant duplicate group cards)
+  // One-time migration to streamlined Overview layout (eliminates redundant duplicate group cards without overwriting custom cardOrder)
   if (typeof window !== 'undefined' && window.localStorage) {
     try {
       const migratedV2 = localStorage.getItem('finance_overview_curated_v2');
@@ -1643,7 +1643,6 @@ export function parseLayoutConfigObject(parsed: any): LayoutConfig {
         const nextHidden = Array.from(new Set([...(merged.overview.hiddenCards || []), ...redundantGroups]));
         merged.overview = {
           ...merged.overview,
-          cardOrder: [...DEFAULT_LAYOUT.overview.cardOrder],
           hiddenCards: nextHidden,
         };
         localStorage.setItem('finance_overview_curated_v2', 'true');

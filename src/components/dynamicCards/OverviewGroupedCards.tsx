@@ -565,7 +565,7 @@ export const GroupedRetirementCard: React.FC<GroupedCardProps> = ({
           {setActiveTab && (
             <button
               type="button"
-              onClick={() => setActiveTab('investments')}
+              onClick={() => setActiveTab('retirement')}
               className="p-1 text-zinc-400 hover:text-zinc-200 transition-colors"
               title="View retirement planning"
             >

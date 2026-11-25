@@ -7,7 +7,7 @@ import { XAxis, YAxis, Tooltip, ResponsiveContainer, BarChart, Bar } from 'recha
 import clsx from 'clsx';
 import { CardHeight, CardSize, getCardPadding } from '../../layoutConfig';
 import { cleanTransactionName, isTrueIncomeTransaction, isEligibleSpendTransaction, resolveTransactionCategory, calculateTrailingYearMonthlyBurn } from '../../lib/transactionUtils';
-import { getAccountCategory } from '../../lib/accountClassification';
+import { getAccountCategory, getRealBankAssets } from '../../lib/accountClassification';
 
 interface CardProps {
   cardHeight: CardHeight;
@@ -61,7 +61,7 @@ export const AssetAllocationTargetsCard: React.FC<CardProps> = ({
   const isH3 = cardHeight === 3;
   const isH4 = cardHeight === 4;
 
-  const totalAssets = accounts.filter(a => Number(a.balance) > 0 && getAccountCategory(a) !== 'credit_card').reduce((sum, a) => sum + Number(a.balance), 0);
+  const totalAssets = getRealBankAssets(accounts);
   const cashAccounts = accounts.filter(a => getAccountCategory(a) === 'cash');
   const cashTotal = cashAccounts.reduce((sum, a) => sum + Math.max(0, Number(a.balance)), 0);
 
@@ -71,9 +71,9 @@ export const AssetAllocationTargetsCard: React.FC<CardProps> = ({
   });
   const investTotal = investAccounts.reduce((sum, a) => sum + Math.max(0, Number(a.balance)), 0);
 
-  const usEqPct = isSimpleFinConnected ? (totalAssets > 0 ? Math.round((investTotal * 0.8 / totalAssets) * 100) : 0) : 72;
-  const intlPct = isSimpleFinConnected ? (totalAssets > 0 ? Math.round((investTotal * 0.2 / totalAssets) * 100) : 0) : 18;
-  const cashPct = isSimpleFinConnected ? (totalAssets > 0 ? Math.max(0, 100 - usEqPct - intlPct) : 0) : 10;
+  const usEqPct = isSimpleFinConnected ? (totalAssets > 0 ? Math.round(((investTotal * 0.8) / totalAssets) * 100) : 0) : 72;
+  const intlPct = isSimpleFinConnected ? (totalAssets > 0 ? Math.round(((investTotal * 0.2) / totalAssets) * 100) : 0) : 18;
+  const cashPct = isSimpleFinConnected ? (totalAssets > 0 ? Math.round((cashTotal / totalAssets) * 100) : 0) : 10;
 
   const compareData = [
     { cat: 'US Equities', actual: usEqPct, target: 70 },
@@ -929,7 +929,7 @@ export const PaycheckSplitterCard: React.FC<CardProps> = ({
 
   const needsPct = denom > 0 ? Math.round((needsAmt / denom) * 100) : (isSimpleFinConnected ? 0 : 48);
   const wantsPct = denom > 0 ? Math.round((wantsAmt / denom) * 100) : (isSimpleFinConnected ? 0 : 25);
-  const savePct = denom > 0 ? Math.max(0, 100 - needsPct - wantsPct) : (isSimpleFinConnected ? 0 : 27);
+  const savePct = denom > 0 ? Math.round((saveAmt / denom) * 100) : (isSimpleFinConnected ? 0 : 27);
 
   return (
     <div className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>

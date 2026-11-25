@@ -16,7 +16,7 @@ import {
   isInvestmentTransferOrTrade,
   cleanTransactionName,
 } from './src/lib/transactionUtils';
-import { eq, desc, like, or } from 'drizzle-orm';
+import { eq, desc, like, or, inArray } from 'drizzle-orm';
 import fs from 'fs';
 import { exec } from 'child_process';
 import util from 'util';
@@ -496,11 +496,16 @@ app.get('/api/accounts', async (req, res) => {
 
 app.get('/api/account-snapshots', async (req, res) => {
   try {
-    const allAccs = await db.select().from(accounts);
-    if (allAccs.length > 0) {
-      await upsertAccountSnapshots(allAccs.map(a => ({ id: a.id, balance: Number(a.balance) || 0 })));
+    const todayStr = new Date().toISOString().split('T')[0];
+    let snaps = await db.select().from(accountBalanceSnapshots);
+    const hasTodaySnap = snaps.some((s) => s.date === todayStr);
+    if (!hasTodaySnap) {
+      const allAccs = await db.select().from(accounts);
+      if (allAccs.length > 0) {
+        await upsertAccountSnapshots(allAccs.map(a => ({ id: a.id, balance: Number(a.balance) || 0 })));
+        snaps = await db.select().from(accountBalanceSnapshots);
+      }
     }
-    const snaps = await db.select().from(accountBalanceSnapshots);
     snaps.sort((a, b) => a.date.localeCompare(b.date));
     res.json(snaps.map(s => ({
       accountId: s.accountId,
@@ -650,39 +655,39 @@ async function getCategoryOverrides(): Promise<Record<string, string>> {
   return disk;
 }
 
-function saveCategoryOverrideToDisk(txId: string, category: string) {
+async function saveCategoryOverrideToDisk(txId: string, category: string) {
   try {
     const current = getCategoryOverridesFromDisk();
     current[txId] = category;
     const dbDir = path.dirname(OVERRIDES_BACKUP_PATH);
     if (!fs.existsSync(dbDir)) fs.mkdirSync(dbDir, { recursive: true });
     fs.writeFileSync(OVERRIDES_BACKUP_PATH, JSON.stringify(current, null, 2), 'utf-8');
-    db.insert(appSettings).values({
+    await db.insert(appSettings).values({
       key: 'finance_transaction_category_overrides',
       value: JSON.stringify(current),
     }).onConflictDoUpdate({
       target: appSettings.key,
       set: { value: JSON.stringify(current) },
-    }).catch(() => {});
+    });
   } catch (e) {
     console.error('Error saving category override to disk', e);
   }
 }
 
-function saveBulkCategoryOverridesToDisk(overridesMap: Record<string, string>) {
+async function saveBulkCategoryOverridesToDisk(overridesMap: Record<string, string>) {
   try {
     const current = getCategoryOverridesFromDisk();
     Object.assign(current, overridesMap);
     const dbDir = path.dirname(OVERRIDES_BACKUP_PATH);
     if (!fs.existsSync(dbDir)) fs.mkdirSync(dbDir, { recursive: true });
     fs.writeFileSync(OVERRIDES_BACKUP_PATH, JSON.stringify(current, null, 2), 'utf-8');
-    db.insert(appSettings).values({
+    await db.insert(appSettings).values({
       key: 'finance_transaction_category_overrides',
       value: JSON.stringify(current),
     }).onConflictDoUpdate({
       target: appSettings.key,
       set: { value: JSON.stringify(current) },
-    }).catch(() => {});
+    });
   } catch (e) {
     console.error('Error saving bulk category overrides to disk', e);
   }
@@ -998,7 +1003,7 @@ app.patch('/api/transactions/:id/category', async (req, res) => {
 
     // Update target transaction
     await db.update(transactions).set({ category: newCategory }).where(eq(transactions.id, id));
-    saveCategoryOverrideToDisk(id, newCategory);
+    await saveCategoryOverrideToDisk(id, newCategory);
 
     // Extract keyword & learn rule
     const keyword = (keywordOverride || extractMerchantKeyword(tx.description)).toLowerCase().trim();
@@ -1034,9 +1039,7 @@ app.patch('/api/transactions/:id/category', async (req, res) => {
       }
 
       if (matchingIds.length > 0) {
-        for (const mId of matchingIds) {
-          await db.update(transactions).set({ category: newCategory }).where(eq(transactions.id, mId));
-        }
+        await db.update(transactions).set({ category: newCategory }).where(inArray(transactions.id, matchingIds));
         updatedMatchingCount += matchingIds.length;
       }
     }
@@ -1117,7 +1120,7 @@ app.post('/api/transactions/bulk-category', async (req, res) => {
 
     const bulkOverridesMap: Record<string, string> = {};
     updatedTxIds.forEach((uId) => { bulkOverridesMap[uId] = newCategory; });
-    saveBulkCategoryOverridesToDisk(bulkOverridesMap);
+    await saveBulkCategoryOverridesToDisk(bulkOverridesMap);
 
     res.json({
       success: true,
@@ -1138,20 +1141,30 @@ app.post('/api/categories/rules/sync', async (req, res) => {
 
     if (Array.isArray(rules) && rules.length > 0) {
       const existingRules = await getLearnedCategoryRules();
+      const existingKwMap = new Map(existingRules.map((r) => [r.keyword.toLowerCase().trim(), r.category]));
       const mergedMap = new Map<string, LearnedCategoryRule>();
       for (const r of [...existingRules, ...rules]) {
         if (r && r.keyword && r.category) {
-          mergedMap.set(r.keyword.toLowerCase().trim(), r);
+          const kw = r.keyword.toLowerCase().trim();
+          if (existingKwMap.get(kw) !== r.category) {
+            hasChanges = true;
+          }
+          mergedMap.set(kw, r);
         }
       }
-      const mergedRules = Array.from(mergedMap.values());
-      await saveLearnedCategoryRules(mergedRules);
-      hasChanges = true;
+      if (hasChanges) {
+        const mergedRules = Array.from(mergedMap.values());
+        await saveLearnedCategoryRules(mergedRules);
+      }
     }
 
     if (overrides && typeof overrides === 'object' && Object.keys(overrides).length > 0) {
-      saveBulkCategoryOverridesToDisk(overrides);
-      hasChanges = true;
+      const existingOverrides = getCategoryOverridesFromDisk();
+      const hasNewOverride = Object.entries(overrides).some(([k, v]) => existingOverrides[k] !== v);
+      if (hasNewOverride) {
+        await saveBulkCategoryOverridesToDisk(overrides);
+        hasChanges = true;
+      }
     }
 
     if (hasChanges) {
@@ -1160,7 +1173,7 @@ app.post('/api/categories/rules/sync', async (req, res) => {
 
     const currentRules = await getLearnedCategoryRules();
     const currentOverrides = getCategoryOverridesFromDisk();
-    res.json({ success: true, rules: currentRules, overrides: currentOverrides });
+    res.json({ success: true, rules: currentRules, overrides: currentOverrides, hasChanges });
   } catch (error: any) {
     res.status(500).json({ error: error.message });
   }
@@ -1211,12 +1224,10 @@ app.post('/api/categories/rules', async (req, res) => {
     await saveLearnedCategoryRules(rules);
 
     const allTxs = await db.select().from(transactions);
-    let appliedCount = 0;
-    for (const tx of allTxs) {
-      if (matchesMerchantKeyword(tx.description, cleanKw)) {
-        await db.update(transactions).set({ category: cleanCat }).where(eq(transactions.id, tx.id));
-        appliedCount++;
-      }
+    const matchingIds = allTxs.filter((tx) => matchesMerchantKeyword(tx.description, cleanKw)).map((tx) => tx.id);
+    const appliedCount = matchingIds.length;
+    if (appliedCount > 0) {
+      await db.update(transactions).set({ category: cleanCat }).where(inArray(transactions.id, matchingIds));
     }
 
     res.json({
@@ -1252,25 +1263,27 @@ app.post('/api/categories/apply-rules', async (req, res) => {
     const allTxs = await db.select().from(transactions);
     let updatedCount = 0;
 
-    for (const tx of allTxs) {
-      if (overrides[tx.id]) {
-        const overrideCat = normalizeCategory(overrides[tx.id]);
-        if (tx.category !== overrideCat) {
-          await db.update(transactions).set({ category: overrideCat }).where(eq(transactions.id, tx.id));
+    await db.transaction(async (txDb) => {
+      for (const tx of allTxs) {
+        if (overrides[tx.id]) {
+          const overrideCat = normalizeCategory(overrides[tx.id]);
+          if (tx.category !== overrideCat) {
+            await txDb.update(transactions).set({ category: overrideCat }).where(eq(transactions.id, tx.id));
+            updatedCount++;
+          }
+          continue;
+        }
+        const newCat = categorizeTransactionWithRules(tx.description, rules);
+        // Do not overwrite an already-assigned specific category with 'Needs Review'
+        if (newCat === 'Needs Review' && tx.category && tx.category !== 'Needs Review' && tx.category !== 'Transfers') {
+          continue;
+        }
+        if (newCat !== tx.category) {
+          await txDb.update(transactions).set({ category: newCat }).where(eq(transactions.id, tx.id));
           updatedCount++;
         }
-        continue;
       }
-      const newCat = categorizeTransactionWithRules(tx.description, rules);
-      // Do not overwrite an already-assigned specific category with 'Needs Review'
-      if (newCat === 'Needs Review' && tx.category && tx.category !== 'Needs Review' && tx.category !== 'Transfers') {
-        continue;
-      }
-      if (newCat !== tx.category) {
-        await db.update(transactions).set({ category: newCat }).where(eq(transactions.id, tx.id));
-        updatedCount++;
-      }
-    }
+    });
 
     res.json({
       success: true,
@@ -1508,7 +1521,17 @@ async function processAccounts(incomingAccounts: any[]) {
 async function processTransactions(incomingTxs: any[]) {
   const learnedRules = await getLearnedCategoryRules();
   const overrides = getCategoryOverridesFromDisk();
-  const existingPendingTxs = await db.select().from(transactions).where(eq(transactions.status, 'PENDING'));
+  const rawPendingTxs = await db.select().from(transactions).where(eq(transactions.status, 'PENDING'));
+  const existingPendingTxs = rawPendingTxs.map((pend) => ({
+    ...pend,
+    numAmount: Number(pend.amount),
+    lowerAccountName: pend.accountName ? String(pend.accountName).toLowerCase() : '',
+    parsedDate: pend.date ? new Date(String(pend.date).includes('T') ? pend.date : `${pend.date}T12:00:00`) : null,
+    cleanedMerchant: cleanTransactionName(pend.description || '')
+      .toLowerCase()
+      .replace(/^pending\s*[-:]?\s*/i, '')
+      .replace(/[^a-z0-9]/g, ''),
+  }));
   const incomingIdSet = new Set(incomingTxs.map((t) => String(t.id)));
   const nowTs = Date.now();
 
@@ -1545,26 +1568,24 @@ async function processTransactions(incomingTxs: any[]) {
         const txAmt = Number(tx.amount);
         const txDate = tx.date ? new Date(String(tx.date).includes('T') ? tx.date : `${tx.date}T12:00:00`) : null;
         const txMerchant = cleanTransactionName(tx.description || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+        const txLowerAccName = tx.accountName ? String(tx.accountName).toLowerCase() : '';
 
         for (const pend of existingPendingTxs) {
           if (pend.id === tx.id || incomingIdSet.has(pend.id)) continue;
           const sameAcc =
             (tx.accountId && pend.accountId && String(tx.accountId) === String(pend.accountId)) ||
-            (tx.accountName && pend.accountName && String(tx.accountName).toLowerCase() === String(pend.accountName).toLowerCase());
+            (txLowerAccName && pend.lowerAccountName && txLowerAccName === pend.lowerAccountName);
           if (!sameAcc) continue;
-          if (Math.abs(Number(pend.amount) - txAmt) >= 0.005) continue;
+          if (Math.abs(pend.numAmount - txAmt) >= 0.005) continue;
 
-          const pendDate = pend.date ? new Date(String(pend.date).includes('T') ? pend.date : `${pend.date}T12:00:00`) : null;
+          const pendDate = pend.parsedDate;
           let diffDays = 999;
           if (txDate && pendDate && !isNaN(txDate.getTime()) && !isNaN(pendDate.getTime())) {
             diffDays = Math.abs(txDate.getTime() - pendDate.getTime()) / (1000 * 60 * 60 * 24);
           }
           if (diffDays > 4) continue;
 
-          const pendMerchant = cleanTransactionName(pend.description || '')
-            .toLowerCase()
-            .replace(/^pending\s*[-:]?\s*/i, '')
-            .replace(/[^a-z0-9]/g, '');
+          const pendMerchant = pend.cleanedMerchant;
 
           if (
             txMerchant.length >= 3 &&
@@ -2041,123 +2062,125 @@ app.post('/api/account-settings', async (req, res) => {
     } = req.body;
 
     const timeVal = String(updatedAt || Date.now());
-
-    if (customNames && typeof customNames === 'object') {
-      await db.insert(appSettings).values({
-        key: 'custom_account_names',
-        value: JSON.stringify(customNames),
-      }).onConflictDoUpdate({ target: appSettings.key, set: { value: JSON.stringify(customNames) } });
-    }
-
-    if (classifications && typeof classifications === 'object') {
-      await db.insert(appSettings).values({
-        key: 'account_classifications',
-        value: JSON.stringify(classifications),
-      }).onConflictDoUpdate({ target: appSettings.key, set: { value: JSON.stringify(classifications) } });
-    }
-
-    if (visibility && typeof visibility === 'object') {
-      await db.insert(appSettings).values({
-        key: 'account_visibility',
-        value: JSON.stringify(visibility),
-      }).onConflictDoUpdate({ target: appSettings.key, set: { value: JSON.stringify(visibility) } });
-    }
-
-    if (ownership && typeof ownership === 'object') {
-      await db.insert(appSettings).values({
-        key: 'account_ownership',
-        value: JSON.stringify(ownership),
-      }).onConflictDoUpdate({ target: appSettings.key, set: { value: JSON.stringify(ownership) } });
-    }
-
-    if (typeof showZakatTab === 'boolean') {
-      await db.insert(appSettings).values({
-        key: 'show_zakat_tab',
-        value: String(showZakatTab),
-      }).onConflictDoUpdate({ target: appSettings.key, set: { value: String(showZakatTab) } });
-    }
-
-    if (zakatSettings && typeof zakatSettings === 'object') {
-      await db.insert(appSettings).values({
-        key: 'zakat_settings',
-        value: JSON.stringify(zakatSettings),
-      }).onConflictDoUpdate({ target: appSettings.key, set: { value: JSON.stringify(zakatSettings) } });
-    }
-
-    if (rentalProperties && Array.isArray(rentalProperties)) {
-      await db.insert(appSettings).values({
-        key: 'rental_properties',
-        value: JSON.stringify(rentalProperties),
-      }).onConflictDoUpdate({ target: appSettings.key, set: { value: JSON.stringify(rentalProperties) } });
-    }
-
-    if (rentalExpenses && Array.isArray(rentalExpenses)) {
-      await db.insert(appSettings).values({
-        key: 'rental_expenses',
-        value: JSON.stringify(rentalExpenses),
-      }).onConflictDoUpdate({ target: appSettings.key, set: { value: JSON.stringify(rentalExpenses) } });
-    }
-
-    if (rentalUpgrades && Array.isArray(rentalUpgrades)) {
-      await db.insert(appSettings).values({
-        key: 'rental_upgrades',
-        value: JSON.stringify(rentalUpgrades),
-      }).onConflictDoUpdate({ target: appSettings.key, set: { value: JSON.stringify(rentalUpgrades) } });
-    }
-
-    if (financeTrackerData && typeof financeTrackerData === 'object') {
-      await db.insert(appSettings).values({
-        key: 'finance_tracker_data',
-        value: JSON.stringify(financeTrackerData),
-      }).onConflictDoUpdate({ target: appSettings.key, set: { value: JSON.stringify(financeTrackerData) } });
-    }
-
-    if (graphAccountFilters && typeof graphAccountFilters === 'object') {
-      await db.insert(appSettings).values({
-        key: 'graph_account_filters',
-        value: JSON.stringify(graphAccountFilters),
-      }).onConflictDoUpdate({ target: appSettings.key, set: { value: JSON.stringify(graphAccountFilters) } });
-    }
-
-    if (spendingHiddenCategories && Array.isArray(spendingHiddenCategories)) {
-      await db.insert(appSettings).values({
-        key: 'spending_hidden_categories',
-        value: JSON.stringify(spendingHiddenCategories),
-      }).onConflictDoUpdate({ target: appSettings.key, set: { value: JSON.stringify(spendingHiddenCategories) } });
-    }
-
-    if (globalPlotGranularity && typeof globalPlotGranularity === 'string') {
-      await db.insert(appSettings).values({
-        key: 'global_plot_granularity',
-        value: globalPlotGranularity,
-      }).onConflictDoUpdate({ target: appSettings.key, set: { value: globalPlotGranularity } });
-    }
-
-    if (typeof emergencyFundAccountId === 'string') {
-      await db.insert(appSettings).values({
-        key: 'emergency_fund_account_id',
-        value: emergencyFundAccountId,
-      }).onConflictDoUpdate({ target: appSettings.key, set: { value: emergencyFundAccountId } });
-    }
-
     let mergedPlotGrans: Record<string, string> | undefined = undefined;
-    if (plotGranularities && typeof plotGranularities === 'object') {
-      let existingGrans: Record<string, string> = {};
-      try {
-        const cur = await db.select().from(appSettings).where(eq(appSettings.key, 'plot_granularities')).limit(1);
-        if (cur[0]?.value) existingGrans = JSON.parse(cur[0].value);
-      } catch {}
-      mergedPlotGrans = { ...existingGrans, ...plotGranularities };
-      await db.insert(appSettings).values({
-        key: 'plot_granularities',
-        value: JSON.stringify(mergedPlotGrans),
-      }).onConflictDoUpdate({ target: appSettings.key, set: { value: JSON.stringify(mergedPlotGrans) } });
-    }
 
-    await db.insert(appSettings).values({
-      key: 'settings_updated_at',
-      value: timeVal,
-    }).onConflictDoUpdate({ target: appSettings.key, set: { value: timeVal } });
+    await db.transaction(async (txDb) => {
+      if (customNames && typeof customNames === 'object') {
+        await txDb.insert(appSettings).values({
+          key: 'custom_account_names',
+          value: JSON.stringify(customNames),
+        }).onConflictDoUpdate({ target: appSettings.key, set: { value: JSON.stringify(customNames) } });
+      }
+
+      if (classifications && typeof classifications === 'object') {
+        await txDb.insert(appSettings).values({
+          key: 'account_classifications',
+          value: JSON.stringify(classifications),
+        }).onConflictDoUpdate({ target: appSettings.key, set: { value: JSON.stringify(classifications) } });
+      }
+
+      if (visibility && typeof visibility === 'object') {
+        await txDb.insert(appSettings).values({
+          key: 'account_visibility',
+          value: JSON.stringify(visibility),
+        }).onConflictDoUpdate({ target: appSettings.key, set: { value: JSON.stringify(visibility) } });
+      }
+
+      if (ownership && typeof ownership === 'object') {
+        await txDb.insert(appSettings).values({
+          key: 'account_ownership',
+          value: JSON.stringify(ownership),
+        }).onConflictDoUpdate({ target: appSettings.key, set: { value: JSON.stringify(ownership) } });
+      }
+
+      if (typeof showZakatTab === 'boolean') {
+        await txDb.insert(appSettings).values({
+          key: 'show_zakat_tab',
+          value: String(showZakatTab),
+        }).onConflictDoUpdate({ target: appSettings.key, set: { value: String(showZakatTab) } });
+      }
+
+      if (zakatSettings && typeof zakatSettings === 'object') {
+        await txDb.insert(appSettings).values({
+          key: 'zakat_settings',
+          value: JSON.stringify(zakatSettings),
+        }).onConflictDoUpdate({ target: appSettings.key, set: { value: JSON.stringify(zakatSettings) } });
+      }
+
+      if (rentalProperties && Array.isArray(rentalProperties)) {
+        await txDb.insert(appSettings).values({
+          key: 'rental_properties',
+          value: JSON.stringify(rentalProperties),
+        }).onConflictDoUpdate({ target: appSettings.key, set: { value: JSON.stringify(rentalProperties) } });
+      }
+
+      if (rentalExpenses && Array.isArray(rentalExpenses)) {
+        await txDb.insert(appSettings).values({
+          key: 'rental_expenses',
+          value: JSON.stringify(rentalExpenses),
+        }).onConflictDoUpdate({ target: appSettings.key, set: { value: JSON.stringify(rentalExpenses) } });
+      }
+
+      if (rentalUpgrades && Array.isArray(rentalUpgrades)) {
+        await txDb.insert(appSettings).values({
+          key: 'rental_upgrades',
+          value: JSON.stringify(rentalUpgrades),
+        }).onConflictDoUpdate({ target: appSettings.key, set: { value: JSON.stringify(rentalUpgrades) } });
+      }
+
+      if (financeTrackerData && typeof financeTrackerData === 'object') {
+        await txDb.insert(appSettings).values({
+          key: 'finance_tracker_data',
+          value: JSON.stringify(financeTrackerData),
+        }).onConflictDoUpdate({ target: appSettings.key, set: { value: JSON.stringify(financeTrackerData) } });
+      }
+
+      if (graphAccountFilters && typeof graphAccountFilters === 'object') {
+        await txDb.insert(appSettings).values({
+          key: 'graph_account_filters',
+          value: JSON.stringify(graphAccountFilters),
+        }).onConflictDoUpdate({ target: appSettings.key, set: { value: JSON.stringify(graphAccountFilters) } });
+      }
+
+      if (spendingHiddenCategories && Array.isArray(spendingHiddenCategories)) {
+        await txDb.insert(appSettings).values({
+          key: 'spending_hidden_categories',
+          value: JSON.stringify(spendingHiddenCategories),
+        }).onConflictDoUpdate({ target: appSettings.key, set: { value: JSON.stringify(spendingHiddenCategories) } });
+      }
+
+      if (globalPlotGranularity && typeof globalPlotGranularity === 'string') {
+        await txDb.insert(appSettings).values({
+          key: 'global_plot_granularity',
+          value: globalPlotGranularity,
+        }).onConflictDoUpdate({ target: appSettings.key, set: { value: globalPlotGranularity } });
+      }
+
+      if (typeof emergencyFundAccountId === 'string') {
+        await txDb.insert(appSettings).values({
+          key: 'emergency_fund_account_id',
+          value: emergencyFundAccountId,
+        }).onConflictDoUpdate({ target: appSettings.key, set: { value: emergencyFundAccountId } });
+      }
+
+      if (plotGranularities && typeof plotGranularities === 'object') {
+        let existingGrans: Record<string, string> = {};
+        try {
+          const cur = await txDb.select().from(appSettings).where(eq(appSettings.key, 'plot_granularities')).limit(1);
+          if (cur[0]?.value) existingGrans = JSON.parse(cur[0].value);
+        } catch {}
+        mergedPlotGrans = { ...existingGrans, ...plotGranularities };
+        await txDb.insert(appSettings).values({
+          key: 'plot_granularities',
+          value: JSON.stringify(mergedPlotGrans),
+        }).onConflictDoUpdate({ target: appSettings.key, set: { value: JSON.stringify(mergedPlotGrans) } });
+      }
+
+      await txDb.insert(appSettings).values({
+        key: 'settings_updated_at',
+        value: timeVal,
+      }).onConflictDoUpdate({ target: appSettings.key, set: { value: timeVal } });
+    });
 
     // Backup to persistent JSON file to survive any container restarts / resets
     const backupDir = path.join(process.cwd(), 'db');

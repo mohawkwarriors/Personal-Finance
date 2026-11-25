@@ -76,6 +76,10 @@ export async function initDatabase() {
       await sqlite.execute("ALTER TABLE transactions ADD COLUMN account_id TEXT;");
     } catch {}
 
+    await sqlite.execute("CREATE INDEX IF NOT EXISTS idx_transactions_date ON transactions(date DESC);");
+    await sqlite.execute("CREATE INDEX IF NOT EXISTS idx_transactions_status ON transactions(status);");
+    await sqlite.execute("CREATE INDEX IF NOT EXISTS idx_transactions_account_id ON transactions(account_id);");
+
     await sqlite.execute(`
       CREATE TABLE IF NOT EXISTS investments (
         id TEXT PRIMARY KEY,
@@ -221,13 +225,15 @@ export async function seedDemoTransactions(force: boolean = false): Promise<bool
       { id: 'seed_income_2', date: formatDate(7), amount: 48.20, description: 'Apple Inc Dividend Distribution', category: 'Income', accountName: 'Chase Checking', accountId: 'acc_cash_1', status: 'POSTED' },
     ];
 
-    for (const tx of initialTransactions) {
-      await sqlite.execute({
+    const nowTs = Date.now();
+    await sqlite.batch(
+      initialTransactions.map((tx) => ({
         sql: `INSERT OR IGNORE INTO transactions (id, date, amount, description, category, account_name, account_id, status, created_at)
               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);`,
-        args: [tx.id, tx.date, tx.amount, tx.description, tx.category, tx.accountName, tx.accountId, tx.status, Date.now()],
-      });
-    }
+        args: [tx.id, tx.date, tx.amount, tx.description, tx.category, tx.accountName, tx.accountId, tx.status, nowTs],
+      })),
+      'write'
+    );
     return true;
   } catch (e) {
     console.error('Error seeding demo transactions:', e);

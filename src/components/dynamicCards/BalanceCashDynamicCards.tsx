@@ -18,7 +18,7 @@ import {
   calculateTrailingYearMonthlyBurn,
   computeNetSpendOutflow,
 } from '../../lib/transactionUtils';
-import { getAccountCategory, isLiabilityAccount } from '../../lib/accountClassification';
+import { getAccountCategory, isLiabilityAccount, getRealBankAssets, getRealBankLiabilities } from '../../lib/accountClassification';
 
 interface CardProps {
   cardHeight: CardHeight;
@@ -148,7 +148,7 @@ export const LiquidVsIlliquidRatioCard: React.FC<CardProps> = ({ cardHeight, lay
 
   const totalAssets = cashTotal + investTotal;
   const cashPct = totalAssets > 0 ? Math.round((cashTotal / totalAssets) * 100) : 0;
-  const investPct = totalAssets > 0 ? 100 - cashPct : 0;
+  const investPct = totalAssets > 0 ? Math.round((investTotal / totalAssets) * 100) : 0;
 
   return (
     <div className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
@@ -202,7 +202,7 @@ export const NetWorthVelocityCard: React.FC<CardProps> = ({ cardHeight, layoutDe
   const padding = getCardPadding(cardHeight, layoutDensity);
   const isH1 = cardHeight === 1;
 
-  const totalBalance = accounts.reduce((sum, a) => sum + (a.balance || 0), 0);
+  const totalBalance = getRealBankAssets(accounts) - getRealBankLiabilities(accounts);
   const incomeTxs = transactions.filter(t => isTrueIncomeTransaction(t));
   const incomeMonths = Math.max(1, new Set(incomeTxs.map(t => String(t.date || '').slice(0, 7)).filter(Boolean)).size);
   const spendTxs = transactions.filter(t => isEligibleSpendTransaction(t, accounts));

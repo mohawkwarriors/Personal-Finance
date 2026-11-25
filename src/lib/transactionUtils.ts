@@ -1577,7 +1577,7 @@ export function calculateCategorySpending(
   }
 
   return Object.entries(grouped)
-    .map(([name, value]) => ({ name, value: Number(value.toFixed(2)) }))
+    .map(([name, value]) => ({ name, value }))
     .filter(item => item.value > 0) // Only display positive net spending categories
     .sort((a, b) => b.value - a.value);
 }
@@ -1820,7 +1820,7 @@ export function detectRecurringObligations(
         id: `auto-rec-${index++}`,
         name: displayName,
         category,
-        amount: Number(effectiveAmount.toFixed(2)),
+        amount: effectiveAmount,
         frequency: 'Monthly',
         dueDay: ordinal,
         paidFrom: group.accountName,
@@ -2049,32 +2049,32 @@ export function normalizeCategory(cat: string | null | undefined): AppCategory {
   // 2. Groceries
   if (c.includes('grocer') || c.includes('supermarket') || c === 'food & groceries') return 'Groceries';
 
-  // 3. Dining
-  if (c.includes('dining') || c.includes('restaurant') || c.includes('food & drink') || c.includes('cafe') || c.includes('coffee') || c.includes('fast food') || c.includes('takeout') || c.includes('bar')) return 'Dining';
+  // 3. Health / Beauty (Evaluated before Dining so 'barber' / 'barbershop' is never matched by 'bar')
+  if (c.includes('health') || c.includes('beauty') || c.includes('personal care') || c.includes('fitness') || c.includes('medical') || c.includes('pharmacy') || c.includes('wellness') || c.includes('salon') || c.includes('spa') || c.includes('barber') || c.includes('haircut') || c.includes('skincare') || c.includes('cosmetics') || c.includes('dental') || c.includes('vision') || c.includes('gym')) return 'Health / Beauty';
 
-  // 4. Rent / Housing
+  // 4. Dining
+  if (c.includes('dining') || c.includes('restaurant') || c === 'resturants' || c === 'food' || c.includes('food & drink') || c.includes('cafe') || c.includes('coffee') || c.includes('fast food') || c.includes('takeout') || /\bbars?\b/.test(c)) return 'Dining';
+
+  // 5. Rent / Housing
   if (c === 'rent' || c.includes('housing') || c.includes('mortgage') || c.includes('apartment') || c.includes('lease') || c.includes('landlord') || c.includes('property management')) return 'Rent';
 
-  // 5. Subscriptions
+  // 6. Subscriptions
   if (c.includes('subscription') || c.includes('recurring') || c.includes('software')) return 'Subscriptions';
 
-  // 6. Utilities
+  // 7. Utilities
   if (c.includes('utilit') || c.includes('bill') || c.includes('electric') || c.includes('power') || c.includes('pge') || c.includes('pg&e') || c.includes('water') || c.includes('sewer') || c.includes('trash') || c.includes('internet') || c.includes('cable')) return 'Utilities';
 
-  // 7. Entertainment
+  // 8. Entertainment
   if (c.includes('entertain') || c.includes('movie') || c.includes('gaming') || c.includes('recreation') || c.includes('leisure')) return 'Entertainment';
 
-  // 8. Transportation
+  // 9. Transportation (including 'Car' mapping from useFinanceData.ts)
   if (c.includes('transport') || c.includes('auto') || c === 'car' || c.includes('gas') || c.includes('fuel') || c.includes('transit') || c.includes('parking') || c.includes('tolls') || c.includes('rideshare') || c.includes('vehicle')) return 'Transportation';
 
-  // 9. Travel
+  // 10. Travel
   if (c.includes('travel') || c.includes('flight') || c.includes('hotel') || c.includes('vacation') || c.includes('lodging') || c.includes('airline')) return 'Travel';
 
-  // 10. Shopping
+  // 11. Shopping
   if (c.includes('shop') || c.includes('retail') || c.includes('clothing') || c.includes('apparel') || c.includes('merchandise') || c.includes('electronics') || c.includes('goods') || c.includes('store') || c.includes('home & garden') || c.includes('home improvement')) return 'Shopping';
-
-  // 11. Health / Beauty
-  if (c.includes('health') || c.includes('beauty') || c.includes('personal care') || c.includes('fitness') || c.includes('medical') || c.includes('pharmacy') || c.includes('wellness') || c.includes('salon') || c.includes('spa') || c.includes('barber') || c.includes('dental') || c.includes('vision') || c.includes('gym')) return 'Health / Beauty';
 
   // 12. Taxes
   if (c.includes('tax') || c.includes('irs') || c.includes('ftb') || c.includes('turbotax') || c.includes('h&r block')) return 'Taxes';
@@ -2085,8 +2085,8 @@ export function normalizeCategory(cat: string | null | undefined): AppCategory {
   // 14. Charity
   if (c.includes('charity') || c.includes('donation') || c.includes('nonprofit') || c.includes('non-profit') || c.includes('zakat') || c.includes('sadaqah') || c.includes('giving') || c.includes('philanthropy') || c.includes('tithe')) return 'Charity';
 
-  // 15. Other (only for explicit other or misc strings)
-  if (c === 'other' || c === 'misc' || c === 'miscellaneous') return 'Other';
+  // 15. Other (only for explicit other or misc/professional strings)
+  if (c === 'other' || c === 'cpa' || c === 'accounting' || c === 'legal' || c === 'consulting' || c === 'misc' || c === 'miscellaneous') return 'Other';
 
   // Capitalize user-provided custom category tag
   return cat.split(/\s+/).map(w => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join(' ') as AppCategory;

@@ -97,15 +97,17 @@ export const CategoryBudgetGuardCard: React.FC<CardProps> = ({
     ? Object.entries(catSpendMap).slice(0, maxCategoryCount).map(([name, spent], idx) => {
         const trailingAvg = trailingCapMap[name] || 0;
         const defaultCap = CATEGORY_DEFAULT_CAPS[name] ?? 350;
-        const cap = Math.round(Math.max(defaultCap, trailingAvg * 1.1));
-        const pacing = cap > 0 ? Number(((spent / cap) * 100).toFixed(1)) : 0;
+        const capExact = Math.max(defaultCap, trailingAvg * 1.1);
+        const cap = Math.round(capExact);
+        const pacing = capExact > 0 ? Number(((spent / capExact) * 100).toFixed(1)) : 0;
         const overPaced = pacing > daysPct;
-        const buffer = Math.round(cap - spent);
+        const buffer = Math.round(capExact - spent);
         return {
           id: `cat-${idx}`,
           name,
           spent,
           cap,
+          capExact,
           pacing,
           daysPct,
           overPaced,
@@ -114,18 +116,19 @@ export const CategoryBudgetGuardCard: React.FC<CardProps> = ({
         };
       })
     : (isSimpleFinConnected ? [] : [
-        { id: 'cat-1', name: 'Dining & Takeout', spent: 680, cap: 750, pacing: 90.7, daysPct: 83.3, overPaced: true, buffer: -55, color: '#F97316' },
-        { id: 'cat-2', name: 'Groceries & Household', spent: 510, cap: 650, pacing: 78.5, daysPct: 83.3, overPaced: false, buffer: 32, color: '#10B981' },
-        { id: 'cat-3', name: 'Shopping & Tech', spent: 420, cap: 400, pacing: 105.0, daysPct: 83.3, overPaced: true, buffer: -87, color: '#EF4444' },
-        { id: 'cat-4', name: 'Entertainment & Outings', spent: 180, cap: 250, pacing: 72.0, daysPct: 83.3, overPaced: false, buffer: 28, color: '#06B6D4' },
-        { id: 'cat-5', name: 'Personal Care & Wellness', spent: 140, cap: 180, pacing: 77.8, daysPct: 83.3, overPaced: false, buffer: 10, color: '#8B5CF6' },
+        { id: 'cat-1', name: 'Dining & Takeout', spent: 680, cap: 750, capExact: 750, pacing: 90.7, daysPct: 83.3, overPaced: true, buffer: -55, color: '#F97316' },
+        { id: 'cat-2', name: 'Groceries & Household', spent: 510, cap: 650, capExact: 650, pacing: 78.5, daysPct: 83.3, overPaced: false, buffer: 32, color: '#10B981' },
+        { id: 'cat-3', name: 'Shopping & Tech', spent: 420, cap: 400, capExact: 400, pacing: 105.0, daysPct: 83.3, overPaced: true, buffer: -87, color: '#EF4444' },
+        { id: 'cat-4', name: 'Entertainment & Outings', spent: 180, cap: 250, capExact: 250, pacing: 72.0, daysPct: 83.3, overPaced: false, buffer: 28, color: '#06B6D4' },
+        { id: 'cat-5', name: 'Personal Care & Wellness', spent: 140, cap: 180, capExact: 180, pacing: 77.8, daysPct: 83.3, overPaced: false, buffer: 10, color: '#8B5CF6' },
       ]);
 
   const totalSpentExact = categories.reduce((sum, c) => sum + c.spent, 0);
   const totalSpent = Math.round(totalSpentExact);
-  const totalCap = categories.reduce((sum, c) => sum + c.cap, 0);
-  const totalRemaining = Math.round(totalCap - totalSpentExact);
-  const totalPct = totalCap > 0 ? (totalSpentExact / totalCap) * 100 : 0;
+  const totalCapExact = categories.reduce((sum, c) => sum + (c.capExact ?? c.cap), 0);
+  const totalCap = Math.round(totalCapExact);
+  const totalRemaining = Math.round(totalCapExact - totalSpentExact);
+  const totalPct = totalCapExact > 0 ? (totalSpentExact / totalCapExact) * 100 : 0;
 
   const filteredCategories = categories.filter((c) => {
     if (filter === 'alert') return c.overPaced;
@@ -285,7 +288,7 @@ export const BudgetRule503020Card: React.FC<CardProps> = ({
 
   const needsPct = denom > 0 ? Math.round((needsExact / denom) * 100) : (isSimpleFinConnected ? 0 : 48.5);
   const wantsPct = denom > 0 ? Math.round((wantsExact / denom) * 100) : (isSimpleFinConnected ? 0 : 24.5);
-  const savePct = denom > 0 ? Math.max(0, 100 - needsPct - wantsPct) : (isSimpleFinConnected ? 0 : 27.0);
+  const savePct = denom > 0 ? Math.round((saveExact / denom) * 100) : (isSimpleFinConnected ? 0 : 27.0);
 
   const metrics = [
     { label: 'Needs (50%)', targetPct: 50, actualPct: needsPct, actualAmt: needsAmt, color: '#3B82F6' },

@@ -1,18 +1,22 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useMemo, Suspense, lazy } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { RefreshCw, TrendingUp, AlertTriangle, Wallet, ArrowRightLeft, Banknote, LineChart, PiggyBank, ArrowDownCircle, ArrowUpCircle, Briefcase, CheckCircle2, Link2, ExternalLink, X, ShieldCheck, ChevronDown, Check, Layers, CreditCard, Repeat, Calendar, ChevronLeft, ChevronRight, Calculator, Users, User, Sliders, Settings, Trash2, Sparkles, Landmark, Building2, Clock, Sun, Moon } from 'lucide-react';
-import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, BarChart, Bar, Line, ReferenceLine, ComposedChart } from 'recharts';
+import { RefreshCw, AlertTriangle, Wallet, CheckCircle2, ExternalLink, X, ShieldCheck, Layers, Sliders, Settings, Sparkles, Sun, Moon } from 'lucide-react';
 import clsx from 'clsx';
 import { format, formatDistanceToNow } from 'date-fns';
 import { LayoutConfig, loadLayoutConfig, saveLayoutConfig, parseLayoutConfigObject, DisplayDensity, normalizeDensity, DEFAULT_LAYOUT } from './layoutConfig';
-import { renderCardComponent, CardRenderProps } from './components/CardRegistry';
+import { CardRenderProps } from './components/CardRegistry';
 import { TabCardRenderer } from './components/TabCardRenderer';
 import { RentalPropertyToolbar } from './components/RentalPropertyToolbar';
 import { BrandIcon } from './components/BrandIcon';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { PWAInstallButton } from './components/PWAInstallButton';
-import { AccountCategorizationModal } from './components/AccountCategorizationModal';
-import { SmartCategorizationRulesModal } from './components/SmartCategorizationRulesModal';
+
+const AccountCategorizationModal = lazy(() =>
+  import('./components/AccountCategorizationModal').then((m) => ({ default: m.AccountCategorizationModal }))
+);
+const SmartCategorizationRulesModal = lazy(() =>
+  import('./components/SmartCategorizationRulesModal').then((m) => ({ default: m.SmartCategorizationRulesModal }))
+);
 
 import {
   AccountCategory,
@@ -34,6 +38,8 @@ import {
   getAccountCategory,
   isAssetAccount,
   isLiabilityAccount,
+  getRealBankAssets,
+  getRealBankLiabilities,
 } from './lib/accountClassification';
 import { RentalProperty, MaintenanceExpense, PropertyUpgrade } from './types/rental';
 import {
@@ -44,10 +50,10 @@ import {
   loadPropertyUpgrades,
   savePropertyUpgrades,
   syncRentalDataFromServer,
+  calculateRentalMetrics,
 } from './lib/rentalStorage';
 import {
   loadZakatSettings,
-  saveZakatSettings,
   syncZakatSettingsFromServer,
 } from './components/dynamicCards/ZakatCalculatorCards';
 import {
@@ -60,6 +66,8 @@ import {
   invalidateTransactionCategoryCache,
   deduplicateAndSanitizeTransactions,
   isGenuineMerchantRefund,
+  isTrueIncomeTransaction,
+  computeNetSpendOutflow,
 } from './lib/transactionUtils';
 
 type Transaction = { id: string; date: string; amount: number; description: string; category: string; status: string; accountName: string; accountId?: string; };
@@ -138,11 +146,11 @@ export default function App() {
 
   const [activeTab, setActiveTab] = useState<'overview' | 'networth' | 'cash' | 'investments' | 'retirement' | 'spending' | 'income' | 'rentals' | 'zakat'>('overview');
 
-  // Touch swipe states
-  const [touchStartX, setTouchStartX] = useState<number | null>(null);
-  const [touchStartY, setTouchStartY] = useState<number | null>(null);
-  const [touchEndX, setTouchEndX] = useState<number | null>(null);
-  const [touchEndY, setTouchEndY] = useState<number | null>(null);
+  // Touch swipe refs (using refs avoids 60fps full-dashboard re-renders on every touchmove pixel)
+  const touchStartXRef = useRef<number | null>(null);
+  const touchStartYRef = useRef<number | null>(null);
+  const touchEndXRef = useRef<number | null>(null);
+  const touchEndYRef = useRef<number | null>(null);
 
   // Linked Account Custom Classifications, Visibility & Ownership (Dynamic tab routing)
   const [classifications, setClassifications] = useState<AccountClassificationMap>(() => loadAccountClassifications());
@@ -250,22 +258,26 @@ export default function App() {
     if (target?.closest('button, input, select, textarea, [role="slider"], .recharts-responsive-container, canvas, a')) {
       return;
     }
-    setTouchEndX(null);
-    setTouchEndY(null);
-    setTouchStartX(e.targetTouches[0].clientX);
-    setTouchStartY(e.targetTouches[0].clientY);
+    touchEndXRef.current = null;
+    touchEndYRef.current = null;
+    touchStartXRef.current = e.targetTouches[0].clientX;
+    touchStartYRef.current = e.targetTouches[0].clientY;
   };
 
   const handleTouchMove = (e: React.TouchEvent) => {
-    if (touchStartX === null) return;
-    setTouchEndX(e.targetTouches[0].clientX);
-    setTouchEndY(e.targetTouches[0].clientY);
+    if (touchStartXRef.current === null) return;
+    touchEndXRef.current = e.targetTouches[0].clientX;
+    touchEndYRef.current = e.targetTouches[0].clientY;
   };
 
   const handleTouchEnd = () => {
-    if (touchStartX === null || touchEndX === null || touchStartY === null || touchEndY === null) return;
-    const distanceX = touchStartX - touchEndX;
-    const distanceY = touchStartY - touchEndY;
+    const startX = touchStartXRef.current;
+    const endX = touchEndXRef.current;
+    const startY = touchStartYRef.current;
+    const endY = touchEndYRef.current;
+    if (startX === null || endX === null || startY === null || endY === null) return;
+    const distanceX = startX - endX;
+    const distanceY = startY - endY;
 
     // Only switch tabs if swipe was primarily horizontal and exceeded 60px
     if (Math.abs(distanceX) > Math.abs(distanceY) * 1.4 && Math.abs(distanceX) > 60) {
@@ -281,10 +293,10 @@ export default function App() {
         }
       }
     }
-    setTouchStartX(null);
-    setTouchStartY(null);
-    setTouchEndX(null);
-    setTouchEndY(null);
+    touchStartXRef.current = null;
+    touchStartYRef.current = null;
+    touchEndXRef.current = null;
+    touchEndYRef.current = null;
   };
   const [isSyncing, setIsSyncing] = useState(false);
   const [syncFeedback, setSyncFeedback] = useState<{ message: string; isError?: boolean } | null>(null);
@@ -345,10 +357,11 @@ export default function App() {
   const enrichedAccounts = React.useMemo(() => {
     return effectiveAccounts.map((acc) => ({
       ...acc,
+      name: customNames[acc.id] || acc.name,
       isHidden: isAccountHidden(acc, visibility),
       ownership: getAccountOwnership(acc, ownership),
     }));
-  }, [effectiveAccounts, visibility, ownership]);
+  }, [effectiveAccounts, customNames, visibility, ownership]);
 
   const activeVisibleAccounts = React.useMemo(() => {
     return enrichedAccounts.filter((acc) => !acc.isHidden);
@@ -629,7 +642,7 @@ export default function App() {
           if (typeof data.showZakatTab === 'boolean') {
             setShowZakatTab(data.showZakatTab);
             localStorage.setItem('finance_show_zakat_tab', String(data.showZakatTab));
-          } else {
+          } else if (localStorage.getItem('finance_show_zakat_tab') !== null) {
             const curZakat = localStorage.getItem('finance_show_zakat_tab') === 'true';
             needsServerPush = true;
             pushPayload.showZakatTab = curZakat;
@@ -638,7 +651,10 @@ export default function App() {
           // Sync Zakat settings
           if (data.zakatSettings && typeof data.zakatSettings === 'object') {
             syncZakatSettingsFromServer(data.zakatSettings);
-          } else {
+          } else if (
+            localStorage.getItem('personal_finance_zakat_settings_v1') !== null ||
+            localStorage.getItem('persoanal_finance_zakat_settings_v1') !== null
+          ) {
             const localZakat = loadZakatSettings();
             needsServerPush = true;
             pushPayload.zakatSettings = localZakat;
@@ -769,7 +785,7 @@ export default function App() {
   };
 
   useEffect(() => {
-    // Initial fetch
+    // Initial parallel fetch without waterfall blocking
     fetchSettingsAndLayout();
     fetchTransactions();
     fetchAccounts();
@@ -778,15 +794,17 @@ export default function App() {
     fetchSimpleFinStatus();
   }, []);
 
-  // Automated hourly client auto-sync (runs every 60 minutes = 3,600,000 ms)
+  // Refresh local accounts & transactions from backend hourly (backend handles actual SimpleFIN hourly sync job)
   useEffect(() => {
-    const hourlySyncInterval = setInterval(() => {
+    const hourlyRefreshInterval = setInterval(() => {
       if (simpleFinStatus?.connected) {
-        console.log('[Auto-Sync] Hourly automated client bank sync triggering...');
-        handleSync();
+        fetchTransactions();
+        fetchAccounts();
+        fetchAccountSnapshots();
+        fetchSimpleFinStatus();
       }
     }, 60 * 60 * 1000);
-    return () => clearInterval(hourlySyncInterval);
+    return () => clearInterval(hourlyRefreshInterval);
   }, [simpleFinStatus?.connected]);
 
   const getSyncTimestampInfo = (lastSyncedAt?: number | null) => {
@@ -892,30 +910,43 @@ export default function App() {
 
   const fetchTransactions = async () => {
     try {
-      // Sync local category rules and manual overrides with backend before loading transactions
+      // Fetch transactions immediately without blocking behind rules sync
+      const resPromise = fetch('/api/transactions', { headers: { 'Accept': 'application/json' } });
+
+      // Background sync of local category rules and manual overrides
       if (typeof window !== 'undefined' && window.localStorage) {
         try {
           const localRules = JSON.parse(localStorage.getItem('finance_learned_category_rules') || '[]');
           const localOverrides = JSON.parse(localStorage.getItem('finance_transaction_category_overrides') || '{}');
-          const syncRes = await fetch('/api/categories/rules/sync', {
+          fetch('/api/categories/rules/sync', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ rules: localRules, overrides: localOverrides }),
-          });
-          if (syncRes.ok) {
-            const syncData = await syncRes.json();
-            if (Array.isArray(syncData.rules)) {
-              localStorage.setItem('finance_learned_category_rules', JSON.stringify(syncData.rules));
-            }
-            if (syncData.overrides && typeof syncData.overrides === 'object') {
-              localStorage.setItem('finance_transaction_category_overrides', JSON.stringify(syncData.overrides));
-            }
-            invalidateTransactionCategoryCache();
-          }
+          })
+            .then((syncRes) => (syncRes.ok ? syncRes.json() : null))
+            .then((syncData) => {
+              if (!syncData) return;
+              if (Array.isArray(syncData.rules)) {
+                localStorage.setItem('finance_learned_category_rules', JSON.stringify(syncData.rules));
+              }
+              if (syncData.overrides && typeof syncData.overrides === 'object') {
+                localStorage.setItem('finance_transaction_category_overrides', JSON.stringify(syncData.overrides));
+              }
+              invalidateTransactionCategoryCache();
+              if (syncData.hasChanges) {
+                fetch('/api/transactions', { headers: { 'Accept': 'application/json' } })
+                  .then((r) => (r.ok ? r.json() : null))
+                  .then((updatedTxs) => {
+                    if (Array.isArray(updatedTxs)) setTransactions(updatedTxs);
+                  })
+                  .catch(() => {});
+              }
+            })
+            .catch(() => {});
         } catch {}
       }
 
-      const res = await fetch('/api/transactions', { headers: { 'Accept': 'application/json' } });
+      const res = await resPromise;
       const contentType = res.headers.get('content-type') || '';
       if (res.ok && contentType.includes('application/json')) {
         const data = await res.json();
@@ -1145,9 +1176,9 @@ export default function App() {
       }
 
       const priorYearAmount = !isLiveDataMode
-        ? Number(baselinePriorYear[m.fullDate.getMonth() % baselinePriorYear.length].toFixed(2))
-        : Number(Math.max(0, monthlyTotals[priorKey] || 0).toFixed(2));
-      const diffVsPrior = Number((amount - priorYearAmount).toFixed(2));
+        ? baselinePriorYear[m.fullDate.getMonth() % baselinePriorYear.length]
+        : Math.max(0, monthlyTotals[priorKey] || 0);
+      const diffVsPrior = amount - priorYearAmount;
       const pctVsPrior = priorYearAmount > 0
         ? Number((((amount - priorYearAmount) / priorYearAmount) * 100).toFixed(1))
         : 0;
@@ -1156,7 +1187,7 @@ export default function App() {
         month: m.month,
         year: m.year,
         fullDate: m.fullDate,
-        amount: Number(amount.toFixed(2)),
+        amount,
         priorYearAmount,
         diffVsPrior,
         pctVsPrior,
@@ -1167,13 +1198,13 @@ export default function App() {
   const avgMonthlySpend = React.useMemo(() => {
     if (!spendingBarData.length) return 0;
     const total = spendingBarData.reduce((acc, d) => acc + d.amount, 0);
-    return Number((total / spendingBarData.length).toFixed(2));
+    return total / spendingBarData.length;
   }, [spendingBarData]);
 
   const avgPriorYearSpend = React.useMemo(() => {
     if (!spendingBarData.length) return 0;
     const total = spendingBarData.reduce((acc, d) => acc + d.priorYearAmount, 0);
-    return Number((total / spendingBarData.length).toFixed(2));
+    return total / spendingBarData.length;
   }, [spendingBarData]);
 
   const totalYoYDiff = React.useMemo(() => {
@@ -1332,10 +1363,10 @@ export default function App() {
     return months.map((m, idx) => {
       const distance = months.length - 1 - idx;
       const factor = distance === 0 ? 1 : 1 / Math.pow(1.12, distance / 12);
-      const saahir = currentSaahir > 0 ? Number((currentSaahir * factor).toFixed(2)) : 0;
-      const yasmeen = currentYasmeen > 0 ? Number((currentYasmeen * factor).toFixed(2)) : 0;
-      const joint = currentJoint > 0 ? Number((currentJoint * factor).toFixed(2)) : 0;
-      const total = Number((saahir + yasmeen + joint).toFixed(2));
+      const saahir = currentSaahir > 0 ? currentSaahir * factor : 0;
+      const yasmeen = currentYasmeen > 0 ? currentYasmeen * factor : 0;
+      const joint = currentJoint > 0 ? currentJoint * factor : 0;
+      const total = saahir + yasmeen + joint;
 
       return {
         month: m.month,
@@ -1377,9 +1408,9 @@ export default function App() {
     return months.map((m, idx) => {
       const distance = months.length - 1 - idx;
       const factor = distance === 0 ? 1 : 1 / Math.pow(1.08, distance / 12);
-      const employerPlans = empBase > 0 ? Number((empBase * factor).toFixed(2)) : 0;
-      const rothIRAs = rothBase > 0 ? Number((rothBase * factor).toFixed(2)) : 0;
-      const total = Number((employerPlans + rothIRAs).toFixed(2));
+      const employerPlans = empBase > 0 ? empBase * factor : 0;
+      const rothIRAs = rothBase > 0 ? rothBase * factor : 0;
+      const total = employerPlans + rothIRAs;
 
       return {
         month: m.month,
@@ -1390,110 +1421,6 @@ export default function App() {
       };
     });
   }, [retirementTimeframe, activeRetirementAccounts, isSimpleFinConnected, retirementTotalBalance]);
-
-  // Combined Investments Monthly Data (Taxable Brokerage + Retirement Accounts)
-  const combinedPortfolioMonthlyData = React.useMemo(() => {
-    const months = getMonthsForTimeframe(investmentsTimeframe);
-    const liveInvestAccs = activeVisibleAccounts.filter(a =>
-      getAccountCategory(a, classifications) === 'investment_taxable'
-    );
-    const hasLiveInvestments = liveInvestAccs.length > 0;
-    const currentInvestTotal = hasLiveInvestments
-      ? liveInvestAccs.reduce((sum, a) => sum + Math.max(0, a.balance), 0)
-      : (isSimpleFinConnected ? 0 : 85100);
-
-    const vgAcc = liveInvestAccs.find(a => a.name.toLowerCase().includes('vanguard') || (a.orgName && a.orgName.toLowerCase().includes('vanguard')));
-    const fidAcc = liveInvestAccs.find(a => a.name.toLowerCase().includes('fidelity') || (a.orgName && a.orgName.toLowerCase().includes('fidelity')));
-
-    const currentVanguard = hasLiveInvestments
-      ? (vgAcc ? Math.max(0, vgAcc.balance) : currentInvestTotal * 0.7)
-      : (isSimpleFinConnected ? 0 : 62500);
-    const currentTaxable = hasLiveInvestments
-      ? (fidAcc ? Math.max(0, fidAcc.balance) : (vgAcc ? Math.max(0, currentInvestTotal - vgAcc.balance) : currentInvestTotal * 0.3))
-      : (isSimpleFinConnected ? 0 : 22600);
-
-    const currentEmployerPlans = isSimpleFinConnected ? (activeRetirementAccounts.length > 0 ? retirementTotalBalance * 0.75 : 0) : 83200;
-    const currentRothIRAs = isSimpleFinConnected ? (activeRetirementAccounts.length > 0 ? retirementTotalBalance * 0.25 : 0) : 26600;
-
-    return months.map((m, idx) => {
-      const distance = months.length - 1 - idx;
-      const vFactor = currentVanguard > 0 ? (1 - (distance * 0.013) + (Math.sin(distance * 1.2) * 0.008)) : 0;
-      const vanguard = Number((currentVanguard * vFactor).toFixed(2));
-
-      const tFactor = currentTaxable > 0 ? (1 - (distance * 0.014) + (Math.cos(distance * 1.3) * 0.009)) : 0;
-      const taxable = Number((currentTaxable * tFactor).toFixed(2));
-      const taxableTotal = Number((vanguard + taxable).toFixed(2));
-
-      const rEmpFactor = currentEmployerPlans > 0 ? (1 - (distance * 0.0125) + (Math.sin((distance + 1) * 1.1) * 0.007)) : 0;
-      const employerPlans = Number((currentEmployerPlans * rEmpFactor).toFixed(2));
-
-      const rRothFactor = currentRothIRAs > 0 ? (1 - (distance * 0.0135) + (Math.cos((distance + 2) * 1.1) * 0.007)) : 0;
-      const rothIRAs = Number((currentRothIRAs * rRothFactor).toFixed(2));
-      const retirementTotal = Number((employerPlans + rothIRAs).toFixed(2));
-
-      const grandTotal = Number((taxableTotal + retirementTotal).toFixed(2));
-
-      return {
-        month: m.month,
-        year: m.year,
-        vanguard,
-        taxable,
-        taxableTotal,
-        employerPlans,
-        rothIRAs,
-        retirementTotal,
-        total: grandTotal,
-        grandTotal,
-      };
-    });
-  }, [investmentsTimeframe, activeVisibleAccounts, classifications, isSimpleFinConnected, activeRetirementAccounts, retirementTotalBalance]);
-
-  // Combined 25-Year Long-Term Compound Growth Projection (Taxable + Retirement)
-  const combinedProjectionData = React.useMemo(() => {
-    const r = Math.pow(1 + (retirementAnnualReturn / 100), 1 / 12) - 1;
-    const currentYear = new Date().getFullYear();
-    const targetYears = Math.max(1, retirementTargetYear - currentYear);
-    const data = [];
-
-    const liveInvestAccs = activeVisibleAccounts.filter(a =>
-      getAccountCategory(a, classifications) === 'investment_taxable'
-    );
-    const initialTaxable = liveInvestAccs.length > 0
-      ? liveInvestAccs.reduce((sum, a) => sum + Math.max(0, a.balance), 0)
-      : (isSimpleFinConnected ? 0 : 85100);
-
-    let runningTaxable = initialTaxable;
-    let runningRetirement = retirementTotalBalance;
-    let runningCombined = runningTaxable + runningRetirement;
-    
-    const monthlyRetirement = retirementTotalMonthlyContribution;
-    const monthlyTaxable = isSimpleFinConnected ? (liveInvestAccs.length > 0 ? 500 : 0) : 1200;
-    const monthlyCombined = monthlyRetirement + monthlyTaxable;
-
-    data.push({
-      year: currentYear,
-      balance: Math.round(runningCombined),
-      taxable: Math.round(runningTaxable),
-      retirement: Math.round(runningRetirement),
-      contributions: Math.round(runningCombined),
-    });
-
-    for (let yr = 1; yr <= targetYears; yr++) {
-      for (let m = 0; m < 12; m++) {
-        runningTaxable = runningTaxable * (1 + r) + monthlyTaxable;
-        runningRetirement = runningRetirement * (1 + r) + monthlyRetirement;
-        runningCombined = runningTaxable + runningRetirement;
-      }
-      data.push({
-        year: currentYear + yr,
-        balance: Math.round(runningCombined),
-        taxable: Math.round(runningTaxable),
-        retirement: Math.round(runningRetirement),
-        contributions: Math.round((initialTaxable + retirementTotalBalance) + (monthlyCombined * yr * 12)),
-      });
-    }
-    return data;
-  }, [retirementTotalBalance, retirementTotalMonthlyContribution, retirementAnnualReturn, retirementTargetYear, activeVisibleAccounts, classifications, isSimpleFinConnected]);
 
   // Recurring Expenses Data (Dynamically detected from verified bank ledger transactions)
   const recurringExpensesList = React.useMemo(() => {
@@ -1541,7 +1468,7 @@ export default function App() {
       id: 'cc-2',
       name: 'Amex Gold',
       owner: 'wife' as const,
-      ownerLabel: 'Saahir',
+      ownerLabel: 'Yasmeen',
       last4: '1005',
       network: 'American Express',
       balance: 1150.00,
@@ -1655,27 +1582,19 @@ export default function App() {
   const filteredSpendingMonthlyData = React.useMemo(() => {
     return spendingBarData.map((d) => ({
       month: d.month,
-      current: d.amount,
-      priorYear: d.priorYearAmount,
+      current: Number(d.amount.toFixed(2)),
+      priorYear: Number(d.priorYearAmount.toFixed(2)),
     }));
   }, [spendingBarData]);
 
   const assetsLiabilitiesMonthlyData = React.useMemo(() => {
     const months = getMonthsForTimeframe(netWorthTimeframe);
-    const realAssets = activeVisibleAccounts
-      .filter(a => isAssetAccount(a, classifications))
-      .reduce((sum, a) => sum + Number(a.balance), 0);
+    const realAssets = getRealBankAssets(activeVisibleAccounts, classifications);
 
     const rentalValueTotal = rentalProperties.reduce((sum: number, p: any) => sum + (Number(p.estimatedMarketValue) || 0), 0);
     const currentAssets = realAssets + rentalValueTotal;
 
-    const realLiabilities = activeVisibleAccounts.filter(a => {
-      if (!isLiabilityAccount(a, classifications)) return false;
-      const t = (a.type || '').toLowerCase();
-      const n = (a.name || '').toLowerCase();
-      return !(t.includes('loan') || t.includes('mortgage') || n.includes('loan') || n.includes('mortgage'));
-    }).reduce((sum, a) => sum + Math.abs(Number(a.balance)), 0);
-
+    const realLiabilities = getRealBankLiabilities(activeVisibleAccounts, classifications);
     const rentalLiabilitiesTotal = rentalProperties.reduce((sum: number, p: any) => sum + (Number(p.mortgageBalance) || 0), 0);
 
     const currentLiabilities = realLiabilities + rentalLiabilitiesTotal;
@@ -1685,9 +1604,9 @@ export default function App() {
       const assetsGrowth = distance === 0 ? 1 : 1 / Math.pow(1.08, distance / 12);
       const liabilitiesFactor = distance === 0 ? 1 : 1 + (distance * 0.02);
 
-      const assets = Number((currentAssets * assetsGrowth).toFixed(2));
-      const liabilities = Number(Math.max(0, currentLiabilities * liabilitiesFactor).toFixed(2));
-      const netWorth = Number((assets - liabilities).toFixed(2));
+      const assets = currentAssets * assetsGrowth;
+      const liabilities = Math.max(0, currentLiabilities * liabilitiesFactor);
+      const netWorth = assets - liabilities;
 
       return {
         month: m.month,
@@ -1697,12 +1616,90 @@ export default function App() {
         netWorth,
       };
     });
-  }, [netWorthTimeframe, activeVisibleAccounts, rentalProperties]);
+  }, [netWorthTimeframe, activeVisibleAccounts, rentalProperties, classifications]);
+
+  // Precompute portfolio rollups once per data change instead of N times per card render
+  const computedRollups = useMemo(() => {
+    const totalRentalValue = rentalProperties.reduce((sum: number, p: any) => sum + (Number(p.estimatedMarketValue) || 0), 0);
+    const totalRentalMonthlyIncome = rentalProperties.reduce(
+      (sum: number, p: any) => sum + calculateRentalMetrics(p, rentalUpgrades, rentalExpenses).grossMonthlyRent,
+      0
+    );
+    const totalRentalLiabilities = rentalProperties.reduce((sum: number, p: any) => sum + (Number(p.mortgageBalance) || 0), 0);
+
+    const liquidAccounts = activeVisibleAccounts.filter((a: any) => getAccountCategory(a, classifications) === 'cash');
+    const realLiquidCash = liquidAccounts.reduce((sum: number, a: any) => sum + (Number(a.balance) || 0), 0);
+
+    const realBankAssets = getRealBankAssets(activeVisibleAccounts, classifications);
+    const realBankLiabilities = getRealBankLiabilities(activeVisibleAccounts, classifications);
+
+    const realTotalAssets = realBankAssets + totalRentalValue;
+    const realTotalLiabilities = realBankLiabilities + totalRentalLiabilities;
+    const realNetWorth = realTotalAssets - realTotalLiabilities;
+
+    const checkingAcc =
+      liquidAccounts.find((a: any) => (a.type || '').toLowerCase() === 'checking' || (a.name || '').toLowerCase().includes('check')) ||
+      liquidAccounts[0] ||
+      null;
+    const savingsAcc =
+      liquidAccounts.find(
+        (a: any) => ((a.type || '').toLowerCase() === 'savings' || (a.name || '').toLowerCase().includes('sav')) && a.id !== checkingAcc?.id
+      ) ||
+      (liquidAccounts.length > 1 ? liquidAccounts.find((a: any) => a.id !== checkingAcc?.id) : null) ||
+      null;
+
+    const investAccounts = activeVisibleAccounts.filter((a: any) => getAccountCategory(a, classifications) === 'investment_taxable');
+    const investTotal = investAccounts.reduce((sum: number, a: any) => sum + Math.max(0, Number(a.balance) || 0), 0);
+
+    const retAccs = activeVisibleAccounts.filter((a: any) => getAccountCategory(a, classifications) === 'investment_retirement');
+    const retirementTotal =
+      retirementTotalBalance || retAccs.reduce((sum: number, a: any) => sum + Math.max(0, Number(a.balance) || 0), 0);
+
+    const incomeTxs = effectiveTransactions.filter((t: any) =>
+      isTrueIncomeTransaction(t, activeVisibleAccounts, classifications, effectiveTransactions)
+    );
+    const incomeMonthsCount = Math.max(1, new Set(incomeTxs.map((t: any) => String(t.date || '').slice(0, 7)).filter(Boolean)).size);
+    const bankInflow = incomeTxs.reduce((sum: number, t: any) => sum + Number(t.amount), 0) / incomeMonthsCount;
+    const realInflow = bankInflow + totalRentalMonthlyIncome;
+
+    const realSpending =
+      totalSpending || Math.max(0, computeNetSpendOutflow(effectiveTransactions, activeVisibleAccounts, classifications));
+
+    return {
+      totalRentalValue,
+      totalRentalMonthlyIncome,
+      totalRentalLiabilities,
+      liquidAccounts,
+      realLiquidCash,
+      realBankAssets,
+      realBankLiabilities,
+      realTotalAssets,
+      realTotalLiabilities,
+      realNetWorth,
+      checkingAcc,
+      savingsAcc,
+      investAccounts,
+      investTotal,
+      retirementAccounts: retAccs,
+      retirementTotal,
+      realInflow,
+      realSpending,
+    };
+  }, [
+    rentalProperties,
+    rentalUpgrades,
+    rentalExpenses,
+    activeVisibleAccounts,
+    classifications,
+    retirementTotalBalance,
+    effectiveTransactions,
+    totalSpending,
+  ]);
 
   const pageVariants = {
-    initial: { opacity: 0, x: 20 },
-    animate: { opacity: 1, x: 0, transition: { duration: 0.2, ease: 'easeOut' } },
-    exit: { opacity: 0, x: -20, transition: { duration: 0.2, ease: 'easeIn' } }
+    initial: { opacity: 0 },
+    animate: { opacity: 1, transition: { duration: 0.12, ease: 'easeOut' } },
+    exit: { opacity: 0, transition: { duration: 0.05 } }
   };
 
   const cardRenderProps: CardRenderProps = {
@@ -1796,7 +1793,8 @@ export default function App() {
     classifications,
     fetchTransactions,
     fetchAccounts,
-  } as any;
+    computedRollups,
+  };
 
   const currentTabDensity = normalizeDensity(layoutConfig[activeTab]?.layoutDensity);
   const handleCycleDensity = () => {
@@ -2154,17 +2152,15 @@ export default function App() {
           />
         )}
 
-        <AnimatePresence mode="wait">
-          <TabCardRenderer
-            activeTab={activeTab}
-            layoutConfig={layoutConfig}
-            onChangeLayout={handleUpdateLayoutConfig}
-            cardProps={cardRenderProps}
-            pageVariants={pageVariants}
-            isEditMode={isEditLayoutMode}
-            setIsEditMode={setIsEditLayoutMode}
-          />
-        </AnimatePresence>
+        <TabCardRenderer
+          activeTab={activeTab}
+          layoutConfig={layoutConfig}
+          onChangeLayout={handleUpdateLayoutConfig}
+          cardProps={cardRenderProps}
+          pageVariants={pageVariants}
+          isEditMode={isEditLayoutMode}
+          setIsEditMode={setIsEditLayoutMode}
+        />
       </main>
 
       {/* SimpleFIN Bridge Modal */}
@@ -2448,28 +2444,34 @@ export default function App() {
       </AnimatePresence>
 
       {/* Linked Accounts & Tab Categorization Modal */}
-      <AccountCategorizationModal
-        isOpen={isCategorizationModalOpen}
-        onClose={() => setIsCategorizationModalOpen(false)}
-        accounts={enrichedAccounts}
-        classifications={classifications}
-        visibility={visibility}
-        ownership={ownership}
-        onUpdateClassification={handleUpdateClassification}
-        onUpdateVisibility={handleUpdateVisibility}
-        onUpdateOwnership={handleUpdateOwnership}
-        onResetClassifications={handleResetClassifications}
-        onUpdateAccountName={handleUpdateAccountName}
-      />
+      {isCategorizationModalOpen && (
+        <Suspense fallback={null}>
+          <AccountCategorizationModal
+            isOpen={isCategorizationModalOpen}
+            onClose={() => setIsCategorizationModalOpen(false)}
+            accounts={enrichedAccounts}
+            classifications={classifications}
+            visibility={visibility}
+            ownership={ownership}
+            onUpdateClassification={handleUpdateClassification}
+            onUpdateVisibility={handleUpdateVisibility}
+            onUpdateOwnership={handleUpdateOwnership}
+            onResetClassifications={handleResetClassifications}
+            onUpdateAccountName={handleUpdateAccountName}
+          />
+        </Suspense>
+      )}
 
       {/* Smart Categorization & Learning Engine Modal */}
-      <SmartCategorizationRulesModal
-        isOpen={isSmartRulesModalOpen}
-        onClose={() => setIsSmartRulesModalOpen(false)}
-        onRulesUpdated={fetchTransactions}
-      />
-
-
+      {isSmartRulesModalOpen && (
+        <Suspense fallback={null}>
+          <SmartCategorizationRulesModal
+            isOpen={isSmartRulesModalOpen}
+            onClose={() => setIsSmartRulesModalOpen(false)}
+            onRulesUpdated={fetchTransactions}
+          />
+        </Suspense>
+      )}
 
       <OfflineIndicator />
     </div>
