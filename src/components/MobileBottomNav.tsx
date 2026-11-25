@@ -5,7 +5,7 @@ import {
   PiggyBank, Landmark, ArrowDownLeft, Home, Sparkles, X
 } from 'lucide-react';
 import clsx from 'clsx';
-import { AppTabId } from './CommandPalette';
+import { AppTabId } from '../types';
 
 interface MobileBottomNavProps {
   activeTab: AppTabId;

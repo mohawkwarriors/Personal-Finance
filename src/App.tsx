@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef, Suspense, lazy } from 'react';
 import { motion, AnimatePresence, MotionConfig } from 'framer-motion';
-import { RefreshCw, AlertTriangle, Wallet, CheckCircle2, ExternalLink, X, ShieldCheck, Layers, Sliders, Settings, Sparkles, Sun, Moon, Eye, EyeOff, Search } from 'lucide-react';
+import { RefreshCw, AlertTriangle, Wallet, CheckCircle2, ExternalLink, X, ShieldCheck, Layers, Sliders, Settings, Sparkles, Sun, Moon } from 'lucide-react';
 import clsx from 'clsx';
 import { format, formatDistanceToNow } from 'date-fns';
 import { LayoutConfig, loadLayoutConfig, saveLayoutConfig, flushPendingLayoutSave, parseLayoutConfigObject, DisplayDensity, normalizeDensity, DEFAULT_LAYOUT } from './layoutConfig';
@@ -10,7 +10,6 @@ import { RentalPropertyToolbar } from './components/RentalPropertyToolbar';
 import { BrandIcon } from './components/BrandIcon';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { PWAInstallButton } from './components/PWAInstallButton';
-import { CommandPalette } from './components/CommandPalette';
 import { ToastBanner, ToastItem } from './components/ToastBanner';
 import { MobileBottomNav } from './components/MobileBottomNav';
 import { AccountDetailDrawer } from './components/AccountDetailDrawer';
@@ -173,25 +172,6 @@ export default function App() {
     pushToast(next === 'light' ? 'Light appearance' : 'Dark appearance', 'info');
   }, [colorMode, pushToast]);
 
-  const [isPrivacyMode, setIsPrivacyMode] = useState<boolean>(() => {
-    if (typeof window !== 'undefined' && window.localStorage) {
-      return localStorage.getItem('personal_finance_privacy_mode') === 'true';
-    }
-    return false;
-  });
-
-  const togglePrivacyMode = useCallback(() => {
-    setIsPrivacyMode((prev) => {
-      const next = !prev;
-      if (typeof window !== 'undefined') {
-        localStorage.setItem('personal_finance_privacy_mode', String(next));
-      }
-      pushToast(next ? 'Privacy mode enabled' : 'Balances revealed', 'info');
-      return next;
-    });
-  }, [pushToast]);
-
-  const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
   const [inspectedAccount, setInspectedAccount] = useState<any | null>(null);
 
   useEffect(() => {
@@ -202,20 +182,6 @@ export default function App() {
     window.addEventListener('open-account-drawer', handleOpenDrawer);
     return () => window.removeEventListener('open-account-drawer', handleOpenDrawer);
   }, []);
-
-  useEffect(() => {
-    const handleGlobalShortcuts = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
-        e.preventDefault();
-        setIsCommandPaletteOpen((prev) => !prev);
-      } else if ((e.metaKey || e.ctrlKey) && e.key === '.') {
-        e.preventDefault();
-        togglePrivacyMode();
-      }
-    };
-    window.addEventListener('keydown', handleGlobalShortcuts);
-    return () => window.removeEventListener('keydown', handleGlobalShortcuts);
-  }, [togglePrivacyMode]);
 
   const [showZakatTab, setShowZakatTab] = useState<boolean>(() => {
     return localStorage.getItem('finance_show_zakat_tab') === 'true'; // false by default
@@ -1972,7 +1938,6 @@ export default function App() {
   return (
     <MotionConfig reducedMotion="user">
     <div 
-      data-privacy={isPrivacyMode ? "true" : "false"}
       className={clsx(
         "min-h-screen font-sans antialiased transition-colors duration-200",
         colorMode === 'light' ? "theme-light" : "theme-dark",
@@ -2007,40 +1972,8 @@ export default function App() {
               </span>
             </div>
             
-            {/* Mobile Actions (Search, Privacy, Theme, Sync Status & Settings Gear) */}
+            {/* Mobile Actions (Theme, Sync Status & Settings Gear) */}
             <div className="flex items-center gap-1.5 md:hidden">
-              <button
-                type="button"
-                onClick={() => setIsCommandPaletteOpen(true)}
-                className={clsx(
-                  "min-h-[40px] min-w-[40px] p-2 rounded-xl border transition-all duration-150 cursor-pointer flex items-center justify-center active:scale-95",
-                  colorMode === 'light'
-                    ? "bg-white border-black/[0.08] text-zinc-700"
-                    : "bg-[#141417] border-white/[0.08] text-zinc-300"
-                )}
-                title="Quick Search & Commands"
-                aria-label="Quick Search & Commands"
-              >
-                <Search className="w-4 h-4" />
-              </button>
-
-              <button
-                type="button"
-                onClick={togglePrivacyMode}
-                className={clsx(
-                  "min-h-[40px] min-w-[40px] p-2 rounded-xl border transition-all duration-150 cursor-pointer flex items-center justify-center active:scale-95",
-                  isPrivacyMode
-                    ? "bg-emerald-500/15 border-emerald-500/30 text-emerald-500"
-                    : colorMode === 'light'
-                    ? "bg-white border-black/[0.08] text-zinc-700"
-                    : "bg-[#141417] border-white/[0.08] text-zinc-300"
-                )}
-                title={isPrivacyMode ? "Show Balances" : "Hide Balances"}
-                aria-label={isPrivacyMode ? "Show Balances" : "Hide Balances"}
-              >
-                {isPrivacyMode ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-              </button>
-
               <button
                 type="button"
                 onClick={toggleColorMode}
@@ -2150,30 +2083,6 @@ export default function App() {
 
           {/* Row 1 right-aligned actions on Desktop */}
           <div className="hidden md:flex items-center gap-2 shrink-0 ml-2">
-            {/* ⌘K Command Palette Trigger */}
-            <button
-              type="button"
-              onClick={() => setIsCommandPaletteOpen(true)}
-              title="Quick Search & Commands (⌘K)"
-              aria-label="Open Command Palette"
-              className={clsx(
-                "flex items-center gap-2 px-2.5 min-h-9 rounded-lg text-xs font-medium border transition-all duration-150 cursor-pointer",
-                colorMode === 'light'
-                  ? "bg-white hover:bg-zinc-50 border-black/[0.08] text-zinc-500 hover:text-zinc-900"
-                  : "bg-[#141417] hover:bg-[#1C1C21] border-white/[0.08] text-zinc-400 hover:text-zinc-200"
-              )}
-            >
-              <Search className="w-3.5 h-3.5" />
-              <kbd className={clsx(
-                "px-1.5 py-0.5 text-[10px] font-mono rounded border leading-none",
-                colorMode === 'light'
-                  ? "bg-zinc-100 border-black/[0.06] text-zinc-500"
-                  : "bg-zinc-900 border-white/[0.08] text-zinc-400"
-              )}>
-                ⌘K
-              </kbd>
-            </button>
-
             <button
               type="button"
               id="simplefin-config-btn"
@@ -2191,24 +2100,6 @@ export default function App() {
                 simpleFinStatus?.connected ? "bg-emerald-500" : "bg-amber-500"
               )} />
               <span>{simpleFinStatus?.connected ? 'Synced' : 'Connect Bank'}</span>
-            </button>
-
-            {/* Privacy Mode Toggle Button */}
-            <button
-              type="button"
-              onClick={togglePrivacyMode}
-              title={isPrivacyMode ? "Show Balances (⌘.)" : "Hide Balances (⌘.)"}
-              aria-label={isPrivacyMode ? "Show Balances" : "Hide Balances"}
-              className={clsx(
-                "w-9 h-9 rounded-lg border flex items-center justify-center transition-all shrink-0 cursor-pointer",
-                isPrivacyMode
-                  ? "bg-emerald-500/15 border-emerald-500/30 text-emerald-500"
-                  : colorMode === 'light'
-                  ? "bg-white hover:bg-zinc-50 border-black/[0.08] text-zinc-600"
-                  : "bg-[#141417] hover:bg-[#1C1C21] border-white/[0.08] text-zinc-400 hover:text-zinc-200"
-              )}
-            >
-              {isPrivacyMode ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
             </button>
 
             {/* Color Mode (Light/Dark) Toggle Button */}
@@ -2689,29 +2580,10 @@ export default function App() {
         onSelectTab={setActiveTab}
       />
 
-      <CommandPalette
-        isOpen={isCommandPaletteOpen}
-        onClose={() => setIsCommandPaletteOpen(false)}
-        colorMode={colorMode}
-        isPrivacyMode={isPrivacyMode}
-        isEditLayoutMode={isEditLayoutMode}
-        visibleTabs={visibleTabs}
-        accounts={enrichedAccounts}
-        onSelectTab={setActiveTab}
-        onTogglePrivacy={togglePrivacyMode}
-        onToggleColorMode={toggleColorMode}
-        onOpenSyncModal={() => { setIsConfigModalOpen(true); setConfigError(null); setConfigSuccess(null); }}
-        onToggleEditMode={() => handleToggleEditLayoutMode()}
-        onOpenAccountsModal={() => setIsCategorizationModalOpen(true)}
-        onOpenSmartRulesModal={() => setIsSmartRulesModalOpen(true)}
-        onInspectAccount={(acc) => setInspectedAccount(acc)}
-      />
-
       <AccountDetailDrawer
         account={inspectedAccount}
         transactions={transactions}
         colorMode={colorMode}
-        isPrivacyMode={isPrivacyMode}
         onClose={() => setInspectedAccount(null)}
         onNavigateTab={setActiveTab}
       />

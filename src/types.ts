@@ -1,3 +1,14 @@
+export type AppTabId =
+  | 'overview'
+  | 'networth'
+  | 'cash'
+  | 'investments'
+  | 'retirement'
+  | 'spending'
+  | 'income'
+  | 'rentals'
+  | 'zakat';
+
 export type AssetType = 'cash' | 'investment' | 'property' | 'crypto' | 'other';
 export type LiabilityType = 'mortgage' | 'loan' | 'credit' | 'other';
 

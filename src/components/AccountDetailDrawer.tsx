@@ -5,13 +5,12 @@ import {
   Wallet, TrendingUp, CreditCard, Landmark, ExternalLink
 } from 'lucide-react';
 import clsx from 'clsx';
-import { AppTabId } from './CommandPalette';
+import { AppTabId } from '../types';
 
 interface AccountDetailDrawerProps {
   account: any | null;
   transactions: any[];
   colorMode: 'dark' | 'light';
-  isPrivacyMode: boolean;
   onClose: () => void;
   onNavigateTab: (tab: AppTabId) => void;
 }
@@ -53,7 +52,6 @@ export const AccountDetailDrawer: React.FC<AccountDetailDrawerProps> = ({
   account,
   transactions,
   colorMode,
-  isPrivacyMode,
   onClose,
   onNavigateTab,
 }) => {
@@ -214,12 +212,7 @@ export const AccountDetailDrawer: React.FC<AccountDetailDrawerProps> = ({
                   <div className="text-[11px] uppercase tracking-wider text-zinc-500 font-medium">
                     Current Balance
                   </div>
-                  <div
-                    className={clsx(
-                      'text-3xl font-semibold kpi-hero kpi-value mt-0.5',
-                      isPrivacyMode && 'blur-[9px] select-none'
-                    )}
-                  >
+                  <div className="text-3xl font-semibold kpi-hero kpi-value mt-0.5">
                     {balance < 0 ? '-' : ''}${wholePart}
                     <span className="text-[0.65em] font-medium text-zinc-500">.{centsPart}</span>
                   </div>
@@ -254,23 +247,13 @@ export const AccountDetailDrawer: React.FC<AccountDetailDrawerProps> = ({
               >
                 <div>
                   <span className="text-[10px] text-zinc-500 block">Inflows</span>
-                  <span
-                    className={clsx(
-                      'text-xs font-semibold tabular-nums text-emerald-500 kpi-value',
-                      isPrivacyMode && 'blur-[6px] select-none'
-                    )}
-                  >
+                  <span className="text-xs font-semibold tabular-nums text-emerald-500 kpi-value">
                     +${summary.inflows.toLocaleString('en-US', { maximumFractionDigits: 0 })}
                   </span>
                 </div>
                 <div>
                   <span className="text-[10px] text-zinc-500 block">Outflows</span>
-                  <span
-                    className={clsx(
-                      'text-xs font-semibold tabular-nums text-rose-500 kpi-value',
-                      isPrivacyMode && 'blur-[6px] select-none'
-                    )}
-                  >
+                  <span className="text-xs font-semibold tabular-nums text-rose-500 kpi-value">
                     -${summary.outflows.toLocaleString('en-US', { maximumFractionDigits: 0 })}
                   </span>
                 </div>
@@ -374,8 +357,7 @@ export const AccountDetailDrawer: React.FC<AccountDetailDrawerProps> = ({
                       <div
                         className={clsx(
                           'text-xs font-semibold tabular-nums shrink-0 kpi-value',
-                          isPositive ? 'text-emerald-500' : isLight ? 'text-zinc-900' : 'text-zinc-200',
-                          isPrivacyMode && 'blur-[6px] select-none'
+                          isPositive ? 'text-emerald-500' : isLight ? 'text-zinc-900' : 'text-zinc-200'
                         )}
                       >
                         {isPositive ? '+' : '-'}$
