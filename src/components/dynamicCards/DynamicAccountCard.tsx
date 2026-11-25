@@ -80,8 +80,19 @@ export const DynamicAccountCard: React.FC<DynamicAccountCardProps> = ({
     Icon = LineChart;
   }
 
+  const showAvailableSubtitle =
+    availBalance !== null &&
+    Math.abs(availBalance - balance) > 0.005 &&
+    (isCash || isLiability || availBalance > 0);
+
   return (
-    <div className={clsx("w-full min-h-full flex flex-col justify-between select-text", padding)}>
+    <div
+      className={clsx(
+        "w-full h-full flex flex-col select-text",
+        isH1 ? "justify-center gap-1.5" : "justify-between",
+        padding
+      )}
+    >
       {/* Top Bar */}
       <div className="flex items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-2 min-w-0">
@@ -97,7 +108,7 @@ export const DynamicAccountCard: React.FC<DynamicAccountCardProps> = ({
               {customTitle}
             </h4>
             {orgName && orgName !== accName && (
-              <span className="text-xs md:text-[10px] text-zinc-500 block truncate leading-none mt-0.5">
+              <span className="text-xs md:text-[10px] text-zinc-500 block truncate leading-tight mt-0.5">
                 {orgName}
               </span>
             )}
@@ -118,20 +129,21 @@ export const DynamicAccountCard: React.FC<DynamicAccountCardProps> = ({
       </div>
 
       {/* Main Balance */}
-      <div className={clsx(isH1 ? "mt-auto pt-2" : "space-y-1 my-1")}>
-        <div>
-          <div className={clsx(
-            isH1 ? "text-xl sm:text-2xl" : isH2 ? "text-2xl sm:text-3xl" : "text-3xl sm:text-4xl",
-            "font-semibold tracking-tight tabular-nums text-[#F4F4F5] leading-tight"
-          )}>
-            {isLiability && balance > 0 ? '-' : balance < 0 ? '-' : ''}${Math.abs(balance).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-          </div>
-          {availBalance !== null && availBalance !== balance && (
-            <div className="text-xs md:text-[11px] text-zinc-400 mt-1 tabular-nums font-normal leading-normal">
-              Available: ${Math.max(0, availBalance).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-            </div>
-          )}
+      <div className={clsx(isH1 ? "flex items-baseline justify-between gap-2 min-w-0" : "space-y-1 my-1")}>
+        <div className={clsx(
+          isH1 ? "text-xl sm:text-2xl" : isH2 ? "text-2xl sm:text-3xl" : "text-3xl sm:text-4xl",
+          "font-semibold tracking-tight tabular-nums text-[#F4F4F5] leading-tight truncate"
+        )}>
+          {isLiability && balance > 0 ? '-' : balance < 0 ? '-' : ''}${Math.abs(balance).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
         </div>
+        {showAvailableSubtitle && (
+          <div className={clsx(
+            "text-[11px] text-zinc-400 tabular-nums font-normal shrink-0",
+            isH1 ? "leading-tight" : "mt-0.5 leading-normal"
+          )}>
+            Available: ${Math.max(0, availBalance!).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+          </div>
+        )}
       </div>
 
       {/* Detailed stats & recent activity for H2, H3, H4 */}
