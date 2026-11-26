@@ -17,15 +17,29 @@ export function loadFinanceTrackerData(): FinanceData {
   if (saved) {
     try {
       const parsed = JSON.parse(saved);
-      if (parsed && Array.isArray(parsed.liabilities)) {
-        parsed.liabilities = parsed.liabilities.filter((l: any) => {
-          const t = (l.type || '').toLowerCase();
-          const n = (l.name || '').toLowerCase();
-          return !(t.includes('loan') || t.includes('mortgage') || n.includes('loan') || n.includes('mortgage'));
-        });
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        return defaultFinanceData;
       }
-      return { ...defaultFinanceData, ...parsed };
-    } catch (e) {
+      const safeAssets = Array.isArray(parsed.assets) ? parsed.assets : [];
+      const safeLiabilities = Array.isArray(parsed.liabilities)
+        ? parsed.liabilities.filter((l: any) => {
+            if (!l || typeof l !== 'object') return false;
+            const t = String(l.type || '').toLowerCase();
+            const n = String(l.name || '').toLowerCase();
+            return !(t.includes('loan') || t.includes('mortgage') || n.includes('loan') || n.includes('mortgage'));
+          })
+        : [];
+      return {
+        ...defaultFinanceData,
+        ...parsed,
+        assets: safeAssets,
+        liabilities: safeLiabilities,
+        monthlyIncome: Number.isFinite(Number(parsed.monthlyIncome)) ? Number(parsed.monthlyIncome) : 0,
+        monthlyExpenses: Number.isFinite(Number(parsed.monthlyExpenses)) ? Number(parsed.monthlyExpenses) : 0,
+        anticipatedTaxesYearly: Number.isFinite(Number(parsed.anticipatedTaxesYearly)) ? Number(parsed.anticipatedTaxesYearly) : 0,
+      };
+    } catch {
+      try { localStorage.removeItem(STORAGE_KEY); } catch {}
       return defaultFinanceData;
     }
   }

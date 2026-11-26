@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
+import { usePrefersReducedMotion } from '../lib/motionConfig';
 
 interface CurrencyDisplayProps {
   value: number;
@@ -7,8 +8,69 @@ interface CurrencyDisplayProps {
   showCents?: boolean;
   /** When true, automatically hides .cents on < 640px screens for values >= $100,000 to prevent wrapping in 2-up mobile cards */
   compactLargeOnMobile?: boolean;
+  /** When true, renders place-value keyed vertical odometer digit reels so only changed digits roll smoothly */
+  animate?: boolean;
+  /** When true (with animate), flashes a compact zero-reflow delta badge when the value updates after mount */
+  showDeltaBadge?: boolean;
   className?: string;
   centsClassName?: string;
+}
+
+const ODO_DIGITS = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'] as const;
+
+const OdometerDigit: React.FC<{ digit: number; delayMs?: number }> = React.memo(function OdometerDigit({
+  digit,
+  delayMs = 0,
+}) {
+  return (
+    <span className="pf-odo-slot" aria-hidden="true">
+      <span
+        className="pf-odo-reel"
+        style={{
+          transform: `translate3d(0, -${digit * 1.2}em, 0)`,
+          transitionDelay: delayMs ? `${delayMs}ms` : undefined,
+        }}
+      >
+        {ODO_DIGITS.map((d) => (
+          <span key={d}>{d}</span>
+        ))}
+      </span>
+    </span>
+  );
+});
+
+function renderOdometerSegment(text: string, keyPrefix: string, fromRight = true) {
+  const chars = text.split('');
+  let digitIdxFromRight = 0;
+  const digitOrder = new Array<number>(chars.length).fill(-1);
+  if (fromRight) {
+    for (let i = chars.length - 1; i >= 0; i--) {
+      if (chars[i] >= '0' && chars[i] <= '9') {
+        digitOrder[i] = digitIdxFromRight++;
+      }
+    }
+  } else {
+    for (let i = 0; i < chars.length; i++) {
+      if (chars[i] >= '0' && chars[i] <= '9') {
+        digitOrder[i] = i;
+      }
+    }
+  }
+
+  return chars.map((ch, idx) => {
+    const isDigit = ch >= '0' && ch <= '9';
+    if (!isDigit) {
+      const staticKey = fromRight ? `${keyPrefix}-sep-${chars.length - 1 - idx}` : `${keyPrefix}-sep-${idx}`;
+      return (
+        <span key={staticKey} aria-hidden="true">
+          {ch}
+        </span>
+      );
+    }
+    const place = digitOrder[idx];
+    const delayMs = fromRight ? Math.min(place, 5) * 16 : 0;
+    return <OdometerDigit key={`${keyPrefix}-p${place}`} digit={Number(ch)} delayMs={delayMs} />;
+  });
 }
 
 /**
@@ -21,11 +83,37 @@ export const CurrencyDisplay: React.FC<CurrencyDisplayProps> = ({
   showSign = 'auto',
   showCents = true,
   compactLargeOnMobile = true,
+  animate = false,
+  showDeltaBadge = false,
   className,
   centsClassName,
 }) => {
+  const prefersReducedMotion = usePrefersReducedMotion();
   const safeVal = Number.isFinite(value) ? value : 0;
   const absVal = Math.abs(safeVal);
+
+  const prevValRef = useRef<number>(safeVal);
+  const [deltaFlash, setDeltaFlash] = useState<{ key: number; diff: number } | null>(null);
+
+  useEffect(() => {
+    const prev = prevValRef.current;
+    prevValRef.current = safeVal;
+    if (!animate || !showDeltaBadge || prefersReducedMotion) {
+      setDeltaFlash(null);
+      return;
+    }
+    const diff = safeVal - prev;
+    if (Math.abs(diff) < 0.01) return;
+    const nextKey = Date.now();
+    setDeltaFlash({ key: nextKey, diff });
+    const timer = window.setTimeout(() => {
+      setDeltaFlash((cur) => (cur && cur.key === nextKey ? null : cur));
+    }, 1700);
+    return () => {
+      window.clearTimeout(timer);
+      setDeltaFlash((cur) => (cur && cur.key === nextKey ? null : cur));
+    };
+  }, [safeVal, animate, showDeltaBadge, prefersReducedMotion]);
 
   let prefix = '';
   if (showSign === 'always') {
@@ -44,21 +132,64 @@ export const CurrencyDisplay: React.FC<CurrencyDisplayProps> = ({
   const centsPart = dotIdx >= 0 ? formatted.slice(dotIdx) : '';
 
   const hideCentsMobile = compactLargeOnMobile && absVal >= 100_000;
+  const useOdometer = animate && !prefersReducedMotion;
+  const fullAccessibleLabel = `${prefix}$${formatted}`;
 
   return (
-    <span className={clsx('kpi-hero tabular-nums whitespace-nowrap inline-flex items-baseline', className)}>
-      <span>
-        {prefix}${wholePart}
-      </span>
-      {showCents && centsPart && (
+    <span
+      className={clsx('relative kpi-hero tabular-nums whitespace-nowrap inline-flex items-baseline', className)}
+    >
+      {useOdometer ? (
+        <>
+          <span className="sr-only">{fullAccessibleLabel}</span>
+          <span className="inline-flex items-baseline select-none" aria-hidden="true">
+            <span>{prefix}$</span>
+            {renderOdometerSegment(wholePart, 'w', true)}
+          </span>
+          {showCents && centsPart && (
+            <span
+              aria-hidden="true"
+              className={clsx(
+                'opacity-65 text-[0.72em] font-medium inline-flex items-baseline select-none',
+                hideCentsMobile && 'hidden sm:inline-flex',
+                centsClassName
+              )}
+            >
+              {renderOdometerSegment(centsPart, 'c', false)}
+            </span>
+          )}
+        </>
+      ) : (
+        <>
+          <span>
+            {prefix}${wholePart}
+          </span>
+          {showCents && centsPart && (
+            <span
+              className={clsx(
+                'opacity-65 text-[0.72em] font-medium',
+                hideCentsMobile && 'hidden sm:inline',
+                centsClassName
+              )}
+            >
+              {centsPart}
+            </span>
+          )}
+        </>
+      )}
+
+      {deltaFlash && (
         <span
+          key={deltaFlash.key}
+          aria-hidden="true"
           className={clsx(
-            'opacity-65 text-[0.72em] font-medium',
-            hideCentsMobile && 'hidden sm:inline',
-            centsClassName
+            'pf-delta-pop pointer-events-none absolute -top-4 right-0 text-[10px] font-semibold tabular-nums px-1.5 py-0.5 rounded-[4px] border shadow-xs',
+            deltaFlash.diff > 0
+              ? 'bg-[var(--pf-pos-bg)] border-[var(--pf-pos)]/30 text-[var(--pf-pos-ink)]'
+              : 'bg-[var(--pf-neg-bg)] border-[var(--pf-neg)]/30 text-[var(--pf-neg-ink)]'
           )}
         >
-          {centsPart}
+          {formatCompactBalance(deltaFlash.diff, true)}
         </span>
       )}
     </span>

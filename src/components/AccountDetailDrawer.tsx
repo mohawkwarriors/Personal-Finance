@@ -16,6 +16,7 @@ import clsx from 'clsx';
 import { AppTabId } from '../types';
 import { CurrencyDisplay } from './CurrencyDisplay';
 import { useModalBehavior } from '../hooks/useModalBehavior';
+import { SPRING_SHEET, BACKDROP_ENTER, EXIT_FAST } from '../lib/motionConfig';
 
 interface AccountDetailDrawerProps {
   account: any | null;
@@ -35,6 +36,7 @@ function getTabForCategory(category?: string): AppTabId {
       return 'retirement';
     case 'credit_card':
     case 'loan':
+    case 'loan_debt':
       return 'spending';
     default:
       return 'networth';
@@ -52,7 +54,8 @@ function formatCategoryLabel(category?: string): string {
     case 'credit_card':
       return 'Credit Card';
     case 'loan':
-      return 'Loan / Liability';
+    case 'loan_debt':
+      return 'Loan / Debt';
     default:
       return 'Account';
   }
@@ -138,9 +141,8 @@ export const AccountDetailDrawer: React.FC<AccountDetailDrawerProps> = ({
         <motion.div
           ref={modalRef}
           initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.16 }}
+          animate={{ opacity: 1, transition: BACKDROP_ENTER }}
+          exit={{ opacity: 0, transition: EXIT_FAST }}
           onClick={onClose}
           className="fixed inset-0 z-[95] bg-black/55 backdrop-blur-xs flex items-end md:items-stretch justify-end"
           role="dialog"
@@ -148,11 +150,9 @@ export const AccountDetailDrawer: React.FC<AccountDetailDrawerProps> = ({
           aria-label={`${account.name} details`}
         >
           <motion.aside
-            key={isMobileViewport ? 'mobile-sheet' : 'desktop-drawer'}
             initial={isMobileViewport ? { y: '100%', opacity: 0.9 } : { x: '100%', opacity: 0.9 }}
-            animate={isMobileViewport ? { y: 0, opacity: 1 } : { x: 0, opacity: 1 }}
-            exit={isMobileViewport ? { y: '100%', opacity: 0.9 } : { x: '100%', opacity: 0.9 }}
-            transition={{ type: 'spring', stiffness: 380, damping: 36 }}
+            animate={{ x: 0, y: 0, opacity: 1, transition: SPRING_SHEET }}
+            exit={isMobileViewport ? { y: '100%', opacity: 0.9, transition: EXIT_FAST } : { x: '100%', opacity: 0.9, transition: EXIT_FAST }}
             onClick={(e) => e.stopPropagation()}
             className="w-full md:max-w-md h-[86vh] md:h-full rounded-t-[16px] md:rounded-none md:rounded-l-[10px] border-t md:border-t-0 md:border-l border-[var(--pf-border-strong)] bg-[var(--pf-surface)] text-[var(--pf-ink)] flex flex-col overflow-hidden shadow-2xl"
           >
@@ -175,7 +175,7 @@ export const AccountDetailDrawer: React.FC<AccountDetailDrawerProps> = ({
                         <>
                           <Building2 className="w-3 h-3 shrink-0" />
                           <span className="truncate">{account.orgName}</span>
-                          <span>·</span>
+                          <span aria-hidden="true">·</span>
                         </>
                       )}
                       <span>{formatCategoryLabel(cat)}</span>
@@ -186,7 +186,7 @@ export const AccountDetailDrawer: React.FC<AccountDetailDrawerProps> = ({
                 <button
                   type="button"
                   onClick={onClose}
-                  className="p-2 rounded-[6px] text-[var(--pf-ink-muted)] hover:bg-[var(--pf-surface-alt)] hover:text-[var(--pf-ink)] transition-colors cursor-pointer shrink-0"
+                  className="pf-pressable p-2 min-h-[44px] min-w-[44px] md:min-h-0 md:min-w-0 flex items-center justify-center rounded-[6px] text-[var(--pf-ink-muted)] hover:bg-[var(--pf-surface-alt)] hover:text-[var(--pf-ink)] transition-colors cursor-pointer shrink-0"
                   aria-label="Close account details"
                 >
                   <X className="w-4 h-4" />
@@ -202,6 +202,7 @@ export const AccountDetailDrawer: React.FC<AccountDetailDrawerProps> = ({
                   <div className="mt-0.5">
                     <CurrencyDisplay
                       value={balance}
+                      animate
                       compactLargeOnMobile={false}
                       className="text-3xl font-semibold text-[var(--pf-ink)]"
                     />
@@ -214,7 +215,7 @@ export const AccountDetailDrawer: React.FC<AccountDetailDrawerProps> = ({
                     onNavigateTab(getTabForCategory(cat));
                     onClose();
                   }}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[6px] text-xs font-medium border border-[var(--pf-border)] bg-[var(--pf-surface-alt)] hover:border-[var(--pf-border-strong)] text-[var(--pf-ink)] transition-colors cursor-pointer shrink-0"
+                  className="pf-pressable inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[6px] text-xs font-medium border border-[var(--pf-border)] bg-[var(--pf-surface-alt)] hover:border-[var(--pf-border-strong)] text-[var(--pf-ink)] transition-colors cursor-pointer shrink-0"
                 >
                   <span>Open Tab</span>
                   <ExternalLink className="w-3 h-3" />

@@ -42,6 +42,8 @@ export class ErrorBoundary extends React.Component<Props, State> {
       localStorage.removeItem('finance_dashboard_tab_layouts_v9');
       localStorage.removeItem('finance_dashboard_tab_layouts_stable');
       localStorage.removeItem('finance_layout_last_updated_at');
+      localStorage.removeItem('finance_transaction_category_overrides');
+      localStorage.removeItem('finance_learned_category_rules');
     } catch {}
     window.location.reload();
   };

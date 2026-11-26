@@ -5,6 +5,7 @@ type CloseHandler = () => void;
 interface ModalStackEntry {
   id: number;
   onClose: CloseHandler;
+  getElement: () => HTMLElement | null;
 }
 
 let nextModalId = 1;
@@ -17,6 +18,10 @@ const FOCUSABLE_SELECTOR =
 
 function getTopmostDialogElement(): HTMLElement | null {
   if (typeof document === 'undefined') return null;
+  for (let i = activeModalStack.length - 1; i >= 0; i--) {
+    const el = activeModalStack[i].getElement();
+    if (el && document.contains(el)) return el;
+  }
   const dialogs = Array.from(
     document.querySelectorAll<HTMLElement>('[role="dialog"][aria-modal="true"], [role="dialog"]')
   );
@@ -27,7 +32,6 @@ function handleGlobalModalKeyDown(e: KeyboardEvent) {
   if (activeModalStack.length === 0) return;
 
   if (e.key === 'Escape') {
-    const activeEl = document.activeElement as HTMLElement | null;
     // Allow inline rename inputs that handle Escape locally to run first if they call preventDefault
     if (e.defaultPrevented) return;
     const topEntry = activeModalStack[activeModalStack.length - 1];
@@ -104,6 +108,7 @@ export function useModalBehavior(isOpen: boolean, onClose: () => void) {
     activeModalStack.push({
       id,
       onClose: () => onCloseRef.current(),
+      getElement: () => modalRef.current,
     });
     ensureGlobalListener();
 

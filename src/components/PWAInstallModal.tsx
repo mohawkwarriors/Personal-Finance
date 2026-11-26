@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Download,
   Smartphone,
@@ -18,6 +19,7 @@ import {
 import clsx from 'clsx';
 import { usePWAInstall } from './usePWAInstall';
 import { BrandIcon } from './BrandIcon';
+import { useModalBehavior } from '../hooks/useModalBehavior';
 
 const GithubIcon: React.FC<{ className?: string }> = ({ className = "w-4 h-4" }) => (
   <svg className={className} fill="currentColor" viewBox="0 0 24 24" aria-hidden="true">
@@ -31,6 +33,7 @@ interface PWAInstallModalProps {
 }
 
 export const PWAInstallModal: React.FC<PWAInstallModalProps> = ({ isOpen, onClose }) => {
+  const modalRef = useModalBehavior(isOpen, onClose);
   const { isInstallable, isInstalled, isIOS, isAndroid, install } = usePWAInstall();
   const [activeTab, setActiveTab] = useState<'pwa' | 'apk' | 'ios' | 'zimaos'>(isIOS ? 'ios' : 'pwa');
   const [hasCopiedWorkflow, setHasCopiedWorkflow] = useState(false);
@@ -39,7 +42,7 @@ export const PWAInstallModal: React.FC<PWAInstallModalProps> = ({ isOpen, onClos
   const [installStatus, setInstallStatus] = useState<string | null>(null);
   const [iconError, setIconError] = useState(false);
 
-  if (!isOpen) return null;
+  if (!isOpen || typeof document === 'undefined') return null;
 
   const currentAppUrl = typeof window !== 'undefined' ? window.location.origin : '';
   const svgIconUrl = `${currentAppUrl}/icon.svg`;
@@ -112,12 +115,14 @@ jobs:
     setTimeout(() => setHasCopiedWorkflow(false), 2000);
   };
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm animate-fadeIn"
+      ref={modalRef}
+      className="fixed inset-0 z-[80] flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm animate-fadeIn"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
+      aria-label="Install Personal Finance App"
     >
       <div 
         className="w-full max-w-xl bg-[#121214] border border-[#27272A] rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]"
@@ -248,9 +253,9 @@ jobs:
 
               {/* Manual Chrome Menu Instructions */}
               <div className="space-y-2">
-                <h4 className="text-xs font-semibold text-zinc-300 uppercase tracking-wider">
+                <h3 className="text-xs font-semibold text-zinc-300 uppercase tracking-wider">
                   If the browser prompt does not pop up automatically:
-                </h4>
+                </h3>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
                   <div className="p-3 rounded-xl bg-[#18181B] border border-[#27272A]">
                     <span className="w-5 h-5 rounded-full bg-zinc-800 text-zinc-300 flex items-center justify-center font-bold text-[10px] mb-2">1</span>
@@ -428,7 +433,7 @@ jobs:
                     )}
                   </div>
                   <div>
-                    <h4 className="text-sm font-bold text-zinc-100">Official Emerald Sigil Icon</h4>
+                    <h3 className="text-sm font-bold text-zinc-100">Official Emerald Sigil Icon</h3>
                     <p className="text-xs text-zinc-400">Identical high-res logo used for Web, Android WebAPK, PWA & ZimaOS containers</p>
                   </div>
                 </div>
@@ -487,9 +492,9 @@ jobs:
 
               {/* 3-Step ZimaOS Instructions */}
               <div className="space-y-2">
-                <h4 className="text-xs font-semibold text-zinc-300 uppercase tracking-wider">
+                <h3 className="text-xs font-semibold text-zinc-300 uppercase tracking-wider">
                   3-Step ZimaOS / CasaOS Instructions:
-                </h4>
+                </h3>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
                   <div className="p-3 rounded-xl bg-[#18181B] border border-[#27272A]">
                     <span className="w-5 h-5 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center font-bold text-[10px] mb-2">1</span>
@@ -519,13 +524,15 @@ jobs:
             <span>Standalone PWA & WebAPK Ready</span>
           </div>
           <button
+            type="button"
             onClick={onClose}
-            className="px-4 py-2 rounded-xl bg-[#27272A] hover:bg-zinc-700 text-zinc-200 text-xs font-semibold transition cursor-pointer"
+            className="min-h-[44px] sm:min-h-0 px-4 py-2 rounded-xl bg-[#27272A] hover:bg-zinc-700 text-zinc-200 text-xs font-semibold transition cursor-pointer"
           >
             Done
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };

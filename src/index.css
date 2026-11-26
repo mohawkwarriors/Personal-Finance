@@ -26,16 +26,24 @@
 
   --pf-accent: #5C9CE6;
   --pf-accent-ink: #7FB5F2;
+  --pf-on-accent: #0B0E11;
   --pf-accent-bg: rgba(92, 156, 230, 0.15);
   --pf-pos: #64B88E;
   --pf-pos-ink: #64B88E;
+  --pf-on-pos: #0B0E11;
   --pf-pos-bg: rgba(100, 184, 142, 0.14);
   --pf-ochre: #D9A760;
   --pf-ochre-ink: #D9A760;
   --pf-ochre-bg: rgba(217, 167, 96, 0.14);
   --pf-neg: #E07A70;
-  --pf-neg-ink: #E07A70;
+  --pf-neg-ink: #EA8B82;
   --pf-neg-bg: rgba(224, 122, 112, 0.14);
+
+  /* Theme-aware Sankey SVG text tokens (>= 5:1 contrast on card surface) */
+  --pf-sankey-emerald: #34D399;
+  --pf-sankey-cyan: #22D3EE;
+  --pf-sankey-amber: #FBBF24;
+  --pf-sankey-surplus: #6EE7B7;
 
   --pf-active-bg: #292E33;
   --pf-active-ink: #FFFFFF;
@@ -70,21 +78,29 @@
   --pf-border: rgba(15, 23, 42, 0.08);
   --pf-border-strong: rgba(15, 23, 42, 0.15);
   --pf-ink: #0F172A;
-  --pf-ink-sec: #475569;
-  --pf-ink-muted: #64748B;
+  --pf-ink-sec: #3F4E63;
+  --pf-ink-muted: #4B596E;
 
-  --pf-accent: #2D6CDF;
-  --pf-accent-ink: #1F57BF;
-  --pf-accent-bg: rgba(45, 108, 223, 0.10);
-  --pf-pos: #277954;
-  --pf-pos-ink: #277954;
-  --pf-pos-bg: rgba(39, 121, 84, 0.10);
-  --pf-ochre: #C48A34;
-  --pf-ochre-ink: #A36F22;
-  --pf-ochre-bg: rgba(196, 138, 52, 0.10);
-  --pf-neg: #C2493D;
-  --pf-neg-ink: #C2493D;
-  --pf-neg-bg: rgba(194, 73, 61, 0.10);
+  --pf-accent: #2563EB;
+  --pf-accent-ink: #1D4ED8;
+  --pf-on-accent: #FFFFFF;
+  --pf-accent-bg: rgba(37, 99, 235, 0.10);
+  --pf-pos: #1E6B47;
+  --pf-pos-ink: #1A6241;
+  --pf-on-pos: #FFFFFF;
+  --pf-pos-bg: rgba(30, 107, 71, 0.10);
+  --pf-ochre: #A36F22;
+  --pf-ochre-ink: #8C5B15;
+  --pf-ochre-bg: rgba(163, 111, 34, 0.10);
+  --pf-neg: #B0352B;
+  --pf-neg-ink: #A8342A;
+  --pf-neg-bg: rgba(176, 53, 43, 0.10);
+
+  /* Theme-aware Sankey SVG text tokens (>= 5:1 contrast on #FFFFFF) */
+  --pf-sankey-emerald: #047857;
+  --pf-sankey-cyan: #0E7490;
+  --pf-sankey-amber: #B45309;
+  --pf-sankey-surplus: #065F46;
 
   --pf-active-bg: rgba(15, 23, 42, 0.06);
   --pf-active-ink: #0F172A;
@@ -166,27 +182,54 @@ th,
 }
 
 /* =========================================================================
-   Option A Crisp Hairline Bento Card Elevation
+   Option A Crisp Hairline Bento Card Elevation + Expressive GPU Polish
    ========================================================================= */
+:root {
+  --pf-ease-expressive: cubic-bezier(0.16, 1, 0.3, 1);
+  --pf-ease-spring-meter: cubic-bezier(0.34, 1.25, 0.64, 1);
+}
+
 .bento-card {
   border-radius: var(--pf-radius-card);
   background-color: var(--pf-surface);
   border-color: var(--pf-border);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.28);
-  transition: border-color 160ms ease, box-shadow 180ms ease, background-color 180ms ease;
+  transition: transform 180ms var(--pf-ease-expressive), border-color 160ms ease, box-shadow 200ms ease, background-color 180ms ease;
+}
+.bento-card::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 220ms ease;
+  background: radial-gradient(240px circle at var(--pf-mx, 50%) var(--pf-my, 50%), rgba(92, 156, 230, 0.085), transparent 68%);
+  z-index: 0;
 }
 .bento-card:hover {
   border-color: var(--pf-border-strong);
-  box-shadow: 0 4px 14px -4px rgba(0, 0, 0, 0.36);
+  box-shadow: 0 8px 22px -8px rgba(0, 0, 0, 0.44);
+}
+@media (hover: hover) and (pointer: fine) {
+  .bento-card:not([data-edit-mode="true"]):not([data-dragging="true"]):hover {
+    transform: translateY(-2px);
+  }
+  .bento-card:not([data-edit-mode="true"]):not([data-dragging="true"]):hover::before {
+    opacity: 1;
+  }
 }
 .theme-light .bento-card {
   background-color: var(--pf-surface);
   border-color: var(--pf-border);
   box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 12px rgba(15, 23, 42, 0.03);
 }
+.theme-light .bento-card::before {
+  background: radial-gradient(240px circle at var(--pf-mx, 50%) var(--pf-my, 50%), rgba(45, 108, 223, 0.055), transparent 68%);
+}
 .theme-light .bento-card:hover {
   border-color: var(--pf-border-strong);
-  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.06), 0 8px 20px -4px rgba(15, 23, 42, 0.05);
+  box-shadow: 0 4px 10px rgba(15, 23, 42, 0.06), 0 12px 24px -6px rgba(15, 23, 42, 0.07);
 }
 
 /* Zero-CLS Shimmer Skeleton */
@@ -269,8 +312,51 @@ th,
   color: var(--pf-ink-sec) !important;
 }
 
-.theme-dark .text-\[\#71717A\] {
+.theme-dark .text-\[\#71717A\],
+.theme-dark .text-zinc-500 {
   color: var(--pf-ink-muted) !important;
+}
+
+/* Guarantee >= 7:1 WCAG AA contrast on solid --pf-accent and --pf-pos fills in Dark Mode */
+.theme-dark .bg-\[var\(--pf-accent\)\],
+.theme-dark .bg-\[var\(--pf-accent\)\] .text-white,
+.theme-dark button.bg-\[var\(--pf-accent\)\] {
+  color: var(--pf-on-accent) !important;
+}
+.theme-dark .bg-\[var\(--pf-pos\)\],
+.theme-dark .bg-\[var\(--pf-pos\)\] .text-white,
+.theme-dark button.bg-\[var\(--pf-pos\)\] {
+  color: var(--pf-on-pos) !important;
+}
+
+/* Suppress mass CSS transitions during single-frame Dark/Light theme flip */
+.theme-switching,
+.theme-switching *,
+.theme-switching *::before,
+.theme-switching *::after {
+  transition: none !important;
+}
+
+/* Global WCAG AA contrast for Recharts v2 & v3 axis ticks & reference labels */
+.theme-dark .recharts-cartesian-axis-tick text,
+.theme-dark .recharts-cartesian-axis-tick tspan,
+.theme-dark .recharts-cartesian-axis-tick-label text,
+.theme-dark .recharts-cartesian-axis-tick-label tspan,
+.theme-dark .recharts-cartesian-axis-tick-value,
+.theme-dark .recharts-cartesian-axis-tick-value tspan {
+  fill: #9CA3AF !important;
+}
+.theme-light .recharts-cartesian-axis-tick text,
+.theme-light .recharts-cartesian-axis-tick tspan,
+.theme-light .recharts-cartesian-axis-tick-label text,
+.theme-light .recharts-cartesian-axis-tick-label tspan,
+.theme-light .recharts-cartesian-axis-tick-value,
+.theme-light .recharts-cartesian-axis-tick-value tspan {
+  fill: #475569 !important;
+}
+.theme-light .recharts-reference-line-label,
+.theme-light .recharts-reference-line-label tspan {
+  fill: #047857 !important;
 }
 
 /* Nordic Semantic Accents in Dark Mode */
@@ -318,9 +404,11 @@ th,
   color: var(--pf-ink) !important;
 }
 
-/* Preserve crisp white ink on all solid-fill primary/status buttons & badges */
+/* Preserve crisp white ink (>= 4.5:1) on all solid-fill primary/status buttons & badges */
 .theme-light .bg-blue-600,
 .theme-light .bg-blue-600 .text-white,
+.theme-light .bg-emerald-700,
+.theme-light .bg-emerald-700 .text-white,
 .theme-light .bg-emerald-600,
 .theme-light .bg-emerald-600 .text-white,
 .theme-light .bg-emerald-500,
@@ -346,6 +434,7 @@ th,
 .theme-light .bg-\[var\(--pf-ochre\)\],
 .theme-light .bg-\[var\(--pf-ochre\)\] .text-white,
 .theme-light button.bg-blue-600,
+.theme-light button.bg-emerald-700,
 .theme-light button.bg-emerald-600,
 .theme-light button.bg-emerald-500,
 .theme-light button.bg-rose-600,
@@ -359,6 +448,30 @@ th,
 .theme-light button.bg-\[var\(--pf-neg\)\],
 .theme-light button.bg-\[var\(--pf-ochre\)\] {
   color: #FFFFFF !important;
+}
+
+/* Deepen solid emerald-500/emerald-600 interactive buttons in Light Mode for >= 5.4:1 AA contrast */
+.theme-light button.bg-emerald-500,
+.theme-light a.bg-emerald-500,
+.theme-light button.bg-emerald-600,
+.theme-light a.bg-emerald-600 {
+  background-color: #047857 !important;
+  color: #FFFFFF !important;
+}
+.theme-light button.bg-emerald-500:hover,
+.theme-light a.bg-emerald-500:hover,
+.theme-light button.bg-emerald-600:hover,
+.theme-light a.bg-emerald-600:hover {
+  background-color: #065F46 !important;
+}
+.theme-dark button.bg-emerald-600,
+.theme-dark a.bg-emerald-600 {
+  background-color: #047857 !important;
+  color: #FFFFFF !important;
+}
+.theme-dark button.bg-emerald-600:hover,
+.theme-dark a.bg-emerald-600:hover {
+  background-color: #065F46 !important;
 }
 
 .theme-light .text-\[\#A1A1AA\],
@@ -612,7 +725,168 @@ th,
   to { opacity: 1; transform: translateY(0); }
 }
 .animate-fadeIn {
-  animation: fadeIn 180ms ease-out forwards;
+  animation: fadeIn 180ms ease-out backwards;
+}
+
+/* =========================================================================
+   Expressive & Fluid GPU-Composited Motion Primitives
+   (Uses fill-mode: backwards so completed animations release transform back
+   to normal cascade for pixel-sharp :hover interactions)
+   ========================================================================= */
+@keyframes pfCardColdEnter {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+[data-tab-panel][data-active="true"][data-visit="cold"] .bento-card {
+  animation: pfCardColdEnter 300ms var(--pf-ease-expressive) backwards;
+  animation-delay: calc(var(--card-stagger, 0) * 28ms);
+}
+
+@keyframes pfTabWarmReveal {
+  from {
+    opacity: 0.92;
+    transform: translateY(5px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+[data-tab-panel][data-active="true"][data-visit="warm"] {
+  animation: pfTabWarmReveal 160ms var(--pf-ease-expressive) backwards;
+}
+
+@keyframes pfTitleExpressive {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.pf-title-expressive {
+  animation: pfTitleExpressive 210ms var(--pf-ease-expressive) backwards;
+}
+
+@keyframes pfEditBarEnter {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.pf-editbar-enter {
+  animation: pfEditBarEnter 180ms var(--pf-ease-expressive) backwards;
+}
+
+@keyframes pfDropIndicatorEnter {
+  from {
+    opacity: 0;
+    transform: scaleX(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: scaleX(1);
+  }
+}
+.pf-drop-indicator {
+  animation: pfDropIndicatorEnter 160ms var(--pf-ease-expressive) backwards;
+}
+
+@keyframes pfDeltaPop {
+  0% {
+    opacity: 0;
+    transform: translateY(4px) scale(0.9);
+  }
+  18% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  80% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.96);
+  }
+}
+.pf-delta-pop {
+  animation: pfDeltaPop 1650ms var(--pf-ease-expressive) forwards;
+}
+
+@keyframes pfSyncHalo {
+  0% {
+    transform: scale(1);
+    opacity: 0.75;
+  }
+  100% {
+    transform: scale(2.6);
+    opacity: 0;
+  }
+}
+.pf-sync-halo {
+  animation: pfSyncHalo 950ms var(--pf-ease-expressive) infinite;
+}
+
+@keyframes pfToastDrain {
+  from { transform: scaleX(1); }
+  to { transform: scaleX(0); }
+}
+.pf-toast-drain {
+  transform-origin: left center;
+  animation: pfToastDrain 2800ms linear forwards;
+}
+.pf-toast-item:hover .pf-toast-drain {
+  animation-play-state: paused;
+}
+
+/* Tactile button press micro-interaction */
+.pf-pressable {
+  transition-property: transform, color, background-color, border-color, opacity;
+  transition-duration: 140ms;
+  transition-timing-function: var(--pf-ease-expressive);
+}
+.pf-pressable:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+/* Odometer vertical digit reel (GPU transform only) */
+.pf-odo-slot {
+  display: inline-block;
+  height: 1.2em;
+  overflow: hidden;
+  vertical-align: -0.15em;
+}
+.pf-odo-reel {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.2em;
+  transition: transform 440ms var(--pf-ease-expressive);
+}
+
+/* Global reduced-motion accessibility guarantee */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    animation-delay: 0ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 /* Hide scrollbars while allowing touch scrolling */

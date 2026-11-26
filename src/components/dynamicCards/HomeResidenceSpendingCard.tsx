@@ -104,8 +104,31 @@ export const HomeResidenceSpendingCard: React.FC<CardProps> = ({
       if (saved) {
         try {
           const parsed = JSON.parse(saved);
-          if (Array.isArray(parsed)) return parsed.filter((x: any) => x && typeof x === 'object' && typeof x.name === 'string');
-        } catch (e) { console.error(e); }
+          if (Array.isArray(parsed)) {
+            return parsed
+              .filter((x: any) => x && typeof x === 'object' && typeof x.name === 'string')
+              .map((x: any, idx: number): HomeExpenseItem => {
+                const amt = Number(x.amount);
+                return {
+                  id: typeof x.id === 'string' && x.id ? x.id : `home_recovered_${idx}`,
+                  name: x.name,
+                  category: typeof x.category === 'string' && x.category ? x.category : 'Utilities & Repairs',
+                  amount: Number.isFinite(amt) ? Math.max(0, amt) : 0,
+                  frequency: x.frequency === 'Annual' ? 'Annual' : 'Monthly',
+                  dueDay: typeof x.dueDay === 'number' || typeof x.dueDay === 'string' ? x.dueDay : 1,
+                  paidFrom: typeof x.paidFrom === 'string' ? x.paidFrom : 'Checking',
+                  isAutoDetected: Boolean(x.isAutoDetected),
+                  isActive: x.isActive !== false,
+                  notes: typeof x.notes === 'string' ? x.notes : undefined,
+                };
+              });
+          }
+          localStorage.removeItem(CUSTOM_HOME_EXPENSES_KEY);
+        } catch {
+          try {
+            localStorage.removeItem(CUSTOM_HOME_EXPENSES_KEY);
+          } catch {}
+        }
       }
     }
     return [];
@@ -119,7 +142,12 @@ export const HomeResidenceSpendingCard: React.FC<CardProps> = ({
         try {
           const parsed = JSON.parse(saved);
           if (Array.isArray(parsed)) return parsed.filter((x: any) => typeof x === 'string');
-        } catch (e) { console.error(e); }
+          localStorage.removeItem(PAUSED_HOME_EXPENSES_KEY);
+        } catch {
+          try {
+            localStorage.removeItem(PAUSED_HOME_EXPENSES_KEY);
+          } catch {}
+        }
       }
     }
     return [];
@@ -351,9 +379,9 @@ export const HomeResidenceSpendingCard: React.FC<CardProps> = ({
               <ContainerIcon iconId={customIcons[cardId]} defaultIcon={Home} className="w-4 h-4 text-zinc-400" />
             </div>
             <div className="min-w-0">
-              <h3 className="font-semibold text-xs sm:text-sm text-[#F4F4F5] truncate leading-tight">
+              <h2 className="font-semibold text-xs sm:text-sm text-[#F4F4F5] truncate leading-tight">
                 {titleText}
-              </h3>
+              </h2>
               {!isH1 && (
                 <p className="text-[11px] text-[#A1A1AA] truncate mt-0.5">
                   HOA, home insurance, rent/mortgage, lawn care & utilities
@@ -611,9 +639,9 @@ export const HomeResidenceSpendingCard: React.FC<CardProps> = ({
                 <div className="w-7 h-7 rounded-lg bg-zinc-800/60 border border-white/[0.06] flex items-center justify-center">
                   <Home className="w-4 h-4 text-zinc-300" />
                 </div>
-                <h3 className="font-semibold text-sm text-[#F4F4F5]">
+                <h2 className="font-semibold text-sm text-[#F4F4F5]">
                   Add Primary Residence Expense
-                </h3>
+                </h2>
               </div>
               <button
                 type="button"

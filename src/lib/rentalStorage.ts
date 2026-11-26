@@ -223,8 +223,11 @@ export function loadPropertyUpgrades(): PropertyUpgrade[] {
     if (!Array.isArray(parsed)) return DEFAULT_PROPERTY_UPGRADES;
     const valid = parsed.filter((u: any) => u && typeof u === 'object');
     return valid.length > 0 || parsed.length === 0 ? valid : DEFAULT_PROPERTY_UPGRADES;
-  } catch (err) {
-    console.error('Failed to load property upgrades from localStorage', err);
+  } catch {
+    try {
+      localStorage.removeItem(UPGRADES_STORAGE_KEY);
+      localStorage.removeItem(LEGACY_UPGRADES_STORAGE_KEY);
+    } catch {}
     return DEFAULT_PROPERTY_UPGRADES;
   }
 }
@@ -234,9 +237,9 @@ export function savePropertyUpgrades(upgrades: PropertyUpgrade[]): void {
   try {
     const payload = JSON.stringify(upgrades);
     localStorage.setItem(UPGRADES_STORAGE_KEY, payload);
-    localStorage.setItem(LEGACY_UPGRADES_STORAGE_KEY, payload);
+    localStorage.removeItem(LEGACY_UPGRADES_STORAGE_KEY);
   } catch (err) {
-    console.error('Failed to save property upgrades to localStorage', err);
+    console.warn('Failed to save property upgrades to localStorage', err);
   }
   fetch('/api/account-settings', {
     method: 'POST',
@@ -376,8 +379,11 @@ export function loadRentalProperties(): RentalProperty[] {
         annualMaintenance,
       };
     });
-  } catch (err) {
-    console.error('Failed to load rental properties from localStorage', err);
+  } catch {
+    try {
+      localStorage.removeItem(RENTAL_STORAGE_KEY);
+      localStorage.removeItem(LEGACY_RENTAL_STORAGE_KEY);
+    } catch {}
     return DEFAULT_RENTAL_PROPERTIES;
   }
 }
@@ -387,9 +393,9 @@ export function saveRentalProperties(properties: RentalProperty[]): void {
   try {
     const payload = JSON.stringify(properties);
     localStorage.setItem(RENTAL_STORAGE_KEY, payload);
-    localStorage.setItem(LEGACY_RENTAL_STORAGE_KEY, payload);
+    localStorage.removeItem(LEGACY_RENTAL_STORAGE_KEY);
   } catch (err) {
-    console.error('Failed to save rental properties to localStorage', err);
+    console.warn('Failed to save rental properties to localStorage', err);
   }
   fetch('/api/account-settings', {
     method: 'POST',
@@ -409,8 +415,11 @@ export function loadMaintenanceExpenses(): MaintenanceExpense[] {
     if (!Array.isArray(parsed)) return DEFAULT_MAINTENANCE_EXPENSES;
     const valid = parsed.filter((e: any) => e && typeof e === 'object');
     return valid.length > 0 || parsed.length === 0 ? valid : DEFAULT_MAINTENANCE_EXPENSES;
-  } catch (err) {
-    console.error('Failed to load rental expenses from localStorage', err);
+  } catch {
+    try {
+      localStorage.removeItem(EXPENSES_STORAGE_KEY);
+      localStorage.removeItem(LEGACY_EXPENSES_STORAGE_KEY);
+    } catch {}
     return DEFAULT_MAINTENANCE_EXPENSES;
   }
 }
@@ -420,9 +429,9 @@ export function saveMaintenanceExpenses(expenses: MaintenanceExpense[]): void {
   try {
     const payload = JSON.stringify(expenses);
     localStorage.setItem(EXPENSES_STORAGE_KEY, payload);
-    localStorage.setItem(LEGACY_EXPENSES_STORAGE_KEY, payload);
+    localStorage.removeItem(LEGACY_EXPENSES_STORAGE_KEY);
   } catch (err) {
-    console.error('Failed to save rental expenses to localStorage', err);
+    console.warn('Failed to save rental expenses to localStorage', err);
   }
   fetch('/api/account-settings', {
     method: 'POST',

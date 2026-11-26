@@ -18,6 +18,7 @@ import {
   OWNERSHIP_CONFIG,
 } from '../lib/accountClassification';
 import { useModalBehavior } from '../hooks/useModalBehavior';
+import { SPRING_MODAL, BACKDROP_ENTER, EXIT_FAST } from '../lib/motionConfig';
 
 interface AccountCategorizationModalProps {
   isOpen: boolean;
@@ -96,8 +97,6 @@ export const AccountCategorizationModal: React.FC<AccountCategorizationModalProp
   const [editingAccountId, setEditingAccountId] = useState<string | null>(null);
   const [editingName, setEditingName] = useState('');
 
-  if (!isOpen) return null;
-
   const handleStartRename = (account: any) => {
     setEditingAccountId(account.id);
     setEditingName(account.name || '');
@@ -115,54 +114,60 @@ export const AccountCategorizationModal: React.FC<AccountCategorizationModalProp
     setEditingAccountId(null);
   };
 
-  const hiddenCount = accounts.filter((a) => isAccountHidden(a, visibility)).length;
+  const hiddenCount = isOpen ? accounts.filter((a) => isAccountHidden(a, visibility)).length : 0;
   const visibleCount = accounts.length - hiddenCount;
 
-  const filteredAccounts = accounts.filter((acc) => {
-    const q = searchTerm.toLowerCase();
-    const name = (acc.name || '').toLowerCase();
-    const org = (acc.orgName || '').toLowerCase();
-    const type = (acc.type || '').toLowerCase();
-    const matchesSearch = name.includes(q) || org.includes(q) || type.includes(q);
+  const filteredAccounts = isOpen
+    ? accounts.filter((acc) => {
+        const q = searchTerm.toLowerCase();
+        const name = (acc.name || '').toLowerCase();
+        const org = (acc.orgName || '').toLowerCase();
+        const type = (acc.type || '').toLowerCase();
+        const matchesSearch = name.includes(q) || org.includes(q) || type.includes(q);
 
-    const isHidden = isAccountHidden(acc, visibility);
-    const matchesVis =
-      visibilityFilter === 'all'
-        ? true
-        : visibilityFilter === 'hidden'
-        ? isHidden
-        : !isHidden;
+        const isHidden = isAccountHidden(acc, visibility);
+        const matchesVis =
+          visibilityFilter === 'all'
+            ? true
+            : visibilityFilter === 'hidden'
+            ? isHidden
+            : !isHidden;
 
-    const accOwner = getAccountOwnership(acc, ownership);
-    const matchesOwner = ownershipFilter === 'all' || accOwner === ownershipFilter;
+        const accOwner = getAccountOwnership(acc, ownership);
+        const matchesOwner = ownershipFilter === 'all' || accOwner === ownershipFilter;
 
-    return matchesSearch && matchesVis && matchesOwner;
-  });
+        return matchesSearch && matchesVis && matchesOwner;
+      })
+    : [];
 
   const hasOverrides = Object.keys(classifications).length > 0;
 
   return (
     <AnimatePresence>
-      <div
-        ref={modalRef}
-        className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-6"
-        onClick={onClose}
-        role="dialog"
-        aria-modal="true"
-        aria-label="Linked Accounts and Tab Categorization"
-      >
+      {isOpen && (
         <motion.div
-          initial={{ opacity: 0, scale: 0.96 }}
-          animate={{ opacity: 1, scale: 1 }}
-          exit={{ opacity: 0, scale: 0.96 }}
-          onClick={(e) => e.stopPropagation()}
-          className="bg-[#18181B] border border-[#27272A] rounded-2xl w-[96vw] max-w-6xl p-5 sm:p-8 shadow-2xl relative text-[#F4F4F5] flex flex-col max-h-[92vh]"
+          ref={modalRef}
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1, transition: BACKDROP_ENTER }}
+          exit={{ opacity: 0, transition: EXIT_FAST }}
+          className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-6"
+          onClick={onClose}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Linked Accounts and Tab Categorization"
         >
+          <motion.div
+            initial={{ opacity: 0, scale: 0.95, y: 10 }}
+            animate={{ opacity: 1, scale: 1, y: 0, transition: SPRING_MODAL }}
+            exit={{ opacity: 0, scale: 0.96, y: 6, transition: EXIT_FAST }}
+            onClick={(e) => e.stopPropagation()}
+            className="bg-[#18181B] border border-[#27272A] rounded-2xl w-[96vw] max-w-6xl p-5 sm:p-8 shadow-2xl relative text-[#F4F4F5] flex flex-col max-h-[92vh]"
+          >
           {/* Close button */}
           <button
             onClick={onClose}
             aria-label="Close modal"
-            className="absolute top-5 right-5 text-[#A1A1AA] hover:text-[#F4F4F5] p-2 rounded-xl hover:bg-[#27272A] transition-colors cursor-pointer"
+            className="absolute top-4 right-4 sm:top-5 sm:right-5 text-[#A1A1AA] hover:text-[#F4F4F5] p-2 min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 flex items-center justify-center rounded-xl hover:bg-[#27272A] transition-colors cursor-pointer"
             title="Close"
           >
             <X className="w-5 h-5" />
@@ -174,7 +179,7 @@ export const AccountCategorizationModal: React.FC<AccountCategorizationModalProp
               <Sliders className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="text-xl font-semibold tracking-tight flex items-center gap-2.5 flex-wrap">
+              <h2 className="text-xl font-semibold tracking-tight flex items-center gap-2.5 flex-wrap">
                 <span>Linked Accounts & Tab Categorization</span>
                 <span className="text-[11px] font-bold tracking-wider px-2.5 py-0.5 rounded-full bg-blue-500/20 text-blue-400 border border-blue-500/30 uppercase">
                   {accounts.length} Total
@@ -187,7 +192,7 @@ export const AccountCategorizationModal: React.FC<AccountCategorizationModalProp
                     {hiddenCount} Hidden
                   </span>
                 )}
-              </h3>
+              </h2>
               <p className="text-xs text-[#A1A1AA] mt-0.5">
                 Manage show/hide visibility, account ownership (Joint, Saahir, Yasmeen), custom names, and category routing across dashboard tabs.
               </p>
@@ -203,7 +208,7 @@ export const AccountCategorizationModal: React.FC<AccountCategorizationModalProp
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 placeholder="Search accounts by name, institution, or type..."
-                className="w-full px-4 py-2 bg-[#121214] border border-[#27272A] rounded-xl text-xs text-[#F4F4F5] focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500/30"
+                className="w-full px-4 py-2 min-h-[44px] sm:min-h-0 bg-[#121214] border border-[#27272A] rounded-xl text-xs text-[#F4F4F5] focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500/30"
               />
             </div>
 
@@ -217,7 +222,7 @@ export const AccountCategorizationModal: React.FC<AccountCategorizationModalProp
                 <button
                   onClick={() => setOwnershipFilter('all')}
                   className={clsx(
-                    'px-2.5 py-1 rounded-lg text-[11px] transition-all cursor-pointer font-medium',
+                    'px-2.5 py-1 min-h-[36px] sm:min-h-0 rounded-lg text-[11px] transition-all cursor-pointer font-medium',
                     ownershipFilter === 'all'
                       ? 'bg-[#27272A] text-white font-semibold'
                       : 'text-zinc-400 hover:text-white'
@@ -228,7 +233,7 @@ export const AccountCategorizationModal: React.FC<AccountCategorizationModalProp
                 <button
                   onClick={() => setOwnershipFilter('joint')}
                   className={clsx(
-                    'px-2.5 py-1 rounded-lg text-[11px] transition-all cursor-pointer font-medium',
+                    'px-2.5 py-1 min-h-[36px] sm:min-h-0 rounded-lg text-[11px] transition-all cursor-pointer font-medium',
                     ownershipFilter === 'joint'
                       ? 'bg-indigo-600 text-white font-semibold'
                       : 'text-zinc-400 hover:text-indigo-400'
@@ -239,9 +244,9 @@ export const AccountCategorizationModal: React.FC<AccountCategorizationModalProp
                 <button
                   onClick={() => setOwnershipFilter('saahir')}
                   className={clsx(
-                    'px-2.5 py-1 rounded-lg text-[11px] transition-all cursor-pointer font-medium',
+                    'px-2.5 py-1 min-h-[36px] sm:min-h-0 rounded-lg text-[11px] transition-all cursor-pointer font-medium',
                     ownershipFilter === 'saahir'
-                      ? 'bg-emerald-600 text-white font-semibold'
+                      ? 'bg-emerald-700 text-white font-semibold'
                       : 'text-zinc-400 hover:text-emerald-400'
                   )}
                 >
@@ -250,7 +255,7 @@ export const AccountCategorizationModal: React.FC<AccountCategorizationModalProp
                 <button
                   onClick={() => setOwnershipFilter('yasmeen')}
                   className={clsx(
-                    'px-2.5 py-1 rounded-lg text-[11px] transition-all cursor-pointer font-medium',
+                    'px-2.5 py-1 min-h-[36px] sm:min-h-0 rounded-lg text-[11px] transition-all cursor-pointer font-medium',
                     ownershipFilter === 'yasmeen'
                       ? 'bg-purple-600 text-white font-semibold'
                       : 'text-zinc-400 hover:text-purple-400'
@@ -265,7 +270,7 @@ export const AccountCategorizationModal: React.FC<AccountCategorizationModalProp
                 <button
                   onClick={() => setVisibilityFilter('all')}
                   className={clsx(
-                    'px-2.5 py-1 rounded-lg text-[11px] transition-all cursor-pointer font-medium',
+                    'px-2.5 py-1 min-h-[36px] sm:min-h-0 rounded-lg text-[11px] transition-all cursor-pointer font-medium',
                     visibilityFilter === 'all'
                       ? 'bg-[#27272A] text-white font-semibold'
                       : 'text-zinc-400 hover:text-white'
@@ -276,7 +281,7 @@ export const AccountCategorizationModal: React.FC<AccountCategorizationModalProp
                 <button
                   onClick={() => setVisibilityFilter('visible')}
                   className={clsx(
-                    'px-2.5 py-1 rounded-lg text-[11px] transition-all cursor-pointer font-medium flex items-center gap-1',
+                    'px-2.5 py-1 min-h-[36px] sm:min-h-0 rounded-lg text-[11px] transition-all cursor-pointer font-medium flex items-center gap-1',
                     visibilityFilter === 'visible'
                       ? 'bg-emerald-600/30 text-emerald-300 border border-emerald-500/40 font-semibold'
                       : 'text-zinc-400 hover:text-emerald-400'
@@ -287,7 +292,7 @@ export const AccountCategorizationModal: React.FC<AccountCategorizationModalProp
                 <button
                   onClick={() => setVisibilityFilter('hidden')}
                   className={clsx(
-                    'px-2.5 py-1 rounded-lg text-[11px] transition-all cursor-pointer font-medium flex items-center gap-1',
+                    'px-2.5 py-1 min-h-[36px] sm:min-h-0 rounded-lg text-[11px] transition-all cursor-pointer font-medium flex items-center gap-1',
                     visibilityFilter === 'hidden'
                       ? 'bg-rose-600/30 text-rose-300 border border-rose-500/40 font-semibold'
                       : 'text-zinc-400 hover:text-rose-400'
@@ -300,7 +305,7 @@ export const AccountCategorizationModal: React.FC<AccountCategorizationModalProp
               {hasOverrides && (
                 <button
                   onClick={onResetClassifications}
-                  className="px-3 py-1.5 bg-[#27272A] hover:bg-[#3F3F46] text-xs font-medium text-zinc-300 hover:text-white rounded-xl transition-colors flex items-center justify-center gap-1.5 shrink-0 cursor-pointer"
+                  className="px-3 py-1.5 min-h-[44px] sm:min-h-0 bg-[#27272A] hover:bg-[#3F3F46] text-xs font-medium text-zinc-300 hover:text-white rounded-xl transition-colors flex items-center justify-center gap-1.5 shrink-0 cursor-pointer"
                   title="Reset all account categories to automatic defaults"
                 >
                   <RotateCcw className="w-3.5 h-3.5 text-zinc-400" />
@@ -346,26 +351,35 @@ export const AccountCategorizationModal: React.FC<AccountCategorizationModalProp
                           <div className="flex items-center gap-2 my-0.5">
                             <input
                               type="text"
+                              aria-label="Rename account"
                               value={editingName}
                               onChange={(e) => setEditingName(e.target.value)}
                               onKeyDown={(e) => {
                                 if (e.key === 'Enter') handleSaveRename(account.id);
-                                if (e.key === 'Escape') handleCancelRename();
+                                if (e.key === 'Escape') {
+                                  e.preventDefault();
+                                  e.stopPropagation();
+                                  handleCancelRename();
+                                }
                               }}
                               autoFocus
                               className="px-3 py-1 bg-[#18181B] border border-blue-500 rounded-lg text-sm text-white font-semibold focus:outline-none focus:ring-1 focus:ring-blue-500 min-w-[220px]"
                               placeholder="Enter custom account name..."
                             />
                             <button
+                              type="button"
                               onClick={() => handleSaveRename(account.id)}
-                              className="p-1.5 bg-blue-600 hover:bg-blue-500 text-white rounded-lg transition-colors cursor-pointer"
+                              aria-label="Save account name"
+                              className="p-1.5 min-h-[36px] min-w-[36px] sm:min-h-0 sm:min-w-0 flex items-center justify-center bg-blue-600 hover:bg-blue-500 text-white rounded-lg transition-colors cursor-pointer"
                               title="Save new account name"
                             >
                               <Check className="w-4 h-4" />
                             </button>
                             <button
+                              type="button"
                               onClick={handleCancelRename}
-                              className="p-1.5 bg-[#27272A] hover:bg-[#3F3F46] text-zinc-300 rounded-lg transition-colors cursor-pointer"
+                              aria-label="Cancel rename"
+                              className="p-1.5 min-h-[36px] min-w-[36px] sm:min-h-0 sm:min-w-0 flex items-center justify-center bg-[#27272A] hover:bg-[#3F3F46] text-zinc-300 rounded-lg transition-colors cursor-pointer"
                               title="Cancel"
                             >
                               <X className="w-4 h-4" />
@@ -377,8 +391,10 @@ export const AccountCategorizationModal: React.FC<AccountCategorizationModalProp
                               {account.name}
                             </span>
                             <button
+                              type="button"
                               onClick={() => handleStartRename(account)}
-                              className="p-1 text-zinc-400 hover:text-white hover:bg-[#27272A] rounded-md transition-colors flex items-center gap-1 cursor-pointer text-xs"
+                              aria-label={`Rename ${account.name}`}
+                              className="p-1 min-h-[36px] sm:min-h-0 text-zinc-400 hover:text-white hover:bg-[#27272A] rounded-md transition-colors flex items-center gap-1 cursor-pointer text-xs"
                               title="Rename this account across all dashboard cards"
                             >
                               <Pencil className="w-3.5 h-3.5 text-zinc-400 hover:text-blue-400" />
@@ -516,8 +532,9 @@ export const AccountCategorizationModal: React.FC<AccountCategorizationModalProp
               Done & Save
             </button>
           </div>
+          </motion.div>
         </motion.div>
-      </div>
+      )}
     </AnimatePresence>
   );
 };

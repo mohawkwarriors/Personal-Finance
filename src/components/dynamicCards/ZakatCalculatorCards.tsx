@@ -32,93 +32,16 @@ interface CardProps {
   isSimpleFinConnected?: boolean;
 }
 
-// Local storage key for persistent custom user zakat settings
-const ZAKAT_STORAGE_KEY = 'personal_finance_zakat_settings_v1';
-const LEGACY_ZAKAT_STORAGE_KEY = 'persoanal_finance_zakat_settings_v1';
-const ZAKAT_UPDATED_EVENT = 'zakat-settings-updated';
+import {
+  ZAKAT_UPDATED_EVENT,
+  DEFAULT_ZAKAT_SETTINGS,
+  loadZakatSettings,
+  saveZakatSettings,
+  syncZakatSettingsFromServer,
+  type ZakatSettings,
+} from '../../lib/zakatStorage';
 
-interface ZakatSettings {
-  includeRetirement: boolean;
-  rateType: 'solar' | 'lunar'; // 2.50% vs 2.577%
-  nisabStandard: 'gold' | 'silver';
-  customCash: number | null;
-  customInvestments: number | null;
-  customRetirement: number | null;
-  customLiabilities: number | null;
-  additionalGold: number;
-  additionalBusiness: number;
-  paidAmount: number;
-  selectedYear: number;
-}
-
-export const DEFAULT_ZAKAT_SETTINGS: ZakatSettings = {
-  includeRetirement: false, // Default is strictly cash + investments - liabilities as requested
-  rateType: 'solar', // 2.577% (Gregorian solar year adjustment)
-  nisabStandard: 'gold', // Gold (~$7,140)
-  customCash: null,
-  customInvestments: null,
-  customRetirement: null,
-  customLiabilities: null,
-  additionalGold: 0,
-  additionalBusiness: 0,
-  paidAmount: 0,
-  selectedYear: 2026,
-};
-
-function sanitizeZakatSettings(raw: any): ZakatSettings {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return DEFAULT_ZAKAT_SETTINGS;
-  return {
-    includeRetirement: typeof raw.includeRetirement === 'boolean' ? raw.includeRetirement : DEFAULT_ZAKAT_SETTINGS.includeRetirement,
-    rateType: raw.rateType === 'lunar' ? 'lunar' : 'solar',
-    nisabStandard: raw.nisabStandard === 'silver' ? 'silver' : 'gold',
-    customCash: raw.customCash != null && Number.isFinite(Number(raw.customCash)) ? Number(raw.customCash) : null,
-    customInvestments: raw.customInvestments != null && Number.isFinite(Number(raw.customInvestments)) ? Number(raw.customInvestments) : null,
-    customRetirement: raw.customRetirement != null && Number.isFinite(Number(raw.customRetirement)) ? Number(raw.customRetirement) : null,
-    customLiabilities: raw.customLiabilities != null && Number.isFinite(Number(raw.customLiabilities)) ? Number(raw.customLiabilities) : null,
-    additionalGold: Number(raw.additionalGold) || 0,
-    additionalBusiness: Number(raw.additionalBusiness) || 0,
-    paidAmount: Number(raw.paidAmount) || 0,
-    selectedYear: Number(raw.selectedYear) || DEFAULT_ZAKAT_SETTINGS.selectedYear,
-  };
-}
-
-export function loadZakatSettings(): ZakatSettings {
-  if (typeof window === 'undefined' || !window.localStorage) return DEFAULT_ZAKAT_SETTINGS;
-  try {
-    const raw = localStorage.getItem(ZAKAT_STORAGE_KEY) || localStorage.getItem(LEGACY_ZAKAT_STORAGE_KEY);
-    if (!raw) return DEFAULT_ZAKAT_SETTINGS;
-    return sanitizeZakatSettings(JSON.parse(raw));
-  } catch {
-    return DEFAULT_ZAKAT_SETTINGS;
-  }
-}
-
-export function saveZakatSettings(settings: ZakatSettings) {
-  if (typeof window === 'undefined' || !window.localStorage) return;
-  try {
-    localStorage.setItem(ZAKAT_STORAGE_KEY, JSON.stringify(settings));
-    localStorage.removeItem(LEGACY_ZAKAT_STORAGE_KEY);
-    window.dispatchEvent(new Event(ZAKAT_UPDATED_EVENT));
-  } catch (e) {
-    console.error('Failed to save Zakat settings', e);
-  }
-  fetch('/api/account-settings', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ zakatSettings: settings }),
-  }).catch(() => {});
-}
-
-export function syncZakatSettingsFromServer(serverSettings: any): void {
-  if (!serverSettings || typeof window === 'undefined' || !window.localStorage) return;
-  try {
-    const merged = sanitizeZakatSettings(serverSettings);
-    localStorage.setItem(ZAKAT_STORAGE_KEY, JSON.stringify(merged));
-    window.dispatchEvent(new Event(ZAKAT_UPDATED_EVENT));
-  } catch (e) {
-    console.error('Failed to sync Zakat settings from server', e);
-  }
-}
+export { DEFAULT_ZAKAT_SETTINGS, loadZakatSettings, saveZakatSettings, syncZakatSettingsFromServer };
 
 function useZakatSettings(): [ZakatSettings, React.Dispatch<React.SetStateAction<ZakatSettings>>] {
   const [settings, setSettings] = useState<ZakatSettings>(loadZakatSettings);
@@ -561,7 +484,7 @@ export const ZakatCalculatorCard: React.FC<CardProps> = ({
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <h3 className="font-semibold text-sm sm:text-base text-[#F4F4F5]">Zakat Obligation Calculator</h3>
+              <h2 className="font-semibold text-sm sm:text-base text-[#F4F4F5]">Zakat Obligation Calculator</h2>
               <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
                 {settings.rateType === 'solar' ? '2.577% Annual' : '2.5% Annual'}
               </span>
@@ -604,18 +527,22 @@ export const ZakatCalculatorCard: React.FC<CardProps> = ({
 
           {/* Reset button */}
           <button
+            type="button"
             onClick={handleResetToSynced}
-            className="p-1.5 rounded-lg border border-[#27272A] text-[#A1A1AA] hover:text-white hover:bg-[#27272A] transition-colors"
+            className="p-1.5 rounded-lg border border-[#27272A] text-[#A1A1AA] hover:text-white hover:bg-[#27272A] transition-colors cursor-pointer"
             title="Reset to tracked portfolio values"
+            aria-label="Reset to tracked portfolio values"
           >
             <RefreshCw className="w-3.5 h-3.5" />
           </button>
 
           {/* Copy summary */}
           <button
+            type="button"
             onClick={handleCopySummary}
-            className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-[#27272A] text-xs font-medium text-[#A1A1AA] hover:text-white hover:bg-[#27272A] transition-colors"
+            className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-[#27272A] text-xs font-medium text-[#A1A1AA] hover:text-white hover:bg-[#27272A] transition-colors cursor-pointer"
             title="Copy Zakat summary to clipboard"
+            aria-label="Copy Zakat summary to clipboard"
           >
             {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
             <span className="hidden sm:inline">{copied ? 'Copied' : 'Export'}</span>
@@ -1025,7 +952,7 @@ export const ZakatDistributionPlannerCard: React.FC<CardProps> = ({
             <HeartHandshake className="w-3.5 h-3.5 text-emerald-400" />
           </div>
           <div>
-            <h3 className="font-medium text-sm sm:text-base text-[#F4F4F5]">Distribution & Fiqh Allocation</h3>
+            <h2 className="font-medium text-sm sm:text-base text-[#F4F4F5]">Distribution & Fiqh Allocation</h2>
             <p className={clsx("text-xs", THEME.textSecondary)}>
               Suggested allocation across eligible beneficiary categories
             </p>
@@ -1178,7 +1105,7 @@ export const ZakatAssetBreakdownChartCard: React.FC<CardProps> = ({
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2.5 border-b border-[#27272A]/80 shrink-0">
         <div>
-          <h3 className="font-medium text-sm sm:text-base text-[#F4F4F5]">Zakatable Asset Composition</h3>
+            <h2 className="font-medium text-sm sm:text-base text-[#F4F4F5]">Zakatable Asset Composition</h2>
           <p className={clsx("text-xs", THEME.textSecondary)}>
             Proportion of liquid wealth subject to annual {settings.rateType === 'solar' ? '2.577%' : '2.5%'} obligation
           </p>

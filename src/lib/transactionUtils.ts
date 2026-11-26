@@ -2934,7 +2934,7 @@ export function getCategoryEmoji(_category: string | null | undefined): string {
  * Normalizes any category string into one of the standard allowed categories.
  */
 export function normalizeCategory(cat: string | null | undefined): AppCategory {
-  if (!cat) return 'Needs Review';
+  if (typeof cat !== 'string' || !cat) return 'Needs Review';
   const c = cat.trim().toLowerCase();
 
   if (c === 'needs review' || c === 'needs_review' || c === 'needs tag' || c === 'unsure' || c === 'pending tag' || c === 'uncategorized' || c === '') return 'Needs Review';
@@ -3038,9 +3038,19 @@ function getCachedOverrides(): Record<string, string> {
     try {
       const raw = localStorage.getItem('finance_transaction_category_overrides');
       const parsed = raw ? JSON.parse(raw) : {};
-      cachedOverrides = parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
-      return cachedOverrides;
-    } catch {}
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        const sanitized: Record<string, string> = {};
+        for (const [k, v] of Object.entries(parsed)) {
+          if (typeof v === 'string' && v.trim()) {
+            sanitized[k] = v;
+          }
+        }
+        cachedOverrides = sanitized;
+        return cachedOverrides;
+      }
+    } catch {
+      try { localStorage.removeItem('finance_transaction_category_overrides'); } catch {}
+    }
   }
   cachedOverrides = {};
   return cachedOverrides;
@@ -3052,7 +3062,7 @@ function sanitizeLearnedRulesList(
   if (!Array.isArray(rules)) return [];
   return rules.filter(
     (r): r is { keyword: string; category: string } =>
-      Boolean(r && typeof r === 'object' && typeof r.keyword === 'string' && r.keyword.trim())
+      Boolean(r && typeof r === 'object' && typeof r.keyword === 'string' && r.keyword.trim() && typeof r.category === 'string')
   );
 }
 
@@ -3065,7 +3075,9 @@ function getCachedSortedRules(): Array<{ keyword: string; category: string }> {
       const valid = sanitizeLearnedRulesList(parsed);
       cachedSortedLearnedRules = [...valid].sort((a, b) => (b.keyword?.length || 0) - (a.keyword?.length || 0));
       return cachedSortedLearnedRules;
-    } catch {}
+    } catch {
+      try { localStorage.removeItem('finance_learned_category_rules'); } catch {}
+    }
   }
   cachedSortedLearnedRules = [];
   return cachedSortedLearnedRules;
@@ -3082,12 +3094,12 @@ export function resolveTransactionCategory(
 
   // 1. Check explicit per-transaction manual override
   const activeOverrides = overrides ?? getCachedOverrides();
-  if (txId && activeOverrides && activeOverrides[txId]) {
+  if (txId && activeOverrides && typeof activeOverrides[txId] === 'string' && activeOverrides[txId].trim()) {
     return normalizeCategory(activeOverrides[txId]);
   }
 
   // 2. Check if tx already has a specific assigned category (not Needs Review / Transfers)
-  const rawCat = (tx.category || '').trim();
+  const rawCat = typeof tx.category === 'string' ? tx.category.trim() : '';
   const normalized = normalizeCategory(rawCat);
   if (rawCat && normalized !== 'Needs Review' && normalized !== 'Transfers') {
     return normalized;

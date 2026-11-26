@@ -5,6 +5,7 @@ import clsx from 'clsx';
 import { DisplayDensity } from '../layoutConfig';
 import { PWAInstallButton } from './PWAInstallButton';
 import { BrandIcon } from './BrandIcon';
+import { SPRING_SNAPPY, EXIT_FAST } from '../lib/motionConfig';
 
 interface EditModeDockProps {
   isOpen: boolean;
@@ -46,10 +47,9 @@ export const EditModeDock: React.FC<EditModeDockProps> = ({
     <AnimatePresence>
       {isOpen && (
         <motion.div
-          initial={{ opacity: 0, y: 20, scale: 0.97 }}
-          animate={{ opacity: 1, y: 0, scale: 1 }}
-          exit={{ opacity: 0, y: 16, scale: 0.97 }}
-          transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+          initial={{ opacity: 0, y: 20, scale: 0.96 }}
+          animate={{ opacity: 1, y: 0, scale: 1, transition: SPRING_SNAPPY }}
+          exit={{ opacity: 0, y: 12, scale: 0.96, transition: EXIT_FAST }}
           data-no-tab-swipe="true"
           role="region"
           aria-label="Layout customization toolbar"
@@ -72,16 +72,29 @@ export const EditModeDock: React.FC<EditModeDockProps> = ({
               <button
                 type="button"
                 onClick={onCycleDensity}
-                className="px-2 py-1 rounded-[5px] text-[11px] font-medium text-[var(--pf-ink)] hover:bg-[var(--pf-surface)] transition-colors flex items-center gap-1.5 capitalize cursor-pointer"
+                className="pf-pressable px-2.5 py-1.5 min-h-[44px] md:min-h-0 md:px-2 md:py-1 rounded-[5px] text-[11px] font-medium text-[var(--pf-ink)] hover:bg-[var(--pf-surface)] transition-colors flex items-center gap-1.5 capitalize cursor-pointer"
                 title={`Display Density: ${currentDensity}. Click to cycle Compact / Comfortable / Spacious.`}
               >
-                <Layers className="w-3.5 h-3.5 text-[var(--pf-accent-ink)]" />
-                <span>{currentDensity}</span>
+                <Layers className="w-3.5 h-3.5 text-[var(--pf-accent-ink)] shrink-0" />
+                <span className="inline-block overflow-hidden min-w-[66px] text-left">
+                  <AnimatePresence mode="wait" initial={false}>
+                    <motion.span
+                      key={currentDensity}
+                      initial={{ opacity: 0, y: 6 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -6 }}
+                      transition={EXIT_FAST}
+                      className="inline-block"
+                    >
+                      {currentDensity}
+                    </motion.span>
+                  </AnimatePresence>
+                </span>
               </button>
               <button
                 type="button"
                 onClick={onApplyDensityAllTabs}
-                className="px-1.5 py-1 rounded-[5px] text-[10px] font-medium text-[var(--pf-ink-muted)] hover:text-[var(--pf-ink)] hover:bg-[var(--pf-surface)] transition-colors cursor-pointer"
+                className="pf-pressable px-2 py-1.5 min-h-[44px] min-w-[44px] md:min-h-0 md:min-w-0 md:px-1.5 md:py-1 rounded-[5px] text-[10px] font-medium text-[var(--pf-ink-muted)] hover:text-[var(--pf-ink)] hover:bg-[var(--pf-surface)] transition-colors flex items-center justify-center cursor-pointer"
                 title="Apply current density to all tabs"
               >
                 All
@@ -92,7 +105,7 @@ export const EditModeDock: React.FC<EditModeDockProps> = ({
             <button
               type="button"
               onClick={onOpenAccountsModal}
-              className="px-2.5 py-1.5 rounded-[6px] text-[11px] font-medium border border-[var(--pf-border)] bg-[var(--pf-surface-alt)] hover:border-[var(--pf-border-strong)] text-[var(--pf-ink)] transition-colors flex items-center gap-1.5 shrink-0 cursor-pointer"
+              className="pf-pressable px-3 py-1.5 min-h-[44px] md:min-h-0 md:px-2.5 rounded-[6px] text-[11px] font-medium border border-[var(--pf-border)] bg-[var(--pf-surface-alt)] hover:border-[var(--pf-border-strong)] text-[var(--pf-ink)] transition-colors flex items-center gap-1.5 shrink-0 cursor-pointer"
               title="Configure account visibility, ownership, custom names, and tab categorization"
             >
               <Sliders className="w-3.5 h-3.5 text-[var(--pf-ink-muted)]" />
@@ -106,7 +119,7 @@ export const EditModeDock: React.FC<EditModeDockProps> = ({
             <button
               type="button"
               onClick={onOpenSmartRulesModal}
-              className="px-2.5 py-1.5 rounded-[6px] text-[11px] font-medium border border-[var(--pf-border)] bg-[var(--pf-surface-alt)] hover:border-[var(--pf-border-strong)] text-[var(--pf-ink)] transition-colors flex items-center gap-1.5 shrink-0 cursor-pointer"
+              className="pf-pressable px-3 py-1.5 min-h-[44px] md:min-h-0 md:px-2.5 rounded-[6px] text-[11px] font-medium border border-[var(--pf-border)] bg-[var(--pf-surface-alt)] hover:border-[var(--pf-border-strong)] text-[var(--pf-ink)] transition-colors flex items-center gap-1.5 shrink-0 cursor-pointer"
               title="View and teach custom merchant categorization rules"
             >
               <Sparkles className="w-3.5 h-3.5 text-[var(--pf-ink-muted)]" />
@@ -118,7 +131,7 @@ export const EditModeDock: React.FC<EditModeDockProps> = ({
               type="button"
               onClick={() => onToggleZakatTab(!showZakatTab)}
               className={clsx(
-                'px-2.5 py-1.5 rounded-[6px] text-[11px] font-medium border transition-colors flex items-center gap-1 shrink-0 cursor-pointer',
+                'pf-pressable px-3 py-1.5 min-h-[44px] md:min-h-0 md:px-2.5 rounded-[6px] text-[11px] font-medium border transition-colors flex items-center gap-1 shrink-0 cursor-pointer',
                 showZakatTab
                   ? 'bg-[var(--pf-pos-bg)] border-[var(--pf-pos)]/40 text-[var(--pf-pos-ink)]'
                   : 'border-[var(--pf-border)] bg-[var(--pf-surface-alt)] text-[var(--pf-ink-muted)] hover:text-[var(--pf-ink)]'
@@ -133,7 +146,7 @@ export const EditModeDock: React.FC<EditModeDockProps> = ({
             <button
               type="button"
               onClick={onMatchAllIconsToApp}
-              className="hidden lg:flex items-center gap-1.5 px-2.5 py-1.5 rounded-[6px] text-[11px] font-medium border border-[var(--pf-border)] bg-[var(--pf-surface-alt)] hover:border-[var(--pf-border-strong)] text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] transition-colors shrink-0 cursor-pointer"
+              className="pf-pressable hidden lg:flex items-center gap-1.5 px-2.5 py-1.5 rounded-[6px] text-[11px] font-medium border border-[var(--pf-border)] bg-[var(--pf-surface-alt)] hover:border-[var(--pf-border-strong)] text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] transition-colors shrink-0 cursor-pointer"
               title="Set all card container icons in this tab to match the Application Icon"
             >
               <BrandIcon showContainer={false} className="w-3.5 h-3.5 text-[var(--pf-pos-ink)]" />
@@ -148,7 +161,7 @@ export const EditModeDock: React.FC<EditModeDockProps> = ({
             <button
               type="button"
               onClick={onDone}
-              className="px-3 py-1.5 rounded-[6px] text-[11px] font-semibold bg-[var(--pf-accent)] hover:opacity-90 text-white transition-opacity flex items-center gap-1 shrink-0 cursor-pointer ml-0.5"
+              className="pf-pressable px-3.5 py-1.5 min-h-[44px] md:min-h-0 md:px-3 rounded-[6px] text-[11px] font-semibold bg-[var(--pf-accent)] hover:opacity-90 text-white transition-opacity flex items-center gap-1 shrink-0 cursor-pointer ml-0.5"
             >
               <Check className="w-3.5 h-3.5" />
               <span>Done</span>

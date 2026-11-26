@@ -392,12 +392,12 @@ export const TotalAssetsBreakdownCard: React.FC<CardProps> = ({
                   <Wallet className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="text-lg font-semibold tracking-tight flex items-center gap-2 flex-wrap">
+                  <h2 className="text-lg font-semibold tracking-tight flex items-center gap-2 flex-wrap">
                     <span>Total Assets Itemized Breakdown</span>
                     <span className="text-xs tabular-nums font-semibold text-emerald-400 bg-emerald-500/10 px-2.5 py-0.5 rounded-full border border-emerald-500/20">
                       ${totalAssets.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                     </span>
-                  </h3>
+                  </h2>
                   <p className="text-xs text-[#A1A1AA] mt-0.5">
                     {totalItemCount} asset holdings across liquid depository accounts, investments, and rental real estate.
                   </p>
@@ -824,12 +824,12 @@ export const TotalLiabilitiesBreakdownCard: React.FC<CardProps> = ({
                   <CreditCard className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="text-lg font-semibold tracking-tight flex items-center gap-2 flex-wrap">
+                  <h2 className="text-lg font-semibold tracking-tight flex items-center gap-2 flex-wrap">
                     <span>Total Liabilities Itemized Breakdown</span>
                     <span className="text-xs tabular-nums font-semibold text-rose-400 bg-rose-500/10 px-2.5 py-0.5 rounded-full border border-rose-500/20">
                       -${totalLiabilities.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                     </span>
-                  </h3>
+                  </h2>
                   <p className="text-xs text-[#A1A1AA] mt-0.5">
                     {totalDebtsCount} liability accounts and obligations forming your total debt & recurring property liabilities.
                   </p>
@@ -1044,9 +1044,9 @@ export const NetWorthProjectionCard: React.FC<NetWorthProjectionCardProps> = ({
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 mb-1 sm:mb-1.5 shrink-0">
         <div className="min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
-            <h3 className="font-semibold text-sm sm:text-base text-[#F4F4F5]">
+            <h2 className="font-semibold text-sm sm:text-base text-[#F4F4F5]">
               {customTitles['nw_projection_10yr'] || `${horizonYears}-Year Net Worth Projection`}
-            </h3>
+            </h2>
             <span className="text-[10px] tabular-nums px-2 py-0.5 rounded-full bg-zinc-800/70 text-zinc-300 border border-white/[0.06] font-medium">
               Now: {formatCompactSignedCurrency(exactNetWorth)}
             </span>

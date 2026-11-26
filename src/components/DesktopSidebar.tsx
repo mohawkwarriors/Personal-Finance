@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useLayoutEffect, useRef, useCallback } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
 import {
   LayoutGrid,
   TrendingUp,
@@ -18,6 +19,7 @@ import {
 import clsx from 'clsx';
 import { AppTabId } from '../types';
 import { BrandIcon } from './BrandIcon';
+import { EXIT_FAST, getPrefersReducedMotion } from '../lib/motionConfig';
 
 export interface SidebarTabBalanceMap {
   overview?: string;
@@ -44,6 +46,7 @@ interface DesktopSidebarProps {
   isEditMode: boolean;
   onToggleEditMode: () => void;
   isSimpleFinConnected: boolean;
+  isSyncing?: boolean;
   onOpenSimpleFinModal: () => void;
 }
 
@@ -89,7 +92,7 @@ export function renderNavTabIcon(id: AppTabId, className = 'w-4 h-4') {
  *
  * Important performance note: Intentionally omits CSS width transitions so Recharts and
  * Sankey ResizeObservers trigger exactly one clean relayout frame on toggle.
- * Below `lg` (768–1023px tablets), automatically stays in compact 60px icon-rail mode.
+ * Uses a local GPU-translated active indicator (zero global Framer Motion ProjectionNode scans).
  */
 export const DesktopSidebar: React.FC<DesktopSidebarProps> = React.memo(function DesktopSidebar({
   activeTab,
@@ -104,6 +107,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = React.memo(function
   isEditMode,
   onToggleEditMode,
   isSimpleFinConnected,
+  isSyncing = false,
   onOpenSimpleFinModal,
 }) {
   const visibleMap = React.useMemo(() => {
@@ -111,6 +115,83 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = React.memo(function
     visibleTabs.forEach((t) => map.set(t.id, t.label));
     return map;
   }, [visibleTabs]);
+
+  const navRef = useRef<HTMLElement | null>(null);
+  const itemRefs = useRef<Map<AppTabId, HTMLButtonElement>>(new Map());
+  const positionsRef = useRef<Map<AppTabId, { top: number; height: number }>>(new Map());
+  const indicatorRef = useRef<HTMLDivElement | null>(null);
+  const activeTabRef = useRef<AppTabId>(activeTab);
+  activeTabRef.current = activeTab;
+  const prevCollapsedRef = useRef(collapsed);
+  const hasMeasuredRef = useRef(false);
+
+  const measureAndSyncIndicator = useCallback((animate: boolean) => {
+    const map = new Map<AppTabId, { top: number; height: number }>();
+    itemRefs.current.forEach((btn, id) => {
+      if (btn.offsetHeight > 0) {
+        map.set(id, { top: btn.offsetTop, height: btn.offsetHeight });
+      }
+    });
+    positionsRef.current = map;
+
+    const el = indicatorRef.current;
+    const pos = map.get(activeTabRef.current);
+    if (!el || !pos) {
+      if (el) el.style.opacity = '0';
+      return;
+    }
+
+    const useTransition = animate && hasMeasuredRef.current && !getPrefersReducedMotion();
+    hasMeasuredRef.current = true;
+    el.style.transition = useTransition
+      ? 'transform 260ms cubic-bezier(0.34, 1.24, 0.64, 1)'
+      : 'none';
+    el.style.height = `${pos.height}px`;
+    el.style.transform = `translate3d(0, ${pos.top}px, 0)`;
+    el.style.opacity = '1';
+  }, []);
+
+  // Re-measure when layout structure changes or viewport crosses md/lg breakpoints (ResizeObserver on <nav>)
+  useLayoutEffect(() => {
+    measureAndSyncIndicator(false);
+    const navEl = navRef.current;
+    if (!navEl || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => {
+      measureAndSyncIndicator(false);
+    });
+    ro.observe(navEl);
+    return () => ro.disconnect();
+  }, [collapsed, visibleTabs, measureAndSyncIndicator]);
+
+  // Fast path on tab click: reads cached positionsRef (zero DOM layout read / zero forced reflow)
+  useLayoutEffect(() => {
+    const el = indicatorRef.current;
+    const collapseChanged = prevCollapsedRef.current !== collapsed;
+    prevCollapsedRef.current = collapsed;
+
+    let pos = positionsRef.current.get(activeTab);
+    if (!pos) {
+      const btn = itemRefs.current.get(activeTab);
+      if (btn && btn.offsetHeight > 0) {
+        pos = { top: btn.offsetTop, height: btn.offsetHeight };
+        positionsRef.current.set(activeTab, pos);
+      }
+    }
+
+    if (!el || !pos) {
+      if (el) el.style.opacity = '0';
+      return;
+    }
+
+    const shouldAnimate = hasMeasuredRef.current && !collapseChanged && !getPrefersReducedMotion();
+    hasMeasuredRef.current = true;
+    el.style.transition = shouldAnimate
+      ? 'transform 260ms cubic-bezier(0.34, 1.24, 0.64, 1)'
+      : 'none';
+    el.style.height = `${pos.height}px`;
+    el.style.transform = `translate3d(0, ${pos.top}px, 0)`;
+    el.style.opacity = '1';
+  }, [activeTab, collapsed, visibleTabs]);
 
   return (
     <aside
@@ -152,14 +233,23 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = React.memo(function
             onClick={onToggleCollapsed}
             title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
             aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-            className="hidden lg:flex items-center justify-center w-7 h-7 rounded-[6px] text-[var(--pf-ink-muted)] hover:text-[var(--pf-ink)] hover:bg-[var(--pf-surface-alt)] transition-colors cursor-pointer shrink-0"
+            className="pf-pressable hidden lg:flex items-center justify-center w-7 h-7 rounded-[6px] text-[var(--pf-ink-muted)] hover:text-[var(--pf-ink)] hover:bg-[var(--pf-surface-alt)] transition-colors cursor-pointer shrink-0"
           >
             {collapsed ? <PanelLeftOpen className="w-3.5 h-3.5" /> : <PanelLeftClose className="w-3.5 h-3.5" />}
           </button>
         </div>
 
-        {/* Grouped Navigation Sections */}
-        <nav aria-label="Dashboard sections" className="space-y-4">
+        {/* Grouped Navigation Sections with single GPU-translated active rail indicator */}
+        <nav ref={navRef} aria-label="Dashboard sections" className="relative space-y-4">
+          <div
+            ref={indicatorRef}
+            aria-hidden="true"
+            className="absolute left-0 right-0 top-0 rounded-[6px] bg-[var(--pf-active-bg)] border border-[var(--pf-border)] pointer-events-none z-0"
+            style={{ opacity: 0 }}
+          >
+            <span className="absolute left-0 top-1.5 bottom-1.5 w-[2.5px] rounded-full bg-[var(--pf-accent)]" />
+          </div>
+
           {NAV_GROUPS.map((group) => {
             const items = group.ids.filter((id) => visibleMap.has(id));
             if (items.length === 0) return null;
@@ -180,22 +270,26 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = React.memo(function
                   return (
                     <button
                       key={id}
+                      ref={(el) => {
+                        if (el) itemRefs.current.set(id, el);
+                        else itemRefs.current.delete(id);
+                      }}
                       type="button"
                       aria-current={isActive ? 'page' : undefined}
                       onClick={() => onSelectTab(id)}
                       title={balanceText ? `${label} (${balanceText})` : label}
                       className={clsx(
-                        'w-full flex items-center gap-2 rounded-[6px] px-2 py-2 text-xs font-medium transition-colors cursor-pointer',
+                        'pf-pressable relative z-10 w-full flex items-center gap-2 rounded-[6px] px-2 py-2 text-xs font-medium transition-colors cursor-pointer',
                         collapsed ? 'justify-center' : 'justify-center lg:justify-between',
                         isActive
-                          ? 'bg-[var(--pf-active-bg)] text-[var(--pf-active-ink)] font-semibold'
+                          ? 'text-[var(--pf-active-ink)] font-semibold'
                           : 'text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] hover:bg-[var(--pf-surface-alt)]/70'
                       )}
                     >
-                      <span className="flex items-center gap-2.5 min-w-0">
+                      <span className="relative z-10 flex items-center gap-2.5 min-w-0">
                         <span
                           className={clsx(
-                            'shrink-0 transition-colors',
+                            'shrink-0 transition-colors duration-150',
                             isActive ? 'text-[var(--pf-accent-ink)]' : 'text-[var(--pf-ink-muted)]'
                           )}
                         >
@@ -207,7 +301,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = React.memo(function
                       {!collapsed && balanceText && (
                         <span
                           className={clsx(
-                            'hidden lg:inline tabular-nums text-[11px] font-medium shrink-0',
+                            'relative z-10 hidden lg:inline tabular-nums text-[11px] font-medium shrink-0',
                             isActive ? 'text-[var(--pf-ink-sec)]' : 'text-[var(--pf-ink-muted)]'
                           )}
                         >
@@ -232,20 +326,30 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = React.memo(function
           title={isSimpleFinConnected ? 'SimpleFIN Bridge: Connected' : 'Configure SimpleFIN Bridge'}
           aria-label={isSimpleFinConnected ? 'Synced — Configure SimpleFIN Bridge' : 'Connect Bank — Configure SimpleFIN Bridge'}
           className={clsx(
-            'w-full flex items-center gap-2 rounded-[6px] px-2 py-2 text-xs font-medium border border-[var(--pf-border)] bg-[var(--pf-surface)] hover:border-[var(--pf-border-strong)] text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] transition-colors cursor-pointer',
+            'pf-pressable w-full flex items-center gap-2 rounded-[6px] px-2 py-2 text-xs font-medium border border-[var(--pf-border)] bg-[var(--pf-surface)] hover:border-[var(--pf-border-strong)] text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] transition-colors cursor-pointer',
             collapsed ? 'justify-center' : 'justify-center lg:justify-between'
           )}
         >
           <span className="flex items-center gap-2 min-w-0">
-            <span
-              className={clsx(
-                'w-2 h-2 rounded-full shrink-0',
-                isSimpleFinConnected ? 'bg-[var(--pf-pos)]' : 'bg-[var(--pf-ochre)]'
+            <span className="relative flex w-2 h-2 shrink-0">
+              {isSyncing && (
+                <span
+                  className={clsx(
+                    'absolute inset-0 rounded-full pf-sync-halo',
+                    isSimpleFinConnected ? 'bg-[var(--pf-pos)]' : 'bg-[var(--pf-ochre)]'
+                  )}
+                />
               )}
-            />
+              <span
+                className={clsx(
+                  'relative inline-flex w-2 h-2 rounded-full',
+                  isSimpleFinConnected ? 'bg-[var(--pf-pos)]' : 'bg-[var(--pf-ochre)]'
+                )}
+              />
+            </span>
             {!collapsed && (
               <span className="hidden lg:inline truncate">
-                {isSimpleFinConnected ? 'Synced' : 'Connect Bank'}
+                {isSyncing ? 'Syncing…' : isSimpleFinConnected ? 'Synced' : 'Connect Bank'}
               </span>
             )}
           </span>
@@ -257,9 +361,20 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = React.memo(function
             onClick={onToggleColorMode}
             title={colorMode === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
             aria-label={colorMode === 'dark' ? 'Light — Switch to Light Mode' : 'Dark — Switch to Dark Mode'}
-            className="flex-1 flex items-center justify-center gap-1.5 min-h-[34px] rounded-[6px] border border-[var(--pf-border)] bg-[var(--pf-surface)] hover:border-[var(--pf-border-strong)] text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] text-xs font-medium transition-colors cursor-pointer"
+            className="pf-pressable flex-1 flex items-center justify-center gap-1.5 min-h-[34px] rounded-[6px] border border-[var(--pf-border)] bg-[var(--pf-surface)] hover:border-[var(--pf-border-strong)] text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] text-xs font-medium transition-colors cursor-pointer"
           >
-            {colorMode === 'dark' ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.span
+                key={colorMode}
+                initial={{ opacity: 0, rotate: -24, scale: 0.8 }}
+                animate={{ opacity: 1, rotate: 0, scale: 1 }}
+                exit={{ opacity: 0, rotate: 24, scale: 0.8 }}
+                transition={EXIT_FAST}
+                className="inline-flex items-center justify-center"
+              >
+                {colorMode === 'dark' ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
+              </motion.span>
+            </AnimatePresence>
             {!collapsed && <span className="hidden lg:inline">{colorMode === 'dark' ? 'Light' : 'Dark'}</span>}
           </button>
 
@@ -270,7 +385,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = React.memo(function
             title={isEditMode ? 'Layout Editing: ON (Click to lock & save)' : 'Customize Layout'}
             aria-label={isEditMode ? 'Done customizing layout' : 'Edit layout'}
             className={clsx(
-              'flex-1 flex items-center justify-center gap-1.5 min-h-[34px] rounded-[6px] border text-xs font-medium transition-colors cursor-pointer',
+              'pf-pressable flex-1 flex items-center justify-center gap-1.5 min-h-[34px] rounded-[6px] border text-xs font-medium transition-colors cursor-pointer',
               isEditMode
                 ? 'bg-[var(--pf-accent)] border-[var(--pf-accent)] text-white font-semibold'
                 : 'border-[var(--pf-border)] bg-[var(--pf-surface)] hover:border-[var(--pf-border-strong)] text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)]'

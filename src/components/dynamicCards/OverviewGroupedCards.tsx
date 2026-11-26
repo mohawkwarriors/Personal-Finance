@@ -116,6 +116,7 @@ export const GroupedCreditCardsCard: React.FC<GroupedCardProps> = React.memo(fun
           <div className="flex items-baseline justify-between gap-2">
             <CurrencyDisplay
               value={totalBalance}
+              animate
               className="text-[16px] sm:text-xl md:text-2xl font-semibold text-[var(--pf-ink)] leading-none"
             />
             <span className="text-[11px] text-[var(--pf-ink-muted)] tabular-nums whitespace-nowrap shrink-0">
@@ -126,10 +127,10 @@ export const GroupedCreditCardsCard: React.FC<GroupedCardProps> = React.memo(fun
           <div className="w-full h-1 rounded-full bg-[var(--pf-surface-alt)] overflow-hidden mt-2">
             <div
               className={clsx(
-                "h-full rounded-full transition-all duration-500",
+                "w-full h-full rounded-full origin-left transition-transform duration-500 ease-[var(--pf-ease-spring-meter)]",
                 utilization < 10 ? "bg-[var(--pf-pos)]" : utilization < 30 ? "bg-[var(--pf-accent)]" : "bg-[var(--pf-ochre)]"
               )}
-              style={{ width: `${Math.min(100, Math.max(2, utilization))}%` }}
+              style={{ transform: `scaleX(${Math.min(1, Math.max(0.02, utilization / 100))})` }}
             />
           </div>
         </div>
@@ -140,6 +141,7 @@ export const GroupedCreditCardsCard: React.FC<GroupedCardProps> = React.memo(fun
             <div>
               <CurrencyDisplay
                 value={totalBalance}
+                animate
                 className={clsx(
                   isH2 ? "text-xl sm:text-2xl md:text-3xl" : "text-2xl sm:text-3xl",
                   "font-semibold text-[var(--pf-ink)]"
@@ -158,10 +160,10 @@ export const GroupedCreditCardsCard: React.FC<GroupedCardProps> = React.memo(fun
             <div className="w-full h-1.5 rounded-full bg-[var(--pf-surface-alt)] overflow-hidden">
               <div
                 className={clsx(
-                  "h-full rounded-full transition-all duration-500",
+                  "w-full h-full rounded-full origin-left transition-transform duration-500 ease-[var(--pf-ease-spring-meter)]",
                   utilization < 10 ? "bg-[var(--pf-pos)]" : utilization < 30 ? "bg-[var(--pf-accent)]" : "bg-[var(--pf-ochre)]"
                 )}
-                style={{ width: `${Math.min(100, Math.max(2, utilization))}%` }}
+                style={{ transform: `scaleX(${Math.min(1, Math.max(0.02, utilization / 100))})` }}
               />
             </div>
           </div>
@@ -328,6 +330,7 @@ export const GroupedIncomeCard: React.FC<GroupedCardProps> = React.memo(function
           <CurrencyDisplay
             value={verifiedMonthlyIncome}
             showSign="always"
+            animate
             className="text-[16px] sm:text-xl md:text-2xl font-semibold text-[var(--pf-ink)] leading-none"
           />
           <div className="text-[11px] text-[var(--pf-ink-muted)] tabular-nums mt-1.5 truncate">
@@ -344,6 +347,7 @@ export const GroupedIncomeCard: React.FC<GroupedCardProps> = React.memo(function
               <CurrencyDisplay
                 value={verifiedMonthlyIncome}
                 showSign="always"
+                animate
                 className={clsx(
                   isH2 ? "text-xl sm:text-2xl md:text-3xl" : "text-2xl sm:text-3xl",
                   "font-semibold text-[var(--pf-ink)]"
@@ -433,7 +437,7 @@ export const GroupedInvestmentsCard: React.FC<GroupedCardProps> = React.memo(fun
               type="button"
               onClick={() => setActiveTab('investments')}
               aria-label="View investments breakdown"
-              className="p-0.5 text-[var(--pf-ink-muted)] hover:text-[var(--pf-ink)] transition-colors cursor-pointer"
+              className="pf-pressable p-0.5 text-[var(--pf-ink-muted)] hover:text-[var(--pf-ink)] transition-colors cursor-pointer"
               title="View investments breakdown"
             >
               <ArrowUpRight className="w-3.5 h-3.5" />
@@ -447,6 +451,7 @@ export const GroupedInvestmentsCard: React.FC<GroupedCardProps> = React.memo(fun
         <div className="flex-1 flex flex-col justify-end min-h-0 pt-1">
           <CurrencyDisplay
             value={totalInvestments}
+            animate
             className="text-[16px] sm:text-xl md:text-2xl font-semibold text-[var(--pf-ink)] leading-none"
           />
           <div className="text-[11px] text-[var(--pf-ink-muted)] mt-1.5 truncate">
@@ -462,6 +467,7 @@ export const GroupedInvestmentsCard: React.FC<GroupedCardProps> = React.memo(fun
             <div>
               <CurrencyDisplay
                 value={totalInvestments}
+                animate
                 className={clsx(
                   isH2 ? "text-xl sm:text-2xl md:text-3xl" : "text-2xl sm:text-3xl",
                   "font-semibold text-[var(--pf-ink)]"
@@ -601,6 +607,7 @@ export const GroupedRetirementCard: React.FC<GroupedCardProps> = React.memo(func
         <div className="flex-1 flex flex-col justify-end min-h-0 pt-1">
           <CurrencyDisplay
             value={totalRetirement}
+            animate
             className="text-[16px] sm:text-xl md:text-2xl font-semibold text-[var(--pf-ink)] leading-none"
           />
           <div className="text-[11px] text-[var(--pf-ink-muted)] mt-1.5 truncate">
@@ -616,6 +623,7 @@ export const GroupedRetirementCard: React.FC<GroupedCardProps> = React.memo(func
             <div>
               <CurrencyDisplay
                 value={totalRetirement}
+                animate
                 className={clsx(
                   isH2 ? "text-xl sm:text-2xl md:text-3xl" : "text-2xl sm:text-3xl",
                   "font-semibold text-[var(--pf-ink)]"
@@ -748,7 +756,7 @@ export const GroupedCashCard: React.FC<GroupedCardProps> = React.memo(function G
               type="button"
               onClick={() => setActiveTab('cash')}
               aria-label="View cash management"
-              className="p-0.5 text-[var(--pf-ink-muted)] hover:text-[var(--pf-ink)] transition-colors cursor-pointer"
+              className="pf-pressable p-0.5 text-[var(--pf-ink-muted)] hover:text-[var(--pf-ink)] transition-colors cursor-pointer"
               title="View cash management"
             >
               <ArrowUpRight className="w-3.5 h-3.5" />
@@ -762,6 +770,7 @@ export const GroupedCashCard: React.FC<GroupedCardProps> = React.memo(function G
         <div className="flex-1 flex flex-col justify-end min-h-0 pt-1">
           <CurrencyDisplay
             value={totalCash}
+            animate
             className="text-[16px] sm:text-xl md:text-2xl font-semibold text-[var(--pf-ink)] leading-none"
           />
           <div className="text-[11px] text-[var(--pf-ink-muted)] tabular-nums mt-1.5 truncate">
@@ -775,6 +784,7 @@ export const GroupedCashCard: React.FC<GroupedCardProps> = React.memo(function G
             <div>
               <CurrencyDisplay
                 value={totalCash}
+                animate
                 className={clsx(
                   isH2 ? "text-xl sm:text-2xl md:text-3xl" : "text-2xl sm:text-3xl",
                   "font-semibold text-[var(--pf-ink)]"

@@ -1,5 +1,5 @@
-// Suppress Vite dev WebSocket disconnection logs in iframe environment
-if (typeof window !== 'undefined') {
+// Suppress Vite dev WebSocket disconnection logs in dev/iframe environments only
+if (import.meta.env.DEV && typeof window !== 'undefined') {
   const isViteWs = (val: any) => {
     if (!val) return false;
     const s = typeof val === 'string' ? val : (val.message || String(val));
@@ -34,33 +34,17 @@ if (rootEl) {
   );
 }
 
-// In development / iframe environment, clean up any service worker to prevent blank screen caching
-if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
-  if (import.meta.env.DEV) {
-    navigator.serviceWorker.getRegistrations().then((registrations) => {
-      for (const registration of registrations) {
-        registration.unregister().catch(() => {});
-      }
+// In development, clean up any stale service worker to prevent cached blank screens
+// (In production, VitePWA's injected registerSW.js handles single-source registration)
+if (import.meta.env.DEV && typeof window !== 'undefined' && 'serviceWorker' in navigator) {
+  navigator.serviceWorker.getRegistrations().then((registrations) => {
+    for (const registration of registrations) {
+      registration.unregister().catch(() => {});
+    }
+  });
+  if ('caches' in window) {
+    caches.keys().then((keys) => {
+      keys.forEach((key) => caches.delete(key));
     });
-    if ('caches' in window) {
-      caches.keys().then((keys) => {
-        keys.forEach((key) => caches.delete(key));
-      });
-    }
-  } else {
-    // Only register in production
-    const registerSW = () => {
-      navigator.serviceWorker.register('/sw.js', { scope: '/' })
-        .catch((err) => {
-          console.warn('PWA registration skipped or failed:', err);
-        });
-    };
-
-    if (document.readyState === 'complete') {
-      registerSW();
-    } else {
-      window.addEventListener('load', registerSW);
-    }
   }
 }
-

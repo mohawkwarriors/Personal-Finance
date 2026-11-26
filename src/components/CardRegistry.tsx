@@ -40,79 +40,102 @@ const MonthlyExpenseTaggingModal = React.lazy(() =>
 import { CardHeight, CardSize, getCardPadding as getGlobalCardPadding, DisplayDensity } from '../layoutConfig';
 import { getAccountCategory, getAccountOwnership, isAssetAccount, isLiabilityAccount, AccountClassificationMap, AccountOwnershipMap } from '../lib/accountClassification';
 import { makeCurrencyAxisFormatter } from '../lib/chartPlottingUtils';
-import {
-  FinancialHealthScoreCard,
-  BudgetPacingMeterCard,
-  SavingsRateCard,
-  CreditScoreMonitorCard,
-  FireMilestoneTrackerCard,
-} from './dynamicCards/OverviewDynamicCards';
-import {
-  DebtPayoffSnowballCard,
-  LiquidVsIlliquidRatioCard,
-  NetWorthVelocityCard,
-  EmergencyRunwayCard,
-  NetCashVelocityCard, CashBurnBreakdownDetailCard,
-  HysaYieldCalculatorCard,
-} from './dynamicCards/BalanceCashDynamicCards';
-import {
-  TotalAssetsBreakdownCard,
-  TotalLiabilitiesBreakdownCard,
-  NetWorthProjectionCard,
-} from './dynamicCards/AssetsLiabilitiesBreakdownCards';
-import {
-  AssetsLiabilitiesHistoryCard,
-  CashMonthlyTrendCard,
-  InvestPortfolioTrendCard,
-  RetirementMonthlyTrendCard,
-  RetirementProjectionCard,
-} from './dynamicCards/TrendChartCards';
-import {
-  AssetAllocationTargetsCard,
-  DividendCalendarCard,
-  CapitalGainsTaxLossCard,
-  SubscriptionsOptimizerCard,
-  DiscretionaryAllowanceCard,
-  MerchantLeaderboardCard,
-  TaxWithholdingTrackerCard,
-  IncomeDiversificationCard,
-  PaycheckSplitterCard,
-} from './dynamicCards/InvestSpendIncomeCards';
-import {
-  CategoryBudgetGuardCard,
-  BudgetRule503020Card,
-  MicroTransactionsRadarCard,
-  SinkingFundsPlannerCard,
-  WeekendVelocityMeterCard,
-} from './dynamicCards/FinancialAwarenessCards';
-import {
-  RentalPropertyOverviewCard,
-  RentalCashflowPnlCard,
-  RentalInvestmentMetricsCard,
-  RentalTenantLeasesCard,
-  RentalMaintenanceCapexCard,
-  RentalTaxDepreciationCard,
-  RentalStatCashflowCard,
-  RentalStatEquityCard,
-  RentalStatOccupancyCard,
-  RentalStatGrossIncomeCard,
-  RentalCashflowTrendCard,
-  RentalEquityOverTimeCard,
-} from './dynamicCards/RentalPropertyCards';
-import {
-  RentalUpgradesReceiptsCard,
-  RentalStatUpgradesTaxCard,
-} from './dynamicCards/RentalUpgradesReceiptsCard';
-import {
-  ZakatStatObligationCard,
-  ZakatStatNetZakatableCard,
-  ZakatStatNisabCard,
-  ZakatStatPacingCard,
-  ZakatCalculatorCard,
-  ZakatDistributionPlannerCard,
-  ZakatAssetBreakdownChartCard,
-  OverviewStatZakatCard,
-} from './dynamicCards/ZakatCalculatorCards';
+import { SegmentedPillControl } from './SegmentedPillControl';
+import { usePrefersReducedMotion, CHART_ANIMATION_DURATION_MS } from '../lib/motionConfig';
+const lazyNamed = <T extends React.ComponentType<any>>(
+  loader: () => Promise<Record<string, any>>,
+  exportName: string
+) => React.lazy(() => loader().then((m) => ({ default: m[exportName] as T })));
+
+// Non-Overview dynamic cards split into on-demand chunks (Overview core cards remain eager for zero-flash first paint)
+const loadOverviewDynamic = () => import('./dynamicCards/OverviewDynamicCards');
+const FinancialHealthScoreCard = lazyNamed(loadOverviewDynamic, 'FinancialHealthScoreCard');
+const BudgetPacingMeterCard = lazyNamed(loadOverviewDynamic, 'BudgetPacingMeterCard');
+const SavingsRateCard = lazyNamed(loadOverviewDynamic, 'SavingsRateCard');
+const CreditScoreMonitorCard = lazyNamed(loadOverviewDynamic, 'CreditScoreMonitorCard');
+const FireMilestoneTrackerCard = lazyNamed(loadOverviewDynamic, 'FireMilestoneTrackerCard');
+
+const loadBalanceCash = () => import('./dynamicCards/BalanceCashDynamicCards');
+const DebtPayoffSnowballCard = lazyNamed(loadBalanceCash, 'DebtPayoffSnowballCard');
+const LiquidVsIlliquidRatioCard = lazyNamed(loadBalanceCash, 'LiquidVsIlliquidRatioCard');
+const NetWorthVelocityCard = lazyNamed(loadBalanceCash, 'NetWorthVelocityCard');
+const EmergencyRunwayCard = lazyNamed(loadBalanceCash, 'EmergencyRunwayCard');
+const NetCashVelocityCard = lazyNamed(loadBalanceCash, 'NetCashVelocityCard');
+const CashBurnBreakdownDetailCard = lazyNamed(loadBalanceCash, 'CashBurnBreakdownDetailCard');
+const HysaYieldCalculatorCard = lazyNamed(loadBalanceCash, 'HysaYieldCalculatorCard');
+
+const loadAssetsLiab = () => import('./dynamicCards/AssetsLiabilitiesBreakdownCards');
+const TotalAssetsBreakdownCard = lazyNamed(loadAssetsLiab, 'TotalAssetsBreakdownCard');
+const TotalLiabilitiesBreakdownCard = lazyNamed(loadAssetsLiab, 'TotalLiabilitiesBreakdownCard');
+const NetWorthProjectionCard = lazyNamed(loadAssetsLiab, 'NetWorthProjectionCard');
+
+const loadTrendCharts = () => import('./dynamicCards/TrendChartCards');
+const AssetsLiabilitiesHistoryCard = lazyNamed(loadTrendCharts, 'AssetsLiabilitiesHistoryCard');
+const CashMonthlyTrendCard = lazyNamed(loadTrendCharts, 'CashMonthlyTrendCard');
+const InvestPortfolioTrendCard = lazyNamed(loadTrendCharts, 'InvestPortfolioTrendCard');
+const RetirementMonthlyTrendCard = lazyNamed(loadTrendCharts, 'RetirementMonthlyTrendCard');
+const RetirementProjectionCard = lazyNamed(loadTrendCharts, 'RetirementProjectionCard');
+
+const loadInvestSpendIncome = () => import('./dynamicCards/InvestSpendIncomeCards');
+const AssetAllocationTargetsCard = lazyNamed(loadInvestSpendIncome, 'AssetAllocationTargetsCard');
+const DividendCalendarCard = lazyNamed(loadInvestSpendIncome, 'DividendCalendarCard');
+const CapitalGainsTaxLossCard = lazyNamed(loadInvestSpendIncome, 'CapitalGainsTaxLossCard');
+const SubscriptionsOptimizerCard = lazyNamed(loadInvestSpendIncome, 'SubscriptionsOptimizerCard');
+const DiscretionaryAllowanceCard = lazyNamed(loadInvestSpendIncome, 'DiscretionaryAllowanceCard');
+const MerchantLeaderboardCard = lazyNamed(loadInvestSpendIncome, 'MerchantLeaderboardCard');
+const TaxWithholdingTrackerCard = lazyNamed(loadInvestSpendIncome, 'TaxWithholdingTrackerCard');
+const IncomeDiversificationCard = lazyNamed(loadInvestSpendIncome, 'IncomeDiversificationCard');
+const PaycheckSplitterCard = lazyNamed(loadInvestSpendIncome, 'PaycheckSplitterCard');
+
+const loadAwareness = () => import('./dynamicCards/FinancialAwarenessCards');
+const CategoryBudgetGuardCard = lazyNamed(loadAwareness, 'CategoryBudgetGuardCard');
+const BudgetRule503020Card = lazyNamed(loadAwareness, 'BudgetRule503020Card');
+const MicroTransactionsRadarCard = lazyNamed(loadAwareness, 'MicroTransactionsRadarCard');
+const SinkingFundsPlannerCard = lazyNamed(loadAwareness, 'SinkingFundsPlannerCard');
+const WeekendVelocityMeterCard = lazyNamed(loadAwareness, 'WeekendVelocityMeterCard');
+
+const loadRentalCards = () => import('./dynamicCards/RentalPropertyCards');
+const RentalPropertyOverviewCard = lazyNamed(loadRentalCards, 'RentalPropertyOverviewCard');
+const RentalCashflowPnlCard = lazyNamed(loadRentalCards, 'RentalCashflowPnlCard');
+const RentalInvestmentMetricsCard = lazyNamed(loadRentalCards, 'RentalInvestmentMetricsCard');
+const RentalTenantLeasesCard = lazyNamed(loadRentalCards, 'RentalTenantLeasesCard');
+const RentalMaintenanceCapexCard = lazyNamed(loadRentalCards, 'RentalMaintenanceCapexCard');
+const RentalTaxDepreciationCard = lazyNamed(loadRentalCards, 'RentalTaxDepreciationCard');
+const RentalStatCashflowCard = lazyNamed(loadRentalCards, 'RentalStatCashflowCard');
+const RentalStatEquityCard = lazyNamed(loadRentalCards, 'RentalStatEquityCard');
+const RentalStatOccupancyCard = lazyNamed(loadRentalCards, 'RentalStatOccupancyCard');
+const RentalStatGrossIncomeCard = lazyNamed(loadRentalCards, 'RentalStatGrossIncomeCard');
+const RentalCashflowTrendCard = lazyNamed(loadRentalCards, 'RentalCashflowTrendCard');
+const RentalEquityOverTimeCard = lazyNamed(loadRentalCards, 'RentalEquityOverTimeCard');
+
+const loadRentalUpgrades = () => import('./dynamicCards/RentalUpgradesReceiptsCard');
+const RentalUpgradesReceiptsCard = lazyNamed(loadRentalUpgrades, 'RentalUpgradesReceiptsCard');
+const RentalStatUpgradesTaxCard = lazyNamed(loadRentalUpgrades, 'RentalStatUpgradesTaxCard');
+
+const loadZakatCards = () => import('./dynamicCards/ZakatCalculatorCards');
+const ZakatStatObligationCard = lazyNamed(loadZakatCards, 'ZakatStatObligationCard');
+const ZakatStatNetZakatableCard = lazyNamed(loadZakatCards, 'ZakatStatNetZakatableCard');
+const ZakatStatNisabCard = lazyNamed(loadZakatCards, 'ZakatStatNisabCard');
+const ZakatStatPacingCard = lazyNamed(loadZakatCards, 'ZakatStatPacingCard');
+const ZakatCalculatorCard = lazyNamed(loadZakatCards, 'ZakatCalculatorCard');
+const ZakatDistributionPlannerCard = lazyNamed(loadZakatCards, 'ZakatDistributionPlannerCard');
+const ZakatAssetBreakdownChartCard = lazyNamed(loadZakatCards, 'ZakatAssetBreakdownChartCard');
+const OverviewStatZakatCard = lazyNamed(loadZakatCards, 'OverviewStatZakatCard');
+
+const RecurringSubscriptionsCard = lazyNamed(
+  () => import('./dynamicCards/RecurringSubscriptionsCard'),
+  'RecurringSubscriptionsCard'
+);
+const HomeResidenceSpendingCard = lazyNamed(
+  () => import('./dynamicCards/HomeResidenceSpendingCard'),
+  'HomeResidenceSpendingCard'
+);
+const MonthlyBurnRateCard = lazyNamed(
+  () => import('./dynamicCards/MonthlyBurnRateCard'),
+  'MonthlyBurnRateCard'
+);
+
+// Eagerly loaded Overview core cards
 import {
   GroupedCreditCardsCard,
   GroupedIncomeCard,
@@ -122,9 +145,6 @@ import {
 } from './dynamicCards/OverviewGroupedCards';
 import { DynamicAccountCard } from './dynamicCards/DynamicAccountCard';
 import { AccountHistoryDeepDiveCard } from './dynamicCards/AccountHistoryDeepDiveCard';
-import { RecurringSubscriptionsCard } from './dynamicCards/RecurringSubscriptionsCard';
-import { HomeResidenceSpendingCard } from './dynamicCards/HomeResidenceSpendingCard';
-import { MonthlyBurnRateCard } from './dynamicCards/MonthlyBurnRateCard';
 import { InflowOutflowSankeyCard } from './dynamicCards/InflowOutflowSankeyCard';
 import { RentalProperty, MaintenanceExpense, PropertyUpgrade } from '../types/rental';
 import { loadRentalProperties, calculateRentalMetrics } from '../lib/rentalStorage';
@@ -269,6 +289,13 @@ function getCardPadding(height: CardHeight, density?: DisplayDensity) {
   return getGlobalCardPadding(height, density);
 }
 
+const SPEND_TF_OPTIONS = [
+  { id: 'YTD' as const, label: 'YTD' },
+  { id: '3M' as const, label: '3M' },
+  { id: '6M' as const, label: '6M' },
+  { id: '1Y' as const, label: '1Y' },
+];
+
 const SpendTrendOverlaysCard: React.FC<{
   props: CardRenderProps;
   cardHeight: CardHeight;
@@ -278,6 +305,7 @@ const SpendTrendOverlaysCard: React.FC<{
   getTitle: (id: string, fallback: string) => string;
 }> = ({ props, cardHeight, cardWidth, padding, THEME, getTitle }) => {
   const [showAverageLine, setShowAverageLine] = React.useState<boolean>(true);
+  const prefersReducedMotion = usePrefersReducedMotion();
 
   const isH1 = cardHeight === 1;
 
@@ -285,7 +313,7 @@ const SpendTrendOverlaysCard: React.FC<{
     <div className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-2 shrink-0">
         <div>
-          <h3 className="font-medium text-sm sm:text-base">{getTitle('spend_trend_overlays', 'Monthly Spending Trend')}</h3>
+          <h2 className="font-medium text-sm sm:text-base">{getTitle('spend_trend_overlays', 'Monthly Spending Trend')}</h2>
           <p className={clsx("text-xs mt-0.5", THEME.textSecondary)}>
             Average: ${Math.round(props.avgMonthlySpend).toLocaleString()} / mo
           </p>
@@ -297,7 +325,7 @@ const SpendTrendOverlaysCard: React.FC<{
             <button
               onClick={() => setShowAverageLine(!showAverageLine)}
               className={clsx(
-                "px-2.5 py-1 text-xs font-medium rounded-lg border transition-all flex items-center gap-1 cursor-pointer select-none",
+                "pf-pressable px-2.5 py-1 text-xs font-medium rounded-lg border transition-all flex items-center gap-1 cursor-pointer select-none",
                 showAverageLine
                   ? "bg-zinc-800 border-white/[0.1] text-[#F4F4F5]"
                   : "bg-[#18181B] border-white/[0.06] text-zinc-500 hover:text-zinc-300"
@@ -308,20 +336,14 @@ const SpendTrendOverlaysCard: React.FC<{
             </button>
           )}
 
-          <div className="flex items-center bg-[#18181B] p-0.5 rounded-lg border border-white/[0.06]">
-            {(['YTD', '3M', '6M', '1Y'] as const).map((tf) => (
-              <button
-                key={tf}
-                onClick={() => props.setSpendingTimeframe(tf)}
-                className={clsx(
-                  "px-2 py-0.5 text-xs font-medium rounded-md transition-all cursor-pointer",
-                  props.spendingTimeframe === tf ? "bg-zinc-800 text-[#F4F4F5] font-semibold shadow-xs" : "text-[#A1A1AA] hover:text-[#F4F4F5]"
-                )}
-              >
-                {tf}
-              </button>
-            ))}
-          </div>
+          <SegmentedPillControl
+            options={SPEND_TF_OPTIONS}
+            value={props.spendingTimeframe}
+            onChange={props.setSpendingTimeframe}
+            size="xs"
+            variant="dark"
+            ariaLabel="Spending timeframe"
+          />
         </div>
       </div>
 
@@ -357,7 +379,15 @@ const SpendTrendOverlaysCard: React.FC<{
                 contentStyle={{ backgroundColor: '#18181B', border: '1px solid rgba(255,255,255,0.08)', borderRadius: '10px', color: '#F4F4F5' }}
                 formatter={(val: number) => [`$${val.toLocaleString()}`, 'Total Spend']}
               />
-              <Bar dataKey="current" fill="#F43F5E" fillOpacity={0.85} radius={[4, 4, 0, 0]} isAnimationActive={false} />
+              <Bar
+                dataKey="current"
+                fill="#F43F5E"
+                fillOpacity={0.85}
+                radius={[4, 4, 0, 0]}
+                isAnimationActive={!prefersReducedMotion}
+                animationDuration={CHART_ANIMATION_DURATION_MS}
+                animationEasing="ease-out"
+              />
               
               {showAverageLine && (
                 <ReferenceLine
@@ -593,9 +623,9 @@ const SpendRecentExpensesCard: React.FC<{
       {/* Header */}
       <div className={clsx("flex items-center justify-between gap-3 shrink-0", isH1 ? "mb-1" : "mb-2 border-b border-white/[0.06] pb-2")}>
         <div className="min-w-0 flex-1">
-          <h3 className="font-semibold text-xs sm:text-sm text-[#F4F4F5] leading-tight truncate">
+          <h2 className="font-semibold text-xs sm:text-sm text-[#F4F4F5] leading-tight truncate">
             {headerTitle}
-          </h3>
+          </h2>
           {!isH1 && (
             bulkMessage ? (
               <p className="text-xs text-emerald-400 mt-0.5 font-medium truncate" title={bulkMessage}>
@@ -603,7 +633,7 @@ const SpendRecentExpensesCard: React.FC<{
               </p>
             ) : (
               <p className="text-xs text-[#A1A1AA] mt-0.5 tabular-nums">
-                {monthlyTransactions.length} items · {currentMonthStr}
+                {monthlyTransactions.length} items <span aria-hidden="true">·</span> {currentMonthStr}
               </p>
             )
           )}
@@ -636,7 +666,8 @@ const SpendRecentExpensesCard: React.FC<{
               type="button"
               onClick={handlePrevMonth}
               disabled={effectiveMonthIdx <= 0}
-              className="p-1 rounded-lg bg-[#18181B] border border-white/[0.06] text-[#A1A1AA] hover:text-[#F4F4F5] disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed transition-colors"
+              aria-label="Previous month"
+              className="p-1 min-h-[36px] min-w-[36px] sm:min-h-0 sm:min-w-0 flex items-center justify-center rounded-lg bg-[#18181B] border border-white/[0.06] text-[#A1A1AA] hover:text-[#F4F4F5] disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed transition-colors"
               title="Previous Month"
             >
               <ChevronLeft className="w-3.5 h-3.5" />
@@ -645,7 +676,8 @@ const SpendRecentExpensesCard: React.FC<{
               type="button"
               onClick={handleNextMonth}
               disabled={effectiveMonthIdx >= monthsList.length - 1}
-              className="p-1 rounded-lg bg-[#18181B] border border-white/[0.06] text-[#A1A1AA] hover:text-[#F4F4F5] disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed transition-colors"
+              aria-label="Next month"
+              className="p-1 min-h-[36px] min-w-[36px] sm:min-h-0 sm:min-w-0 flex items-center justify-center rounded-lg bg-[#18181B] border border-white/[0.06] text-[#A1A1AA] hover:text-[#F4F4F5] disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed transition-colors"
               title="Next Month"
             >
               <ChevronRight className="w-3.5 h-3.5" />
@@ -758,9 +790,9 @@ const SpendRecentExpensesCard: React.FC<{
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between border-b border-[#27272A] pb-3">
-              <h4 className="text-sm font-semibold text-white uppercase tracking-wider">
+              <h3 className="text-sm font-semibold text-white uppercase tracking-wider">
                 Transaction Detail
-              </h4>
+              </h3>
               <button
                 onClick={() => setSelectedTx(null)}
                 aria-label="Close detail"
@@ -895,9 +927,9 @@ const SpendCategoryBreakdownCardComponent: React.FC<{
           <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 shrink-0 mb-2">
             <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <h3 className="font-semibold text-sm sm:text-base leading-snug text-[#F4F4F5]">
+                <h2 className="font-semibold text-sm sm:text-base leading-snug text-[#F4F4F5]">
                   {props.currentMonthName} Spending by Category
-                </h3>
+                </h2>
                 {props.isEditMode && (
                   <div className="relative inline-block text-left">
                     <button
@@ -1775,6 +1807,8 @@ export function renderCardComponent(
           <div className="mt-2">
             <CurrencyDisplay
               value={netWorthVal}
+              animate
+              showDeltaBadge
               className={clsx(
                 isH1 ? "text-[16px] sm:text-xl md:text-2xl" : isH2 ? "text-xl sm:text-2xl md:text-3xl" : "text-2xl sm:text-3xl md:text-4xl",
                 "font-semibold text-[var(--pf-ink)]"
@@ -1802,6 +1836,8 @@ export function renderCardComponent(
           <div className="mt-2">
             <CurrencyDisplay
               value={cashVal}
+              animate
+              showDeltaBadge
               className={clsx(
                 isH1 ? "text-[16px] sm:text-xl md:text-2xl" : isH2 ? "text-xl sm:text-2xl md:text-3xl" : "text-2xl sm:text-3xl md:text-4xl",
                 "font-semibold text-[var(--pf-ink)]"
@@ -1829,6 +1865,8 @@ export function renderCardComponent(
           <div className="mt-2">
             <CurrencyDisplay
               value={displayTotal}
+              animate
+              showDeltaBadge
               className={clsx(
                 isH1 ? "text-[16px] sm:text-xl md:text-2xl" : isH2 ? "text-xl sm:text-2xl md:text-3xl" : "text-2xl sm:text-3xl md:text-4xl",
                 "font-semibold text-[var(--pf-ink)]"
@@ -1857,6 +1895,8 @@ export function renderCardComponent(
           <div className="mt-2">
             <CurrencyDisplay
               value={displayTotal}
+              animate
+              showDeltaBadge
               className={clsx(
                 isH1 ? "text-[16px] sm:text-xl md:text-2xl" : isH2 ? "text-xl sm:text-2xl md:text-3xl" : "text-2xl sm:text-3xl md:text-4xl",
                 "font-semibold text-[var(--pf-ink)]"
@@ -1885,6 +1925,8 @@ export function renderCardComponent(
             <CurrencyDisplay
               value={inflowVal}
               showSign="always"
+              animate
+              showDeltaBadge
               className={clsx(
                 isH1 ? "text-[16px] sm:text-xl md:text-2xl" : isH2 ? "text-xl sm:text-2xl md:text-3xl" : "text-2xl sm:text-3xl md:text-4xl",
                 "font-semibold text-[var(--pf-ink)]"
@@ -1910,6 +1952,8 @@ export function renderCardComponent(
           <div className="mt-2">
             <CurrencyDisplay
               value={realSpending > 0 ? -Math.abs(realSpending) : 0}
+              animate
+              showDeltaBadge
               className={clsx(
                 isH1 ? "text-[16px] sm:text-xl md:text-2xl" : isH2 ? "text-xl sm:text-2xl md:text-3xl" : "text-2xl sm:text-3xl md:text-4xl",
                 "font-semibold text-[var(--pf-ink)]"
@@ -2068,9 +2112,9 @@ export function renderCardComponent(
         <div key="ov_recent_activity" className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
           <div className={clsx("flex justify-between items-center shrink-0", isH1 ? "mb-1" : "mb-2")}>
             <div className="min-w-0">
-              <h3 className="font-semibold text-xs sm:text-sm leading-tight text-[#F4F4F5] truncate">
+              <h2 className="font-semibold text-xs sm:text-sm leading-tight text-[#F4F4F5] truncate">
                 {getTitle('ov_recent_activity', 'Recent Activity')}
-              </h3>
+              </h2>
               {!isH1 && <p className={clsx("text-xs mt-0.5", THEME.textSecondary)}>Verified ledger records</p>}
             </div>
             <button onClick={() => props.setActiveTab('cash')} className="text-xs font-medium text-[#A1A1AA] hover:text-[#F4F4F5] transition-colors shrink-0">
@@ -2323,9 +2367,9 @@ export function renderCardComponent(
         <div key="cash_recent_transactions" className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
           <div className={clsx("flex items-center justify-between shrink-0", isH1 ? "mb-1" : "mb-2")}>
             <div className="min-w-0">
-              <h3 className="font-semibold text-xs sm:text-sm text-[#F4F4F5] truncate leading-tight">
+              <h2 className="font-semibold text-xs sm:text-sm text-[#F4F4F5] truncate leading-tight">
                 {getTitle('cash_recent_transactions', 'Recent Cash Transactions')}
-              </h3>
+              </h2>
               {!isH1 && (
                 <p className={clsx("text-xs mt-0.5", THEME.textSecondary)}>
                   Showing {Math.min(itemsToShow, props.transactions.length)} cleared records
@@ -2586,14 +2630,14 @@ export function renderCardComponent(
 
       return (
         <div key="ret_stat_projected_fire" className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
-          <div className="flex items-center justify-between gap-2 min-w-0">
-            <div className="min-w-0">
-              <span className={clsx("text-xs md:text-sm font-medium truncate block", THEME.textSecondary)}>Target Retirement Balance ({targetYear})</span>
-              <div className={clsx(isH1 ? "text-base sm:text-xl" : "text-2xl sm:text-3xl", "font-semibold tabular-nums text-[#F4F4F5] mt-0.5 truncate")}>
+          <div className="flex items-center justify-between gap-1.5 min-w-0">
+            <div className="min-w-0 flex-1">
+              <span className={clsx("text-[11px] sm:text-sm font-medium truncate block", THEME.textSecondary)}>Target Retirement ({targetYear})</span>
+              <div className={clsx(isH1 ? "text-sm sm:text-xl" : "text-2xl sm:text-3xl", "font-semibold tabular-nums text-[#F4F4F5] mt-0.5 whitespace-nowrap")}>
                 ${terminalBalance.toLocaleString()}
               </div>
             </div>
-            <div className="w-8 h-8 rounded-lg bg-zinc-800/60 border border-white/[0.05] flex items-center justify-center shrink-0">
+            <div className="hidden sm:flex w-8 h-8 rounded-lg bg-zinc-800/60 border border-white/[0.05] items-center justify-center shrink-0">
               <ShieldCheck className="w-4 h-4 text-zinc-400" />
             </div>
           </div>
@@ -2611,14 +2655,14 @@ export function renderCardComponent(
 
       return (
         <div key="ret_stat_annual_contributions" className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
-          <div className="flex items-center justify-between gap-2 min-w-0">
-            <div className="min-w-0">
-              <span className={clsx("text-xs md:text-sm font-medium truncate block", THEME.textSecondary)}>Annual Savings Pace</span>
-              <div className={clsx(isH1 ? "text-base sm:text-xl" : "text-2xl sm:text-3xl", "font-semibold tabular-nums text-[#F4F4F5] mt-0.5 truncate")}>
+          <div className="flex items-center justify-between gap-1.5 min-w-0">
+            <div className="min-w-0 flex-1">
+              <span className={clsx("text-[11px] sm:text-sm font-medium truncate block", THEME.textSecondary)}>Annual Savings Pace</span>
+              <div className={clsx(isH1 ? "text-sm sm:text-xl" : "text-2xl sm:text-3xl", "font-semibold tabular-nums text-[#F4F4F5] mt-0.5 whitespace-nowrap")}>
                 +${annual.toLocaleString()}/yr
               </div>
             </div>
-            <div className="w-8 h-8 rounded-lg bg-zinc-800/60 border border-white/[0.05] flex items-center justify-center shrink-0">
+            <div className="hidden sm:flex w-8 h-8 rounded-lg bg-zinc-800/60 border border-white/[0.05] items-center justify-center shrink-0">
               <PiggyBank className="w-4 h-4 text-zinc-400" />
             </div>
           </div>
@@ -2645,7 +2689,7 @@ export function renderCardComponent(
         <div key="ret_withdrawal_4percent_rule" className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
           <div className={clsx("flex items-center justify-between gap-2", !isH1 && "mb-2")}>
             <div className="min-w-0">
-              <h3 className="font-semibold text-xs sm:text-sm text-[#F4F4F5] truncate">4% Safe Withdrawal Rule</h3>
+              <h2 className="font-semibold text-xs sm:text-sm text-[#F4F4F5] truncate">4% Safe Withdrawal Rule</h2>
               {!isH1 && <p className="text-[11px] text-zinc-400">Trinity study sustainable passive paycheck</p>}
             </div>
             <div className="px-2 py-0.5 rounded-md bg-zinc-800/70 text-zinc-300 font-medium text-[11px] border border-white/[0.06] shrink-0">
@@ -2768,7 +2812,7 @@ export function renderCardComponent(
                 <CreditCard className="w-3.5 h-3.5 text-zinc-400" />
               </div>
               <div>
-                <h3 className="font-semibold text-xs sm:text-sm text-[#F4F4F5] leading-tight">{ccTitle}</h3>
+                <h2 className="font-semibold text-xs sm:text-sm text-[#F4F4F5] leading-tight">{ccTitle}</h2>
                 {!isH1 && <span className="text-[11px] text-[#A1A1AA]">0 active cards</span>}
               </div>
             </div>
@@ -2803,7 +2847,7 @@ export function renderCardComponent(
                 <CreditCard className="w-3.5 h-3.5 text-zinc-400" />
               </div>
               <div className="min-w-0">
-                <h3 className="font-semibold text-xs sm:text-sm text-[#F4F4F5] leading-tight truncate">{ccTitle}</h3>
+                <h2 className="font-semibold text-xs sm:text-sm text-[#F4F4F5] leading-tight truncate">{ccTitle}</h2>
                 {!isH1 && <span className="text-[11px] text-[#A1A1AA]">{props.creditCardAccounts.length} active cards</span>}
               </div>
             </div>
@@ -3205,9 +3249,9 @@ export function renderCardComponent(
         <div key="income_recent_inflows" className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
           <div className={clsx("flex items-center justify-between shrink-0", isH1 ? "mb-1" : "mb-2")}>
             <div className="min-w-0">
-              <h3 className="font-semibold text-xs sm:text-sm text-[#F4F4F5] truncate leading-tight">
+              <h2 className="font-semibold text-xs sm:text-sm text-[#F4F4F5] truncate leading-tight">
                 {getTitle('income_recent_inflows', 'Recent Inflows')}
-              </h3>
+              </h2>
               {!isH1 && <p className={clsx("text-xs mt-0.5", THEME.textSecondary)}>Verified direct deposits and investment yield</p>}
             </div>
           </div>

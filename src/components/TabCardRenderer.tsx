@@ -1,7 +1,8 @@
-import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import React, { Suspense, useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import {
   GripVertical, EyeOff, ArrowUp, ArrowDown, ArrowLeft, ArrowRight, RotateCcw,
-  LayoutGrid, Eye, Plus, Settings, Pencil, Layers, ChevronsLeft, ChevronsRight, Move
+  LayoutGrid, Eye, Plus, Settings, Pencil, Layers, ChevronsLeft, ChevronsRight, Move, ChevronDown
 } from 'lucide-react';
 import clsx from 'clsx';
 import { ContainerIcon, CONTAINER_ICON_OPTIONS } from './ContainerIcon';
@@ -43,11 +44,28 @@ interface TabCardRendererProps {
 
 const NON_BRAND_ICON_OPTIONS = CONTAINER_ICON_OPTIONS.filter((o) => !o.isBrand);
 
+const ICON_LABEL_MAP = new Map<string, string>([
+  ['', 'Default'],
+  ['app_icon', 'App Icon'],
+  ...NON_BRAND_ICON_OPTIONS.map((o): [string, string] => [o.id, o.label]),
+]);
+
 const SIZE_BADGE_LABELS: Record<CardSize, string> = {
   small: '1/3',
   medium: '1/2',
   large: 'Full',
 };
+
+const CardLazyFallback: React.FC = () => (
+  <div className="w-full h-full p-4 flex flex-col justify-between animate-pulse" aria-hidden="true">
+    <div className="flex items-center justify-between gap-2">
+      <div className="h-3.5 w-28 rounded bg-[var(--pf-surface-alt)]" />
+      <div className="h-6 w-6 rounded bg-[var(--pf-surface-alt)]" />
+    </div>
+    <div className="h-7 w-36 rounded bg-[var(--pf-surface-alt)] my-auto" />
+    <div className="h-3 w-24 rounded bg-[var(--pf-surface-alt)]" />
+  </div>
+);
 
 /**
  * Only these card bodies render additional controls when Settings (isEditMode) is toggled.
@@ -118,7 +136,9 @@ const MemoizedCardBody = React.memo<MemoizedCardBodyProps>(
         style={{ contain: 'layout style' }}
       >
         <ErrorBoundary cardId={cardId} cardTitle={activeTitle}>
-          {rendered}
+          <Suspense fallback={<CardLazyFallback />}>
+            {rendered}
+          </Suspense>
         </ErrorBoundary>
       </div>
     );
@@ -135,7 +155,6 @@ interface MemoizedCardSlotProps {
   isEditMode: boolean;
   isMobile: boolean;
   mobileTwoUp: boolean;
-  themeMode: 'dark' | 'light';
   activeTitle: string;
   customTitle?: string;
   hasCustomTitle: boolean;
@@ -153,13 +172,14 @@ interface MemoizedCardSlotProps {
   onTouchStart: (e: React.TouchEvent, index: number, cardTitle: string) => void;
   onTouchMove: (e: React.TouchEvent) => void;
   onTouchEnd: () => void;
-  onMoveCardToPosition: (cardId: CardId, targetIndex: number) => void;
+  onTouchCancel: () => void;
+  onOpenPositionPicker: (cardId: CardId, index: number, rect: DOMRect) => void;
+  onOpenIconPicker: (cardId: CardId, activeIconId: string | undefined, rect: DOMRect) => void;
   onMoveToTop: (cardId: CardId) => void;
   onMoveCard: (cardId: CardId, direction: 'up' | 'down') => void;
   onMoveToBottom: (cardId: CardId) => void;
   onTitleChange: (cardId: CardId, newTitle: string) => void;
   onResetTitle: (cardId: CardId) => void;
-  onIconChange: (cardId: CardId, newIcon: string) => void;
   onCardSizeChange: (cardId: CardId, newSize: CardSize) => void;
   onCardHeightChange: (cardId: CardId, newHeight: CardHeight) => void;
   onHideCard: (cardId: CardId) => void;
@@ -176,7 +196,6 @@ const MemoizedCardSlot = React.memo<MemoizedCardSlotProps>(
     isEditMode,
     isMobile,
     mobileTwoUp,
-    themeMode,
     activeTitle,
     customTitle,
     hasCustomTitle,
@@ -194,13 +213,14 @@ const MemoizedCardSlot = React.memo<MemoizedCardSlotProps>(
     onTouchStart,
     onTouchMove,
     onTouchEnd,
-    onMoveCardToPosition,
+    onTouchCancel,
+    onOpenPositionPicker,
+    onOpenIconPicker,
     onMoveToTop,
     onMoveCard,
     onMoveToBottom,
     onTitleChange,
     onResetTitle,
-    onIconChange,
     onCardSizeChange,
     onCardHeightChange,
     onHideCard,
@@ -210,6 +230,7 @@ const MemoizedCardSlot = React.memo<MemoizedCardSlotProps>(
     const isFirst = index === 0;
     const isLast = index === totalVisibleCards - 1;
     const bodyEditMode = isEditMode && cardBodyUsesEditMode(cardId);
+    const activeIconLabel = ICON_LABEL_MAP.get(activeIconId || '') || 'Default';
 
     // In Mobile, scale base heights according to active density (tighter H1 height for 2-up KPI tiles)
     let baseHeightPx = heightPx;
@@ -240,6 +261,8 @@ const MemoizedCardSlot = React.memo<MemoizedCardSlotProps>(
     return (
       <div
         data-card-index={index}
+        data-edit-mode={isEditMode ? 'true' : undefined}
+        data-dragging={isDragging ? 'true' : undefined}
         draggable={isEditMode}
         onDragStart={isEditMode ? (e) => onDragStart(e, index, activeTitle) : undefined}
         onDragOver={isEditMode ? (e) => onDragOver(e, index) : undefined}
@@ -247,24 +270,26 @@ const MemoizedCardSlot = React.memo<MemoizedCardSlotProps>(
         onDragEnd={isEditMode ? onDragEnd : undefined}
         className={clsx(
           colSpan,
-          "bento-card group relative rounded-[10px] border transition-colors duration-150 flex flex-col overflow-hidden bg-[var(--pf-surface)]",
+          "bento-card group relative rounded-[10px] border flex flex-col overflow-hidden bg-[var(--pf-surface)]",
           isEditMode
             ? "border-[var(--pf-accent)]/60 select-none ring-1 ring-[var(--pf-accent)]/30"
             : "border-[var(--pf-border)] hover:border-[var(--pf-border-strong)]",
-          themeMode === 'light' ? "shadow-[0_1px_2px_rgba(15,23,42,0.04),0_4px_12px_rgba(15,23,42,0.03)]" : "shadow-[0_1px_2px_rgba(0,0,0,0.28)]",
           isDragging && "opacity-25 scale-[0.98] ring-2 ring-dashed ring-[var(--pf-accent)] shadow-inner z-10",
           isDragOver && "ring-2 ring-[var(--pf-accent)] bg-[var(--pf-accent-bg)] shadow-2xl z-20"
         )}
-        style={{
-          gridRow: isMobile ? 'auto' : `span ${height} / span ${height}`,
-          height: isMobile ? 'auto' : '100%',
-          minHeight: `${effectiveHeightPx}px`,
-        }}
+        style={
+          {
+            gridRow: isMobile ? 'auto' : `span ${height} / span ${height}`,
+            height: isMobile ? 'auto' : '100%',
+            minHeight: `${effectiveHeightPx}px`,
+            '--card-stagger': Math.min(index, 5),
+          } as React.CSSProperties
+        }
       >
         {/* Precision Drop Indicator Bars with Location Pill */}
         {isDragOver && dropPosition === 'before' && (
-          <div className="absolute -top-1.5 left-0 right-0 z-40 flex items-center justify-center pointer-events-none">
-            <div className="w-full h-1 bg-[var(--pf-accent)] rounded-full shadow-lg animate-pulse" />
+          <div className="pf-drop-indicator absolute -top-1.5 left-0 right-0 z-40 flex items-center justify-center pointer-events-none">
+            <div className="w-full h-1 bg-[var(--pf-accent)] rounded-full shadow-[0_0_12px_var(--pf-accent)]" />
             <span className="absolute -top-3 bg-[var(--pf-accent)] text-white font-bold text-[9px] px-2 py-0.5 rounded-[4px] shadow-xl flex items-center gap-1">
               <ArrowUp className="w-2.5 h-2.5" />
               <span>Place before #{index + 1}</span>
@@ -272,8 +297,8 @@ const MemoizedCardSlot = React.memo<MemoizedCardSlotProps>(
           </div>
         )}
         {isDragOver && dropPosition === 'after' && (
-          <div className="absolute -bottom-1.5 left-0 right-0 z-40 flex items-center justify-center pointer-events-none">
-            <div className="w-full h-1 bg-[var(--pf-accent)] rounded-full shadow-lg animate-pulse" />
+          <div className="pf-drop-indicator absolute -bottom-1.5 left-0 right-0 z-40 flex items-center justify-center pointer-events-none">
+            <div className="w-full h-1 bg-[var(--pf-accent)] rounded-full shadow-[0_0_12px_var(--pf-accent)]" />
             <span className="absolute -bottom-3 bg-[var(--pf-accent)] text-white font-bold text-[9px] px-2 py-0.5 rounded-[4px] shadow-xl flex items-center gap-1">
               <ArrowDown className="w-2.5 h-2.5" />
               <span>Place after #{index + 1}</span>
@@ -283,8 +308,8 @@ const MemoizedCardSlot = React.memo<MemoizedCardSlotProps>(
 
         {/* Edit Mode Control Header Bar: Single-line 40px toolbar so H1 cards never wrap or crush */}
         {isEditMode && (
-          <div className="h-10 px-2.5 border-b border-[var(--pf-border)] bg-[var(--pf-surface-alt)] flex flex-nowrap items-center justify-between gap-1.5 overflow-x-auto no-scrollbar flex-shrink-0 z-20">
-            {/* Left: Drag Handle, Position Jump Selector, Rename Title Input with Auto-Save */}
+          <div className="pf-editbar-enter h-10 px-2.5 border-b border-[var(--pf-border)] bg-[var(--pf-surface-alt)] flex flex-nowrap items-center justify-between gap-1.5 overflow-x-auto no-scrollbar flex-shrink-0 z-20">
+            {/* Left: Drag Handle, Position Jump Trigger, Rename Title Input with Auto-Save */}
             <div className="flex items-center gap-1.5 min-w-[140px] flex-1 max-w-[290px] sm:max-w-[360px]">
               <div
                 draggable={isEditMode}
@@ -292,28 +317,25 @@ const MemoizedCardSlot = React.memo<MemoizedCardSlotProps>(
                 onTouchStart={(e) => onTouchStart(e, index, activeTitle)}
                 onTouchMove={onTouchMove}
                 onTouchEnd={onTouchEnd}
+                onTouchCancel={onTouchCancel}
                 className="cursor-grab active:cursor-grabbing p-1 rounded-[6px] text-[var(--pf-accent-ink)] bg-[var(--pf-accent-bg)] border border-[var(--pf-accent)]/30 hover:border-[var(--pf-accent)]/60 transition-colors shrink-0 active:scale-95 touch-none"
                 title="Click & drag or touch & drag to reorder"
               >
                 <GripVertical className="w-3.5 h-3.5" />
               </div>
 
-              {/* Position Jump Dropdown */}
-              <div className="relative flex items-center shrink-0">
-                <select
-                  value={index}
-                  aria-label={`Jump ${activeTitle || cardId} to card position`}
-                  title={`Current position #${index + 1}. Click to jump to any position.`}
-                  onChange={(e) => onMoveCardToPosition(cardId, Number(e.target.value))}
-                  className="appearance-none bg-[var(--pf-surface)] hover:border-[var(--pf-border-strong)] text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] text-[10px] font-mono font-bold px-1.5 py-0.5 rounded-[4px] border border-[var(--pf-border)] cursor-pointer transition-colors outline-none text-center"
-                >
-                  {Array.from({ length: totalVisibleCards }, (_, pIdx) => (
-                    <option key={pIdx} value={pIdx}>
-                      #{pIdx + 1}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              {/* Lightweight Position Jump Trigger (opens shared portaled popover) */}
+              <button
+                type="button"
+                aria-haspopup="listbox"
+                aria-label={`Jump ${activeTitle || cardId} to card position`}
+                title={`Current position #${index + 1}. Click to jump to any position.`}
+                onClick={(e) => onOpenPositionPicker(cardId, index, e.currentTarget.getBoundingClientRect())}
+                className="bg-[var(--pf-surface)] hover:border-[var(--pf-border-strong)] text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] text-[10px] font-mono font-bold px-1.5 py-0.5 rounded-[4px] border border-[var(--pf-border)] cursor-pointer transition-colors outline-none text-center inline-flex items-center gap-0.5 shrink-0"
+              >
+                <span>#{index + 1}</span>
+                <ChevronDown className="w-2.5 h-2.5 opacity-70" />
+              </button>
 
               <div className="relative flex items-center w-full min-w-[90px]">
                 <input
@@ -347,25 +369,19 @@ const MemoizedCardSlot = React.memo<MemoizedCardSlotProps>(
 
             {/* Right: Width, Height (1-4), Move, Hide */}
             <div className="flex items-center gap-1 flex-nowrap shrink-0">
-              {/* Container Icon selector */}
-              <div className="flex items-center bg-[var(--pf-surface)] p-0.5 rounded-[6px] border border-[var(--pf-border)] max-w-[104px] shrink-0">
-                <ContainerIcon iconId={activeIconId} className="w-3 h-3 text-[var(--pf-accent-ink)] ml-1 shrink-0" />
-                <select
-                  value={activeIconId || ''}
-                  aria-label={`Choose container icon for ${activeTitle || cardId}`}
-                  title="Select container icon for this card"
-                  onChange={(e) => onIconChange(cardId, e.target.value)}
-                  className="bg-transparent text-[10px] font-semibold text-[var(--pf-ink)] px-1 py-0.5 outline-none cursor-pointer max-w-[78px] truncate"
-                >
-                  <option value="">Default</option>
-                  <option value="app_icon">App Icon</option>
-                  {NON_BRAND_ICON_OPTIONS.map((opt) => (
-                    <option key={opt.id} value={opt.id}>
-                      {opt.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              {/* Lightweight Container Icon Trigger (opens shared portaled popover) */}
+              <button
+                type="button"
+                aria-haspopup="listbox"
+                aria-label={`Choose container icon for ${activeTitle || cardId}`}
+                title="Select container icon for this card"
+                onClick={(e) => onOpenIconPicker(cardId, activeIconId, e.currentTarget.getBoundingClientRect())}
+                className="flex items-center gap-1 bg-[var(--pf-surface)] hover:border-[var(--pf-border-strong)] px-1.5 py-0.5 rounded-[6px] border border-[var(--pf-border)] max-w-[104px] shrink-0 text-[10px] font-semibold text-[var(--pf-ink)] cursor-pointer transition-colors"
+              >
+                <ContainerIcon iconId={activeIconId} className="w-3 h-3 text-[var(--pf-accent-ink)] shrink-0" />
+                <span className="truncate max-w-[60px]">{activeIconLabel}</span>
+                <ChevronDown className="w-2.5 h-2.5 text-[var(--pf-ink-muted)] shrink-0" />
+              </button>
 
               {/* Width buttons */}
               <div className="flex items-center bg-[var(--pf-surface)] p-0.5 rounded-[6px] border border-[var(--pf-border)] shrink-0">
@@ -548,6 +564,48 @@ export const TabCardRenderer = React.memo(function TabCardRenderer({
     currentY: number;
     title: string;
   } | null>(null);
+  const pickerListboxRef = useRef<HTMLDivElement | null>(null);
+  const [activePicker, setActivePicker] = useState<{
+    type: 'position' | 'icon';
+    cardId: CardId;
+    index: number;
+    activeIconId?: string;
+    top: number;
+    left: number;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!isEditMode) {
+      setActivePicker(null);
+    }
+  }, [isEditMode]);
+
+  useEffect(() => {
+    if (!activePicker) return;
+    const handleDismissKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        setActivePicker(null);
+      }
+    };
+    const handleDismissResize = () => setActivePicker(null);
+    const handleDismissScroll = (e: Event) => {
+      const target = e.target;
+      if (pickerListboxRef.current && target instanceof Node && pickerListboxRef.current.contains(target)) {
+        return;
+      }
+      setActivePicker(null);
+    };
+    window.addEventListener('keydown', handleDismissKey, true);
+    window.addEventListener('resize', handleDismissResize);
+    window.addEventListener('scroll', handleDismissScroll, true);
+    return () => {
+      window.removeEventListener('keydown', handleDismissKey, true);
+      window.removeEventListener('resize', handleDismissResize);
+      window.removeEventListener('scroll', handleDismissScroll, true);
+    };
+  }, [activePicker]);
 
   const [fallbackIsMobile, setFallbackIsMobile] = useState(() =>
     typeof window !== 'undefined' ? window.innerWidth < 768 : false
@@ -611,9 +669,6 @@ export const TabCardRenderer = React.memo(function TabCardRenderer({
     const hid = (currentTabConfig.hiddenCards || []).filter((id) => validCardIdsSet.has(id));
     return { mergedOrder: orderCopy, visibleCards: vis, hiddenCards: hid };
   }, [tabDefs, currentTabConfig.cardOrder, currentTabConfig.hiddenCards]);
-
-  const { THEME } = cardProps;
-  const themeMode: 'dark' | 'light' = (THEME as any)?.mode === 'light' ? 'light' : 'dark';
 
   // Keep refs to latest drag/order state so MemoizedCardSlot callback props never change reference
   const latestStateRef = useRef({
@@ -800,6 +855,41 @@ export const TabCardRenderer = React.memo(function TabCardRenderer({
     setDraggedIndex(null);
     setDragOverIndex(null);
   }, [performReorder]);
+
+  const handleTouchCancel = useCallback(() => {
+    setTouchDragState(null);
+    setDraggedIndex(null);
+    setDragOverIndex(null);
+  }, []);
+
+  const handleOpenPositionPicker = useCallback((cardId: CardId, index: number, rect: DOMRect) => {
+    setActivePicker((prev) =>
+      prev && prev.type === 'position' && prev.cardId === cardId
+        ? null
+        : {
+            type: 'position',
+            cardId,
+            index,
+            top: Math.min(rect.bottom + 4, (typeof window !== 'undefined' ? window.innerHeight : 800) - 240),
+            left: Math.min(rect.left, (typeof window !== 'undefined' ? window.innerWidth : 1200) - 160),
+          }
+    );
+  }, []);
+
+  const handleOpenIconPicker = useCallback((cardId: CardId, activeIconId: string | undefined, rect: DOMRect) => {
+    setActivePicker((prev) =>
+      prev && prev.type === 'icon' && prev.cardId === cardId
+        ? null
+        : {
+            type: 'icon',
+            cardId,
+            index: 0,
+            activeIconId,
+            top: Math.min(rect.bottom + 4, (typeof window !== 'undefined' ? window.innerHeight : 800) - 260),
+            left: Math.min(rect.left, (typeof window !== 'undefined' ? window.innerWidth : 1200) - 200),
+          }
+    );
+  }, []);
 
   // Nudge card left or right
   const handleMoveCard = useCallback(
@@ -1095,6 +1185,34 @@ export const TabCardRenderer = React.memo(function TabCardRenderer({
     return paired;
   }, [isEditMode, visibleCards, currentTabConfig]);
 
+  // Single rAF-throttled cursor spotlight handler for desktop fine-pointer cards (zero React state / zero re-renders)
+  const spotlightRafRef = useRef<number | null>(null);
+  const handleGridPointerMove = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      if (isMobile || isEditMode || e.pointerType !== 'mouse') return;
+      const cardEl = (e.target as HTMLElement | null)?.closest('.bento-card') as HTMLElement | null;
+      if (!cardEl) return;
+      const clientX = e.clientX;
+      const clientY = e.clientY;
+      if (spotlightRafRef.current !== null) return;
+      spotlightRafRef.current = window.requestAnimationFrame(() => {
+        spotlightRafRef.current = null;
+        const rect = cardEl.getBoundingClientRect();
+        cardEl.style.setProperty('--pf-mx', `${Math.round(clientX - rect.left)}px`);
+        cardEl.style.setProperty('--pf-my', `${Math.round(clientY - rect.top)}px`);
+      });
+    },
+    [isMobile, isEditMode]
+  );
+
+  useEffect(() => {
+    return () => {
+      if (spotlightRafRef.current !== null) {
+        window.cancelAnimationFrame(spotlightRafRef.current);
+      }
+    };
+  }, []);
+
   return (
     <div className="space-y-4 sm:space-y-5">
       {/* Empty State when all cards hidden */}
@@ -1112,7 +1230,7 @@ export const TabCardRenderer = React.memo(function TabCardRenderer({
           <button
             type="button"
             onClick={handleRestoreAll}
-            className="mt-2 px-4 py-2 rounded-[6px] text-xs font-semibold bg-[var(--pf-accent)] hover:opacity-90 text-white transition-opacity cursor-pointer"
+            className="pf-pressable mt-2 px-4 py-2 rounded-[6px] text-xs font-semibold bg-[var(--pf-accent)] hover:opacity-90 text-white transition-opacity cursor-pointer"
           >
             Restore All Cards
           </button>
@@ -1148,6 +1266,7 @@ export const TabCardRenderer = React.memo(function TabCardRenderer({
 
           {/* Bento Grid with Direct Drag & Drop and Sizing (no layout-property CSS transitions that thrash ResizeObserver) */}
           <div
+            onPointerMove={!isMobile && !isEditMode ? handleGridPointerMove : undefined}
             className={clsx(
               "grid grid-cols-12 items-stretch",
               activeDensity === 'compact'
@@ -1198,7 +1317,6 @@ export const TabCardRenderer = React.memo(function TabCardRenderer({
                   isEditMode={isEditMode}
                   isMobile={isMobile}
                   mobileTwoUp={mobileTwoUpIndices.has(index)}
-                  themeMode={themeMode}
                   activeTitle={activeTitle}
                   customTitle={customTitle}
                   hasCustomTitle={hasCustomTitle}
@@ -1216,13 +1334,14 @@ export const TabCardRenderer = React.memo(function TabCardRenderer({
                   onTouchStart={handleTouchStart}
                   onTouchMove={handleTouchMove}
                   onTouchEnd={handleTouchEnd}
-                  onMoveCardToPosition={handleMoveCardToPosition}
+                  onTouchCancel={handleTouchCancel}
+                  onOpenPositionPicker={handleOpenPositionPicker}
+                  onOpenIconPicker={handleOpenIconPicker}
                   onMoveToTop={handleMoveToTop}
                   onMoveCard={handleMoveCard}
                   onMoveToBottom={handleMoveToBottom}
                   onTitleChange={handleTitleChange}
                   onResetTitle={handleResetTitle}
-                  onIconChange={handleIconChange}
                   onCardSizeChange={handleCardSizeChange}
                   onCardHeightChange={handleCardHeightChange}
                   onHideCard={handleHideCard}
@@ -1242,12 +1361,12 @@ export const TabCardRenderer = React.memo(function TabCardRenderer({
                 <EyeOff className="w-4 h-4" />
               </div>
               <div>
-                <h3 className="text-sm font-semibold text-[var(--pf-ink)] flex items-center gap-2">
+                <h2 className="text-sm font-semibold text-[var(--pf-ink)] flex items-center gap-2">
                   <span>Hidden Cards ({hiddenCards.length})</span>
                   <span className="text-[10px] px-2 py-0.5 rounded-[6px] bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] text-[var(--pf-ink-muted)] font-normal capitalize">
                     {activeTab} tab
                   </span>
-                </h3>
+                </h2>
                 <p className="text-xs text-[var(--pf-ink-sec)]">
                   These cards are hidden from your active dashboard. Click &quot;Add&quot; on any card below to restore it.
                 </p>
@@ -1320,6 +1439,81 @@ export const TabCardRenderer = React.memo(function TabCardRenderer({
             })}
           </div>
         </div>
+      )}
+
+      {/* Single Portaled Position/Icon Picker (avoids mounting hundreds of hidden <option> nodes per card in Edit Mode) */}
+      {activePicker && typeof document !== 'undefined' && createPortal(
+        <div
+          className="fixed inset-0 z-[120]"
+          onClick={() => setActivePicker(null)}
+        >
+          <div
+            ref={pickerListboxRef}
+            role="listbox"
+            aria-label={activePicker.type === 'position' ? 'Select card position' : 'Select card container icon'}
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              top: `${Math.max(8, activePicker.top)}px`,
+              left: `${Math.max(8, activePicker.left)}px`,
+            }}
+            className="fixed z-[121] min-w-[144px] max-w-[210px] max-h-[240px] overflow-y-auto rounded-[8px] border border-[var(--pf-border-strong)] bg-[var(--pf-surface)] shadow-2xl p-1"
+          >
+            {activePicker.type === 'position' ? (
+              Array.from({ length: visibleCards.length }, (_, pIdx) => (
+                <button
+                  key={pIdx}
+                  type="button"
+                  role="option"
+                  aria-selected={pIdx === activePicker.index}
+                  onClick={() => {
+                    handleMoveCardToPosition(activePicker.cardId, pIdx);
+                    setActivePicker(null);
+                  }}
+                  className={clsx(
+                    'w-full text-left px-2.5 py-1.5 rounded-[5px] text-xs font-mono font-semibold flex items-center justify-between cursor-pointer transition-colors',
+                    pIdx === activePicker.index
+                      ? 'bg-[var(--pf-accent)] text-white'
+                      : 'text-[var(--pf-ink)] hover:bg-[var(--pf-surface-alt)]'
+                  )}
+                >
+                  <span>Position #{pIdx + 1}</span>
+                </button>
+              ))
+            ) : (
+              <>
+                {[
+                  { id: '', label: 'Default' },
+                  { id: 'app_icon', label: 'App Icon' },
+                  ...NON_BRAND_ICON_OPTIONS.map((o) => ({ id: o.id, label: o.label })),
+                ].map((opt) => {
+                  const isSelected = (activePicker.activeIconId || '') === opt.id;
+                  return (
+                    <button
+                      key={opt.id || 'default'}
+                      type="button"
+                      role="option"
+                      aria-selected={isSelected}
+                      onClick={() => {
+                        handleIconChange(activePicker.cardId, opt.id);
+                        setActivePicker(null);
+                      }}
+                      className={clsx(
+                        'w-full text-left px-2.5 py-1.5 rounded-[5px] text-xs font-medium flex items-center gap-2 cursor-pointer transition-colors',
+                        isSelected
+                          ? 'bg-[var(--pf-accent)] text-white font-semibold'
+                          : 'text-[var(--pf-ink)] hover:bg-[var(--pf-surface-alt)]'
+                      )}
+                    >
+                      <ContainerIcon iconId={opt.id || undefined} className="w-3.5 h-3.5 shrink-0" />
+                      <span className="truncate">{opt.label}</span>
+                    </button>
+                  );
+                })}
+              </>
+            )}
+          </div>
+        </div>,
+        document.body
       )}
 
       {/* Floating Touch Drag Pill for Mobile & Tablet Touch Reordering */}

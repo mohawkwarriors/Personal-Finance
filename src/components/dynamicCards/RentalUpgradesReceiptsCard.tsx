@@ -221,7 +221,7 @@ ${upgrades
             <Hammer className="w-4 h-4" />
           </div>
           <div className="min-w-0">
-            <h3 className="font-bold text-xs sm:text-base text-[#F4F4F5] truncate">Rental Expenses</h3>
+            <h2 className="font-bold text-xs sm:text-base text-[#F4F4F5] truncate">Rental Expenses</h2>
             <p className="text-[11px] sm:text-xs text-[#A1A1AA] truncate">
               {summary.upgradesCount} improvements · ${summary.totalSpent.toLocaleString()} total spent
             </p>
@@ -356,7 +356,7 @@ ${upgrades
 
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5 flex-wrap">
-                        <h4 className="font-semibold text-xs sm:text-sm text-[#F4F4F5] truncate">{upgrade.title}</h4>
+                        <h3 className="font-semibold text-xs sm:text-sm text-[#F4F4F5] truncate">{upgrade.title}</h3>
                         {isCapex ? (
                           <span className="text-[9px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 font-medium shrink-0">
                             +Basis
@@ -415,10 +415,12 @@ ${upgrades
                     {/* Action icons */}
                     <div className="flex items-center gap-0.5">
                       <button
+                        type="button"
                         onClick={() => {
                           setEditingUpgrade(upgrade);
                           setIsAddModalOpen(true);
                         }}
+                        aria-label={`Edit ${upgrade.title || 'upgrade'}`}
                         className="p-1 rounded-md text-[#71717A] hover:text-[#F4F4F5] hover:bg-[#27272A] transition"
                         title="Edit Upgrade"
                       >
@@ -518,7 +520,7 @@ ${upgrades
                 <FileText className="w-5 h-5" />
               </div>
               <div>
-                <h3 className="text-lg font-bold text-[#F4F4F5]">Schedule E Real Estate Tax Filing Packet</h3>
+                <h2 className="text-lg font-bold text-[#F4F4F5]">Schedule E Real Estate Tax Filing Packet</h2>
                 <p className="text-xs text-[#A1A1AA]">
                   {property.name} • {property.address}
                 </p>
@@ -546,7 +548,7 @@ ${upgrades
 
               {/* IRS Schedule E Classification Box */}
               <div className="p-3.5 rounded-xl bg-[#27272A]/30 border border-[#3F3F46] space-y-2">
-                <h4 className="font-semibold text-sm text-[#F4F4F5]">IRS Tax Treatment Breakdown</h4>
+                <h3 className="font-semibold text-sm text-[#F4F4F5]">IRS Tax Treatment Breakdown</h3>
                 <div className="space-y-1.5">
                   <div className="flex justify-between py-1 border-b border-[#27272A]">
                     <span className="text-[#A1A1AA]">Form 4562 (27.5-Yr Residential Depreciation Basis):</span>
@@ -573,9 +575,9 @@ ${upgrades
 
               {/* Itemized Table */}
               <div>
-                <h4 className="font-semibold text-xs text-[#A1A1AA] uppercase tracking-wider mb-2">
+                <h3 className="font-semibold text-xs text-[#A1A1AA] uppercase tracking-wider mb-2">
                   Itemized Upgrade Schedule
-                </h4>
+                </h3>
                 <div className="border border-[#27272A] rounded-xl overflow-hidden divide-y divide-[#27272A]">
                   {upgrades.map((u) => (
                     <div key={u.id} className="p-2.5 flex items-center justify-between gap-2 bg-[#18181B]">
@@ -753,9 +755,9 @@ function UpgradeEditModal({ upgrade, propertyId, onClose, onSave }: UpgradeEditM
             <Hammer className="w-5 h-5" />
           </div>
           <div>
-            <h3 className="text-lg font-bold text-[#F4F4F5]">
+            <h2 className="text-lg font-bold text-[#F4F4F5]">
               {upgrade ? 'Edit Upgrade & Receipt' : 'Log New Property Upgrade & Receipt'}
-            </h3>
+            </h2>
             <p className="text-xs text-[#A1A1AA]">
               Store contract, receipts, and IRS tax classification for next year's filing
             </p>
@@ -1111,7 +1113,7 @@ function ReceiptLightboxModal({ upgrade, property, onClose }: ReceiptLightboxMod
             <FileCheck className="w-5 h-5" />
           </div>
           <div>
-            <h3 className="text-base sm:text-lg font-bold text-[#F4F4F5]">Official Receipt / Invoice Documentation</h3>
+            <h2 className="text-base sm:text-lg font-bold text-[#F4F4F5]">Official Receipt / Invoice Documentation</h2>
             <p className="text-xs text-[#A1A1AA]">
               {upgrade.title} • {upgrade.completionDate}
             </p>
@@ -1176,7 +1178,7 @@ function ReceiptLightboxModal({ upgrade, property, onClose }: ReceiptLightboxMod
                   <AlertTriangle className="w-6 h-6" />
                 </div>
                 <div>
-                  <h4 className="text-sm font-semibold text-[#F4F4F5]">Unable to preview receipt image</h4>
+                  <h3 className="text-sm font-semibold text-[#F4F4F5]">Unable to preview receipt image</h3>
                   <p className="text-[11px] text-[#A1A1AA] mt-1">
                     The image data could not be rendered in the browser. You can still download the attachment directly.
                   </p>
@@ -1378,11 +1380,11 @@ export function RentalStatUpgradesTaxCard({
         </div>
       </div>
       <div className="flex items-baseline justify-between gap-2 min-w-0">
-        <span className={clsx(isH1 ? "text-base sm:text-xl" : "text-xl sm:text-2xl", "font-bold text-amber-400 font-mono truncate")}>
+        <span className={clsx(isH1 ? "text-sm sm:text-xl" : "text-xl sm:text-2xl", "font-bold text-amber-400 font-mono shrink-0 whitespace-nowrap")}>
           +${summary.totalSpent.toLocaleString()}
         </span>
-        <span className="text-[10px] text-emerald-400 font-semibold shrink-0 truncate">
-          +${summary.basisAdditions.toLocaleString()} Basis ({summary.receiptsCount} Receipts)
+        <span className="text-[10px] text-emerald-400 font-semibold min-w-0 truncate text-right">
+          +${summary.basisAdditions.toLocaleString()} Basis ({summary.receiptsCount})
         </span>
       </div>
     </div>

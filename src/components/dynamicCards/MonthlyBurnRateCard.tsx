@@ -183,9 +183,9 @@ export const MonthlyBurnRateCard: React.FC<MonthlyBurnRateCardProps> = React.mem
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-1.5 min-w-0">
-                <h3 className="font-semibold text-xs sm:text-sm text-[#F4F4F5] truncate leading-tight">
+                <h2 className="font-semibold text-xs sm:text-sm text-[#F4F4F5] truncate leading-tight">
                   {title}
-                </h3>
+                </h2>
                 {!isSmall && (
                   <span className="hidden sm:inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-white/[0.04] border border-white/[0.06] text-[10px] font-medium text-[#A1A1AA] shrink-0">
                     <Calendar className="w-2.5 h-2.5 text-rose-400" />

@@ -89,8 +89,8 @@ export function loadAccountCustomNames(): AccountCustomNamesMap {
       const parsed = JSON.parse(raw);
       return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
     }
-  } catch (e) {
-    console.error('Failed to load custom account names', e);
+  } catch {
+    try { localStorage.removeItem(CUSTOM_NAMES_STORAGE_KEY); } catch {}
   }
   return {};
 }
@@ -99,7 +99,7 @@ export function saveAccountCustomNames(map: AccountCustomNamesMap, syncServer: b
   try {
     localStorage.setItem(CUSTOM_NAMES_STORAGE_KEY, JSON.stringify(map));
   } catch (e) {
-    console.error('Failed to save custom account names', e);
+    console.warn('Failed to save custom account names', e);
   }
   if (syncServer) {
     fetch('/api/account-settings', {
@@ -117,8 +117,8 @@ export function loadAccountVisibility(): AccountVisibilityMap {
       const parsed = JSON.parse(raw);
       return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
     }
-  } catch (e) {
-    console.error('Failed to load account visibility', e);
+  } catch {
+    try { localStorage.removeItem(VISIBILITY_STORAGE_KEY); } catch {}
   }
   return {};
 }
@@ -127,7 +127,7 @@ export function saveAccountVisibility(map: AccountVisibilityMap, syncServer: boo
   try {
     localStorage.setItem(VISIBILITY_STORAGE_KEY, JSON.stringify(map));
   } catch (e) {
-    console.error('Failed to save account visibility', e);
+    console.warn('Failed to save account visibility', e);
   }
   if (syncServer) {
     fetch('/api/account-settings', {
@@ -145,8 +145,8 @@ export function loadAccountOwnership(): AccountOwnershipMap {
       const parsed = JSON.parse(raw);
       return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
     }
-  } catch (e) {
-    console.error('Failed to load account ownership', e);
+  } catch {
+    try { localStorage.removeItem(OWNERSHIP_STORAGE_KEY); } catch {}
   }
   return {};
 }
@@ -155,7 +155,7 @@ export function saveAccountOwnership(map: AccountOwnershipMap, syncServer: boole
   try {
     localStorage.setItem(OWNERSHIP_STORAGE_KEY, JSON.stringify(map));
   } catch (e) {
-    console.error('Failed to save account ownership', e);
+    console.warn('Failed to save account ownership', e);
   }
   if (syncServer) {
     fetch('/api/account-settings', {
@@ -214,8 +214,8 @@ export function loadAccountClassifications(): AccountClassificationMap {
     const parsed = raw ? JSON.parse(raw) : {};
     cachedClassifications = parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
     return cachedClassifications;
-  } catch (e) {
-    console.error('Failed to load account classifications', e);
+  } catch {
+    try { window.localStorage.removeItem(STORAGE_KEY); } catch {}
   }
   cachedClassifications = {};
   return cachedClassifications;

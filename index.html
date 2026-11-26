@@ -1,57 +1,6 @@
 <!doctype html>
 <html lang="en">
   <head>
-    <script>
-      // Suppress benign Vite dev WebSocket disconnection logs and errors in iframe / Cloud Run environment
-      (function() {
-        var isViteWs = function(val) {
-          if (!val) return false;
-          var s = '';
-          try {
-            if (typeof val === 'string') {
-              s = val;
-            } else if (val instanceof Error) {
-              s = (val.message || '') + ' ' + (val.stack || '');
-            } else if (typeof val === 'object') {
-              s = (val.message || '') + ' ' + (val.reason || '') + ' ' + JSON.stringify(val);
-            } else {
-              s = String(val);
-            }
-          } catch (err) {
-            s = String(val);
-          }
-          return s.indexOf('[vite]') !== -1 || s.indexOf('WebSocket') !== -1 || s.indexOf('vite:') !== -1 || s.indexOf('@vite/client') !== -1;
-        };
-        var origError = console.error;
-        console.error = function() {
-          for (var i = 0; i < arguments.length; i++) {
-            if (isViteWs(arguments[i])) return;
-          }
-          return origError.apply(console, arguments);
-        };
-        var origWarn = console.warn;
-        console.warn = function() {
-          for (var i = 0; i < arguments.length; i++) {
-            if (isViteWs(arguments[i])) return;
-          }
-          return origWarn.apply(console, arguments);
-        };
-        window.addEventListener('error', function(e) {
-          if (e && (isViteWs(e.message) || isViteWs(e.error) || (e.filename && e.filename.indexOf('@vite/client') !== -1))) {
-            e.stopImmediatePropagation();
-            e.preventDefault();
-            return true;
-          }
-        }, true);
-        window.addEventListener('unhandledrejection', function(e) {
-          if (e && (isViteWs(e.reason) || (e.reason && isViteWs(e.reason.message)))) {
-            e.stopImmediatePropagation();
-            e.preventDefault();
-            return true;
-          }
-        }, true);
-      })();
-    </script>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover" />
     <title>Personal Finance</title>
@@ -73,7 +22,20 @@
     </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500;600;700&family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
+    <link
+      rel="preload"
+      as="style"
+      href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500;600&family=Inter:wght@400;500;600;700&display=swap"
+    />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500;600&family=Inter:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+      media="print"
+      onload="this.media='all'"
+    />
+    <noscript>
+      <link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500;600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    </noscript>
     <!-- Android / Chrome PWA -->
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="application-name" content="Finance" />
@@ -81,7 +43,6 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="Finance" />
-    <link rel="manifest" href="/manifest.json" />
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <link rel="apple-touch-icon" href="/pwa-512x512.png" />
     <link rel="icon" type="image/svg+xml" href="/icon.svg" />
@@ -97,4 +58,3 @@
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
-

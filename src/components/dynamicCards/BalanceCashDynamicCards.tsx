@@ -425,7 +425,7 @@ export const EmergencyRunwayCard: React.FC<CardProps> = ({ cardHeight, layoutDen
                     <SlidersHorizontal className="w-3.5 h-3.5 text-emerald-400" />
                   </div>
                   <div>
-                    <h4 className="font-semibold text-[#F4F4F5] text-xs sm:text-sm">Configure Emergency Savings Account</h4>
+                    <h3 className="font-semibold text-[#F4F4F5] text-xs sm:text-sm">Configure Emergency Savings Account</h3>
                     <p className="text-[10px] text-zinc-400">Select a single bank account or combine all cash accounts</p>
                   </div>
                 </div>
@@ -792,9 +792,9 @@ export const CashBurnBreakdownDetailCard: React.FC<CardProps & { setActiveTab?: 
             <Flame className="w-4 h-4 text-amber-400" />
           </div>
           <div className="min-w-0">
-            <h3 className="font-semibold text-xs sm:text-sm text-[#F4F4F5] truncate">
+            <h2 className="font-semibold text-xs sm:text-sm text-[#F4F4F5] truncate">
               Burn Rate Breakdown
-            </h3>
+            </h2>
             {!isH1 && (
               <p className={clsx("text-[10px]", THEME.textSecondary)}>
                 Past 1-Year Average · {sortedCategories.length} Categories

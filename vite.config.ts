@@ -4,19 +4,51 @@ if (typeof (globalThis as any).__dirname === 'string' && (globalThis as any).__d
 
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
+import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { defineConfig } from 'vite';
+import zlib from 'zlib';
+import { defineConfig, type Plugin } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
+function precompressAssetsPlugin(): Plugin {
+  return {
+    name: 'pf-precompress-assets',
+    apply: 'build',
+    closeBundle() {
+      const distDir = path.resolve(__dirname, 'dist');
+      const walk = (dir: string) => {
+        if (!fs.existsSync(dir)) return;
+        for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+          const full = path.join(dir, entry.name);
+          if (entry.isDirectory()) {
+            walk(full);
+          } else if (/\.(js|css|svg|html|json)$/i.test(entry.name)) {
+            const raw = fs.readFileSync(full);
+            if (raw.length < 1024) continue;
+            const br = zlib.brotliCompressSync(raw, {
+              params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 6 },
+            });
+            const gz = zlib.gzipSync(raw, { level: 6 });
+            fs.writeFileSync(`${full}.br`, br);
+            fs.writeFileSync(`${full}.gz`, gz);
+          }
+        }
+      };
+      walk(distDir);
+    },
+  };
+}
+
 export default defineConfig(() => {
   return {
     plugins: [
-      react(), 
+      react(),
       tailwindcss(),
+      precompressAssetsPlugin(),
       VitePWA({
         registerType: 'autoUpdate',
         manifestFilename: 'manifest.json',

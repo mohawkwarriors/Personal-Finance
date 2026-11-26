@@ -331,11 +331,13 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
         );
         netInvestedMonthly = invFlow.netInvested;
 
-        // Demo mode fallbacks when no live bank connection exists
-        if (!isSimpleFinConnected) {
-          if (saahirIncome === 0) saahirIncome = 5800;
-          if (yasmeenIncome === 0) yasmeenIncome = 5300;
-          if (passiveYieldIncome === 0) passiveYieldIncome = 400;
+        // Demo mode fallbacks only when zero real/configured inflows exist (preserves Overview KPI parity)
+        const totalDetectedInflow =
+          saahirIncome + yasmeenIncome + passiveYieldIncome + bankRentalIncome + configuredRentalMonthlyIncome;
+        if (!isSimpleFinConnected && totalDetectedInflow === 0) {
+          saahirIncome = 5800;
+          yasmeenIncome = 5300;
+          passiveYieldIncome = 400;
           if (netInvestedMonthly === 0 && invFlow.contributionCount === 0) {
             netInvestedMonthly = 2400;
           }
@@ -439,10 +441,12 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
         }
         netInvestedMonthly = invFlow.netInvested / unifiedMonthsCount;
 
-        if (!isSimpleFinConnected) {
-          if (saahirIncome === 0) saahirIncome = 5800;
-          if (yasmeenIncome === 0) yasmeenIncome = 5300;
-          if (passiveYieldIncome === 0) passiveYieldIncome = 400;
+        const totalDetectedInflow =
+          saahirIncome + yasmeenIncome + passiveYieldIncome + bankRentalIncome + configuredRentalMonthlyIncome;
+        if (!isSimpleFinConnected && totalDetectedInflow === 0) {
+          saahirIncome = 5800;
+          yasmeenIncome = 5300;
+          passiveYieldIncome = 400;
           if (netInvestedMonthly === 0 && invFlow.contributionCount === 0) {
             netInvestedMonthly = 2400;
           }
@@ -824,10 +828,10 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
-                <h3 className="font-semibold text-xs sm:text-sm text-[#F4F4F5] truncate leading-tight">
+                <h2 className="font-semibold text-xs sm:text-sm text-[#F4F4F5] truncate leading-tight">
                   {title}
-                </h3>
-                <span className="text-[11px] text-[#71717A] hidden sm:inline">·</span>
+                </h2>
+                <span aria-hidden="true" className="text-[11px] text-[#71717A] hidden sm:inline">·</span>
                 <span className={clsx('text-[11px] truncate', THEME.textSecondary)}>
                   {activeMonthsLabel}
                 </span>
@@ -840,7 +844,7 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
                       +${Math.round(totalInflow).toLocaleString()}/mo
                     </strong>
                   </span>
-                  <span className="text-zinc-700">·</span>
+                  <span aria-hidden="true" className="text-zinc-700">·</span>
                   <span className="text-[#A1A1AA]">
                     Spend{' '}
                     <strong className="text-rose-400 font-semibold kpi-value">
@@ -849,7 +853,7 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
                   </span>
                   {totalInvested > 1 && (
                     <>
-                      <span className="text-zinc-700">·</span>
+                      <span aria-hidden="true" className="text-zinc-700">·</span>
                       <span className="text-[#A1A1AA]">
                         Invested{' '}
                         <strong className="text-sky-400 font-semibold kpi-value">
@@ -960,13 +964,13 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
                     key={link.id}
                     d={link.path}
                     fill={`url(#grad_${sankeyUid}_${link.id})`}
-                    fillOpacity={isHovered ? 1 : isDimmed ? 0.2 : 0.85}
+                    fillOpacity={isHovered ? 1 : isDimmed ? 0.18 : 0.85}
                     stroke={link.color}
-                    strokeOpacity={isHovered ? 0.9 : 0.25}
-                    strokeWidth={isHovered ? 1.5 : 0.5}
+                    strokeOpacity={isHovered ? 0.95 : isDimmed ? 0.12 : 0.25}
+                    strokeWidth={isHovered ? 1.75 : 0.5}
                     onMouseEnter={() => setHoveredNodeId(link.nodeId)}
                     onMouseLeave={() => setHoveredNodeId(null)}
-                    className="cursor-pointer transition-opacity duration-150"
+                    className="cursor-pointer transition-[fill-opacity,stroke-opacity,stroke-width] duration-200 ease-out"
                   />
                 );
               })}
@@ -980,13 +984,13 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
                     key={link.id}
                     d={link.path}
                     fill={`url(#grad_${sankeyUid}_${link.id})`}
-                    fillOpacity={isHovered ? 1 : isDimmed ? 0.2 : 0.85}
+                    fillOpacity={isHovered ? 1 : isDimmed ? 0.18 : 0.85}
                     stroke={link.color}
-                    strokeOpacity={isHovered ? 0.9 : 0.25}
-                    strokeWidth={isHovered ? 1.5 : 0.5}
+                    strokeOpacity={isHovered ? 0.95 : isDimmed ? 0.12 : 0.25}
+                    strokeWidth={isHovered ? 1.75 : 0.5}
                     onMouseEnter={() => setHoveredNodeId(link.nodeId)}
                     onMouseLeave={() => setHoveredNodeId(null)}
-                    className="cursor-pointer transition-opacity duration-150"
+                    className="cursor-pointer transition-[fill-opacity,stroke-opacity,stroke-width] duration-200 ease-out"
                   />
                 );
               })}
@@ -999,14 +1003,14 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
                   width={svgLayout.nodeW}
                   height={svgLayout.hubH}
                   rx={4}
-                  fill={isLight ? '#18181B' : '#F4F4F5'}
+                  fill="var(--pf-ink)"
                   fillOpacity={0.92}
                 />
                 <text
                   x={svgLayout.centerX + svgLayout.nodeW / 2}
                   y={Math.max(14, svgLayout.hubY - 8)}
                   textAnchor="middle"
-                  fill={isLight ? '#27272A' : '#E4E4E7'}
+                  fill="var(--pf-ink)"
                   fontSize={12}
                   fontWeight={700}
                 >
@@ -1018,14 +1022,24 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
               {/* Left Inflow Nodes & Labels */}
               {svgLayout.leftNodes.map((node) => {
                 const isHovered = hoveredNodeId === node.id;
+                const isDimmed = hoveredNodeId !== null && !isHovered;
                 const useSingleLine = node.h < 27;
                 const shortLabel = truncateLabel(node.label, isSmall ? 14 : 18);
+                const textColor =
+                  node.id === 'in_saahir'
+                    ? 'var(--pf-sankey-emerald)'
+                    : node.id === 'in_rental'
+                      ? 'var(--pf-sankey-cyan)'
+                      : node.id === 'in_yield'
+                        ? 'var(--pf-sankey-amber)'
+                        : node.color;
                 return (
                   <g
                     key={node.id}
                     onMouseEnter={() => setHoveredNodeId(node.id)}
                     onMouseLeave={() => setHoveredNodeId(null)}
-                    className="cursor-pointer"
+                    className="cursor-pointer transition-opacity duration-200 ease-out"
+                    opacity={isDimmed ? 0.42 : 1}
                   >
                     <rect
                       x={svgLayout.leftX}
@@ -1043,12 +1057,12 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
                         y={node.midY}
                         textAnchor="end"
                         dominantBaseline="middle"
-                        fill={isLight ? '#09090B' : '#F4F4F5'}
+                        fill="var(--pf-ink)"
                         fontSize={11.5}
                         fontWeight={600}
                       >
                         {shortLabel}
-                        <tspan fill={node.color} fontWeight={700} className="kpi-value">
+                        <tspan fill={textColor} fontWeight={700} className="kpi-value">
                           {' · '}${Math.round(node.amount).toLocaleString()} ({node.pct.toFixed(0)}%)
                         </tspan>
                       </text>
@@ -1059,7 +1073,7 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
                           y={node.midY - 6}
                           textAnchor="end"
                           dominantBaseline="middle"
-                          fill={isLight ? '#09090B' : '#F4F4F5'}
+                          fill="var(--pf-ink)"
                           fontSize={12.5}
                           fontWeight={600}
                         >
@@ -1070,7 +1084,7 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
                           y={node.midY + 9}
                           textAnchor="end"
                           dominantBaseline="middle"
-                          fill={node.color}
+                          fill={textColor}
                           fontSize={11.5}
                           fontWeight={700}
                           className="kpi-value"
@@ -1086,30 +1100,28 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
               {/* Right Outflow (Expenses + Investments + Net Cash Retained) Nodes & Labels */}
               {svgLayout.rightNodes.map((node) => {
                 const isHovered = hoveredNodeId === node.id;
+                const isDimmed = hoveredNodeId !== null && !isHovered;
                 const shortLabel = truncateLabel(node.label, isSmall ? 15 : 20);
                 const labelFill =
                   node.kind === 'surplus'
-                    ? isLight ? '#059669' : '#10B981'
+                    ? 'var(--pf-sankey-surplus)'
                     : node.kind === 'investment'
-                    ? isLight ? '#0284C7' : '#38BDF8'
-                    : isLight
-                    ? '#09090B'
-                    : '#F4F4F5';
+                    ? 'var(--pf-sankey-cyan)'
+                    : 'var(--pf-ink)';
                 const amountFill =
                   node.kind === 'surplus'
-                    ? isLight ? '#059669' : '#34D399'
+                    ? 'var(--pf-sankey-surplus)'
                     : node.kind === 'investment'
-                    ? isLight ? '#0369A1' : '#7DD3FC'
-                    : isLight
-                    ? '#52525B'
-                    : '#A1A1AA';
+                    ? 'var(--pf-sankey-cyan)'
+                    : 'var(--pf-ink-sec)';
 
                 return (
                   <g
                     key={node.id}
                     onMouseEnter={() => setHoveredNodeId(node.id)}
                     onMouseLeave={() => setHoveredNodeId(null)}
-                    className="cursor-pointer"
+                    className="cursor-pointer transition-opacity duration-200 ease-out"
+                    opacity={isDimmed ? 0.42 : 1}
                   >
                     <rect
                       x={svgLayout.rightX}

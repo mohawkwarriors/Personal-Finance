@@ -2,6 +2,7 @@ import React from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { CheckCircle2, Info, AlertTriangle } from 'lucide-react';
 import clsx from 'clsx';
+import { SPRING_SNAPPY, EXIT_FAST } from '../lib/motionConfig';
 
 export interface ToastItem {
   id: string;
@@ -24,12 +25,12 @@ export const ToastBanner: React.FC<ToastBannerProps> = ({
   return (
     <div
       className={clsx(
-        'fixed right-1/2 translate-x-1/2 md:translate-x-0 md:right-6 z-[90] flex flex-col items-center md:items-end gap-2 pointer-events-none',
+        'fixed inset-x-3 md:inset-x-auto md:right-6 z-[90] flex flex-col items-center md:items-end gap-2 pointer-events-none',
         isEditMode ? 'bottom-[136px] md:bottom-20' : 'bottom-20 md:bottom-6'
       )}
       aria-live="polite"
     >
-      <AnimatePresence mode="popLayout">
+      <AnimatePresence initial={false}>
         {toasts.map((toast) => {
           const Icon =
             toast.tone === 'warning'
@@ -45,20 +46,29 @@ export const ToastBanner: React.FC<ToastBannerProps> = ({
                 ? 'text-[var(--pf-accent-ink)]'
                 : 'text-[var(--pf-pos-ink)]';
 
+          const barColor =
+            toast.tone === 'warning'
+              ? 'bg-[var(--pf-ochre)]'
+              : toast.tone === 'info'
+                ? 'bg-[var(--pf-accent)]'
+                : 'bg-[var(--pf-pos)]';
+
           return (
             <motion.button
               key={toast.id}
               type="button"
-              layout
               initial={{ opacity: 0, y: 14, scale: 0.94 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: 8, scale: 0.95 }}
-              transition={{ type: 'spring', stiffness: 420, damping: 30 }}
+              animate={{ opacity: 1, y: 0, scale: 1, transition: SPRING_SNAPPY }}
+              exit={{ opacity: 0, y: 8, scale: 0.96, transition: EXIT_FAST }}
               onClick={() => onDismiss(toast.id)}
-              className="pointer-events-auto flex items-center gap-2.5 px-3.5 py-2 rounded-[8px] border border-[var(--pf-border-strong)] bg-[var(--pf-surface)]/95 text-[var(--pf-ink)] backdrop-blur-xl text-xs font-medium shadow-lg cursor-pointer"
+              className="pf-toast-item pf-pressable pointer-events-auto relative overflow-hidden flex items-center gap-2.5 px-3.5 py-2 rounded-[8px] border border-[var(--pf-border-strong)] bg-[var(--pf-surface)]/95 text-[var(--pf-ink)] backdrop-blur-xl text-xs font-medium shadow-lg cursor-pointer"
             >
               <Icon className={clsx('w-3.5 h-3.5 shrink-0', iconColor)} />
               <span>{toast.message}</span>
+              <span
+                aria-hidden="true"
+                className={clsx('pf-toast-drain absolute bottom-0 left-0 right-0 h-[2px]', barColor)}
+              />
             </motion.button>
           );
         })}

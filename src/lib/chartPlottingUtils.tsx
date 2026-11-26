@@ -2,6 +2,7 @@ import React from 'react';
 import { format, addMonths, subMonths, startOfYear, differenceInDays } from 'date-fns';
 import { SlidersHorizontal } from 'lucide-react';
 import clsx from 'clsx';
+import { SegmentedPillControl } from '../components/SegmentedPillControl';
 
 export type PlotGranularity = 'daily' | 'weekly' | 'bi-weekly' | 'monthly';
 
@@ -463,6 +464,12 @@ export interface PlotGranularityBarProps {
   themeColor?: string;
 }
 
+const GRANULARITY_PILL_OPTIONS = GRANULARITY_OPTIONS.map((opt) => ({
+  id: opt.id,
+  label: opt.label,
+  title: `Plot graph at ${opt.label.toLowerCase()} intervals`,
+}));
+
 export const PlotGranularityBar: React.FC<PlotGranularityBarProps> = ({
   granularity,
   onChange,
@@ -484,24 +491,14 @@ export const PlotGranularityBar: React.FC<PlotGranularityBarProps> = ({
         <SlidersHorizontal className={clsx("w-3.5 h-3.5 shrink-0", accentTextClass)} />
         <span className="text-[11px] ui-trim">Granularity</span>
       </div>
-      <div className="flex items-center gap-0.5 bg-[var(--pf-surface)] p-0.5 rounded-[6px] border border-[var(--pf-border)]">
-        {GRANULARITY_OPTIONS.map((opt) => (
-          <button
-            key={opt.id}
-            type="button"
-            onClick={() => onChange(opt.id)}
-            className={clsx(
-              "px-2 py-0.5 text-[11px] font-medium rounded-[4px] transition-colors cursor-pointer tabular-nums",
-              granularity === opt.id
-                ? "bg-[var(--pf-active-bg)] text-[var(--pf-active-ink)] font-semibold border border-[var(--pf-border-strong)]"
-                : "text-[var(--pf-ink-muted)] hover:text-[var(--pf-ink)] border border-transparent"
-            )}
-            title={`Plot graph at ${opt.label.toLowerCase()} intervals`}
-          >
-            {opt.label}
-          </button>
-        ))}
-      </div>
+      <SegmentedPillControl
+        options={GRANULARITY_PILL_OPTIONS}
+        value={granularity}
+        onChange={onChange}
+        size="xs"
+        variant="surface"
+        ariaLabel="Plot granularity"
+      />
     </div>
   );
 };

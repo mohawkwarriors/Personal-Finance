@@ -1,7 +1,10 @@
-import React, { useState } from 'react';
-import { Building, Plus, Edit2, Trash2, Home, CheckCircle2, ChevronDown } from 'lucide-react';
+import React, { Suspense, useState } from 'react';
+import { Building, Plus, Edit2, Trash2 } from 'lucide-react';
 import { RentalProperty } from '../types/rental';
-import { RentalPropertyModal } from './modals/RentalPropertyModal';
+
+const RentalPropertyModal = React.lazy(() =>
+  import('./modals/RentalPropertyModal').then((m) => ({ default: m.RentalPropertyModal }))
+);
 
 interface RentalPropertyToolbarProps {
   properties: RentalProperty[];
@@ -74,7 +77,7 @@ export function RentalPropertyToolbar({
                   onSelectProperty(e.target.value);
                   setConfirmingDelete(false);
                 }}
-                className="bg-[var(--pf-surface-alt)] border border-[var(--pf-border-strong)] hover:border-[var(--pf-accent)]/60 rounded-[6px] px-3 py-2 text-sm font-semibold text-[var(--pf-ink)] focus:outline-none focus:border-[var(--pf-accent)] cursor-pointer min-h-[40px] w-full sm:max-w-md truncate transition"
+                className="bg-[var(--pf-surface-alt)] border border-[var(--pf-border-strong)] hover:border-[var(--pf-accent)]/60 rounded-[6px] px-3 py-2 text-sm font-semibold text-[var(--pf-ink)] focus:outline-none focus:border-[var(--pf-accent)] cursor-pointer min-h-[44px] sm:min-h-[40px] w-full sm:max-w-md truncate transition"
               >
                 {properties.map((prop) => (
                   <option key={prop.id} value={prop.id}>
@@ -86,11 +89,11 @@ export function RentalPropertyToolbar({
 
               {selectedProperty && (
                 <div className="hidden lg:flex items-center gap-2 text-xs text-[var(--pf-ink-sec)] ml-1">
-                  <span>•</span>
+                  <span aria-hidden="true">•</span>
                   <span>
                     <strong className="text-[var(--pf-ink)] font-mono">${totalRent.toLocaleString()}/mo</strong> gross rent
                   </span>
-                  <span>•</span>
+                  <span aria-hidden="true">•</span>
                   <span>
                     <strong className="text-[var(--pf-ink)] font-mono">
                       ${selectedProperty.estimatedMarketValue.toLocaleString()}
@@ -108,7 +111,7 @@ export function RentalPropertyToolbar({
           <button
             type="button"
             onClick={() => setIsEditModalOpen(true)}
-            className="px-3 py-1.5 sm:py-2 rounded-xl text-xs font-semibold bg-blue-500/10 hover:bg-blue-500/20 text-blue-400 hover:text-blue-300 border border-blue-500/30 transition flex items-center gap-1.5 shadow-sm cursor-pointer"
+            className="px-3 py-1.5 sm:py-2 min-h-[44px] sm:min-h-0 rounded-xl text-xs font-semibold bg-blue-500/10 hover:bg-blue-500/20 text-blue-400 hover:text-blue-300 border border-blue-500/30 transition flex items-center gap-1.5 shadow-sm cursor-pointer"
             title="Edit selected property details, mortgage, or units"
           >
             <Edit2 className="w-3.5 h-3.5" />
@@ -118,7 +121,7 @@ export function RentalPropertyToolbar({
           <button
             type="button"
             onClick={() => setIsAddModalOpen(true)}
-            className="px-3.5 py-1.5 sm:py-2 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white transition flex items-center gap-1.5 shadow-sm cursor-pointer"
+            className="px-3.5 py-1.5 sm:py-2 min-h-[44px] sm:min-h-0 rounded-xl text-xs font-semibold bg-emerald-700 hover:bg-emerald-600 text-white transition flex items-center gap-1.5 shadow-sm cursor-pointer"
             title="Add a new rental property to your portfolio"
           >
             <Plus className="w-3.5 h-3.5" />
@@ -131,14 +134,14 @@ export function RentalPropertyToolbar({
                 <button
                   type="button"
                   onClick={handleDelete}
-                  className="px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-rose-600 hover:bg-rose-500 text-white transition cursor-pointer"
+                  className="px-2.5 py-1.5 min-h-[44px] sm:min-h-0 rounded-xl text-xs font-semibold bg-rose-600 hover:bg-rose-500 text-white transition cursor-pointer"
                 >
                   Confirm Delete
                 </button>
                 <button
                   type="button"
                   onClick={() => setConfirmingDelete(false)}
-                  className="px-2 py-1.5 rounded-xl text-xs font-medium text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] border border-[var(--pf-border)] transition cursor-pointer"
+                  className="px-2 py-1.5 min-h-[44px] sm:min-h-0 rounded-xl text-xs font-medium text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] border border-[var(--pf-border)] transition cursor-pointer"
                 >
                   Cancel
                 </button>
@@ -148,7 +151,7 @@ export function RentalPropertyToolbar({
                 type="button"
                 onClick={handleDelete}
                 aria-label="Delete selected rental property"
-                className="p-1.5 sm:p-2 rounded-xl text-xs font-medium text-[#71717A] hover:text-rose-400 hover:bg-rose-500/10 border border-[#27272A] transition cursor-pointer"
+                className="p-1.5 sm:p-2 min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 flex items-center justify-center rounded-xl text-xs font-medium text-[#71717A] hover:text-rose-400 hover:bg-rose-500/10 border border-[#27272A] transition cursor-pointer"
                 title="Delete this property from portfolio"
               >
                 <Trash2 className="w-3.5 h-3.5" />
@@ -158,21 +161,29 @@ export function RentalPropertyToolbar({
         </div>
       </div>
 
-      {/* Add Property Modal */}
-      <RentalPropertyModal
-        isOpen={isAddModalOpen}
-        onClose={() => setIsAddModalOpen(false)}
-        onSave={onAddProperty}
-        existingProperty={null}
-      />
+      {/* Add Property Modal (Lazy-loaded on demand) */}
+      {isAddModalOpen && (
+        <Suspense fallback={null}>
+          <RentalPropertyModal
+            isOpen={isAddModalOpen}
+            onClose={() => setIsAddModalOpen(false)}
+            onSave={onAddProperty}
+            existingProperty={null}
+          />
+        </Suspense>
+      )}
 
-      {/* Edit Property Modal */}
-      <RentalPropertyModal
-        isOpen={isEditModalOpen}
-        onClose={() => setIsEditModalOpen(false)}
-        onSave={onUpdateProperty}
-        existingProperty={selectedProperty}
-      />
+      {/* Edit Property Modal (Lazy-loaded on demand) */}
+      {isEditModalOpen && (
+        <Suspense fallback={null}>
+          <RentalPropertyModal
+            isOpen={isEditModalOpen}
+            onClose={() => setIsEditModalOpen(false)}
+            onSave={onUpdateProperty}
+            existingProperty={selectedProperty}
+          />
+        </Suspense>
+      )}
     </>
   );
 }

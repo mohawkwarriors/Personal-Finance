@@ -1,9 +1,10 @@
-import React, { useState, useEffect, useCallback, useMemo, useRef, useTransition, Suspense, lazy } from 'react';
-import { motion, AnimatePresence, MotionConfig } from 'framer-motion';
+import React, { useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef, useTransition, startTransition, Suspense, lazy } from 'react';
+import { motion, AnimatePresence, MotionConfig, LayoutGroup } from 'framer-motion';
 import { RefreshCw, AlertTriangle, Wallet, CheckCircle2, ExternalLink, X, ShieldCheck, Layers, Sliders, Settings, Sparkles, Sun, Moon } from 'lucide-react';
 import clsx from 'clsx';
 import { format, formatDistanceToNow } from 'date-fns';
-import { LayoutConfig, loadLayoutConfig, saveLayoutConfig, flushPendingLayoutSave, parseLayoutConfigObject, DisplayDensity, normalizeDensity, DEFAULT_LAYOUT, getCardDefinitionsWithDynamicAccounts } from './layoutConfig';
+import { SPRING_PILL, SPRING_MODAL, BACKDROP_ENTER, EXIT_FAST } from './lib/motionConfig';
+import { LayoutConfig, loadLayoutConfig, saveLayoutConfig, flushPendingLayoutSave, parseLayoutConfigObject, hasPersistedLayoutConfig, DisplayDensity, normalizeDensity, DEFAULT_LAYOUT, getCardDefinitionsWithDynamicAccounts } from './layoutConfig';
 import { CardRenderProps } from './components/CardRegistry';
 import type { LearnedCategoryRule } from './components/modals/MonthlyExpenseTaggingModal';
 import { TabCardRenderer, LayoutConfigUpdater } from './components/TabCardRenderer';
@@ -47,6 +48,7 @@ import {
   isLiabilityAccount,
   getRealBankAssets,
   getRealBankLiabilities,
+  getEffectiveCreditLimit,
 } from './lib/accountClassification';
 import { RentalProperty, MaintenanceExpense, PropertyUpgrade } from './types/rental';
 import {
@@ -62,7 +64,7 @@ import {
 import {
   loadZakatSettings,
   syncZakatSettingsFromServer,
-} from './components/dynamicCards/ZakatCalculatorCards';
+} from './lib/zakatStorage';
 import {
   loadFinanceTrackerData,
 } from './hooks/useFinanceData';
@@ -81,22 +83,25 @@ import {
 
 type Transaction = { id: string; date: string; amount: number; description: string; category: string; status: string; accountName: string; accountId?: string; };
 type TimeframeOption = 'YTD' | '3M' | '6M' | '1Y';
+const VALID_TIMEFRAMES: readonly TimeframeOption[] = ['YTD', '3M', '6M', '1Y'] as const;
+const VALID_INV_MODES = ['breakout', 'total', 'vanguard', 'fidelity'] as const;
+const VALID_RET_MODES = ['breakout', 'total'] as const;
+
+function loadPersistedOption<T extends string>(key: string, validValues: readonly T[], fallback: T): T {
+  if (typeof window === 'undefined' || !window.localStorage) return fallback;
+  try {
+    const saved = localStorage.getItem(key);
+    if (saved && (validValues as readonly string[]).includes(saved)) {
+      return saved as T;
+    }
+  } catch {}
+  return fallback;
+}
 
 export type ColorMode = 'dark' | 'light';
 
-const DARK_THEME = {
-  mode: 'dark' as ColorMode,
-  bg: 'bg-[var(--pf-canvas)]',
-  card: 'bg-[var(--pf-surface)]',
-  border: 'border-[var(--pf-border)]',
-  textPrimary: 'text-[var(--pf-ink)]',
-  textSecondary: 'text-[var(--pf-ink-sec)]',
-  accent: 'text-[var(--pf-pos-ink)]',
-  alert: 'text-[var(--pf-neg-ink)]',
-};
-
-const LIGHT_THEME = {
-  mode: 'light' as ColorMode,
+// Stable CSS-variable theme object: toggling Dark/Light only flips html.theme-dark/theme-light (0 React card re-renders)
+const SHARED_THEME = {
   bg: 'bg-[var(--pf-canvas)]',
   card: 'bg-[var(--pf-surface)]',
   border: 'border-[var(--pf-border)]',
@@ -185,8 +190,28 @@ const KeepAliveTabPanel = React.memo<KeepAliveTabPanelProps>(
     setIsEditMode,
     rentalToolbarProps,
   }) {
+    const panelRef = useRef<HTMLDivElement | null>(null);
+    const activationCountRef = useRef(0);
+    const prevActiveRef = useRef(false);
+
+    useLayoutEffect(() => {
+      if (isActive && !prevActiveRef.current) {
+        activationCountRef.current += 1;
+      }
+      prevActiveRef.current = isActive;
+      const el = panelRef.current;
+      if (el) {
+        if (isActive) {
+          el.setAttribute('data-visit', activationCountRef.current <= 1 ? 'cold' : 'warm');
+        } else {
+          el.removeAttribute('data-visit');
+        }
+      }
+    }, [isActive]);
+
     return (
       <div
+        ref={panelRef}
         data-tab-panel={tabId}
         data-active={isActive ? 'true' : 'false'}
         aria-hidden={!isActive || undefined}
@@ -248,7 +273,7 @@ export default function App() {
     return 'dark';
   });
 
-  const THEME = colorMode === 'light' ? LIGHT_THEME : DARK_THEME;
+  const THEME = SHARED_THEME;
 
   // Keep <html> class, data-theme, and mobile browser theme-color synchronized (fixes portal modals in light mode)
   useEffect(() => {
@@ -281,24 +306,51 @@ export default function App() {
   }, []);
 
   const [toasts, setToasts] = useState<ToastItem[]>([]);
+  const toastTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
+
+  useEffect(() => {
+    return () => {
+      toastTimersRef.current.forEach((timer) => clearTimeout(timer));
+      toastTimersRef.current.clear();
+    };
+  }, []);
 
   const dismissToast = useCallback((id: string) => {
+    const existing = toastTimersRef.current.get(id);
+    if (existing) {
+      clearTimeout(existing);
+      toastTimersRef.current.delete(id);
+    }
     setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
 
   const pushToast = useCallback((message: string, tone: ToastItem['tone'] = 'success') => {
     const id = `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
     setToasts((prev) => [...prev.slice(-2), { id, message, tone }]);
-    setTimeout(() => {
+    const timer = setTimeout(() => {
+      toastTimersRef.current.delete(id);
       setToasts((prev) => prev.filter((t) => t.id !== id));
     }, 2800);
+    toastTimersRef.current.set(id, timer);
   }, []);
 
   const toggleColorMode = useCallback(() => {
     const next = colorMode === 'dark' ? 'light' : 'dark';
+    if (typeof document !== 'undefined') {
+      const root = document.documentElement;
+      root.classList.add('theme-switching');
+      root.classList.remove('theme-light', 'theme-dark');
+      root.classList.add(next === 'light' ? 'theme-light' : 'theme-dark');
+      root.setAttribute('data-theme', next);
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          root.classList.remove('theme-switching');
+        });
+      });
+    }
     setColorMode(next);
     if (typeof window !== 'undefined') {
-      localStorage.setItem('personal_finance_color_mode', next);
+      try { localStorage.setItem('personal_finance_color_mode', next); } catch {}
     }
     pushToast(next === 'light' ? 'Light appearance' : 'Dark appearance', 'info');
   }, [colorMode, pushToast]);
@@ -347,7 +399,7 @@ export default function App() {
   const displayTabRef = useRef<ValidTabId>(displayTab);
   displayTabRef.current = displayTab;
 
-  const handleSelectTab = useCallback((nextTab: ValidTabId) => {
+  const handleSelectTab = useCallback((nextTab: ValidTabId, options?: { pushHistory?: boolean }) => {
     if (!VALID_TAB_IDS.has(nextTab)) return;
     const isChanging = displayTabRef.current !== nextTab;
     setDisplayTab(nextTab);
@@ -355,6 +407,14 @@ export default function App() {
       setActiveTabState(nextTab);
     });
     if (isChanging && typeof window !== 'undefined') {
+      if (options?.pushHistory !== false) {
+        try {
+          const targetHash = `#tab=${nextTab}`;
+          if (window.location.hash !== targetHash) {
+            window.history.pushState({ tab: nextTab }, '', targetHash);
+          }
+        } catch {}
+      }
       try {
         window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
       } catch {
@@ -384,13 +444,13 @@ export default function App() {
     return SECTION_TABS.map((t) => t.id).filter((id) => mountedSet.has(id));
   }, [lruMountedTabs, activeTab]);
 
+  // Persist active tab to localStorage and initialize empty URL hash without overwriting history entries
   useEffect(() => {
     if (typeof window === 'undefined') return;
     try {
       localStorage.setItem('pf_active_tab', activeTab);
-      const targetHash = `#tab=${activeTab}`;
-      if (window.location.hash !== targetHash) {
-        window.history.replaceState(null, '', targetHash);
+      if (!window.location.hash) {
+        window.history.replaceState({ tab: activeTab }, '', `#tab=${activeTab}`);
       }
     } catch {}
   }, [activeTab]);
@@ -398,11 +458,9 @@ export default function App() {
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const onHashChange = () => {
-      const hashTab = parseTabFromHash();
-      if (hashTab) {
-        if (hashTab === 'zakat') setShowZakatTab(true);
-        handleSelectTab(hashTab);
-      }
+      const hashTab = parseTabFromHash() ?? 'overview';
+      if (hashTab === 'zakat') setShowZakatTab(true);
+      handleSelectTab(hashTab, { pushHistory: false });
     };
     window.addEventListener('hashchange', onHashChange);
     window.addEventListener('popstate', onHashChange);
@@ -426,7 +484,17 @@ export default function App() {
   const [visibility, setVisibility] = useState<AccountVisibilityMap>(() => loadAccountVisibility());
   const [ownership, setOwnership] = useState<AccountOwnershipMap>(() => loadAccountOwnership());
   const [isCategorizationModalOpen, setIsCategorizationModalOpen] = useState(false);
+  const [hasOpenedCategorizationModal, setHasOpenedCategorizationModal] = useState(false);
   const [isSmartRulesModalOpen, setIsSmartRulesModalOpen] = useState(false);
+  const [hasOpenedSmartRulesModal, setHasOpenedSmartRulesModal] = useState(false);
+
+  useEffect(() => {
+    if (isCategorizationModalOpen) setHasOpenedCategorizationModal(true);
+  }, [isCategorizationModalOpen]);
+
+  useEffect(() => {
+    if (isSmartRulesModalOpen) setHasOpenedSmartRulesModal(true);
+  }, [isSmartRulesModalOpen]);
 
   const handleUpdateClassification = (accountId: string, category: AccountCategory) => {
     const updated = { ...classifications, [accountId]: category };
@@ -593,12 +661,18 @@ export default function App() {
               Boolean(r && typeof r === 'object' && typeof (r as any).keyword === 'string')
             );
           }
+          localStorage.removeItem('finance_learned_category_rules');
         }
-      } catch {}
+      } catch {
+        try {
+          localStorage.removeItem('finance_learned_category_rules');
+        } catch {}
+      }
     }
     return [];
   });
 
+  // Initial learnedRules hydrate via /api/bootstrap; this listener refreshes when user adds/edits rules
   useEffect(() => {
     let isMounted = true;
     const loadRules = () => {
@@ -619,7 +693,6 @@ export default function App() {
         })
         .catch(() => {});
     };
-    loadRules();
     const onRulesUpdated = () => {
       setCategoryRulesVersion((v) => v + 1);
       loadRules();
@@ -691,16 +764,60 @@ export default function App() {
     return buildTransactionsByAccountMap(visibleEffectiveTransactions, activeVisibleAccounts);
   }, [visibleEffectiveTransactions, activeVisibleAccounts]);
   const [netWorthData, setNetWorthData] = useState<any[]>([]);
-  const [netWorthTimeframe, setNetWorthTimeframe] = useState<TimeframeOption>('1Y');
-  const [cashTimeframe, setCashTimeframe] = useState<TimeframeOption>('1Y');
-  const [spendingTimeframe, setSpendingTimeframe] = useState<TimeframeOption>('1Y');
+  const [netWorthTimeframe, setNetWorthTimeframeState] = useState<TimeframeOption>(() =>
+    loadPersistedOption('pf_tf_networth', VALID_TIMEFRAMES, '1Y')
+  );
+  const [cashTimeframe, setCashTimeframeState] = useState<TimeframeOption>(() =>
+    loadPersistedOption('pf_tf_cash', VALID_TIMEFRAMES, '1Y')
+  );
+  const [spendingTimeframe, setSpendingTimeframeState] = useState<TimeframeOption>(() =>
+    loadPersistedOption('pf_tf_spending', VALID_TIMEFRAMES, '1Y')
+  );
   const [showSpendAvgOverlay, setShowSpendAvgOverlay] = useState<boolean>(true);
   const [showSpendPriorYearOverlay, setShowSpendPriorYearOverlay] = useState<boolean>(true);
   const [isSpendOverlayMenuOpen, setIsSpendOverlayMenuOpen] = useState(false);
-  const [investmentsTimeframe, setInvestmentsTimeframe] = useState<TimeframeOption>('1Y');
-  const [investmentsViewMode, setInvestmentsViewMode] = useState<'breakout' | 'total' | 'vanguard' | 'fidelity'>('breakout');
-  const [retirementTimeframe, setRetirementTimeframe] = useState<TimeframeOption>('1Y');
-  const [retirementViewMode, setRetirementViewMode] = useState<'breakout' | 'total'>('breakout');
+  const [investmentsTimeframe, setInvestmentsTimeframeState] = useState<TimeframeOption>(() =>
+    loadPersistedOption('pf_tf_investments', VALID_TIMEFRAMES, '1Y')
+  );
+  const [investmentsViewMode, setInvestmentsViewModeState] = useState<'breakout' | 'total' | 'vanguard' | 'fidelity'>(() =>
+    loadPersistedOption('pf_view_investments', VALID_INV_MODES, 'breakout')
+  );
+  const [retirementTimeframe, setRetirementTimeframeState] = useState<TimeframeOption>(() =>
+    loadPersistedOption('pf_tf_retirement', VALID_TIMEFRAMES, '1Y')
+  );
+  const [retirementViewMode, setRetirementViewModeState] = useState<'breakout' | 'total'>(() =>
+    loadPersistedOption('pf_view_retirement', VALID_RET_MODES, 'breakout')
+  );
+
+  const setNetWorthTimeframe = useCallback((tf: TimeframeOption) => {
+    setNetWorthTimeframeState(tf);
+    try { localStorage.setItem('pf_tf_networth', tf); } catch {}
+  }, []);
+  const setCashTimeframe = useCallback((tf: TimeframeOption) => {
+    setCashTimeframeState(tf);
+    try { localStorage.setItem('pf_tf_cash', tf); } catch {}
+  }, []);
+  const setSpendingTimeframe = useCallback((tf: TimeframeOption) => {
+    setSpendingTimeframeState(tf);
+    try { localStorage.setItem('pf_tf_spending', tf); } catch {}
+  }, []);
+  const setInvestmentsTimeframe = useCallback((tf: TimeframeOption) => {
+    setInvestmentsTimeframeState(tf);
+    try { localStorage.setItem('pf_tf_investments', tf); } catch {}
+  }, []);
+  const setInvestmentsViewMode = useCallback((mode: 'breakout' | 'total' | 'vanguard' | 'fidelity') => {
+    setInvestmentsViewModeState(mode);
+    try { localStorage.setItem('pf_view_investments', mode); } catch {}
+  }, []);
+  const setRetirementTimeframe = useCallback((tf: TimeframeOption) => {
+    setRetirementTimeframeState(tf);
+    try { localStorage.setItem('pf_tf_retirement', tf); } catch {}
+  }, []);
+  const setRetirementViewMode = useCallback((mode: 'breakout' | 'total') => {
+    setRetirementViewModeState(mode);
+    try { localStorage.setItem('pf_view_retirement', mode); } catch {}
+  }, []);
+
   const [retirementChartHorizon, setRetirementChartHorizon] = useState<'trend' | 'projection'>('trend');
   const [isCashExpanded, setIsCashExpanded] = useState(false);
   const [isExpensesExpanded, setIsExpensesExpanded] = useState(false);
@@ -713,8 +830,13 @@ export default function App() {
           if (Array.isArray(parsed)) {
             return parsed.filter((x): x is string => typeof x === 'string');
           }
+          localStorage.removeItem('spending_hidden_categories');
         }
-      } catch {}
+      } catch {
+        try {
+          localStorage.removeItem('spending_hidden_categories');
+        } catch {}
+      }
     }
     return [];
   });
@@ -737,6 +859,8 @@ export default function App() {
 
   // Tab Layout Customization (Show/Hide cards, sizing & reordering)
   const [layoutConfig, setLayoutConfig] = useState<LayoutConfig>(() => loadLayoutConfig());
+  // Gate initial card grid only on brand-new visits without persisted layout to guarantee CLS = 0.000
+  const [isBootstrapping, setIsBootstrapping] = useState<boolean>(() => !hasPersistedLayoutConfig());
   const [isEditLayoutMode, setIsEditLayoutMode] = useState(false);
 
   const handleUpdateLayoutConfig = useCallback(
@@ -753,13 +877,15 @@ export default function App() {
   );
 
   const handleToggleEditLayoutMode = useCallback((val?: boolean) => {
-    setIsEditLayoutMode((prev) => {
-      const nextVal = typeof val === 'boolean' ? val : !prev;
-      if (!nextVal) {
-        // Flush any pending debounced layout edits immediately when leaving Settings mode
-        flushPendingLayoutSave(false);
-      }
-      return nextVal;
+    startTransition(() => {
+      setIsEditLayoutMode((prev) => {
+        const nextVal = typeof val === 'boolean' ? val : !prev;
+        if (!nextVal) {
+          // Defer pending layout flush off the critical paint frame when leaving Settings mode
+          setTimeout(() => flushPendingLayoutSave(false), 0);
+        }
+        return nextVal;
+      });
     });
   }, []);
 
@@ -865,284 +991,398 @@ export default function App() {
     lastSyncedAt?: number | null;
   } | null>(null);
   const [isConfigModalOpen, setIsConfigModalOpen] = useState(false);
-  useModalBehavior(isConfigModalOpen, () => setIsConfigModalOpen(false));
+  const configModalRef = useModalBehavior(isConfigModalOpen, () => setIsConfigModalOpen(false));
   const [tokenInput, setTokenInput] = useState('');
   const [isSubmittingToken, setIsSubmittingToken] = useState(false);
   const [configError, setConfigError] = useState<string | null>(null);
   const [configSuccess, setConfigSuccess] = useState<string | null>(null);
 
-  const fetchSettingsAndLayout = async () => {
-    // 1. Synchronize Layout with timestamp conflict-resolution
-    try {
-      const res = await fetch('/api/layout', { headers: { 'Accept': 'application/json' } });
-      const contentType = res.headers.get('content-type') || '';
-      if (res.ok && contentType.includes('application/json')) {
-        const data = await res.json();
-        const localTimestamp = Number(localStorage.getItem('finance_layout_last_updated_at') || 0);
-        const serverTimestamp = Number(data.updatedAt || 0);
-
-        if (data.layoutConfig && typeof data.layoutConfig === 'object' && Object.keys(data.layoutConfig).length > 0) {
-          // If server layout is valid:
-          // Update client if server is newer or client has no recorded local edits (e.g. after container restart or fresh session)
-          if (localTimestamp === 0 || serverTimestamp >= localTimestamp) {
-            const merged = parseLayoutConfigObject(data.layoutConfig);
-            setLayoutConfig(merged);
-            try {
-              localStorage.setItem('finance_dashboard_tab_layouts_stable', JSON.stringify({ updatedAt: serverTimestamp, layoutConfig: merged }));
-              localStorage.setItem('finance_dashboard_tab_layouts_v9', JSON.stringify(merged));
-              if (serverTimestamp > 0) {
-                localStorage.setItem('finance_layout_last_updated_at', String(serverTimestamp));
-              }
-            } catch {}
-          } else {
-            // Client has local customized layout (or server is older): push local layout to server
-            const localConfig = loadLayoutConfig();
-            fetch('/api/layout', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-              body: JSON.stringify({ layoutConfig: localConfig, updatedAt: localTimestamp || Date.now() }),
-            }).catch(() => {});
-          }
-        } else {
-          // Server DB has no layout stored yet: push current local config up to server DB
-          const localConfig = loadLayoutConfig();
-          if (localConfig) {
-            fetch('/api/layout', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-              body: JSON.stringify({ layoutConfig: localConfig, updatedAt: localTimestamp || Date.now() }),
-            }).catch(() => {});
-          }
-        }
-      }
-    } catch (e) {
-      console.error('Failed to sync persistent layout from database', e);
-    }
-
-    // 2. Synchronize Account & App Settings (custom names, classifications, visibility, ownership, zakat, rentals, manual data)
-    try {
-      const res = await fetch('/api/account-settings', { headers: { 'Accept': 'application/json' } });
-      const contentType = res.headers.get('content-type') || '';
-      if (res.ok && contentType.includes('application/json')) {
-        const data = await res.json();
-        let needsServerPush = false;
-        const pushPayload: any = {};
-
-        if (data) {
-          // Sync Custom Account Names
-          if (data.customNames && Object.keys(data.customNames).length > 0) {
-            setCustomNames((prev) => {
-              const merged = { ...prev, ...data.customNames };
-              saveAccountCustomNames(merged, false);
-              return merged;
-            });
-          } else {
-            const localNames = loadAccountCustomNames();
-            if (Object.keys(localNames).length > 0) {
-              needsServerPush = true;
-              pushPayload.customNames = localNames;
-            }
-          }
-
-          // Sync Classifications
-          if (data.classifications && Object.keys(data.classifications).length > 0) {
-            setClassifications((prev) => {
-              const merged = { ...prev, ...data.classifications };
-              saveAccountClassifications(merged, false);
-              return merged;
-            });
-          } else {
-            const localClass = loadAccountClassifications();
-            if (Object.keys(localClass).length > 0) {
-              needsServerPush = true;
-              pushPayload.classifications = localClass;
-            }
-          }
-
-          // Sync Visibility
-          if (data.visibility && Object.keys(data.visibility).length > 0) {
-            setVisibility((prev) => {
-              const merged = { ...prev, ...data.visibility };
-              saveAccountVisibility(merged, false);
-              return merged;
-            });
-          } else {
-            const localVis = loadAccountVisibility();
-            if (Object.keys(localVis).length > 0) {
-              needsServerPush = true;
-              pushPayload.visibility = localVis;
-            }
-          }
-
-          // Sync Ownership
-          if (data.ownership && Object.keys(data.ownership).length > 0) {
-            setOwnership((prev) => {
-              const merged = { ...prev, ...data.ownership };
-              saveAccountOwnership(merged, false);
-              return merged;
-            });
-          } else {
-            const localOwn = loadAccountOwnership();
-            if (Object.keys(localOwn).length > 0) {
-              needsServerPush = true;
-              pushPayload.ownership = localOwn;
-            }
-          }
-
-          // Sync showZakatTab
-          if (typeof data.showZakatTab === 'boolean') {
-            setShowZakatTab(data.showZakatTab);
-            localStorage.setItem('finance_show_zakat_tab', String(data.showZakatTab));
-          } else if (localStorage.getItem('finance_show_zakat_tab') !== null) {
-            const curZakat = localStorage.getItem('finance_show_zakat_tab') === 'true';
-            needsServerPush = true;
-            pushPayload.showZakatTab = curZakat;
-          }
-
-          // Sync Zakat settings
-          if (data.zakatSettings && typeof data.zakatSettings === 'object') {
-            syncZakatSettingsFromServer(data.zakatSettings);
-          } else if (
-            localStorage.getItem('personal_finance_zakat_settings_v1') !== null ||
-            localStorage.getItem('persoanal_finance_zakat_settings_v1') !== null
-          ) {
-            const localZakat = loadZakatSettings();
-            needsServerPush = true;
-            pushPayload.zakatSettings = localZakat;
-          }
-
-          // Sync Rental data
-          if (data.rentalProperties || data.rentalExpenses || data.rentalUpgrades) {
-            syncRentalDataFromServer(data);
-            if (data.rentalProperties) setRentalProperties(data.rentalProperties);
-          } else {
-            const localProps = loadRentalProperties();
-            const localExp = loadMaintenanceExpenses();
-            const localUpg = loadPropertyUpgrades();
-            if (localProps.length > 0 || localExp.length > 0 || localUpg.length > 0) {
-              needsServerPush = true;
-              pushPayload.rentalProperties = localProps;
-              pushPayload.rentalExpenses = localExp;
-              pushPayload.rentalUpgrades = localUpg;
-            }
-          }
-
-          // Sync Spending Hidden Categories
-          if (Array.isArray(data.spendingHiddenCategories)) {
-            setSpendingHiddenCategories(data.spendingHiddenCategories);
-            try { localStorage.setItem('spending_hidden_categories', JSON.stringify(data.spendingHiddenCategories)); } catch {}
-          } else {
-            try {
-              const localHidden = JSON.parse(localStorage.getItem('spending_hidden_categories') || '[]');
-              if (Array.isArray(localHidden) && localHidden.length > 0) {
-                needsServerPush = true;
-                pushPayload.spendingHiddenCategories = localHidden;
-              }
-            } catch {}
-          }
-
-          // Sync Global & Per-Chart Plot Granularities
-          let restoredGranularities = false;
-          if (data.globalPlotGranularity) {
-            try { localStorage.setItem('global_plot_granularity', data.globalPlotGranularity); } catch {}
-            restoredGranularities = true;
-          } else {
-            const localGran = localStorage.getItem('global_plot_granularity');
-            if (localGran) {
-              needsServerPush = true;
-              pushPayload.globalPlotGranularity = localGran;
-            }
-          }
-
-          if (data.plotGranularities && typeof data.plotGranularities === 'object' && Object.keys(data.plotGranularities).length > 0) {
-            try {
-              const existingLocal = JSON.parse(localStorage.getItem('finance_plot_granularities') || '{}');
-              const mergedGrans = { ...existingLocal, ...data.plotGranularities };
-              localStorage.setItem('finance_plot_granularities', JSON.stringify(mergedGrans));
-              Object.entries(mergedGrans).forEach(([cId, gran]) => {
-                if (typeof gran === 'string') {
-                  localStorage.setItem(`graph_plot_granularity_${cId}`, gran);
-                  localStorage.setItem(`table_plot_granularity_${cId}`, gran);
-                }
-              });
-              restoredGranularities = true;
-            } catch {}
-          } else {
-            try {
-              const localMap: Record<string, string> = JSON.parse(localStorage.getItem('finance_plot_granularities') || '{}');
-              for (let i = 0; i < localStorage.length; i++) {
-                const k = localStorage.key(i);
-                if (k && k.startsWith('graph_plot_granularity_')) {
-                  const cardKey = k.replace('graph_plot_granularity_', '');
-                  const val = localStorage.getItem(k);
-                  if (cardKey && val) localMap[cardKey] = val;
-                }
-              }
-              if (Object.keys(localMap).length > 0) {
-                localStorage.setItem('finance_plot_granularities', JSON.stringify(localMap));
-                needsServerPush = true;
-                pushPayload.plotGranularities = localMap;
-              }
-            } catch {}
-          }
-
-          if (restoredGranularities && typeof window !== 'undefined') {
-            window.dispatchEvent(new CustomEvent('plot-granularity-sync'));
-          }
-
-          // Sync graphAccountFilters from database into localStorage
-          if (data.graphAccountFilters && typeof data.graphAccountFilters === 'object') {
-            try {
-              Object.entries(data.graphAccountFilters).forEach(([cardKey, ids]) => {
-                if (Array.isArray(ids)) {
-                  localStorage.setItem(`graph_accounts_filter_${cardKey}`, JSON.stringify(ids));
-                }
-              });
-              if (typeof window !== 'undefined') {
-                window.dispatchEvent(new CustomEvent('graph-accounts-sync'));
-              }
-            } catch {}
-          }
-
-          // Sync Finance Tracker Data (Manual Assets / Liabilities)
-          if (data.financeTrackerData) {
-            try {
-              localStorage.setItem('finance_tracker_data', JSON.stringify(data.financeTrackerData));
-            } catch {}
-          } else {
-            const localFinData = loadFinanceTrackerData();
-            if (localFinData.assets.length > 0 || localFinData.liabilities.length > 0) {
-              needsServerPush = true;
-              pushPayload.financeTrackerData = localFinData;
-            }
-          }
-
-          // If server was missing any client slice, push all populated local slices in one request
-          if (needsServerPush && Object.keys(pushPayload).length > 0) {
-            fetch('/api/account-settings', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                ...pushPayload,
-                updatedAt: Date.now(),
-              }),
-            }).catch(() => {});
-          }
-        }
-      }
-    } catch (e) {
-      console.error('Failed to sync account settings from database', e);
-    }
-  };
+  const txFetchSeqRef = useRef(0);
+  const syncTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
 
   useEffect(() => {
-    // Initial parallel fetch without waterfall blocking
-    fetchSettingsAndLayout();
-    fetchTransactions();
-    fetchAccounts();
-    fetchAccountSnapshots();
+    return () => {
+      syncTimersRef.current.forEach((t) => clearTimeout(t));
+      syncTimersRef.current = [];
+    };
+  }, []);
+
+  const applyServerLayout = useCallback((data: any) => {
+    if (!data || typeof data !== 'object') return;
+    const localTimestamp = Number(localStorage.getItem('finance_layout_last_updated_at') || 0);
+    const serverTimestamp = Number(data.updatedAt || 0);
+
+    if (data.layoutConfig && typeof data.layoutConfig === 'object' && Object.keys(data.layoutConfig).length > 0) {
+      if (localTimestamp === 0 || serverTimestamp >= localTimestamp) {
+        const merged = parseLayoutConfigObject(data.layoutConfig);
+        setLayoutConfig(merged);
+        try {
+          localStorage.setItem('finance_dashboard_tab_layouts_stable', JSON.stringify({ updatedAt: serverTimestamp, layoutConfig: merged }));
+          localStorage.setItem('finance_dashboard_tab_layouts_v9', JSON.stringify(merged));
+          if (serverTimestamp > 0) {
+            localStorage.setItem('finance_layout_last_updated_at', String(serverTimestamp));
+          }
+        } catch {}
+      } else {
+        const localConfig = loadLayoutConfig();
+        fetch('/api/layout', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+          body: JSON.stringify({ layoutConfig: localConfig, updatedAt: localTimestamp || Date.now() }),
+        }).catch(() => {});
+      }
+    } else {
+      const localConfig = loadLayoutConfig();
+      if (localConfig) {
+        fetch('/api/layout', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+          body: JSON.stringify({ layoutConfig: localConfig, updatedAt: localTimestamp || Date.now() }),
+        }).catch(() => {});
+      }
+    }
+  }, []);
+
+  const applyAccountSettings = useCallback((data: any): AccountCustomNamesMap => {
+    let effectiveCustomNames = loadAccountCustomNames();
+    if (!data || typeof data !== 'object') return effectiveCustomNames;
+
+    let needsServerPush = false;
+    const pushPayload: any = {};
+
+    // Sync Custom Account Names
+    if (data.customNames && Object.keys(data.customNames).length > 0) {
+      effectiveCustomNames = { ...effectiveCustomNames, ...data.customNames };
+      saveAccountCustomNames(effectiveCustomNames, false);
+      setCustomNames(effectiveCustomNames);
+    } else if (Object.keys(effectiveCustomNames).length > 0) {
+      needsServerPush = true;
+      pushPayload.customNames = effectiveCustomNames;
+    }
+
+    // Sync Classifications
+    if (data.classifications && Object.keys(data.classifications).length > 0) {
+      setClassifications((prev) => {
+        const merged = { ...prev, ...data.classifications };
+        saveAccountClassifications(merged, false);
+        return merged;
+      });
+    } else {
+      const localClass = loadAccountClassifications();
+      if (Object.keys(localClass).length > 0) {
+        needsServerPush = true;
+        pushPayload.classifications = localClass;
+      }
+    }
+
+    // Sync Visibility
+    if (data.visibility && Object.keys(data.visibility).length > 0) {
+      setVisibility((prev) => {
+        const merged = { ...prev, ...data.visibility };
+        saveAccountVisibility(merged, false);
+        return merged;
+      });
+    } else {
+      const localVis = loadAccountVisibility();
+      if (Object.keys(localVis).length > 0) {
+        needsServerPush = true;
+        pushPayload.visibility = localVis;
+      }
+    }
+
+    // Sync Ownership
+    if (data.ownership && Object.keys(data.ownership).length > 0) {
+      setOwnership((prev) => {
+        const merged = { ...prev, ...data.ownership };
+        saveAccountOwnership(merged, false);
+        return merged;
+      });
+    } else {
+      const localOwn = loadAccountOwnership();
+      if (Object.keys(localOwn).length > 0) {
+        needsServerPush = true;
+        pushPayload.ownership = localOwn;
+      }
+    }
+
+    // Sync showZakatTab
+    if (typeof data.showZakatTab === 'boolean') {
+      setShowZakatTab(data.showZakatTab);
+      try { localStorage.setItem('finance_show_zakat_tab', String(data.showZakatTab)); } catch {}
+    } else if (localStorage.getItem('finance_show_zakat_tab') !== null) {
+      needsServerPush = true;
+      pushPayload.showZakatTab = localStorage.getItem('finance_show_zakat_tab') === 'true';
+    }
+
+    // Sync Zakat settings
+    if (data.zakatSettings && typeof data.zakatSettings === 'object') {
+      syncZakatSettingsFromServer(data.zakatSettings);
+    } else if (
+      localStorage.getItem('personal_finance_zakat_settings_v1') !== null ||
+      localStorage.getItem('persoanal_finance_zakat_settings_v1') !== null
+    ) {
+      needsServerPush = true;
+      pushPayload.zakatSettings = loadZakatSettings();
+    }
+
+    // Sync Rental data (properties, maintenance expenses, upgrades)
+    if (data.rentalProperties || data.rentalExpenses || data.rentalUpgrades) {
+      syncRentalDataFromServer(data);
+      if (Array.isArray(data.rentalProperties)) setRentalProperties(data.rentalProperties);
+      if (Array.isArray(data.rentalExpenses)) setRentalExpenses(data.rentalExpenses);
+      if (Array.isArray(data.rentalUpgrades)) setRentalUpgrades(data.rentalUpgrades);
+    } else {
+      const localProps = loadRentalProperties();
+      const localExp = loadMaintenanceExpenses();
+      const localUpg = loadPropertyUpgrades();
+      if (localProps.length > 0 || localExp.length > 0 || localUpg.length > 0) {
+        needsServerPush = true;
+        pushPayload.rentalProperties = localProps;
+        pushPayload.rentalExpenses = localExp;
+        pushPayload.rentalUpgrades = localUpg;
+      }
+    }
+
+    // Sync Spending Hidden Categories
+    if (Array.isArray(data.spendingHiddenCategories)) {
+      setSpendingHiddenCategories(data.spendingHiddenCategories);
+      try { localStorage.setItem('spending_hidden_categories', JSON.stringify(data.spendingHiddenCategories)); } catch {}
+    } else {
+      try {
+        const localHidden = JSON.parse(localStorage.getItem('spending_hidden_categories') || '[]');
+        if (Array.isArray(localHidden) && localHidden.length > 0) {
+          needsServerPush = true;
+          pushPayload.spendingHiddenCategories = localHidden;
+        }
+      } catch {}
+    }
+
+    // Sync Global & Per-Chart Plot Granularities
+    let restoredGranularities = false;
+    if (data.globalPlotGranularity) {
+      try { localStorage.setItem('global_plot_granularity', data.globalPlotGranularity); } catch {}
+      restoredGranularities = true;
+    } else {
+      const localGran = localStorage.getItem('global_plot_granularity');
+      if (localGran) {
+        needsServerPush = true;
+        pushPayload.globalPlotGranularity = localGran;
+      }
+    }
+
+    if (data.plotGranularities && typeof data.plotGranularities === 'object' && Object.keys(data.plotGranularities).length > 0) {
+      try {
+        const existingLocal = JSON.parse(localStorage.getItem('finance_plot_granularities') || '{}');
+        const mergedGrans = { ...existingLocal, ...data.plotGranularities };
+        localStorage.setItem('finance_plot_granularities', JSON.stringify(mergedGrans));
+        Object.entries(mergedGrans).forEach(([cId, gran]) => {
+          if (typeof gran === 'string') {
+            localStorage.setItem(`graph_plot_granularity_${cId}`, gran);
+            localStorage.setItem(`table_plot_granularity_${cId}`, gran);
+          }
+        });
+        restoredGranularities = true;
+      } catch {}
+    } else {
+      try {
+        const localMap: Record<string, string> = JSON.parse(localStorage.getItem('finance_plot_granularities') || '{}');
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i);
+          if (k && k.startsWith('graph_plot_granularity_')) {
+            const cardKey = k.replace('graph_plot_granularity_', '');
+            const val = localStorage.getItem(k);
+            if (cardKey && val) localMap[cardKey] = val;
+          }
+        }
+        if (Object.keys(localMap).length > 0) {
+          localStorage.setItem('finance_plot_granularities', JSON.stringify(localMap));
+          needsServerPush = true;
+          pushPayload.plotGranularities = localMap;
+        }
+      } catch {}
+    }
+
+    if (restoredGranularities && typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('plot-granularity-sync'));
+    }
+
+    // Sync graphAccountFilters from database into localStorage
+    if (data.graphAccountFilters && typeof data.graphAccountFilters === 'object') {
+      try {
+        Object.entries(data.graphAccountFilters).forEach(([cardKey, ids]) => {
+          if (Array.isArray(ids)) {
+            localStorage.setItem(`graph_accounts_filter_${cardKey}`, JSON.stringify(ids));
+          }
+        });
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('graph-accounts-sync'));
+        }
+      } catch {}
+    }
+
+    // Sync Finance Tracker Data (Manual Assets / Liabilities)
+    if (data.financeTrackerData) {
+      try {
+        localStorage.setItem('finance_tracker_data', JSON.stringify(data.financeTrackerData));
+      } catch {}
+    } else {
+      const localFinData = loadFinanceTrackerData();
+      if (localFinData.assets.length > 0 || localFinData.liabilities.length > 0) {
+        needsServerPush = true;
+        pushPayload.financeTrackerData = localFinData;
+      }
+    }
+
+    // If server was missing any client slice, push all populated local slices in one request
+    if (needsServerPush && Object.keys(pushPayload).length > 0) {
+      fetch('/api/account-settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ...pushPayload,
+          updatedAt: Date.now(),
+        }),
+      }).catch(() => {});
+    }
+
+    return effectiveCustomNames;
+  }, []);
+
+  const syncLocalRulesInBackground = useCallback(() => {
+    if (typeof window === 'undefined' || !window.localStorage) return;
+    try {
+      const rawRules = JSON.parse(localStorage.getItem('finance_learned_category_rules') || '[]');
+      const rawOverrides = JSON.parse(localStorage.getItem('finance_transaction_category_overrides') || '{}');
+      const localRules = Array.isArray(rawRules) ? rawRules : [];
+      const localOverrides =
+        rawOverrides && typeof rawOverrides === 'object' && !Array.isArray(rawOverrides) ? rawOverrides : {};
+      // Skip background POST when user has no local rule/override changes to sync
+      if (localRules.length === 0 && Object.keys(localOverrides).length === 0) {
+        return;
+      }
+      fetch('/api/categories/rules/sync', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ rules: localRules, overrides: localOverrides }),
+      })
+        .then((syncRes) => (syncRes.ok ? syncRes.json() : null))
+        .then((syncData) => {
+          if (!syncData) return;
+          if (Array.isArray(syncData.rules)) {
+            localStorage.setItem('finance_learned_category_rules', JSON.stringify(syncData.rules));
+          }
+          if (syncData.overrides && typeof syncData.overrides === 'object') {
+            localStorage.setItem('finance_transaction_category_overrides', JSON.stringify(syncData.overrides));
+          }
+          invalidateTransactionCategoryCache();
+          if (syncData.hasChanges) {
+            fetch('/api/transactions', { headers: { 'Accept': 'application/json' } })
+              .then((r) => (r.ok ? r.json() : null))
+              .then((updatedTxs) => {
+                if (Array.isArray(updatedTxs)) setTransactions(updatedTxs);
+              })
+              .catch(() => {});
+          }
+        })
+        .catch(() => {});
+    } catch {}
+  }, []);
+
+  // Single-roundtrip startup hydration via /api/bootstrap (replaces 8-request startup waterfall)
+  useEffect(() => {
+    let cancelled = false;
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 1500);
+
+    const bootstrapApp = async () => {
+      try {
+        const res = await fetch('/api/bootstrap', {
+          headers: { 'Accept': 'application/json' },
+          signal: controller.signal,
+        });
+        const contentType = res.headers.get('content-type') || '';
+        if (!cancelled && res.ok && contentType.includes('application/json')) {
+          const payload = await res.json();
+          if (cancelled) return;
+
+          if (payload.layout) {
+            applyServerLayout(payload.layout);
+          }
+
+          const mergedCustomNames = applyAccountSettings(payload.accountSettings);
+
+          if (Array.isArray(payload.accounts)) {
+            setAccounts(
+              payload.accounts.map((acc: any) => ({
+                ...acc,
+                name: mergedCustomNames[acc.id] || acc.name,
+              }))
+            );
+          }
+
+          if (Array.isArray(payload.transactions)) {
+            setTransactions(payload.transactions);
+            if (
+              payload.transactions.some(
+                (t: any) =>
+                  !String(t.id).startsWith('seed_') &&
+                  !String(t.id).startsWith('demo_') &&
+                  !String(t.id).startsWith('tx_')
+              )
+            ) {
+              const explicitMode = localStorage.getItem('personal_finance_data_source_mode_explicit');
+              if (explicitMode !== 'true') {
+                setDataSourceMode('real');
+                try { localStorage.setItem('personal_finance_data_source_mode', 'real'); } catch {}
+              }
+            }
+          }
+
+          if (Array.isArray(payload.accountSnapshots)) {
+            setAccountSnapshots(payload.accountSnapshots);
+          }
+
+          if (Array.isArray(payload.learnedRules)) {
+            const cleanRules = payload.learnedRules.filter((r: any): r is LearnedCategoryRule =>
+              Boolean(r && typeof r === 'object' && typeof r.keyword === 'string')
+            );
+            setLearnedRules(cleanRules);
+            try { localStorage.setItem('finance_learned_category_rules', JSON.stringify(cleanRules)); } catch {}
+          }
+
+          if (payload.simpleFinStatus && typeof payload.simpleFinStatus === 'object') {
+            setSimpleFinStatus(payload.simpleFinStatus);
+            if (payload.simpleFinStatus.connected && typeof window !== 'undefined') {
+              const explicitMode = localStorage.getItem('personal_finance_data_source_mode_explicit');
+              if (explicitMode !== 'true') {
+                setDataSourceMode('real');
+                try { localStorage.setItem('personal_finance_data_source_mode', 'real'); } catch {}
+              }
+            }
+          }
+
+          syncLocalRulesInBackground();
+        }
+      } catch (e: any) {
+        if (e?.name !== 'AbortError') {
+          console.warn('Bootstrap hydration fallback', e);
+        }
+      } finally {
+        clearTimeout(timeoutId);
+        if (!cancelled) {
+          setIsBootstrapping(false);
+        }
+      }
+    };
+
+    void bootstrapApp();
     generateProjectionData();
-    fetchSimpleFinStatus();
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timeoutId);
+      controller.abort();
+    };
   }, []);
 
   // Refresh local accounts & transactions from backend hourly (backend handles actual SimpleFIN hourly sync job)
@@ -1260,47 +1500,17 @@ export default function App() {
   };
 
   const fetchTransactions = useCallback(async () => {
+    const seq = ++txFetchSeqRef.current;
     try {
-      // Fetch transactions immediately without blocking behind rules sync
       const resPromise = fetch('/api/transactions', { headers: { 'Accept': 'application/json' } });
-
-      // Background sync of local category rules and manual overrides
-      if (typeof window !== 'undefined' && window.localStorage) {
-        try {
-          const localRules = JSON.parse(localStorage.getItem('finance_learned_category_rules') || '[]');
-          const localOverrides = JSON.parse(localStorage.getItem('finance_transaction_category_overrides') || '{}');
-          fetch('/api/categories/rules/sync', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ rules: localRules, overrides: localOverrides }),
-          })
-            .then((syncRes) => (syncRes.ok ? syncRes.json() : null))
-            .then((syncData) => {
-              if (!syncData) return;
-              if (Array.isArray(syncData.rules)) {
-                localStorage.setItem('finance_learned_category_rules', JSON.stringify(syncData.rules));
-              }
-              if (syncData.overrides && typeof syncData.overrides === 'object') {
-                localStorage.setItem('finance_transaction_category_overrides', JSON.stringify(syncData.overrides));
-              }
-              invalidateTransactionCategoryCache();
-              if (syncData.hasChanges) {
-                fetch('/api/transactions', { headers: { 'Accept': 'application/json' } })
-                  .then((r) => (r.ok ? r.json() : null))
-                  .then((updatedTxs) => {
-                    if (Array.isArray(updatedTxs)) setTransactions(updatedTxs);
-                  })
-                  .catch(() => {});
-              }
-            })
-            .catch(() => {});
-        } catch {}
-      }
+      syncLocalRulesInBackground();
 
       const res = await resPromise;
       const contentType = res.headers.get('content-type') || '';
+      if (seq !== txFetchSeqRef.current) return;
       if (res.ok && contentType.includes('application/json')) {
         const data = await res.json();
+        if (seq !== txFetchSeqRef.current) return;
         if (Array.isArray(data)) {
           setTransactions(data);
           // If real SimpleFIN transactions exist and user didn't explicitly pick demo, ensure real mode
@@ -1316,9 +1526,11 @@ export default function App() {
     } catch (e) {
       console.warn('Failed to fetch transactions', e);
     }
-  }, []);
+  }, [syncLocalRulesInBackground]);
 
   const handleSync = async () => {
+    syncTimersRef.current.forEach((t) => clearTimeout(t));
+    syncTimersRef.current = [];
     setIsSyncing(true);
     setSyncFeedback(null);
     try {
@@ -1346,8 +1558,8 @@ export default function App() {
         isError: true
       });
     } finally {
-      setTimeout(() => setIsSyncing(false), 1200);
-      setTimeout(() => setSyncFeedback(null), 4000);
+      syncTimersRef.current.push(setTimeout(() => setIsSyncing(false), 1200));
+      syncTimersRef.current.push(setTimeout(() => setSyncFeedback(null), 4000));
     }
   };
 
@@ -1874,7 +2086,7 @@ export default function App() {
           last4: a.name.match(/\d{4}/)?.[0] || String(idx + 1).padStart(4, '0'),
           network: 'Credit Card',
           balance: bal,
-          limit: Number(a.availableBalance) > 0 ? Number(a.availableBalance) + bal : 10000,
+          limit: getEffectiveCreditLimit(a, 5000),
           apr: 'Variable',
           dueDate: 'Auto-Pay',
           closingDate: 'Monthly',
@@ -2360,6 +2572,7 @@ export default function App() {
         isEditMode={isEditLayoutMode}
         onToggleEditMode={handleToggleEditModeCallback}
         isSimpleFinConnected={Boolean(simpleFinStatus?.connected)}
+        isSyncing={isSyncing}
         onOpenSimpleFinModal={handleOpenSimpleFinModal}
       />
 
@@ -2379,7 +2592,7 @@ export default function App() {
             <button
               type="button"
               onClick={toggleColorMode}
-              className="min-h-[44px] min-w-[44px] p-2 rounded-[6px] border border-[var(--pf-border)] bg-[var(--pf-surface)] text-[var(--pf-ink-sec)] transition-colors cursor-pointer flex items-center justify-center active:scale-95"
+              className="pf-pressable min-h-[44px] min-w-[44px] p-2 rounded-[6px] border border-[var(--pf-border)] bg-[var(--pf-surface)] text-[var(--pf-ink-sec)] transition-colors cursor-pointer flex items-center justify-center"
               title={colorMode === 'dark' ? "Switch to Light Mode" : "Switch to Dark Mode"}
               aria-label={colorMode === 'dark' ? "Switch to Light Mode" : "Switch to Dark Mode"}
             >
@@ -2389,7 +2602,7 @@ export default function App() {
             <button
               type="button"
               onClick={handleOpenSimpleFinModal}
-              className="min-h-[44px] min-w-[44px] p-2 rounded-[6px] border border-[var(--pf-border)] bg-[var(--pf-surface)] text-[var(--pf-ink-sec)] transition-colors cursor-pointer flex items-center justify-center active:scale-95 relative"
+              className="pf-pressable min-h-[44px] min-w-[44px] p-2 rounded-[6px] border border-[var(--pf-border)] bg-[var(--pf-surface)] text-[var(--pf-ink-sec)] transition-colors cursor-pointer flex items-center justify-center relative"
               title={simpleFinStatus?.connected ? "Configure SimpleFIN Bank Connection (Connected)" : "Configure SimpleFIN Bank Connection"}
               aria-label={simpleFinStatus?.connected ? "Configure SimpleFIN Bank Connection (Connected)" : "Configure SimpleFIN Bank Connection"}
             >
@@ -2406,7 +2619,7 @@ export default function App() {
               type="button"
               onClick={handleToggleEditModeCallback}
               className={clsx(
-                "min-h-[44px] min-w-[44px] p-2 rounded-[6px] border transition-colors cursor-pointer flex items-center justify-center active:scale-95",
+                "pf-pressable min-h-[44px] min-w-[44px] p-2 rounded-[6px] border transition-colors cursor-pointer flex items-center justify-center",
                 isEditLayoutMode
                   ? "bg-[var(--pf-accent)] border-[var(--pf-accent)] text-white"
                   : "bg-[var(--pf-surface)] border-[var(--pf-border)] text-[var(--pf-ink-sec)]"
@@ -2431,7 +2644,10 @@ export default function App() {
           {/* Unified Tab Page Header (Desktop & Mobile) */}
           <div className="flex flex-wrap items-end justify-between gap-2 mb-3.5 sm:mb-5">
             <div className="min-w-0">
-              <h1 className="text-lg sm:text-[22px] font-semibold tracking-[-0.02em] text-[var(--pf-ink)] leading-tight">
+              <h1
+                key={displayTab}
+                className="pf-title-expressive text-lg sm:text-[22px] font-semibold tracking-[-0.02em] text-[var(--pf-ink)] leading-tight"
+              >
                 {activeTabLabel}
               </h1>
               <p className="text-[11px] sm:text-xs text-[var(--pf-ink-muted)] mt-0.5 flex items-center gap-1.5 flex-wrap">
@@ -2448,7 +2664,7 @@ export default function App() {
                       ? 'Demo workspace'
                       : 'Not connected'}
                 </span>
-                <span>·</span>
+                <span aria-hidden="true">·</span>
                 <span className="tabular-nums">
                   {activeVisibleAccounts.length} {activeVisibleAccounts.length === 1 ? 'account' : 'accounts'}
                 </span>
@@ -2463,7 +2679,7 @@ export default function App() {
                 aria-label={isEditLayoutMode ? "Exit Edit Mode" : "Customize layout"}
                 title={isEditLayoutMode ? "Exit layout customization" : "Customize cards & layout"}
                 className={clsx(
-                  "px-2.5 py-1.5 rounded-[6px] border text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer",
+                  "pf-pressable px-3 py-2 min-h-[44px] sm:min-h-0 sm:px-2.5 sm:py-1.5 rounded-[6px] border text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer",
                   isEditLayoutMode
                     ? "bg-[var(--pf-accent)] border-[var(--pf-accent)] text-white"
                     : "bg-[var(--pf-surface)] border-[var(--pf-border)] text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)]"
@@ -2475,60 +2691,84 @@ export default function App() {
             </div>
           </div>
 
-          {/* Mobile Quick-Jump Live Pill Strip (< md) — protected from global tab swipe */}
-          <div
-            data-no-tab-swipe="true"
-            className="md:hidden flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-3 mb-1 -mx-3 px-3 touch-pan-x"
-          >
-            {visibleTabs.map((tab) => {
-              const isActive = displayTab === tab.id;
-              const bal = sidebarTabBalances[tab.id];
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  aria-current={isActive ? 'page' : undefined}
-                  onClick={() => handleSelectTab(tab.id)}
-                  className={clsx(
-                    "shrink-0 px-2.5 py-2 min-h-[36px] rounded-[6px] border text-[11px] font-medium flex items-center gap-1.5 transition-colors cursor-pointer",
-                    isActive
-                      ? "bg-[var(--pf-accent-bg)] border-[var(--pf-accent)]/45 text-[var(--pf-accent-ink)] font-semibold"
-                      : "bg-[var(--pf-surface)] border-[var(--pf-border)] text-[var(--pf-ink-sec)]"
-                  )}
-                >
-                  <span className={isActive ? "text-[var(--pf-accent-ink)]" : "text-[var(--pf-ink-muted)]"}>
-                    {renderNavTabIcon(tab.id, "w-3 h-3")}
-                  </span>
-                  <span className="whitespace-nowrap">{tab.label}</span>
-                  {bal && (
-                    <span className="tabular-nums opacity-70 text-[10.5px] whitespace-nowrap">
-                      {bal}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </div>
+          {/* Mobile Quick-Jump Live Pill Strip (< md) — gated on isMobile to avoid hidden Framer Motion layout work on desktop */}
+          {isMobile && (
+            <LayoutGroup id="mobile-quick-pills">
+              <div
+                data-no-tab-swipe="true"
+                className="md:hidden flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-3 mb-1 -mx-3 px-3 touch-pan-x"
+              >
+                {visibleTabs.map((tab) => {
+                  const isActive = displayTab === tab.id;
+                  const bal = sidebarTabBalances[tab.id];
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      aria-current={isActive ? 'page' : undefined}
+                      onClick={() => handleSelectTab(tab.id)}
+                      className={clsx(
+                        "pf-pressable relative shrink-0 px-3 py-2 min-h-[44px] rounded-[6px] border text-[11px] font-medium flex items-center gap-1.5 transition-colors cursor-pointer",
+                        isActive
+                          ? "border-transparent text-[var(--pf-accent-ink)] font-semibold"
+                          : "bg-[var(--pf-surface)] border-[var(--pf-border)] text-[var(--pf-ink-sec)]"
+                      )}
+                    >
+                      {isActive && (
+                        <motion.span
+                          layoutId="mobile-quick-pill"
+                          transition={SPRING_PILL}
+                          className="absolute inset-0 rounded-[6px] bg-[var(--pf-accent-bg)] border border-[var(--pf-accent)]/45 pointer-events-none"
+                        />
+                      )}
+                      <span className={clsx("relative z-10", isActive ? "text-[var(--pf-accent-ink)]" : "text-[var(--pf-ink-muted)]")}>
+                        {renderNavTabIcon(tab.id, "w-3 h-3")}
+                      </span>
+                      <span className="relative z-10 whitespace-nowrap">{tab.label}</span>
+                      {bal && (
+                        <span className="relative z-10 tabular-nums opacity-70 text-[10.5px] whitespace-nowrap">
+                          {bal}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </LayoutGroup>
+          )}
 
-          {/* Lazy-Mounted Keep-Alive LRU Tab Host (preserves Recharts SVGs & card state without inflating scroll height) */}
+          {/* Lazy-Mounted Keep-Alive LRU Tab Host (gated on first-visit bootstrap for CLS = 0.000) */}
           <div className="relative">
-            {stableMountedTabs.map((tabId) => {
-              const isActive = activeTab === tabId;
-              return (
-                <KeepAliveTabPanel
-                  key={tabId}
-                  tabId={tabId}
-                  isActive={isActive}
-                  isMobile={isMobile}
-                  layoutConfig={layoutConfig}
-                  onChangeLayout={handleUpdateLayoutConfig}
-                  cardProps={cardRenderProps}
-                  isEditMode={isEditLayoutMode && isActive}
-                  setIsEditMode={setIsEditLayoutMode}
-                  rentalToolbarProps={tabId === 'rentals' ? rentalToolbarProps : undefined}
-                />
-              );
-            })}
+            {isBootstrapping ? (
+              <div
+                aria-busy="true"
+                aria-label="Loading workspace layout"
+                className="min-h-[60vh] grid grid-cols-12 gap-3.5 sm:gap-4"
+              >
+                <div className="col-span-6 md:col-span-4 h-[115px] rounded-[10px] border border-[var(--pf-border)] bg-[var(--pf-surface)] animate-pulse" />
+                <div className="col-span-6 md:col-span-4 h-[115px] rounded-[10px] border border-[var(--pf-border)] bg-[var(--pf-surface)] animate-pulse" />
+                <div className="col-span-6 md:col-span-4 h-[115px] rounded-[10px] border border-[var(--pf-border)] bg-[var(--pf-surface)] animate-pulse" />
+                <div className="col-span-12 h-[345px] rounded-[10px] border border-[var(--pf-border)] bg-[var(--pf-surface)] animate-pulse" />
+              </div>
+            ) : (
+              stableMountedTabs.map((tabId) => {
+                const isActive = activeTab === tabId;
+                return (
+                  <KeepAliveTabPanel
+                    key={tabId}
+                    tabId={tabId}
+                    isActive={isActive}
+                    isMobile={isMobile}
+                    layoutConfig={layoutConfig}
+                    onChangeLayout={handleUpdateLayoutConfig}
+                    cardProps={cardRenderProps}
+                    isEditMode={isEditLayoutMode && isActive}
+                    setIsEditMode={setIsEditLayoutMode}
+                    rentalToolbarProps={tabId === 'rentals' ? rentalToolbarProps : undefined}
+                  />
+                );
+              })
+            )}
           </div>
         </main>
       </div>
@@ -2541,8 +2781,14 @@ export default function App() {
         onCycleDensity={handleCycleDensity}
         onApplyDensityAllTabs={handleApplyDensityAllTabs}
         accountsCount={enrichedAccounts.length}
-        onOpenAccountsModal={() => setIsCategorizationModalOpen(true)}
-        onOpenSmartRulesModal={() => setIsSmartRulesModalOpen(true)}
+        onOpenAccountsModal={() => {
+          setHasOpenedCategorizationModal(true);
+          setIsCategorizationModalOpen(true);
+        }}
+        onOpenSmartRulesModal={() => {
+          setHasOpenedSmartRulesModal(true);
+          setIsSmartRulesModalOpen(true);
+        }}
         showZakatTab={showZakatTab}
         onToggleZakatTab={handleToggleZakatTab}
         onMatchAllIconsToApp={handleMatchAllIconsToApp}
@@ -2553,7 +2799,11 @@ export default function App() {
       {/* SimpleFIN Bridge Modal (Semantic tokens for both Dark & Light modes) */}
       <AnimatePresence>
         {isConfigModalOpen && (
-          <div
+          <motion.div
+            ref={configModalRef}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1, transition: BACKDROP_ENTER }}
+            exit={{ opacity: 0, transition: EXIT_FAST }}
             className="fixed inset-0 bg-black/65 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-4 overflow-y-auto"
             onClick={() => setIsConfigModalOpen(false)}
             role="dialog"
@@ -2561,16 +2811,16 @@ export default function App() {
             aria-label="SimpleFIN Bank Integration"
           >
             <motion.div
-              initial={{ opacity: 0, scale: 0.96 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.96 }}
+              initial={{ opacity: 0, scale: 0.95, y: 10 }}
+              animate={{ opacity: 1, scale: 1, y: 0, transition: SPRING_MODAL }}
+              exit={{ opacity: 0, scale: 0.96, y: 6, transition: EXIT_FAST }}
               onClick={(e) => e.stopPropagation()}
               className="bg-[var(--pf-surface)] border border-[var(--pf-border-strong)] rounded-[10px] w-full max-w-lg p-5 sm:p-6 shadow-2xl relative text-[var(--pf-ink)] max-h-[88vh] overflow-y-auto card-scroll-container"
             >
               <button
                 type="button"
                 onClick={() => setIsConfigModalOpen(false)}
-                className="absolute top-4 right-4 sm:top-5 sm:right-5 text-[var(--pf-ink-muted)] hover:text-[var(--pf-ink)] min-h-[40px] min-w-[40px] rounded-[6px] hover:bg-[var(--pf-surface-alt)] flex items-center justify-center transition-colors cursor-pointer"
+                className="absolute top-4 right-4 sm:top-5 sm:right-5 text-[var(--pf-ink-muted)] hover:text-[var(--pf-ink)] min-h-[44px] min-w-[44px] sm:min-h-[40px] sm:min-w-[40px] rounded-[6px] hover:bg-[var(--pf-surface-alt)] flex items-center justify-center transition-colors cursor-pointer"
                 aria-label="Close modal"
               >
                 <X className="w-5 h-5" />
@@ -2581,7 +2831,7 @@ export default function App() {
                   <ShieldCheck className="w-5 h-5 text-[var(--pf-pos-ink)]" />
                 </div>
                 <div>
-                  <h3 className="text-base sm:text-lg font-semibold tracking-tight text-[var(--pf-ink)]">SimpleFIN Bank Integration</h3>
+                  <h2 className="text-base sm:text-lg font-semibold tracking-tight text-[var(--pf-ink)]">SimpleFIN Bank Integration</h2>
                   <p className="text-xs text-[var(--pf-ink-sec)]">Secure, direct read-only bank feeds and synchronization</p>
                 </div>
               </div>
@@ -2605,7 +2855,7 @@ export default function App() {
                       id="modal-toggle-real-data-btn"
                       onClick={() => handleSetDataSourceMode('real')}
                       className={clsx(
-                        "px-3 py-1.5 rounded-[5px] text-xs font-medium transition-all flex items-center gap-1.5 cursor-pointer",
+                        "px-3 py-1.5 min-h-[40px] sm:min-h-0 rounded-[5px] text-xs font-medium transition-all flex items-center gap-1.5 cursor-pointer",
                         dataSourceMode === 'real'
                           ? "bg-[var(--pf-pos)] text-white font-semibold"
                           : "text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)]"
@@ -2620,7 +2870,7 @@ export default function App() {
                       id="modal-toggle-demo-data-btn"
                       onClick={() => handleSetDataSourceMode('demo')}
                       className={clsx(
-                        "px-3 py-1.5 rounded-[5px] text-xs font-medium transition-all flex items-center gap-1.5 cursor-pointer",
+                        "px-3 py-1.5 min-h-[40px] sm:min-h-0 rounded-[5px] text-xs font-medium transition-all flex items-center gap-1.5 cursor-pointer",
                         dataSourceMode === 'demo'
                           ? "bg-[var(--pf-accent)] text-white font-semibold"
                           : "text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)]"
@@ -2827,12 +3077,12 @@ export default function App() {
                 </div>
               </form>
             </motion.div>
-          </div>
+          </motion.div>
         )}
       </AnimatePresence>
 
-      {/* Linked Accounts & Tab Categorization Modal */}
-      {isCategorizationModalOpen && (
+      {/* Linked Accounts & Tab Categorization Modal (deferred until first open, then kept mounted for exit animation) */}
+      {hasOpenedCategorizationModal && (
         <Suspense fallback={null}>
           <AccountCategorizationModal
             isOpen={isCategorizationModalOpen}
@@ -2850,8 +3100,8 @@ export default function App() {
         </Suspense>
       )}
 
-      {/* Smart Categorization & Learning Engine Modal */}
-      {isSmartRulesModalOpen && (
+      {/* Smart Categorization & Learning Engine Modal (deferred until first open, then kept mounted for exit animation) */}
+      {hasOpenedSmartRulesModal && (
         <Suspense fallback={null}>
           <SmartCategorizationRulesModal
             isOpen={isSmartRulesModalOpen}
@@ -2863,13 +3113,15 @@ export default function App() {
 
       <OfflineIndicator />
 
-      <MobileBottomNav
-        activeTab={displayTab}
-        visibleTabs={visibleTabs}
-        tabBalances={sidebarTabBalances}
-        colorMode={colorMode}
-        onSelectTab={handleSelectTab}
-      />
+      {isMobile && (
+        <MobileBottomNav
+          activeTab={displayTab}
+          visibleTabs={visibleTabs}
+          tabBalances={sidebarTabBalances}
+          colorMode={colorMode}
+          onSelectTab={handleSelectTab}
+        />
+      )}
 
       <AccountDetailDrawer
         account={inspectedAccount}

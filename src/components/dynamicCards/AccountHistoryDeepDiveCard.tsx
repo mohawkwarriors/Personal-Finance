@@ -19,6 +19,15 @@ import {
   AccountSnapshotPoint
 } from '../../lib/chartPlottingUtils';
 import { getAccountCategory, getAccountOwnership, AccountClassificationMap, AccountOwnershipMap } from '../../lib/accountClassification';
+import { SegmentedPillControl } from '../SegmentedPillControl';
+import { usePrefersReducedMotion, CHART_ANIMATION_DURATION_MS } from '../../lib/motionConfig';
+
+const DEEP_DIVE_TF_OPTIONS = [
+  { id: 'YTD' as const, label: 'YTD' },
+  { id: '3M' as const, label: '3M' },
+  { id: '6M' as const, label: '6M' },
+  { id: '1Y' as const, label: '1Y' },
+];
 
 export interface AccountHistoryDeepDiveCardProps {
   cardId: string;
@@ -337,6 +346,7 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
 
   const owner = selectedAccount ? getAccountOwnership(selectedAccount, ownership) : null;
   const ownerLabel = owner === 'saahir' ? 'Saahir' : owner === 'yasmeen' ? 'Yasmeen' : owner === 'joint' ? 'Joint' : null;
+  const prefersReducedMotion = usePrefersReducedMotion();
 
   return (
     <div className={clsx("w-full h-full flex flex-col justify-between select-text relative", padding)}>
@@ -360,7 +370,7 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
                 value={selectedAccountId}
                 aria-label="Select account to inspect"
                 onChange={(e) => handleSelectAccount(e.target.value)}
-                className="w-full appearance-none bg-[#18181B] hover:bg-[#27272A] text-[#F4F4F5] text-xs sm:text-sm font-medium rounded-lg pl-2.5 pr-7 py-1 border border-white/[0.07] hover:border-white/[0.14] focus:outline-none transition-colors cursor-pointer truncate"
+                className="w-full appearance-none bg-[#18181B] hover:bg-[#27272A] text-[#F4F4F5] text-xs sm:text-sm font-medium rounded-lg pl-2.5 pr-7 py-1 min-h-[44px] sm:min-h-0 border border-white/[0.07] hover:border-white/[0.14] focus:outline-none transition-colors cursor-pointer truncate"
               >
                 <option value="all">
                   All {categoryLabel} Accounts Combined ({filteredCandidateAccounts.length})
@@ -368,9 +378,14 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
                 {filteredCandidateAccounts.map((a) => {
                   const o = getAccountOwnership(a, ownership);
                   const oTag = o === 'saahir' ? ' (Saahir)' : o === 'yasmeen' ? ' (Yasmeen)' : o === 'joint' ? ' (Joint)' : '';
+                  const balNum = Number(a.balance || 0);
+                  const formattedBal =
+                    balNum < 0
+                      ? `-$${Math.abs(balNum).toLocaleString(undefined, { maximumFractionDigits: 0 })}`
+                      : `$${balNum.toLocaleString(undefined, { maximumFractionDigits: 0 })}`;
                   return (
                     <option key={a.id} value={a.id}>
-                      {a.name}{oTag} · ${Number(a.balance || 0).toLocaleString(undefined, { maximumFractionDigits: 0 })}
+                      {a.name}{oTag} · {formattedBal}
                     </option>
                   );
                 })}
@@ -382,22 +397,13 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
 
         {/* Standard YTD, 3M, 6M, 1Y Timeframe Buttons */}
         <div className="flex items-center gap-1.5 shrink-0 self-start sm:self-center">
-          <div className="flex items-center bg-[#18181B] p-0.5 rounded-lg border border-white/[0.07]">
-            {(['YTD', '3M', '6M', '1Y'] as const).map((tf) => (
-              <button
-                key={tf}
-                onClick={() => handleSelectTimeframe(tf)}
-                className={clsx(
-                  "px-2.5 py-1 text-xs font-medium rounded-md transition-all cursor-pointer",
-                  timeframe === tf
-                    ? "bg-zinc-800 text-[#F4F4F5] shadow-sm"
-                    : "text-[#A1A1AA] hover:text-[#F4F4F5]"
-                )}
-              >
-                {tf}
-              </button>
-            ))}
-          </div>
+          <SegmentedPillControl
+            options={DEEP_DIVE_TF_OPTIONS}
+            value={timeframe}
+            onChange={handleSelectTimeframe}
+            variant="dark"
+            ariaLabel="Account history timeframe"
+          />
         </div>
       </div>
 
@@ -551,7 +557,9 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
                 labelFormatter={(lbl: string) => `${lbl}`}
               />
               <Area
-                isAnimationActive={false}
+                isAnimationActive={!prefersReducedMotion}
+                animationDuration={CHART_ANIMATION_DURATION_MS}
+                animationEasing="ease-out"
                 type="monotone"
                 dataKey="amount"
                 stroke={themeStroke}

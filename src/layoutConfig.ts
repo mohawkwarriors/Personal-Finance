@@ -752,6 +752,7 @@ export const DEFAULT_LAYOUT: LayoutConfig = {
       'income_paycheck_splitter',
     ],
     hiddenCards: [
+      'income_card_salary',
       'income_tax_withholding_tracker',
       'income_streams_diversification',
       'income_paycheck_splitter',
@@ -1616,7 +1617,9 @@ export function parseLayoutConfigObject(parsed: any): LayoutConfig {
         : defaultHidden;
       const expandedHidden: string[] = [];
       for (const id of rawSavedHidden) {
-        if (LEGACY_GROUP_MIGRATION[id]) {
+        if (id === 'income_card_salary') {
+          expandedHidden.push(id);
+        } else if (LEGACY_GROUP_MIGRATION[id]) {
           expandedHidden.push(...LEGACY_GROUP_MIGRATION[id]);
         } else {
           expandedHidden.push(id);
@@ -1627,6 +1630,15 @@ export function parseLayoutConfigObject(parsed: any): LayoutConfig {
         if (typeof id === 'string' && id.trim() && !validHidden.includes(id)) {
           validHidden.push(id);
         }
+      }
+      // Keep legacy combined income_card_salary hidden when individual Saahir/Yasmeen payroll cards are present
+      if (
+        tabKey === 'income' &&
+        (validSavedOrder.includes('income_card_salary_saahir') || validSavedOrder.includes('income_card_salary_yasmeen')) &&
+        !rawSavedOrder.includes('income_card_salary') &&
+        !validHidden.includes('income_card_salary')
+      ) {
+        validHidden.push('income_card_salary');
       }
 
       // Merge sizes for all cards (including dynamic cards)
@@ -1707,6 +1719,27 @@ export function parseLayoutConfigObject(parsed: any): LayoutConfig {
 export const STABLE_LAYOUT_STORAGE_KEY = 'finance_dashboard_tab_layouts_stable';
 export const STORAGE_KEY = 'finance_dashboard_tab_layouts_v9';
 export const LAYOUT_TIMESTAMP_KEY = 'finance_layout_last_updated_at';
+
+/**
+ * Returns true only when localStorage contains valid, parseable persisted layout JSON.
+ * Used by the zero-CLS boot gate so a fresh browser waits ~15-25ms for /api/bootstrap
+ * instead of painting DEFAULT_LAYOUT and shifting cards when server layout resolves.
+ */
+export function hasPersistedLayoutConfig(): boolean {
+  if (typeof window === 'undefined' || !window.localStorage) return false;
+  const candidateKeys = [STABLE_LAYOUT_STORAGE_KEY, STORAGE_KEY];
+  for (const key of candidateKeys) {
+    const raw = localStorage.getItem(key);
+    if (!raw) continue;
+    try {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        return true;
+      }
+    } catch {}
+  }
+  return false;
+}
 
 export function loadLayoutConfig(): LayoutConfig {
   if (typeof window === 'undefined' || !window.localStorage) return DEFAULT_LAYOUT;

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, LayoutGroup } from 'framer-motion';
 import {
   LayoutGrid,
   TrendingUp,
@@ -17,6 +17,7 @@ import clsx from 'clsx';
 import { AppTabId } from '../types';
 import type { SidebarTabBalanceMap } from './DesktopSidebar';
 import { useModalBehavior } from '../hooks/useModalBehavior';
+import { SPRING_PILL, SPRING_SHEET, BACKDROP_ENTER, EXIT_FAST, EASE_EXPRESSIVE } from '../lib/motionConfig';
 
 interface MobileBottomNavProps {
   activeTab: AppTabId;
@@ -60,7 +61,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = React.memo(functi
   onSelectTab,
 }) {
   const [isMoreOpen, setIsMoreOpen] = useState(false);
-  useModalBehavior(isMoreOpen, () => setIsMoreOpen(false));
+  const moreSheetRef = useModalBehavior(isMoreOpen, () => setIsMoreOpen(false));
 
   const primaryTabs = visibleTabs.filter((t) => PRIMARY_TAB_IDS.includes(t.id));
   const secondaryTabs = visibleTabs.filter((t) => !PRIMARY_TAB_IDS.includes(t.id));
@@ -72,9 +73,10 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = React.memo(functi
       <AnimatePresence>
         {isMoreOpen && (
           <motion.div
+            ref={moreSheetRef}
             initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
+            animate={{ opacity: 1, transition: BACKDROP_ENTER }}
+            exit={{ opacity: 0, transition: EXIT_FAST }}
             onClick={() => setIsMoreOpen(false)}
             role="dialog"
             aria-modal="true"
@@ -83,9 +85,8 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = React.memo(functi
           >
             <motion.div
               initial={{ y: '100%' }}
-              animate={{ y: 0 }}
-              exit={{ y: '100%' }}
-              transition={{ type: 'spring', stiffness: 380, damping: 34 }}
+              animate={{ y: 0, transition: SPRING_SHEET }}
+              exit={{ y: '100%', transition: EXIT_FAST }}
               onClick={(e) => e.stopPropagation()}
               className="w-full rounded-t-[16px] border-t border-[var(--pf-border-strong)] bg-[var(--pf-surface)] text-[var(--pf-ink)] p-4 pb-safe shadow-2xl"
             >
@@ -97,27 +98,33 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = React.memo(functi
                 <button
                   type="button"
                   onClick={() => setIsMoreOpen(false)}
-                  className="p-2 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-[6px] text-[var(--pf-ink-muted)] hover:text-[var(--pf-ink)] hover:bg-[var(--pf-surface-alt)] cursor-pointer"
+                  className="pf-pressable p-2 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-[6px] text-[var(--pf-ink-muted)] hover:text-[var(--pf-ink)] hover:bg-[var(--pf-surface-alt)] cursor-pointer"
                   aria-label="Close sections menu"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
               <div className="grid grid-cols-2 gap-2 pb-2">
-                {secondaryTabs.map((tab) => {
+                {secondaryTabs.map((tab, idx) => {
                   const active = activeTab === tab.id;
                   const bal = tabBalances?.[tab.id];
                   return (
-                    <button
+                    <motion.button
                       key={tab.id}
                       type="button"
+                      initial={{ opacity: 0, y: 6 }}
+                      animate={{
+                        opacity: 1,
+                        y: 0,
+                        transition: { duration: 0.2, delay: idx * 0.024, ease: EASE_EXPRESSIVE },
+                      }}
                       aria-current={active ? 'page' : undefined}
                       onClick={() => {
                         onSelectTab(tab.id);
                         setIsMoreOpen(false);
                       }}
                       className={clsx(
-                        'flex items-center justify-between gap-2 px-3 py-3 min-h-[44px] rounded-[8px] border text-left transition-colors cursor-pointer',
+                        'pf-pressable flex items-center justify-between gap-2 px-3 py-3 min-h-[44px] rounded-[8px] border text-left transition-colors cursor-pointer',
                         active
                           ? 'bg-[var(--pf-accent-bg)] text-[var(--pf-accent-ink)] border-[var(--pf-accent)]/40 font-semibold'
                           : 'bg-[var(--pf-surface-alt)] border-[var(--pf-border)] text-[var(--pf-ink)]'
@@ -134,7 +141,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = React.memo(functi
                           {bal}
                         </span>
                       )}
-                    </button>
+                    </motion.button>
                   );
                 })}
               </div>
@@ -148,58 +155,64 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = React.memo(functi
         aria-label="Mobile Bottom Navigation"
         className="fixed bottom-0 inset-x-0 z-50 md:hidden border-t border-[var(--pf-border)] bg-[var(--pf-sidebar)]/92 backdrop-blur-xl px-2 pt-1.5 pb-[max(env(safe-area-inset-bottom,0px),8px)]"
       >
-        <div className="flex items-center justify-around max-w-md mx-auto">
-          {primaryTabs.map((tab) => {
-            const active = activeTab === tab.id;
-            const shortLabel = tab.id === 'networth' ? 'Net Worth' : tab.label;
-            return (
+        <LayoutGroup id="mobile-bottom-nav">
+          <div className="flex items-center justify-around max-w-md mx-auto">
+            {primaryTabs.map((tab) => {
+              const active = !isMoreOpen && activeTab === tab.id;
+              const shortLabel = tab.id === 'networth' ? 'Net Worth' : tab.label;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  aria-current={activeTab === tab.id ? 'page' : undefined}
+                  onClick={() => {
+                    setIsMoreOpen(false);
+                    onSelectTab(tab.id);
+                  }}
+                  className={clsx(
+                    'pf-pressable relative flex flex-col items-center justify-center gap-0.5 py-1.5 px-3 rounded-[6px] min-w-[58px] min-h-[44px] transition-colors cursor-pointer',
+                    activeTab === tab.id ? 'text-[var(--pf-accent-ink)] font-semibold' : 'text-[var(--pf-ink-muted)]'
+                  )}
+                >
+                  {active && (
+                    <motion.span
+                      layoutId="mobile-bottom-pill"
+                      transition={SPRING_PILL}
+                      className="absolute inset-0 rounded-[6px] -z-10 bg-[var(--pf-accent-bg)]"
+                    />
+                  )}
+                  {getTabIcon(tab.id, 'w-[18px] h-[18px]')}
+                  <span className="text-[10px] leading-tight">{shortLabel}</span>
+                </button>
+              );
+            })}
+
+            {secondaryTabs.length > 0 && (
               <button
-                key={tab.id}
                 type="button"
-                aria-current={active ? 'page' : undefined}
-                onClick={() => {
-                  setIsMoreOpen(false);
-                  onSelectTab(tab.id);
-                }}
+                aria-expanded={isMoreOpen}
+                aria-haspopup="dialog"
+                onClick={() => setIsMoreOpen((v) => !v)}
                 className={clsx(
-                  'relative flex flex-col items-center justify-center gap-0.5 py-1.5 px-3 rounded-[6px] min-w-[58px] min-h-[44px] transition-colors cursor-pointer',
-                  active ? 'text-[var(--pf-accent-ink)] font-semibold' : 'text-[var(--pf-ink-muted)]'
+                  'pf-pressable relative flex flex-col items-center justify-center gap-0.5 py-1.5 px-3 rounded-[6px] min-w-[58px] min-h-[44px] transition-colors cursor-pointer',
+                  isSecondaryActive || isMoreOpen
+                    ? 'text-[var(--pf-accent-ink)] font-semibold'
+                    : 'text-[var(--pf-ink-muted)]'
                 )}
               >
-                {active && (
+                {(isSecondaryActive || isMoreOpen) && (
                   <motion.span
                     layoutId="mobile-bottom-pill"
-                    transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                    transition={SPRING_PILL}
                     className="absolute inset-0 rounded-[6px] -z-10 bg-[var(--pf-accent-bg)]"
                   />
                 )}
-                {getTabIcon(tab.id, 'w-[18px] h-[18px]')}
-                <span className="text-[10px] leading-tight">{shortLabel}</span>
+                <MoreHorizontal className="w-[18px] h-[18px]" />
+                <span className="text-[10px] leading-tight">More</span>
               </button>
-            );
-          })}
-
-          {secondaryTabs.length > 0 && (
-            <button
-              type="button"
-              aria-expanded={isMoreOpen}
-              aria-haspopup="dialog"
-              onClick={() => setIsMoreOpen((v) => !v)}
-              className={clsx(
-                'relative flex flex-col items-center justify-center gap-0.5 py-1.5 px-3 rounded-[6px] min-w-[58px] min-h-[44px] transition-colors cursor-pointer',
-                isSecondaryActive || isMoreOpen
-                  ? 'text-[var(--pf-accent-ink)] font-semibold'
-                  : 'text-[var(--pf-ink-muted)]'
-              )}
-            >
-              {(isSecondaryActive || isMoreOpen) && (
-                <span className="absolute inset-0 rounded-[6px] -z-10 bg-[var(--pf-accent-bg)]" />
-              )}
-              <MoreHorizontal className="w-[18px] h-[18px]" />
-              <span className="text-[10px] leading-tight">More</span>
-            </button>
-          )}
-        </div>
+            )}
+          </div>
+        </LayoutGroup>
       </nav>
     </>
   );

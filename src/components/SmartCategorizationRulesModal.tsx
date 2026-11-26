@@ -22,6 +22,7 @@ interface SmartCategorizationRulesModalProps {
 
 import { APP_CATEGORIES, getCategoryEmoji } from '../lib/transactionUtils';
 import { useModalBehavior } from '../hooks/useModalBehavior';
+import { SPRING_MODAL, BACKDROP_ENTER, EXIT_FAST } from '../lib/motionConfig';
 
 export const STANDARD_CATEGORIES = APP_CATEGORIES;
 
@@ -40,23 +41,34 @@ export const SmartCategorizationRulesModal: React.FC<SmartCategorizationRulesMod
   const [feedback, setFeedback] = useState<{ message: string; isError?: boolean } | null>(null);
 
   useEffect(() => {
-    if (isOpen) {
-      fetchRules();
+    if (!isOpen) {
+      setSearchTerm('');
+      setFeedback(null);
+      return;
     }
+    const controller = new AbortController();
+    void fetchRules(controller.signal);
+    return () => controller.abort();
   }, [isOpen]);
 
-  const fetchRules = async () => {
+  const fetchRules = async (signal?: AbortSignal) => {
     setIsLoading(true);
     try {
-      const res = await fetch('/api/categories/rules');
+      const res = await fetch('/api/categories/rules?includeCounts=true', { signal });
       if (res.ok) {
         const data = await res.json();
         setRules(Array.isArray(data) ? data.filter((r) => Boolean(r && typeof r === 'object' && typeof r.keyword === 'string')) : []);
+      } else {
+        setFeedback({ message: 'Failed to load learned rules from server.', isError: true });
       }
-    } catch (e) {
+    } catch (e: any) {
+      if (e?.name === 'AbortError') return;
       console.error('Failed to fetch categorization rules', e);
+      setFeedback({ message: 'Failed to load learned rules from server.', isError: true });
     } finally {
-      setIsLoading(false);
+      if (!signal?.aborted) {
+        setIsLoading(false);
+      }
     }
   };
 
@@ -81,6 +93,7 @@ export const SmartCategorizationRulesModal: React.FC<SmartCategorizationRulesMod
       }
     } catch (e) {
       console.error('Failed to add rule', e);
+      setFeedback({ message: 'Failed to save categorization rule.', isError: true });
     }
   };
 
@@ -93,9 +106,12 @@ export const SmartCategorizationRulesModal: React.FC<SmartCategorizationRulesMod
         setFeedback({ message: `Rule for "${keyword}" removed.`, isError: false });
         await fetchRules();
         if (onRulesUpdated) onRulesUpdated();
+      } else {
+        setFeedback({ message: `Failed to remove rule for "${keyword}".`, isError: true });
       }
     } catch (e) {
       console.error('Failed to delete rule', e);
+      setFeedback({ message: `Failed to remove rule for "${keyword}".`, isError: true });
     }
   };
 
@@ -109,44 +125,51 @@ export const SmartCategorizationRulesModal: React.FC<SmartCategorizationRulesMod
         setFeedback({ message: data.message, isError: false });
         await fetchRules();
         if (onRulesUpdated) onRulesUpdated();
+      } else {
+        setFeedback({ message: data?.error || 'Failed to apply rules to transactions.', isError: true });
       }
     } catch (e) {
       console.error('Failed to re-evaluate categorization rules', e);
+      setFeedback({ message: 'Failed to apply rules to transactions.', isError: true });
     } finally {
       setIsApplying(false);
     }
   };
 
-  if (!isOpen) return null;
-
-  const filteredRules = rules.filter(
-    (r) =>
-      r.keyword.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      r.category.toLowerCase().includes(searchTerm.toLowerCase())
-  );
+  const filteredRules = isOpen
+    ? rules.filter(
+        (r) =>
+          r.keyword.toLowerCase().includes(searchTerm.toLowerCase()) ||
+          r.category.toLowerCase().includes(searchTerm.toLowerCase())
+      )
+    : [];
 
   return (
     <AnimatePresence>
-      <div
-        ref={modalRef}
-        className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-6"
-        onClick={onClose}
-        role="dialog"
-        aria-modal="true"
-        aria-label="Smart Categorization and Learning Engine"
-      >
+      {isOpen && (
         <motion.div
-          initial={{ opacity: 0, scale: 0.96 }}
-          animate={{ opacity: 1, scale: 1 }}
-          exit={{ opacity: 0, scale: 0.96 }}
-          onClick={(e) => e.stopPropagation()}
-          className="bg-[#18181B] border border-[#27272A] rounded-2xl w-[96vw] max-w-4xl p-5 sm:p-7 shadow-2xl relative text-[#F4F4F5] flex flex-col max-h-[90vh]"
+          ref={modalRef}
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1, transition: BACKDROP_ENTER }}
+          exit={{ opacity: 0, transition: EXIT_FAST }}
+          className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-6"
+          onClick={onClose}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Smart Categorization and Learning Engine"
         >
+          <motion.div
+            initial={{ opacity: 0, scale: 0.95, y: 10 }}
+            animate={{ opacity: 1, scale: 1, y: 0, transition: SPRING_MODAL }}
+            exit={{ opacity: 0, scale: 0.96, y: 6, transition: EXIT_FAST }}
+            onClick={(e) => e.stopPropagation()}
+            className="bg-[#18181B] border border-[#27272A] rounded-2xl w-[96vw] max-w-4xl p-5 sm:p-7 shadow-2xl relative text-[#F4F4F5] flex flex-col max-h-[90vh]"
+          >
           {/* Close button */}
           <button
             onClick={onClose}
             aria-label="Close modal"
-            className="absolute top-5 right-5 text-[#A1A1AA] hover:text-[#F4F4F5] p-2 rounded-xl hover:bg-[#27272A] transition-colors cursor-pointer"
+            className="absolute top-4 right-4 sm:top-5 sm:right-5 text-[#A1A1AA] hover:text-[#F4F4F5] p-2 min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 flex items-center justify-center rounded-xl hover:bg-[#27272A] transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
@@ -157,12 +180,12 @@ export const SmartCategorizationRulesModal: React.FC<SmartCategorizationRulesMod
               <Sparkles className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="text-xl font-semibold tracking-tight flex items-center gap-2.5">
+              <h2 className="text-xl font-semibold tracking-tight flex items-center gap-2.5 flex-wrap">
                 <span>Smart Categorization & Learning Engine</span>
                 <span className="text-[11px] font-bold tracking-wider px-2.5 py-0.5 rounded-full bg-purple-500/20 text-purple-400 border border-purple-500/30 uppercase">
                   {rules.length} Learned Rules
                 </span>
-              </h3>
+              </h2>
               <p className="text-xs text-[#A1A1AA] mt-0.5">
                 The engine automatically learns whenever you edit a transaction's category. Future and existing bank/credit card transactions matching merchant keywords auto-categorize instantly.
               </p>
@@ -180,7 +203,7 @@ export const SmartCategorizationRulesModal: React.FC<SmartCategorizationRulesMod
                 type="button"
                 onClick={handleApplyRulesAll}
                 disabled={isApplying}
-                className="px-3.5 py-1.5 bg-purple-600 hover:bg-purple-500 text-white rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5 shadow-md shadow-purple-500/20 cursor-pointer disabled:opacity-50"
+                className="px-3.5 py-1.5 min-h-[44px] sm:min-h-0 bg-purple-600 hover:bg-purple-500 text-white rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5 shadow-md shadow-purple-500/20 cursor-pointer disabled:opacity-50"
               >
                 <RefreshCw className={clsx('w-3.5 h-3.5', isApplying && 'animate-spin')} />
                 <span>{isApplying ? 'Recategorizing...' : 'Run Smart Auto-Categorize All'}</span>
@@ -199,7 +222,7 @@ export const SmartCategorizationRulesModal: React.FC<SmartCategorizationRulesMod
                   value={newKeyword}
                   onChange={(e) => setNewKeyword(e.target.value)}
                   placeholder='e.g., "Trader Joe", "DoorDash", "Target", "Chevron"'
-                  className="w-full px-3 py-1.5 bg-[#18181B] border border-[#27272A] rounded-lg text-xs text-white focus:outline-none focus:border-purple-500"
+                  className="w-full px-3 py-1.5 min-h-[44px] sm:min-h-0 bg-[#18181B] border border-[#27272A] rounded-lg text-xs text-white focus:outline-none focus:border-purple-500"
                 />
               </div>
 
@@ -212,7 +235,7 @@ export const SmartCategorizationRulesModal: React.FC<SmartCategorizationRulesMod
                   aria-label="Assign category"
                   value={newCategory}
                   onChange={(e) => setNewCategory(e.target.value)}
-                  className="w-full px-3 py-1.5 bg-[#18181B] border border-[#27272A] rounded-lg text-xs text-white focus:outline-none focus:border-purple-500"
+                  className="w-full px-3 py-1.5 min-h-[44px] sm:min-h-0 bg-[#18181B] border border-[#27272A] rounded-lg text-xs text-white focus:outline-none focus:border-purple-500"
                 >
                   {STANDARD_CATEGORIES.map((cat) => (
                     <option key={cat} value={cat}>
@@ -226,7 +249,7 @@ export const SmartCategorizationRulesModal: React.FC<SmartCategorizationRulesMod
                 <button
                   type="submit"
                   disabled={!newKeyword.trim()}
-                  className="w-full py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold rounded-lg transition-colors flex items-center justify-center gap-1 cursor-pointer disabled:opacity-50"
+                  className="w-full py-1.5 min-h-[44px] sm:min-h-0 bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-semibold rounded-lg transition-colors flex items-center justify-center gap-1 cursor-pointer disabled:opacity-50"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>Learn Rule</span>
@@ -237,6 +260,7 @@ export const SmartCategorizationRulesModal: React.FC<SmartCategorizationRulesMod
 
           {feedback && (
             <motion.div
+              role={feedback.isError ? 'alert' : 'status'}
               initial={{ opacity: 0, y: -2 }}
               animate={{ opacity: 1, y: 0 }}
               className={clsx(
@@ -247,7 +271,7 @@ export const SmartCategorizationRulesModal: React.FC<SmartCategorizationRulesMod
               )}
             >
               <div className="flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-400" />
+                <CheckCircle2 className={clsx('w-4 h-4 shrink-0', feedback.isError ? 'text-rose-400' : 'text-emerald-400')} />
                 <span>{feedback.message}</span>
               </div>
               <button onClick={() => setFeedback(null)} aria-label="Dismiss notification" className="text-zinc-400 hover:text-white">
@@ -327,8 +351,9 @@ export const SmartCategorizationRulesModal: React.FC<SmartCategorizationRulesMod
               Done
             </button>
           </div>
+          </motion.div>
         </motion.div>
-      </div>
+      )}
     </AnimatePresence>
   );
 };

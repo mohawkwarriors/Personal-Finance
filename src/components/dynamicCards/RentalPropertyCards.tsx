@@ -89,7 +89,7 @@ export function RentalPropertyOverviewCard({
           </div>
           <div className="min-w-0">
             <div className="flex items-center gap-1.5">
-              <h4 className="font-semibold text-xs sm:text-sm text-[#F4F4F5] truncate">{property.name}</h4>
+              <h2 className="font-semibold text-xs sm:text-sm text-[#F4F4F5] truncate">{property.name}</h2>
               <span className="text-[9px] uppercase font-bold tracking-wider px-1.5 py-0.5 rounded bg-[#27272A] text-emerald-400 shrink-0">
                 {property.propertyType}
               </span>
@@ -121,7 +121,7 @@ export function RentalPropertyOverviewCard({
           </div>
           <div className="min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
-              <h3 className="font-bold text-xs sm:text-base text-[#F4F4F5] truncate">{property.name}</h3>
+              <h2 className="font-bold text-xs sm:text-base text-[#F4F4F5] truncate">{property.name}</h2>
               <span className="text-[9px] sm:text-[10px] uppercase font-bold tracking-wider px-1.5 sm:px-2 py-0.5 rounded bg-[#27272A] text-emerald-400 border border-emerald-500/20 shrink-0">
                 {property.propertyType}
               </span>
@@ -277,10 +277,10 @@ export function RentalPropertyOverviewCard({
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between border-b border-[#27272A] pb-3 mb-4">
-              <h3 className="font-bold text-base text-[#F4F4F5] flex items-center gap-2">
+              <h2 className="font-bold text-base text-[#F4F4F5] flex items-center gap-2">
                 <Building className="w-4 h-4 text-emerald-400" />
                 <span>Edit Rental Property Details</span>
-              </h3>
+              </h2>
               <button
                 type="button"
                 onClick={() => setIsEditing(false)}
@@ -641,7 +641,7 @@ export function RentalCashflowPnlCard({
             <DollarSign className="w-4 h-4" />
           </div>
           <div className="min-w-0">
-            <h3 className="font-bold text-xs sm:text-base text-[#F4F4F5] truncate">Rental Cash Flow & P&L</h3>
+            <h2 className="font-bold text-xs sm:text-base text-[#F4F4F5] truncate">Rental Cash Flow & P&L</h2>
             <p className="text-[11px] sm:text-xs text-[#A1A1AA] truncate">
               {isCash ? "Gross Operating Income vs. Annualized Property Expenses" : "Operating Income vs. Debt & Annualized Expenses"}
             </p>
@@ -847,7 +847,7 @@ export function RentalInvestmentMetricsCard({
             <Percent className="w-4 h-4" />
           </div>
           <div className="min-w-0">
-            <h3 className="font-bold text-xs sm:text-base text-[#F4F4F5] truncate">Key Investment Metrics</h3>
+            <h2 className="font-bold text-xs sm:text-base text-[#F4F4F5] truncate">Key Investment Metrics</h2>
             <p className="text-[11px] sm:text-xs text-[#A1A1AA] truncate">Institutional Return & Solvency Benchmarks</p>
           </div>
         </div>
@@ -979,7 +979,7 @@ export function RentalTenantLeasesCard({
             <Users className="w-4 h-4" />
           </div>
           <div className="min-w-0">
-            <h4 className="font-semibold text-xs sm:text-sm text-[#F4F4F5] truncate">Tenant & Lease Tracker</h4>
+            <h2 className="font-semibold text-xs sm:text-sm text-[#F4F4F5] truncate">Tenant & Lease Tracker</h2>
             <span className="text-[10px] text-emerald-400 font-medium block">
               {occupiedCount}/{property.units.length} Units · {occupancyPct}% Leased
             </span>
@@ -1016,7 +1016,7 @@ export function RentalTenantLeasesCard({
             <Users className="w-4 h-4" />
           </div>
           <div className="min-w-0">
-            <h3 className="font-bold text-xs sm:text-base text-[#F4F4F5] truncate">Tenant & Lease Tracker</h3>
+            <h2 className="font-bold text-xs sm:text-base text-[#F4F4F5] truncate">Tenant & Lease Tracker</h2>
             <p className="text-[11px] sm:text-xs text-[#A1A1AA] truncate">{occupiedCount}/{property.units.length} Units • {occupancyPct}% Occupancy</p>
           </div>
         </div>
@@ -1179,7 +1179,7 @@ export function RentalMaintenanceCapexCard({
             <Wrench className="w-4 h-4" />
           </div>
           <div className="min-w-0">
-            <h3 className="font-bold text-xs sm:text-base text-[#F4F4F5] truncate">Maintenance & CapEx Fund</h3>
+            <h2 className="font-bold text-xs sm:text-base text-[#F4F4F5] truncate">Maintenance & CapEx Fund</h2>
             <p className="text-[11px] sm:text-xs text-[#A1A1AA] truncate">Reserve Liquidity & Schedule E Repair Log</p>
           </div>
         </div>
@@ -1248,10 +1248,10 @@ export function RentalMaintenanceCapexCard({
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between border-b border-[#27272A] pb-3 mb-4">
-              <h3 className="font-bold text-sm text-[#F4F4F5] flex items-center gap-2">
+              <h2 className="font-bold text-sm text-[#F4F4F5] flex items-center gap-2">
                 <Wrench className="w-4 h-4 text-amber-400" />
                 <span>Log Maintenance / Repair Expense</span>
-              </h3>
+              </h2>
               <button
                 type="button"
                 onClick={() => setIsModalOpen(false)}
@@ -1407,7 +1407,7 @@ export function RentalTaxDepreciationCard({
             <FileText className="w-4 h-4" />
           </div>
           <div className="min-w-0">
-            <h3 className="font-bold text-xs sm:text-base text-[#F4F4F5] truncate">Schedule E Tax Shield & Depreciation</h3>
+            <h2 className="font-bold text-xs sm:text-base text-[#F4F4F5] truncate">Schedule E Tax Shield & Depreciation</h2>
             <p className="text-[11px] sm:text-xs text-[#A1A1AA] truncate">
               {recoveryYears}-Year {property.propertyType === 'commercial' ? 'Commercial' : 'Residential'} MACRS Asset Depreciation
             </p>
@@ -1484,10 +1484,10 @@ export function RentalStatCashflowCard({ property, upgrades, maintenanceExpenses
         </div>
       </div>
       <div className="flex items-baseline justify-between gap-2 min-w-0">
-        <span className={clsx(isH1 ? "text-base sm:text-xl" : "text-xl sm:text-2xl", "font-bold text-emerald-400 tabular-nums truncate")}>
+        <span className={clsx(isH1 ? "text-sm sm:text-xl" : "text-xl sm:text-2xl", "font-bold text-emerald-400 tabular-nums shrink-0 whitespace-nowrap")}>
           +${metrics.monthlyNetCashFlow.toLocaleString()}<span className="text-xs text-[#A1A1AA] font-normal">/mo</span>
         </span>
-        <span className="text-[10px] text-emerald-400 font-semibold tabular-nums px-1.5 py-0.5 rounded bg-emerald-500/10 border border-emerald-500/20 shrink-0">
+        <span className="text-[10px] text-emerald-400 font-semibold tabular-nums px-1.5 py-0.5 rounded bg-emerald-500/10 border border-emerald-500/20 min-w-0 truncate text-right">
           +${metrics.annualNetCashFlow.toLocaleString()}/yr
         </span>
       </div>
@@ -1509,10 +1509,10 @@ export function RentalStatEquityCard({ property, upgrades, maintenanceExpenses, 
         </div>
       </div>
       <div className="flex items-baseline justify-between gap-2 min-w-0">
-        <span className={clsx(isH1 ? "text-base sm:text-xl" : "text-xl sm:text-2xl", "font-bold text-[#F4F4F5] tabular-nums truncate")}>
+        <span className={clsx(isH1 ? "text-sm sm:text-xl" : "text-xl sm:text-2xl", "font-bold text-[#F4F4F5] tabular-nums shrink-0 whitespace-nowrap")}>
           ${metrics.equity.toLocaleString()}
         </span>
-        <span className="text-[10px] text-emerald-400 font-semibold shrink-0 truncate">
+        <span className="text-[10px] text-emerald-400 font-semibold min-w-0 truncate text-right">
           {isCash ? '100% Free & Clear' : `${metrics.loanToValue.toFixed(1)}% LTV`}
         </span>
       </div>
@@ -1534,10 +1534,10 @@ export function RentalStatOccupancyCard({ property, upgrades, maintenanceExpense
         </div>
       </div>
       <div className="flex items-baseline justify-between gap-2 min-w-0">
-        <span className={clsx(isH1 ? "text-base sm:text-xl" : "text-xl sm:text-2xl", "font-bold text-[#F4F4F5] tabular-nums truncate")}>
+        <span className={clsx(isH1 ? "text-sm sm:text-xl" : "text-xl sm:text-2xl", "font-bold text-[#F4F4F5] tabular-nums shrink-0 whitespace-nowrap")}>
           {Math.round(metrics.occupancyRate)}%
         </span>
-        <span className="text-[10px] text-emerald-400 font-semibold tabular-nums shrink-0 truncate">
+        <span className="text-[10px] text-emerald-400 font-semibold tabular-nums min-w-0 truncate text-right">
           {occupiedCount}/{property.units.length} Units ({occupiedCount === property.units.length ? 'Full' : `${property.units.length - occupiedCount} Vacant`})
         </span>
       </div>
@@ -1558,10 +1558,10 @@ export function RentalStatGrossIncomeCard({ property, upgrades, maintenanceExpen
         </div>
       </div>
       <div className="flex items-baseline justify-between gap-2 min-w-0">
-        <span className={clsx(isH1 ? "text-base sm:text-xl" : "text-xl sm:text-2xl", "font-bold text-[#F4F4F5] tabular-nums truncate")}>
+        <span className={clsx(isH1 ? "text-sm sm:text-xl" : "text-xl sm:text-2xl", "font-bold text-[#F4F4F5] tabular-nums shrink-0 whitespace-nowrap")}>
           ${metrics.grossMonthlyRent.toLocaleString()}<span className="text-xs text-[#A1A1AA] font-normal">/mo</span>
         </span>
-        <span className="text-[10px] text-[#A1A1AA] tabular-nums shrink-0 truncate">
+        <span className="text-[10px] text-[#A1A1AA] tabular-nums min-w-0 truncate text-right">
           ${metrics.annualGrossRent.toLocaleString()}/yr
         </span>
       </div>
@@ -1662,7 +1662,7 @@ export function RentalCashflowTrendCard({
             <TrendingUp className="w-4 h-4" />
           </div>
           <div className="min-w-0">
-            <h3 className="font-bold text-xs sm:text-base text-[#F4F4F5] truncate">Rental Cash Flow Trend</h3>
+            <h2 className="font-bold text-xs sm:text-base text-[#F4F4F5] truncate">Rental Cash Flow Trend</h2>
             <p className="text-[11px] sm:text-xs text-[#A1A1AA] truncate">
               12-Month Inflows vs Outflows & Net Distribution
             </p>
@@ -1930,7 +1930,7 @@ export function RentalEquityOverTimeCard({
             <Building className="w-4 h-4" />
           </div>
           <div className="min-w-0">
-            <h3 className="font-bold text-xs sm:text-base text-[#F4F4F5] truncate">Equity Growth Over Time</h3>
+            <h2 className="font-bold text-xs sm:text-base text-[#F4F4F5] truncate">Equity Growth Over Time</h2>
             <p className="text-[11px] sm:text-xs text-[#A1A1AA] truncate">
               {isCash
                 ? 'Appreciation Compounding (100% Unencumbered Equity)'

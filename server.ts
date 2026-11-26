@@ -8,7 +8,8 @@ import path from 'path';
 import { createServer as createViteServer } from 'vite';
 import bodyParser from 'body-parser';
 import dotenv from 'dotenv';
-import { db, initDatabase, seedDemoTransactionsIfEmpty, seedDemoTransactions } from './src/db';
+import zlib from 'zlib';
+import { db, initDatabase, checkpointDatabase, seedDemoTransactionsIfEmpty, seedDemoTransactions } from './src/db';
 import { transactions, investments, backupLogs, appSettings, accounts, accountBalanceSnapshots } from './src/db/schema';
 import {
   isCreditCardPaymentTransaction,
@@ -22,6 +23,25 @@ import { exec } from 'child_process';
 import util from 'util';
 const execAsync = util.promisify(exec);
 import * as archiverModule from 'archiver';
+
+// Serialize async disk backup writes per file path to prevent overlapping read-modify-write races
+const fileWriteQueues = new Map<string, Promise<void>>();
+function enqueueFileWrite(filePath: string, task: () => Promise<void>) {
+  const prev = fileWriteQueues.get(filePath) ?? Promise.resolve();
+  const next = prev.then(task, task).catch((err) => {
+    console.warn(`Async backup write failed for ${filePath}:`, err);
+  });
+  fileWriteQueues.set(filePath, next);
+}
+
+function safeJsonParse<T>(raw: string | undefined | null, fallback: T): T {
+  if (!raw) return fallback;
+  try {
+    return JSON.parse(raw) as T;
+  } catch {
+    return fallback;
+  }
+}
 
 function createZipArchive(options: any = {}) {
   const mod: any = archiverModule;
@@ -47,9 +67,44 @@ dotenv.config();
 async function startServer() {
   await initDatabase();
   const app = express();
+  app.disable('x-powered-by');
   const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 3000;
 
-  app.use(bodyParser.json());
+  // Baseline production security headers
+  app.use((req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    next();
+  });
+
+  // Content-Type-safe runtime gzip compression for JSON API payloads (>= 1024 B)
+  app.use((req, res, next) => {
+    const acceptEnc = String(req.headers['accept-encoding'] || '');
+    if (!/\bgzip\b/i.test(acceptEnc)) return next();
+
+    const origJson = res.json.bind(res);
+    res.json = ((body: any) => {
+      if (res.headersSent || res.getHeader('Content-Encoding')) {
+        return origJson(body);
+      }
+      const jsonStr = JSON.stringify(body);
+      if (!jsonStr || Buffer.byteLength(jsonStr, 'utf-8') < 1024) {
+        return origJson(body);
+      }
+      const gz = zlib.gzipSync(Buffer.from(jsonStr, 'utf-8'), { level: 6 });
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.setHeader('Content-Encoding', 'gzip');
+      res.setHeader('Vary', 'Accept-Encoding');
+      res.setHeader('Content-Length', String(gz.length));
+      return res.send(gz);
+    }) as typeof res.json;
+
+    next();
+  });
+
+  app.use(bodyParser.json({ limit: '5mb' }));
 
   app.use('/api', (req, res, next) => {
     res.setHeader('Content-Type', 'application/json');
@@ -496,7 +551,7 @@ app.get('/api/accounts', async (req, res) => {
 
 app.get('/api/account-snapshots', async (req, res) => {
   try {
-    const todayStr = new Date().toISOString().split('T')[0];
+    const todayStr = getLocalDateKey();
     let snaps = await db.select().from(accountBalanceSnapshots);
     const hasTodaySnap = snaps.some((s) => s.date === todayStr);
     if (!hasTodaySnap) {
@@ -1182,6 +1237,9 @@ app.post('/api/categories/rules/sync', async (req, res) => {
 app.get('/api/categories/rules', async (req, res) => {
   try {
     const rules = await getLearnedCategoryRules();
+    if (req.query.includeCounts !== 'true') {
+      return res.json(rules);
+    }
     const allTxs = await db.select().from(transactions);
 
     const enrichedRules = rules.map((r) => {
@@ -1838,17 +1896,15 @@ setInterval(async () => {
 app.post('/api/backup', async (req, res) => {
   try {
     const backupDir = path.join(process.cwd(), 'backups');
-    if (!fs.existsSync(backupDir)) {
-      fs.mkdirSync(backupDir, { recursive: true });
-    }
+    await fs.promises.mkdir(backupDir, { recursive: true });
     
     const dbPath = process.env.DATABASE_PATH || path.join(process.cwd(), 'db', 'finance.db');
     const backupFileName = `backup_${Date.now()}.db.enc`; // Simulated encryption extension
     const destPath = path.join(backupDir, backupFileName);
     
-    // In production, run AES-256 encryption using DATABASE_ENCRYPTION_KEY
     if (fs.existsSync(dbPath)) {
-      fs.copyFileSync(dbPath, destPath);
+      await checkpointDatabase();
+      await fs.promises.copyFile(dbPath, destPath);
       await db.insert(backupLogs).values({
         timestamp: Date.now(),
         status: 'SUCCESS',
@@ -1865,60 +1921,205 @@ app.post('/api/backup', async (req, res) => {
   }
 });
 
+async function loadLayoutPayload(): Promise<{ layoutConfig: any; updatedAt: number }> {
+  let savedLayout = await db.select().from(appSettings).where(eq(appSettings.key, 'layout_config')).limit(1);
+  let savedTime = await db.select().from(appSettings).where(eq(appSettings.key, 'layout_config_updated_at')).limit(1);
+
+  const candidateBackupPaths = [
+    path.join(process.cwd(), 'db', 'layout_backup.json'),
+    path.join(process.cwd(), 'layout_backup.json'),
+    '/app/db/layout_backup.json',
+    '/app/layout_backup.json',
+  ];
+
+  if (savedLayout.length === 0) {
+    for (const backupPath of candidateBackupPaths) {
+      if (fs.existsSync(backupPath)) {
+        try {
+          const backupData = JSON.parse(await fs.promises.readFile(backupPath, 'utf-8'));
+          if (backupData && backupData.layoutConfig) {
+            console.log('[Auto-Restore] Restoring layout config from persistent backup file:', backupPath);
+            const layoutJson = JSON.stringify(backupData.layoutConfig);
+            await db.insert(appSettings).values({
+              key: 'layout_config',
+              value: layoutJson,
+            }).onConflictDoUpdate({ target: appSettings.key, set: { value: layoutJson } });
+
+            const tVal = String(backupData.updatedAt || Date.now());
+            await db.insert(appSettings).values({
+              key: 'layout_config_updated_at',
+              value: tVal,
+            }).onConflictDoUpdate({ target: appSettings.key, set: { value: tVal } });
+
+            savedLayout = [{ key: 'layout_config', value: layoutJson }];
+            savedTime = [{ key: 'layout_config_updated_at', value: tVal }];
+            break;
+          }
+        } catch (backupErr) {
+          console.error(`Failed to restore layout config from backup file ${backupPath}:`, backupErr);
+        }
+      }
+    }
+  }
+
+  if (savedLayout.length > 0 && savedLayout[0].value) {
+    const config = safeJsonParse<any>(savedLayout[0].value, null);
+    if (config) {
+      const updatedAt = savedTime.length > 0 && savedTime[0].value ? Number(savedTime[0].value) : 0;
+      return { layoutConfig: config, updatedAt };
+    }
+  }
+  return { layoutConfig: null, updatedAt: 0 };
+}
+
+async function loadAccountSettingsPayload() {
+  const allSettingsRows = await db.select().from(appSettings);
+  const settingsMap: Record<string, string> = {};
+  for (const row of allSettingsRows) {
+    settingsMap[row.key] = row.value;
+  }
+
+  const backupPath = path.join(process.cwd(), 'db', 'settings_backup.json');
+  if (!settingsMap['settings_updated_at'] && fs.existsSync(backupPath)) {
+    try {
+      const backupData = JSON.parse(await fs.promises.readFile(backupPath, 'utf-8'));
+      console.log('[Auto-Restore] Restoring account-settings from persistent backup file:', backupPath);
+      if (backupData) {
+        const entriesToRestore: [string, any][] = [
+          ['custom_account_names', backupData.customNames],
+          ['account_classifications', backupData.classifications],
+          ['account_visibility', backupData.visibility],
+          ['account_ownership', backupData.ownership],
+          ['show_zakat_tab', backupData.showZakatTab !== undefined && backupData.showZakatTab !== null ? String(backupData.showZakatTab) : null],
+          ['zakat_settings', backupData.zakatSettings],
+          ['rental_properties', backupData.rentalProperties],
+          ['rental_expenses', backupData.rentalExpenses],
+          ['rental_upgrades', backupData.rentalUpgrades],
+          ['finance_tracker_data', backupData.financeTrackerData],
+          ['graph_account_filters', backupData.graphAccountFilters],
+          ['spending_hidden_categories', backupData.spendingHiddenCategories],
+          ['global_plot_granularity', backupData.globalPlotGranularity || null],
+          ['plot_granularities', backupData.plotGranularities],
+          ['emergency_fund_account_id', backupData.emergencyFundAccountId || null],
+          ['settings_updated_at', String(backupData.updatedAt || Date.now())],
+        ];
+
+        await db.transaction(async (txDb) => {
+          for (const [key, val] of entriesToRestore) {
+            if (val === undefined || val === null) continue;
+            const strVal = typeof val === 'string' ? val : JSON.stringify(val);
+            settingsMap[key] = strVal;
+            await txDb.insert(appSettings).values({ key, value: strVal }).onConflictDoUpdate({
+              target: appSettings.key,
+              set: { value: strVal },
+            });
+          }
+        });
+      }
+    } catch (backupErr) {
+      console.error('Failed to restore settings from backup file:', backupErr);
+    }
+  }
+
+  return {
+    customNames: safeJsonParse(settingsMap['custom_account_names'], {}),
+    classifications: safeJsonParse(settingsMap['account_classifications'], {}),
+    visibility: safeJsonParse(settingsMap['account_visibility'], {}),
+    ownership: safeJsonParse(settingsMap['account_ownership'], {}),
+    showZakatTab: settingsMap['show_zakat_tab'] ? settingsMap['show_zakat_tab'] === 'true' : null,
+    zakatSettings: safeJsonParse(settingsMap['zakat_settings'], null),
+    rentalProperties: safeJsonParse(settingsMap['rental_properties'], null),
+    rentalExpenses: safeJsonParse(settingsMap['rental_expenses'], null),
+    rentalUpgrades: safeJsonParse(settingsMap['rental_upgrades'], null),
+    financeTrackerData: safeJsonParse(settingsMap['finance_tracker_data'], null),
+    graphAccountFilters: safeJsonParse(settingsMap['graph_account_filters'], null),
+    spendingHiddenCategories: safeJsonParse(settingsMap['spending_hidden_categories'], null),
+    globalPlotGranularity: settingsMap['global_plot_granularity'] || null,
+    plotGranularities: safeJsonParse(settingsMap['plot_granularities'], null),
+    emergencyFundAccountId: settingsMap['emergency_fund_account_id'] || null,
+    updatedAt: settingsMap['settings_updated_at'] ? Number(settingsMap['settings_updated_at']) : 0,
+  };
+}
+
+// Single-roundtrip startup hydration endpoint (replaces 7 separate boot API requests)
+app.get('/api/bootstrap', async (req, res) => {
+  try {
+    const existingTx = await db.select().from(transactions).limit(1);
+    if (existingTx.length === 0) {
+      await seedDemoTransactionsIfEmpty();
+      await applyStoredRulesAndOverridesToDatabase();
+    }
+
+    const [
+      layout,
+      accountSettings,
+      allTxs,
+      allAccs,
+      initialSnaps,
+      learnedRules,
+      accessUrl,
+      savedSync,
+    ] = await Promise.all([
+      loadLayoutPayload(),
+      loadAccountSettingsPayload(),
+      db.select().from(transactions).orderBy(desc(transactions.date)),
+      db.select().from(accounts),
+      db.select().from(accountBalanceSnapshots),
+      getLearnedCategoryRules(),
+      getStoredSimpleFinAccessUrl().catch(() => null),
+      db.select().from(appSettings).where(eq(appSettings.key, 'simplefin_last_synced_at')).limit(1).catch(() => []),
+    ]);
+
+    const todayStr = getLocalDateKey();
+    let snaps = initialSnaps;
+    if (allAccs.length > 0 && !snaps.some((s) => s.date === todayStr)) {
+      await upsertAccountSnapshots(allAccs.map((a) => ({ id: a.id, balance: Number(a.balance) || 0 })));
+      snaps = await db.select().from(accountBalanceSnapshots);
+    }
+    snaps.sort((a, b) => a.date.localeCompare(b.date));
+
+    const isLive = Boolean(accessUrl && accessUrl.startsWith('http'));
+    let maskedUrl: string | null = null;
+    if (accessUrl) {
+      try {
+        const u = new URL(accessUrl);
+        maskedUrl = `${u.protocol}//${u.username ? '***:***@' : ''}${u.host}${u.pathname}`;
+      } catch {
+        maskedUrl = 'Configured (Encrypted)';
+      }
+    }
+    const lastSyncedAt =
+      savedSync.length > 0 && savedSync[0].value ? parseInt(savedSync[0].value, 10) : null;
+
+    res.json({
+      layout,
+      accountSettings,
+      transactions: allTxs,
+      accounts: allAccs,
+      accountSnapshots: snaps.map((s) => ({
+        accountId: s.accountId,
+        date: s.date,
+        balance: Number(s.balance),
+      })),
+      learnedRules,
+      simpleFinStatus: {
+        connected: isLive,
+        mode: isLive ? 'live' : 'demo',
+        maskedUrl,
+        lastSyncedAt,
+      },
+    });
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
 // --- Layout & App Settings Persistence Endpoints ---
 
 app.get('/api/layout', async (req, res) => {
   try {
-    let savedLayout = await db.select().from(appSettings).where(eq(appSettings.key, 'layout_config')).limit(1);
-    let savedTime = await db.select().from(appSettings).where(eq(appSettings.key, 'layout_config_updated_at')).limit(1);
-
-    // Auto-restore layout from persistent JSON backup files if SQLite database was reset or reinitialized
-    const candidateBackupPaths = [
-      path.join(process.cwd(), 'db', 'layout_backup.json'),
-      path.join(process.cwd(), 'layout_backup.json'),
-      '/app/db/layout_backup.json',
-      '/app/layout_backup.json',
-    ];
-
-    if (savedLayout.length === 0) {
-      for (const backupPath of candidateBackupPaths) {
-        if (fs.existsSync(backupPath)) {
-          try {
-            const backupData = JSON.parse(fs.readFileSync(backupPath, 'utf-8'));
-            if (backupData && backupData.layoutConfig) {
-              console.log('[Auto-Restore] Restoring layout config from persistent backup file:', backupPath);
-              await db.insert(appSettings).values({
-                key: 'layout_config',
-                value: JSON.stringify(backupData.layoutConfig),
-              }).onConflictDoUpdate({ target: appSettings.key, set: { value: JSON.stringify(backupData.layoutConfig) } });
-
-              const tVal = String(backupData.updatedAt || Date.now());
-              await db.insert(appSettings).values({
-                key: 'layout_config_updated_at',
-                value: tVal,
-              }).onConflictDoUpdate({ target: appSettings.key, set: { value: tVal } });
-
-              savedLayout = [{ key: 'layout_config', value: JSON.stringify(backupData.layoutConfig) }];
-              savedTime = [{ key: 'layout_config_updated_at', value: tVal }];
-              break;
-            }
-          } catch (backupErr) {
-            console.error(`Failed to restore layout config from backup file ${backupPath}:`, backupErr);
-          }
-        }
-      }
-    }
-
-    if (savedLayout.length > 0 && savedLayout[0].value) {
-      try {
-        const config = JSON.parse(savedLayout[0].value);
-        const updatedAt = savedTime.length > 0 && savedTime[0].value ? Number(savedTime[0].value) : 0;
-        return res.json({ layoutConfig: config, updatedAt });
-      } catch (e) {
-        console.error('Failed to parse DB layout_config JSON', e);
-      }
-    }
-    return res.json({ layoutConfig: null, updatedAt: 0 });
+    const payload = await loadLayoutPayload();
+    return res.json(payload);
   } catch (error: any) {
     res.status(500).json({ error: error.message });
   }
@@ -1950,18 +2151,15 @@ app.post('/api/layout', async (req, res) => {
       set: { value: timeVal }
     });
 
-    // Write persistent backup files asynchronously so layout saves never block the event loop
     const backupDir = path.join(process.cwd(), 'db');
     const backupPayload = JSON.stringify({ layoutConfig, updatedAt: Number(timeVal) }, null, 2);
-    void fs.promises
-      .mkdir(backupDir, { recursive: true })
-      .then(() =>
-        Promise.allSettled([
-          fs.promises.writeFile(path.join(backupDir, 'layout_backup.json'), backupPayload, 'utf-8'),
-          fs.promises.writeFile(path.join(process.cwd(), 'layout_backup.json'), backupPayload, 'utf-8'),
-        ])
-      )
-      .catch(() => {});
+    enqueueFileWrite(path.join(backupDir, 'layout_backup.json'), async () => {
+      await fs.promises.mkdir(backupDir, { recursive: true });
+      await Promise.allSettled([
+        fs.promises.writeFile(path.join(backupDir, 'layout_backup.json'), backupPayload, 'utf-8'),
+        fs.promises.writeFile(path.join(process.cwd(), 'layout_backup.json'), backupPayload, 'utf-8'),
+      ]);
+    });
 
     res.json({ success: true, updatedAt: Number(timeVal) });
   } catch (error: any) {
@@ -1971,73 +2169,8 @@ app.post('/api/layout', async (req, res) => {
 
 app.get('/api/account-settings', async (req, res) => {
   try {
-    const allSettingsRows = await db.select().from(appSettings);
-    const settingsMap: Record<string, string> = {};
-    for (const row of allSettingsRows) {
-      settingsMap[row.key] = row.value;
-    }
-
-    // Auto-restore settings from persistent JSON backup file if SQLite database was reset or reinitialized
-    const backupPath = path.join(process.cwd(), 'db', 'settings_backup.json');
-    if (!settingsMap['settings_updated_at'] && fs.existsSync(backupPath)) {
-      try {
-        const backupData = JSON.parse(fs.readFileSync(backupPath, 'utf-8'));
-        console.log('[Auto-Restore] Restoring account-settings from persistent backup file:', backupPath);
-        if (backupData) {
-          const entriesToRestore: [string, any][] = [
-            ['custom_account_names', backupData.customNames],
-            ['account_classifications', backupData.classifications],
-            ['account_visibility', backupData.visibility],
-            ['account_ownership', backupData.ownership],
-            ['show_zakat_tab', backupData.showZakatTab !== undefined && backupData.showZakatTab !== null ? String(backupData.showZakatTab) : null],
-            ['zakat_settings', backupData.zakatSettings],
-            ['rental_properties', backupData.rentalProperties],
-            ['rental_expenses', backupData.rentalExpenses],
-            ['rental_upgrades', backupData.rentalUpgrades],
-            ['finance_tracker_data', backupData.financeTrackerData],
-            ['graph_account_filters', backupData.graphAccountFilters],
-            ['spending_hidden_categories', backupData.spendingHiddenCategories],
-            ['global_plot_granularity', backupData.globalPlotGranularity || null],
-            ['plot_granularities', backupData.plotGranularities],
-            ['emergency_fund_account_id', backupData.emergencyFundAccountId || null],
-            ['settings_updated_at', String(backupData.updatedAt || Date.now())],
-          ];
-
-          await db.transaction(async (txDb) => {
-            for (const [key, val] of entriesToRestore) {
-              if (val === undefined || val === null) continue;
-              const strVal = typeof val === 'string' ? val : JSON.stringify(val);
-              settingsMap[key] = strVal;
-              await txDb.insert(appSettings).values({ key, value: strVal }).onConflictDoUpdate({
-                target: appSettings.key,
-                set: { value: strVal },
-              });
-            }
-          });
-        }
-      } catch (backupErr) {
-        console.error('Failed to restore settings from backup file:', backupErr);
-      }
-    }
-
-    res.json({
-      customNames: settingsMap['custom_account_names'] ? JSON.parse(settingsMap['custom_account_names']) : {},
-      classifications: settingsMap['account_classifications'] ? JSON.parse(settingsMap['account_classifications']) : {},
-      visibility: settingsMap['account_visibility'] ? JSON.parse(settingsMap['account_visibility']) : {},
-      ownership: settingsMap['account_ownership'] ? JSON.parse(settingsMap['account_ownership']) : {},
-      showZakatTab: settingsMap['show_zakat_tab'] ? settingsMap['show_zakat_tab'] === 'true' : null,
-      zakatSettings: settingsMap['zakat_settings'] ? JSON.parse(settingsMap['zakat_settings']) : null,
-      rentalProperties: settingsMap['rental_properties'] ? JSON.parse(settingsMap['rental_properties']) : null,
-      rentalExpenses: settingsMap['rental_expenses'] ? JSON.parse(settingsMap['rental_expenses']) : null,
-      rentalUpgrades: settingsMap['rental_upgrades'] ? JSON.parse(settingsMap['rental_upgrades']) : null,
-      financeTrackerData: settingsMap['finance_tracker_data'] ? JSON.parse(settingsMap['finance_tracker_data']) : null,
-      graphAccountFilters: settingsMap['graph_account_filters'] ? JSON.parse(settingsMap['graph_account_filters']) : null,
-      spendingHiddenCategories: settingsMap['spending_hidden_categories'] ? JSON.parse(settingsMap['spending_hidden_categories']) : null,
-      globalPlotGranularity: settingsMap['global_plot_granularity'] || null,
-      plotGranularities: settingsMap['plot_granularities'] ? JSON.parse(settingsMap['plot_granularities']) : null,
-      emergencyFundAccountId: settingsMap['emergency_fund_account_id'] || null,
-      updatedAt: settingsMap['settings_updated_at'] ? Number(settingsMap['settings_updated_at']) : 0,
-    });
+    const payload = await loadAccountSettingsPayload();
+    res.json(payload);
   } catch (error: any) {
     res.status(500).json({ error: error.message });
   }
@@ -2185,35 +2318,35 @@ app.post('/api/account-settings', async (req, res) => {
       }).onConflictDoUpdate({ target: appSettings.key, set: { value: timeVal } });
     });
 
-    // Backup to persistent JSON file to survive any container restarts / resets
+    // Backup to persistent JSON file asynchronously via serialized queue (zero event-loop stall)
     const backupDir = path.join(process.cwd(), 'db');
-    if (!fs.existsSync(backupDir)) {
-      fs.mkdirSync(backupDir, { recursive: true });
-    }
     const backupPath = path.join(backupDir, 'settings_backup.json');
-    let existingBackup: any = {};
-    if (fs.existsSync(backupPath)) {
-      try { existingBackup = JSON.parse(fs.readFileSync(backupPath, 'utf-8')); } catch {}
-    }
-    const mergedBackup = {
-      customNames: customNames !== undefined ? customNames : existingBackup.customNames,
-      classifications: classifications !== undefined ? classifications : existingBackup.classifications,
-      visibility: visibility !== undefined ? visibility : existingBackup.visibility,
-      ownership: ownership !== undefined ? ownership : existingBackup.ownership,
-      showZakatTab: showZakatTab !== undefined ? showZakatTab : existingBackup.showZakatTab,
-      zakatSettings: zakatSettings !== undefined ? zakatSettings : existingBackup.zakatSettings,
-      rentalProperties: rentalProperties !== undefined ? rentalProperties : existingBackup.rentalProperties,
-      rentalExpenses: rentalExpenses !== undefined ? rentalExpenses : existingBackup.rentalExpenses,
-      rentalUpgrades: rentalUpgrades !== undefined ? rentalUpgrades : existingBackup.rentalUpgrades,
-      financeTrackerData: financeTrackerData !== undefined ? financeTrackerData : existingBackup.financeTrackerData,
-      graphAccountFilters: graphAccountFilters !== undefined ? graphAccountFilters : existingBackup.graphAccountFilters,
-      spendingHiddenCategories: spendingHiddenCategories !== undefined ? spendingHiddenCategories : existingBackup.spendingHiddenCategories,
-      globalPlotGranularity: globalPlotGranularity !== undefined ? globalPlotGranularity : existingBackup.globalPlotGranularity,
-      plotGranularities: mergedPlotGrans !== undefined ? mergedPlotGrans : existingBackup.plotGranularities,
-      emergencyFundAccountId: emergencyFundAccountId !== undefined ? emergencyFundAccountId : existingBackup.emergencyFundAccountId,
-      updatedAt: Number(timeVal),
-    };
-    fs.writeFileSync(backupPath, JSON.stringify(mergedBackup, null, 2), 'utf-8');
+    enqueueFileWrite(backupPath, async () => {
+      await fs.promises.mkdir(backupDir, { recursive: true });
+      let existingBackup: any = {};
+      try {
+        existingBackup = JSON.parse(await fs.promises.readFile(backupPath, 'utf-8'));
+      } catch {}
+      const mergedBackup = {
+        customNames: customNames !== undefined ? customNames : existingBackup.customNames,
+        classifications: classifications !== undefined ? classifications : existingBackup.classifications,
+        visibility: visibility !== undefined ? visibility : existingBackup.visibility,
+        ownership: ownership !== undefined ? ownership : existingBackup.ownership,
+        showZakatTab: showZakatTab !== undefined ? showZakatTab : existingBackup.showZakatTab,
+        zakatSettings: zakatSettings !== undefined ? zakatSettings : existingBackup.zakatSettings,
+        rentalProperties: rentalProperties !== undefined ? rentalProperties : existingBackup.rentalProperties,
+        rentalExpenses: rentalExpenses !== undefined ? rentalExpenses : existingBackup.rentalExpenses,
+        rentalUpgrades: rentalUpgrades !== undefined ? rentalUpgrades : existingBackup.rentalUpgrades,
+        financeTrackerData: financeTrackerData !== undefined ? financeTrackerData : existingBackup.financeTrackerData,
+        graphAccountFilters: graphAccountFilters !== undefined ? graphAccountFilters : existingBackup.graphAccountFilters,
+        spendingHiddenCategories: spendingHiddenCategories !== undefined ? spendingHiddenCategories : existingBackup.spendingHiddenCategories,
+        globalPlotGranularity: globalPlotGranularity !== undefined ? globalPlotGranularity : existingBackup.globalPlotGranularity,
+        plotGranularities: mergedPlotGrans !== undefined ? mergedPlotGrans : existingBackup.plotGranularities,
+        emergencyFundAccountId: emergencyFundAccountId !== undefined ? emergencyFundAccountId : existingBackup.emergencyFundAccountId,
+        updatedAt: Number(timeVal),
+      };
+      await fs.promises.writeFile(backupPath, JSON.stringify(mergedBackup, null, 2), 'utf-8');
+    });
 
     res.json({ success: true, updatedAt: Number(timeVal) });
   } catch (error: any) {
@@ -2337,9 +2470,59 @@ app.get(['/icon.svg', '/api/icon.svg', '/logo.svg', '/api/logo.svg', '/favicon.s
     app.use(vite.middlewares);
   } else {
     const distPath = path.join(process.cwd(), 'dist');
-    app.use(express.static(distPath));
+    const assetsPath = path.join(distPath, 'assets');
+
+    // Serve pre-compressed Brotli (.br) / Gzip (.gz) content-hashed /assets with 1-year immutable caching
+    app.use('/assets', (req, res, next) => {
+      if (req.method !== 'GET' && req.method !== 'HEAD') return next();
+      const relPath = req.path.replace(/^\/+/, '');
+      if (!relPath || relPath.includes('..') || !/\.(js|css|svg)$/i.test(relPath)) {
+        return next();
+      }
+      const acceptEnc = String(req.headers['accept-encoding'] || '');
+      const fullPath = path.join(assetsPath, relPath);
+      const mimeType = relPath.endsWith('.js')
+        ? 'application/javascript; charset=utf-8'
+        : relPath.endsWith('.css')
+          ? 'text/css; charset=utf-8'
+          : 'image/svg+xml';
+
+      if (/\bbr\b/i.test(acceptEnc) && fs.existsSync(`${fullPath}.br`)) {
+        res.setHeader('Content-Encoding', 'br');
+        res.setHeader('Content-Type', mimeType);
+        res.setHeader('Vary', 'Accept-Encoding');
+        res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+        return res.sendFile(`${fullPath}.br`);
+      }
+      if (/\bgzip\b/i.test(acceptEnc) && fs.existsSync(`${fullPath}.gz`)) {
+        res.setHeader('Content-Encoding', 'gzip');
+        res.setHeader('Content-Type', mimeType);
+        res.setHeader('Vary', 'Accept-Encoding');
+        res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+        return res.sendFile(`${fullPath}.gz`);
+      }
+      next();
+    });
+
+    app.use('/assets', express.static(assetsPath, { maxAge: '1y', immutable: true }));
+    app.use(express.static(distPath, { index: false, maxAge: '1h' }));
+
     app.get('*', (req, res) => {
-      res.sendFile(path.join(distPath, 'index.html'));
+      const indexFile = path.join(distPath, 'index.html');
+      const acceptEnc = String(req.headers['accept-encoding'] || '');
+      res.setHeader('Cache-Control', 'no-cache');
+      res.setHeader('Vary', 'Accept-Encoding');
+      if (/\bbr\b/i.test(acceptEnc) && fs.existsSync(`${indexFile}.br`)) {
+        res.setHeader('Content-Encoding', 'br');
+        res.setHeader('Content-Type', 'text/html; charset=utf-8');
+        return res.sendFile(`${indexFile}.br`);
+      }
+      if (/\bgzip\b/i.test(acceptEnc) && fs.existsSync(`${indexFile}.gz`)) {
+        res.setHeader('Content-Encoding', 'gzip');
+        res.setHeader('Content-Type', 'text/html; charset=utf-8');
+        return res.sendFile(`${indexFile}.gz`);
+      }
+      res.sendFile(indexFile);
     });
   }
 

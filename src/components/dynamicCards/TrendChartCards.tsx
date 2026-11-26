@@ -18,6 +18,26 @@ import {
   useStableGradientId
 } from '../../lib/chartPlottingUtils';
 import { useModalBehavior } from '../../hooks/useModalBehavior';
+import { SegmentedPillControl } from '../SegmentedPillControl';
+import { usePrefersReducedMotion, CHART_ANIMATION_DURATION_MS } from '../../lib/motionConfig';
+
+const TF_OPTIONS = [
+  { id: 'YTD' as const, label: 'YTD' },
+  { id: '3M' as const, label: '3M' },
+  { id: '6M' as const, label: '6M' },
+  { id: '1Y' as const, label: '1Y' },
+];
+
+const VIEW_MODE_OPTIONS = [
+  { id: 'breakout' as const, label: 'Breakout' },
+  { id: 'total' as const, label: 'Total' },
+];
+
+const PERSON_FILTER_OPTIONS = [
+  { id: 'joint' as const, label: 'Joint' },
+  { id: 'saahir' as const, label: 'Saahir' },
+  { id: 'yasmeen' as const, label: 'Yasmeen' },
+];
 
 const GraphAccountFilterPortal: React.FC<{
   title: string;
@@ -289,6 +309,7 @@ interface AssetsLiabilitiesHistoryCardProps extends CommonProps {
 
 export const AssetsLiabilitiesHistoryCard: React.FC<AssetsLiabilitiesHistoryCardProps> = React.memo(function AssetsLiabilitiesHistoryCard(props) {
   const { cardHeight, THEME, accountsList, classifications, isSimpleFinConnected, padding, isH1, getTitle, rentalProperties = [] } = props;
+  const prefersReducedMotion = usePrefersReducedMotion();
 
   const hasLiveAccounts = accountsList.length > 0;
   const candidateAccounts = useMemo(() => {
@@ -402,7 +423,7 @@ export const AssetsLiabilitiesHistoryCard: React.FC<AssetsLiabilitiesHistoryCard
     <div key="nw_assets_liabilities_history" className={clsx("w-full h-full flex flex-col justify-between select-text relative", padding)}>
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-2 shrink-0">
         <div>
-          <h3 className="font-medium text-sm sm:text-base flex items-center gap-1.5">
+          <h2 className="font-medium text-sm sm:text-base flex items-center gap-1.5">
             <span>{getTitle('nw_assets_liabilities_history', 'Assets & Liabilities History')}</span>
             
             {/* Account Settings Overlay Dropdown Select Box (Only visible when Settings is on) */}
@@ -418,7 +439,7 @@ export const AssetsLiabilitiesHistoryCard: React.FC<AssetsLiabilitiesHistoryCard
                 showNegativeColor={true}
               />
             )}
-          </h3>
+          </h2>
           <div className="flex items-center gap-3 mt-0.5 text-xs">
             <span className="flex items-center gap-1">
               <span className="w-2 h-2 rounded-full bg-[#10B981]" /> Assets (${(activeAssetsTotal / 1000).toFixed(1)}k)
@@ -430,20 +451,14 @@ export const AssetsLiabilitiesHistoryCard: React.FC<AssetsLiabilitiesHistoryCard
         </div>
 
         <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
-          <div className="flex items-center bg-[#18181B] p-0.5 rounded-lg border border-white/[0.07]">
-            {(['YTD', '3M', '6M', '1Y'] as const).map((tf) => (
-              <button
-                key={tf}
-                onClick={() => props.setNetWorthTimeframe(tf)}
-                className={clsx(
-                  "px-2.5 py-1 text-xs font-medium rounded-md transition-all",
-                  props.netWorthTimeframe === tf ? "bg-zinc-800 text-[#F4F4F5] shadow-sm" : "text-[#A1A1AA] hover:text-[#F4F4F5]"
-                )}
-              >
-                {tf}
-              </button>
-            ))}
-          </div>
+          <SegmentedPillControl
+            options={TF_OPTIONS}
+            value={props.netWorthTimeframe}
+            onChange={props.setNetWorthTimeframe}
+            size="sm"
+            variant="dark"
+            ariaLabel="Net worth timeframe"
+          />
         </div>
       </div>
 
@@ -486,8 +501,22 @@ export const AssetsLiabilitiesHistoryCard: React.FC<AssetsLiabilitiesHistoryCard
                 contentStyle={{ backgroundColor: '#18181B', border: '1px solid #27272A', borderRadius: '8px', color: '#F4F4F5' }}
                 formatter={(val: number, name: string) => [`$${val.toLocaleString()}`, name === 'assets' ? 'Assets' : 'Liabilities']}
               />
-              <Bar dataKey="assets" fill="#10B981" radius={[4, 4, 0, 0]} isAnimationActive={false} />
-              <Bar dataKey="liabilities" fill="#F43F5E" radius={[4, 4, 0, 0]} isAnimationActive={false} />
+              <Bar
+                dataKey="assets"
+                fill="#10B981"
+                radius={[4, 4, 0, 0]}
+                isAnimationActive={!prefersReducedMotion}
+                animationDuration={CHART_ANIMATION_DURATION_MS}
+                animationEasing="ease-out"
+              />
+              <Bar
+                dataKey="liabilities"
+                fill="#F43F5E"
+                radius={[4, 4, 0, 0]}
+                isAnimationActive={!prefersReducedMotion}
+                animationDuration={CHART_ANIMATION_DURATION_MS}
+                animationEasing="ease-out"
+              />
             </BarChart>
           </ResponsiveContainer>
         </div>
@@ -509,6 +538,7 @@ interface CashMonthlyTrendCardProps extends CommonProps {
 
 export const CashMonthlyTrendCard: React.FC<CashMonthlyTrendCardProps> = React.memo(function CashMonthlyTrendCard(props) {
   const { cardHeight, THEME, accountsList, classifications, isSimpleFinConnected, padding, isH1, getTitle } = props;
+  const prefersReducedMotion = usePrefersReducedMotion();
 
   const hasLiveAccounts = accountsList.length > 0;
   const candidateAccounts = useMemo(() => {
@@ -624,7 +654,7 @@ export const CashMonthlyTrendCard: React.FC<CashMonthlyTrendCardProps> = React.m
     <div key="cash_monthly_trend" className={clsx("w-full h-full flex flex-col justify-between select-text relative", padding)}>
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-2 shrink-0">
         <div>
-          <h3 className="font-medium text-sm sm:text-base flex items-center gap-1.5">
+          <h2 className="font-medium text-sm sm:text-base flex items-center gap-1.5">
             <span>{getTitle('cash_monthly_trend', 'Monthly Cash Balance')}</span>
             
             {/* Account Settings Overlay Dropdown Select Box (Only visible when Settings is on) */}
@@ -639,27 +669,21 @@ export const CashMonthlyTrendCard: React.FC<CashMonthlyTrendCardProps> = React.m
                 selectNone={selectNone}
               />
             )}
-          </h3>
+          </h2>
           <p className={clsx("text-xs mt-0.5 tabular-nums", THEME.textSecondary)}>
             Liquidity total: ${activeTotal.toLocaleString()}
           </p>
         </div>
 
         <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
-          <div className="flex items-center bg-[#18181B] p-0.5 rounded-lg border border-white/[0.07]">
-            {(['YTD', '3M', '6M', '1Y'] as const).map((tf) => (
-              <button
-                key={tf}
-                onClick={() => props.setCashTimeframe(tf)}
-                className={clsx(
-                  "px-2.5 py-1 text-xs font-medium rounded-md transition-all",
-                  props.cashTimeframe === tf ? "bg-zinc-800 text-[#F4F4F5] shadow-sm" : "text-[#A1A1AA] hover:text-[#F4F4F5]"
-                )}
-              >
-                {tf}
-              </button>
-            ))}
-          </div>
+          <SegmentedPillControl
+            options={TF_OPTIONS}
+            value={props.cashTimeframe}
+            onChange={props.setCashTimeframe}
+            size="sm"
+            variant="dark"
+            ariaLabel="Cash timeframe"
+          />
         </div>
       </div>
 
@@ -716,7 +740,9 @@ export const CashMonthlyTrendCard: React.FC<CashMonthlyTrendCardProps> = React.m
                 strokeWidth={2.5}
                 fillOpacity={1}
                 fill={`url(#${cashGradId})`}
-                isAnimationActive={false}
+                isAnimationActive={!prefersReducedMotion}
+                animationDuration={CHART_ANIMATION_DURATION_MS}
+                animationEasing="ease-out"
                 dot={false}
                 activeDot={{ r: 4, stroke: '#10B981', strokeWidth: 2, fill: '#18181B' }}
               />
@@ -742,6 +768,7 @@ interface InvestPortfolioTrendCardProps extends CommonProps {
 
 export const InvestPortfolioTrendCard: React.FC<InvestPortfolioTrendCardProps> = React.memo(function InvestPortfolioTrendCard(props) {
   const { cardHeight, THEME, accountsList, classifications, ownership, isSimpleFinConnected, padding, isH1, getTitle } = props;
+  const prefersReducedMotion = usePrefersReducedMotion();
 
   const hasLiveAccounts = accountsList.length > 0;
   const candidateAccounts = useMemo(() => {
@@ -882,7 +909,7 @@ export const InvestPortfolioTrendCard: React.FC<InvestPortfolioTrendCardProps> =
     <div key="inv_portfolio_trend" className={clsx("w-full h-full flex flex-col justify-between select-text relative", padding)}>
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-2 shrink-0">
         <div>
-          <h3 className="font-medium text-sm sm:text-base flex items-center gap-1.5">
+          <h2 className="font-medium text-sm sm:text-base flex items-center gap-1.5">
             <span>{getTitle('inv_portfolio_trend', 'Investments')}</span>
             
             {/* Account Settings Overlay Dropdown Select Box (Only visible when Settings is on) */}
@@ -897,42 +924,30 @@ export const InvestPortfolioTrendCard: React.FC<InvestPortfolioTrendCardProps> =
                 selectNone={selectNone}
               />
             )}
-          </h3>
+          </h2>
           <p className={clsx("text-xs mt-0.5 tabular-nums", THEME.textSecondary)}>
             {trendSubtitle}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5 shrink-0 self-end sm:self-center">
-          <div className="flex items-center bg-[#18181B] p-0.5 rounded-lg border border-white/[0.07]">
-            {(['breakout', 'total'] as const).map((mode) => (
-              <button
-                key={mode}
-                onClick={() => props.setInvestmentsViewMode(mode)}
-                className={clsx(
-                  "px-2.5 py-1 text-xs font-medium rounded-md transition-all capitalize",
-                  props.investmentsViewMode === mode ? "bg-zinc-800 text-[#F4F4F5] shadow-sm" : "text-[#A1A1AA] hover:text-[#F4F4F5]"
-                )}
-              >
-                {mode}
-              </button>
-            ))}
-          </div>
+          <SegmentedPillControl
+            options={VIEW_MODE_OPTIONS}
+            value={props.investmentsViewMode === 'total' ? 'total' : 'breakout'}
+            onChange={props.setInvestmentsViewMode}
+            size="sm"
+            variant="dark"
+            ariaLabel="Investments view mode"
+          />
 
-          <div className="flex items-center bg-[#18181B] p-0.5 rounded-lg border border-white/[0.07]">
-            {(['YTD', '3M', '6M', '1Y'] as const).map((tf) => (
-              <button
-                key={tf}
-                onClick={() => props.setInvestmentsTimeframe(tf)}
-                className={clsx(
-                  "px-2.5 py-1 text-xs font-medium rounded-md transition-all",
-                  props.investmentsTimeframe === tf ? "bg-zinc-800 text-[#F4F4F5] shadow-sm" : "text-[#A1A1AA] hover:text-[#F4F4F5]"
-                )}
-              >
-                {tf}
-              </button>
-            ))}
-          </div>
+          <SegmentedPillControl
+            options={TF_OPTIONS}
+            value={props.investmentsTimeframe}
+            onChange={props.setInvestmentsTimeframe}
+            size="sm"
+            variant="dark"
+            ariaLabel="Investments timeframe"
+          />
         </div>
       </div>
 
@@ -1004,8 +1019,10 @@ export const InvestPortfolioTrendCard: React.FC<InvestPortfolioTrendCardProps> =
                   stroke="#10B981"
                   strokeWidth={2.5}
                   fill={`url(#${invTotalGradId})`}
-                  isAnimationActive={false}
-                dot={false}
+                  isAnimationActive={!prefersReducedMotion}
+                  animationDuration={CHART_ANIMATION_DURATION_MS}
+                  animationEasing="ease-out"
+                  dot={false}
                   activeDot={{ r: 4, stroke: '#10B981', strokeWidth: 2, fill: '#18181B' }}
                 />
               ) : (
@@ -1017,8 +1034,10 @@ export const InvestPortfolioTrendCard: React.FC<InvestPortfolioTrendCardProps> =
                     stroke="#10B981"
                     strokeWidth={2}
                     fill={`url(#${invSaahirGradId})`}
-                    isAnimationActive={false}
-                dot={false}
+                    isAnimationActive={!prefersReducedMotion}
+                    animationDuration={CHART_ANIMATION_DURATION_MS}
+                    animationEasing="ease-out"
+                    dot={false}
                     activeDot={{ r: 4, stroke: '#10B981', strokeWidth: 2, fill: '#18181B' }}
                   />
                   <Area
@@ -1028,8 +1047,10 @@ export const InvestPortfolioTrendCard: React.FC<InvestPortfolioTrendCardProps> =
                     stroke="#A855F7"
                     strokeWidth={2}
                     fill={`url(#${invYasmeenGradId})`}
-                    isAnimationActive={false}
-                dot={false}
+                    isAnimationActive={!prefersReducedMotion}
+                    animationDuration={CHART_ANIMATION_DURATION_MS}
+                    animationEasing="ease-out"
+                    dot={false}
                     activeDot={{ r: 4, stroke: '#A855F7', strokeWidth: 2, fill: '#18181B' }}
                   />
                   {currentJoint > 0 && (
@@ -1040,8 +1061,10 @@ export const InvestPortfolioTrendCard: React.FC<InvestPortfolioTrendCardProps> =
                       stroke="#6366F1"
                       strokeWidth={2}
                       fill={`url(#${invJointGradId})`}
-                      isAnimationActive={false}
-                dot={false}
+                      isAnimationActive={!prefersReducedMotion}
+                      animationDuration={CHART_ANIMATION_DURATION_MS}
+                      animationEasing="ease-out"
+                      dot={false}
                       activeDot={{ r: 4, stroke: '#6366F1', strokeWidth: 2, fill: '#18181B' }}
                     />
                   )}
@@ -1073,8 +1096,23 @@ interface RetirementMonthlyTrendCardProps extends CommonProps {
   setRetirementChartHorizon?: (horizon: 'trend' | 'projection') => void;
 }
 
+const TARGET_YEAR_OPTIONS = [
+  { id: '2055', label: '2055' },
+  { id: '2060', label: '2060' },
+  { id: '2065', label: '2065' },
+] as const;
+
+const RETURN_RATE_OPTIONS = [
+  { id: '5', label: '5%' },
+  { id: '6', label: '6%' },
+  { id: '7', label: '7%' },
+  { id: '8', label: '8%' },
+  { id: '10', label: '10%' },
+] as const;
+
 export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProps> = React.memo(function RetirementMonthlyTrendCard(props) {
   const { cardHeight, THEME, accountsList, classifications, ownership, isSimpleFinConnected, padding, isH1, getTitle } = props;
+  const prefersReducedMotion = usePrefersReducedMotion();
   const [isOptionsOpen, setIsOptionsOpen] = useState(false);
 
   // Local card-only ownership filter so toggling it changes only this card's graph while other cards remain as is
@@ -1239,7 +1277,7 @@ export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProp
     <div key="inv_retirement_bento" className={clsx("w-full h-full flex flex-col justify-between select-text relative", padding)}>
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-2 shrink-0">
         <div>
-          <h3 className="font-medium text-sm sm:text-base flex items-center gap-1.5">
+          <h2 className="font-medium text-sm sm:text-base flex items-center gap-1.5">
             <span>Retirement</span>
             
             {/* Account Settings Overlay Dropdown Select Box (Only visible when Settings is on) */}
@@ -1259,7 +1297,7 @@ export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProp
             <span className="text-[10px] font-medium px-2 py-0.5 rounded-full border border-white/[0.06] bg-zinc-800/70 text-zinc-300">
               Tax-Advantaged
             </span>
-          </h3>
+          </h2>
           <p className={clsx("text-xs mt-0.5 tabular-nums", THEME.textSecondary)}>
             Total: ${activeTotal.toLocaleString()} · Monthly: +${cardMonthlyContribution}/mo
           </p>
@@ -1267,33 +1305,30 @@ export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProp
 
         <div className="flex items-center gap-1.5 shrink-0 self-end sm:self-center">
           {/* Timeframe Presets (Year / Horizon Buttons) */}
-          <div className="flex items-center bg-[#18181B] p-0.5 rounded-lg border border-white/[0.07]">
-            {(['YTD', '3M', '6M', '1Y'] as const).map((tf) => (
-              <button
-                key={tf}
-                onClick={() => props.setRetirementTimeframe(tf)}
-                className={clsx(
-                  "px-2.5 py-1 text-xs font-medium rounded-md transition-all cursor-pointer",
-                  props.retirementTimeframe === tf ? "bg-zinc-800 text-[#F4F4F5] shadow-sm" : "text-[#A1A1AA] hover:text-[#F4F4F5]"
-                )}
-              >
-                {tf}
-              </button>
-            ))}
-          </div>
+          <SegmentedPillControl
+            options={TF_OPTIONS}
+            value={props.retirementTimeframe}
+            onChange={props.setRetirementTimeframe}
+            size="sm"
+            variant="dark"
+            ariaLabel="Retirement timeframe"
+          />
 
           {/* Options Dropdown Toggle Button */}
           <button
+            type="button"
             onClick={() => setIsOptionsOpen(!isOptionsOpen)}
+            aria-label="Toggle chart options"
+            aria-expanded={isOptionsOpen}
             className={clsx(
-              "p-1.5 text-xs font-medium rounded-lg border transition-all flex items-center justify-center cursor-pointer",
+              "pf-pressable p-1.5 text-xs font-medium rounded-lg border transition-all flex items-center justify-center cursor-pointer",
               isOptionsOpen
                 ? "bg-zinc-800 border-white/[0.12] text-[#F4F4F5]"
                 : "bg-[#18181B] border-white/[0.07] text-[#A1A1AA] hover:text-[#F4F4F5]"
             )}
             title="Toggle Options"
           >
-            <ChevronDown className={clsx("w-3.5 h-3.5 transition-transform", isOptionsOpen && "rotate-180")} />
+            <ChevronDown className={clsx("w-3.5 h-3.5 transition-transform duration-200", isOptionsOpen && "rotate-180")} />
           </button>
         </div>
       </div>
@@ -1304,44 +1339,29 @@ export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProp
           {/* Ownership Filter */}
           <div className="flex items-center gap-1.5">
             <span className="text-zinc-400 text-[11px] font-medium">Ownership:</span>
-            <div className="flex items-center bg-zinc-900 p-0.5 rounded-lg border border-white/[0.07]">
-              {(['joint', 'saahir', 'yasmeen'] as const).map((filter) => {
-                const label = filter === 'joint' ? 'Joint' : filter === 'saahir' ? 'Saahir' : 'Yasmeen';
-                return (
-                  <button
-                    type="button"
-                    key={filter}
-                    onClick={() => setCardPersonFilter(filter)}
-                    className={clsx(
-                      "px-2 py-0.5 text-xs font-medium rounded-md transition-all capitalize cursor-pointer",
-                      cardPersonFilter === filter ? "bg-zinc-800 text-[#F4F4F5] font-semibold" : "text-[#A1A1AA] hover:text-[#F4F4F5]"
-                    )}
-                  >
-                    {label}
-                  </button>
-                );
-              })}
-            </div>
+            <SegmentedPillControl
+              options={PERSON_FILTER_OPTIONS}
+              value={cardPersonFilter}
+              onChange={(val) => setCardPersonFilter(val)}
+              size="xs"
+              variant="dark"
+              className="bg-zinc-900"
+              ariaLabel="Retirement ownership filter"
+            />
           </div>
 
           {/* View Mode: Breakout vs Total */}
           <div className="flex items-center gap-1.5">
             <span className="text-zinc-400 text-[11px] font-medium">View Mode:</span>
-            <div className="flex items-center bg-zinc-900 p-0.5 rounded-lg border border-white/[0.07]">
-              {(['breakout', 'total'] as const).map((mode) => (
-                <button
-                  type="button"
-                  key={mode}
-                  onClick={() => props.setRetirementViewMode(mode)}
-                  className={clsx(
-                    "px-2.5 py-0.5 text-xs font-medium rounded-md transition-all capitalize cursor-pointer",
-                    props.retirementViewMode === mode ? "bg-zinc-800 text-[#F4F4F5] font-semibold" : "text-[#A1A1AA] hover:text-[#F4F4F5]"
-                  )}
-                >
-                  {mode}
-                </button>
-              ))}
-            </div>
+            <SegmentedPillControl
+              options={VIEW_MODE_OPTIONS}
+              value={props.retirementViewMode}
+              onChange={props.setRetirementViewMode}
+              size="xs"
+              variant="dark"
+              className="bg-zinc-900"
+              ariaLabel="Retirement view mode"
+            />
           </div>
         </div>
       )}
@@ -1410,8 +1430,10 @@ export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProp
                   stroke="#6366F1"
                   strokeWidth={2.5}
                   fill={`url(#${retTotalGradId})`}
-                  isAnimationActive={false}
-                dot={false}
+                  isAnimationActive={!prefersReducedMotion}
+                  animationDuration={CHART_ANIMATION_DURATION_MS}
+                  animationEasing="ease-out"
+                  dot={false}
                   activeDot={{ r: 4, stroke: '#6366F1', strokeWidth: 2, fill: '#18181B' }}
                 />
               ) : (
@@ -1423,8 +1445,10 @@ export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProp
                     stroke="#6366F1"
                     strokeWidth={2}
                     fill={`url(#${retEmpGradId})`}
-                    isAnimationActive={false}
-                dot={false}
+                    isAnimationActive={!prefersReducedMotion}
+                    animationDuration={CHART_ANIMATION_DURATION_MS}
+                    animationEasing="ease-out"
+                    dot={false}
                     activeDot={{ r: 4, stroke: '#6366F1', strokeWidth: 2, fill: '#18181B' }}
                   />
                   <Area
@@ -1434,8 +1458,10 @@ export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProp
                     stroke="#10B981"
                     strokeWidth={2}
                     fill={`url(#${retRothGradId})`}
-                    isAnimationActive={false}
-                dot={false}
+                    isAnimationActive={!prefersReducedMotion}
+                    animationDuration={CHART_ANIMATION_DURATION_MS}
+                    animationEasing="ease-out"
+                    dot={false}
                     activeDot={{ r: 4, stroke: '#10B981', strokeWidth: 2, fill: '#18181B' }}
                   />
                 </>
@@ -1462,6 +1488,7 @@ export interface RetirementProjectionCardProps extends CommonProps {
 
 export const RetirementProjectionCard: React.FC<RetirementProjectionCardProps> = React.memo(function RetirementProjectionCard(props) {
   const { cardHeight, THEME, padding, isH1 } = props;
+  const prefersReducedMotion = usePrefersReducedMotion();
   const [isOptionsOpen, setIsOptionsOpen] = useState(false);
   const retProjNestGradId = useStableGradientId('invRetProjNestGrad');
   const retProjContribGradId = useStableGradientId('invRetProjContribGrad');
@@ -1485,7 +1512,7 @@ export const RetirementProjectionCard: React.FC<RetirementProjectionCardProps> =
       <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-2 mb-2 shrink-0">
         <div>
           <div className="flex items-center gap-2">
-            <h3 className="font-medium text-sm sm:text-base">Retirement Projection</h3>
+            <h2 className="font-medium text-sm sm:text-base">Retirement Projection</h2>
             <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-zinc-800/70 text-zinc-300 border border-white/[0.06] tabular-nums">
               {yearsRemaining} yrs left
             </span>
@@ -1497,33 +1524,30 @@ export const RetirementProjectionCard: React.FC<RetirementProjectionCardProps> =
 
         <div className="flex items-center gap-1.5 shrink-0 self-end sm:self-center">
           {/* Year Buttons (Only Year shown as buttons as requested) */}
-          <div className="flex items-center bg-[#18181B] p-0.5 rounded-lg border border-white/[0.07]">
-            {[2055, 2060, 2065].map((yr) => (
-              <button
-                key={yr}
-                onClick={() => props.setRetirementTargetYear(yr)}
-                className={clsx(
-                  "px-2.5 py-1 text-xs font-medium rounded-md transition-all cursor-pointer tabular-nums",
-                  targetYear === yr ? "bg-zinc-800 text-[#F4F4F5] shadow-sm" : "text-[#A1A1AA] hover:text-[#F4F4F5]"
-                )}
-              >
-                {yr}
-              </button>
-            ))}
-          </div>
+          <SegmentedPillControl
+            options={TARGET_YEAR_OPTIONS}
+            value={String(targetYear)}
+            onChange={(yr) => props.setRetirementTargetYear(Number(yr))}
+            size="sm"
+            variant="dark"
+            ariaLabel="Target retirement year"
+          />
 
           {/* Options Dropdown Toggle Button */}
           <button
+            type="button"
             onClick={() => setIsOptionsOpen(!isOptionsOpen)}
+            aria-label="Toggle chart options"
+            aria-expanded={isOptionsOpen}
             className={clsx(
-              "p-1.5 text-xs font-medium rounded-lg border transition-all flex items-center justify-center cursor-pointer",
+              "pf-pressable p-1.5 text-xs font-medium rounded-lg border transition-all flex items-center justify-center cursor-pointer",
               isOptionsOpen
                 ? "bg-zinc-800 border-white/[0.12] text-[#F4F4F5]"
                 : "bg-[#18181B] border-white/[0.07] text-[#A1A1AA] hover:text-[#F4F4F5]"
             )}
             title="Toggle Options"
           >
-            <ChevronDown className={clsx("w-3.5 h-3.5 transition-transform", isOptionsOpen && "rotate-180")} />
+            <ChevronDown className={clsx("w-3.5 h-3.5 transition-transform duration-200", isOptionsOpen && "rotate-180")} />
           </button>
         </div>
       </div>
@@ -1538,7 +1562,7 @@ export const RetirementProjectionCard: React.FC<RetirementProjectionCardProps> =
               <button
                 type="button"
                 onClick={() => props.setRetirementTargetYear(Math.max(currentYear + 1, targetYear - 1))}
-                className="px-2.5 py-1 text-[#A1A1AA] hover:text-[#F4F4F5] hover:bg-zinc-800 transition-all font-semibold cursor-pointer"
+                className="pf-pressable px-2.5 py-1 text-[#A1A1AA] hover:text-[#F4F4F5] hover:bg-zinc-800 transition-all font-semibold cursor-pointer"
                 title="Minus 1 Year"
               >
                 -
@@ -1549,7 +1573,7 @@ export const RetirementProjectionCard: React.FC<RetirementProjectionCardProps> =
               <button
                 type="button"
                 onClick={() => props.setRetirementTargetYear(Math.min(2075, targetYear + 1))}
-                className="px-2.5 py-1 text-[#A1A1AA] hover:text-[#F4F4F5] hover:bg-zinc-800 transition-all font-semibold cursor-pointer"
+                className="pf-pressable px-2.5 py-1 text-[#A1A1AA] hover:text-[#F4F4F5] hover:bg-zinc-800 transition-all font-semibold cursor-pointer"
                 title="Plus 1 Year"
               >
                 +
@@ -1560,21 +1584,15 @@ export const RetirementProjectionCard: React.FC<RetirementProjectionCardProps> =
           {/* Investment Rate of Return */}
           <div className="flex items-center gap-2">
             <span className="text-zinc-400 text-[11px] font-medium">Expected Return:</span>
-            <div className="flex items-center bg-zinc-900 p-0.5 rounded-lg border border-white/[0.07]">
-              {[5, 6, 7, 8, 10].map((rate) => (
-                <button
-                  type="button"
-                  key={rate}
-                  onClick={() => props.setRetirementAnnualReturn(rate)}
-                  className={clsx(
-                    "px-2 py-0.5 text-xs font-medium rounded-md transition-all cursor-pointer tabular-nums",
-                    props.retirementAnnualReturn === rate ? "bg-zinc-800 text-[#F4F4F5] font-semibold" : "text-[#A1A1AA] hover:text-[#F4F4F5]"
-                  )}
-                >
-                  {rate}%
-                </button>
-              ))}
-            </div>
+            <SegmentedPillControl
+              options={RETURN_RATE_OPTIONS}
+              value={String(props.retirementAnnualReturn)}
+              onChange={(rate) => props.setRetirementAnnualReturn(Number(rate))}
+              size="xs"
+              variant="dark"
+              className="bg-zinc-900"
+              ariaLabel="Expected annual return rate"
+            />
           </div>
         </div>
       )}
@@ -1626,7 +1644,9 @@ export const RetirementProjectionCard: React.FC<RetirementProjectionCardProps> =
                 stroke="#F59E0B"
                 strokeWidth={2.5}
                 fill={`url(#${retProjNestGradId})`}
-                isAnimationActive={false}
+                isAnimationActive={!prefersReducedMotion}
+                animationDuration={CHART_ANIMATION_DURATION_MS}
+                animationEasing="ease-out"
                 dot={false}
                 activeDot={{ r: 4, stroke: '#F59E0B', strokeWidth: 2, fill: '#18181B' }}
               />
@@ -1637,7 +1657,9 @@ export const RetirementProjectionCard: React.FC<RetirementProjectionCardProps> =
                 stroke="#6366F1"
                 strokeWidth={1.5}
                 fill={`url(#${retProjContribGradId})`}
-                isAnimationActive={false}
+                isAnimationActive={!prefersReducedMotion}
+                animationDuration={CHART_ANIMATION_DURATION_MS}
+                animationEasing="ease-out"
                 dot={false}
                 activeDot={{ r: 4, stroke: '#6366F1', strokeWidth: 2, fill: '#18181B' }}
               />

@@ -55,8 +55,27 @@ const sqlite = createClient({ url: `file:${dbPath}` });
 
 export const db = drizzle(sqlite, { schema });
 
+export async function checkpointDatabase() {
+  try {
+    await sqlite.execute('PRAGMA wal_checkpoint(TRUNCATE);');
+  } catch (e) {
+    console.warn('SQLite WAL checkpoint skipped:', e);
+  }
+}
+
 export async function initDatabase() {
   try {
+    // High-concurrency local SQLite tuning (prevents SQLITE_BUSY under parallel API requests)
+    try {
+      await sqlite.execute('PRAGMA journal_mode = WAL;');
+      await sqlite.execute('PRAGMA synchronous = NORMAL;');
+      await sqlite.execute('PRAGMA busy_timeout = 5000;');
+      await sqlite.execute('PRAGMA cache_size = -16000;');
+      await sqlite.execute('PRAGMA temp_store = MEMORY;');
+    } catch (pragmaErr) {
+      console.warn('SQLite PRAGMA tuning warning:', pragmaErr);
+    }
+
     await sqlite.execute(`
       CREATE TABLE IF NOT EXISTS transactions (
         id TEXT PRIMARY KEY,
@@ -79,6 +98,8 @@ export async function initDatabase() {
     await sqlite.execute("CREATE INDEX IF NOT EXISTS idx_transactions_date ON transactions(date DESC);");
     await sqlite.execute("CREATE INDEX IF NOT EXISTS idx_transactions_status ON transactions(status);");
     await sqlite.execute("CREATE INDEX IF NOT EXISTS idx_transactions_account_id ON transactions(account_id);");
+    await sqlite.execute("CREATE INDEX IF NOT EXISTS idx_transactions_category ON transactions(category);");
+    await sqlite.execute("CREATE INDEX IF NOT EXISTS idx_transactions_account_name ON transactions(account_name);");
 
     await sqlite.execute(`
       CREATE TABLE IF NOT EXISTS investments (

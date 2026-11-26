@@ -80,8 +80,6 @@ export const MonthlyExpenseTaggingModal: React.FC<MonthlyExpenseTaggingModalProp
   fetchTransactions,
   fetchAccounts,
 }) => {
-  const modalRef = useModalBehavior(isOpen, onClose);
-
   // --- State ---
   const [learnedRules, setLearnedRules] = useState<LearnedCategoryRule[]>([]);
   const [isLoadingRules, setIsLoadingRules] = useState(false);
@@ -113,6 +111,14 @@ export const MonthlyExpenseTaggingModal: React.FC<MonthlyExpenseTaggingModalProp
   const [viewMode, setViewMode] = useState<'table' | 'rapid'>(initialMode);
   const [rapidIndex, setRapidIndex] = useState(0);
   const [rapidFilter, setRapidFilter] = useState<'needs_review' | 'all'>('needs_review');
+
+  const modalRef = useModalBehavior(isOpen, () => {
+    if (viewMode === 'rapid') {
+      setViewMode('table');
+    } else {
+      onClose();
+    }
+  });
 
   // Algorithm tag collapsible visibility state (hidden by default)
   const [showAllAlgorithmTags, setShowAllAlgorithmTags] = useState(false);
@@ -497,29 +503,6 @@ export const MonthlyExpenseTaggingModal: React.FC<MonthlyExpenseTaggingModalProp
     });
   };
 
-  // Keyboard listener: Escape returns to table view in rapid mode, or closes modal in table mode
-  useEffect(() => {
-    if (!isOpen) return;
-
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName || '')) {
-        return;
-      }
-
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        if (viewMode === 'rapid') {
-          setViewMode('table');
-        } else {
-          onClose();
-        }
-      }
-    };
-
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, viewMode, onClose]);
-
   // Handle single transaction category tag update with algorithm learning
   const handleTagTransaction = async (txId: string, newCategory: string, isUndo: boolean = false) => {
     setUpdatingTxId(txId);
@@ -686,9 +669,9 @@ export const MonthlyExpenseTaggingModal: React.FC<MonthlyExpenseTaggingModalProp
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <h3 className="font-bold text-sm sm:text-lg text-[#F4F4F5] tracking-tight truncate">
+                <h2 className="font-bold text-sm sm:text-lg text-[#F4F4F5] tracking-tight truncate">
                   Monthly Expense Tagging Center
-                </h3>
+                </h2>
                 <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
                   Adaptive AI Engine
                 </span>
@@ -1130,9 +1113,9 @@ export const MonthlyExpenseTaggingModal: React.FC<MonthlyExpenseTaggingModalProp
                 {/* Main Merchant & Amount Banner */}
                 <div className="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                   <div className="min-w-0 flex-1">
-                    <h2 className="text-xl sm:text-2xl font-bold text-white tracking-tight leading-snug">
+                    <h3 className="text-xl sm:text-2xl font-bold text-white tracking-tight leading-snug">
                       {cleanTransactionName(currentRapidTx.description || currentRapidTx.name)}
-                    </h2>
+                    </h3>
                     <p className="text-xs font-mono text-[#71717A] mt-1 break-all">
                       {currentRapidTx.description || currentRapidTx.name}
                     </p>
@@ -1396,7 +1379,7 @@ export const MonthlyExpenseTaggingModal: React.FC<MonthlyExpenseTaggingModalProp
                   <div className="w-12 h-12 rounded-2xl bg-[#1A1A1E] border border-[#27272A] flex items-center justify-center text-[#71717A] mb-3">
                     <Tag className="w-6 h-6" />
                   </div>
-                  <h4 className="text-sm font-semibold text-white">No expenses found</h4>
+                  <h3 className="text-sm font-semibold text-white">No expenses found</h3>
                   <p className="text-xs text-[#A1A1AA] max-w-sm mt-1">
                     {searchQuery || filterTab !== 'all' || categoryFilter !== 'all'
                       ? 'No transactions matched your search filters. Try clearing your filters.'
