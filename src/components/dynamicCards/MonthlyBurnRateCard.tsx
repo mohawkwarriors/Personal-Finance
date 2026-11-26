@@ -4,6 +4,7 @@ import clsx from 'clsx';
 import { CardHeight, CardSize, DisplayDensity, getCardPadding, normalizeDensity } from '../../layoutConfig';
 import {
   calculateTrailingYearMonthlyBurn,
+  filterVisibleSanitizedTransactions,
   getCategoryPieColor,
 } from '../../lib/transactionUtils';
 import { AccountClassificationMap } from '../../lib/accountClassification';
@@ -75,12 +76,18 @@ export const MonthlyBurnRateCard: React.FC<MonthlyBurnRateCardProps> = React.mem
     const [filterType, setFilterType] = useState<'all' | 'fixed' | 'variable'>('all');
     const [hoveredCategory, setHoveredCategory] = useState<string | null>(null);
 
-    // Filter out hidden accounts only when any account is explicitly hidden (preserves WeakMap cache reference otherwise)
-    const visibleTransactions = useMemo(() => {
-      const hasHidden = Object.values(visibility).some(Boolean);
-      if (!hasHidden) return transactions;
-      return transactions.filter((tx: any) => !tx?.accountId || !visibility[tx.accountId]);
-    }, [transactions, visibility]);
+    // Filter out hidden accounts while preserving WeakMap cache hits (O(1) identity when pre-filtered at root)
+    const visibleTransactions = useMemo(
+      () =>
+        filterVisibleSanitizedTransactions(
+          transactions,
+          accounts,
+          accounts,
+          visibility,
+          classifications
+        ),
+      [transactions, visibility, accounts, classifications]
+    );
 
     // Trailing 12-month burn rate and per-category breakdown (exact unrounded intermediate math)
     const burnMetrics = useMemo(

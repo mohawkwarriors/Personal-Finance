@@ -59,13 +59,14 @@ export interface DynamicAccountCardProps {
     alert: string;
   };
   transactions?: any[];
+  transactionsByAccount?: Map<string, any[]>;
   setActiveTab?: (tab: any) => void;
   customTitles?: Record<string, string>;
   customIcons?: Record<string, string>;
   classifications?: AccountClassificationMap;
 }
 
-export const DynamicAccountCard: React.FC<DynamicAccountCardProps> = ({
+export const DynamicAccountCard: React.FC<DynamicAccountCardProps> = React.memo(function DynamicAccountCard({
   cardId,
   account,
   cardHeight = 2,
@@ -73,11 +74,12 @@ export const DynamicAccountCard: React.FC<DynamicAccountCardProps> = ({
   layoutDensity,
   THEME,
   transactions = [],
+  transactionsByAccount,
   setActiveTab,
   customTitles = {},
   customIcons = {},
   classifications = {},
-}) => {
+}) {
   const effectiveHeight: CardHeight = (Number(cardHeight) >= 1 && Number(cardHeight) <= 4) ? (Number(cardHeight) as CardHeight) : 2;
   const padding = getCardPadding(effectiveHeight, layoutDensity);
   const isH1 = effectiveHeight === 1;
@@ -85,11 +87,22 @@ export const DynamicAccountCard: React.FC<DynamicAccountCardProps> = ({
   const isH3 = effectiveHeight === 3;
   const isH4 = effectiveHeight === 4;
 
+  const accName = account?.name || 'Account';
+  const customTitle = customTitles[cardId] || accName;
+
+  // Skip transaction filtering entirely on H1 cards (recent activity is not rendered at H1)
+  const accountTxs = React.useMemo(() => {
+    if (!account || isH1) return [];
+    if (transactionsByAccount && account.id != null) {
+      const indexed = transactionsByAccount.get(String(account.id));
+      if (indexed) return indexed;
+    }
+    return transactions.filter((tx) => isTransactionMatchForAccount(tx, account, customTitle));
+  }, [account, isH1, transactionsByAccount, transactions, customTitle]);
+
   if (!account) return null;
 
   const accCategory = getAccountCategory(account, classifications);
-  const accName = account.name || 'Account';
-  const customTitle = customTitles[cardId] || accName;
   const orgName = account.orgName || null;
   const balance = Number(account.balance) || 0;
   const availBalance = account.availableBalance !== undefined && account.availableBalance !== null
@@ -100,11 +113,6 @@ export const DynamicAccountCard: React.FC<DynamicAccountCardProps> = ({
   const isRetirement = accCategory === 'investment_retirement';
   const isInvestment = accCategory === 'investment_taxable';
   const isCash = accCategory === 'cash';
-
-  // Filter transactions for this specific account
-  const accountTxs = transactions.filter((tx) => {
-    return isTransactionMatchForAccount(tx, account, customTitle);
-  });
 
   // Pick Icon
   let Icon = Banknote;
@@ -219,4 +227,4 @@ export const DynamicAccountCard: React.FC<DynamicAccountCardProps> = ({
       )}
     </div>
   );
-};
+});

@@ -200,7 +200,21 @@ const sanitizedTransactionsCache = new WeakMap<
 >();
 const alreadySanitizedMeta = new WeakMap<
   any[],
-  { accounts: any[]; classifications: Record<string, string> }
+  Array<{ accounts: any[]; classifications: Record<string, string> }>
+>();
+const visibleSanitizedCache = new WeakMap<
+  any[],
+  Array<{
+    allAccounts: any[];
+    visibleAccounts: any[];
+    visibility: Record<string, boolean>;
+    classifications: Record<string, string>;
+    result: any[];
+  }>
+>();
+const transactionsByAccountCache = new WeakMap<
+  any[],
+  Array<{ accounts: any[]; result: Map<string, any[]> }>
 >();
 let transactionCategoryCacheVersion = 0;
 const netSpendOutflowCache = new WeakMap<
@@ -228,6 +242,31 @@ const trailingBurnCache = new WeakMap<
     result: TrailingYearBurnRate;
   }>
 >();
+const investmentCashflowCache = new WeakMap<
+  any[],
+  Array<{
+    startMs: number | null;
+    endMs: number | null;
+    hiddenAccountsMap: Record<string, boolean>;
+    accounts: any[];
+    classifications: Record<string, string>;
+    version: number;
+    result: InvestmentCashflowSummary;
+  }>
+>();
+
+interface AccountLookupIndex {
+  byId: Map<string, any>;
+  byNameLower: Map<string, any>;
+  creditCards: Array<{ acc: any; nameLower: string; last4: string | null }>;
+  investmentAccounts: Array<{ acc: any; nameLower: string }>;
+  selfTransferMatchers: Array<{ nameRegex: RegExp | null; orgRegex: RegExp | null; last4Regex: RegExp | null }>;
+}
+
+const accountLookupCache = new WeakMap<
+  any[],
+  Array<{ classifications: Record<string, string>; index: AccountLookupIndex }>
+>();
 
 function isSameAccountsRef(a: any[], b: any[]): boolean {
   if (a === b) return true;
@@ -238,6 +277,310 @@ function isSameRecordRef(a: Record<string, any>, b: Record<string, any>): boolea
   if (a === b) return true;
   return Object.keys(a).length === 0 && Object.keys(b).length === 0;
 }
+
+function isAccountObjectCreditCard(acc: any, classifications: Record<string, string>): boolean {
+  const accCategory = String(classifications[acc.id] || acc.category || acc.type || '').toLowerCase();
+  const accName = String(acc.name || '').toLowerCase();
+  if (
+    accCategory === 'credit_card' ||
+    accCategory.includes('credit') ||
+    accCategory.includes('card') ||
+    accName.includes('credit') ||
+    accName.includes('card') ||
+    accName.includes('amex') ||
+    accName.includes('american express') ||
+    accName.includes('visa') ||
+    accName.includes('mastercard') ||
+    accName.includes('sapphire') ||
+    accName.includes('discover')
+  ) {
+    return true;
+  }
+  if (
+    accCategory === 'cash' ||
+    accCategory === 'investment_taxable' ||
+    accCategory === 'investment_retirement' ||
+    accName.includes('checking') ||
+    accName.includes('savings')
+  ) {
+    return false;
+  }
+  return (
+    (acc.id && String(acc.id).startsWith('demo_liab_')) ||
+    accName.includes('gold') ||
+    accName.includes('platinum') ||
+    accName.includes('apple card') ||
+    accName.includes('chase credit') ||
+    accName.includes('capital one') ||
+    accName.includes('venture') ||
+    accName.includes('citi')
+  );
+}
+
+function isAccountObjectInvestment(acc: any, classifications: Record<string, string>): boolean {
+  const explicitClass = String(classifications[acc.id] || '').toLowerCase();
+  if (explicitClass === 'cash' || explicitClass === 'credit_card') {
+    return false;
+  }
+  const accCategory = String(explicitClass || acc.category || acc.type || '').toLowerCase();
+  const accName = String(acc.name || '').toLowerCase();
+  if (
+    accCategory === 'investment_taxable' ||
+    accCategory === 'investment_retirement' ||
+    accCategory.includes('invest') ||
+    accCategory.includes('retire') ||
+    accCategory.includes('brokerage') ||
+    accCategory.includes('401') ||
+    accCategory.includes('ira') ||
+    accCategory.includes('roth') ||
+    accName.includes('brokerage') ||
+    accName.includes('vanguard') ||
+    accName.includes('fidelity') ||
+    accName.includes('schwab') ||
+    accName.includes('robinhood') ||
+    accName.includes('coinbase') ||
+    accName.includes('401(k)') ||
+    accName.includes('401k') ||
+    accName.includes('roth') ||
+    accName.includes('ira')
+  ) {
+    return true;
+  }
+  if (accCategory === 'cash' || accCategory === 'credit_card') {
+    return false;
+  }
+  return Boolean(
+    (acc.id && (String(acc.id).startsWith('demo_inv_') || String(acc.id).startsWith('demo_ret_'))) ||
+    accName.includes('e*trade') ||
+    accName.includes('etrade') ||
+    accName.includes('webull') ||
+    accName.includes('wealthfront') ||
+    accName.includes('betterment') ||
+    /\bira\b/i.test(accName) ||
+    accName.includes('investment') ||
+    accName.includes('retirement')
+  );
+}
+
+function getAccountLookupIndex(
+  accounts: any[],
+  classifications: Record<string, string> = {}
+): AccountLookupIndex {
+  const cachedEntries = accountLookupCache.get(accounts);
+  if (cachedEntries) {
+    const hit = cachedEntries.find((entry) => isSameRecordRef(entry.classifications, classifications));
+    if (hit) return hit.index;
+  }
+
+  const byId = new Map<string, any>();
+  const byNameLower = new Map<string, any>();
+  const creditCards: Array<{ acc: any; nameLower: string; last4: string | null }> = [];
+  const investmentAccounts: Array<{ acc: any; nameLower: string }> = [];
+  const selfTransferMatchers: Array<{ nameRegex: RegExp | null; orgRegex: RegExp | null; last4Regex: RegExp | null }> = [];
+
+  for (let i = 0; i < accounts.length; i++) {
+    const acc = accounts[i];
+    if (!acc) continue;
+    const accId = String(acc.id || '').trim();
+    if (accId && !byId.has(accId)) {
+      byId.set(accId, acc);
+    }
+    const nameLower = String(acc.name || '').toLowerCase().trim();
+    if (nameLower && !byNameLower.has(nameLower)) {
+      byNameLower.set(nameLower, acc);
+    }
+    const orgLower = String(acc.orgName || acc.bank || '').toLowerCase().trim();
+    const last4Match = String(acc.last4 || nameLower).match(/\b\d{4}\b/);
+    const last4 = last4Match ? last4Match[0] : null;
+
+    if (isAccountObjectCreditCard(acc, classifications)) {
+      creditCards.push({ acc, nameLower, last4 });
+    }
+    if (isAccountObjectInvestment(acc, classifications)) {
+      investmentAccounts.push({ acc, nameLower });
+    }
+
+    const nameRegex =
+      nameLower && nameLower.length >= 4 && nameLower !== 'bank account' && nameLower !== 'account'
+        ? new RegExp(`\\b(?:to|from|into)\\s+${nameLower.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i')
+        : null;
+    const orgRegex =
+      orgLower && orgLower.length >= 4 && orgLower !== 'bank'
+        ? new RegExp(`\\b(?:to|from|into)\\s+${orgLower.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i')
+        : null;
+    const last4Regex = last4
+      ? new RegExp(`\\b(?:to|from|acct|account|chk|sav|ending\\s+in|#)\\s*\\.*${last4}\\b`, 'i')
+      : null;
+    if (nameRegex || orgRegex || last4Regex) {
+      selfTransferMatchers.push({ nameRegex, orgRegex, last4Regex });
+    }
+  }
+
+  const index: AccountLookupIndex = {
+    byId,
+    byNameLower,
+    creditCards,
+    investmentAccounts,
+    selfTransferMatchers,
+  };
+
+  if (cachedEntries) {
+    cachedEntries.push({ classifications, index });
+  } else {
+    accountLookupCache.set(accounts, [{ classifications, index }]);
+  }
+  return index;
+}
+
+function findMatchedAccountFast(
+  tx: any,
+  accounts: any[],
+  classifications: Record<string, string>
+): any | undefined {
+  if (!accounts || accounts.length === 0) return undefined;
+  const idx = getAccountLookupIndex(accounts, classifications);
+  const txAccId = tx.accountId ? String(tx.accountId).trim() : '';
+  if (txAccId) {
+    const direct = idx.byId.get(txAccId);
+    if (direct) return direct;
+  }
+  const rawAcc = String(tx.accountName || '').trim().toLowerCase();
+  if (rawAcc) {
+    const byName = idx.byNameLower.get(rawAcc);
+    if (byName) return byName;
+  }
+  return accounts.find((a: any) => isTransactionMatchForAccount(tx, a));
+}
+
+const EXPLICIT_CARD_PAYMENT_PHRASES = [
+  'credit card payment',
+  'credit card bill',
+  'credit card payoff',
+  'credit card pmt',
+  'credit crd pmt',
+  'credit crd autopay',
+  'credit crd epay',
+  'card payment',
+  'card payoff',
+  'cc payment',
+  'cc payoff',
+  'payment thank you',
+  'payment - thank you',
+  'thank you for your payment',
+  'online payment thank you',
+  'automatic payment - thank',
+  'mobile payment - thank',
+  'payment received',
+  'electronic payment received',
+  'amex epayment',
+  'amex e-payment',
+  'amex payment',
+  'amex pmt',
+  'amex autopay',
+  'amex auto-pmt',
+  'american express pmt',
+  'american express payment',
+  'american express ach pmt',
+  'american express epay',
+  'american express autopay',
+  'chase credit crd',
+  'chase card pmt',
+  'chase card payment',
+  'chase epay',
+  'chase autopay',
+  'citi card online',
+  'citi card pmt',
+  'citi card payment',
+  'citi autopay',
+  'citicards pmt',
+  'citicard pmt',
+  'citibank credit card',
+  'discover e-payment',
+  'discover e-pmt',
+  'discover epay',
+  'discover card pmt',
+  'discover payment',
+  'discover autopay',
+  'capital one mobile pmt',
+  'capital one online pmt',
+  'capital one card pmt',
+  'capital one payment',
+  'capital one autopay',
+  'cap one pmt',
+  'applecard gsbank',
+  'apple card payment',
+  'apple card pmt',
+  'apple card bill',
+  'gsbank payment',
+  'cardmember serv',
+  'elan financial',
+  'barclaycard us',
+  'barclaycard pmt',
+  'barclays card pmt',
+  'synchrony bank pmt',
+  'synchrony card',
+  'bilt card pmt',
+  'bilt card payment',
+  'bilt rewards pmt',
+  'wells fargo card pmt',
+  'wells fargo credit card',
+  'bofa credit card',
+  'bank of america card pmt',
+  'bank of america credit card',
+  'us bank credit card',
+  'pnc credit card',
+  'td bank credit card',
+  'target card pmt',
+  'target redcard pmt',
+  'costco citi pmt',
+  'payment to chase',
+  'payment to amex',
+  'payment to american express',
+  'payment to citi',
+  'payment to discover',
+  'payment to capital one',
+  'payment to apple',
+  'payment to barclays',
+  'payment to wells fargo',
+  'payment to bofa',
+  'payment to bank of america',
+  'payment to synchrony',
+  'payment to mastercard',
+  'payment to visa',
+];
+
+const INVESTMENT_TRANSFER_PATTERNS = [
+  /\bfidelity\b(?!\s+national\s+title)/i,
+  /\b(?:charles\s+)?schwab\b/i,
+  /\brobinhood\b/i,
+  /\bcoinbase\b/i,
+  /\be\*?trade\b/i,
+  /\bwebull\b/i,
+  /\bmerrill(?:\s+lynch|\s+edge)?\b/i,
+  /\bmorgan\s+stanley\b/i,
+  /\bedward\s+jones\b/i,
+  /\braymond\s+james\b/i,
+  /\binteractive\s+brokers?\b/i,
+  /\bibkr\b/i,
+  /\btd\s+ameritrade\b/i,
+  /\bwealthfront\b/i,
+  /\bbetterment\b/i,
+  /\bacorns\b/i,
+  /\bstash\s+(?:invest|capital|financial)\b/i,
+  /\bm1\s+finance\b/i,
+  /\bsofi\s+(?:invest|securities|wealth)\b/i,
+  /\bpublic\.com\b/i,
+  /\bfundrise\b/i,
+  /\btitan\s+invest/i,
+  /\btreasury\s*direct\b/i,
+  /\b(?:tbill|t-bill|bond\s+purchase|treasury\s+bill)\b/i,
+  /\b(?:kraken|gemini\s+trust|gemini\s+crypto|binance)\b/i,
+  /\b(?:empower\s+retirement|guideline\s+401|human\s+interest|voya\s+financial|tiaa-?cref)\b/i,
+  /\b(?:brokerage|buy\s+stock|stock\s+purchase|purchase\s+of\s+stock|investment\s+transfer|investment\s+purchase|investment\s+deposit|investment\s+withdrawal|security\s+purchase|mutual\s+fund|index\s+fund|etf\s+purchase)\b/i,
+  /\b(?:reinvest|re-invest|reinvestment|buy\s+asset|buy\s+share|share\s+purchase|purchase\s+of\s+share|share\s+buy|security\s+buy|buy\s+security|purchase\s+security)\b/i,
+  /\b(?:ira\s+contribution|roth\s+contribution|roth\s+ira|traditional\s+ira|sep\s+ira|401k\s+contrib|401\(k\)|403b|403\(b\)|529\s+plan|529\s+contrib|hsa\s+contrib|moneylink)\b/i,
+  /\b(?:you\s+bought|you\s+sold|securities\s+bought|securities\s+sold|core\s+sweep|sweep\s+in|sweep\s+out|electronic\s+funding)\b/i,
+];
 
 /**
  * Helper to determine if a transaction belongs to a Credit Card account.
@@ -251,7 +594,7 @@ export function isTransactionOnCreditCardAccount(
   const rawAcc = String(tx.accountName || '').toLowerCase();
 
   if (accounts && accounts.length > 0) {
-    const matchedAccount = accounts.find((a: any) => isTransactionMatchForAccount(tx, a));
+    const matchedAccount = findMatchedAccountFast(tx, accounts, classifications);
     if (matchedAccount) {
       const accCategory = String(
         classifications[matchedAccount.id] || matchedAccount.category || matchedAccount.type || ''
@@ -316,7 +659,7 @@ export function isTransactionOnInvestmentAccount(
   const rawAcc = String(tx.accountName || '').toLowerCase();
 
   if (accounts && accounts.length > 0) {
-    const matchedAccount = accounts.find((a: any) => isTransactionMatchForAccount(tx, a));
+    const matchedAccount = findMatchedAccountFast(tx, accounts, classifications);
     if (matchedAccount) {
       const explicitClass = String(classifications[matchedAccount.id] || '').toLowerCase();
       if (explicitClass === 'cash' || explicitClass === 'credit_card') {
@@ -391,105 +734,8 @@ export function isCreditCardPaymentTransaction(
   const isOnCreditCard = isTransactionOnCreditCardAccount(tx, accounts, classifications);
 
   // 1. Explicit credit card payment phrases (outbound or inbound)
-  const explicitCardPaymentPhrases = [
-    'credit card payment',
-    'credit card bill',
-    'credit card payoff',
-    'credit card pmt',
-    'credit crd pmt',
-    'credit crd autopay',
-    'credit crd epay',
-    'card payment',
-    'card payoff',
-    'cc payment',
-    'cc payoff',
-    'payment thank you',
-    'payment - thank you',
-    'thank you for your payment',
-    'online payment thank you',
-    'automatic payment - thank',
-    'mobile payment - thank',
-    'payment received',
-    'electronic payment received',
-    'amex epayment',
-    'amex e-payment',
-    'amex payment',
-    'amex pmt',
-    'amex autopay',
-    'amex auto-pmt',
-    'american express pmt',
-    'american express payment',
-    'american express ach pmt',
-    'american express epay',
-    'american express autopay',
-    'chase credit crd',
-    'chase card pmt',
-    'chase card payment',
-    'chase epay',
-    'chase autopay',
-    'citi card online',
-    'citi card pmt',
-    'citi card payment',
-    'citi autopay',
-    'citicards pmt',
-    'citicard pmt',
-    'citibank credit card',
-    'discover e-payment',
-    'discover e-pmt',
-    'discover epay',
-    'discover card pmt',
-    'discover payment',
-    'discover autopay',
-    'capital one mobile pmt',
-    'capital one online pmt',
-    'capital one card pmt',
-    'capital one payment',
-    'capital one autopay',
-    'cap one pmt',
-    'applecard gsbank',
-    'apple card payment',
-    'apple card pmt',
-    'apple card bill',
-    'gsbank payment',
-    'cardmember serv',
-    'elan financial',
-    'barclaycard us',
-    'barclaycard pmt',
-    'barclays card pmt',
-    'synchrony bank pmt',
-    'synchrony card',
-    'bilt card pmt',
-    'bilt card payment',
-    'bilt rewards pmt',
-    'wells fargo card pmt',
-    'wells fargo credit card',
-    'bofa credit card',
-    'bank of america card pmt',
-    'bank of america credit card',
-    'us bank credit card',
-    'pnc credit card',
-    'td bank credit card',
-    'target card pmt',
-    'target redcard pmt',
-    'costco citi pmt',
-    'payment to chase',
-    'payment to amex',
-    'payment to american express',
-    'payment to citi',
-    'payment to discover',
-    'payment to capital one',
-    'payment to apple',
-    'payment to barclays',
-    'payment to wells fargo',
-    'payment to bofa',
-    'payment to bank of america',
-    'payment to synchrony',
-    'payment to mastercard',
-    'payment to visa',
-  ];
-
-  for (const phrase of explicitCardPaymentPhrases) {
-    if (desc.includes(phrase)) return true;
+  for (let i = 0; i < EXPLICIT_CARD_PAYMENT_PHRASES.length; i++) {
+    if (desc.includes(EXPLICIT_CARD_PAYMENT_PHRASES[i])) return true;
   }
 
   // 2. Card brand / credit card identifier combined with a payment/autopay/transfer action word
@@ -508,15 +754,13 @@ export function isCreditCardPaymentTransaction(
 
   // 3. Dynamic matching against user's connected credit card accounts (e.g. "Payment to Sapphire Reserve" or matching card last4)
   if (!isOnCreditCard && amt < 0 && accounts && accounts.length > 0 && hasPaymentAction) {
-    const creditCards = accounts.filter((a: any) => isTransactionOnCreditCardAccount({ accountId: a.id, accountName: a.name }, accounts, classifications));
-    for (const card of creditCards) {
-      const cardName = String(card.name || '').toLowerCase().trim();
-      const last4Match = String(card.last4 || cardName).match(/\b\d{4}\b/);
-      const last4 = last4Match ? last4Match[0] : null;
-      if (cardName && cardName.length >= 4 && desc.includes(cardName)) {
+    const creditCards = getAccountLookupIndex(accounts, classifications).creditCards;
+    for (let i = 0; i < creditCards.length; i++) {
+      const card = creditCards[i];
+      if (card.nameLower && card.nameLower.length >= 4 && desc.includes(card.nameLower)) {
         return true;
       }
-      if (last4 && desc.includes(last4)) {
+      if (card.last4 && desc.includes(card.last4)) {
         return true;
       }
     }
@@ -595,32 +839,15 @@ export function isSelfTransferOrSelfZelle(
     return true;
   }
 
-  // 4. Dynamic check against the user's connected account names, custom names, orgNames, and last4 digits
+  // 4. Dynamic check against the user's connected account names, custom names, orgNames, and last4 digits (precompiled regexes)
   const isP2POrTransfer = /\b(?:zelle|venmo|cash\s*app|cashapp|quickpay|p2p|transfer|xfer|tfr|ach)\b/i.test(desc);
   if (isP2POrTransfer && accounts && accounts.length > 0) {
-    for (const acc of accounts) {
-      if (!acc) continue;
-      // Ignore the source account itself unless description explicitly says "to/from <accName>"
-      const accName = String(acc.name || '').toLowerCase().trim();
-      const orgName = String(acc.orgName || acc.bank || '').toLowerCase().trim();
-      const last4Match = String(acc.last4 || accName).match(/\b\d{4}\b/);
-      const last4 = last4Match ? last4Match[0] : null;
-
-      if (accName && accName.length >= 4 && accName !== 'bank account' && accName !== 'account') {
-        const escaped = accName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-        if (new RegExp(`\\b(?:to|from|into)\\s+${escaped}\\b`, 'i').test(desc)) {
-          return true;
-        }
-      }
-      if (orgName && orgName.length >= 4 && orgName !== 'bank') {
-        const escapedOrg = orgName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-        if (new RegExp(`\\b(?:to|from|into)\\s+${escapedOrg}\\b`, 'i').test(desc)) {
-          return true;
-        }
-      }
-      if (last4 && new RegExp(`\\b(?:to|from|acct|account|chk|sav|ending\\s+in|#)\\s*\\.*${last4}\\b`, 'i').test(desc)) {
-        return true;
-      }
+    const matchers = getAccountLookupIndex(accounts).selfTransferMatchers;
+    for (let i = 0; i < matchers.length; i++) {
+      const m = matchers[i];
+      if (m.nameRegex && m.nameRegex.test(desc)) return true;
+      if (m.orgRegex && m.orgRegex.test(desc)) return true;
+      if (m.last4Regex && m.last4Regex.test(desc)) return true;
     }
   }
 
@@ -694,50 +921,15 @@ export function isInvestmentTransferOrTrade(
     return true;
   }
 
-  const investmentTransferPatterns = [
-    /\bfidelity\b(?!\s+national\s+title)/i,
-    /\b(?:charles\s+)?schwab\b/i,
-    /\brobinhood\b/i,
-    /\bcoinbase\b/i,
-    /\be\*?trade\b/i,
-    /\bwebull\b/i,
-    /\bmerrill(?:\s+lynch|\s+edge)?\b/i,
-    /\bmorgan\s+stanley\b/i,
-    /\bedward\s+jones\b/i,
-    /\braymond\s+james\b/i,
-    /\binteractive\s+brokers?\b/i,
-    /\bibkr\b/i,
-    /\btd\s+ameritrade\b/i,
-    /\bwealthfront\b/i,
-    /\bbetterment\b/i,
-    /\bacorns\b/i,
-    /\bstash\s+(?:invest|capital|financial)\b/i,
-    /\bm1\s+finance\b/i,
-    /\bsofi\s+(?:invest|securities|wealth)\b/i,
-    /\bpublic\.com\b/i,
-    /\bfundrise\b/i,
-    /\btitan\s+invest/i,
-    /\btreasury\s*direct\b/i,
-    /\b(?:tbill|t-bill|bond\s+purchase|treasury\s+bill)\b/i,
-    /\b(?:kraken|gemini\s+trust|gemini\s+crypto|binance)\b/i,
-    /\b(?:empower\s+retirement|guideline\s+401|human\s+interest|voya\s+financial|tiaa-?cref)\b/i,
-    /\b(?:brokerage|buy\s+stock|stock\s+purchase|purchase\s+of\s+stock|investment\s+transfer|investment\s+purchase|investment\s+deposit|investment\s+withdrawal|security\s+purchase|mutual\s+fund|index\s+fund|etf\s+purchase)\b/i,
-    /\b(?:reinvest|re-invest|reinvestment|buy\s+asset|buy\s+share|share\s+purchase|purchase\s+of\s+share|share\s+buy|security\s+buy|buy\s+security|purchase\s+security)\b/i,
-    /\b(?:ira\s+contribution|roth\s+contribution|roth\s+ira|traditional\s+ira|sep\s+ira|401k\s+contrib|401\(k\)|403b|403\(b\)|529\s+plan|529\s+contrib|hsa\s+contrib|moneylink)\b/i,
-    /\b(?:you\s+bought|you\s+sold|securities\s+bought|securities\s+sold|core\s+sweep|sweep\s+in|sweep\s+out|electronic\s+funding)\b/i,
-  ];
-
-  for (const pat of investmentTransferPatterns) {
-    if (pat.test(desc)) return true;
+  for (let i = 0; i < INVESTMENT_TRANSFER_PATTERNS.length; i++) {
+    if (INVESTMENT_TRANSFER_PATTERNS[i].test(desc)) return true;
   }
 
   // 5. Dynamic check against user's connected investment/retirement account names
   if (accounts && accounts.length > 0) {
-    const invAccounts = accounts.filter((a: any) =>
-      isTransactionOnInvestmentAccount({ accountId: a.id, accountName: a.name }, accounts, classifications)
-    );
-    for (const invAcc of invAccounts) {
-      const invName = String(invAcc.name || '').toLowerCase().trim();
+    const invAccounts = getAccountLookupIndex(accounts, classifications).investmentAccounts;
+    for (let i = 0; i < invAccounts.length; i++) {
+      const invName = invAccounts[i].nameLower;
       if (invName && invName.length >= 4 && desc.includes(invName)) {
         return true;
       }
@@ -804,6 +996,145 @@ export function isGenuineMerchantRefund(
  * Determines if an inflow transaction is true earned/passive income (salary, payroll, dividends, interest, consulting)
  * versus an internal transfer, credit card bill payment, investment transfer/contribution/withdrawal, Zelle transfer, Venmo/CashApp, or refund.
  */
+const INCOME_EXCLUDED_PATTERNS = [
+  'zelle',
+  'quickpay',
+  'venmo',
+  'cash app',
+  'cashapp',
+  'paypal transfer',
+  'apple cash',
+  'internal transfer',
+  'online transfer',
+  'external transfer',
+  'ext transfer',
+  'bank to bank',
+  'acct xfer',
+  'xfer from',
+  'xfer to',
+  'funds transfer',
+  'transfer from',
+  'transfer to',
+  'tfr from',
+  'tfr to',
+  'account transfer',
+  'mobile deposit transfer',
+  'savings transfer',
+  'checking transfer',
+  'brokerage',
+  'vanguard',
+  'fidelity',
+  'schwab',
+  'robinhood',
+  'coinbase',
+  'e*trade',
+  'etrade',
+  'webull',
+  'wealthfront',
+  'betterment',
+  'acorns',
+  'm1 finance',
+  'moneylink',
+  'electronic funding',
+  'contribution',
+  'you sold',
+  'securities sold',
+  'redemption',
+  'sweep',
+  'refund',
+  'reimburse',
+  'reimbursement',
+  'returned',
+  'return deposit',
+  'merchandise return',
+  'purchase return',
+  'cashback',
+  'cash back',
+  'rebate',
+  'chargeback',
+  'reversal',
+  'atm deposit',
+  'adjustment',
+  'automatic payment',
+  'autopay',
+  'auto-pay',
+  'online payment',
+  'mobile payment',
+  'electronic payment',
+  'epayment',
+  'e-payment',
+  'epay',
+  'bill pay',
+  'thank you',
+  'payment received',
+  'credit card',
+  'card payment',
+  'payoff',
+  'loan proceeds',
+  'escrow',
+];
+
+const INCOME_KEYWORDS = [
+  'payroll',
+  'salary',
+  'direct dep',
+  'dir dep',
+  'paycheck',
+  'employer',
+  'stripe',
+  'dividend',
+  'interest payment',
+  'interest paid',
+  'interest earned',
+  'interest credit',
+  'yield',
+  'consulting',
+  'bonus',
+  'wages',
+  'compensation',
+  'distribution',
+  'commission',
+  'stipend',
+  'fellowship',
+  'royalty',
+  'rental income',
+  'tenant rent',
+];
+
+const HARD_TRANSFER_KEYWORDS = [
+  'internal transfer',
+  'online transfer',
+  'external transfer',
+  'ext transfer',
+  'bank to bank',
+  'acct xfer',
+  'xfer to',
+  'xfer from',
+  'transfer from',
+  'transfer to',
+  'tfr from',
+  'tfr to',
+  'account transfer',
+  'funds transfer',
+  'savings transfer',
+  'checking transfer',
+  'mobile deposit transfer',
+  'recurring transfer',
+  'auto transfer',
+  'automatic transfer',
+  'overdraft transfer',
+  'sweep transfer',
+  'keep the change',
+  'round up transfer',
+  'stripe payout',
+];
+
+const SOFT_TRANSFER_KEYWORDS = [
+  'transfer',
+  'xfer',
+  'payoff',
+];
+
 export function isTrueIncomeTransaction(
   tx: { id?: string; transaction_id?: string; amount: number; description?: string; name?: string; category?: string; accountId?: string; accountName?: string; _isInternalTransfer?: boolean },
   accounts: any[] = [],
@@ -858,86 +1189,8 @@ export function isTrueIncomeTransaction(
   }
 
   // 3. Explicitly exclude P2P, internal transfers, deposits from own accounts/brokerages, refunds, and payment credits
-  const excludedPatterns = [
-    'zelle',
-    'quickpay',
-    'venmo',
-    'cash app',
-    'cashapp',
-    'paypal transfer',
-    'apple cash',
-    'internal transfer',
-    'online transfer',
-    'external transfer',
-    'ext transfer',
-    'bank to bank',
-    'acct xfer',
-    'xfer from',
-    'xfer to',
-    'funds transfer',
-    'transfer from',
-    'transfer to',
-    'tfr from',
-    'tfr to',
-    'account transfer',
-    'mobile deposit transfer',
-    'savings transfer',
-    'checking transfer',
-    'brokerage',
-    'vanguard',
-    'fidelity',
-    'schwab',
-    'robinhood',
-    'coinbase',
-    'e*trade',
-    'etrade',
-    'webull',
-    'wealthfront',
-    'betterment',
-    'acorns',
-    'm1 finance',
-    'moneylink',
-    'electronic funding',
-    'contribution',
-    'you sold',
-    'securities sold',
-    'redemption',
-    'sweep',
-    'refund',
-    'reimburse',
-    'reimbursement',
-    'returned',
-    'return deposit',
-    'merchandise return',
-    'purchase return',
-    'cashback',
-    'cash back',
-    'rebate',
-    'chargeback',
-    'reversal',
-    'atm deposit',
-    'adjustment',
-    'automatic payment',
-    'autopay',
-    'auto-pay',
-    'online payment',
-    'mobile payment',
-    'electronic payment',
-    'epayment',
-    'e-payment',
-    'epay',
-    'bill pay',
-    'thank you',
-    'payment received',
-    'credit card',
-    'card payment',
-    'payoff',
-    'loan proceeds',
-    'escrow',
-  ];
-
-  for (const pattern of excludedPatterns) {
-    if (desc.includes(pattern)) {
+  for (let i = 0; i < INCOME_EXCLUDED_PATTERNS.length; i++) {
+    if (desc.includes(INCOME_EXCLUDED_PATTERNS[i])) {
       return false;
     }
   }
@@ -950,35 +1203,8 @@ export function isTrueIncomeTransaction(
   }
 
   // 5. Check positive indicators of earned or passive income
-  const incomeKeywords = [
-    'payroll',
-    'salary',
-    'direct dep',
-    'dir dep',
-    'paycheck',
-    'employer',
-    'stripe',
-    'dividend',
-    'interest payment',
-    'interest paid',
-    'interest earned',
-    'interest credit',
-    'yield',
-    'consulting',
-    'bonus',
-    'wages',
-    'compensation',
-    'distribution',
-    'commission',
-    'stipend',
-    'fellowship',
-    'royalty',
-    'rental income',
-    'tenant rent',
-  ];
-
-  for (const kw of incomeKeywords) {
-    if (desc.includes(kw)) return true;
+  for (let i = 0; i < INCOME_KEYWORDS.length; i++) {
+    if (desc.includes(INCOME_KEYWORDS[i])) return true;
   }
 
   if (cat === 'income' || cat === 'salary' || cat === 'dividends' || cat === 'interest') {
@@ -1017,36 +1243,8 @@ export function isTransferTransaction(
   if (isSelfTransferOrSelfZelle(tx, accounts)) return true;
   if (isInvestmentTransferOrTrade(tx, accounts, classifications)) return true;
 
-  const hardTransferKeywords = [
-    'internal transfer',
-    'online transfer',
-    'external transfer',
-    'ext transfer',
-    'bank to bank',
-    'acct xfer',
-    'xfer to',
-    'xfer from',
-    'transfer from',
-    'transfer to',
-    'tfr from',
-    'tfr to',
-    'account transfer',
-    'funds transfer',
-    'savings transfer',
-    'checking transfer',
-    'mobile deposit transfer',
-    'recurring transfer',
-    'auto transfer',
-    'automatic transfer',
-    'overdraft transfer',
-    'sweep transfer',
-    'keep the change',
-    'round up transfer',
-    'stripe payout',
-  ];
-
-  for (const kw of hardTransferKeywords) {
-    if (desc.includes(kw)) return true;
+  for (let i = 0; i < HARD_TRANSFER_KEYWORDS.length; i++) {
+    if (desc.includes(HARD_TRANSFER_KEYWORDS[i])) return true;
   }
 
   if (
@@ -1074,14 +1272,8 @@ export function isTransferTransaction(
     return true;
   }
 
-  const softTransferKeywords = [
-    'transfer',
-    'xfer',
-    'payoff',
-  ];
-
-  for (const kw of softTransferKeywords) {
-    if (desc.includes(kw)) return true;
+  for (let i = 0; i < SOFT_TRANSFER_KEYWORDS.length; i++) {
+    if (desc.includes(SOFT_TRANSFER_KEYWORDS[i])) return true;
   }
 
   return false;
@@ -1496,6 +1688,24 @@ export function identifyInternalTransfersAndDuplicates(
  * Deduplicates shadow/duplicate transactions and annotates internal transfer legs with `_isInternalTransfer: true`.
  * Safe to call at the root (`effectiveTransactions`) so every card and chart operates on clean, non-double-counted data.
  */
+export function registerSanitizedAlias(
+  sanitizedTransactions: any[],
+  aliasAccounts: any[] = [],
+  classifications: Record<string, string> = {}
+): void {
+  if (!sanitizedTransactions || !Array.isArray(sanitizedTransactions) || sanitizedTransactions.length === 0) return;
+  const existing = alreadySanitizedMeta.get(sanitizedTransactions);
+  if (!existing) return;
+  const alreadyPresent = existing.some(
+    (entry) =>
+      isSameAccountsRef(entry.accounts, aliasAccounts) &&
+      isSameRecordRef(entry.classifications, classifications)
+  );
+  if (!alreadyPresent) {
+    existing.push({ accounts: aliasAccounts, classifications });
+  }
+}
+
 export function deduplicateAndSanitizeTransactions(
   transactions: any[],
   accounts: any[] = [],
@@ -1506,12 +1716,15 @@ export function deduplicateAndSanitizeTransactions(
   }
 
   // Fast O(1) short-circuit if this exact array is already a sanitized output
-  const selfMeta = alreadySanitizedMeta.get(transactions);
+  const selfMetaList = alreadySanitizedMeta.get(transactions);
   if (
-    selfMeta &&
+    selfMetaList &&
     ((accounts.length === 0 && Object.keys(classifications).length === 0) ||
-      (isSameAccountsRef(selfMeta.accounts, accounts) &&
-        isSameRecordRef(selfMeta.classifications, classifications)))
+      selfMetaList.some(
+        (meta) =>
+          isSameAccountsRef(meta.accounts, accounts) &&
+          isSameRecordRef(meta.classifications, classifications)
+      ))
   ) {
     return transactions;
   }
@@ -1561,7 +1774,7 @@ export function deduplicateAndSanitizeTransactions(
   // Pre-seed caches for the sanitized array reference so downstream calls are O(1)
   internalTransferCache.set(sanitized, internalTransferIds);
   duplicateIdsCache.set(sanitized, new Set<string>());
-  alreadySanitizedMeta.set(sanitized, { accounts, classifications });
+  alreadySanitizedMeta.set(sanitized, [{ accounts, classifications }]);
 
   if (cachedEntries) {
     cachedEntries.push({ accounts, classifications, result: sanitized });
@@ -1570,6 +1783,155 @@ export function deduplicateAndSanitizeTransactions(
   }
 
   return sanitized;
+}
+
+/**
+ * Filters out transactions belonging to hidden accounts AFTER full-account sanitization has already run,
+ * preserving cross-account (visible <-> hidden) internal transfer pairing and pre-seeding all WeakMap caches
+ * on the resulting array reference so downstream cards get O(1) cache hits.
+ */
+export function filterVisibleSanitizedTransactions(
+  sanitizedTransactions: any[],
+  allAccounts: any[] = [],
+  visibleAccounts: any[] = [],
+  visibility: Record<string, boolean> = {},
+  classifications: Record<string, string> = {}
+): any[] {
+  if (!sanitizedTransactions || !Array.isArray(sanitizedTransactions) || sanitizedTransactions.length === 0) {
+    return [];
+  }
+
+  const hasHidden = Object.values(visibility || {}).some(Boolean);
+  if (!hasHidden) {
+    registerSanitizedAlias(sanitizedTransactions, visibleAccounts, classifications);
+    registerSanitizedAlias(sanitizedTransactions, allAccounts, classifications);
+    return sanitizedTransactions;
+  }
+
+  const cachedEntries = visibleSanitizedCache.get(sanitizedTransactions);
+  if (cachedEntries) {
+    const hit = cachedEntries.find(
+      (entry) =>
+        isSameAccountsRef(entry.allAccounts, allAccounts) &&
+        isSameAccountsRef(entry.visibleAccounts, visibleAccounts) &&
+        isSameRecordRef(entry.visibility, visibility) &&
+        isSameRecordRef(entry.classifications, classifications)
+    );
+    if (hit) return hit.result;
+  }
+
+  const hiddenAccounts = allAccounts.filter((a: any) => a?.id && visibility[a.id]);
+  const hiddenIdSet = new Set<string>();
+  const hiddenNameLowerSet = new Set<string>();
+  for (const [k, v] of Object.entries(visibility || {})) {
+    if (v) hiddenIdSet.add(String(k));
+  }
+  for (let i = 0; i < hiddenAccounts.length; i++) {
+    const acc = hiddenAccounts[i];
+    if (acc?.id) hiddenIdSet.add(String(acc.id));
+    if (acc?.name) hiddenNameLowerSet.add(String(acc.name).trim().toLowerCase());
+  }
+
+  const filtered = sanitizedTransactions.filter((tx: any) => {
+    if (!tx) return false;
+    if (tx.accountId && hiddenIdSet.has(String(tx.accountId))) return false;
+    if (tx.accountName && hiddenNameLowerSet.has(String(tx.accountName).trim().toLowerCase())) return false;
+    if (hiddenAccounts.length > 0 && hiddenAccounts.some((acc: any) => isTransactionMatchForAccount(tx, acc))) {
+      return false;
+    }
+    return true;
+  });
+
+  // Preserve the exact internal transfer ID set computed across ALL accounts so visible <-> hidden transfer legs stay excluded
+  const existingInternalIds =
+    internalTransferCache.get(sanitizedTransactions) ||
+    identifyInternalTransfersAndDuplicates(sanitizedTransactions, allAccounts, classifications);
+
+  internalTransferCache.set(filtered, existingInternalIds);
+  duplicateIdsCache.set(filtered, new Set<string>());
+  alreadySanitizedMeta.set(filtered, [
+    { accounts: visibleAccounts, classifications },
+    { accounts: allAccounts, classifications },
+  ]);
+
+  // Also cache filtered -> filtered as an identity hit when downstream cards call filterVisibleSanitizedTransactions again
+  visibleSanitizedCache.set(filtered, [
+    { allAccounts: visibleAccounts, visibleAccounts, visibility, classifications, result: filtered },
+    { allAccounts, visibleAccounts, visibility, classifications, result: filtered },
+  ]);
+
+  if (cachedEntries) {
+    cachedEntries.push({ allAccounts, visibleAccounts, visibility, classifications, result: filtered });
+  } else {
+    visibleSanitizedCache.set(sanitizedTransactions, [
+      { allAccounts, visibleAccounts, visibility, classifications, result: filtered },
+    ]);
+  }
+
+  return filtered;
+}
+
+/**
+ * Builds an O(1) lookup Map<accountId, Transaction[]> in a single pass, cached per (transactions, accounts) pair.
+ */
+export function buildTransactionsByAccountMap(
+  transactions: any[] = [],
+  accounts: any[] = []
+): Map<string, any[]> {
+  const empty = new Map<string, any[]>();
+  if (!transactions || transactions.length === 0 || !accounts || accounts.length === 0) {
+    return empty;
+  }
+
+  const cachedEntries = transactionsByAccountCache.get(transactions);
+  if (cachedEntries) {
+    const hit = cachedEntries.find((entry) => isSameAccountsRef(entry.accounts, accounts));
+    if (hit) return hit.result;
+  }
+
+  const map = new Map<string, any[]>();
+  const byId = new Map<string, string>();
+  const byNameLower = new Map<string, string>();
+
+  for (let i = 0; i < accounts.length; i++) {
+    const acc = accounts[i];
+    if (!acc?.id) continue;
+    const id = String(acc.id);
+    map.set(id, []);
+    byId.set(id, id);
+    const nameLower = String(acc.name || '').trim().toLowerCase();
+    if (nameLower && !byNameLower.has(nameLower)) {
+      byNameLower.set(nameLower, id);
+    }
+  }
+
+  for (let t = 0; t < transactions.length; t++) {
+    const tx = transactions[t];
+    if (!tx) continue;
+    const txAccId = tx.accountId ? String(tx.accountId).trim() : '';
+    let matchedId = txAccId ? byId.get(txAccId) : undefined;
+    if (!matchedId && tx.accountName) {
+      matchedId = byNameLower.get(String(tx.accountName).trim().toLowerCase());
+    }
+    if (matchedId) {
+      map.get(matchedId)!.push(tx);
+    } else {
+      for (let i = 0; i < accounts.length; i++) {
+        const acc = accounts[i];
+        if (acc?.id && isTransactionMatchForAccount(tx, acc)) {
+          map.get(String(acc.id))!.push(tx);
+        }
+      }
+    }
+  }
+
+  if (cachedEntries) {
+    cachedEntries.push({ accounts, result: map });
+  } else {
+    transactionsByAccountCache.set(transactions, [{ accounts, result: map }]);
+  }
+
+  return map;
 }
 
 /**
@@ -1897,6 +2259,23 @@ export function calculateInvestmentCashflow(
   classifications: Record<string, string> = {}
 ): InvestmentCashflowSummary {
   const txList = transactions || [];
+  const startMs = startDate ? startDate.getTime() : null;
+  const endMs = endDate ? endDate.getTime() : null;
+
+  const cachedEntries = investmentCashflowCache.get(txList);
+  if (cachedEntries) {
+    const hit = cachedEntries.find(
+      (entry) =>
+        entry.version === transactionCategoryCacheVersion &&
+        entry.startMs === startMs &&
+        entry.endMs === endMs &&
+        isSameRecordRef(entry.hiddenAccountsMap, hiddenAccountsMap) &&
+        isSameAccountsRef(entry.accounts, accounts) &&
+        isSameRecordRef(entry.classifications, classifications)
+    );
+    if (hit) return hit.result;
+  }
+
   const sanitizedTxs = deduplicateAndSanitizeTransactions(txList, accounts, classifications);
 
   const hiddenAccounts = (accounts || []).filter((a: any) => a?.id && hiddenAccountsMap[a.id]);
@@ -1920,46 +2299,71 @@ export function calculateInvestmentCashflow(
   };
 
   // Partition into depository vs investment/retirement transactions (excluding hidden accounts)
-  const depositoryTxs: any[] = [];
-  const investmentAccTxs: any[] = [];
+  const depositoryTxs: Array<{ tx: any; amt: number; time: number }> = [];
+  const investmentAccTxs: Array<{ tx: any; amt: number; time: number; idx: number }> = [];
+  const invBuckets = new Map<number, number[]>();
 
-  for (const tx of sanitizedTxs) {
+  for (let t = 0; t < sanitizedTxs.length; t++) {
+    const tx = sanitizedTxs[t];
     if (!tx || isTxOnHiddenAccount(tx)) continue;
     const amt = Number(tx.amount);
     if (isNaN(amt) || amt === 0) continue;
 
     if (isTransactionOnInvestmentAccount(tx, accounts, classifications)) {
-      investmentAccTxs.push(tx);
+      // Pre-exclude passive dividend payouts from pairing buckets
+      const iDesc = String(tx.description || tx.name || '').toLowerCase();
+      if (/\b(?:dividend|interest\s+paid|interest\s+earned|yield\s+distribution)\b/i.test(iDesc)) {
+        continue;
+      }
+      const time = parseTxTime(tx);
+      if (isNaN(time)) continue;
+      const idx = investmentAccTxs.length;
+      investmentAccTxs.push({ tx, amt, time, idx });
+      const cents = Math.round(Math.abs(amt) * 100);
+      let bucket = invBuckets.get(cents);
+      if (!bucket) {
+        bucket = [];
+        invBuckets.set(cents, bucket);
+      }
+      bucket.push(idx);
     } else if (!isTransactionOnCreditCardAccount(tx, accounts, classifications) && !isLoanAccountTx(tx)) {
-      depositoryTxs.push(tx);
+      depositoryTxs.push({ tx, amt, time: parseTxTime(tx) });
     }
   }
 
-  // Pair generic checking/savings transfers with opposite-sign legs on linked investment/retirement accounts
+  // Pair generic checking/savings transfers with opposite-sign legs on linked investment/retirement accounts in O(D + I)
   const pairedDepositorySet = new Set<any>();
   const usedInvestmentIdx = new Set<number>();
   const FIVE_DAYS_MS = 5 * 86400000;
 
-  for (const dTx of depositoryTxs) {
+  for (let d = 0; d < depositoryTxs.length; d++) {
+    const dItem = depositoryTxs[d];
+    const dTx = dItem.tx;
+    if (isNaN(dItem.time)) continue;
     if (isCreditCardPaymentTransaction(dTx, accounts, classifications)) continue;
-    const dAmt = Number(dTx.amount);
-    const dTime = parseTxTime(dTx);
-    if (isNaN(dTime)) continue;
+    const dAmt = dItem.amt;
+    const dCents = Math.round(Math.abs(dAmt) * 100);
 
-    for (let i = 0; i < investmentAccTxs.length; i++) {
-      if (usedInvestmentIdx.has(i)) continue;
-      const iTx = investmentAccTxs[i];
-      const iAmt = Number(iTx.amount);
-      if (dAmt * iAmt >= 0) continue; // must be opposite signs
-      if (Math.abs(Math.abs(dAmt) - Math.abs(iAmt)) >= 0.01) continue;
-      const iTime = parseTxTime(iTx);
-      if (isNaN(iTime) || Math.abs(dTime - iTime) > FIVE_DAYS_MS) continue;
-
-      // Ensure the investment leg isn't a passive dividend payout
-      const iDesc = String(iTx.description || iTx.name || '').toLowerCase();
-      if (/\b(?:dividend|interest\s+paid|interest\s+earned|yield\s+distribution)\b/i.test(iDesc)) {
-        continue;
+    const candidates: number[] = [];
+    for (let dc = -1; dc <= 1; dc++) {
+      const bucket = invBuckets.get(dCents + dc);
+      if (!bucket) continue;
+      for (let b = 0; b < bucket.length; b++) {
+        const idx = bucket[b];
+        if (!usedInvestmentIdx.has(idx)) {
+          candidates.push(idx);
+        }
       }
+    }
+    if (candidates.length === 0) continue;
+    if (candidates.length > 1) candidates.sort((a, b) => a - b);
+
+    for (let c = 0; c < candidates.length; c++) {
+      const i = candidates[c];
+      const iItem = investmentAccTxs[i];
+      if (dAmt * iItem.amt >= 0) continue; // must be opposite signs
+      if (Math.abs(Math.abs(dAmt) - Math.abs(iItem.amt)) >= 0.01) continue;
+      if (Math.abs(dItem.time - iItem.time) > FIVE_DAYS_MS) continue;
 
       pairedDepositorySet.add(dTx);
       usedInvestmentIdx.add(i);
@@ -1973,12 +2377,12 @@ export function calculateInvestmentCashflow(
   let withdrawalCount = 0;
   const activeMonths = new Set<string>();
 
-  for (const tx of depositoryTxs) {
-    if (!tx.date) continue;
-    const txDate = new Date(String(tx.date).includes('T') ? tx.date : `${tx.date}T12:00:00`);
-    if (isNaN(txDate.getTime())) continue;
-    if (startDate && txDate < startDate) continue;
-    if (endDate && txDate > endDate) continue;
+  for (let d = 0; d < depositoryTxs.length; d++) {
+    const dItem = depositoryTxs[d];
+    const tx = dItem.tx;
+    if (isNaN(dItem.time)) continue;
+    if (startMs !== null && dItem.time < startMs) continue;
+    if (endMs !== null && dItem.time > endMs) continue;
 
     if (isCreditCardPaymentTransaction(tx, accounts, classifications)) continue;
     if (isTrueIncomeTransaction(tx, accounts, classifications)) continue;
@@ -1990,7 +2394,7 @@ export function calculateInvestmentCashflow(
     // Guarantee zero double-counting with Consumption Expenses
     if (isEligibleSpendTransaction(tx, accounts, classifications, {}, sanitizedTxs)) continue;
 
-    const amt = Number(tx.amount);
+    const amt = dItem.amt;
     const ym = String(tx.date).slice(0, 7);
     if (ym) activeMonths.add(ym);
 
@@ -2003,7 +2407,7 @@ export function calculateInvestmentCashflow(
     }
   }
 
-  return {
+  const result: InvestmentCashflowSummary = {
     grossContributions,
     grossWithdrawals,
     netInvested: grossContributions - grossWithdrawals,
@@ -2011,6 +2415,32 @@ export function calculateInvestmentCashflow(
     withdrawalCount,
     activeMonths,
   };
+
+  if (cachedEntries) {
+    cachedEntries.push({
+      startMs,
+      endMs,
+      hiddenAccountsMap,
+      accounts,
+      classifications,
+      version: transactionCategoryCacheVersion,
+      result,
+    });
+  } else {
+    investmentCashflowCache.set(txList, [
+      {
+        startMs,
+        endMs,
+        hiddenAccountsMap,
+        accounts,
+        classifications,
+        version: transactionCategoryCacheVersion,
+        result,
+      },
+    ]);
+  }
+
+  return result;
 }
 
 export interface TrailingYearBurnRate {

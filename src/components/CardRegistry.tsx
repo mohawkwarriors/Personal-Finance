@@ -235,6 +235,8 @@ export interface CardRenderProps {
   visibility?: Record<string, boolean>;
   fetchTransactions?: () => Promise<void>;
   fetchAccounts?: () => Promise<void>;
+  learnedRules?: LearnedCategoryRule[];
+  transactionsByAccount?: Map<string, any[]>;
   computedRollups?: {
     totalRentalValue: number;
     totalRentalMonthlyIncome: number;
@@ -255,6 +257,7 @@ export interface CardRenderProps {
     retirementTotal: number;
     realInflow: number;
     realSpending: number;
+    incomeTransactions?: any[];
   };
 }
 
@@ -390,7 +393,7 @@ const SpendRecentExpensesCard: React.FC<{
   const isH1 = cardHeight === 1;
   const isH2 = cardHeight === 2;
   const isH3 = cardHeight === 3;
-  const [selectedMonthIdx, setSelectedMonthIdx] = React.useState<number>(-1);
+  const [selectedMonthIdx, setSelectedMonthIdx] = React.useState<number | null>(null);
   const [selectedTx, setSelectedTx] = React.useState<any | null>(null);
   const closeTxDetail = React.useCallback(() => setSelectedTx(null), []);
   const txModalRef = useModalBehavior(Boolean(selectedTx), closeTxDetail);
@@ -399,7 +402,8 @@ const SpendRecentExpensesCard: React.FC<{
   const [bulkMessage, setBulkMessage] = React.useState<string | null>(null);
   const [isBulkTaggingOpen, setIsBulkTaggingOpen] = React.useState(false);
   const [bulkTaggingInitialMode, setBulkTaggingInitialMode] = React.useState<'table' | 'rapid'>('table');
-  const [learnedRules, setLearnedRules] = React.useState<LearnedCategoryRule[]>(() => {
+  const [fallbackLearnedRules] = React.useState<LearnedCategoryRule[]>(() => {
+    if (props.learnedRules !== undefined) return [];
     if (typeof window !== 'undefined' && window.localStorage) {
       try {
         const cached = localStorage.getItem('finance_learned_category_rules');
@@ -413,30 +417,7 @@ const SpendRecentExpensesCard: React.FC<{
     }
     return [];
   });
-
-  React.useEffect(() => {
-    let isMounted = true;
-    const loadRules = () => {
-      fetch('/api/categories/rules')
-        .then((res) => (res.ok ? res.json() : []))
-        .then((rules) => {
-          if (isMounted && Array.isArray(rules)) {
-            const clean = rules.filter((r): r is LearnedCategoryRule => Boolean(r && typeof r === 'object' && typeof (r as any).keyword === 'string'));
-            setLearnedRules(clean);
-            if (typeof window !== 'undefined' && window.localStorage) {
-              localStorage.setItem('finance_learned_category_rules', JSON.stringify(clean));
-            }
-          }
-        })
-        .catch(() => {});
-    };
-    loadRules();
-    window.addEventListener('category-rules-updated', loadRules);
-    return () => {
-      isMounted = false;
-      window.removeEventListener('category-rules-updated', loadRules);
-    };
-  }, []);
+  const learnedRules = props.learnedRules ?? fallbackLearnedRules;
 
   const handleBulkCategorize = async () => {
     setIsBulkCategorizing(true);
@@ -496,21 +477,26 @@ const SpendRecentExpensesCard: React.FC<{
     return Array.from(dates).sort((a, b) => a.localeCompare(b)); // Ascending (older first, newer last)
   }, [eligibleTransactions]);
 
-  React.useEffect(() => {
-    if (selectedMonthIdx === -1 || selectedMonthIdx >= monthsList.length) {
-      setSelectedMonthIdx(monthsList.length - 1);
-    }
-  }, [monthsList]);
+  const effectiveMonthIdx =
+    selectedMonthIdx === null || selectedMonthIdx < 0 || selectedMonthIdx >= monthsList.length
+      ? monthsList.length - 1
+      : selectedMonthIdx;
 
   const handlePrevMonth = () => {
-    setSelectedMonthIdx((prev) => Math.max(0, prev - 1));
+    setSelectedMonthIdx((prev) => {
+      const current = prev === null || prev < 0 || prev >= monthsList.length ? monthsList.length - 1 : prev;
+      return Math.max(0, current - 1);
+    });
   };
 
   const handleNextMonth = () => {
-    setSelectedMonthIdx((prev) => Math.min(monthsList.length - 1, prev + 1));
+    setSelectedMonthIdx((prev) => {
+      const current = prev === null || prev < 0 || prev >= monthsList.length ? monthsList.length - 1 : prev;
+      return Math.min(monthsList.length - 1, current + 1);
+    });
   };
 
-  const currentMonthStr = monthsList[selectedMonthIdx] || getLocalYearMonth();
+  const currentMonthStr = monthsList[effectiveMonthIdx] || getLocalYearMonth();
   
   const monthlyTransactions = React.useMemo(() => {
     const rawTxs = eligibleTransactions.filter((t: any) => t.date && t.date.startsWith(currentMonthStr));
@@ -546,6 +532,17 @@ const SpendRecentExpensesCard: React.FC<{
       .filter(t => !toExclude.has(t.id))
       .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
   }, [eligibleTransactions, currentMonthStr, props.accounts, props.classifications]);
+
+  const unsureCount = React.useMemo(() => {
+    let count = 0;
+    for (let i = 0; i < monthlyTransactions.length; i++) {
+      const t = monthlyTransactions[i];
+      if (isUnsureTransaction(t, learnedRules, monthlyTransactions) || normalizeCategory(t.category) === 'Needs Review') {
+        count++;
+      }
+    }
+    return count;
+  }, [monthlyTransactions, learnedRules]);
 
   const formatMonthNameOnly = (yearMonthStr: string) => {
     if (!yearMonthStr) return '';
@@ -626,9 +623,9 @@ const SpendRecentExpensesCard: React.FC<{
           >
             <span>Analysis</span>
             <ExternalLink className="w-3 h-3" />
-            {monthlyTransactions.filter((t: any) => isUnsureTransaction(t, learnedRules, monthlyTransactions) || normalizeCategory(t.category) === 'Needs Review').length > 0 && (
+            {unsureCount > 0 && (
               <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-amber-500/15 text-amber-400 font-semibold tabular-nums">
-                {monthlyTransactions.filter((t: any) => isUnsureTransaction(t, learnedRules, monthlyTransactions) || normalizeCategory(t.category) === 'Needs Review').length}
+                {unsureCount}
               </span>
             )}
           </button>
@@ -638,7 +635,7 @@ const SpendRecentExpensesCard: React.FC<{
             <button
               type="button"
               onClick={handlePrevMonth}
-              disabled={selectedMonthIdx <= 0}
+              disabled={effectiveMonthIdx <= 0}
               className="p-1 rounded-lg bg-[#18181B] border border-white/[0.06] text-[#A1A1AA] hover:text-[#F4F4F5] disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed transition-colors"
               title="Previous Month"
             >
@@ -647,7 +644,7 @@ const SpendRecentExpensesCard: React.FC<{
             <button
               type="button"
               onClick={handleNextMonth}
-              disabled={selectedMonthIdx >= monthsList.length - 1}
+              disabled={effectiveMonthIdx >= monthsList.length - 1}
               className="p-1 rounded-lg bg-[#18181B] border border-white/[0.06] text-[#A1A1AA] hover:text-[#F4F4F5] disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed transition-colors"
               title="Next Month"
             >
@@ -1730,6 +1727,7 @@ export function renderCardComponent(
 
   const getTitle = (id: string, fallback: string) => props.customTitles?.[id]?.trim() || fallback;
 
+  const resolvedMetrics = precomputedMetrics || computeCardRegistryMetrics(props);
   const {
     accountsList,
     hasLiveAccounts,
@@ -1754,7 +1752,7 @@ export function renderCardComponent(
     retirementTotal,
     realInflow,
     realSpending,
-  } = precomputedMetrics || computeCardRegistryMetrics(props);
+  } = resolvedMetrics;
 
   switch (cardId) {
     // ----------------------------------------------------
@@ -1989,6 +1987,7 @@ export function renderCardComponent(
           THEME={THEME}
           accounts={props.accounts}
           transactions={props.transactions}
+          incomeTransactions={props.computedRollups?.incomeTransactions}
           isSimpleFinConnected={isSimpleFinConnected}
           classifications={classifications}
           setActiveTab={props.setActiveTab}
@@ -2201,10 +2200,10 @@ export function renderCardComponent(
     // CASH TAB CARDS
     // ----------------------------------------------------
     case 'cash_stat_total_balance':
-      return renderCardComponent('ov_stat_cash', props, cardHeight, cardWidth);
+      return renderCardComponent('ov_stat_cash', props, cardHeight, cardWidth, resolvedMetrics);
 
     case 'cash_group_combined':
-      return renderCardComponent('ov_group_cash', props, cardHeight, cardWidth);
+      return renderCardComponent('ov_group_cash', props, cardHeight, cardWidth, resolvedMetrics);
 
     case 'cash_card_chase_checking': {
       const chkBalance = checkingAcc ? checkingAcc.balance : (isSimpleFinConnected ? 0 : 8450);
@@ -2377,10 +2376,10 @@ export function renderCardComponent(
     // INVESTMENTS TAB CARDS
     // ----------------------------------------------------
     case 'inv_stat_total_balance':
-      return renderCardComponent('ov_stat_investments', props, cardHeight, cardWidth);
+      return renderCardComponent('ov_stat_investments', props, cardHeight, cardWidth, resolvedMetrics);
 
     case 'inv_group_combined':
-      return renderCardComponent('ov_group_investments', props, cardHeight, cardWidth);
+      return renderCardComponent('ov_group_investments', props, cardHeight, cardWidth, resolvedMetrics);
 
     case 'inv_card_vanguard': {
       const vgAcc = accountsList.find((a: any) => (a.name || '').toLowerCase().includes('vanguard') || (a.orgName || '').toLowerCase().includes('vanguard'));
@@ -2573,10 +2572,10 @@ export function renderCardComponent(
     // ----------------------------------------------------
     case 'ret_stat_total_balance':
     case 'ret_stat_total_nest_egg':
-      return renderCardComponent('ov_stat_retirement', props, cardHeight, cardWidth);
+      return renderCardComponent('ov_stat_retirement', props, cardHeight, cardWidth, resolvedMetrics);
 
     case 'ret_group_combined':
-      return renderCardComponent('ov_group_retirement', props, cardHeight, cardWidth);
+      return renderCardComponent('ov_group_retirement', props, cardHeight, cardWidth, resolvedMetrics);
 
     case 'ret_stat_projected_fire': {
       const currentYear = new Date().getFullYear();
@@ -2632,10 +2631,10 @@ export function renderCardComponent(
 
     case 'ret_portfolio_trend':
     case 'ret_bento_breakdown':
-      return renderCardComponent('inv_retirement_bento', props, cardHeight, cardWidth);
+      return renderCardComponent('inv_retirement_bento', props, cardHeight, cardWidth, resolvedMetrics);
 
     case 'ret_projection_calculator':
-      return renderCardComponent('inv_retirement_projection', props, cardHeight, cardWidth);
+      return renderCardComponent('inv_retirement_projection', props, cardHeight, cardWidth, resolvedMetrics);
 
     case 'ret_withdrawal_4percent_rule': {
       const totalRet = props.retirementTotalBalance || 0;
@@ -2741,7 +2740,7 @@ export function renderCardComponent(
     }
 
     case 'spend_category_pie': {
-      return renderCardComponent('ov_spending_category', props, cardHeight, cardWidth);
+      return renderCardComponent('ov_spending_category', props, cardHeight, cardWidth, resolvedMetrics);
     }
 
     case 'spend_trend_overlays': {
@@ -2789,10 +2788,12 @@ export function renderCardComponent(
         );
       }
 
-      // Filter transactions for this credit card
-      const cardTxs = (props.transactions || []).filter((tx: any) =>
-        isTransactionMatchForAccount(tx, card)
-      );
+      // Filter transactions for this credit card (O(1) lookup via pre-indexed map when available)
+      const cardTxs =
+        props.transactionsByAccount?.get(String(card.id)) ??
+        (props.transactions || []).filter((tx: any) =>
+          isTransactionMatchForAccount(tx, card)
+        );
 
       return (
         <div key="spend_credit_card_snapshot" className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
@@ -2954,8 +2955,12 @@ export function renderCardComponent(
       const textAccent = 'text-emerald-400';
 
       const accountsList = props.accounts || [];
-      const salaryTxs = props.transactions.filter((t: any) => {
-        if (!isTrueIncomeTransaction(t, accountsList, classifications, props.transactions)) return false;
+      const baseIncomeTxs =
+        props.computedRollups?.incomeTransactions ??
+        props.transactions.filter((t: any) =>
+          isTrueIncomeTransaction(t, accountsList, classifications, props.transactions)
+        );
+      const salaryTxs = baseIncomeTxs.filter((t: any) => {
         const d = (t.description || '').toLowerCase();
         return !d.includes('dividend') && !d.includes('interest') && !d.includes('yield');
       });
@@ -3110,8 +3115,8 @@ export function renderCardComponent(
       // Legacy or combined fallback: renders both earner cards side by side
       return (
         <div key="income_card_salary" className="w-full h-full grid grid-cols-1 md:grid-cols-2 gap-3">
-          {renderCardComponent('income_card_salary_saahir', props, cardHeight, 'medium')}
-          {renderCardComponent('income_card_salary_yasmeen', props, cardHeight, 'medium')}
+          {renderCardComponent('income_card_salary_saahir', props, cardHeight, 'medium', resolvedMetrics)}
+          {renderCardComponent('income_card_salary_yasmeen', props, cardHeight, 'medium', resolvedMetrics)}
         </div>
       );
     }
@@ -3191,7 +3196,10 @@ export function renderCardComponent(
 
     case 'income_recent_inflows': {
       const itemsToShow = isH1 ? 1 : isH2 ? 3 : isH3 ? 4 : 6;
-      const inflows = props.transactions.filter((t) => isTrueIncomeTransaction(t, accountsList, classifications, props.transactions)).slice(0, itemsToShow);
+      const allInflows =
+        props.computedRollups?.incomeTransactions ??
+        props.transactions.filter((t) => isTrueIncomeTransaction(t, accountsList, classifications, props.transactions));
+      const inflows = allInflows.slice(0, itemsToShow);
 
       return (
         <div key="income_recent_inflows" className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
@@ -4014,6 +4022,7 @@ export function renderCardComponent(
               layoutDensity={props.layoutDensity}
               THEME={THEME}
               transactions={props.transactions}
+              transactionsByAccount={props.transactionsByAccount}
               setActiveTab={props.setActiveTab}
               customTitles={props.customTitles}
               customIcons={props.customIcons}

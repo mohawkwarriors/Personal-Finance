@@ -46,6 +46,7 @@ export interface TimePoint {
   date: Date;
   label: string;
   month: string;
+  dayKey: string;
   timestamp: number;
 }
 
@@ -157,6 +158,10 @@ export function aggregateAccountSnapshots(
   });
 }
 
+function toDayKeyFast(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
 /**
  * Returns sampling dates across the given timeframe according to selected granularity.
  */
@@ -165,7 +170,7 @@ export function getTimeframeIntervals(
   granularity: PlotGranularity
 ): TimePoint[] {
   const now = new Date();
-  const todayKey = format(now, 'yyyy-MM-dd');
+  const todayKey = toDayKeyFast(now);
 
   if (granularity === 'monthly') {
     let monthCount = 12;
@@ -177,10 +182,12 @@ export function getTimeframeIntervals(
     const points: TimePoint[] = [];
     for (let i = monthCount - 1; i >= 0; i--) {
       const d = i === 0 ? new Date(now) : subMonths(now, i);
+      const mLabel = format(d, 'MMM');
       points.push({
         date: d,
-        label: format(d, 'MMM'),
-        month: format(d, 'MMM'),
+        label: mLabel,
+        month: mLabel,
+        dayKey: toDayKeyFast(d),
         timestamp: d.getTime(),
       });
     }
@@ -213,14 +220,17 @@ export function getTimeframeIntervals(
   const effectiveStepDays = granularity === 'daily' && totalDays > 180 ? 2 : stepDays;
 
   let current = new Date(startDate);
-  while (format(current, 'yyyy-MM-dd') < todayKey) {
+  let curKey = toDayKeyFast(current);
+  while (curKey < todayKey) {
     points.push({
       date: new Date(current),
       label: format(current, 'MMM d'),
       month: format(current, 'MMM'),
+      dayKey: curKey,
       timestamp: current.getTime(),
     });
     current = new Date(current.getTime() + effectiveStepDays * 24 * 60 * 60 * 1000);
+    curKey = toDayKeyFast(current);
   }
 
   // Ensure current date (today) is the final point without duplicating today
@@ -228,6 +238,7 @@ export function getTimeframeIntervals(
     date: new Date(now),
     label: format(now, 'MMM d'),
     month: format(now, 'MMM'),
+    dayKey: todayKey,
     timestamp: now.getTime(),
   });
 
@@ -252,7 +263,7 @@ export function generateAccountTrajectory(
   const intervals = getTimeframeIntervals(timeframe, granularity);
   const now = new Date();
   const nowTimestamp = now.getTime();
-  const todayKey = format(now, 'yyyy-MM-dd');
+  const todayKey = toDayKeyFast(now);
 
   // Approximate growth drift rate over 1 year for unbacked historical estimates
   let annualizedDrift = 0.08; // 8% annual for retirement/moderate
@@ -298,35 +309,67 @@ export function generateAccountTrajectory(
   const parseLocalTxDate = (dStr: string) =>
     new Date(String(dStr).includes('T') ? dStr : `${dStr}T12:00:00`);
 
-  const parsedTx = relevantTx
-    .map((tx) => {
-      if (!tx?.date) return null;
-      const d = parseLocalTxDate(tx.date);
-      if (isNaN(d.getTime())) return null;
-      return {
-        date: d,
-        dayKey: format(d, 'yyyy-MM-dd'),
-        amount: Number(tx.amount) || 0,
-      };
-    })
-    .filter((tx): tx is { date: Date; dayKey: string; amount: number } => tx !== null);
-
-  let earliestTxDate: Date | null = null;
-  let earliestTxDayKey: string | null = null;
-  if (parsedTx.length > 0) {
-    let earliest = parsedTx[0];
-    for (let i = 1; i < parsedTx.length; i++) {
-      if (parsedTx[i].dayKey < earliest.dayKey) {
-        earliest = parsedTx[i];
-      }
+  const parsedTx: Array<{ date: Date; dayKey: string; amount: number }> = [];
+  for (let i = 0; i < relevantTx.length; i++) {
+    const tx = relevantTx[i];
+    if (!tx?.date) continue;
+    const rawStr = String(tx.date);
+    // Fast path for ISO YYYY-MM-DD strings without full date-fns format()
+    let dayKey: string;
+    let d: Date;
+    if (rawStr.length >= 10 && rawStr[4] === '-' && rawStr[7] === '-' && !rawStr.includes('T')) {
+      dayKey = rawStr.slice(0, 10);
+      d = new Date(`${dayKey}T12:00:00`);
+      if (isNaN(d.getTime())) continue;
+    } else {
+      d = parseLocalTxDate(rawStr);
+      if (isNaN(d.getTime())) continue;
+      dayKey = toDayKeyFast(d);
     }
-    earliestTxDate = earliest.date;
-    earliestTxDayKey = earliest.dayKey;
+    parsedTx.push({
+      date: d,
+      dayKey,
+      amount: Number(tx.amount) || 0,
+    });
   }
+
+  // Sort ascending by dayKey once and build prefix sums for O(log N) interval range queries
+  parsedTx.sort((a, b) => (a.dayKey < b.dayKey ? -1 : a.dayKey > b.dayKey ? 1 : 0));
+
+  const prefixSums = new Float64Array(parsedTx.length + 1);
+  for (let i = 0; i < parsedTx.length; i++) {
+    prefixSums[i + 1] = prefixSums[i] + parsedTx[i].amount;
+  }
+
+  const lowerBound = (targetKey: string): number => {
+    let lo = 0;
+    let hi = parsedTx.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (parsedTx[mid].dayKey < targetKey) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo;
+  };
+
+  const upperBound = (targetKey: string): number => {
+    let lo = 0;
+    let hi = parsedTx.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (parsedTx[mid].dayKey <= targetKey) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo;
+  };
+
+  const earliestTxDate: Date | null = parsedTx.length > 0 ? parsedTx[0].date : null;
+  const earliestTxDayKey: string | null = parsedTx.length > 0 ? parsedTx[0].dayKey : null;
 
   // Anchor point for transaction reconstruction (prefer earliest snapshot if earlier than today)
   const txAnchorDayKey = earliestSnapshot && earliestSnapshot.date < todayKey ? earliestSnapshot.date : todayKey;
   const txAnchorBalance = earliestSnapshot && earliestSnapshot.date < todayKey ? earliestSnapshot.balance : currentBalance;
+  const anchorUpperIdx = parsedTx.length > 0 ? upperBound(txAnchorDayKey) : 0;
 
   // Balance right before the earliest known data point (for unbacked earlier dates)
   let fallbackAnchorDate: Date = earliestSnapshot && earliestSnapshot.date < todayKey
@@ -335,16 +378,17 @@ export function generateAccountTrajectory(
   let fallbackAnchorBalance: number = txAnchorBalance;
 
   if (shouldReconstructFromTx && earliestTxDayKey && earliestTxDate && earliestTxDayKey <= txAnchorDayKey) {
-    const sumSinceEarliest = parsedTx.reduce((sum, tx) => {
-      return tx.dayKey >= earliestTxDayKey! && tx.dayKey <= txAnchorDayKey ? sum + tx.amount : sum;
-    }, 0);
+    const startIdx = lowerBound(earliestTxDayKey);
+    const sumSinceEarliest = prefixSums[anchorUpperIdx] - prefixSums[startIdx];
     fallbackAnchorDate = earliestTxDate;
     fallbackAnchorBalance = txAnchorBalance - sumSinceEarliest;
   }
 
+  let snapPtr = 0;
+
   return intervals.map((pt) => {
     const daysAgo = Math.max(0, (nowTimestamp - pt.timestamp) / (1000 * 60 * 60 * 24));
-    const ptDayKey = format(pt.date, 'yyyy-MM-dd');
+    const ptDayKey = pt.dayKey;
 
     // 1. Today's point always matches exact currentBalance
     if (daysAgo < 0.1 || ptDayKey >= todayKey) {
@@ -359,12 +403,10 @@ export function generateAccountTrajectory(
 
     // 2. Real stored balance snapshots take priority for any date on/after earliest snapshot
     if (earliestSnapshot && ptDayKey >= earliestSnapshot.date) {
-      let snapBalance = earliestSnapshot.balance;
-      for (const s of sortedSnapshots) {
-        if (s.date <= ptDayKey) snapBalance = s.balance;
-        else break;
+      while (snapPtr + 1 < sortedSnapshots.length && sortedSnapshots[snapPtr + 1].date <= ptDayKey) {
+        snapPtr++;
       }
-      const rounded = Number(snapBalance.toFixed(2));
+      const rounded = Number(sortedSnapshots[snapPtr].balance.toFixed(2));
       return {
         date: pt.date,
         month: pt.month,
@@ -374,11 +416,10 @@ export function generateAccountTrajectory(
       };
     }
 
-    // 3. Reconstruct from transactions (cash/credit accounts only) back to earliestTxDayKey
+    // 3. Reconstruct from transactions (cash/credit accounts only) back to earliestTxDayKey via O(log N) prefix sum
     if (shouldReconstructFromTx && parsedTx.length > 0 && earliestTxDayKey && ptDayKey >= earliestTxDayKey) {
-      const sumBetween = parsedTx.reduce((sum, tx) => {
-        return tx.dayKey > ptDayKey && tx.dayKey <= txAnchorDayKey ? sum + tx.amount : sum;
-      }, 0);
+      const afterPtIdx = upperBound(ptDayKey);
+      const sumBetween = anchorUpperIdx > afterPtIdx ? prefixSums[anchorUpperIdx] - prefixSums[afterPtIdx] : 0;
       const reconstructed = Number((txAnchorBalance - sumBetween).toFixed(2));
       return {
         date: pt.date,

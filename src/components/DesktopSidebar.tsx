@@ -91,7 +91,7 @@ export function renderNavTabIcon(id: AppTabId, className = 'w-4 h-4') {
  * Sankey ResizeObservers trigger exactly one clean relayout frame on toggle.
  * Below `lg` (768–1023px tablets), automatically stays in compact 60px icon-rail mode.
  */
-export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
+export const DesktopSidebar: React.FC<DesktopSidebarProps> = React.memo(function DesktopSidebar({
   activeTab,
   visibleTabs,
   tabBalances,
@@ -105,7 +105,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
   onToggleEditMode,
   isSimpleFinConnected,
   onOpenSimpleFinModal,
-}) => {
+}) {
   const visibleMap = React.useMemo(() => {
     const map = new Map<AppTabId, string>();
     visibleTabs.forEach((t) => map.set(t.id, t.label));
@@ -283,4 +283,4 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
       </div>
     </aside>
   );
-};
+});

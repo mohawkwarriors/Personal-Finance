@@ -1,10 +1,11 @@
-import React, { useState, useEffect, useCallback, useMemo, useRef, Suspense, lazy } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef, useTransition, Suspense, lazy } from 'react';
 import { motion, AnimatePresence, MotionConfig } from 'framer-motion';
 import { RefreshCw, AlertTriangle, Wallet, CheckCircle2, ExternalLink, X, ShieldCheck, Layers, Sliders, Settings, Sparkles, Sun, Moon } from 'lucide-react';
 import clsx from 'clsx';
 import { format, formatDistanceToNow } from 'date-fns';
 import { LayoutConfig, loadLayoutConfig, saveLayoutConfig, flushPendingLayoutSave, parseLayoutConfigObject, DisplayDensity, normalizeDensity, DEFAULT_LAYOUT, getCardDefinitionsWithDynamicAccounts } from './layoutConfig';
 import { CardRenderProps } from './components/CardRegistry';
+import type { LearnedCategoryRule } from './components/modals/MonthlyExpenseTaggingModal';
 import { TabCardRenderer, LayoutConfigUpdater } from './components/TabCardRenderer';
 import { RentalPropertyToolbar } from './components/RentalPropertyToolbar';
 import { BrandIcon } from './components/BrandIcon';
@@ -71,6 +72,8 @@ import {
   isEligibleSpendTransaction,
   invalidateTransactionCategoryCache,
   deduplicateAndSanitizeTransactions,
+  filterVisibleSanitizedTransactions,
+  buildTransactionsByAccountMap,
   isGenuineMerchantRefund,
   isTrueIncomeTransaction,
   computeNetSpendOutflow,
@@ -146,14 +149,94 @@ const PIE_COLORS = [
   '#7C85C9', '#C88B6E', '#6DA39D', '#9B8FB5', '#A1A6AB', '#747A80'
 ];
 
-const PAGE_VARIANTS = {
-  initial: { opacity: 0 },
-  animate: { opacity: 1, transition: { duration: 0.12, ease: 'easeOut' } },
-  exit: { opacity: 0, transition: { duration: 0.05 } }
-};
-
 const NOOP_HOVER = (_val: string | null) => {};
 const EMPTY_STR_RECORD: Record<string, string> = {};
+
+interface KeepAliveRentalToolbarProps {
+  properties: RentalProperty[];
+  selectedPropertyId: string;
+  onSelectProperty: (id: string) => void;
+  onAddProperty: (prop: RentalProperty) => void;
+  onUpdateProperty: (prop: RentalProperty) => void;
+  onDeleteProperty: (id: string) => void;
+}
+
+interface KeepAliveTabPanelProps {
+  tabId: ValidTabId;
+  isActive: boolean;
+  isMobile: boolean;
+  layoutConfig: LayoutConfig;
+  onChangeLayout: (updater: LayoutConfigUpdater, options?: { immediate?: boolean }) => void;
+  cardProps: CardRenderProps;
+  isEditMode: boolean;
+  setIsEditMode: (val: boolean) => void;
+  rentalToolbarProps?: KeepAliveRentalToolbarProps;
+}
+
+const KeepAliveTabPanel = React.memo<KeepAliveTabPanelProps>(
+  function KeepAliveTabPanel({
+    tabId,
+    isActive,
+    isMobile,
+    layoutConfig,
+    onChangeLayout,
+    cardProps,
+    isEditMode,
+    setIsEditMode,
+    rentalToolbarProps,
+  }) {
+    return (
+      <div
+        data-tab-panel={tabId}
+        data-active={isActive ? 'true' : 'false'}
+        aria-hidden={!isActive || undefined}
+        inert={!isActive ? true : undefined}
+        className={
+          isActive
+            ? 'relative block'
+            : 'absolute inset-x-0 top-0 h-0 overflow-hidden invisible pointer-events-none select-none'
+        }
+        style={isActive ? undefined : { contentVisibility: 'hidden' }}
+      >
+        {tabId === 'rentals' && rentalToolbarProps && (
+          <RentalPropertyToolbar
+            properties={rentalToolbarProps.properties}
+            selectedPropertyId={rentalToolbarProps.selectedPropertyId}
+            onSelectProperty={rentalToolbarProps.onSelectProperty}
+            onAddProperty={rentalToolbarProps.onAddProperty}
+            onUpdateProperty={rentalToolbarProps.onUpdateProperty}
+            onDeleteProperty={rentalToolbarProps.onDeleteProperty}
+            isEditMode={isEditMode}
+          />
+        )}
+        <TabCardRenderer
+          activeTab={tabId}
+          layoutConfig={layoutConfig}
+          onChangeLayout={onChangeLayout}
+          cardProps={cardProps}
+          isEditMode={isEditMode}
+          setIsEditMode={setIsEditMode}
+          isMobile={isMobile}
+        />
+      </div>
+    );
+  },
+  (prev, next) => {
+    // Inactive panels skip all React reconciliation while hidden and reconcile cleanly upon reactivation
+    if (!prev.isActive && !next.isActive) return true;
+    return (
+      prev.tabId === next.tabId &&
+      prev.isActive === next.isActive &&
+      prev.isMobile === next.isMobile &&
+      prev.layoutConfig === next.layoutConfig &&
+      prev.onChangeLayout === next.onChangeLayout &&
+      prev.cardProps === next.cardProps &&
+      prev.isEditMode === next.isEditMode &&
+      prev.setIsEditMode === next.setIsEditMode &&
+      prev.rentalToolbarProps === next.rentalToolbarProps
+    );
+  }
+);
 
 export default function App() {
   const [colorMode, setColorMode] = useState<ColorMode>(() => {
@@ -231,12 +314,26 @@ export default function App() {
     return () => window.removeEventListener('open-account-drawer', handleOpenDrawer);
   }, []);
 
+  const [isMobile, setIsMobile] = useState<boolean>(() =>
+    typeof window !== 'undefined' && window.matchMedia
+      ? window.matchMedia('(max-width: 767px)').matches
+      : false
+  );
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const mq = window.matchMedia('(max-width: 767px)');
+    const onChange = (e: MediaQueryListEvent) => setIsMobile(e.matches);
+    setIsMobile(mq.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+
   const [showZakatTab, setShowZakatTab] = useState<boolean>(() => {
     if (parseTabFromHash() === 'zakat') return true;
     return localStorage.getItem('finance_show_zakat_tab') === 'true'; // false by default
   });
 
-  const [activeTab, setActiveTab] = useState<ValidTabId>(() => {
+  const [activeTab, setActiveTabState] = useState<ValidTabId>(() => {
     const hashTab = parseTabFromHash();
     if (hashTab) return hashTab;
     if (typeof window !== 'undefined' && window.localStorage) {
@@ -245,6 +342,47 @@ export default function App() {
     }
     return 'overview';
   });
+  const [displayTab, setDisplayTab] = useState<ValidTabId>(activeTab);
+  const [isTabPending, startTabTransition] = useTransition();
+  const displayTabRef = useRef<ValidTabId>(displayTab);
+  displayTabRef.current = displayTab;
+
+  const handleSelectTab = useCallback((nextTab: ValidTabId) => {
+    if (!VALID_TAB_IDS.has(nextTab)) return;
+    const isChanging = displayTabRef.current !== nextTab;
+    setDisplayTab(nextTab);
+    startTabTransition(() => {
+      setActiveTabState(nextTab);
+    });
+    if (isChanging && typeof window !== 'undefined') {
+      try {
+        window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+      } catch {
+        window.scrollTo(0, 0);
+      }
+    }
+  }, []);
+
+  // Track visited tabs in LRU order (capped to 4 on mobile, 9 on desktop) while rendering in stable SECTION_TABS DOM order
+  const [lruMountedTabs, setLruMountedTabs] = useState<ValidTabId[]>(() => [activeTab]);
+  useEffect(() => {
+    const maxMounted = isMobile ? 4 : 9;
+    setLruMountedTabs((prev) => {
+      const filtered = prev.filter((t) => t !== activeTab && (showZakatTab || t !== 'zakat'));
+      const next = [...filtered, activeTab];
+      const capped = next.length > maxMounted ? next.slice(next.length - maxMounted) : next;
+      if (capped.length === prev.length && capped.every((t, i) => t === prev[i])) {
+        return prev;
+      }
+      return capped;
+    });
+  }, [activeTab, isMobile, showZakatTab]);
+
+  const stableMountedTabs = useMemo(() => {
+    const mountedSet = new Set<ValidTabId>(lruMountedTabs);
+    mountedSet.add(activeTab);
+    return SECTION_TABS.map((t) => t.id).filter((id) => mountedSet.has(id));
+  }, [lruMountedTabs, activeTab]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -263,7 +401,7 @@ export default function App() {
       const hashTab = parseTabFromHash();
       if (hashTab) {
         if (hashTab === 'zakat') setShowZakatTab(true);
-        setActiveTab(hashTab);
+        handleSelectTab(hashTab);
       }
     };
     window.addEventListener('hashchange', onHashChange);
@@ -272,7 +410,7 @@ export default function App() {
       window.removeEventListener('hashchange', onHashChange);
       window.removeEventListener('popstate', onHashChange);
     };
-  }, []);
+  }, [handleSelectTab]);
 
   // Touch swipe ref (avoids triggering React re-renders on every touchmove pixel)
   const touchSwipeRef = useRef<{
@@ -353,7 +491,7 @@ export default function App() {
     }
   };
 
-  const handleToggleZakatTab = (show: boolean) => {
+  const handleToggleZakatTab = useCallback((show: boolean) => {
     setShowZakatTab(show);
     localStorage.setItem('finance_show_zakat_tab', String(show));
     fetch('/api/account-settings', {
@@ -361,10 +499,10 @@ export default function App() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ showZakatTab: show }),
     }).catch(() => {});
-    if (!show && activeTab === 'zakat') {
-      setActiveTab('overview');
+    if (!show && displayTabRef.current === 'zakat') {
+      handleSelectTab('overview');
     }
-  };
+  }, [handleSelectTab]);
 
   const visibleTabs = React.useMemo(() => {
     const tabs: { id: 'overview' | 'networth' | 'cash' | 'investments' | 'retirement' | 'spending' | 'income' | 'rentals' | 'zakat'; label: string }[] = [
@@ -417,17 +555,17 @@ export default function App() {
       const isLeftSwipe = distanceX > 0; // Swipe Left -> Next Tab
       const isRightSwipe = distanceX < 0; // Swipe Right -> Previous Tab
 
-      const currentIndex = visibleTabs.findIndex((t) => t.id === activeTab);
+      const currentIndex = visibleTabs.findIndex((t) => t.id === displayTabRef.current);
       if (currentIndex !== -1) {
         if (isLeftSwipe && currentIndex < visibleTabs.length - 1) {
-          setActiveTab(visibleTabs[currentIndex + 1].id);
+          handleSelectTab(visibleTabs[currentIndex + 1].id);
         } else if (isRightSwipe && currentIndex > 0) {
-          setActiveTab(visibleTabs[currentIndex - 1].id);
+          handleSelectTab(visibleTabs[currentIndex - 1].id);
         }
       }
     }
     touchSwipeRef.current = { startX: null, startY: null, endX: null, endY: null };
-  }, [visibleTabs, activeTab]);
+  }, [visibleTabs, handleSelectTab]);
   const [isSyncing, setIsSyncing] = useState(false);
   const [syncFeedback, setSyncFeedback] = useState<{ message: string; isError?: boolean } | null>(null);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
@@ -444,11 +582,53 @@ export default function App() {
   });
 
   const [categoryRulesVersion, setCategoryRulesVersion] = useState(0);
+  const [learnedRules, setLearnedRules] = useState<LearnedCategoryRule[]>(() => {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      try {
+        const cached = localStorage.getItem('finance_learned_category_rules');
+        if (cached) {
+          const parsed = JSON.parse(cached);
+          if (Array.isArray(parsed)) {
+            return parsed.filter((r): r is LearnedCategoryRule =>
+              Boolean(r && typeof r === 'object' && typeof (r as any).keyword === 'string')
+            );
+          }
+        }
+      } catch {}
+    }
+    return [];
+  });
 
   useEffect(() => {
-    const onRulesUpdated = () => setCategoryRulesVersion((v) => v + 1);
+    let isMounted = true;
+    const loadRules = () => {
+      fetch('/api/categories/rules')
+        .then((res) => (res.ok ? res.json() : []))
+        .then((rules) => {
+          if (isMounted && Array.isArray(rules)) {
+            const clean = rules.filter((r): r is LearnedCategoryRule =>
+              Boolean(r && typeof r === 'object' && typeof (r as any).keyword === 'string')
+            );
+            setLearnedRules(clean);
+            if (typeof window !== 'undefined' && window.localStorage) {
+              try {
+                localStorage.setItem('finance_learned_category_rules', JSON.stringify(clean));
+              } catch {}
+            }
+          }
+        })
+        .catch(() => {});
+    };
+    loadRules();
+    const onRulesUpdated = () => {
+      setCategoryRulesVersion((v) => v + 1);
+      loadRules();
+    };
     window.addEventListener('category-rules-updated', onRulesUpdated);
-    return () => window.removeEventListener('category-rules-updated', onRulesUpdated);
+    return () => {
+      isMounted = false;
+      window.removeEventListener('category-rules-updated', onRulesUpdated);
+    };
   }, []);
 
   const handleSetDataSourceMode = async (mode: 'real' | 'demo') => {
@@ -496,6 +676,20 @@ export default function App() {
   const activeVisibleAccounts = React.useMemo(() => {
     return enrichedAccounts.filter((acc) => !acc.isHidden);
   }, [enrichedAccounts]);
+
+  const visibleEffectiveTransactions = React.useMemo(() => {
+    return filterVisibleSanitizedTransactions(
+      effectiveTransactions,
+      enrichedAccounts,
+      activeVisibleAccounts,
+      visibility,
+      classifications
+    );
+  }, [effectiveTransactions, enrichedAccounts, activeVisibleAccounts, visibility, classifications]);
+
+  const transactionsByAccount = React.useMemo(() => {
+    return buildTransactionsByAccountMap(visibleEffectiveTransactions, activeVisibleAccounts);
+  }, [visibleEffectiveTransactions, activeVisibleAccounts]);
   const [netWorthData, setNetWorthData] = useState<any[]>([]);
   const [netWorthTimeframe, setNetWorthTimeframe] = useState<TimeframeOption>('1Y');
   const [cashTimeframe, setCashTimeframe] = useState<TimeframeOption>('1Y');
@@ -1809,15 +2003,15 @@ export default function App() {
     const retirementTotal =
       retirementTotalBalance || retAccs.reduce((sum: number, a: any) => sum + Math.max(0, Number(a.balance) || 0), 0);
 
-    const incomeTxs = effectiveTransactions.filter((t: any) =>
-      isTrueIncomeTransaction(t, activeVisibleAccounts, classifications, effectiveTransactions)
+    const incomeTxs = visibleEffectiveTransactions.filter((t: any) =>
+      isTrueIncomeTransaction(t, activeVisibleAccounts, classifications, visibleEffectiveTransactions)
     );
     const incomeMonthsCount = Math.max(1, new Set(incomeTxs.map((t: any) => String(t.date || '').slice(0, 7)).filter(Boolean)).size);
     const bankInflow = incomeTxs.reduce((sum: number, t: any) => sum + Number(t.amount), 0) / incomeMonthsCount;
     const realInflow = bankInflow + totalRentalMonthlyIncome;
 
     const realSpending =
-      totalSpending || Math.max(0, computeNetSpendOutflow(effectiveTransactions, activeVisibleAccounts, classifications));
+      totalSpending || Math.max(0, computeNetSpendOutflow(visibleEffectiveTransactions, activeVisibleAccounts, classifications));
 
     return {
       totalRentalValue,
@@ -1839,6 +2033,7 @@ export default function App() {
       retirementTotal,
       realInflow,
       realSpending,
+      incomeTransactions: incomeTxs,
     };
   }, [
     rentalProperties,
@@ -1847,11 +2042,9 @@ export default function App() {
     activeVisibleAccounts,
     classifications,
     retirementTotalBalance,
-    effectiveTransactions,
+    visibleEffectiveTransactions,
     totalSpending,
   ]);
-
-  const pageVariants = PAGE_VARIANTS;
 
   const cardRenderProps: CardRenderProps = useMemo(
     () => ({
@@ -1864,7 +2057,9 @@ export default function App() {
       ownership,
       customTitles: EMPTY_STR_RECORD,
       customIcons: EMPTY_STR_RECORD,
-      transactions: effectiveTransactions,
+      transactions: visibleEffectiveTransactions,
+      transactionsByAccount,
+      learnedRules,
       netWorthData,
       netWorthTimeframe,
       setNetWorthTimeframe,
@@ -1882,7 +2077,7 @@ export default function App() {
       hoveredCategory: null,
       setHoveredCategory: NOOP_HOVER,
       PIE_COLORS,
-      setActiveTab,
+      setActiveTab: handleSelectTab,
       investmentsTimeframe,
       setInvestmentsTimeframe,
       investmentsViewMode,
@@ -1955,7 +2150,9 @@ export default function App() {
       dataSourceMode,
       visibility,
       ownership,
-      effectiveTransactions,
+      visibleEffectiveTransactions,
+      transactionsByAccount,
+      learnedRules,
       netWorthData,
       netWorthTimeframe,
       cashTimeframe,
@@ -1967,6 +2164,7 @@ export default function App() {
       spendingData,
       spendingHiddenCategories,
       handleToggleSpendingCategory,
+      handleSelectTab,
       investmentsTimeframe,
       investmentsViewMode,
       nonRetirementInvestmentsMonthlyData,
@@ -2017,8 +2215,27 @@ export default function App() {
     ]
   );
 
+  const rentalToolbarProps = useMemo<KeepAliveRentalToolbarProps>(
+    () => ({
+      properties: rentalProperties,
+      selectedPropertyId: currentRentalProperty?.id || '',
+      onSelectProperty: setSelectedPropertyId,
+      onAddProperty: handleAddRentalProperty,
+      onUpdateProperty: handleUpdateRentalProperty,
+      onDeleteProperty: handleDeleteRentalProperty,
+    }),
+    [
+      rentalProperties,
+      currentRentalProperty?.id,
+      handleAddRentalProperty,
+      handleUpdateRentalProperty,
+      handleDeleteRentalProperty,
+    ]
+  );
+
   const currentTabDensity = normalizeDensity(layoutConfig[activeTab]?.layoutDensity);
   const handleCycleDensity = useCallback(() => {
+    if (isTabPending) return;
     const cycle: DisplayDensity[] = ['compact', 'comfortable', 'spacious'];
     handleUpdateLayoutConfig((prev) => {
       const prevTab = prev[activeTab] || DEFAULT_LAYOUT[activeTab] || DEFAULT_LAYOUT.overview;
@@ -2032,9 +2249,10 @@ export default function App() {
         },
       };
     });
-  }, [activeTab, handleUpdateLayoutConfig]);
+  }, [activeTab, isTabPending, handleUpdateLayoutConfig]);
 
   const handleApplyDensityAllTabs = useCallback(() => {
+    if (isTabPending) return;
     handleUpdateLayoutConfig((prev) => {
       const updated: LayoutConfig = { ...prev };
       const allTabKeys = Array.from(new Set([...Object.keys(DEFAULT_LAYOUT), ...Object.keys(updated)]));
@@ -2050,9 +2268,10 @@ export default function App() {
       return updated;
     });
     pushToast(`Applied ${currentTabDensity} density to all tabs`, 'info');
-  }, [currentTabDensity, handleUpdateLayoutConfig, pushToast]);
+  }, [currentTabDensity, isTabPending, handleUpdateLayoutConfig, pushToast]);
 
   const handleMatchAllIconsToApp = useCallback(() => {
+    if (isTabPending) return;
     handleUpdateLayoutConfig((prev) => {
       const prevTab = prev[activeTab] || DEFAULT_LAYOUT[activeTab] || DEFAULT_LAYOUT.overview;
       const hiddenSet = new Set(prevTab.hiddenCards || []);
@@ -2072,7 +2291,21 @@ export default function App() {
       };
     });
     pushToast('Matched card icons to app emblem', 'success');
-  }, [activeTab, activeVisibleAccounts, classifications, handleUpdateLayoutConfig, pushToast]);
+  }, [activeTab, isTabPending, activeVisibleAccounts, classifications, handleUpdateLayoutConfig, pushToast]);
+
+  const handleOpenSimpleFinModal = useCallback(() => {
+    setIsConfigModalOpen(true);
+    setConfigError(null);
+    setConfigSuccess(null);
+  }, []);
+
+  const handleToggleEditModeCallback = useCallback(() => {
+    handleToggleEditLayoutMode();
+  }, [handleToggleEditLayoutMode]);
+
+  const handleCloseAccountDrawer = useCallback(() => {
+    setInspectedAccount(null);
+  }, []);
 
   // Deterministic live balances for DesktopSidebar & Mobile Quick-Jump Pills (single-source parity with computedRollups)
   const sidebarTabBalances: SidebarTabBalanceMap = useMemo(() => {
@@ -2092,11 +2325,14 @@ export default function App() {
   }, [computedRollups, rentalProperties.length]);
 
   const activeTabLabel = useMemo(
-    () => visibleTabs.find((t) => t.id === activeTab)?.label || 'Overview',
-    [visibleTabs, activeTab]
+    () => visibleTabs.find((t) => t.id === displayTab)?.label || 'Overview',
+    [visibleTabs, displayTab]
   );
 
-  const headerSyncInfo = getSyncTimestampInfo(simpleFinStatus?.lastSyncedAt);
+  const headerSyncInfo = useMemo(
+    () => getSyncTimestampInfo(simpleFinStatus?.lastSyncedAt),
+    [simpleFinStatus?.lastSyncedAt]
+  );
 
   return (
     <MotionConfig reducedMotion="user">
@@ -2112,23 +2348,19 @@ export default function App() {
     >
       {/* Desktop Collapsible Grouped Sidebar (md+) */}
       <DesktopSidebar
-        activeTab={activeTab}
+        activeTab={displayTab}
         visibleTabs={visibleTabs}
         tabBalances={sidebarTabBalances}
         showLiveBalances={true}
         collapsed={sidebarCollapsed}
         onToggleCollapsed={handleToggleSidebarCollapsed}
-        onSelectTab={setActiveTab}
+        onSelectTab={handleSelectTab}
         colorMode={colorMode}
         onToggleColorMode={toggleColorMode}
         isEditMode={isEditLayoutMode}
-        onToggleEditMode={() => handleToggleEditLayoutMode()}
+        onToggleEditMode={handleToggleEditModeCallback}
         isSimpleFinConnected={Boolean(simpleFinStatus?.connected)}
-        onOpenSimpleFinModal={() => {
-          setIsConfigModalOpen(true);
-          setConfigError(null);
-          setConfigSuccess(null);
-        }}
+        onOpenSimpleFinModal={handleOpenSimpleFinModal}
       />
 
       {/* Mobile Slim Sticky Top Bar (< md) */}
@@ -2156,11 +2388,7 @@ export default function App() {
 
             <button
               type="button"
-              onClick={() => {
-                setIsConfigModalOpen(true);
-                setConfigError(null);
-                setConfigSuccess(null);
-              }}
+              onClick={handleOpenSimpleFinModal}
               className="min-h-[44px] min-w-[44px] p-2 rounded-[6px] border border-[var(--pf-border)] bg-[var(--pf-surface)] text-[var(--pf-ink-sec)] transition-colors cursor-pointer flex items-center justify-center active:scale-95 relative"
               title={simpleFinStatus?.connected ? "Configure SimpleFIN Bank Connection (Connected)" : "Configure SimpleFIN Bank Connection"}
               aria-label={simpleFinStatus?.connected ? "Configure SimpleFIN Bank Connection (Connected)" : "Configure SimpleFIN Bank Connection"}
@@ -2176,7 +2404,7 @@ export default function App() {
 
             <button
               type="button"
-              onClick={() => handleToggleEditLayoutMode()}
+              onClick={handleToggleEditModeCallback}
               className={clsx(
                 "min-h-[44px] min-w-[44px] p-2 rounded-[6px] border transition-colors cursor-pointer flex items-center justify-center active:scale-95",
                 isEditLayoutMode
@@ -2231,7 +2459,7 @@ export default function App() {
             <div className="flex items-center gap-1.5 shrink-0">
               <button
                 type="button"
-                onClick={() => handleToggleEditLayoutMode()}
+                onClick={handleToggleEditModeCallback}
                 aria-label={isEditLayoutMode ? "Exit Edit Mode" : "Customize layout"}
                 title={isEditLayoutMode ? "Exit layout customization" : "Customize cards & layout"}
                 className={clsx(
@@ -2253,14 +2481,14 @@ export default function App() {
             className="md:hidden flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-3 mb-1 -mx-3 px-3 touch-pan-x"
           >
             {visibleTabs.map((tab) => {
-              const isActive = activeTab === tab.id;
+              const isActive = displayTab === tab.id;
               const bal = sidebarTabBalances[tab.id];
               return (
                 <button
                   key={tab.id}
                   type="button"
                   aria-current={isActive ? 'page' : undefined}
-                  onClick={() => setActiveTab(tab.id)}
+                  onClick={() => handleSelectTab(tab.id)}
                   className={clsx(
                     "shrink-0 px-2.5 py-2 min-h-[36px] rounded-[6px] border text-[11px] font-medium flex items-center gap-1.5 transition-colors cursor-pointer",
                     isActive
@@ -2282,27 +2510,26 @@ export default function App() {
             })}
           </div>
 
-          {activeTab === 'rentals' && (
-            <RentalPropertyToolbar
-              properties={rentalProperties}
-              selectedPropertyId={currentRentalProperty?.id || ''}
-              onSelectProperty={setSelectedPropertyId}
-              onAddProperty={handleAddRentalProperty}
-              onUpdateProperty={handleUpdateRentalProperty}
-              onDeleteProperty={handleDeleteRentalProperty}
-              isEditMode={isEditLayoutMode}
-            />
-          )}
-
-          <TabCardRenderer
-            activeTab={activeTab}
-            layoutConfig={layoutConfig}
-            onChangeLayout={handleUpdateLayoutConfig}
-            cardProps={cardRenderProps}
-            pageVariants={pageVariants}
-            isEditMode={isEditLayoutMode}
-            setIsEditMode={setIsEditLayoutMode}
-          />
+          {/* Lazy-Mounted Keep-Alive LRU Tab Host (preserves Recharts SVGs & card state without inflating scroll height) */}
+          <div className="relative">
+            {stableMountedTabs.map((tabId) => {
+              const isActive = activeTab === tabId;
+              return (
+                <KeepAliveTabPanel
+                  key={tabId}
+                  tabId={tabId}
+                  isActive={isActive}
+                  isMobile={isMobile}
+                  layoutConfig={layoutConfig}
+                  onChangeLayout={handleUpdateLayoutConfig}
+                  cardProps={cardRenderProps}
+                  isEditMode={isEditLayoutMode && isActive}
+                  setIsEditMode={setIsEditLayoutMode}
+                  rentalToolbarProps={tabId === 'rentals' ? rentalToolbarProps : undefined}
+                />
+              );
+            })}
+          </div>
         </main>
       </div>
 
@@ -2637,19 +2864,19 @@ export default function App() {
       <OfflineIndicator />
 
       <MobileBottomNav
-        activeTab={activeTab}
+        activeTab={displayTab}
         visibleTabs={visibleTabs}
         tabBalances={sidebarTabBalances}
         colorMode={colorMode}
-        onSelectTab={setActiveTab}
+        onSelectTab={handleSelectTab}
       />
 
       <AccountDetailDrawer
         account={inspectedAccount}
         transactions={effectiveTransactions}
         colorMode={colorMode}
-        onClose={() => setInspectedAccount(null)}
-        onNavigateTab={setActiveTab}
+        onClose={handleCloseAccountDrawer}
+        onNavigateTab={handleSelectTab}
       />
 
       <ToastBanner

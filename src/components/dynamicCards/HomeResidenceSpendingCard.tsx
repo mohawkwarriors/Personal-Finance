@@ -78,7 +78,7 @@ export const HomeResidenceSpendingCard: React.FC<CardProps> = ({
   THEME,
   accounts = [],
   transactions = [],
-  recurringExpensesList = [],
+  recurringExpensesList,
   isSimpleFinConnected = false,
   cardId = 'spend_home_residence_spending',
   getTitle = (_, fallback) => fallback,
@@ -134,15 +134,26 @@ export const HomeResidenceSpendingCard: React.FC<CardProps> = ({
   const [newPaidFrom, setNewPaidFrom] = useState('');
   const [newNotes, setNewNotes] = useState('');
 
-  // Persist custom items
+  const didMountHomeRef = React.useRef(false);
+  const didMountPausedRef = React.useRef(false);
+
+  // Persist custom items (skip redundant write on initial mount)
   useEffect(() => {
+    if (!didMountHomeRef.current) {
+      didMountHomeRef.current = true;
+      return;
+    }
     if (typeof window !== 'undefined' && window.localStorage) {
       localStorage.setItem(CUSTOM_HOME_EXPENSES_KEY, JSON.stringify(customHomeItems));
     }
   }, [customHomeItems]);
 
-  // Persist paused IDs
+  // Persist paused IDs (skip redundant write on initial mount)
   useEffect(() => {
+    if (!didMountPausedRef.current) {
+      didMountPausedRef.current = true;
+      return;
+    }
     if (typeof window !== 'undefined' && window.localStorage) {
       localStorage.setItem(PAUSED_HOME_EXPENSES_KEY, JSON.stringify(pausedIds));
     }
@@ -153,8 +164,8 @@ export const HomeResidenceSpendingCard: React.FC<CardProps> = ({
     const list: HomeExpenseItem[] = [];
     const seenNames = new Set<string>();
 
-    // 1. Auto-detected from transactions only if recurringExpensesList wasn't already supplied
-    const autoDetected = (recurringExpensesList && recurringExpensesList.length > 0)
+    // 1. Auto-detected from transactions only if recurringExpensesList prop was not supplied
+    const autoDetected = Array.isArray(recurringExpensesList)
       ? []
       : detectRecurringObligations(transactions);
     autoDetected.forEach(item => {
@@ -192,7 +203,7 @@ export const HomeResidenceSpendingCard: React.FC<CardProps> = ({
     });
 
     // 2. Add from props.recurringExpensesList if matched with home keywords
-    recurringExpensesList.forEach(item => {
+    (recurringExpensesList || []).forEach(item => {
       if (isHomeExpenseMatch(item)) {
         const normName = (item.name || item.description || '').trim().toLowerCase();
         if (normName && !seenNames.has(normName)) {

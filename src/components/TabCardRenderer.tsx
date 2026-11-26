@@ -1,5 +1,4 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
-import { motion } from 'framer-motion';
 import {
   GripVertical, EyeOff, ArrowUp, ArrowDown, ArrowLeft, ArrowRight, RotateCcw,
   LayoutGrid, Eye, Plus, Settings, Pencil, Layers, ChevronsLeft, ChevronsRight, Move
@@ -36,9 +35,10 @@ interface TabCardRendererProps {
   layoutConfig: LayoutConfig;
   onChangeLayout: (updater: LayoutConfigUpdater, options?: { immediate?: boolean }) => void;
   cardProps: CardRenderProps;
-  pageVariants: any;
+  pageVariants?: any;
   isEditMode: boolean;
   setIsEditMode: (val: boolean) => void;
+  isMobile?: boolean;
 }
 
 const NON_BRAND_ICON_OPTIONS = CONTAINER_ICON_OPTIONS.filter((o) => !o.isBrand);
@@ -535,8 +535,8 @@ export const TabCardRenderer = React.memo(function TabCardRenderer({
   layoutConfig,
   onChangeLayout,
   cardProps,
-  pageVariants,
   isEditMode,
+  isMobile: isMobileProp,
 }: TabCardRendererProps) {
   const [draggedIndex, setDraggedIndex] = useState<number | null>(null);
   const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
@@ -549,17 +549,19 @@ export const TabCardRenderer = React.memo(function TabCardRenderer({
     title: string;
   } | null>(null);
 
-  const [isMobile, setIsMobile] = useState(() =>
+  const [fallbackIsMobile, setFallbackIsMobile] = useState(() =>
     typeof window !== 'undefined' ? window.innerWidth < 768 : false
   );
   useEffect(() => {
+    if (isMobileProp !== undefined) return;
     const handleResize = () => {
       const next = window.innerWidth < 768;
-      setIsMobile((prev) => (prev === next ? prev : next));
+      setFallbackIsMobile((prev) => (prev === next ? prev : next));
     };
     window.addEventListener('resize', handleResize);
     return () => window.removeEventListener('resize', handleResize);
-  }, []);
+  }, [isMobileProp]);
+  const isMobile = isMobileProp ?? fallbackIsMobile;
 
   const currentTabConfig = layoutConfig[activeTab] || DEFAULT_LAYOUT[activeTab] || DEFAULT_LAYOUT.overview;
   const activeDensity: DisplayDensity = normalizeDensity(currentTabConfig.layoutDensity);
@@ -1094,14 +1096,7 @@ export const TabCardRenderer = React.memo(function TabCardRenderer({
   }, [isEditMode, visibleCards, currentTabConfig]);
 
   return (
-    <motion.div
-      key={activeTab}
-      variants={pageVariants}
-      initial="initial"
-      animate="animate"
-      exit="exit"
-      className="space-y-4 sm:space-y-5"
-    >
+    <div className="space-y-4 sm:space-y-5">
       {/* Empty State when all cards hidden */}
       {visibleCards.length === 0 ? (
         <div className="p-12 text-center rounded-[10px] border border-dashed border-[var(--pf-border-strong)] bg-[var(--pf-surface)] flex flex-col items-center justify-center gap-3">
@@ -1341,6 +1336,6 @@ export const TabCardRenderer = React.memo(function TabCardRenderer({
           <span className="truncate max-w-[200px]">Moving: {touchDragState.title}</span>
         </div>
       )}
-    </motion.div>
+    </div>
   );
 });

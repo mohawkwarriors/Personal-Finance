@@ -15,6 +15,7 @@ import {
   generateAccountTrajectory,
   aggregateAccountSnapshots,
   makeCurrencyAxisFormatter,
+  useStableGradientId,
   AccountSnapshotPoint
 } from '../../lib/chartPlottingUtils';
 import { getAccountCategory, getAccountOwnership, AccountClassificationMap, AccountOwnershipMap } from '../../lib/accountClassification';
@@ -55,7 +56,7 @@ const DEMO_ACCOUNTS_FALLBACK = [
   { id: 'demo_vanguard_roth', name: 'Vanguard Roth IRA', balance: 26600, category: 'investment_retirement', orgName: 'Vanguard', ownership: 'yasmeen', type: 'roth_ira' },
 ];
 
-export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProps> = ({
+export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProps> = React.memo(function AccountHistoryDeepDiveCard({
   cardId,
   tabKey = 'overview',
   accountsList,
@@ -71,7 +72,7 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
   isEditMode = false,
   customTitles = {},
   getTitle,
-}) => {
+}) {
   const effectiveHeight: CardHeight = (Number(cardHeight) >= 1 && Number(cardHeight) <= 4) ? (Number(cardHeight) as CardHeight) : 3;
   const padding = getCardPadding(effectiveHeight, layoutDensity);
   const isH1 = effectiveHeight === 1;
@@ -221,19 +222,20 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
     ? accCat === 'investment_taxable'
     : tabKey === 'investments');
 
+  const stableGradPrefix = useStableGradientId(`grad_${cardId}`);
   let themeStroke = '#10B981'; // Emerald for cash
-  let gradientId = `grad_${cardId}_cash`;
+  let gradientId = `${stableGradPrefix}_cash`;
   let Icon = Banknote;
   let categoryLabel = 'Cash';
 
   if (isRetirement) {
     themeStroke = '#A855F7'; // Purple for retirement
-    gradientId = `grad_${cardId}_ret`;
+    gradientId = `${stableGradPrefix}_ret`;
     Icon = PiggyBank;
     categoryLabel = 'Retirement';
   } else if (isInvestment) {
     themeStroke = '#3B82F6'; // Blue for taxable investments
-    gradientId = `grad_${cardId}_inv`;
+    gradientId = `${stableGradPrefix}_inv`;
     Icon = LineChart;
     categoryLabel = 'Investment';
   }
@@ -565,4 +567,4 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
       )}
     </div>
   );
-};
+});

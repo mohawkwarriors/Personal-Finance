@@ -27,6 +27,7 @@ export interface GroupedCardProps {
   };
   accounts?: any[];
   transactions?: any[];
+  incomeTransactions?: any[];
   isSimpleFinConnected?: boolean;
   classifications?: any;
   setActiveTab?: (tab: any) => void;
@@ -37,7 +38,7 @@ export interface GroupedCardProps {
 // 1. GROUPED CREDIT CARDS CARD (ov_group_credit_cards)
 // Combines all credit cards, limits, balances, and utilization into one card
 // =========================================================================
-export const GroupedCreditCardsCard: React.FC<GroupedCardProps> = ({
+export const GroupedCreditCardsCard: React.FC<GroupedCardProps> = React.memo(function GroupedCreditCardsCard({
   cardHeight = 2,
   cardWidth = 'medium',
   layoutDensity,
@@ -47,7 +48,7 @@ export const GroupedCreditCardsCard: React.FC<GroupedCardProps> = ({
   isSimpleFinConnected = false,
   classifications = {},
   setActiveTab,
-}) => {
+}) {
   const effectiveHeight: CardHeight = (Number(cardHeight) >= 1 && Number(cardHeight) <= 4) ? (Number(cardHeight) as CardHeight) : 2;
   const padding = getCardPadding(effectiveHeight, layoutDensity);
   const isH1 = effectiveHeight === 1;
@@ -213,23 +214,25 @@ export const GroupedCreditCardsCard: React.FC<GroupedCardProps> = ({
       )}
     </div>
   );
-};
+});
 
 // =========================================================================
 // 2. GROUPED INCOME CARD (ov_group_income)
 // Combines verified salary, dividends & passive earnings; FILTERS OUT ZELLE/TRANSFERS
 // =========================================================================
-export const GroupedIncomeCard: React.FC<GroupedCardProps> = ({
+export const GroupedIncomeCard: React.FC<GroupedCardProps> = React.memo(function GroupedIncomeCard({
   cardHeight = 2,
   cardWidth = 'medium',
   layoutDensity,
   THEME,
   accounts = [],
   transactions = [],
+  incomeTransactions,
   isSimpleFinConnected = false,
+  classifications = {},
   setActiveTab,
   rentalProperties,
-}) => {
+}) {
   const effectiveHeight: CardHeight = (Number(cardHeight) >= 1 && Number(cardHeight) <= 4) ? (Number(cardHeight) as CardHeight) : 2;
   const padding = getCardPadding(effectiveHeight, layoutDensity);
   const isH1 = effectiveHeight === 1;
@@ -241,9 +244,13 @@ export const GroupedIncomeCard: React.FC<GroupedCardProps> = ({
     : loadRentalProperties();
   const rentalGrossIncome = rentalPropsList.reduce((sum, p) => sum + calculateRentalMetrics(p).grossMonthlyRent, 0);
 
-  // Filter true income transactions (Salary, Direct Deposit, Dividends, Interest)
-  // Strictly filter out Zelle, Venmo, CashApp, and internal transfers
-  const trueIncomeTxs = transactions.filter(tx => isTrueIncomeTransaction(tx, accounts));
+  // Filter true income transactions (reusing precomputed rollups when provided)
+  const trueIncomeTxs = React.useMemo(
+    () =>
+      incomeTransactions ??
+      transactions.filter((tx) => isTrueIncomeTransaction(tx, accounts, classifications, transactions)),
+    [incomeTransactions, transactions, accounts, classifications]
+  );
   const incomeMonthsCount = Math.max(1, new Set(trueIncomeTxs.map(tx => String(tx.date || '').slice(0, 7)).filter(Boolean)).size);
 
   const baseEarnedIncome = trueIncomeTxs.length > 0
@@ -372,13 +379,13 @@ export const GroupedIncomeCard: React.FC<GroupedCardProps> = ({
       )}
     </div>
   );
-};
+});
 
 // =========================================================================
 // 3. GROUPED INVESTMENTS CARD (ov_group_investments)
 // Combines all taxable brokerage and non-retirement investment accounts
 // =========================================================================
-export const GroupedInvestmentsCard: React.FC<GroupedCardProps> = ({
+export const GroupedInvestmentsCard: React.FC<GroupedCardProps> = React.memo(function GroupedInvestmentsCard({
   cardHeight = 2,
   cardWidth = 'medium',
   layoutDensity,
@@ -388,7 +395,7 @@ export const GroupedInvestmentsCard: React.FC<GroupedCardProps> = ({
   isSimpleFinConnected = false,
   classifications = {},
   setActiveTab,
-}) => {
+}) {
   const effectiveHeight: CardHeight = (Number(cardHeight) >= 1 && Number(cardHeight) <= 4) ? (Number(cardHeight) as CardHeight) : 2;
   const padding = getCardPadding(effectiveHeight, layoutDensity);
   const isH1 = effectiveHeight === 1;
@@ -527,13 +534,13 @@ export const GroupedInvestmentsCard: React.FC<GroupedCardProps> = ({
       )}
     </div>
   );
-};
+});
 
 // =========================================================================
 // 4. GROUPED RETIREMENT CARD (ov_group_retirement)
 // Combines all 401(k), 403(b), Roth IRAs, Traditional IRAs, and HSAs
 // =========================================================================
-export const GroupedRetirementCard: React.FC<GroupedCardProps> = ({
+export const GroupedRetirementCard: React.FC<GroupedCardProps> = React.memo(function GroupedRetirementCard({
   cardHeight = 2,
   cardWidth = 'medium',
   layoutDensity,
@@ -542,7 +549,7 @@ export const GroupedRetirementCard: React.FC<GroupedCardProps> = ({
   isSimpleFinConnected = false,
   classifications = {},
   setActiveTab,
-}) => {
+}) {
   const effectiveHeight: CardHeight = (Number(cardHeight) >= 1 && Number(cardHeight) <= 4) ? (Number(cardHeight) as CardHeight) : 2;
   const padding = getCardPadding(effectiveHeight, layoutDensity);
   const isH1 = effectiveHeight === 1;
@@ -681,13 +688,13 @@ export const GroupedRetirementCard: React.FC<GroupedCardProps> = ({
       )}
     </div>
   );
-};
+});
 
 // =========================================================================
 // 5. GROUPED CASH & LIQUIDITY CARD (ov_group_cash)
 // Combines all checking, savings, HYSA, and depository accounts
 // =========================================================================
-export const GroupedCashCard: React.FC<GroupedCardProps> = ({
+export const GroupedCashCard: React.FC<GroupedCardProps> = React.memo(function GroupedCashCard({
   cardHeight = 2,
   cardWidth = 'medium',
   layoutDensity,
@@ -697,7 +704,7 @@ export const GroupedCashCard: React.FC<GroupedCardProps> = ({
   isSimpleFinConnected = false,
   classifications = {},
   setActiveTab,
-}) => {
+}) {
   const effectiveHeight: CardHeight = (Number(cardHeight) >= 1 && Number(cardHeight) <= 4) ? (Number(cardHeight) as CardHeight) : 2;
   const padding = getCardPadding(effectiveHeight, layoutDensity);
   const isH1 = effectiveHeight === 1;
@@ -838,5 +845,5 @@ export const GroupedCashCard: React.FC<GroupedCardProps> = ({
       )}
     </div>
   );
-};
+});
 

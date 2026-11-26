@@ -80,7 +80,7 @@ export const RecurringSubscriptionsCard: React.FC<CardProps> = ({
   THEME,
   accounts = [],
   transactions = [],
-  recurringExpensesList = [],
+  recurringExpensesList,
   totalMonthlyRecurring = 0,
   isSimpleFinConnected = false,
   cardId = 'spend_recurring_expenses',
@@ -136,15 +136,26 @@ export const RecurringSubscriptionsCard: React.FC<CardProps> = ({
   const [newSubDueDay, setNewSubDueDay] = useState<number>(15);
   const [newSubPaidFrom, setNewSubPaidFrom] = useState('');
 
-  // Persist custom subscriptions
+  const didMountSubsRef = React.useRef(false);
+  const didMountPausedRef = React.useRef(false);
+
+  // Persist custom subscriptions (skip redundant write on initial mount)
   useEffect(() => {
+    if (!didMountSubsRef.current) {
+      didMountSubsRef.current = true;
+      return;
+    }
     if (typeof window !== 'undefined' && window.localStorage) {
       localStorage.setItem(CUSTOM_SUBSCRIPTIONS_KEY, JSON.stringify(customSubs));
     }
   }, [customSubs]);
 
-  // Persist paused IDs
+  // Persist paused IDs (skip redundant write on initial mount)
   useEffect(() => {
+    if (!didMountPausedRef.current) {
+      didMountPausedRef.current = true;
+      return;
+    }
     if (typeof window !== 'undefined' && window.localStorage) {
       localStorage.setItem(PAUSED_SUBSCRIPTIONS_KEY, JSON.stringify(pausedIds));
     }
@@ -155,8 +166,8 @@ export const RecurringSubscriptionsCard: React.FC<CardProps> = ({
     const list: SubscriptionItem[] = [];
     const seenNames = new Set<string>();
 
-    // 1. Auto-detected from live transactions only if recurringExpensesList wasn't already supplied
-    const autoDetected = (recurringExpensesList && recurringExpensesList.length > 0)
+    // 1. Auto-detected from live transactions only if recurringExpensesList prop was not supplied
+    const autoDetected = Array.isArray(recurringExpensesList)
       ? []
       : detectRecurringObligations(transactions);
     autoDetected.forEach(item => {
@@ -178,7 +189,7 @@ export const RecurringSubscriptionsCard: React.FC<CardProps> = ({
     });
 
     // 2. Add from props.recurringExpensesList if provided
-    recurringExpensesList.forEach(item => {
+    (recurringExpensesList || []).forEach(item => {
       const normName = (item.name || item.description || '').trim().toLowerCase();
       if (normName && !seenNames.has(normName)) {
         seenNames.add(normName);

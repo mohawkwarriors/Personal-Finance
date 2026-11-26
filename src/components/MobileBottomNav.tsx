@@ -53,12 +53,12 @@ function getTabIcon(id: AppTabId, className = 'w-4 h-4') {
   }
 }
 
-export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
+export const MobileBottomNav: React.FC<MobileBottomNavProps> = React.memo(function MobileBottomNav({
   activeTab,
   visibleTabs,
   tabBalances,
   onSelectTab,
-}) => {
+}) {
   const [isMoreOpen, setIsMoreOpen] = useState(false);
   useModalBehavior(isMoreOpen, () => setIsMoreOpen(false));
 
@@ -203,4 +203,4 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
       </nav>
     </>
   );
-};
+});

@@ -162,6 +162,15 @@ function saveGraphAccounts(cardId: string, ids: string[]) {
   }).catch(() => {});
 }
 
+function areStringArraysEqual(a: string[], b: string[]): boolean {
+  if (a === b) return true;
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] !== b[i]) return false;
+  }
+  return true;
+}
+
 function useSyncedGraphAccounts(
   cardId: string,
   candidateAccounts: any[],
@@ -171,6 +180,10 @@ function useSyncedGraphAccounts(
     const defaultIds = candidateAccounts.map((a) => a.id);
     return getSavedGraphAccounts(cardId, defaultIds);
   });
+
+  const setSelectedIdsIfChanged = (next: string[]) => {
+    setSelectedIds((prev) => (areStringArraysEqual(prev, next) ? prev : next));
+  };
 
   useEffect(() => {
     const syncFromStorageOrDefaults = () => {
@@ -185,7 +198,7 @@ function useSyncedGraphAccounts(
       } catch {}
 
       if (rawSaved === null) {
-        setSelectedIds(candidateIds);
+        setSelectedIdsIfChanged(candidateIds);
         return;
       }
 
@@ -195,21 +208,21 @@ function useSyncedGraphAccounts(
           // If user explicitly saved an empty selection ("None"), preserve it.
           // If saved IDs are stale demo_* IDs while live accounts are now loaded, reset to live IDs.
           if (parsed.length === 0) {
-            setSelectedIds([]);
+            setSelectedIdsIfChanged([]);
             return;
           }
           const candidateSet = new Set(candidateIds);
           const validSaved = parsed.filter((id: string) => candidateSet.has(id));
           if (validSaved.length > 0) {
-            setSelectedIds(validSaved);
+            setSelectedIdsIfChanged(validSaved);
           } else if (hasLiveAccounts && parsed.every((id: string) => String(id).startsWith('demo_'))) {
-            setSelectedIds(candidateIds);
+            setSelectedIdsIfChanged(candidateIds);
           } else {
-            setSelectedIds([]);
+            setSelectedIdsIfChanged([]);
           }
         }
       } catch {
-        setSelectedIds(candidateIds);
+        setSelectedIdsIfChanged(candidateIds);
       }
     };
 
@@ -274,10 +287,8 @@ interface AssetsLiabilitiesHistoryCardProps extends CommonProps {
   rentalProperties?: any[];
 }
 
-export const AssetsLiabilitiesHistoryCard: React.FC<AssetsLiabilitiesHistoryCardProps> = (props) => {
+export const AssetsLiabilitiesHistoryCard: React.FC<AssetsLiabilitiesHistoryCardProps> = React.memo(function AssetsLiabilitiesHistoryCard(props) {
   const { cardHeight, THEME, accountsList, classifications, isSimpleFinConnected, padding, isH1, getTitle, rentalProperties = [] } = props;
-  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
-  const containerRef = useRef<HTMLDivElement>(null);
 
   const hasLiveAccounts = accountsList.length > 0;
   const candidateAccounts = useMemo(() => {
@@ -329,16 +340,6 @@ export const AssetsLiabilitiesHistoryCard: React.FC<AssetsLiabilitiesHistoryCard
     candidateAccounts,
     hasLiveAccounts
   );
-
-  useEffect(() => {
-    function handleClickOutside(event: MouseEvent) {
-      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
-        setIsSettingsOpen(false);
-      }
-    }
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, []);
 
   const isLiabilityAccount = (a: any) => {
     const bal = Number(a.balance);
@@ -493,7 +494,7 @@ export const AssetsLiabilitiesHistoryCard: React.FC<AssetsLiabilitiesHistoryCard
       )}
     </div>
   );
-};
+});
 
 
 // -------------------------------------------------------------------------
@@ -506,10 +507,8 @@ interface CashMonthlyTrendCardProps extends CommonProps {
   transactions?: any[];
 }
 
-export const CashMonthlyTrendCard: React.FC<CashMonthlyTrendCardProps> = (props) => {
+export const CashMonthlyTrendCard: React.FC<CashMonthlyTrendCardProps> = React.memo(function CashMonthlyTrendCard(props) {
   const { cardHeight, THEME, accountsList, classifications, isSimpleFinConnected, padding, isH1, getTitle } = props;
-  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
-  const containerRef = useRef<HTMLDivElement>(null);
 
   const hasLiveAccounts = accountsList.length > 0;
   const candidateAccounts = useMemo(() => {
@@ -538,16 +537,6 @@ export const CashMonthlyTrendCard: React.FC<CashMonthlyTrendCardProps> = (props)
     setGranularity(opt);
     savePlotGranularity('cash_monthly_trend', opt);
   };
-
-  useEffect(() => {
-    function handleClickOutside(event: MouseEvent) {
-      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
-        setIsSettingsOpen(false);
-      }
-    }
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, []);
 
   const activeTotal = useMemo(() => {
     return candidateAccounts.filter(a => selectedIds.includes(a.id)).reduce((sum, a) => sum + Math.max(0, Number(a.balance) || 0), 0);
@@ -737,7 +726,7 @@ export const CashMonthlyTrendCard: React.FC<CashMonthlyTrendCardProps> = (props)
       )}
     </div>
   );
-};
+});
 
 
 // -------------------------------------------------------------------------
@@ -751,10 +740,8 @@ interface InvestPortfolioTrendCardProps extends CommonProps {
   setInvestmentsViewMode: (mode: 'breakout' | 'total' | 'vanguard' | 'fidelity') => void;
 }
 
-export const InvestPortfolioTrendCard: React.FC<InvestPortfolioTrendCardProps> = (props) => {
+export const InvestPortfolioTrendCard: React.FC<InvestPortfolioTrendCardProps> = React.memo(function InvestPortfolioTrendCard(props) {
   const { cardHeight, THEME, accountsList, classifications, ownership, isSimpleFinConnected, padding, isH1, getTitle } = props;
-  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
-  const containerRef = useRef<HTMLDivElement>(null);
 
   const hasLiveAccounts = accountsList.length > 0;
   const candidateAccounts = useMemo(() => {
@@ -788,16 +775,6 @@ export const InvestPortfolioTrendCard: React.FC<InvestPortfolioTrendCardProps> =
     setGranularity(opt);
     savePlotGranularity('inv_portfolio_trend', opt);
   };
-
-  useEffect(() => {
-    function handleClickOutside(event: MouseEvent) {
-      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
-        setIsSettingsOpen(false);
-      }
-    }
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, []);
 
   const fullSaahir = useMemo(() => candidateAccounts.filter(a => getAccountOwnership(a, ownership) === 'saahir').reduce((sum, a) => sum + Math.max(0, Number(a.balance) || 0), 0), [candidateAccounts, ownership]);
   const fullYasmeen = useMemo(() => candidateAccounts.filter(a => getAccountOwnership(a, ownership) === 'yasmeen').reduce((sum, a) => sum + Math.max(0, Number(a.balance) || 0), 0), [candidateAccounts, ownership]);
@@ -1076,7 +1053,7 @@ export const InvestPortfolioTrendCard: React.FC<InvestPortfolioTrendCardProps> =
       )}
     </div>
   );
-};
+});
 
 
 // -------------------------------------------------------------------------
@@ -1096,11 +1073,9 @@ interface RetirementMonthlyTrendCardProps extends CommonProps {
   setRetirementChartHorizon?: (horizon: 'trend' | 'projection') => void;
 }
 
-export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProps> = (props) => {
+export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProps> = React.memo(function RetirementMonthlyTrendCard(props) {
   const { cardHeight, THEME, accountsList, classifications, ownership, isSimpleFinConnected, padding, isH1, getTitle } = props;
-  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isOptionsOpen, setIsOptionsOpen] = useState(false);
-  const containerRef = useRef<HTMLDivElement>(null);
 
   // Local card-only ownership filter so toggling it changes only this card's graph while other cards remain as is
   const [cardPersonFilter, setCardPersonFilter] = useState<'joint' | 'saahir' | 'yasmeen'>('joint');
@@ -1147,16 +1122,6 @@ export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProp
     setGranularity(opt);
     savePlotGranularity('inv_retirement_bento', opt);
   };
-
-  useEffect(() => {
-    function handleClickOutside(event: MouseEvent) {
-      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
-        setIsSettingsOpen(false);
-      }
-    }
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, []);
 
   const fullEmp = useMemo(() => allRetirementAccounts.filter(a => a.type !== 'roth_ira' && !a.name.toLowerCase().includes('roth')).reduce((sum, a) => sum + Math.max(0, Number(a.balance) || 0), 0), [allRetirementAccounts]);
   const fullRoth = useMemo(() => allRetirementAccounts.filter(a => a.type === 'roth_ira' || a.name.toLowerCase().includes('roth')).reduce((sum, a) => sum + Math.max(0, Number(a.balance) || 0), 0), [allRetirementAccounts]);
@@ -1481,7 +1446,7 @@ export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProp
       )}
     </div>
   );
-};
+});
 
 // =========================================================================
 // 5. Retirement Projection Card
@@ -1495,7 +1460,7 @@ export interface RetirementProjectionCardProps extends CommonProps {
   retirementTotalMonthlyContribution: number;
 }
 
-export const RetirementProjectionCard: React.FC<RetirementProjectionCardProps> = (props) => {
+export const RetirementProjectionCard: React.FC<RetirementProjectionCardProps> = React.memo(function RetirementProjectionCard(props) {
   const { cardHeight, THEME, padding, isH1 } = props;
   const [isOptionsOpen, setIsOptionsOpen] = useState(false);
   const retProjNestGradId = useStableGradientId('invRetProjNestGrad');
@@ -1682,4 +1647,4 @@ export const RetirementProjectionCard: React.FC<RetirementProjectionCardProps> =
       )}
     </div>
   );
-};
+});

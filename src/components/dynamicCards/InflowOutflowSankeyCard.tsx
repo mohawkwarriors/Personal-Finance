@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useId, useMemo, useState } from 'react';
 import { GitFork, Calendar, Clock } from 'lucide-react';
 import clsx from 'clsx';
 import {
@@ -13,8 +13,8 @@ import {
   calculateInvestmentCashflow,
   calculateTrailingYearMonthlyBurn,
   deduplicateAndSanitizeTransactions,
+  filterVisibleSanitizedTransactions,
   getCategoryPieColor,
-  isTransactionMatchForAccount,
   isTrueIncomeTransaction,
 } from '../../lib/transactionUtils';
 import {
@@ -130,6 +130,7 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
     isSimpleFinConnected = false,
     customTitle,
   }) {
+    const sankeyUid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
     const density = normalizeDensity(layoutDensity);
     const padding = getCardPadding(cardHeight, density);
     const isH1 = cardHeight === 1;
@@ -142,19 +143,18 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
     const [periodMode, setPeriodMode] = useState<SankeyPeriodMode>('12m');
     const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null);
 
-    // Filter out hidden accounts by both accountId and matched account name/ref
-    const visibleTransactions = useMemo(() => {
-      const hasHidden = Object.values(visibility).some(Boolean);
-      if (!hasHidden) return transactions;
-      const hiddenAccounts = accounts.filter((a: any) => a?.id && visibility[a.id]);
-      return transactions.filter((tx: any) => {
-        if (tx?.accountId && visibility[tx.accountId]) return false;
-        if (hiddenAccounts.length > 0 && hiddenAccounts.some((acc: any) => isTransactionMatchForAccount(tx, acc))) {
-          return false;
-        }
-        return true;
-      });
-    }, [transactions, visibility, accounts]);
+    // Preserve WeakMap cache reference when transactions are already pre-filtered at root
+    const visibleTransactions = useMemo(
+      () =>
+        filterVisibleSanitizedTransactions(
+          transactions,
+          accounts,
+          accounts,
+          visibility,
+          classifications
+        ),
+      [transactions, visibility, accounts, classifications]
+    );
 
     // Rental Properties gross monthly income (suppress untouched Simpsons demo duplex in live mode)
     const rentalPropsList = useMemo(() => {
@@ -938,13 +938,13 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
             >
               <defs>
                 {svgLayout.leftLinks.map((link) => (
-                  <linearGradient key={`grad_${link.id}`} id={`grad_${link.id}`} x1="0%" y1="0%" x2="100%" y2="0%">
+                  <linearGradient key={`grad_${sankeyUid}_${link.id}`} id={`grad_${sankeyUid}_${link.id}`} x1="0%" y1="0%" x2="100%" y2="0%">
                     <stop offset="0%" stopColor={link.color} stopOpacity={0.62} />
                     <stop offset="100%" stopColor={link.color} stopOpacity={0.28} />
                   </linearGradient>
                 ))}
                 {svgLayout.rightLinks.map((link) => (
-                  <linearGradient key={`grad_${link.id}`} id={`grad_${link.id}`} x1="0%" y1="0%" x2="100%" y2="0%">
+                  <linearGradient key={`grad_${sankeyUid}_${link.id}`} id={`grad_${sankeyUid}_${link.id}`} x1="0%" y1="0%" x2="100%" y2="0%">
                     <stop offset="0%" stopColor={link.color} stopOpacity={0.28} />
                     <stop offset="100%" stopColor={link.color} stopOpacity={0.62} />
                   </linearGradient>
@@ -959,7 +959,7 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
                   <path
                     key={link.id}
                     d={link.path}
-                    fill={`url(#grad_${link.id})`}
+                    fill={`url(#grad_${sankeyUid}_${link.id})`}
                     fillOpacity={isHovered ? 1 : isDimmed ? 0.2 : 0.85}
                     stroke={link.color}
                     strokeOpacity={isHovered ? 0.9 : 0.25}
@@ -979,7 +979,7 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
                   <path
                     key={link.id}
                     d={link.path}
-                    fill={`url(#grad_${link.id})`}
+                    fill={`url(#grad_${sankeyUid}_${link.id})`}
                     fillOpacity={isHovered ? 1 : isDimmed ? 0.2 : 0.85}
                     stroke={link.color}
                     strokeOpacity={isHovered ? 0.9 : 0.25}
