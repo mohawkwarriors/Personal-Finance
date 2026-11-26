@@ -411,10 +411,15 @@ export function getCardHeightPx(height: CardHeight, densityInput?: string): numb
   }
 }
 
-export function getCardColSpanClass(size: CardSize): string {
+export function getCardColSpanClass(
+  size: CardSize,
+  options?: { mobileTwoUp?: boolean }
+): string {
   switch (size) {
     case 'small':
-      return 'col-span-12 md:col-span-4'; // 1/3 width
+      return options?.mobileTwoUp
+        ? 'col-span-6 md:col-span-6 lg:col-span-4'
+        : 'col-span-12 md:col-span-6 lg:col-span-4'; // 2-up on mobile when paired, 1/2 on tablet, 1/3 on desktop
     case 'medium':
       return 'col-span-12 md:col-span-6'; // half width
     case 'large':

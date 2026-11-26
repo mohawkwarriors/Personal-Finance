@@ -46,7 +46,7 @@ const GraphAccountFilterPortal: React.FC<{
       <button
         type="button"
         onClick={() => setIsOpen(!isOpen)}
-        className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg text-[11px] text-[#A1A1AA] hover:text-[#F4F4F5] bg-[#27272A]/40 hover:bg-[#27272A]/80 border border-[#3F3F46]/30 transition-all cursor-pointer font-medium"
+        className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-[6px] text-[11px] text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] hover:border-[var(--pf-border-strong)] transition-colors cursor-pointer font-medium"
         title={buttonTitle}
       >
         <span>Accounts ({selectedIds.length}/{candidateAccounts.length})</span>
@@ -55,26 +55,26 @@ const GraphAccountFilterPortal: React.FC<{
 
       {isOpen && typeof document !== 'undefined' && createPortal(
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4"
           onClick={() => setIsOpen(false)}
           role="dialog"
           aria-modal="true"
         >
           <div
-            className="w-full max-w-sm bg-[#18181B] border border-[#27272A] rounded-2xl shadow-2xl p-4 flex flex-col gap-2.5 text-[#F4F4F5]"
+            className="w-full max-w-sm bg-[var(--pf-surface)] border border-[var(--pf-border-strong)] rounded-[10px] shadow-2xl p-4 flex flex-col gap-2.5 text-[var(--pf-ink)]"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between border-b border-[#27272A] pb-2.5">
-              <span className="text-xs font-semibold text-white">{title}</span>
+            <div className="flex items-center justify-between border-b border-[var(--pf-border)] pb-2.5">
+              <span className="text-xs font-semibold text-[var(--pf-ink)]">{title}</span>
               <div className="flex items-center gap-2">
-                <button type="button" onClick={selectAll} className="text-[11px] text-blue-400 hover:underline cursor-pointer">All</button>
-                <span className="text-[10px] text-zinc-600">·</span>
-                <button type="button" onClick={selectNone} className="text-[11px] text-blue-400 hover:underline cursor-pointer">None</button>
+                <button type="button" onClick={selectAll} className="text-[11px] text-[var(--pf-accent-ink)] hover:underline cursor-pointer">All</button>
+                <span className="text-[10px] text-[var(--pf-ink-muted)]">·</span>
+                <button type="button" onClick={selectNone} className="text-[11px] text-[var(--pf-accent-ink)] hover:underline cursor-pointer">None</button>
                 <button
                   type="button"
                   onClick={() => setIsOpen(false)}
                   aria-label="Close account filter"
-                  className="text-zinc-400 hover:text-white ml-1 cursor-pointer"
+                  className="text-[var(--pf-ink-muted)] hover:text-[var(--pf-ink)] ml-1 cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -84,20 +84,20 @@ const GraphAccountFilterPortal: React.FC<{
               {candidateAccounts.map((a) => {
                 const bal = Number(a.balance) || 0;
                 const balColor = showNegativeColor
-                  ? (bal < 0 ? 'text-rose-400' : 'text-emerald-400')
+                  ? (bal < 0 ? 'text-[var(--pf-neg-ink)]' : 'text-[var(--pf-pos-ink)]')
                   : positiveColorClass;
                 return (
-                  <label key={a.id} className="flex items-center justify-between p-1.5 rounded-lg hover:bg-[#27272A] cursor-pointer text-xs transition-colors">
+                  <label key={a.id} className="flex items-center justify-between p-1.5 rounded-[6px] hover:bg-[var(--pf-surface-alt)] cursor-pointer text-xs transition-colors">
                     <div className="flex items-center gap-2 min-w-0 pr-2">
                       <input
                         type="checkbox"
                         checked={selectedIds.includes(a.id)}
                         onChange={() => toggleAccount(a.id)}
-                        className="rounded border-[#3F3F46] bg-[#18181B] text-[#10B981] focus:ring-emerald-500/20 cursor-pointer"
+                        className="rounded border-[var(--pf-border-strong)] bg-[var(--pf-surface-alt)] text-[var(--pf-accent)] cursor-pointer"
                       />
                       <div className="truncate">
-                        <span className="font-medium text-[#F4F4F5] truncate block">{a.name}</span>
-                        {a.orgName && <span className="text-[9px] text-zinc-500 block leading-none">{a.orgName}</span>}
+                        <span className="font-medium text-[var(--pf-ink)] truncate block">{a.name}</span>
+                        {a.orgName && <span className="text-[9px] text-[var(--pf-ink-muted)] block leading-none">{a.orgName}</span>}
                       </div>
                     </div>
                     <span className={clsx('font-mono tabular-nums text-[11px]', balColor)}>

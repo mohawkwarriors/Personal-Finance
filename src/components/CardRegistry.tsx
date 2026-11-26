@@ -12,6 +12,7 @@ import {
 import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, BarChart, Bar, ReferenceLine } from 'recharts';
 import clsx from 'clsx';
 import { format } from 'date-fns';
+import { CurrencyDisplay } from './CurrencyDisplay';
 import {
   cleanTransactionName,
   formatSmartDate,
@@ -235,6 +236,7 @@ export interface CardRenderProps {
   computedRollups?: {
     totalRentalValue: number;
     totalRentalMonthlyIncome: number;
+    totalRentalNetCashflow?: number;
     totalRentalLiabilities: number;
     liquidAccounts: any[];
     realLiquidCash: number;
@@ -1747,18 +1749,22 @@ export function renderCardComponent(
       return (
         <div key="ov_stat_networth" className={clsx("w-full h-full flex flex-col justify-center select-text", padding)}>
           <div className="flex items-center gap-2 min-w-0">
-            <div className="w-6 h-6 rounded-md bg-zinc-800/60 border border-white/[0.05] flex items-center justify-center shrink-0">
-              <Wallet className="w-3.5 h-3.5 text-zinc-400" />
+            <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-[6px] bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] flex items-center justify-center shrink-0">
+              <Wallet className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[var(--pf-ink-muted)]" />
             </div>
-            <span className={clsx("text-xs md:text-sm font-medium truncate", THEME.textSecondary)}>
+            <span className="text-[11px] sm:text-xs md:text-sm font-medium truncate text-[var(--pf-ink-sec)]">
               {getTitle('ov_stat_networth', 'Net Worth')}
             </span>
           </div>
 
           <div className="mt-2">
-            <div className={clsx(isH1 ? "text-xl sm:text-2xl" : isH2 ? "text-2xl sm:text-3xl" : "text-3xl sm:text-4xl", "font-semibold tracking-tight tabular-nums text-[#F4F4F5]")}>
-              {netWorthVal < 0 ? '-' : ''}${Math.abs(netWorthVal).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-            </div>
+            <CurrencyDisplay
+              value={netWorthVal}
+              className={clsx(
+                isH1 ? "text-[16px] sm:text-xl md:text-2xl" : isH2 ? "text-xl sm:text-2xl md:text-3xl" : "text-2xl sm:text-3xl md:text-4xl",
+                "font-semibold text-[var(--pf-ink)]"
+              )}
+            />
           </div>
         </div>
       );
@@ -1770,18 +1776,22 @@ export function renderCardComponent(
       return (
         <div key="ov_stat_cash" className={clsx("w-full h-full flex flex-col justify-center select-text", padding)}>
           <div className="flex items-center gap-2 min-w-0">
-            <div className="w-6 h-6 rounded-md bg-zinc-800/60 border border-white/[0.05] flex items-center justify-center shrink-0">
-              <Banknote className="w-3.5 h-3.5 text-zinc-400" />
+            <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-[6px] bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] flex items-center justify-center shrink-0">
+              <Banknote className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[var(--pf-ink-muted)]" />
             </div>
-            <span className={clsx("text-xs md:text-sm font-medium truncate", THEME.textSecondary)}>
+            <span className="text-[11px] sm:text-xs md:text-sm font-medium truncate text-[var(--pf-ink-sec)]">
               {getTitle('ov_stat_cash', 'Cash Balance')}
             </span>
           </div>
 
           <div className="mt-2">
-            <div className={clsx(isH1 ? "text-xl sm:text-2xl" : isH2 ? "text-2xl sm:text-3xl" : "text-3xl sm:text-4xl", "font-semibold tracking-tight tabular-nums text-[#F4F4F5]")}>
-              {cashVal < 0 ? '-' : ''}${Math.abs(cashVal).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-            </div>
+            <CurrencyDisplay
+              value={cashVal}
+              className={clsx(
+                isH1 ? "text-[16px] sm:text-xl md:text-2xl" : isH2 ? "text-xl sm:text-2xl md:text-3xl" : "text-2xl sm:text-3xl md:text-4xl",
+                "font-semibold text-[var(--pf-ink)]"
+              )}
+            />
           </div>
         </div>
       );
@@ -1793,18 +1803,22 @@ export function renderCardComponent(
       return (
         <div key="ov_stat_investments" className={clsx("w-full h-full flex flex-col justify-center select-text", padding)}>
           <div className="flex items-center gap-2 min-w-0">
-            <div className="w-6 h-6 rounded-md bg-zinc-800/60 border border-white/[0.05] flex items-center justify-center shrink-0">
-              <LineChart className="w-3.5 h-3.5 text-zinc-400" />
+            <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-[6px] bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] flex items-center justify-center shrink-0">
+              <LineChart className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[var(--pf-ink-muted)]" />
             </div>
-            <span className={clsx("text-xs md:text-sm font-medium truncate", THEME.textSecondary)}>
+            <span className="text-[11px] sm:text-xs md:text-sm font-medium truncate text-[var(--pf-ink-sec)]">
               {getTitle('ov_stat_investments', 'Investments')}
             </span>
           </div>
 
           <div className="mt-2">
-            <div className={clsx(isH1 ? "text-xl sm:text-2xl" : isH2 ? "text-2xl sm:text-3xl" : "text-3xl sm:text-4xl", "font-semibold tracking-tight tabular-nums text-[#F4F4F5]")}>
-              ${displayTotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-            </div>
+            <CurrencyDisplay
+              value={displayTotal}
+              className={clsx(
+                isH1 ? "text-[16px] sm:text-xl md:text-2xl" : isH2 ? "text-xl sm:text-2xl md:text-3xl" : "text-2xl sm:text-3xl md:text-4xl",
+                "font-semibold text-[var(--pf-ink)]"
+              )}
+            />
           </div>
         </div>
       );
@@ -1817,18 +1831,22 @@ export function renderCardComponent(
       return (
         <div key="ov_stat_retirement" className={clsx("w-full h-full flex flex-col justify-center select-text", padding)}>
           <div className="flex items-center gap-2 min-w-0">
-            <div className="w-6 h-6 rounded-md bg-zinc-800/60 border border-white/[0.05] flex items-center justify-center shrink-0">
-              <PiggyBank className="w-3.5 h-3.5 text-zinc-400" />
+            <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-[6px] bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] flex items-center justify-center shrink-0">
+              <PiggyBank className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[var(--pf-ink-muted)]" />
             </div>
-            <span className={clsx("text-xs md:text-sm font-medium truncate", THEME.textSecondary)}>
+            <span className="text-[11px] sm:text-xs md:text-sm font-medium truncate text-[var(--pf-ink-sec)]">
               {getTitle('ov_stat_retirement', 'Retirement')}
             </span>
           </div>
 
           <div className="mt-2">
-            <div className={clsx(isH1 ? "text-xl sm:text-2xl" : isH2 ? "text-2xl sm:text-3xl" : "text-3xl sm:text-4xl", "font-semibold tracking-tight tabular-nums text-[#F4F4F5]")}>
-              ${displayTotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-            </div>
+            <CurrencyDisplay
+              value={displayTotal}
+              className={clsx(
+                isH1 ? "text-[16px] sm:text-xl md:text-2xl" : isH2 ? "text-xl sm:text-2xl md:text-3xl" : "text-2xl sm:text-3xl md:text-4xl",
+                "font-semibold text-[var(--pf-ink)]"
+              )}
+            />
           </div>
         </div>
       );
@@ -1840,18 +1858,23 @@ export function renderCardComponent(
       return (
         <div key="ov_stat_inflow" className={clsx("w-full h-full flex flex-col justify-center select-text", padding)}>
           <div className="flex items-center gap-2 min-w-0">
-            <div className="w-6 h-6 rounded-md bg-zinc-800/60 border border-white/[0.05] flex items-center justify-center shrink-0">
-              <ArrowDownCircle className="w-3.5 h-3.5 text-emerald-400" />
+            <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-[6px] bg-[var(--pf-pos-bg)] border border-[var(--pf-pos)]/20 flex items-center justify-center shrink-0">
+              <ArrowDownCircle className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[var(--pf-pos-ink)]" />
             </div>
-            <span className={clsx("text-xs md:text-sm font-medium truncate", THEME.textSecondary)}>
+            <span className="text-[11px] sm:text-xs md:text-sm font-medium truncate text-[var(--pf-ink-sec)]">
               {getTitle('ov_stat_inflow', 'Monthly Inflow')}
             </span>
           </div>
 
           <div className="mt-2">
-            <div className={clsx(isH1 ? "text-xl sm:text-2xl" : isH2 ? "text-2xl sm:text-3xl" : "text-3xl sm:text-4xl", "font-semibold tracking-tight tabular-nums text-[#F4F4F5]")}>
-              +${inflowVal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-            </div>
+            <CurrencyDisplay
+              value={inflowVal}
+              showSign="always"
+              className={clsx(
+                isH1 ? "text-[16px] sm:text-xl md:text-2xl" : isH2 ? "text-xl sm:text-2xl md:text-3xl" : "text-2xl sm:text-3xl md:text-4xl",
+                "font-semibold text-[var(--pf-ink)]"
+              )}
+            />
           </div>
         </div>
       );
@@ -1861,18 +1884,22 @@ export function renderCardComponent(
       return (
         <div key="ov_stat_spending" className={clsx("w-full h-full flex flex-col justify-center select-text", padding)}>
           <div className="flex items-center gap-2 min-w-0">
-            <div className="w-6 h-6 rounded-md bg-zinc-800/60 border border-white/[0.05] flex items-center justify-center shrink-0">
-              <ArrowUpCircle className="w-3.5 h-3.5 text-rose-400" />
+            <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-[6px] bg-[var(--pf-neg-bg)] border border-[var(--pf-neg)]/20 flex items-center justify-center shrink-0">
+              <ArrowUpCircle className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[var(--pf-neg-ink)]" />
             </div>
-            <span className={clsx("text-xs md:text-sm font-medium truncate", THEME.textSecondary)}>
+            <span className="text-[11px] sm:text-xs md:text-sm font-medium truncate text-[var(--pf-ink-sec)]">
               {getTitle('ov_stat_spending', 'Monthly Spending')}
             </span>
           </div>
 
           <div className="mt-2">
-            <div className={clsx(isH1 ? "text-xl sm:text-2xl" : isH2 ? "text-2xl sm:text-3xl" : "text-3xl sm:text-4xl", "font-semibold tracking-tight tabular-nums text-[#F4F4F5]")}>
-              {realSpending > 0 ? '-' : ''}${Math.abs(realSpending).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-            </div>
+            <CurrencyDisplay
+              value={realSpending > 0 ? -Math.abs(realSpending) : 0}
+              className={clsx(
+                isH1 ? "text-[16px] sm:text-xl md:text-2xl" : isH2 ? "text-xl sm:text-2xl md:text-3xl" : "text-2xl sm:text-3xl md:text-4xl",
+                "font-semibold text-[var(--pf-ink)]"
+              )}
+            />
           </div>
         </div>
       );

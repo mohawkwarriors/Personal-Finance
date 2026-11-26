@@ -134,6 +134,7 @@ interface MemoizedCardSlotProps {
   activeDensity: DisplayDensity;
   isEditMode: boolean;
   isMobile: boolean;
+  mobileTwoUp: boolean;
   themeMode: 'dark' | 'light';
   activeTitle: string;
   customTitle?: string;
@@ -174,6 +175,7 @@ const MemoizedCardSlot = React.memo<MemoizedCardSlotProps>(
     activeDensity,
     isEditMode,
     isMobile,
+    mobileTwoUp,
     themeMode,
     activeTitle,
     customTitle,
@@ -204,26 +206,26 @@ const MemoizedCardSlot = React.memo<MemoizedCardSlotProps>(
     onHideCard,
   }) {
     const heightPx = getCardHeightPx(height, activeDensity);
-    const colSpan = getCardColSpanClass(size);
+    const colSpan = getCardColSpanClass(size, { mobileTwoUp });
     const isFirst = index === 0;
     const isLast = index === totalVisibleCards - 1;
     const bodyEditMode = isEditMode && cardBodyUsesEditMode(cardId);
 
-    // In Mobile, scale base heights according to active density
+    // In Mobile, scale base heights according to active density (tighter H1 height for 2-up KPI tiles)
     let baseHeightPx = heightPx;
     if (isMobile) {
       if (activeDensity === 'compact') {
-        if (height === 1) baseHeightPx = 118;
+        if (height === 1) baseHeightPx = mobileTwoUp ? 98 : 114;
         else if (height === 2) baseHeightPx = 236;
         else if (height === 3) baseHeightPx = 360;
         else if (height === 4) baseHeightPx = 480;
       } else if (activeDensity === 'spacious') {
-        if (height === 1) baseHeightPx = 150;
+        if (height === 1) baseHeightPx = mobileTwoUp ? 124 : 144;
         else if (height === 2) baseHeightPx = 300;
         else if (height === 3) baseHeightPx = 460;
         else if (height === 4) baseHeightPx = 610;
       } else {
-        if (height === 1) baseHeightPx = 136;
+        if (height === 1) baseHeightPx = mobileTwoUp ? 110 : 128;
         else if (height === 2) baseHeightPx = 266;
         else if (height === 3) baseHeightPx = 411;
         else if (height === 4) baseHeightPx = 545;
@@ -245,16 +247,13 @@ const MemoizedCardSlot = React.memo<MemoizedCardSlotProps>(
         onDragEnd={isEditMode ? onDragEnd : undefined}
         className={clsx(
           colSpan,
-          "bento-card group relative rounded-2xl border transition-colors duration-150 flex flex-col overflow-hidden",
+          "bento-card group relative rounded-[10px] border transition-colors duration-150 flex flex-col overflow-hidden bg-[var(--pf-surface)]",
           isEditMode
-            ? themeMode === 'light'
-              ? "border-blue-400/80 bg-white shadow-sm select-none ring-2 ring-blue-500/15"
-              : "border-blue-500/40 bg-[#111113] shadow-md select-none ring-1 ring-blue-500/25"
-            : themeMode === 'light'
-            ? "border-black/[0.06] bg-white hover:border-black/[0.11] shadow-[0_1px_3px_rgba(0,0,0,0.03),0_4px_12px_rgba(0,0,0,0.02)]"
-            : "border-white/[0.07] bg-[#111113] hover:border-white/[0.12] shadow-[0_1px_2px_rgba(0,0,0,0.4)]",
-          isDragging && "opacity-25 scale-[0.98] ring-2 ring-dashed ring-blue-500 shadow-inner z-10",
-          isDragOver && "ring-2 ring-blue-500 bg-blue-500/[0.05] shadow-2xl shadow-blue-500/25 z-20"
+            ? "border-[var(--pf-accent)]/60 select-none ring-1 ring-[var(--pf-accent)]/30"
+            : "border-[var(--pf-border)] hover:border-[var(--pf-border-strong)]",
+          themeMode === 'light' ? "shadow-[0_1px_2px_rgba(15,23,42,0.04),0_4px_12px_rgba(15,23,42,0.03)]" : "shadow-[0_1px_2px_rgba(0,0,0,0.28)]",
+          isDragging && "opacity-25 scale-[0.98] ring-2 ring-dashed ring-[var(--pf-accent)] shadow-inner z-10",
+          isDragOver && "ring-2 ring-[var(--pf-accent)] bg-[var(--pf-accent-bg)] shadow-2xl z-20"
         )}
         style={{
           gridRow: isMobile ? 'auto' : `span ${height} / span ${height}`,
@@ -265,8 +264,8 @@ const MemoizedCardSlot = React.memo<MemoizedCardSlotProps>(
         {/* Precision Drop Indicator Bars with Location Pill */}
         {isDragOver && dropPosition === 'before' && (
           <div className="absolute -top-1.5 left-0 right-0 z-40 flex items-center justify-center pointer-events-none">
-            <div className="w-full h-1 bg-gradient-to-r from-blue-500 via-indigo-400 to-blue-500 rounded-full shadow-lg shadow-blue-500/60 animate-pulse" />
-            <span className="absolute -top-3 bg-blue-600 text-white font-bold text-[9px] px-2 py-0.5 rounded-full border border-blue-400 shadow-xl flex items-center gap-1">
+            <div className="w-full h-1 bg-[var(--pf-accent)] rounded-full shadow-lg animate-pulse" />
+            <span className="absolute -top-3 bg-[var(--pf-accent)] text-white font-bold text-[9px] px-2 py-0.5 rounded-[4px] shadow-xl flex items-center gap-1">
               <ArrowUp className="w-2.5 h-2.5" />
               <span>Place before #{index + 1}</span>
             </span>
@@ -274,8 +273,8 @@ const MemoizedCardSlot = React.memo<MemoizedCardSlotProps>(
         )}
         {isDragOver && dropPosition === 'after' && (
           <div className="absolute -bottom-1.5 left-0 right-0 z-40 flex items-center justify-center pointer-events-none">
-            <div className="w-full h-1 bg-gradient-to-r from-blue-500 via-indigo-400 to-blue-500 rounded-full shadow-lg shadow-blue-500/60 animate-pulse" />
-            <span className="absolute -bottom-3 bg-blue-600 text-white font-bold text-[9px] px-2 py-0.5 rounded-full border border-blue-400 shadow-xl flex items-center gap-1">
+            <div className="w-full h-1 bg-[var(--pf-accent)] rounded-full shadow-lg animate-pulse" />
+            <span className="absolute -bottom-3 bg-[var(--pf-accent)] text-white font-bold text-[9px] px-2 py-0.5 rounded-[4px] shadow-xl flex items-center gap-1">
               <ArrowDown className="w-2.5 h-2.5" />
               <span>Place after #{index + 1}</span>
             </span>
@@ -284,7 +283,7 @@ const MemoizedCardSlot = React.memo<MemoizedCardSlotProps>(
 
         {/* Edit Mode Control Header Bar: Only shown when Settings is toggled ON */}
         {isEditMode && (
-          <div className="p-2 sm:p-2.5 px-3 border-b border-[#27272A] bg-[#121214] flex flex-wrap items-center justify-between gap-2 flex-shrink-0 z-20">
+          <div className="p-2 sm:p-2.5 px-3 border-b border-[var(--pf-border)] bg-[var(--pf-surface-alt)] flex flex-wrap items-center justify-between gap-2 flex-shrink-0 z-20">
             {/* Left: Drag Handle, Position Jump Selector, Rename Title Input with Auto-Save */}
             <div className="flex items-center gap-2 min-w-0 flex-1 max-w-[290px] sm:max-w-[360px]">
               <div
@@ -293,7 +292,7 @@ const MemoizedCardSlot = React.memo<MemoizedCardSlotProps>(
                 onTouchStart={(e) => onTouchStart(e, index, activeTitle)}
                 onTouchMove={onTouchMove}
                 onTouchEnd={onTouchEnd}
-                className="cursor-grab active:cursor-grabbing p-1.5 rounded-lg text-blue-400 bg-blue-500/10 hover:bg-blue-500/20 border border-blue-500/30 hover:border-blue-500/50 transition-colors shrink-0 active:scale-95 touch-none"
+                className="cursor-grab active:cursor-grabbing p-1.5 rounded-[6px] text-[var(--pf-accent-ink)] bg-[var(--pf-accent-bg)] border border-[var(--pf-accent)]/30 hover:border-[var(--pf-accent)]/60 transition-colors shrink-0 active:scale-95 touch-none"
                 title="Click & drag or touch & drag to reorder"
               >
                 <GripVertical className="w-4 h-4" />
@@ -304,10 +303,10 @@ const MemoizedCardSlot = React.memo<MemoizedCardSlotProps>(
                 <select
                   value={index}
                   onChange={(e) => onMoveCardToPosition(cardId, Number(e.target.value))}
-                  className="appearance-none bg-[#27272A] hover:bg-[#3F3F46] focus:bg-[#18181B] text-[#A1A1AA] hover:text-[#F4F4F5] text-[10px] font-mono font-bold px-1.5 py-0.5 rounded-md border border-[#3F3F46] cursor-pointer transition-colors outline-none text-center"
+                  className="appearance-none bg-[var(--pf-surface)] hover:border-[var(--pf-border-strong)] text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] text-[10px] font-mono font-bold px-1.5 py-0.5 rounded-[4px] border border-[var(--pf-border)] cursor-pointer transition-colors outline-none text-center"
                 >
                   {Array.from({ length: totalVisibleCards }, (_, pIdx) => (
-                    <option key={pIdx} value={pIdx} className="bg-[#18181B] text-white">
+                    <option key={pIdx} value={pIdx}>
                       #{pIdx + 1}
                     </option>
                   ))}
@@ -321,14 +320,14 @@ const MemoizedCardSlot = React.memo<MemoizedCardSlotProps>(
                   onChange={(e) => onTitleChange(cardId, e.target.value)}
                   placeholder="Rename card title..."
                   title="Rename card title (auto-saved)"
-                  className="no-drag w-full text-xs font-semibold text-[#F4F4F5] bg-[#18181B] hover:bg-[#27272A] focus:bg-[#0A0A0C] border border-[#3F3F46] focus:border-blue-400 rounded-md pl-6 pr-6 py-0.5 transition-colors outline-none"
+                  className="no-drag w-full text-xs font-semibold text-[var(--pf-ink)] bg-[var(--pf-surface)] border border-[var(--pf-border)] focus:border-[var(--pf-accent)] rounded-[6px] pl-6 pr-6 py-0.5 transition-colors outline-none"
                 />
-                <Pencil className="w-3 h-3 text-[#A1A1AA] absolute left-2 pointer-events-none" />
+                <Pencil className="w-3 h-3 text-[var(--pf-ink-muted)] absolute left-2 pointer-events-none" />
                 {hasCustomTitle && (
                   <button
                     type="button"
                     onClick={() => onResetTitle(cardId)}
-                    className="absolute right-1.5 p-0.5 text-zinc-500 hover:text-rose-400 rounded"
+                    className="absolute right-1.5 p-0.5 text-[var(--pf-ink-muted)] hover:text-[var(--pf-neg-ink)] rounded cursor-pointer"
                     title="Reset title to default"
                   >
                     <RotateCcw className="w-2.5 h-2.5" />
@@ -338,19 +337,19 @@ const MemoizedCardSlot = React.memo<MemoizedCardSlotProps>(
             </div>
 
             {/* Right: Width, Height (1-4), Move, Hide */}
-            <div className="flex items-center gap-2 flex-wrap flex-shrink-0">
+            <div className="flex items-center gap-1.5 flex-wrap min-w-0">
               {/* Container Icon selector */}
-              <div className="flex items-center bg-[#1A1A1E] p-0.5 rounded-lg border border-[#27272A]" title="Select container icon for this card">
-                <ContainerIcon iconId={activeIconId} className="w-3.5 h-3.5 text-emerald-400 ml-1 shrink-0" />
+              <div className="flex items-center bg-[var(--pf-surface)] p-0.5 rounded-[6px] border border-[var(--pf-border)] max-w-[116px]" title="Select container icon for this card">
+                <ContainerIcon iconId={activeIconId} className="w-3.5 h-3.5 text-[var(--pf-accent-ink)] ml-1 shrink-0" />
                 <select
                   value={activeIconId || ''}
                   onChange={(e) => onIconChange(cardId, e.target.value)}
-                  className="bg-transparent text-[10px] font-semibold text-[#F4F4F5] px-1 py-0.5 outline-none cursor-pointer"
+                  className="bg-transparent text-[10px] font-semibold text-[var(--pf-ink)] px-1 py-0.5 outline-none cursor-pointer max-w-[88px] truncate"
                 >
-                  <option value="" className="bg-[#18181B] text-zinc-300">Default Icon</option>
-                  <option value="app_icon" className="bg-[#18181B] text-emerald-400 font-bold">💎 Application Icon</option>
+                  <option value="">Default</option>
+                  <option value="app_icon">App Icon</option>
                   {NON_BRAND_ICON_OPTIONS.map((opt) => (
-                    <option key={opt.id} value={opt.id} className="bg-[#18181B] text-zinc-300">
+                    <option key={opt.id} value={opt.id}>
                       {opt.label}
                     </option>
                   ))}
@@ -358,62 +357,39 @@ const MemoizedCardSlot = React.memo<MemoizedCardSlotProps>(
               </div>
 
               {/* Width buttons */}
-              <div className="flex items-center bg-[#1A1A1E] p-0.5 rounded-lg border border-[#27272A]">
-                <span className="text-[10px] font-medium text-[#71717A] px-1.5 hidden sm:inline">W:</span>
-                <button
-                  type="button"
-                  onClick={() => onCardSizeChange(cardId, 'small')}
-                  className={clsx(
-                    "px-1.5 py-0.5 rounded text-[10px] font-medium transition-colors cursor-pointer",
-                    size === 'small'
-                      ? "bg-blue-600 text-white font-semibold"
-                      : "text-[#A1A1AA] hover:text-[#F4F4F5]"
-                  )}
-                  title="Small width (1/3)"
-                >
-                  1/3
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onCardSizeChange(cardId, 'medium')}
-                  className={clsx(
-                    "px-1.5 py-0.5 rounded text-[10px] font-medium transition-colors cursor-pointer",
-                    size === 'medium'
-                      ? "bg-blue-600 text-white font-semibold"
-                      : "text-[#A1A1AA] hover:text-[#F4F4F5]"
-                  )}
-                  title="Medium width (1/2)"
-                >
-                  1/2
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onCardSizeChange(cardId, 'large')}
-                  className={clsx(
-                    "px-1.5 py-0.5 rounded text-[10px] font-medium transition-colors cursor-pointer",
-                    size === 'large'
-                      ? "bg-blue-600 text-white font-semibold"
-                      : "text-[#A1A1AA] hover:text-[#F4F4F5]"
-                  )}
-                  title="Large width (Full)"
-                >
-                  Full
-                </button>
+              <div className="flex items-center bg-[var(--pf-surface)] p-0.5 rounded-[6px] border border-[var(--pf-border)]">
+                <span className="text-[10px] font-medium text-[var(--pf-ink-muted)] px-1.5 hidden sm:inline">W:</span>
+                {(['small', 'medium', 'large'] as const).map((sz) => (
+                  <button
+                    key={sz}
+                    type="button"
+                    onClick={() => onCardSizeChange(cardId, sz)}
+                    className={clsx(
+                      "px-1.5 py-0.5 rounded-[4px] text-[10px] font-medium transition-colors cursor-pointer",
+                      size === sz
+                        ? "bg-[var(--pf-accent)] text-white font-semibold"
+                        : "text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)]"
+                    )}
+                    title={sz === 'small' ? 'Small width (1/3)' : sz === 'medium' ? 'Medium width (1/2)' : 'Large width (Full)'}
+                  >
+                    {SIZE_BADGE_LABELS[sz]}
+                  </button>
+                ))}
               </div>
 
               {/* Height buttons (1, 2, 3, 4) */}
-              <div className="flex items-center bg-[#1A1A1E] p-0.5 rounded-lg border border-[#27272A]">
-                <span className="text-[10px] font-medium text-[#71717A] px-1.5 hidden sm:inline">H:</span>
+              <div className="flex items-center bg-[var(--pf-surface)] p-0.5 rounded-[6px] border border-[var(--pf-border)]">
+                <span className="text-[10px] font-medium text-[var(--pf-ink-muted)] px-1.5 hidden sm:inline">H:</span>
                 {([1, 2, 3, 4] as const).map((h) => (
                   <button
                     key={h}
                     type="button"
                     onClick={() => onCardHeightChange(cardId, h)}
                     className={clsx(
-                      "px-1.5 py-0.5 rounded text-[10px] font-medium transition-colors cursor-pointer",
+                      "px-1.5 py-0.5 rounded-[4px] text-[10px] font-medium transition-colors cursor-pointer",
                       height === h
-                        ? "bg-emerald-600 text-white font-semibold"
-                        : "text-[#A1A1AA] hover:text-[#F4F4F5]"
+                        ? "bg-[var(--pf-pos)] text-white font-semibold"
+                        : "text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)]"
                     )}
                     title={
                       h === 1
@@ -427,16 +403,16 @@ const MemoizedCardSlot = React.memo<MemoizedCardSlotProps>(
               </div>
 
               {/* Move Nudgers with Jump to First & Jump to Last */}
-              <div className="flex items-center gap-0.5 bg-[#1A1A1E] p-0.5 rounded-lg border border-[#27272A]">
+              <div className="flex items-center gap-0.5 bg-[var(--pf-surface)] p-0.5 rounded-[6px] border border-[var(--pf-border)]">
                 <button
                   type="button"
                   onClick={() => onMoveToTop(cardId)}
                   disabled={isFirst}
                   className={clsx(
-                    "w-6 h-6 rounded flex items-center justify-center transition-colors",
+                    "w-6 h-6 rounded-[4px] flex items-center justify-center transition-colors",
                     isFirst
-                      ? "text-[#3F3F46] cursor-not-allowed"
-                      : "text-[#A1A1AA] hover:text-[#F4F4F5] hover:bg-[#27272A] cursor-pointer"
+                      ? "text-[var(--pf-ink-muted)]/35 cursor-not-allowed"
+                      : "text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] hover:bg-[var(--pf-surface-alt)] cursor-pointer"
                   )}
                   title="Jump to very first position (#1)"
                 >
@@ -447,10 +423,10 @@ const MemoizedCardSlot = React.memo<MemoizedCardSlotProps>(
                   onClick={() => onMoveCard(cardId, 'up')}
                   disabled={isFirst}
                   className={clsx(
-                    "w-6 h-6 rounded flex items-center justify-center transition-colors",
+                    "w-6 h-6 rounded-[4px] flex items-center justify-center transition-colors",
                     isFirst
-                      ? "text-[#3F3F46] cursor-not-allowed"
-                      : "text-[#A1A1AA] hover:text-[#F4F4F5] hover:bg-[#27272A] cursor-pointer"
+                      ? "text-[var(--pf-ink-muted)]/35 cursor-not-allowed"
+                      : "text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] hover:bg-[var(--pf-surface-alt)] cursor-pointer"
                   )}
                   title="Move card left / earlier in layout"
                 >
@@ -461,10 +437,10 @@ const MemoizedCardSlot = React.memo<MemoizedCardSlotProps>(
                   onClick={() => onMoveCard(cardId, 'down')}
                   disabled={isLast}
                   className={clsx(
-                    "w-6 h-6 rounded flex items-center justify-center transition-colors",
+                    "w-6 h-6 rounded-[4px] flex items-center justify-center transition-colors",
                     isLast
-                      ? "text-[#3F3F46] cursor-not-allowed"
-                      : "text-[#A1A1AA] hover:text-[#F4F4F5] hover:bg-[#27272A] cursor-pointer"
+                      ? "text-[var(--pf-ink-muted)]/35 cursor-not-allowed"
+                      : "text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] hover:bg-[var(--pf-surface-alt)] cursor-pointer"
                   )}
                   title="Move card right / later in layout"
                 >
@@ -475,10 +451,10 @@ const MemoizedCardSlot = React.memo<MemoizedCardSlotProps>(
                   onClick={() => onMoveToBottom(cardId)}
                   disabled={isLast}
                   className={clsx(
-                    "w-6 h-6 rounded flex items-center justify-center transition-colors",
+                    "w-6 h-6 rounded-[4px] flex items-center justify-center transition-colors",
                     isLast
-                      ? "text-[#3F3F46] cursor-not-allowed"
-                      : "text-[#A1A1AA] hover:text-[#F4F4F5] hover:bg-[#27272A] cursor-pointer"
+                      ? "text-[var(--pf-ink-muted)]/35 cursor-not-allowed"
+                      : "text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] hover:bg-[var(--pf-surface-alt)] cursor-pointer"
                   )}
                   title={`Jump to very last position (#${totalVisibleCards})`}
                 >
@@ -490,7 +466,7 @@ const MemoizedCardSlot = React.memo<MemoizedCardSlotProps>(
               <button
                 type="button"
                 onClick={() => onHideCard(cardId)}
-                className="p-1 rounded-lg border border-amber-500/20 bg-amber-500/10 text-amber-300 hover:bg-amber-500/20 text-[10px] transition-colors cursor-pointer"
+                className="p-1 rounded-[6px] border border-[var(--pf-ochre)]/30 bg-[var(--pf-ochre-bg)] text-[var(--pf-ochre-ink)] hover:opacity-85 text-[10px] transition-opacity cursor-pointer"
                 title="Hide card from dashboard"
               >
                 <EyeOff className="w-3.5 h-3.5" />
@@ -501,20 +477,20 @@ const MemoizedCardSlot = React.memo<MemoizedCardSlotProps>(
 
         {/* Custom Title/Icon Bar when not in edit mode */}
         {!isEditMode && (hasCustomTitle || hasCustomIcon) && (
-          <div className="px-3.5 py-1.5 bg-[#161619] border-b border-[#27272A] flex items-center justify-between z-10 shrink-0">
+          <div className="px-3.5 py-1.5 bg-[var(--pf-surface-alt)] border-b border-[var(--pf-border)] flex items-center justify-between z-10 shrink-0">
             <div className="flex items-center gap-2 min-w-0">
-              <ContainerIcon iconId={activeIconId} className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-              <span className="text-xs font-semibold text-[#F4F4F5] truncate">
+              <ContainerIcon iconId={activeIconId} className="w-3.5 h-3.5 text-[var(--pf-accent-ink)] shrink-0" />
+              <span className="text-xs font-semibold text-[var(--pf-ink)] truncate">
                 {activeTitle}
               </span>
             </div>
             {activeIconId === 'app_icon' ? (
-              <span className="text-[10px] text-emerald-400/90 font-medium shrink-0 bg-emerald-500/10 px-1.5 py-0.5 rounded border border-emerald-500/20 flex items-center gap-1">
-                <BrandIcon showContainer={false} className="w-2.5 h-2.5 text-emerald-400" />
+              <span className="text-[10px] text-[var(--pf-pos-ink)] font-medium shrink-0 bg-[var(--pf-pos-bg)] px-1.5 py-0.5 rounded-[4px] border border-[var(--pf-pos)]/25 flex items-center gap-1">
+                <BrandIcon showContainer={false} className="w-2.5 h-2.5 text-[var(--pf-pos-ink)]" />
                 App Icon
               </span>
             ) : hasCustomTitle ? (
-              <span className="text-[10px] text-blue-400/80 font-medium shrink-0 bg-blue-500/10 px-1.5 py-0.5 rounded border border-blue-500/20">
+              <span className="text-[10px] text-[var(--pf-accent-ink)] font-medium shrink-0 bg-[var(--pf-accent-bg)] px-1.5 py-0.5 rounded-[4px] border border-[var(--pf-accent)]/25">
                 Custom Title
               </span>
             ) : null}
@@ -1063,6 +1039,42 @@ export const TabCardRenderer = React.memo(function TabCardRenderer({
     [onChangeLayout]
   );
 
+  // Compute orphan-safe mobile 2-up pairing for contiguous runs of small H1 cards when Edit Mode is OFF:
+  // - Single lone small H1 card -> stays col-span-12 (no 50% empty gap on Cash / Investments)
+  // - Even run (2, 4, 6...) -> all cards pair neatly into col-span-6 rows
+  // - Odd run >= 3 (e.g. 3 on Retirement) -> first card is col-span-12 hero, remaining pairs are col-span-6
+  // - Edit Mode ON -> empty set (all cards expand to col-span-12 on mobile for full-width edit controls)
+  const mobileTwoUpIndices = useMemo(() => {
+    const paired = new Set<number>();
+    if (isEditMode) return paired;
+
+    let runStart = -1;
+    const flushRun = (endExclusive: number) => {
+      if (runStart < 0) return;
+      const len = endExclusive - runStart;
+      if (len >= 2) {
+        const pairStart = len % 2 === 1 ? runStart + 1 : runStart;
+        for (let k = pairStart; k < endExclusive; k++) {
+          paired.add(k);
+        }
+      }
+      runStart = -1;
+    };
+
+    for (let i = 0; i < visibleCards.length; i++) {
+      const cardId = visibleCards[i];
+      const sz = getCardSize(currentTabConfig, cardId);
+      const h = getCardHeight(currentTabConfig, cardId);
+      if (sz === 'small' && h === 1) {
+        if (runStart < 0) runStart = i;
+      } else {
+        flushRun(i);
+      }
+    }
+    flushRun(visibleCards.length);
+    return paired;
+  }, [isEditMode, visibleCards, currentTabConfig]);
+
   return (
     <motion.div
       key={activeTab}
@@ -1070,113 +1082,39 @@ export const TabCardRenderer = React.memo(function TabCardRenderer({
       initial="initial"
       animate="animate"
       exit="exit"
-      className="space-y-4 sm:space-y-6"
+      className="space-y-4 sm:space-y-5"
     >
-      {/* Tab Title (if applicable) */}
-      {activeTab === 'networth' && <h2 className="text-xl font-semibold mb-2">Net Worth Breakdown</h2>}
-      {activeTab === 'spending' && <h2 className="text-xl font-semibold mb-2">Spending Analysis</h2>}
-
       {/* Empty State when all cards hidden */}
       {visibleCards.length === 0 ? (
-        <div className={clsx("p-12 text-center rounded-2xl border border-dashed flex flex-col items-center justify-center gap-3", THEME.card, THEME.border)}>
-          <div className="w-12 h-12 rounded-full bg-zinc-800 flex items-center justify-center text-zinc-400">
+        <div className="p-12 text-center rounded-[10px] border border-dashed border-[var(--pf-border-strong)] bg-[var(--pf-surface)] flex flex-col items-center justify-center gap-3">
+          <div className="w-11 h-11 rounded-[8px] bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] flex items-center justify-center text-[var(--pf-ink-muted)]">
             <LayoutGrid className="w-5 h-5" />
           </div>
           <div>
-            <h4 className="font-medium text-base text-zinc-200">All cards in this tab are currently hidden</h4>
-            <p className="text-xs text-zinc-400 mt-1 max-w-sm">
+            <h4 className="font-medium text-base text-[var(--pf-ink)]">All cards in this tab are currently hidden</h4>
+            <p className="text-xs text-[var(--pf-ink-sec)] mt-1 max-w-sm">
               Click the button below to restore cards to your dashboard.
             </p>
           </div>
           <button
+            type="button"
             onClick={handleRestoreAll}
-            className="mt-2 px-4 py-2 rounded-xl text-xs font-semibold bg-emerald-500 hover:bg-emerald-400 text-black transition-colors cursor-pointer"
+            className="mt-2 px-4 py-2 rounded-[6px] text-xs font-semibold bg-[var(--pf-accent)] hover:opacity-90 text-white transition-opacity cursor-pointer"
           >
             Restore All Cards
           </button>
         </div>
       ) : (
         <>
-          {/* Layout & Icon Customization Banner when Edit Mode is active */}
-          {isEditMode && (
-            <div className="p-3.5 bg-[#141418] border border-blue-500/30 rounded-2xl flex flex-wrap items-center justify-between gap-3 text-xs text-zinc-300 shadow-md mb-4 select-none">
-              <div className="flex items-center gap-2 min-w-0">
-                <div className="w-7 h-7 rounded-lg bg-blue-500/10 border border-blue-500/20 flex items-center justify-center shrink-0 text-blue-400">
-                  <Settings className="w-4 h-4 animate-spin-slow" />
-                </div>
-                <div>
-                  <div className="font-semibold text-zinc-100 flex items-center gap-2">
-                    <span>Card & Container Customization</span>
-                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-blue-500/20 text-blue-300 border border-blue-500/30">
-                      {activeTab} tab
-                    </span>
-                  </div>
-                  <p className="text-[11px] text-zinc-400">
-                    Reorder, resize, rename titles, choose density, or select container icons for individual cards.
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2 shrink-0">
-                {/* Density Segmented Control */}
-                <div className="flex items-center gap-1 bg-[#18181B] p-1 rounded-xl border border-[#27272A] shrink-0">
-                  <span className="text-[10px] font-semibold text-zinc-400 px-1.5 flex items-center gap-1">
-                    <Layers className="w-3 h-3 text-blue-400" />
-                    <span className="hidden sm:inline">Density:</span>
-                  </span>
-                  <div className="inline-flex items-center p-0.5 bg-[#121214] rounded-lg border border-[#27272A]">
-                    {(['compact', 'comfortable', 'spacious'] as const).map((densityOption) => {
-                      const isSelected = activeDensity === densityOption;
-                      return (
-                        <button
-                          key={densityOption}
-                          type="button"
-                          onClick={() => handleDensityChange(densityOption)}
-                          className={clsx(
-                            "px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors capitalize cursor-pointer",
-                            isSelected
-                              ? "bg-blue-600 text-white font-semibold shadow-sm"
-                              : "text-zinc-400 hover:text-white"
-                          )}
-                          title={`Set ${densityOption} density for ${activeTab} tab`}
-                        >
-                          {densityOption}
-                        </button>
-                      );
-                    })}
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => handleDensityChange(activeDensity, true)}
-                    className="px-2 py-1 text-[10px] text-zinc-400 hover:text-blue-300 hover:bg-[#27272A] rounded-md transition-colors whitespace-nowrap cursor-pointer"
-                    title="Apply current density to all dashboard tabs"
-                  >
-                    All Tabs
-                  </button>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={handleSetAllIconsToApp}
-                  className="px-3 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/40 text-xs font-semibold flex items-center gap-2 transition-colors cursor-pointer shadow-sm active:scale-95"
-                  title="Set all card container icons in this tab to match the Application Icon (Brand Emblem)"
-                >
-                  <BrandIcon showContainer={false} className="w-3.5 h-3.5 text-emerald-400" />
-                  <span>Match All Containers to Application Icon</span>
-                </button>
-              </div>
-            </div>
-          )}
-
           {/* Active Dragging Reorder Banner */}
           {isEditMode && (draggedIndex !== null || (touchDragState && touchDragState.active)) && (
-            <div className="mb-3.5 p-2.5 px-4 rounded-xl bg-gradient-to-r from-blue-600/20 via-indigo-600/20 to-blue-600/20 border border-blue-500/40 text-blue-200 text-xs flex items-center justify-between shadow-lg shadow-blue-500/10 animate-pulse">
+            <div className="mb-3.5 p-2.5 px-4 rounded-[8px] bg-[var(--pf-accent-bg)] border border-[var(--pf-accent)]/40 text-[var(--pf-ink)] text-xs flex items-center justify-between shadow-sm">
               <div className="flex items-center gap-2.5">
-                <div className="w-6 h-6 rounded-lg bg-blue-500/20 border border-blue-400/30 flex items-center justify-center shrink-0">
-                  <Move className="w-3.5 h-3.5 text-blue-300" />
+                <div className="w-6 h-6 rounded-[6px] bg-[var(--pf-accent)]/20 border border-[var(--pf-accent)]/30 flex items-center justify-center shrink-0">
+                  <Move className="w-3.5 h-3.5 text-[var(--pf-accent-ink)]" />
                 </div>
                 <div>
-                  <span className="font-semibold text-white">
+                  <span className="font-semibold text-[var(--pf-ink)]">
                     Reordering: {(() => {
                       const activeIdx = draggedIndex ?? touchDragState?.fromIndex ?? 0;
                       const activeCardId = visibleCards[activeIdx];
@@ -1184,12 +1122,12 @@ export const TabCardRenderer = React.memo(function TabCardRenderer({
                       return currentTabConfig.customTitles?.[activeCardId] || tabDefsById.get(activeCardId)?.title || 'Card';
                     })()}
                   </span>
-                  <span className="text-zinc-400 text-[11px] block sm:inline sm:ml-2">
+                  <span className="text-[var(--pf-ink-sec)] text-[11px] block sm:inline sm:ml-2">
                     Drag over any card's top or bottom half to place before or after it
                   </span>
                 </div>
               </div>
-              <span className="text-[10px] font-mono font-bold bg-blue-500/30 px-2.5 py-1 rounded-full text-blue-200 border border-blue-400/40 shrink-0">
+              <span className="text-[10px] font-mono font-bold bg-[var(--pf-surface)] px-2.5 py-1 rounded-[6px] text-[var(--pf-accent-ink)] border border-[var(--pf-accent)]/30 shrink-0">
                 {dropPosition === 'before' ? '↓ Drop Before' : '↑ Drop After'} Target
               </span>
             </div>
@@ -1200,19 +1138,19 @@ export const TabCardRenderer = React.memo(function TabCardRenderer({
             className={clsx(
               "grid grid-cols-12 items-stretch",
               activeDensity === 'compact'
-                ? "gap-2.5 sm:gap-4"
+                ? "gap-2.5 sm:gap-3.5"
                 : activeDensity === 'spacious'
-                ? "gap-4 sm:gap-7"
-                : "gap-3.5 sm:gap-6",
+                ? "gap-4 sm:gap-6"
+                : "gap-3 sm:gap-5",
               "grid-flow-dense",
               isMobile
                 ? "auto-rows-auto"
                 : isEditMode
                 ? activeDensity === 'compact'
-                  ? "auto-rows-[140px]"
+                  ? "auto-rows-[176px]"
                   : activeDensity === 'spacious'
-                  ? "auto-rows-[178px]"
-                  : "auto-rows-[159px]"
+                  ? "auto-rows-[212px]"
+                  : "auto-rows-[194px]"
                 : activeDensity === 'compact'
                 ? "auto-rows-[100px]"
                 : activeDensity === 'spacious'
@@ -1243,6 +1181,7 @@ export const TabCardRenderer = React.memo(function TabCardRenderer({
                   activeDensity={activeDensity}
                   isEditMode={isEditMode}
                   isMobile={isMobile}
+                  mobileTwoUp={mobileTwoUpIndices.has(index)}
                   themeMode={themeMode}
                   activeTitle={activeTitle}
                   customTitle={customTitle}
@@ -1280,21 +1219,21 @@ export const TabCardRenderer = React.memo(function TabCardRenderer({
 
       {/* Hidden Cards Catalog: Lightweight tiles so toggling Settings ON never mounts hidden charts/calculators */}
       {isEditMode && hiddenCards.length > 0 && (
-        <div className="mt-10 pt-6 border-t border-dashed border-zinc-800 space-y-4 select-none">
+        <div className="mt-8 pt-6 border-t border-dashed border-[var(--pf-border-strong)] space-y-4 select-none pb-16">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-xl bg-zinc-800/80 border border-zinc-700/60 flex items-center justify-center text-zinc-400">
+              <div className="w-8 h-8 rounded-[6px] bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] flex items-center justify-center text-[var(--pf-ink-muted)]">
                 <EyeOff className="w-4 h-4" />
               </div>
               <div>
-                <h3 className="text-sm font-semibold text-zinc-200 flex items-center gap-2">
+                <h3 className="text-sm font-semibold text-[var(--pf-ink)] flex items-center gap-2">
                   <span>Hidden Cards ({hiddenCards.length})</span>
-                  <span className="text-[10px] px-2 py-0.5 rounded-full bg-zinc-800 border border-zinc-700 text-zinc-400 font-normal">
+                  <span className="text-[10px] px-2 py-0.5 rounded-[6px] bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] text-[var(--pf-ink-muted)] font-normal capitalize">
                     {activeTab} tab
                   </span>
                 </h3>
-                <p className="text-xs text-zinc-400">
-                  These cards are hidden from your active dashboard. Click "+ Add to Dashboard" on any card below to restore it.
+                <p className="text-xs text-[var(--pf-ink-sec)]">
+                  These cards are hidden from your active dashboard. Click &quot;Add&quot; on any card below to restore it.
                 </p>
               </div>
             </div>
@@ -1302,7 +1241,7 @@ export const TabCardRenderer = React.memo(function TabCardRenderer({
             <button
               type="button"
               onClick={handleRestoreAll}
-              className="px-3 py-1.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20 text-xs font-semibold transition-colors flex items-center gap-1.5 cursor-pointer self-start sm:self-auto shadow-sm"
+              className="px-3 py-1.5 rounded-[6px] border border-[var(--pf-pos)]/35 bg-[var(--pf-pos-bg)] text-[var(--pf-pos-ink)] hover:opacity-90 text-xs font-semibold transition-opacity flex items-center gap-1.5 cursor-pointer self-start sm:self-auto"
               title="Restore all hidden cards to active dashboard"
             >
               <Eye className="w-3.5 h-3.5" />
@@ -1321,24 +1260,24 @@ export const TabCardRenderer = React.memo(function TabCardRenderer({
               return (
                 <div
                   key={cardId}
-                  className="group relative rounded-xl border border-dashed border-zinc-700/80 bg-[#121215]/80 hover:border-emerald-500/60 hover:bg-[#16161b] transition-colors duration-150 flex flex-col justify-between p-3.5 gap-3 shadow-sm"
+                  className="group relative rounded-[10px] border border-dashed border-[var(--pf-border-strong)] bg-[var(--pf-surface)] hover:border-[var(--pf-accent)]/60 transition-colors duration-150 flex flex-col justify-between p-3.5 gap-3"
                 >
                   <div className="flex items-start justify-between gap-2.5">
                     <div className="flex items-start gap-2.5 min-w-0 flex-1">
-                      <div className="w-7 h-7 rounded-lg bg-zinc-800/80 border border-zinc-700/60 flex items-center justify-center shrink-0 mt-0.5">
-                        <ContainerIcon iconId={activeIconId} className="w-3.5 h-3.5 text-zinc-400 group-hover:text-emerald-400 transition-colors" />
+                      <div className="w-7 h-7 rounded-[6px] bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] flex items-center justify-center shrink-0 mt-0.5">
+                        <ContainerIcon iconId={activeIconId} className="w-3.5 h-3.5 text-[var(--pf-ink-muted)] group-hover:text-[var(--pf-accent-ink)] transition-colors" />
                       </div>
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5 flex-wrap">
-                          <span className="text-xs font-semibold text-zinc-200 truncate">{activeTitle}</span>
+                          <span className="text-xs font-semibold text-[var(--pf-ink)] truncate">{activeTitle}</span>
                           {cardDef?.category && (
-                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-400 font-normal shrink-0">
+                            <span className="text-[10px] px-1.5 py-0.5 rounded-[4px] bg-[var(--pf-surface-alt)] text-[var(--pf-ink-muted)] font-normal shrink-0">
                               {cardDef.category}
                             </span>
                           )}
                         </div>
                         {cardDef?.description && (
-                          <p className="text-[11px] text-zinc-400 mt-1 line-clamp-2 leading-relaxed">
+                          <p className="text-[11px] text-[var(--pf-ink-sec)] mt-1 line-clamp-2 leading-relaxed">
                             {cardDef.description}
                           </p>
                         )}
@@ -1346,18 +1285,18 @@ export const TabCardRenderer = React.memo(function TabCardRenderer({
                     </div>
                   </div>
 
-                  <div className="flex items-center justify-between gap-2 pt-2 border-t border-dashed border-zinc-800">
-                    <span className="text-[10px] font-mono text-zinc-500">
+                  <div className="flex items-center justify-between gap-2 pt-2 border-t border-dashed border-[var(--pf-border)]">
+                    <span className="text-[10px] font-mono text-[var(--pf-ink-muted)]">
                       Size: {SIZE_BADGE_LABELS[size]} · H{height}
                     </span>
                     <button
                       type="button"
                       onClick={() => handleRestoreCard(cardId)}
-                      className="px-2.5 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500 text-emerald-400 hover:text-black border border-emerald-500/30 hover:border-emerald-500 text-xs font-semibold transition-colors flex items-center gap-1 cursor-pointer shadow-sm shrink-0"
+                      className="px-2.5 py-1 rounded-[6px] bg-[var(--pf-accent-bg)] hover:bg-[var(--pf-accent)] text-[var(--pf-accent-ink)] hover:text-white border border-[var(--pf-accent)]/30 text-xs font-semibold transition-colors flex items-center gap-1 cursor-pointer shrink-0"
                       title="Add this card back to your active dashboard"
                     >
                       <Plus className="w-3.5 h-3.5" />
-                      <span>+ Add to Dashboard</span>
+                      <span>Add</span>
                     </button>
                   </div>
                 </div>
@@ -1375,7 +1314,7 @@ export const TabCardRenderer = React.memo(function TabCardRenderer({
             top: `${touchDragState.currentY - 60}px`,
             transform: 'translate(-50%, -50%)',
           }}
-          className="fixed z-[9999] pointer-events-none px-3.5 py-2 bg-blue-600 text-white font-semibold text-xs rounded-xl shadow-2xl flex items-center gap-2 border border-blue-400 ring-4 ring-blue-500/25"
+          className="fixed z-[9999] pointer-events-none px-3.5 py-2 bg-[var(--pf-accent)] text-white font-semibold text-xs rounded-[8px] shadow-2xl flex items-center gap-2 border border-white/20"
         >
           <GripVertical className="w-3.5 h-3.5 animate-pulse" />
           <span className="truncate max-w-[200px]">Moving: {touchDragState.title}</span>

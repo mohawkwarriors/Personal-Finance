@@ -430,32 +430,30 @@ export const PlotGranularityBar: React.FC<PlotGranularityBarProps> = ({
 }) => {
   const accentTextClass =
     themeColor === 'rose'
-      ? 'text-rose-400'
-      : themeColor === 'blue'
-      ? 'text-blue-400'
+      ? 'text-[var(--pf-neg-ink)]'
+      : themeColor === 'blue' || themeColor === 'indigo'
+      ? 'text-[var(--pf-accent-ink)]'
       : themeColor === 'amber'
-      ? 'text-amber-400'
-      : themeColor === 'indigo'
-      ? 'text-indigo-400'
-      : 'text-emerald-400';
+      ? 'text-[var(--pf-ochre-ink)]'
+      : 'text-[var(--pf-pos-ink)]';
 
   return (
-    <div className={clsx("flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-[#18181B]/90 border border-white/[0.07] text-xs shrink-0 select-none", className)}>
-      <div className="flex items-center gap-1.5 text-zinc-300 font-medium">
+    <div className={clsx("flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 rounded-[8px] bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] text-xs shrink-0 select-none", className)}>
+      <div className="flex items-center gap-1.5 text-[var(--pf-ink-sec)] font-medium">
         <SlidersHorizontal className={clsx("w-3.5 h-3.5 shrink-0", accentTextClass)} />
         <span className="text-[11px] ui-trim">Granularity</span>
       </div>
-      <div className="flex items-center gap-0.5 bg-[#111113] p-0.5 rounded-lg border border-white/[0.07]">
+      <div className="flex items-center gap-0.5 bg-[var(--pf-surface)] p-0.5 rounded-[6px] border border-[var(--pf-border)]">
         {GRANULARITY_OPTIONS.map((opt) => (
           <button
             key={opt.id}
             type="button"
             onClick={() => onChange(opt.id)}
             className={clsx(
-              "px-2 py-0.5 text-[11px] font-medium rounded-md transition-all cursor-pointer tabular-nums",
+              "px-2 py-0.5 text-[11px] font-medium rounded-[4px] transition-colors cursor-pointer tabular-nums",
               granularity === opt.id
-                ? "bg-zinc-800 text-[#F4F4F5] font-semibold border border-white/[0.1] shadow-xs"
-                : "text-zinc-400 hover:text-zinc-200 border border-transparent"
+                ? "bg-[var(--pf-active-bg)] text-[var(--pf-active-ink)] font-semibold border border-[var(--pf-border-strong)]"
+                : "text-[var(--pf-ink-muted)] hover:text-[var(--pf-ink)] border border-transparent"
             )}
             title={`Plot graph at ${opt.label.toLowerCase()} intervals`}
           >

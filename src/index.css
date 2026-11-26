@@ -1,49 +1,124 @@
 @import "tailwindcss";
 
 /* iOS & Android System Status Bar, Notch, and Home Indicator Safe Area Insets */
-:root {
+:root,
+.theme-dark {
   --sat: env(safe-area-inset-top, 0px);
   --sab: env(safe-area-inset-bottom, 0px);
   --sal: env(safe-area-inset-left, 0px);
   --sar: env(safe-area-inset-right, 0px);
 
-  /* Semantic Surface & Ink Tokens (Dark Default) */
-  --surface-canvas: #09090B;
-  --surface-card: #111113;
-  --surface-elevated: #18181B;
-  --surface-recessed: #0D0D10;
-  --border-hairline: rgba(255, 255, 255, 0.07);
-  --border-subtle: rgba(255, 255, 255, 0.11);
-  --text-primary: #F4F4F5;
-  --text-secondary: #A1A1AA;
-  --text-muted: #71717A;
-  --accent-emerald: #10B981;
+  /* =========================================================================
+     Canonical Semantic Design Tokens
+     Dark Mode: Option H Matte Slate Surfaces + Nordic Palette
+     Shapes: Option A Crisp 10px Cards / 6px Controls
+     ========================================================================= */
+  color-scheme: dark;
+  --pf-canvas: #16181A;
+  --pf-surface: #1E2124;
+  --pf-surface-alt: #272B2F;
+  --pf-sidebar: #1A1C1F;
+  --pf-border: rgba(255, 255, 255, 0.075);
+  --pf-border-strong: rgba(255, 255, 255, 0.15);
+  --pf-ink: #ECECE8;
+  --pf-ink-sec: #A1A6AB;
+  --pf-ink-muted: #747A80;
+
+  --pf-accent: #5C9CE6;
+  --pf-accent-ink: #7FB5F2;
+  --pf-accent-bg: rgba(92, 156, 230, 0.15);
+  --pf-pos: #64B88E;
+  --pf-pos-ink: #64B88E;
+  --pf-pos-bg: rgba(100, 184, 142, 0.14);
+  --pf-ochre: #D9A760;
+  --pf-ochre-ink: #D9A760;
+  --pf-ochre-bg: rgba(217, 167, 96, 0.14);
+  --pf-neg: #E07A70;
+  --pf-neg-ink: #E07A70;
+  --pf-neg-bg: rgba(224, 122, 112, 0.14);
+
+  --pf-active-bg: #292E33;
+  --pf-active-ink: #FFFFFF;
+  --pf-radius-card: 10px;
+  --pf-radius-sm: 6px;
+
+  /* Backward-compatible legacy token aliases */
+  --surface-canvas: var(--pf-canvas);
+  --surface-card: var(--pf-surface);
+  --surface-elevated: var(--pf-surface-alt);
+  --surface-recessed: var(--pf-sidebar);
+  --border-hairline: var(--pf-border);
+  --border-subtle: var(--pf-border-strong);
+  --text-primary: var(--pf-ink);
+  --text-secondary: var(--pf-ink-sec);
+  --text-muted: var(--pf-ink-muted);
+  --accent-emerald: var(--pf-pos);
 
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 }
 
+/* =========================================================================
+   Light Mode: Option A Crisp Editorial Surfaces (#F7F9FC / #FFFFFF)
+   + Option H Nordic Semantic Palette
+   ========================================================================= */
 .theme-light {
-  --surface-canvas: #F5F5F7;
-  --surface-card: #FFFFFF;
-  --surface-elevated: #FFFFFF;
-  --surface-recessed: #F4F4F5;
-  --border-hairline: rgba(0, 0, 0, 0.06);
-  --border-subtle: rgba(0, 0, 0, 0.10);
-  --text-primary: #09090B;
-  --text-secondary: #52525B;
-  --text-muted: #71717A;
-  --accent-emerald: #059669;
+  color-scheme: light;
+  --pf-canvas: #F7F9FC;
+  --pf-surface: #FFFFFF;
+  --pf-surface-alt: #F1F5F9;
+  --pf-sidebar: #FBFDFF;
+  --pf-border: rgba(15, 23, 42, 0.08);
+  --pf-border-strong: rgba(15, 23, 42, 0.15);
+  --pf-ink: #0F172A;
+  --pf-ink-sec: #475569;
+  --pf-ink-muted: #64748B;
+
+  --pf-accent: #2D6CDF;
+  --pf-accent-ink: #1F57BF;
+  --pf-accent-bg: rgba(45, 108, 223, 0.10);
+  --pf-pos: #277954;
+  --pf-pos-ink: #277954;
+  --pf-pos-bg: rgba(39, 121, 84, 0.10);
+  --pf-ochre: #C48A34;
+  --pf-ochre-ink: #A36F22;
+  --pf-ochre-bg: rgba(196, 138, 52, 0.10);
+  --pf-neg: #C2493D;
+  --pf-neg-ink: #C2493D;
+  --pf-neg-bg: rgba(194, 73, 61, 0.10);
+
+  --pf-active-bg: rgba(15, 23, 42, 0.06);
+  --pf-active-ink: #0F172A;
+
+  --surface-canvas: var(--pf-canvas);
+  --surface-card: var(--pf-surface);
+  --surface-elevated: var(--pf-surface-alt);
+  --surface-recessed: var(--pf-sidebar);
+  --border-hairline: var(--pf-border);
+  --border-subtle: var(--pf-border-strong);
+  --text-primary: var(--pf-ink);
+  --text-secondary: var(--pf-ink-sec);
+  --text-muted: var(--pf-ink-muted);
+  --accent-emerald: var(--pf-pos);
 }
 
 html, body {
   min-height: 100%;
   min-height: 100dvh;
+  background-color: var(--pf-canvas);
+  color: var(--pf-ink);
   -webkit-tap-highlight-color: transparent;
   touch-action: manipulation;
   overscroll-behavior-y: none;
   font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+body {
+  padding-top: var(--sat);
+  padding-left: var(--sal);
+  padding-right: var(--sar);
+  font-family: inherit;
 }
 
 /* Ensure all numeric metrics align precisely without ragged shifting */
@@ -61,7 +136,7 @@ th,
 }
 
 .kpi-hero {
-  letter-spacing: -0.03em;
+  letter-spacing: -0.025em;
   font-variant-numeric: tabular-nums;
 }
 
@@ -82,26 +157,34 @@ h1, h2, h3, h4 {
   }
 }
 
-/* Accessible keyboard focus indicator */
+/* Accessible keyboard focus indicator (Nordic Cobalt) */
 :focus-visible {
-  outline: 2px solid rgba(16, 185, 129, 0.65);
+  outline: 2px solid var(--pf-accent);
   outline-offset: 2px;
 }
 
-/* Subtle institutional bento card specular bevel */
+/* =========================================================================
+   Option A Crisp Hairline Bento Card Elevation
+   ========================================================================= */
 .bento-card {
-  box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.05), 0 1px 2px rgba(0, 0, 0, 0.45);
-  transition: border-color 180ms ease, box-shadow 200ms ease, background-color 200ms ease;
+  border-radius: var(--pf-radius-card);
+  background-color: var(--pf-surface);
+  border-color: var(--pf-border);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.28);
+  transition: border-color 160ms ease, box-shadow 180ms ease, background-color 180ms ease;
 }
 .bento-card:hover {
-  box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.08), 0 4px 16px -4px rgba(0, 0, 0, 0.5);
+  border-color: var(--pf-border-strong);
+  box-shadow: 0 4px 14px -4px rgba(0, 0, 0, 0.36);
 }
 .theme-light .bento-card {
-  background-color: #FFFFFF !important;
-  box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.9), 0 1px 3px rgba(0, 0, 0, 0.04), 0 6px 16px -4px rgba(0, 0, 0, 0.03);
+  background-color: var(--pf-surface);
+  border-color: var(--pf-border);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 12px rgba(15, 23, 42, 0.03);
 }
 .theme-light .bento-card:hover {
-  box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 1), 0 4px 12px -2px rgba(0, 0, 0, 0.06), 0 10px 24px -6px rgba(0, 0, 0, 0.04);
+  border-color: var(--pf-border-strong);
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.06), 0 8px 20px -4px rgba(15, 23, 42, 0.05);
 }
 
 /* Zero-CLS Shimmer Skeleton */
@@ -115,59 +198,162 @@ h1, h2, h3, h4 {
   animation: shimmer 1.6s infinite linear;
 }
 .theme-light .skeleton-shimmer {
-  background: linear-gradient(90deg, rgba(0,0,0,0.04) 25%, rgba(0,0,0,0.08) 50%, rgba(0,0,0,0.04) 75%);
+  background: linear-gradient(90deg, rgba(15,23,42,0.04) 25%, rgba(15,23,42,0.08) 50%, rgba(15,23,42,0.04) 75%);
   background-size: 200% 100%;
 }
 
-body {
-  padding-top: var(--sat);
-  padding-left: var(--sal);
-  padding-right: var(--sar);
-  font-family: inherit;
+/* =========================================================================
+   Dark Mode Legacy Surface & Nordic Palette Harmonization Bridge
+   Maps legacy zinc/black hex utilities in dynamic cards & modals to Option H
+   ========================================================================= */
+.theme-dark .bg-\[\#09090B\],
+.theme-dark .bg-\[\#0A0A0A\],
+.theme-dark .bg-\[\#0A0A0C\],
+.theme-dark .bg-\[\#0E0E10\],
+.theme-dark .bg-\[\#0E0E11\] {
+  background-color: var(--pf-canvas) !important;
 }
 
-/* Light Mode Overrides — Refined Apple / Linear Neutral Surface System */
-.theme-light {
-  color-scheme: light;
+.theme-dark .bg-\[\#111113\],
+.theme-dark .bg-\[\#111114\],
+.theme-dark .bg-\[\#121214\],
+.theme-dark .bg-\[\#121215\],
+.theme-dark .bg-\[\#121216\],
+.theme-dark .bg-\[\#141416\],
+.theme-dark .bg-\[\#141417\],
+.theme-dark .bg-\[\#141418\] {
+  background-color: var(--pf-surface) !important;
 }
 
+.theme-dark .bg-\[\#18181B\],
+.theme-dark .bg-\[\#18181C\],
+.theme-dark .bg-\[\#1A1A1E\],
+.theme-dark .bg-\[\#1F1F23\],
+.theme-dark .bg-\[\#222226\],
+.theme-dark .bg-\[\#161619\],
+.theme-dark .bg-\[\#16161b\] {
+  background-color: var(--pf-surface-alt) !important;
+}
+
+.theme-dark .bg-\[\#121216\]\/95,
+.theme-dark .bg-\[\#18181B\]\/95,
+.theme-dark .bg-\[\#18181B\]\/90 {
+  background-color: rgba(30, 33, 36, 0.96) !important;
+}
+
+.theme-dark .bg-\[\#27272A\],
+.theme-dark .bg-\[\#27272A\]\/50,
+.theme-dark .bg-\[\#27272A\]\/40 {
+  background-color: rgba(49, 54, 60, 0.65) !important;
+}
+
+.theme-dark .border-\[\#27272A\],
+.theme-dark .border-\[\#27272A\]\/80,
+.theme-dark .border-\[\#27272A\]\/70,
+.theme-dark .border-\[\#27272A\]\/50,
+.theme-dark .border-\[\#3F3F46\] {
+  border-color: var(--pf-border) !important;
+}
+
+.theme-dark .text-\[\#F4F4F5\],
+.theme-dark .text-\[\#F4F4F6\] {
+  color: var(--pf-ink) !important;
+}
+
+.theme-dark .text-\[\#A1A1AA\] {
+  color: var(--pf-ink-sec) !important;
+}
+
+.theme-dark .text-\[\#71717A\] {
+  color: var(--pf-ink-muted) !important;
+}
+
+/* Nordic Semantic Accents in Dark Mode */
+.theme-dark .text-emerald-400,
+.theme-dark .text-emerald-300,
+.theme-dark .text-\[\#10B981\] {
+  color: var(--pf-pos-ink) !important;
+}
+.theme-dark .bg-emerald-500\/10,
+.theme-dark .bg-emerald-500\/15 {
+  background-color: var(--pf-pos-bg) !important;
+}
+.theme-dark .text-blue-400,
+.theme-dark .text-blue-300 {
+  color: var(--pf-accent-ink) !important;
+}
+.theme-dark .bg-blue-500\/10,
+.theme-dark .bg-blue-500\/15 {
+  background-color: var(--pf-accent-bg) !important;
+}
+.theme-dark .text-amber-400,
+.theme-dark .text-amber-300 {
+  color: var(--pf-ochre-ink) !important;
+}
+.theme-dark .bg-amber-500\/10 {
+  background-color: var(--pf-ochre-bg) !important;
+}
+.theme-dark .text-rose-400,
+.theme-dark .text-rose-300,
+.theme-dark .text-\[\#F43F5E\] {
+  color: var(--pf-neg-ink) !important;
+}
+.theme-dark .bg-rose-500\/10 {
+  background-color: var(--pf-neg-bg) !important;
+}
+
+/* =========================================================================
+   Light Mode Harmonization Bridge (Option A Surfaces + Nordic Palette)
+   Applied on <html> so both main DOM and createPortal modals inherit cleanly
+   ========================================================================= */
 .theme-light .text-\[\#F4F4F5\],
 .theme-light .text-\[\#F4F4F6\],
 .theme-light .text-zinc-100,
 .theme-light .text-white {
-  color: #09090B !important; /* Zinc 950 crisp ink text */
+  color: var(--pf-ink) !important;
 }
 
+/* Preserve crisp white ink on all solid-fill primary/status buttons & badges */
+.theme-light .bg-zinc-900,
 .theme-light .bg-zinc-900 .text-white,
+.theme-light .bg-blue-600,
 .theme-light .bg-blue-600 .text-white,
+.theme-light .bg-emerald-600,
 .theme-light .bg-emerald-600 .text-white,
+.theme-light .bg-rose-600,
 .theme-light .bg-rose-600 .text-white,
-.theme-light button.bg-zinc-900.text-white,
+.theme-light .bg-\[var\(--pf-accent\)\],
+.theme-light .bg-\[var\(--pf-accent\)\] .text-white,
+.theme-light button.bg-zinc-900,
 .theme-light button.bg-blue-600,
-.theme-light button.bg-emerald-600 {
+.theme-light button.bg-emerald-600,
+.theme-light button.bg-rose-600,
+.theme-light button.bg-\[var\(--pf-accent\)\] {
   color: #FFFFFF !important;
 }
 
 .theme-light .text-\[\#A1A1AA\],
 .theme-light .text-zinc-400 {
-  color: #52525B !important; /* Zinc 600 for clear secondary labels */
+  color: var(--pf-ink-sec) !important;
 }
 
 .theme-light .text-\[\#71717A\],
 .theme-light .text-zinc-500 {
-  color: #71717A !important; /* Zinc 500 for muted metadata */
+  color: var(--pf-ink-muted) !important;
 }
 
 .theme-light .text-zinc-300,
 .theme-light .text-zinc-200 {
-  color: #27272A !important; /* Zinc 800 */
+  color: #334155 !important;
 }
 
-.theme-light .bg-\[\#111113\] {
-  background-color: #FFFFFF !important;
+.theme-light .bg-\[\#111113\],
+.theme-light .bg-\[\#111114\] {
+  background-color: var(--pf-surface) !important;
 }
 
 .theme-light .bg-\[\#18181B\],
+.theme-light .bg-\[\#18181C\],
 .theme-light .bg-\[\#141416\],
 .theme-light .bg-\[\#141417\],
 .theme-light .bg-\[\#141418\],
@@ -202,7 +388,13 @@ body {
 .theme-light .bg-zinc-800\/60,
 .theme-light .bg-zinc-800\/50,
 .theme-light .bg-zinc-800\/40 {
-  background-color: #F4F4F5 !important; /* Zinc 100 subtle recessed surface */
+  background-color: var(--pf-surface-alt) !important;
+}
+
+/* Portal modal containers in light mode should use crisp white surface */
+.theme-light [role="dialog"] > div.bg-\[\#18181B\],
+.theme-light [role="dialog"] > div.bg-\[\#111113\] {
+  background-color: var(--pf-surface) !important;
 }
 
 .theme-light .bg-\[\#0A0A0A\],
@@ -211,14 +403,14 @@ body {
 .theme-light .bg-\[\#0E0E10\],
 .theme-light .bg-\[\#0E0E11\],
 .theme-light .bg-\[\#0A0A0C\] {
-  background-color: #F5F5F7 !important; /* Apple canvas neutral */
+  background-color: var(--pf-canvas) !important;
 }
 
 .theme-light .bg-\[\#27272A\],
 .theme-light .bg-\[\#27272A\]\/50,
 .theme-light .bg-\[\#27272A\]\/40,
 .theme-light .bg-zinc-800 {
-  background-color: #E4E4E7 !important; /* Zinc 200 */
+  background-color: #E2E8F0 !important;
 }
 
 .theme-light .border-\[\#27272A\],
@@ -240,7 +432,7 @@ body {
 .theme-light .border-zinc-700\/70,
 .theme-light .border-zinc-700\/60,
 .theme-light .border-zinc-700 {
-  border-color: rgba(0, 0, 0, 0.08) !important;
+  border-color: var(--pf-border) !important;
 }
 
 .theme-light .divide-white\/\[0\.05\] > :not([hidden]) ~ :not([hidden]),
@@ -248,7 +440,7 @@ body {
 .theme-light .divide-zinc-800\/60 > :not([hidden]) ~ :not([hidden]),
 .theme-light .divide-zinc-800 > :not([hidden]) ~ :not([hidden]),
 .theme-light .divide-\[\#27272A\] > :not([hidden]) ~ :not([hidden]) {
-  border-color: rgba(0, 0, 0, 0.06) !important;
+  border-color: var(--pf-border) !important;
 }
 
 /* Pie Chart stroke in Light Mode */
@@ -257,18 +449,29 @@ body {
   stroke: #ffffff !important;
 }
 
-/* Recharts tooltip in light mode */
+/* Recharts tooltip styling (Both Modes) */
+.custom-chart-tooltip,
+.recharts-default-tooltip {
+  border-radius: var(--pf-radius-sm) !important;
+}
+.theme-dark .recharts-default-tooltip,
+.theme-dark .custom-chart-tooltip,
+.theme-dark [class*="CustomTooltip"] {
+  background-color: rgba(30, 33, 36, 0.96) !important;
+  border-color: var(--pf-border-strong) !important;
+  color: var(--pf-ink) !important;
+}
 .theme-light .recharts-default-tooltip,
 .theme-light .custom-chart-tooltip,
 .theme-light [class*="CustomTooltip"] {
-  background-color: rgba(255, 255, 255, 0.96) !important;
-  border-color: rgba(0, 0, 0, 0.08) !important;
-  color: #09090B !important;
-  box-shadow: 0 12px 32px -4px rgba(0, 0, 0, 0.08), 0 4px 12px -2px rgba(0, 0, 0, 0.04) !important;
+  background-color: rgba(255, 255, 255, 0.97) !important;
+  border-color: var(--pf-border) !important;
+  color: var(--pf-ink) !important;
+  box-shadow: 0 12px 32px -4px rgba(15, 23, 42, 0.08), 0 4px 12px -2px rgba(15, 23, 42, 0.04) !important;
 }
 .theme-light .recharts-tooltip-label,
 .theme-light .recharts-tooltip-item {
-  color: #09090B !important;
+  color: var(--pf-ink) !important;
 }
 
 /* Card inner surfaces in light mode */
@@ -276,56 +479,58 @@ body {
   background-image: none !important;
 }
 
-/* Restrained semantic colors in Light Mode */
+/* Nordic Semantic Accents in Light Mode */
 .theme-light .text-amber-400,
 .theme-light .text-amber-300 {
-  color: #B45309 !important;
+  color: var(--pf-ochre-ink) !important;
 }
 .theme-light .bg-amber-500\/10 {
-  background-color: rgba(245, 158, 11, 0.08) !important;
+  background-color: var(--pf-ochre-bg) !important;
 }
 .theme-light .border-amber-500\/20,
 .theme-light .border-amber-500\/30 {
-  border-color: rgba(245, 158, 11, 0.2) !important;
+  border-color: rgba(196, 138, 52, 0.24) !important;
 }
 
 .theme-light .text-purple-400,
 .theme-light .text-purple-300 {
-  color: #6D28D9 !important;
+  color: #5B4CB8 !important;
 }
 .theme-light .bg-purple-500\/10 {
-  background-color: rgba(139, 92, 246, 0.08) !important;
+  background-color: rgba(91, 76, 184, 0.08) !important;
 }
 
 .theme-light .text-blue-400,
 .theme-light .text-blue-300 {
-  color: #1D4ED8 !important;
+  color: var(--pf-accent-ink) !important;
 }
-.theme-light .bg-blue-500\/10 {
-  background-color: rgba(59, 130, 246, 0.08) !important;
+.theme-light .bg-blue-500\/10,
+.theme-light .bg-blue-500\/15 {
+  background-color: var(--pf-accent-bg) !important;
 }
 
 .theme-light .text-emerald-400,
 .theme-light .text-emerald-300,
 .theme-light .text-\[\#10B981\] {
-  color: #059669 !important; /* Emerald 600 */
+  color: var(--pf-pos-ink) !important;
 }
-.theme-light .bg-emerald-500\/10 {
-  background-color: rgba(16, 185, 129, 0.08) !important;
+.theme-light .bg-emerald-500\/10,
+.theme-light .bg-emerald-500\/15 {
+  background-color: var(--pf-pos-bg) !important;
 }
 
 .theme-light .text-rose-400,
 .theme-light .text-rose-300,
 .theme-light .text-\[\#F43F5E\] {
-  color: #E11D48 !important; /* Rose 600 */
+  color: var(--pf-neg-ink) !important;
 }
 .theme-light .bg-rose-500\/10 {
-  background-color: rgba(244, 63, 94, 0.08) !important;
+  background-color: var(--pf-neg-bg) !important;
 }
 
 .theme-light .text-cyan-400,
 .theme-light .text-cyan-300 {
-  color: #0E7490 !important;
+  color: #1F6F8B !important;
 }
 
 @keyframes spinSlow {
@@ -356,7 +561,7 @@ body {
 /* Refined Card Scrollbar: Subtle, unobtrusive, only appears when needed */
 .card-scroll-container {
   scrollbar-width: thin;
-  scrollbar-color: rgba(161, 161, 170, 0.25) transparent;
+  scrollbar-color: rgba(161, 166, 171, 0.25) transparent;
 }
 .card-scroll-container::-webkit-scrollbar {
   width: 4px;
@@ -365,20 +570,20 @@ body {
   background: transparent;
 }
 .card-scroll-container::-webkit-scrollbar-thumb {
-  background-color: rgba(161, 161, 170, 0.25);
+  background-color: rgba(161, 166, 171, 0.25);
   border-radius: 9999px;
 }
 .card-scroll-container::-webkit-scrollbar-thumb:hover {
-  background-color: rgba(161, 161, 170, 0.5);
+  background-color: rgba(161, 166, 171, 0.5);
 }
 .theme-light .card-scroll-container {
-  scrollbar-color: rgba(0, 0, 0, 0.18) transparent;
+  scrollbar-color: rgba(15, 23, 42, 0.18) transparent;
 }
 .theme-light .card-scroll-container::-webkit-scrollbar-thumb {
-  background-color: rgba(0, 0, 0, 0.18);
+  background-color: rgba(15, 23, 42, 0.18);
 }
 .theme-light .card-scroll-container::-webkit-scrollbar-thumb:hover {
-  background-color: rgba(0, 0, 0, 0.35);
+  background-color: rgba(15, 23, 42, 0.35);
 }
 
 /* Touch target helper */
@@ -403,7 +608,7 @@ body {
 /* Subtle typography scale on mobile viewports (< 768px) */
 @media (max-width: 767px) {
   html {
-    font-size: 106%;
+    font-size: 104%;
   }
 
   .text-\[8px\] {

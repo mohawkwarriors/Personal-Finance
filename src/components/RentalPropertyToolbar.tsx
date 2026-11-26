@@ -54,22 +54,22 @@ export function RentalPropertyToolbar({
 
   return (
     <>
-      <div className="mb-6 p-4 rounded-2xl bg-[#18181B] border border-[#27272A] flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-sm">
+      <div className="mb-5 p-4 rounded-[10px] bg-[var(--pf-surface)] border border-[var(--pf-border)] flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-sm">
         {/* Left: Property Selector */}
         <div className="flex items-center gap-3 min-w-0">
-          <div className="w-10 h-10 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400 shrink-0">
-            <Building className="w-5 h-5" />
+          <div className="w-9 h-9 rounded-[6px] bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] flex items-center justify-center text-[var(--pf-accent-ink)] shrink-0">
+            <Building className="w-4 h-4" />
           </div>
           <div className="min-w-0">
             <div className="flex items-center gap-2">
-              <span className="text-[11px] text-[#A1A1AA] uppercase font-semibold tracking-wider">
+              <span className="text-[11px] text-[var(--pf-ink-muted)] uppercase font-semibold tracking-wider">
                 Active Rental Property
               </span>
-              <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#27272A] text-emerald-400 font-mono font-medium border border-[#3F3F46]">
+              <span className="text-[10px] px-2 py-0.5 rounded-[4px] bg-[var(--pf-pos-bg)] text-[var(--pf-pos-ink)] font-mono font-medium border border-[var(--pf-pos)]/25">
                 {properties.length} {properties.length === 1 ? 'Property' : 'Properties'}
               </span>
               {isEditMode && (
-                <span className="text-[10px] px-2 py-0.5 rounded-full bg-blue-500/10 text-blue-400 font-medium border border-blue-500/30">
+                <span className="text-[10px] px-2 py-0.5 rounded-[4px] bg-[var(--pf-accent-bg)] text-[var(--pf-accent-ink)] font-medium border border-[var(--pf-accent)]/30">
                   Settings Enabled
                 </span>
               )}
@@ -80,7 +80,7 @@ export function RentalPropertyToolbar({
                 id="rental-property-selector"
                 value={selectedProperty?.id || ''}
                 onChange={(e) => onSelectProperty(e.target.value)}
-                className="bg-[#27272A] border border-[#3F3F46] hover:border-emerald-500/50 rounded-xl px-3 py-2 text-sm font-semibold text-[#F4F4F5] focus:outline-none focus:border-emerald-500 cursor-pointer min-h-[44px] w-full sm:max-w-md truncate transition"
+                className="bg-[var(--pf-surface-alt)] border border-[var(--pf-border-strong)] hover:border-[var(--pf-accent)]/60 rounded-[6px] px-3 py-2 text-sm font-semibold text-[var(--pf-ink)] focus:outline-none focus:border-[var(--pf-accent)] cursor-pointer min-h-[40px] w-full sm:max-w-md truncate transition"
               >
                 {properties.map((prop) => (
                   <option key={prop.id} value={prop.id}>
@@ -91,14 +91,14 @@ export function RentalPropertyToolbar({
               </select>
 
               {selectedProperty && (
-                <div className="hidden lg:flex items-center gap-2 text-xs text-[#A1A1AA] ml-1">
+                <div className="hidden lg:flex items-center gap-2 text-xs text-[var(--pf-ink-sec)] ml-1">
                   <span>•</span>
                   <span>
-                    <strong className="text-[#F4F4F5] font-mono">${totalRent.toLocaleString()}/mo</strong> gross rent
+                    <strong className="text-[var(--pf-ink)] font-mono">${totalRent.toLocaleString()}/mo</strong> gross rent
                   </span>
                   <span>•</span>
                   <span>
-                    <strong className="text-[#F4F4F5] font-mono">
+                    <strong className="text-[var(--pf-ink)] font-mono">
                       ${selectedProperty.estimatedMarketValue.toLocaleString()}
                     </strong>{' '}
                     value

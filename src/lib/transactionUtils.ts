@@ -3063,45 +3063,45 @@ export function getCategoryStyle(category: string | null | undefined): {
 } {
   const cat = normalizeCategory(category);
   const neutralBadge = {
-    bg: 'bg-zinc-800/70',
-    text: 'text-zinc-300',
-    border: 'border-white/[0.06]',
+    bg: 'bg-[var(--pf-surface-alt)]',
+    text: 'text-[var(--pf-ink-sec)]',
+    border: 'border-[var(--pf-border)]',
   };
   switch (cat) {
     case 'Groceries':
-      return { ...neutralBadge, dot: '#10B981' };
+      return { ...neutralBadge, dot: '#64B88E' };
     case 'Dining':
-      return { ...neutralBadge, dot: '#F59E0B' };
+      return { ...neutralBadge, dot: '#D9A760' };
     case 'Rent':
-      return { ...neutralBadge, dot: '#3B82F6' };
+      return { ...neutralBadge, dot: '#5C9CE6' };
     case 'Rental Property Expenses':
-      return { ...neutralBadge, dot: '#8B5CF6' };
+      return { ...neutralBadge, dot: '#7C85C9' };
     case 'Subscriptions':
-      return { ...neutralBadge, dot: '#06B6D4' };
+      return { ...neutralBadge, dot: '#4FA8A6' };
     case 'Entertainment':
-      return { ...neutralBadge, dot: '#6366F1' };
+      return { ...neutralBadge, dot: '#8B93D4' };
     case 'Transportation':
-      return { ...neutralBadge, dot: '#0EA5E9' };
+      return { ...neutralBadge, dot: '#6DA39D' };
     case 'Travel':
-      return { ...neutralBadge, dot: '#38BDF8' };
+      return { ...neutralBadge, dot: '#68B0D8' };
     case 'Shopping':
-      return { ...neutralBadge, dot: '#EC4899' };
+      return { ...neutralBadge, dot: '#C88B6E' };
     case 'Health / Beauty':
     case 'Health' as any:
-      return { ...neutralBadge, dot: '#14B8A6' };
+      return { ...neutralBadge, dot: '#5CA99C' };
     case 'Transfers':
-      return { ...neutralBadge, dot: '#64748B' };
+      return { ...neutralBadge, dot: '#8E959C' };
     case 'Utilities':
-      return { ...neutralBadge, dot: '#A1A1AA' };
+      return { ...neutralBadge, dot: '#A1A6AB' };
     case 'Taxes':
-      return { ...neutralBadge, dot: '#F43F5E' };
+      return { ...neutralBadge, dot: '#E07A70' };
     case 'Charity':
-      return { ...neutralBadge, dot: '#10B981' };
+      return { ...neutralBadge, dot: '#64B88E' };
     case 'Needs Review':
-      return { bg: 'bg-amber-500/10', text: 'text-amber-400', border: 'border-amber-500/20', dot: '#F59E0B' };
+      return { bg: 'bg-[var(--pf-ochre-bg)]', text: 'text-[var(--pf-ochre-ink)]', border: 'border-[var(--pf-ochre)]/30', dot: '#D9A760' };
     case 'Other':
     default:
-      return { ...neutralBadge, dot: '#71717A' };
+      return { ...neutralBadge, dot: '#747A80' };
   }
 }
 

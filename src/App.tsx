@@ -9,10 +9,12 @@ import { TabCardRenderer, LayoutConfigUpdater } from './components/TabCardRender
 import { RentalPropertyToolbar } from './components/RentalPropertyToolbar';
 import { BrandIcon } from './components/BrandIcon';
 import { OfflineIndicator } from './components/OfflineIndicator';
-import { PWAInstallButton } from './components/PWAInstallButton';
 import { ToastBanner, ToastItem } from './components/ToastBanner';
 import { MobileBottomNav } from './components/MobileBottomNav';
 import { AccountDetailDrawer } from './components/AccountDetailDrawer';
+import { DesktopSidebar, SidebarTabBalanceMap, renderNavTabIcon } from './components/DesktopSidebar';
+import { EditModeDock } from './components/EditModeDock';
+import { formatCompactBalance } from './components/CurrencyDisplay';
 
 const AccountCategorizationModal = lazy(() =>
   import('./components/AccountCategorizationModal').then((m) => ({ default: m.AccountCategorizationModal }))
@@ -80,24 +82,24 @@ export type ColorMode = 'dark' | 'light';
 
 const DARK_THEME = {
   mode: 'dark' as ColorMode,
-  bg: 'bg-[#09090B]',
-  card: 'bg-[#111113]',
-  border: 'border-white/[0.07]',
-  textPrimary: 'text-[#F4F4F5]',
-  textSecondary: 'text-[#A1A1AA]',
-  accent: 'text-emerald-400',
-  alert: 'text-rose-400',
+  bg: 'bg-[var(--pf-canvas)]',
+  card: 'bg-[var(--pf-surface)]',
+  border: 'border-[var(--pf-border)]',
+  textPrimary: 'text-[var(--pf-ink)]',
+  textSecondary: 'text-[var(--pf-ink-sec)]',
+  accent: 'text-[var(--pf-pos-ink)]',
+  alert: 'text-[var(--pf-neg-ink)]',
 };
 
 const LIGHT_THEME = {
   mode: 'light' as ColorMode,
-  bg: 'bg-[#F5F5F7]',
-  card: 'bg-[#FFFFFF]',
-  border: 'border-black/[0.06]',
-  textPrimary: 'text-[#09090B]',
-  textSecondary: 'text-[#71717A]',
-  accent: 'text-emerald-600',
-  alert: 'text-rose-600',
+  bg: 'bg-[var(--pf-canvas)]',
+  card: 'bg-[var(--pf-surface)]',
+  border: 'border-[var(--pf-border)]',
+  textPrimary: 'text-[var(--pf-ink)]',
+  textSecondary: 'text-[var(--pf-ink-sec)]',
+  accent: 'text-[var(--pf-pos-ink)]',
+  alert: 'text-[var(--pf-neg-ink)]',
 };
 
 const SECTION_TABS = [
@@ -124,8 +126,8 @@ const DEMO_FALLBACK_ACCOUNTS = [
 ];
 
 const PIE_COLORS = [
-  '#10B981', '#3B82F6', '#6366F1', '#8B5CF6', '#EC4899', '#F43F5E',
-  '#F59E0B', '#14B8A6', '#0EA5E9', '#64748B', '#71717A', '#A1A1AA'
+  '#5C9CE6', '#64B88E', '#D9A760', '#E07A70', '#8E959C', '#4FA8A6',
+  '#7C85C9', '#C88B6E', '#6DA39D', '#9B8FB5', '#A1A6AB', '#747A80'
 ];
 
 const PAGE_VARIANTS = {
@@ -148,6 +150,35 @@ export default function App() {
   });
 
   const THEME = colorMode === 'light' ? LIGHT_THEME : DARK_THEME;
+
+  // Keep <html> class and mobile browser theme-color synchronized (fixes portal modals in light mode)
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const root = document.documentElement;
+    root.classList.remove('theme-light', 'theme-dark');
+    root.classList.add(colorMode === 'light' ? 'theme-light' : 'theme-dark');
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) {
+      meta.setAttribute('content', colorMode === 'light' ? '#F7F9FC' : '#16181A');
+    }
+  }, [colorMode]);
+
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      return localStorage.getItem('pf_sidebar_collapsed') === 'true';
+    }
+    return false;
+  });
+
+  const handleToggleSidebarCollapsed = useCallback(() => {
+    setSidebarCollapsed((prev) => {
+      const next = !prev;
+      if (typeof window !== 'undefined' && window.localStorage) {
+        localStorage.setItem('pf_sidebar_collapsed', String(next));
+      }
+      return next;
+    });
+  }, []);
 
   const [toasts, setToasts] = useState<ToastItem[]>([]);
 
@@ -300,7 +331,11 @@ export default function App() {
 
   const handleTouchStart = useCallback((e: React.TouchEvent) => {
     const target = e.target as HTMLElement | null;
-    if (target?.closest('button, input, select, textarea, [role="slider"], .recharts-responsive-container, canvas, a')) {
+    if (
+      target?.closest(
+        'button, input, select, textarea, [role="slider"], .recharts-responsive-container, canvas, a, [data-no-tab-swipe="true"]'
+      )
+    ) {
       return;
     }
     touchSwipeRef.current = {
@@ -1677,10 +1712,11 @@ export default function App() {
   // Precompute portfolio rollups once per data change instead of N times per card render
   const computedRollups = useMemo(() => {
     const totalRentalValue = rentalProperties.reduce((sum: number, p: any) => sum + (Number(p.estimatedMarketValue) || 0), 0);
-    const totalRentalMonthlyIncome = rentalProperties.reduce(
-      (sum: number, p: any) => sum + calculateRentalMetrics(p, rentalUpgrades, rentalExpenses).grossMonthlyRent,
-      0
+    const rentalMetricsList = rentalProperties.map((p: any) =>
+      calculateRentalMetrics(p, rentalUpgrades, rentalExpenses)
     );
+    const totalRentalMonthlyIncome = rentalMetricsList.reduce((sum: number, m: any) => sum + m.grossMonthlyRent, 0);
+    const totalRentalNetCashflow = rentalMetricsList.reduce((sum: number, m: any) => sum + m.monthlyCashFlow, 0);
     const totalRentalLiabilities = rentalProperties.reduce((sum: number, p: any) => sum + (Number(p.mortgageBalance) || 0), 0);
 
     const liquidAccounts = activeVisibleAccounts.filter((a: any) => getAccountCategory(a, classifications) === 'cash');
@@ -1724,6 +1760,7 @@ export default function App() {
     return {
       totalRentalValue,
       totalRentalMonthlyIncome,
+      totalRentalNetCashflow,
       totalRentalLiabilities,
       liquidAccounts,
       realLiquidCash,
@@ -1935,12 +1972,69 @@ export default function App() {
     });
   }, [activeTab, handleUpdateLayoutConfig]);
 
+  const handleApplyDensityAllTabs = useCallback(() => {
+    handleUpdateLayoutConfig((prev) => {
+      const updated: LayoutConfig = { ...prev };
+      for (const tabKey of Object.keys(updated)) {
+        updated[tabKey] = {
+          ...updated[tabKey],
+          layoutDensity: currentTabDensity,
+        };
+      }
+      return updated;
+    });
+    pushToast(`Applied ${currentTabDensity} density to all tabs`, 'info');
+  }, [currentTabDensity, handleUpdateLayoutConfig, pushToast]);
+
+  const handleMatchAllIconsToApp = useCallback(() => {
+    handleUpdateLayoutConfig((prev) => {
+      const prevTab = prev[activeTab] || DEFAULT_LAYOUT[activeTab] || DEFAULT_LAYOUT.overview;
+      const hiddenSet = new Set(prevTab.hiddenCards || []);
+      const visible = (prevTab.cardOrder || []).filter((id) => !hiddenSet.has(id));
+      const nextIcons = { ...(prevTab.customIcons || {}) };
+      for (const cardId of visible) {
+        nextIcons[cardId] = 'app_icon';
+      }
+      return {
+        ...prev,
+        [activeTab]: {
+          ...prevTab,
+          customIcons: nextIcons,
+        },
+      };
+    });
+    pushToast('Matched card icons to app emblem', 'success');
+  }, [activeTab, handleUpdateLayoutConfig, pushToast]);
+
+  // Deterministic live balances for DesktopSidebar & Mobile Quick-Jump Pills (single-source parity with computedRollups)
+  const sidebarTabBalances: SidebarTabBalanceMap = useMemo(() => {
+    return {
+      overview: formatCompactBalance(computedRollups.realNetWorth),
+      networth: formatCompactBalance(computedRollups.realNetWorth),
+      cash: formatCompactBalance(computedRollups.realLiquidCash),
+      investments: formatCompactBalance(computedRollups.investTotal),
+      retirement: formatCompactBalance(computedRollups.retirementTotal),
+      rentals:
+        rentalProperties.length > 0
+          ? `${formatCompactBalance(computedRollups.totalRentalNetCashflow, true)}/m`
+          : undefined,
+      spending: formatCompactBalance(computedRollups.realSpending),
+      income: formatCompactBalance(computedRollups.realInflow, true),
+    };
+  }, [computedRollups, rentalProperties.length]);
+
+  const activeTabLabel = useMemo(
+    () => visibleTabs.find((t) => t.id === activeTab)?.label || 'Overview',
+    [visibleTabs, activeTab]
+  );
+
+  const headerSyncInfo = getSyncTimestampInfo(simpleFinStatus?.lastSyncedAt);
+
   return (
     <MotionConfig reducedMotion="user">
-    <div 
+    <div
       className={clsx(
-        "min-h-screen font-sans antialiased transition-colors duration-200",
-        colorMode === 'light' ? "theme-light" : "theme-dark",
+        "min-h-dvh font-sans antialiased transition-colors duration-200 flex flex-col md:flex-row",
         THEME.bg,
         THEME.textPrimary
       )}
@@ -1948,380 +2042,254 @@ export default function App() {
       onTouchMove={handleTouchMove}
       onTouchEnd={handleTouchEnd}
     >
-      <nav className={clsx(
-        "sticky top-0 z-50 border-b backdrop-blur-xl py-2.5 md:py-0 transition-colors duration-200",
-        colorMode === 'light'
-          ? "border-black/[0.06] bg-white/85"
-          : "border-white/[0.06] bg-[#09090B]/85"
-      )}>
-        <div className="max-w-7xl mx-auto px-4 flex flex-col md:flex-row md:items-center md:min-h-16 justify-between gap-2 md:gap-4">
-          
-          {/* Row 1 on Mobile: Logo & Brand Name on Left, Actions on Right */}
-          <div className="flex items-center justify-between w-full md:w-auto shrink-0">
-            <div className="flex items-center gap-2.5">
-              <div className="w-7 h-7 flex items-center justify-center shrink-0">
-                <BrandIcon className="w-full h-full" />
-              </div>
-              <span className={clsx(
-                "font-semibold text-sm sm:text-[15px] tracking-[-0.015em] leading-tight",
-                colorMode === 'light'
-                  ? "text-[#09090B]"
-                  : "text-[#F4F4F5]"
-              )}>
-                Personal Finance
-              </span>
-            </div>
-            
-            {/* Mobile Actions (Theme, Sync Status & Settings Gear) */}
-            <div className="flex items-center gap-1.5 md:hidden">
-              <button
-                type="button"
-                onClick={toggleColorMode}
-                className={clsx(
-                  "min-h-[40px] min-w-[40px] p-2 rounded-xl border transition-all duration-150 cursor-pointer flex items-center justify-center active:scale-95",
-                  colorMode === 'light'
-                    ? "bg-white border-black/[0.08] text-zinc-700"
-                    : "bg-[#141417] border-white/[0.08] text-zinc-300"
-                )}
-                title={colorMode === 'dark' ? "Switch to Light Mode" : "Switch to Dark Mode"}
-                aria-label={colorMode === 'dark' ? "Switch to Light Mode" : "Switch to Dark Mode"}
-              >
-                {colorMode === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-              </button>
+      {/* Desktop Collapsible Grouped Sidebar (md+) */}
+      <DesktopSidebar
+        activeTab={activeTab}
+        visibleTabs={visibleTabs}
+        tabBalances={sidebarTabBalances}
+        showLiveBalances={true}
+        collapsed={sidebarCollapsed}
+        onToggleCollapsed={handleToggleSidebarCollapsed}
+        onSelectTab={setActiveTab}
+        colorMode={colorMode}
+        onToggleColorMode={toggleColorMode}
+        isEditMode={isEditLayoutMode}
+        onToggleEditMode={() => handleToggleEditLayoutMode()}
+        isSimpleFinConnected={Boolean(simpleFinStatus?.connected)}
+        onOpenSimpleFinModal={() => {
+          setIsConfigModalOpen(true);
+          setConfigError(null);
+          setConfigSuccess(null);
+        }}
+      />
 
-              <button
-                type="button"
-                onClick={() => { setIsConfigModalOpen(true); setConfigError(null); setConfigSuccess(null); }}
-                className={clsx(
-                  "min-h-[40px] min-w-[40px] p-2 rounded-xl border transition-all duration-150 cursor-pointer flex items-center justify-center active:scale-95 relative",
-                  colorMode === 'light'
-                    ? "bg-white border-black/[0.08] text-zinc-700"
-                    : "bg-[#141417] border-white/[0.08] text-zinc-300"
-                )}
-                title={simpleFinStatus?.connected ? "SimpleFIN Bridge: Connected" : "Configure SimpleFIN Bridge"}
-                aria-label={simpleFinStatus?.connected ? "SimpleFIN Bridge: Connected" : "Configure SimpleFIN Bridge"}
-              >
-                <RefreshCw className={clsx("w-4 h-4", isSyncing && "animate-spin")} />
-                <span className={clsx(
-                  "absolute top-2 right-2 w-1.5 h-1.5 rounded-full",
-                  simpleFinStatus?.connected ? "bg-emerald-500" : "bg-amber-500"
-                )} />
-              </button>
-              
-              <button
-                type="button"
-                onClick={() => handleToggleEditLayoutMode()}
-                className={clsx(
-                  "min-h-[40px] min-w-[40px] p-2 rounded-xl border transition-all duration-150 cursor-pointer flex items-center justify-center active:scale-95",
-                  isEditLayoutMode
-                    ? "bg-zinc-100 border-zinc-300 text-zinc-900"
-                    : colorMode === 'light'
-                    ? "bg-white border-black/[0.08] text-zinc-700"
-                    : "bg-[#141417] border-white/[0.08] text-zinc-300"
-                )}
-                title="Customize Layout"
-                aria-label="Customize Layout"
-              >
-                <Settings className={clsx("w-4 h-4 transition-transform duration-300", isEditLayoutMode && "rotate-90")} />
-              </button>
+      {/* Mobile Slim Sticky Top Bar (< md) */}
+      <header className="sticky top-0 z-40 md:hidden border-b border-[var(--pf-border)] bg-[var(--pf-sidebar)]/92 backdrop-blur-xl px-3.5 py-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="w-6 h-6 flex items-center justify-center shrink-0">
+              <BrandIcon className="w-full h-full" />
             </div>
+            <span className="font-semibold text-sm tracking-[-0.015em] text-[var(--pf-ink)] truncate">
+              Personal Finance
+            </span>
           </div>
 
-          {/* Row 2 on Desktop (Normal in-line tabs with spring layoutId indicator) - Hidden on Mobile */}
-          <div className="hidden md:flex items-center gap-3 sm:gap-4 min-w-0 flex-1 w-full md:w-auto md:ml-3">
-            <div className={clsx("h-4 w-px shrink-0 hidden md:block", colorMode === 'light' ? "bg-black/[0.08]" : "bg-white/[0.08]")} aria-hidden="true" />
-            <nav 
-              role="tablist"
-              aria-label="Section Headers" 
-              className={clsx(
-                "inline-flex items-center gap-0.5 p-1 rounded-xl overflow-x-auto no-scrollbar min-w-0 snap-x snap-mandatory touch-pan-x border",
-                colorMode === 'light'
-                  ? "bg-zinc-200/50 border-black/[0.04]"
-                  : "bg-[#121215] border-white/[0.05]"
-              )}
-            >
-              {visibleTabs.map((tab) => {
-                const isActive = activeTab === tab.id;
-                return (
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={isActive}
-                    key={tab.id}
-                    onClick={() => {
-                      setActiveTab(tab.id);
-                    }}
-                    className={clsx(
-                      "relative px-3 py-1 rounded-lg text-xs font-medium transition-colors duration-150 whitespace-nowrap shrink-0 flex items-center cursor-pointer", 
-                      isActive 
-                        ? colorMode === 'light'
-                          ? "text-[#09090B] font-semibold"
-                          : "text-[#F4F4F5] font-semibold" 
-                        : colorMode === 'light'
-                          ? "text-zinc-500 hover:text-zinc-900"
-                          : "text-[#A1A1AA] hover:text-[#F4F4F5]"
-                    )}
-                  >
-                    {isActive && (
-                      <motion.span
-                        layoutId="desktop-active-tab"
-                        transition={{ type: 'spring', stiffness: 450, damping: 34 }}
-                        className={clsx(
-                          "absolute inset-0 rounded-lg",
-                          colorMode === 'light'
-                            ? "bg-white shadow-[0_1px_2px_rgba(0,0,0,0.06)]"
-                            : "bg-[#222227] shadow-[0_1px_2px_rgba(0,0,0,0.4)]"
-                        )}
-                      />
-                    )}
-                    <span className="relative z-10">{tab.label}</span>
-                  </button>
-                );
-              })}
-            </nav>
-          </div>
-
-          {/* Row 1 right-aligned actions on Desktop */}
-          <div className="hidden md:flex items-center gap-2 shrink-0 ml-2">
-            <button
-              type="button"
-              id="simplefin-config-btn"
-              onClick={() => { setIsConfigModalOpen(true); setConfigError(null); setConfigSuccess(null); }}
-              title={simpleFinStatus?.connected ? "SimpleFIN Bridge: Connected" : "Configure SimpleFIN Bridge"}
-              className={clsx(
-                "flex items-center gap-2 px-3 min-h-9 rounded-lg text-xs font-medium border transition-all duration-150 cursor-pointer",
-                colorMode === 'light'
-                  ? "bg-white hover:bg-zinc-50 border-black/[0.08] text-zinc-700"
-                  : "bg-[#141417] hover:bg-[#1C1C21] border-white/[0.08] text-zinc-300"
-              )}
-            >
-              <span className={clsx(
-                "w-1.5 h-1.5 rounded-full shrink-0",
-                simpleFinStatus?.connected ? "bg-emerald-500" : "bg-amber-500"
-              )} />
-              <span>{simpleFinStatus?.connected ? 'Synced' : 'Connect Bank'}</span>
-            </button>
-
-            {/* Color Mode (Light/Dark) Toggle Button */}
+          <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
               onClick={toggleColorMode}
+              className="min-h-[38px] min-w-[38px] p-2 rounded-[6px] border border-[var(--pf-border)] bg-[var(--pf-surface)] text-[var(--pf-ink-sec)] transition-colors cursor-pointer flex items-center justify-center active:scale-95"
               title={colorMode === 'dark' ? "Switch to Light Mode" : "Switch to Dark Mode"}
               aria-label={colorMode === 'dark' ? "Switch to Light Mode" : "Switch to Dark Mode"}
-              className={clsx(
-                "w-9 h-9 rounded-lg border flex items-center justify-center transition-all shrink-0 cursor-pointer",
-                colorMode === 'light'
-                  ? "bg-white hover:bg-zinc-50 border-black/[0.08] text-zinc-600"
-                  : "bg-[#141417] hover:bg-[#1C1C21] border-white/[0.08] text-zinc-400 hover:text-zinc-200"
-              )}
             >
-              {colorMode === 'dark' ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
+              {colorMode === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
             </button>
 
-            {/* Settings Gear Toggle Button */}
             <button
               type="button"
-              id="layout-settings-toggle-btn"
-              onClick={() => handleToggleEditLayoutMode()}
-              title={isEditLayoutMode ? "Layout & Property Editing: ON (Click to lock & save)" : "Layout & Property Editing: OFF (Click to edit)"}
-              aria-label="Toggle layout customization and property editing mode"
-              className={clsx(
-                "w-9 h-9 rounded-lg border flex items-center justify-center transition-all shrink-0 group relative cursor-pointer",
-                isEditLayoutMode
-                  ? colorMode === 'light'
-                    ? "bg-zinc-900 border-zinc-900 text-white"
-                    : "bg-zinc-100 border-zinc-200 text-zinc-900"
-                  : colorMode === 'light'
-                  ? "bg-white hover:bg-zinc-50 border-black/[0.08] text-zinc-600"
-                  : "bg-[#141417] hover:bg-[#1C1C21] border-white/[0.08] text-zinc-400 hover:text-zinc-200"
-              )}
+              onClick={() => {
+                setIsConfigModalOpen(true);
+                setConfigError(null);
+                setConfigSuccess(null);
+              }}
+              className="min-h-[38px] min-w-[38px] p-2 rounded-[6px] border border-[var(--pf-border)] bg-[var(--pf-surface)] text-[var(--pf-ink-sec)] transition-colors cursor-pointer flex items-center justify-center active:scale-95 relative"
+              title={simpleFinStatus?.connected ? "SimpleFIN Bridge: Connected" : "Configure SimpleFIN Bridge"}
+              aria-label={simpleFinStatus?.connected ? "SimpleFIN Bridge: Connected" : "Configure SimpleFIN Bridge"}
             >
-              <Settings className={clsx("w-3.5 h-3.5 transition-transform duration-300", isEditLayoutMode ? "rotate-90" : "group-hover:rotate-45")} />
+              <RefreshCw className={clsx("w-4 h-4", isSyncing && "animate-spin")} />
+              <span
+                className={clsx(
+                  "absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full",
+                  simpleFinStatus?.connected ? "bg-[var(--pf-pos)]" : "bg-[var(--pf-ochre)]"
+                )}
+              />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleToggleEditLayoutMode()}
+              className={clsx(
+                "min-h-[38px] min-w-[38px] p-2 rounded-[6px] border transition-colors cursor-pointer flex items-center justify-center active:scale-95",
+                isEditLayoutMode
+                  ? "bg-[var(--pf-accent)] border-[var(--pf-accent)] text-white"
+                  : "bg-[var(--pf-surface)] border-[var(--pf-border)] text-[var(--pf-ink-sec)]"
+              )}
+              title="Customize Layout"
+              aria-label="Customize Layout"
+            >
+              <Settings className={clsx("w-4 h-4 transition-transform duration-300", isEditLayoutMode && "rotate-90")} />
             </button>
           </div>
         </div>
+      </header>
 
-        {/* Unified Secondary Customization Sub-Bar (Desktop & Mobile) when Settings / Edit Layout Mode is ON */}
-        {isEditLayoutMode && (
-          <div className={clsx(
-            "border-t transition-colors",
-            colorMode === 'light'
-              ? "border-black/[0.06] bg-zinc-50/90"
-              : "border-white/[0.06] bg-[#0D0D10]/90"
-          )}>
-            <div className="max-w-7xl mx-auto px-4 py-2 flex flex-wrap items-center justify-between gap-2 select-none">
-              <div className="hidden md:flex items-center gap-2 text-xs text-zinc-400">
-                <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-blue-500/10 text-blue-400 border border-blue-500/20 font-semibold text-[11px]">
-                  <Sliders className="w-3 h-3" />
-                  <span>Workspace Customization</span>
+      {/* Main Content Workspace Column */}
+      <div className="flex-1 min-w-0 flex flex-col">
+        <main className="w-full max-w-[1320px] mx-auto px-3 sm:px-5 lg:px-7 py-4 sm:py-6 pb-24 md:pb-12">
+          {/* Unified Tab Page Header (Desktop & Mobile) */}
+          <div className="flex flex-wrap items-end justify-between gap-2 mb-3.5 sm:mb-5">
+            <div className="min-w-0">
+              <h1 className="text-lg sm:text-[22px] font-semibold tracking-[-0.02em] text-[var(--pf-ink)] leading-tight">
+                {activeTabLabel}
+              </h1>
+              <p className="text-[11px] sm:text-xs text-[var(--pf-ink-muted)] mt-0.5 flex items-center gap-1.5 flex-wrap">
+                <span
+                  className={clsx(
+                    "inline-block w-1.5 h-1.5 rounded-full shrink-0",
+                    simpleFinStatus?.connected ? "bg-[var(--pf-pos)]" : "bg-[var(--pf-ochre)]"
+                  )}
+                />
+                <span>
+                  {simpleFinStatus?.connected
+                    ? `Synced ${headerSyncInfo.relative}`
+                    : dataSourceMode === 'demo'
+                      ? 'Demo workspace'
+                      : 'Not connected'}
                 </span>
-                <span className="text-[11px] text-zinc-500">
-                  Drag cards or adjust width/height &amp; density below
+                <span>·</span>
+                <span className="tabular-nums">
+                  {activeVisibleAccounts.length} {activeVisibleAccounts.length === 1 ? 'account' : 'accounts'}
                 </span>
-              </div>
-
-              <div className="flex items-center justify-start md:justify-end gap-1.5 sm:gap-2 w-full md:w-auto overflow-x-auto no-scrollbar">
-                <PWAInstallButton variant="compact" />
-
-                <button
-                  type="button"
-                  onClick={handleCycleDensity}
-                  className={clsx(
-                    "px-2.5 min-h-8 rounded-lg text-[11px] sm:text-xs font-medium border transition-all flex items-center gap-1.5 shrink-0 cursor-pointer capitalize",
-                    colorMode === 'light'
-                      ? "bg-white hover:bg-zinc-100 border-black/[0.08] text-zinc-700"
-                      : "bg-[#18181B] hover:bg-[#27272A] border-white/[0.08] text-zinc-200"
-                  )}
-                  title={`Display Density: ${currentTabDensity}. Click to toggle between Compact, Comfortable, and Spacious.`}
-                >
-                  <Layers className="w-3.5 h-3.5 text-zinc-400" />
-                  <span>Density: {currentTabDensity}</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setIsCategorizationModalOpen(true)}
-                  className={clsx(
-                    "px-2.5 min-h-8 rounded-lg text-[11px] sm:text-xs font-medium border transition-all flex items-center gap-1.5 shrink-0 cursor-pointer",
-                    colorMode === 'light'
-                      ? "bg-white hover:bg-zinc-100 border-black/[0.08] text-zinc-700"
-                      : "bg-[#18181B] hover:bg-[#27272A] border-white/[0.08] text-zinc-200"
-                  )}
-                  title="Configure account visibility, ownership, custom names, and dynamic tab categorization"
-                >
-                  <Sliders className="w-3.5 h-3.5 text-zinc-400" />
-                  <span>Accounts</span>
-                  <span className="px-1.5 py-0.5 text-[10px] font-semibold rounded-md bg-zinc-800 text-zinc-300 tabular-nums">
-                    {accounts.length}
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setIsSmartRulesModalOpen(true)}
-                  className={clsx(
-                    "px-2.5 min-h-8 rounded-lg text-[11px] sm:text-xs font-medium border transition-all flex items-center gap-1.5 shrink-0 cursor-pointer",
-                    colorMode === 'light'
-                      ? "bg-white hover:bg-zinc-100 border-black/[0.08] text-zinc-700"
-                      : "bg-[#18181B] hover:bg-[#27272A] border-white/[0.08] text-zinc-200"
-                  )}
-                  title="View and teach custom merchant categorization rules"
-                >
-                  <Sparkles className="w-3.5 h-3.5 text-zinc-400" />
-                  <span>Smart Rules</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => handleToggleZakatTab(!showZakatTab)}
-                  className={clsx(
-                    "px-2.5 min-h-8 rounded-lg text-[11px] sm:text-xs font-medium border transition-all flex items-center gap-1.5 shrink-0 cursor-pointer",
-                    showZakatTab
-                      ? colorMode === 'light'
-                        ? "bg-emerald-50 border-emerald-500/30 text-emerald-700"
-                        : "bg-zinc-800 border-white/[0.12] text-zinc-100"
-                      : colorMode === 'light'
-                        ? "bg-white border-black/[0.08] text-zinc-500"
-                        : "bg-[#18181B] border-white/[0.06] text-zinc-400 hover:text-zinc-200"
-                  )}
-                  title="Toggle Zakat tab visibility in navigation"
-                >
-                  <span>Zakat:</span>
-                  <span className={showZakatTab ? "text-emerald-400 font-semibold" : "text-zinc-500 font-medium"}>
-                    {showZakatTab ? 'On' : 'Off'}
-                  </span>
-                </button>
-              </div>
+              </p>
             </div>
           </div>
-        )}
-      </nav>
 
-      <main className="max-w-7xl mx-auto px-3 sm:px-4 py-6 sm:py-8 pb-24 md:pb-10">
-        {activeTab === 'rentals' && currentRentalProperty && (
-          <RentalPropertyToolbar
-            properties={rentalProperties}
-            selectedPropertyId={currentRentalProperty.id}
-            onSelectProperty={setSelectedPropertyId}
-            onAddProperty={handleAddRentalProperty}
-            onUpdateProperty={handleUpdateRentalProperty}
-            onDeleteProperty={handleDeleteRentalProperty}
+          {/* Mobile Quick-Jump Live Pill Strip (< md) — protected from global tab swipe */}
+          <div
+            data-no-tab-swipe="true"
+            className="md:hidden flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-3 mb-1 -mx-3 px-3 touch-pan-x"
+          >
+            {visibleTabs.map((tab) => {
+              const isActive = activeTab === tab.id;
+              const bal = sidebarTabBalances[tab.id];
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setActiveTab(tab.id)}
+                  className={clsx(
+                    "shrink-0 px-2.5 py-1.5 rounded-[6px] border text-[11px] font-medium flex items-center gap-1.5 transition-colors cursor-pointer",
+                    isActive
+                      ? "bg-[var(--pf-accent-bg)] border-[var(--pf-accent)]/45 text-[var(--pf-accent-ink)] font-semibold"
+                      : "bg-[var(--pf-surface)] border-[var(--pf-border)] text-[var(--pf-ink-sec)]"
+                  )}
+                >
+                  <span className={isActive ? "text-[var(--pf-accent-ink)]" : "text-[var(--pf-ink-muted)]"}>
+                    {renderNavTabIcon(tab.id, "w-3 h-3")}
+                  </span>
+                  <span className="whitespace-nowrap">{tab.label}</span>
+                  {bal && (
+                    <span className="tabular-nums opacity-70 text-[10.5px] whitespace-nowrap">
+                      {bal}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+
+          {activeTab === 'rentals' && currentRentalProperty && (
+            <RentalPropertyToolbar
+              properties={rentalProperties}
+              selectedPropertyId={currentRentalProperty.id}
+              onSelectProperty={setSelectedPropertyId}
+              onAddProperty={handleAddRentalProperty}
+              onUpdateProperty={handleUpdateRentalProperty}
+              onDeleteProperty={handleDeleteRentalProperty}
+              isEditMode={isEditLayoutMode}
+            />
+          )}
+
+          <TabCardRenderer
+            activeTab={activeTab}
+            layoutConfig={layoutConfig}
+            onChangeLayout={handleUpdateLayoutConfig}
+            cardProps={cardRenderProps}
+            pageVariants={pageVariants}
             isEditMode={isEditLayoutMode}
+            setIsEditMode={setIsEditLayoutMode}
           />
-        )}
+        </main>
+      </div>
 
-        <TabCardRenderer
-          activeTab={activeTab}
-          layoutConfig={layoutConfig}
-          onChangeLayout={handleUpdateLayoutConfig}
-          cardProps={cardRenderProps}
-          pageVariants={pageVariants}
-          isEditMode={isEditLayoutMode}
-          setIsEditMode={setIsEditLayoutMode}
-        />
-      </main>
+      {/* Single Floating Edit Mode Dock (z-40 — safely below all z-50 modals) */}
+      <EditModeDock
+        isOpen={isEditLayoutMode}
+        activeTabLabel={activeTabLabel}
+        currentDensity={currentTabDensity}
+        onCycleDensity={handleCycleDensity}
+        onApplyDensityAllTabs={handleApplyDensityAllTabs}
+        accountsCount={accounts.length}
+        onOpenAccountsModal={() => setIsCategorizationModalOpen(true)}
+        onOpenSmartRulesModal={() => setIsSmartRulesModalOpen(true)}
+        showZakatTab={showZakatTab}
+        onToggleZakatTab={handleToggleZakatTab}
+        onMatchAllIconsToApp={handleMatchAllIconsToApp}
+        onDone={() => handleToggleEditLayoutMode(false)}
+      />
 
-      {/* SimpleFIN Bridge Modal */}
+      {/* SimpleFIN Bridge Modal (Semantic tokens for both Dark & Light modes) */}
       <AnimatePresence>
         {isConfigModalOpen && (
           <div
-            className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-4 overflow-y-auto"
+            className="fixed inset-0 bg-black/65 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-4 overflow-y-auto"
             onClick={() => setIsConfigModalOpen(false)}
             role="dialog"
             aria-modal="true"
           >
-            <motion.div 
-              initial={{ opacity: 0, scale: 0.95 }}
+            <motion.div
+              initial={{ opacity: 0, scale: 0.96 }}
               animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.95 }}
+              exit={{ opacity: 0, scale: 0.96 }}
               onClick={(e) => e.stopPropagation()}
-              className="bg-[#18181B] border border-[#27272A] rounded-2xl sm:rounded-3xl w-full max-w-lg p-5 sm:p-6 shadow-2xl relative text-[#F4F4F5] max-h-[88vh] overflow-y-auto"
+              className="bg-[var(--pf-surface)] border border-[var(--pf-border-strong)] rounded-[10px] w-full max-w-lg p-5 sm:p-6 shadow-2xl relative text-[var(--pf-ink)] max-h-[88vh] overflow-y-auto card-scroll-container"
             >
-              <button 
+              <button
+                type="button"
                 onClick={() => setIsConfigModalOpen(false)}
-                className="absolute top-4 right-4 sm:top-5 sm:right-5 text-[#A1A1AA] hover:text-[#F4F4F5] min-h-[44px] min-w-[44px] rounded-xl hover:bg-[#27272A] flex items-center justify-center transition-colors"
+                className="absolute top-4 right-4 sm:top-5 sm:right-5 text-[var(--pf-ink-muted)] hover:text-[var(--pf-ink)] min-h-[40px] min-w-[40px] rounded-[6px] hover:bg-[var(--pf-surface-alt)] flex items-center justify-center transition-colors cursor-pointer"
                 aria-label="Close modal"
               >
                 <X className="w-5 h-5" />
               </button>
 
-              <div className="flex items-center gap-3 mb-5 pb-3 border-b border-[#27272A]">
-                <div className="w-10 h-10 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center">
-                  <ShieldCheck className="w-5 h-5 text-emerald-400" />
+              <div className="flex items-center gap-3 mb-5 pb-3 border-b border-[var(--pf-border)]">
+                <div className="w-10 h-10 rounded-[8px] bg-[var(--pf-pos-bg)] border border-[var(--pf-pos)]/25 flex items-center justify-center">
+                  <ShieldCheck className="w-5 h-5 text-[var(--pf-pos-ink)]" />
                 </div>
                 <div>
-                  <h3 className="text-lg font-semibold tracking-tight">SimpleFIN Bank Integration</h3>
-                  <p className="text-xs text-[#A1A1AA]">Secure, direct read-only bank feeds and synchronization</p>
+                  <h3 className="text-base sm:text-lg font-semibold tracking-tight text-[var(--pf-ink)]">SimpleFIN Bank Integration</h3>
+                  <p className="text-xs text-[var(--pf-ink-sec)]">Secure, direct read-only bank feeds and synchronization</p>
                 </div>
               </div>
 
               {/* Data Source Mode Toggle Under Syncing Setting */}
-              <div className="bg-[#0A0A0A] border border-[#27272A] rounded-xl p-3.5 mb-4 space-y-2.5">
+              <div className="bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] rounded-[8px] p-3.5 mb-4 space-y-2.5">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div>
-                    <div className="text-xs font-semibold text-white flex items-center gap-1.5">
-                      <Sliders className="w-3.5 h-3.5 text-emerald-400" />
+                    <div className="text-xs font-semibold text-[var(--pf-ink)] flex items-center gap-1.5">
+                      <Sliders className="w-3.5 h-3.5 text-[var(--pf-accent-ink)]" />
                       <span>Data Source Mode</span>
                     </div>
-                    <p className="text-[11px] text-zinc-400 mt-0.5">
+                    <p className="text-[11px] text-[var(--pf-ink-sec)] mt-0.5">
                       Toggle whether the dashboard reflects real live bank feeds or sample demo figures
                     </p>
                   </div>
 
-                  {/* Toggle button under syncing setting */}
-                  <div className="inline-flex items-center p-1 bg-[#18181B] border border-[#27272A] rounded-xl self-start sm:self-auto shrink-0 shadow-inner">
+                  <div className="inline-flex items-center p-0.5 bg-[var(--pf-surface)] border border-[var(--pf-border)] rounded-[6px] self-start sm:self-auto shrink-0">
                     <button
                       type="button"
                       id="modal-toggle-real-data-btn"
                       onClick={() => handleSetDataSourceMode('real')}
                       className={clsx(
-                        "px-3 py-1.5 rounded-lg text-xs font-medium transition-all flex items-center gap-1.5 cursor-pointer",
+                        "px-3 py-1.5 rounded-[5px] text-xs font-medium transition-all flex items-center gap-1.5 cursor-pointer",
                         dataSourceMode === 'real'
-                          ? "bg-emerald-500 text-black font-semibold shadow-md shadow-emerald-500/25"
-                          : "text-zinc-400 hover:text-white hover:bg-white/5"
+                          ? "bg-[var(--pf-pos)] text-white font-semibold"
+                          : "text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)]"
                       )}
                     >
-                      <ShieldCheck className={clsx("w-3.5 h-3.5", dataSourceMode === 'real' ? "text-black" : "text-emerald-400")} />
+                      <ShieldCheck className="w-3.5 h-3.5" />
                       <span>Real Data</span>
                     </button>
 
@@ -2330,31 +2298,31 @@ export default function App() {
                       id="modal-toggle-demo-data-btn"
                       onClick={() => handleSetDataSourceMode('demo')}
                       className={clsx(
-                        "px-3 py-1.5 rounded-lg text-xs font-medium transition-all flex items-center gap-1.5 cursor-pointer",
+                        "px-3 py-1.5 rounded-[5px] text-xs font-medium transition-all flex items-center gap-1.5 cursor-pointer",
                         dataSourceMode === 'demo'
-                          ? "bg-blue-600 text-white font-semibold shadow-md shadow-blue-500/25"
-                          : "text-zinc-400 hover:text-white hover:bg-white/5"
+                          ? "bg-[var(--pf-accent)] text-white font-semibold"
+                          : "text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)]"
                       )}
                     >
-                      <Sparkles className={clsx("w-3.5 h-3.5", dataSourceMode === 'demo' ? "text-white" : "text-blue-400")} />
+                      <Sparkles className="w-3.5 h-3.5" />
                       <span>Demo Data</span>
                     </button>
                   </div>
                 </div>
 
-                <div className="pt-2 border-t border-[#27272A]/70 flex items-center justify-between text-[11px]">
-                  <span className="text-zinc-400 flex items-center gap-1.5">
+                <div className="pt-2 border-t border-[var(--pf-border)] flex items-center justify-between text-[11px]">
+                  <span className="text-[var(--pf-ink-sec)] flex items-center gap-1.5">
                     <span>Active mode:</span>
                     <span className={clsx(
-                      "font-semibold px-2 py-0.5 rounded-md border text-[10px]",
+                      "font-semibold px-2 py-0.5 rounded-[4px] border text-[10px]",
                       dataSourceMode === 'real'
-                        ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-400"
-                        : "bg-blue-500/10 border-blue-500/30 text-blue-400"
+                        ? "bg-[var(--pf-pos-bg)] border-[var(--pf-pos)]/30 text-[var(--pf-pos-ink)]"
+                        : "bg-[var(--pf-accent-bg)] border-[var(--pf-accent)]/30 text-[var(--pf-accent-ink)]"
                     )}>
                       {dataSourceMode === 'real' ? '● Real Live Data' : '★ Demo Sample Data'}
                     </span>
                   </span>
-                  <span className="text-[10px] text-zinc-500 hidden sm:inline">
+                  <span className="text-[10px] text-[var(--pf-ink-muted)] hidden sm:inline">
                     {dataSourceMode === 'real'
                       ? (simpleFinStatus?.connected ? 'Live synced SimpleFIN transactions & accounts' : 'Showing real empty state (no sample data)')
                       : 'Sample transactions, accounts & payroll models'}
@@ -2366,19 +2334,18 @@ export default function App() {
               {(() => {
                 const syncInfo = getSyncTimestampInfo(simpleFinStatus?.lastSyncedAt);
                 return (
-                  <div className="bg-[#0A0A0A] border border-[#27272A] rounded-xl p-4 mb-5 space-y-3">
+                  <div className="bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] rounded-[8px] p-4 mb-5 space-y-3">
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                       <div>
-                        <div className="text-xs font-semibold text-white flex items-center gap-1.5 mb-1">
-                          <RefreshCw className="w-3.5 h-3.5 text-emerald-400" />
+                        <div className="text-xs font-semibold text-[var(--pf-ink)] flex items-center gap-1.5 mb-1">
+                          <RefreshCw className="w-3.5 h-3.5 text-[var(--pf-pos-ink)]" />
                           <span>Synchronize Transactions</span>
                         </div>
-                        
-                        {/* Integrated compact Last Synced indicator */}
-                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-1 text-[10px] text-zinc-400 font-mono">
-                          <span>Last Synced: <strong className="text-zinc-200 font-medium">{syncInfo.formatted}</strong></span>
+
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-1 text-[10px] text-[var(--pf-ink-sec)] font-mono">
+                          <span>Last Synced: <strong className="text-[var(--pf-ink)] font-medium">{syncInfo.formatted}</strong></span>
                           <span>•</span>
-                          <span className="text-emerald-400 font-semibold bg-emerald-500/10 px-1.5 py-0.5 rounded border border-emerald-500/20">{syncInfo.relative}</span>
+                          <span className="text-[var(--pf-pos-ink)] font-semibold bg-[var(--pf-pos-bg)] px-1.5 py-0.5 rounded-[4px] border border-[var(--pf-pos)]/25">{syncInfo.relative}</span>
                           <span>•</span>
                           <span>Auto-syncs hourly</span>
                         </div>
@@ -2390,13 +2357,13 @@ export default function App() {
                           onClick={handleSync}
                           disabled={isSyncing}
                           className={clsx(
-                            "px-3.5 py-2 rounded-xl text-xs font-medium border shrink-0 flex items-center gap-2 transition-all",
+                            "px-3.5 py-2 rounded-[6px] text-xs font-medium border shrink-0 flex items-center gap-2 transition-colors cursor-pointer",
                             isSyncing
-                              ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-400 cursor-wait"
-                              : "border-[#27272A] text-white bg-[#18181B] hover:bg-[#27272A] hover:border-[#3F3F46]"
+                              ? "border-[var(--pf-pos)]/40 bg-[var(--pf-pos-bg)] text-[var(--pf-pos-ink)] cursor-wait"
+                              : "border-[var(--pf-border-strong)] text-[var(--pf-ink)] bg-[var(--pf-surface)] hover:bg-[var(--pf-active-bg)]"
                           )}
                         >
-                          <RefreshCw className={clsx("w-3.5 h-3.5", isSyncing && "animate-spin text-emerald-400")} />
+                          <RefreshCw className={clsx("w-3.5 h-3.5", isSyncing && "animate-spin text-[var(--pf-pos-ink)]")} />
                           <span>{isSyncing ? "Syncing..." : "Sync Now"}</span>
                         </button>
                       </div>
@@ -2407,10 +2374,10 @@ export default function App() {
                         initial={{ opacity: 0, y: 2 }}
                         animate={{ opacity: 1, y: 0 }}
                         className={clsx(
-                          "text-xs inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border mt-2",
+                          "text-xs inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[6px] border mt-2",
                           syncFeedback.isError
-                            ? "border-rose-500/30 text-rose-400 bg-rose-500/10"
-                            : "border-emerald-500/30 text-emerald-400 bg-emerald-500/10"
+                            ? "border-[var(--pf-neg)]/35 text-[var(--pf-neg-ink)] bg-[var(--pf-neg-bg)]"
+                            : "border-[var(--pf-pos)]/35 text-[var(--pf-pos-ink)] bg-[var(--pf-pos-bg)]"
                         )}
                       >
                         {!syncFeedback.isError && <CheckCircle2 className="w-3.5 h-3.5" />}
@@ -2423,25 +2390,25 @@ export default function App() {
 
               {/* Connected Accounts List (if any synced) */}
               {accounts.length > 0 && (
-                <div className="bg-[#0A0A0A] border border-[#27272A] rounded-xl p-3.5 mb-5 space-y-2">
-                  <div className="text-xs font-semibold text-white flex items-center justify-between">
+                <div className="bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] rounded-[8px] p-3.5 mb-5 space-y-2">
+                  <div className="text-xs font-semibold text-[var(--pf-ink)] flex items-center justify-between">
                     <span className="flex items-center gap-1.5">
-                      <Wallet className="w-3.5 h-3.5 text-emerald-400" />
+                      <Wallet className="w-3.5 h-3.5 text-[var(--pf-pos-ink)]" />
                       <span>Live Synced Bank Accounts ({accounts.length})</span>
                     </span>
-                    <span className="text-[10px] text-emerald-400 font-mono bg-emerald-500/10 border border-emerald-500/30 px-2 py-0.5 rounded-full">
+                    <span className="text-[10px] text-[var(--pf-pos-ink)] font-mono bg-[var(--pf-pos-bg)] border border-[var(--pf-pos)]/30 px-2 py-0.5 rounded-[4px]">
                       Active
                     </span>
                   </div>
-                  <div className="space-y-1.5 max-h-36 overflow-y-auto pr-1">
+                  <div className="space-y-1.5 max-h-36 overflow-y-auto pr-1 card-scroll-container">
                     {accounts.map(acc => (
-                      <div key={acc.id} className="flex items-center justify-between p-2 rounded-lg bg-[#18181B] border border-[#27272A] text-xs">
+                      <div key={acc.id} className="flex items-center justify-between p-2 rounded-[6px] bg-[var(--pf-surface)] border border-[var(--pf-border)] text-xs">
                         <div>
-                          <span className="font-medium text-white block">{acc.name}</span>
-                          <span className="text-[10px] text-zinc-400">{acc.orgName || 'Bank / Institution'}</span>
+                          <span className="font-medium text-[var(--pf-ink)] block">{acc.name}</span>
+                          <span className="text-[10px] text-[var(--pf-ink-muted)]">{acc.orgName || 'Bank / Institution'}</span>
                         </div>
                         <div className="text-right">
-                          <span className={clsx("font-mono font-semibold", acc.balance >= 0 ? "text-emerald-400" : "text-rose-400")}>
+                          <span className={clsx("font-mono font-semibold tabular-nums", acc.balance >= 0 ? "text-[var(--pf-pos-ink)]" : "text-[var(--pf-neg-ink)]")}>
                             {acc.balance < 0 ? '-' : ''}${Math.abs(acc.balance).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                           </span>
                         </div>
@@ -2452,23 +2419,23 @@ export default function App() {
               )}
 
               {/* Step by Step Guide */}
-              <div className="bg-[#0A0A0A] border border-[#27272A] rounded-xl p-4 mb-5 space-y-2.5 text-xs text-[#A1A1AA]">
-                <div className="font-medium text-white flex items-center justify-between">
+              <div className="bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] rounded-[8px] p-4 mb-5 space-y-2.5 text-xs text-[var(--pf-ink-sec)]">
+                <div className="font-medium text-[var(--pf-ink)] flex items-center justify-between">
                   <span>How to connect your bank accounts:</span>
-                  <a 
-                    href="https://beta-bridge.simplefin.org" 
-                    target="_blank" 
+                  <a
+                    href="https://beta-bridge.simplefin.org"
+                    target="_blank"
                     rel="noreferrer"
-                    className="inline-flex items-center gap-1 text-emerald-400 hover:underline"
+                    className="inline-flex items-center gap-1 text-[var(--pf-accent-ink)] hover:underline"
                   >
                     <span>SimpleFIN Bridge</span>
                     <ExternalLink className="w-3 h-3" />
                   </a>
                 </div>
-                <ol className="list-decimal list-inside space-y-1 text-zinc-300 pl-1">
-                  <li>Log in to your <strong>SimpleFIN Bridge</strong> account.</li>
+                <ol className="list-decimal list-inside space-y-1 text-[var(--pf-ink-sec)] pl-1">
+                  <li>Log in to your <strong className="text-[var(--pf-ink)]">SimpleFIN Bridge</strong> account.</li>
                   <li>Link your bank, credit, or investment accounts.</li>
-                  <li>Generate a <strong>Setup Token</strong> (or copy your Access URL).</li>
+                  <li>Generate a <strong className="text-[var(--pf-ink)]">Setup Token</strong> (or copy your Access URL).</li>
                   <li>Paste the token below to initiate automatic transaction sync.</li>
                 </ol>
               </div>
@@ -2476,7 +2443,7 @@ export default function App() {
               {/* Form Input */}
               <form onSubmit={handleSaveSimpleFin} className="space-y-4">
                 <div>
-                  <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+                  <label className="block text-xs font-medium text-[var(--pf-ink-sec)] mb-1.5">
                     SimpleFIN Setup Token or Access URL
                   </label>
                   <input
@@ -2484,33 +2451,33 @@ export default function App() {
                     value={tokenInput}
                     onChange={(e) => setTokenInput(e.target.value)}
                     placeholder="Paste setup token (base64) or access URL..."
-                    className="w-full px-3.5 py-2.5 bg-[#0A0A0A] border border-[#27272A] rounded-xl text-xs font-mono text-white placeholder-zinc-600 focus:outline-none focus:border-emerald-500 transition-colors"
+                    className="w-full px-3.5 py-2.5 bg-[var(--pf-surface-alt)] border border-[var(--pf-border-strong)] rounded-[6px] text-xs font-mono text-[var(--pf-ink)] placeholder:text-[var(--pf-ink-muted)] focus:outline-none focus:border-[var(--pf-accent)] transition-colors"
                   />
                 </div>
 
                 {configError && (
-                  <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-400 text-xs flex items-center gap-2">
+                  <div className="p-3 rounded-[8px] bg-[var(--pf-neg-bg)] border border-[var(--pf-neg)]/35 text-[var(--pf-neg-ink)] text-xs flex items-center gap-2">
                     <AlertTriangle className="w-4 h-4 shrink-0" />
                     <span>{configError}</span>
                   </div>
                 )}
 
                 {configSuccess && (
-                  <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-xs flex items-center gap-2">
+                  <div className="p-3 rounded-[8px] bg-[var(--pf-pos-bg)] border border-[var(--pf-pos)]/35 text-[var(--pf-pos-ink)] text-xs flex items-center gap-2">
                     <CheckCircle2 className="w-4 h-4 shrink-0" />
                     <span>{configSuccess}</span>
                   </div>
                 )}
 
                 <div className="flex items-center justify-between pt-2">
-                  <span className="text-[11px] text-zinc-500">
+                  <span className="text-[11px] text-[var(--pf-ink-muted)]">
                     Keys are stored locally in your database.
                   </span>
                   <div className="flex gap-2">
                     <button
                       type="button"
                       onClick={() => setIsConfigModalOpen(false)}
-                      className="px-4 py-2 rounded-xl border border-[#27272A] text-xs font-medium text-zinc-300 hover:bg-[#27272A] transition-colors"
+                      className="px-4 py-2 rounded-[6px] border border-[var(--pf-border-strong)] text-xs font-medium text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] hover:bg-[var(--pf-surface-alt)] transition-colors cursor-pointer"
                     >
                       Close
                     </button>
@@ -2518,10 +2485,10 @@ export default function App() {
                       type="submit"
                       disabled={isSubmittingToken || !tokenInput.trim()}
                       className={clsx(
-                        "px-4 py-2 rounded-xl text-xs font-medium transition-all flex items-center gap-1.5",
+                        "px-4 py-2 rounded-[6px] text-xs font-semibold transition-all flex items-center gap-1.5",
                         isSubmittingToken || !tokenInput.trim()
-                          ? "bg-emerald-500/30 text-emerald-300/50 cursor-not-allowed"
-                          : "bg-emerald-500 hover:bg-emerald-400 text-black font-semibold shadow-lg shadow-emerald-500/20"
+                          ? "bg-[var(--pf-accent)]/30 text-[var(--pf-ink-muted)] cursor-not-allowed"
+                          : "bg-[var(--pf-accent)] hover:opacity-90 text-white cursor-pointer"
                       )}
                     >
                       {isSubmittingToken ? (
@@ -2530,7 +2497,7 @@ export default function App() {
                           <span>Connecting...</span>
                         </>
                       ) : (
-                        <span>Save & Connect</span>
+                        <span>Save &amp; Connect</span>
                       )}
                     </button>
                   </div>
@@ -2576,6 +2543,7 @@ export default function App() {
       <MobileBottomNav
         activeTab={activeTab}
         visibleTabs={visibleTabs}
+        tabBalances={sidebarTabBalances}
         colorMode={colorMode}
         onSelectTab={setActiveTab}
       />
@@ -2591,6 +2559,7 @@ export default function App() {
       <ToastBanner
         toasts={toasts}
         colorMode={colorMode}
+        isEditMode={isEditLayoutMode}
         onDismiss={dismissToast}
       />
     </div>
