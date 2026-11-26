@@ -140,9 +140,11 @@ th,
   font-variant-numeric: tabular-nums;
 }
 
-/* Balanced headings for clean institutional card headers */
-h1, h2, h3, h4 {
-  text-wrap: balance;
+/* Balanced headings for clean institutional card headers (layered so .truncate / whitespace-nowrap always wins) */
+@layer base {
+  h1, h2, h3, h4 {
+    text-wrap: balance;
+  }
 }
 
 /* Optical text alignment: strip vertical half-leading ghost space inside badges, pills & buttons */

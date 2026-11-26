@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef, Suspense, lazy } from 'react';
 import { motion, AnimatePresence, MotionConfig } from 'framer-motion';
-import { RefreshCw, AlertTriangle, Wallet, CheckCircle2, ExternalLink, X, ShieldCheck, Layers, Sliders, Settings, Sparkles, Sun, Moon, Eye, EyeOff, Database } from 'lucide-react';
+import { RefreshCw, AlertTriangle, Wallet, CheckCircle2, ExternalLink, X, ShieldCheck, Layers, Sliders, Settings, Sparkles, Sun, Moon } from 'lucide-react';
 import clsx from 'clsx';
 import { format, formatDistanceToNow } from 'date-fns';
 import { LayoutConfig, loadLayoutConfig, saveLayoutConfig, flushPendingLayoutSave, parseLayoutConfigObject, DisplayDensity, normalizeDensity, DEFAULT_LAYOUT, getCardDefinitionsWithDynamicAccounts } from './layoutConfig';
@@ -179,39 +179,6 @@ export default function App() {
       meta.setAttribute('content', colorMode === 'light' ? '#F7F9FC' : '#16181A');
     }
   }, [colorMode]);
-
-  const [privacyMasked, setPrivacyMasked] = useState<boolean>(() => {
-    if (typeof window !== 'undefined' && window.localStorage) {
-      return localStorage.getItem('pf_privacy_masked') === 'true';
-    }
-    return false;
-  });
-
-  useEffect(() => {
-    if (typeof document === 'undefined') return;
-    document.documentElement.classList.toggle('pf-privacy-masked', privacyMasked);
-  }, [privacyMasked]);
-
-  const togglePrivacyMasked = useCallback(() => {
-    setPrivacyMasked((prev) => {
-      const next = !prev;
-      if (typeof window !== 'undefined' && window.localStorage) {
-        localStorage.setItem('pf_privacy_masked', String(next));
-      }
-      return next;
-    });
-  }, []);
-
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'h') {
-        e.preventDefault();
-        togglePrivacyMasked();
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [togglePrivacyMasked]);
 
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
     if (typeof window !== 'undefined' && window.localStorage) {
@@ -2109,18 +2076,6 @@ export default function App() {
 
   // Deterministic live balances for DesktopSidebar & Mobile Quick-Jump Pills (single-source parity with computedRollups)
   const sidebarTabBalances: SidebarTabBalanceMap = useMemo(() => {
-    if (privacyMasked) {
-      return {
-        overview: '••••••',
-        networth: '••••••',
-        cash: '••••••',
-        investments: '••••••',
-        retirement: '••••••',
-        rentals: rentalProperties.length > 0 ? '••••••' : undefined,
-        spending: '••••••',
-        income: '••••••',
-      };
-    }
     return {
       overview: formatCompactBalance(computedRollups.realNetWorth),
       networth: formatCompactBalance(computedRollups.realNetWorth),
@@ -2134,7 +2089,7 @@ export default function App() {
       spending: formatCompactBalance(computedRollups.realSpending),
       income: formatCompactBalance(computedRollups.realInflow, true),
     };
-  }, [computedRollups, rentalProperties.length, privacyMasked]);
+  }, [computedRollups, rentalProperties.length]);
 
   const activeTabLabel = useMemo(
     () => visibleTabs.find((t) => t.id === activeTab)?.label || 'Overview',
@@ -2272,40 +2227,8 @@ export default function App() {
               </p>
             </div>
 
-            {/* Header Quick Controls: Data Source Mode, Privacy Mask, and Customize */}
+            {/* Header Quick Controls */}
             <div className="flex items-center gap-1.5 shrink-0">
-              <button
-                type="button"
-                onClick={() => handleSetDataSourceMode(dataSourceMode === 'demo' ? 'real' : 'demo')}
-                aria-label={dataSourceMode === 'demo' ? "Switch to Live Data mode" : "Switch to Demo Data mode"}
-                title={dataSourceMode === 'demo' ? "Currently viewing Demo Data — click to switch to Live Data" : "Currently viewing Live Data — click to switch to Demo Data"}
-                className={clsx(
-                  "px-2.5 py-1.5 rounded-[6px] border text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer",
-                  dataSourceMode === 'real'
-                    ? "bg-[var(--pf-pos)]/15 border-[var(--pf-pos)]/40 text-[var(--pf-pos-ink)]"
-                    : "bg-[var(--pf-surface)] border-[var(--pf-border)] text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)]"
-                )}
-              >
-                <Database className="w-3.5 h-3.5" />
-                <span>{dataSourceMode === 'demo' ? 'Demo Data' : 'Live Data'}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={togglePrivacyMasked}
-                aria-label={privacyMasked ? "Disable Privacy Mask" : "Enable Privacy Mask"}
-                title={privacyMasked ? "Show financial balances (Cmd/Ctrl+Shift+H)" : "Hide financial balances (Cmd/Ctrl+Shift+H)"}
-                className={clsx(
-                  "px-2.5 py-1.5 rounded-[6px] border text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer",
-                  privacyMasked
-                    ? "bg-[var(--pf-accent-bg)] border-[var(--pf-accent)]/45 text-[var(--pf-accent-ink)]"
-                    : "bg-[var(--pf-surface)] border-[var(--pf-border)] text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)]"
-                )}
-              >
-                {privacyMasked ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                <span className="hidden sm:inline">{privacyMasked ? 'Masked' : 'Privacy'}</span>
-              </button>
-
               <button
                 type="button"
                 onClick={() => handleToggleEditLayoutMode()}
@@ -2323,43 +2246,6 @@ export default function App() {
               </button>
             </div>
           </div>
-
-          {/* Empty Live Data Mode Onboarding Banner (UX-12) */}
-          {dataSourceMode === 'real' && activeVisibleAccounts.length === 0 && (
-            <div className="mb-4 p-3.5 sm:p-4 rounded-xl border border-amber-500/30 bg-amber-500/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="flex items-start gap-2.5">
-                <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
-                <div>
-                  <h2 className="text-xs sm:text-sm font-semibold text-[var(--pf-ink)]">
-                    Live Bank Mode Active — No Accounts Linked Yet
-                  </h2>
-                  <p className="text-[11px] sm:text-xs text-[var(--pf-ink-sec)] mt-0.5">
-                    Connect your SimpleFIN Bridge token to sync live bank accounts, or switch back to Demo Data to explore sample portfolios.
-                  </p>
-                </div>
-              </div>
-              <div className="flex items-center gap-2 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsConfigModalOpen(true);
-                    setConfigError(null);
-                    setConfigSuccess(null);
-                  }}
-                  className="px-3 py-1.5 rounded-lg bg-[var(--pf-accent)] text-white text-xs font-semibold hover:opacity-95 transition-opacity cursor-pointer"
-                >
-                  Connect Bank (SimpleFIN)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleSetDataSourceMode('demo')}
-                  className="px-3 py-1.5 rounded-lg border border-[var(--pf-border)] bg-[var(--pf-surface)] text-[var(--pf-ink)] text-xs font-medium hover:bg-[var(--pf-surface-hover)] transition-colors cursor-pointer"
-                >
-                  Switch to Demo Data
-                </button>
-              </div>
-            </div>
-          )}
 
           {/* Mobile Quick-Jump Live Pill Strip (< md) — protected from global tab swipe */}
           <div

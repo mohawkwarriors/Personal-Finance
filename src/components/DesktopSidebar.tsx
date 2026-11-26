@@ -124,14 +124,19 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
     >
       {/* Top: Brand + Grouped Sections */}
       <div className="flex flex-col min-h-0 flex-1 overflow-y-auto no-scrollbar p-2.5">
-        {/* Brand Header & Collapse Toggle */}
+        {/* Brand Header & Collapse Toggle — fixed single-row height so toggle stays locked at identical Y position */}
         <div
           className={clsx(
             'flex items-center pb-3 mb-2 border-b border-[var(--pf-border)]',
-            collapsed ? 'justify-center flex-col gap-2' : 'justify-center lg:justify-between px-1 gap-1.5'
+            collapsed ? 'justify-center' : 'justify-center lg:justify-between px-1 gap-1.5'
           )}
         >
-          <div className="flex items-center gap-2 min-w-0">
+          <div
+            className={clsx(
+              'flex items-center gap-2 min-w-0 h-7',
+              collapsed && 'lg:hidden'
+            )}
+          >
             <div className="w-6 h-6 flex items-center justify-center shrink-0">
               <BrandIcon className="w-full h-full" />
             </div>
@@ -147,9 +152,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
             onClick={onToggleCollapsed}
             title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
             aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-            className={clsx(
-              'hidden lg:flex items-center justify-center w-7 h-7 rounded-[6px] text-[var(--pf-ink-muted)] hover:text-[var(--pf-ink)] hover:bg-[var(--pf-surface-alt)] transition-colors cursor-pointer shrink-0'
-            )}
+            className="hidden lg:flex items-center justify-center w-7 h-7 rounded-[6px] text-[var(--pf-ink-muted)] hover:text-[var(--pf-ink)] hover:bg-[var(--pf-surface-alt)] transition-colors cursor-pointer shrink-0"
           >
             {collapsed ? <PanelLeftOpen className="w-3.5 h-3.5" /> : <PanelLeftClose className="w-3.5 h-3.5" />}
           </button>

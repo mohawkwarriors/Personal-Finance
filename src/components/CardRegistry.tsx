@@ -4017,6 +4017,7 @@ export function renderCardComponent(
               setActiveTab={props.setActiveTab}
               customTitles={props.customTitles}
               customIcons={props.customIcons}
+              classifications={props.classifications}
             />
           );
         }
