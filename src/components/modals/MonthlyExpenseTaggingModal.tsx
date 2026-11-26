@@ -1,5 +1,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
+import { useModalBehavior } from '../../hooks/useModalBehavior';
 import {
   Tag,
   Search,
@@ -44,6 +46,7 @@ import {
   identifyInternalTransfersAndDuplicates,
   deduplicateAndSanitizeTransactions,
   resolveTransactionCategory,
+  getLocalYearMonth,
 } from '../../lib/transactionUtils';
 
 export interface LearnedCategoryRule {
@@ -77,6 +80,8 @@ export const MonthlyExpenseTaggingModal: React.FC<MonthlyExpenseTaggingModalProp
   fetchTransactions,
   fetchAccounts,
 }) => {
+  const modalRef = useModalBehavior(isOpen, onClose);
+
   // --- State ---
   const [learnedRules, setLearnedRules] = useState<LearnedCategoryRule[]>([]);
   const [isLoadingRules, setIsLoadingRules] = useState(false);
@@ -85,7 +90,7 @@ export const MonthlyExpenseTaggingModal: React.FC<MonthlyExpenseTaggingModalProp
 
   // Month navigation
   const [selectedMonth, setSelectedMonth] = useState<string>(
-    initialMonth || new Date().toISOString().slice(0, 7)
+    initialMonth || getLocalYearMonth()
   );
 
   // Filters & search
@@ -141,12 +146,21 @@ export const MonthlyExpenseTaggingModal: React.FC<MonthlyExpenseTaggingModalProp
 
   const loadLearnedRules = async () => {
     setIsLoadingRules(true);
+    const sanitizeRules = (raw: unknown): LearnedCategoryRule[] =>
+      Array.isArray(raw)
+        ? raw.filter((r): r is LearnedCategoryRule => Boolean(r && typeof r === 'object' && typeof (r as any).keyword === 'string'))
+        : [];
     try {
       let localRules: LearnedCategoryRule[] = [];
       let localOverrides: Record<string, string> = {};
       if (typeof window !== 'undefined' && window.localStorage) {
-        try { localRules = JSON.parse(localStorage.getItem('finance_learned_category_rules') || '[]'); } catch {}
-        try { localOverrides = JSON.parse(localStorage.getItem('finance_transaction_category_overrides') || '{}'); } catch {}
+        try { localRules = sanitizeRules(JSON.parse(localStorage.getItem('finance_learned_category_rules') || '[]')); } catch {}
+        try {
+          const parsedOverrides = JSON.parse(localStorage.getItem('finance_transaction_category_overrides') || '{}');
+          if (parsedOverrides && typeof parsedOverrides === 'object' && !Array.isArray(parsedOverrides)) {
+            localOverrides = parsedOverrides;
+          }
+        } catch {}
       }
 
       const syncRes = await fetch('/api/categories/rules/sync', {
@@ -158,15 +172,16 @@ export const MonthlyExpenseTaggingModal: React.FC<MonthlyExpenseTaggingModalProp
       if (syncRes.ok) {
         const data = await syncRes.json();
         if (data.rules) {
-          setLearnedRules(data.rules);
+          const clean = sanitizeRules(data.rules);
+          setLearnedRules(clean);
           if (typeof window !== 'undefined' && window.localStorage) {
-            localStorage.setItem('finance_learned_category_rules', JSON.stringify(data.rules));
+            localStorage.setItem('finance_learned_category_rules', JSON.stringify(clean));
           }
         }
       } else {
         const res = await fetch('/api/categories/rules');
         if (res.ok) {
-          const data = await res.json();
+          const data = sanitizeRules(await res.json());
           setLearnedRules(data);
           if (typeof window !== 'undefined' && window.localStorage) {
             localStorage.setItem('finance_learned_category_rules', JSON.stringify(data));
@@ -177,8 +192,8 @@ export const MonthlyExpenseTaggingModal: React.FC<MonthlyExpenseTaggingModalProp
       console.error('Failed to load learned rules', e);
       if (typeof window !== 'undefined' && window.localStorage) {
         try {
-          const local = JSON.parse(localStorage.getItem('finance_learned_category_rules') || '[]');
-          if (Array.isArray(local)) setLearnedRules(local);
+          const local = sanitizeRules(JSON.parse(localStorage.getItem('finance_learned_category_rules') || '[]'));
+          setLearnedRules(local);
         } catch {}
       }
     } finally {
@@ -230,7 +245,7 @@ export const MonthlyExpenseTaggingModal: React.FC<MonthlyExpenseTaggingModalProp
       if (tx.date) set.add(tx.date.slice(0, 7));
     });
     if (set.size === 0) {
-      set.add(new Date().toISOString().slice(0, 7));
+      set.add(getLocalYearMonth());
     }
     return Array.from(set).sort((a, b) => a.localeCompare(b));
   }, [eligibleTransactions]);
@@ -651,10 +666,16 @@ export const MonthlyExpenseTaggingModal: React.FC<MonthlyExpenseTaggingModalProp
     return date.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
   };
 
-  if (!isOpen) return null;
+  if (!isOpen || typeof document === 'undefined') return null;
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-2 sm:p-4 select-text">
+  return createPortal(
+    <div
+      ref={modalRef}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Monthly Expense Tagging Center"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-2 sm:p-4 select-text"
+    >
       <div className="w-full max-w-6xl rounded-2xl bg-[#121214] border border-[#27272A] shadow-2xl flex flex-col h-[94vh] max-h-[94vh] overflow-hidden">
         
         {/* --- Top Header & Month Switcher --- */}
@@ -687,12 +708,14 @@ export const MonthlyExpenseTaggingModal: React.FC<MonthlyExpenseTaggingModalProp
                 disabled={currentMonthIdx <= 0}
                 className="p-1.5 rounded-lg text-[#A1A1AA] hover:text-[#F4F4F5] hover:bg-[#27272A] disabled:opacity-30 disabled:cursor-not-allowed transition cursor-pointer"
                 title="Previous Month"
+                aria-label="Previous Month"
               >
                 <ChevronLeft className="w-4 h-4" />
               </button>
 
               <select
                 value={selectedMonth}
+                aria-label="Select month"
                 onChange={(e) => {
                   setSelectedMonth(e.target.value);
                   setSelectedIds(new Set());
@@ -711,6 +734,7 @@ export const MonthlyExpenseTaggingModal: React.FC<MonthlyExpenseTaggingModalProp
                 disabled={currentMonthIdx >= availableMonths.length - 1}
                 className="p-1.5 rounded-lg text-[#A1A1AA] hover:text-[#F4F4F5] hover:bg-[#27272A] disabled:opacity-30 disabled:cursor-not-allowed transition cursor-pointer"
                 title="Next Month"
+                aria-label="Next Month"
               >
                 <ChevronRight className="w-4 h-4" />
               </button>
@@ -726,6 +750,7 @@ export const MonthlyExpenseTaggingModal: React.FC<MonthlyExpenseTaggingModalProp
                   : "bg-[#1F1F23] text-[#A1A1AA] hover:text-white border-[#27272A] hover:border-[#3F3F46]"
               )}
               title="See what the algorithm is learning from your tagging"
+              aria-label="Toggle algorithm learning center"
             >
               <Brain className="w-3.5 h-3.5 text-purple-400" />
               <span className="hidden sm:inline">Algorithm</span>
@@ -740,6 +765,7 @@ export const MonthlyExpenseTaggingModal: React.FC<MonthlyExpenseTaggingModalProp
               onClick={handleExportCSV}
               className="px-2.5 py-1.5 rounded-xl text-xs font-medium bg-[#1F1F23] hover:bg-[#27272A] text-[#A1A1AA] hover:text-white border border-[#27272A] hover:border-[#3F3F46] transition flex items-center gap-1.5 cursor-pointer"
               title="Export filtered transactions as CSV for taxes"
+              aria-label="Export filtered transactions as CSV"
             >
               <Download className="w-3.5 h-3.5 text-emerald-400" />
               <span className="hidden md:inline">Export</span>
@@ -750,6 +776,7 @@ export const MonthlyExpenseTaggingModal: React.FC<MonthlyExpenseTaggingModalProp
               onClick={onClose}
               className="p-2 rounded-xl text-stone-400 hover:text-white hover:bg-[#27272A] transition cursor-pointer"
               title="Close Tagging Center"
+              aria-label="Close Tagging Center"
             >
               <X className="w-5 h-5" />
             </button>
@@ -1241,6 +1268,7 @@ export const MonthlyExpenseTaggingModal: React.FC<MonthlyExpenseTaggingModalProp
                 <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-[#71717A]" />
                 <input
                   type="text"
+                  aria-label="Search expenses"
                   placeholder="Search expenses..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
@@ -1249,6 +1277,7 @@ export const MonthlyExpenseTaggingModal: React.FC<MonthlyExpenseTaggingModalProp
                 {searchQuery && (
                   <button
                     onClick={() => setSearchQuery('')}
+                    aria-label="Clear search query"
                     className="absolute right-2 top-1/2 -translate-y-1/2 text-[#71717A] hover:text-white"
                   >
                     <X className="w-3 h-3" />
@@ -1259,6 +1288,7 @@ export const MonthlyExpenseTaggingModal: React.FC<MonthlyExpenseTaggingModalProp
               <div className="flex items-center gap-2 flex-wrap">
                 <select
                   value={categoryFilter}
+                  aria-label="Filter by category"
                   onChange={(e) => setCategoryFilter(e.target.value)}
                   className="bg-[#1A1A1E] border border-[#27272A] rounded-lg px-2.5 py-1.5 text-xs text-[#F4F4F5] focus:outline-none focus:border-emerald-500 cursor-pointer"
                 >
@@ -1272,6 +1302,7 @@ export const MonthlyExpenseTaggingModal: React.FC<MonthlyExpenseTaggingModalProp
 
                 <select
                   value={sortBy}
+                  aria-label="Sort expenses"
                   onChange={(e) => setSortBy(e.target.value as any)}
                   className="bg-[#1A1A1E] border border-[#27272A] rounded-lg px-2.5 py-1.5 text-xs text-[#A1A1AA] focus:outline-none focus:border-emerald-500 cursor-pointer"
                   title="Sort"
@@ -1316,6 +1347,7 @@ export const MonthlyExpenseTaggingModal: React.FC<MonthlyExpenseTaggingModalProp
                     <span className="text-[#A1A1AA]">Bulk Tag As:</span>
                     <select
                       value={bulkCategory}
+                      aria-label="Bulk assign category"
                       onChange={(e) => setBulkCategory(e.target.value)}
                       className="bg-[#18181B] border border-emerald-500/40 rounded-lg px-2.5 py-1 text-xs text-white focus:outline-none font-semibold cursor-pointer"
                     >
@@ -1401,6 +1433,7 @@ export const MonthlyExpenseTaggingModal: React.FC<MonthlyExpenseTaggingModalProp
                           onClick={handleToggleSelectAll}
                           className="cursor-pointer text-[#71717A] hover:text-white inline-flex items-center justify-center"
                           title="Select / Deselect All Filtered Items"
+                          aria-label="Select all filtered transactions"
                         >
                           {selectedIds.size === filteredTransactions.length && filteredTransactions.length > 0 ? (
                             <CheckSquare className="w-4 h-4 text-emerald-400" />
@@ -1426,6 +1459,7 @@ export const MonthlyExpenseTaggingModal: React.FC<MonthlyExpenseTaggingModalProp
                       const taxInfo = isTaxDeductibleCategory(currentCategory);
                       const isPositive = Number(tx.amount) > 0;
                       const desc = tx.description || tx.name || 'Expense';
+                      const cleanName = cleanTransactionName(desc);
                       const isAlgorithmExpanded = expandedAlgorithmRowId === tx.id || showAllAlgorithmTags;
 
                       return (
@@ -1444,6 +1478,7 @@ export const MonthlyExpenseTaggingModal: React.FC<MonthlyExpenseTaggingModalProp
                           <td className="py-2.5 px-3 w-10 text-center align-middle">
                             <button
                               onClick={() => handleToggleSelectId(tx.id)}
+                              aria-label={`Select transaction ${cleanName}`}
                               className="cursor-pointer text-[#71717A] hover:text-white inline-flex items-center justify-center"
                             >
                               {isSelected ? (
@@ -1463,7 +1498,7 @@ export const MonthlyExpenseTaggingModal: React.FC<MonthlyExpenseTaggingModalProp
                           <td className="py-2.5 px-3 w-[20%] align-middle overflow-hidden">
                             <div className="flex flex-col min-w-0 pr-2">
                               <span className="font-bold text-[#F4F4F5] truncate text-base sm:text-[16px] leading-snug tracking-tight">
-                                {cleanTransactionName(desc)}
+                                {cleanName}
                               </span>
                               <span className="text-xs text-[#A1A1AA] font-mono truncate mt-0.5">
                                 {desc}
@@ -1478,6 +1513,7 @@ export const MonthlyExpenseTaggingModal: React.FC<MonthlyExpenseTaggingModalProp
                                 <div className="relative w-full max-w-[170px]">
                                   <select
                                     value={currentCategory}
+                                    aria-label={`Category for ${cleanName}`}
                                     onChange={(e) => handleTagTransaction(tx.id, e.target.value)}
                                     disabled={isUpdating}
                                     className={clsx(
@@ -1512,6 +1548,7 @@ export const MonthlyExpenseTaggingModal: React.FC<MonthlyExpenseTaggingModalProp
                                       : "text-[#71717A] hover:text-white hover:bg-[#27272A]"
                                   )}
                                   title={isAlgorithmExpanded ? "Hide Tag Info" : "Show Tag Info"}
+                                  aria-label={isAlgorithmExpanded ? `Hide tag info for ${cleanName}` : `Show tag info for ${cleanName}`}
                                 >
                                   <Sparkles className="w-3.5 h-3.5" />
                                 </button>
@@ -1595,6 +1632,7 @@ export const MonthlyExpenseTaggingModal: React.FC<MonthlyExpenseTaggingModalProp
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };

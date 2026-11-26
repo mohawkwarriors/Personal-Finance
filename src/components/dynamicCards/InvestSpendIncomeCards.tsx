@@ -299,7 +299,7 @@ export const CapitalGainsTaxLossCard: React.FC<CardProps> = ({
   const isH3 = cardHeight === 3;
   const isH4 = cardHeight === 4;
 
-  const investAccounts = accounts.filter(a => (a.type || '').includes('invest') || (a.type || '').includes('brokerage'));
+  const investAccounts = accounts.filter(a => getAccountCategory(a) === 'investment_taxable');
   const totalInvest = investAccounts.reduce((sum, a) => sum + Math.max(0, Number(a.balance)), 0);
   const estGains = isSimpleFinConnected ? Math.round(totalInvest * 0.18) : 18420;
 
@@ -691,6 +691,7 @@ export const TaxWithholdingTrackerCard: React.FC<CardProps> = ({
   cardHeight,
   layoutDensity,
   THEME,
+  accounts = [],
   transactions = [],
   isSimpleFinConnected = false,
 }) => {
@@ -703,12 +704,12 @@ export const TaxWithholdingTrackerCard: React.FC<CardProps> = ({
   const salaryTxs = transactions.filter(t => {
     const d = (t.description || '').toLowerCase();
     const c = (t.category || '').toLowerCase();
-    return isTrueIncomeTransaction(t) && (c.includes('income') || d.includes('payroll') || d.includes('salary') || d.includes('direct dep') || d.includes('employer'));
+    return isTrueIncomeTransaction(t, accounts) && (c.includes('income') || d.includes('payroll') || d.includes('salary') || d.includes('direct dep') || d.includes('employer'));
   });
 
   const salaryMonths = Math.max(1, new Set(salaryTxs.map(t => String(t.date || '').slice(0, 7)).filter(Boolean)).size);
   const netPay = salaryTxs.reduce((sum, t) => sum + Number(t.amount), 0) / salaryMonths;
-  const displayNet = isSimpleFinConnected ? netPay : 5800;
+  const displayNet = salaryTxs.length > 0 ? netPay : (isSimpleFinConnected ? 0 : 5800);
   const grossEst = displayNet > 0 ? displayNet / 0.773 : 0;
   const withheldEst = Math.max(0, grossEst - displayNet);
 
@@ -785,6 +786,7 @@ export const IncomeDiversificationCard: React.FC<CardProps> = ({
   cardHeight,
   layoutDensity,
   THEME,
+  accounts = [],
   transactions = [],
   isSimpleFinConnected = false,
 }) => {
@@ -794,7 +796,7 @@ export const IncomeDiversificationCard: React.FC<CardProps> = ({
   const isH3 = cardHeight === 3;
   const isH4 = cardHeight === 4;
 
-  const inflows = transactions.filter(t => isTrueIncomeTransaction(t));
+  const inflows = transactions.filter(t => isTrueIncomeTransaction(t, accounts));
   const passiveTxs = inflows.filter(t => {
     const d = (t.description || '').toLowerCase();
     return d.includes('dividend') || d.includes('interest') || d.includes('yield');
@@ -899,13 +901,13 @@ export const PaycheckSplitterCard: React.FC<CardProps> = ({
   const isH3 = cardHeight === 3;
   const isH4 = cardHeight === 4;
 
-  const incomeTxs = transactions.filter(t => isTrueIncomeTransaction(t));
+  const incomeTxs = transactions.filter(t => isTrueIncomeTransaction(t, accounts));
   const incomeMonths = Math.max(1, new Set(incomeTxs.map(t => String(t.date || '').slice(0, 7)).filter(Boolean)).size);
   const totalInflow = incomeTxs.reduce((sum, t) => sum + Number(t.amount), 0) / incomeMonths;
   const spendTxs = transactions.filter(t => Number(t.amount) < 0 && isEligibleSpendTransaction(t, accounts));
   const spendMonths = Math.max(1, new Set(spendTxs.map(t => String(t.date || '').slice(0, 7)).filter(Boolean)).size);
   const totalSpend = spendTxs.reduce((sum, t) => sum + Math.abs(Number(t.amount) || 0), 0) / spendMonths;
-  const income = isSimpleFinConnected ? (totalInflow > 0 ? totalInflow : 0) : 8536;
+  const income = incomeTxs.length > 0 ? totalInflow : (isSimpleFinConnected ? 0 : 8536);
 
   let needsAmt = 0;
   let wantsAmt = 0;

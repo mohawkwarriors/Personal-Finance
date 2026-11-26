@@ -232,10 +232,10 @@ const MemoizedCardSlot = React.memo<MemoizedCardSlotProps>(
       }
     }
 
-    // In Edit Mode, allocate exact extra height for the control header. On desktop, let CSS Grid auto-rows own card height.
+    // In Edit Mode, allocate exact extra height (40px) for the single-row control header.
     const effectiveHeightPx = isEditMode
-      ? baseHeightPx + (isMobile ? 48 : 44)
-      : (isMobile && (hasCustomTitle || hasCustomIcon) ? baseHeightPx + 22 : baseHeightPx);
+      ? baseHeightPx + 40
+      : (isMobile && hasCustomIcon ? baseHeightPx + 22 : baseHeightPx);
 
     return (
       <div
@@ -281,27 +281,29 @@ const MemoizedCardSlot = React.memo<MemoizedCardSlotProps>(
           </div>
         )}
 
-        {/* Edit Mode Control Header Bar: Only shown when Settings is toggled ON */}
+        {/* Edit Mode Control Header Bar: Single-line 40px toolbar so H1 cards never wrap or crush */}
         {isEditMode && (
-          <div className="p-2 sm:p-2.5 px-3 border-b border-[var(--pf-border)] bg-[var(--pf-surface-alt)] flex flex-wrap items-center justify-between gap-2 flex-shrink-0 z-20">
+          <div className="h-10 px-2.5 border-b border-[var(--pf-border)] bg-[var(--pf-surface-alt)] flex flex-nowrap items-center justify-between gap-1.5 overflow-x-auto no-scrollbar flex-shrink-0 z-20">
             {/* Left: Drag Handle, Position Jump Selector, Rename Title Input with Auto-Save */}
-            <div className="flex items-center gap-2 min-w-0 flex-1 max-w-[290px] sm:max-w-[360px]">
+            <div className="flex items-center gap-1.5 min-w-[140px] flex-1 max-w-[290px] sm:max-w-[360px]">
               <div
                 draggable={isEditMode}
                 onDragStart={(e) => onDragStart(e, index, activeTitle)}
                 onTouchStart={(e) => onTouchStart(e, index, activeTitle)}
                 onTouchMove={onTouchMove}
                 onTouchEnd={onTouchEnd}
-                className="cursor-grab active:cursor-grabbing p-1.5 rounded-[6px] text-[var(--pf-accent-ink)] bg-[var(--pf-accent-bg)] border border-[var(--pf-accent)]/30 hover:border-[var(--pf-accent)]/60 transition-colors shrink-0 active:scale-95 touch-none"
+                className="cursor-grab active:cursor-grabbing p-1 rounded-[6px] text-[var(--pf-accent-ink)] bg-[var(--pf-accent-bg)] border border-[var(--pf-accent)]/30 hover:border-[var(--pf-accent)]/60 transition-colors shrink-0 active:scale-95 touch-none"
                 title="Click & drag or touch & drag to reorder"
               >
-                <GripVertical className="w-4 h-4" />
+                <GripVertical className="w-3.5 h-3.5" />
               </div>
 
               {/* Position Jump Dropdown */}
-              <div className="relative flex items-center shrink-0" title={`Current position #${index + 1}. Click to jump to any position.`}>
+              <div className="relative flex items-center shrink-0">
                 <select
                   value={index}
+                  aria-label={`Jump ${activeTitle || cardId} to card position`}
+                  title={`Current position #${index + 1}. Click to jump to any position.`}
                   onChange={(e) => onMoveCardToPosition(cardId, Number(e.target.value))}
                   className="appearance-none bg-[var(--pf-surface)] hover:border-[var(--pf-border-strong)] text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] text-[10px] font-mono font-bold px-1.5 py-0.5 rounded-[4px] border border-[var(--pf-border)] cursor-pointer transition-colors outline-none text-center"
                 >
@@ -313,11 +315,17 @@ const MemoizedCardSlot = React.memo<MemoizedCardSlotProps>(
                 </select>
               </div>
 
-              <div className="relative flex items-center w-full min-w-0">
+              <div className="relative flex items-center w-full min-w-[90px]">
                 <input
                   type="text"
                   value={activeTitle}
+                  aria-label={`Rename ${activeTitle || cardId} card`}
                   onChange={(e) => onTitleChange(cardId, e.target.value)}
+                  onBlur={(e) => {
+                    if (!e.target.value.trim()) {
+                      onResetTitle(cardId);
+                    }
+                  }}
                   placeholder="Rename card title..."
                   title="Rename card title (auto-saved)"
                   className="no-drag w-full text-xs font-semibold text-[var(--pf-ink)] bg-[var(--pf-surface)] border border-[var(--pf-border)] focus:border-[var(--pf-accent)] rounded-[6px] pl-6 pr-6 py-0.5 transition-colors outline-none"
@@ -327,6 +335,7 @@ const MemoizedCardSlot = React.memo<MemoizedCardSlotProps>(
                   <button
                     type="button"
                     onClick={() => onResetTitle(cardId)}
+                    aria-label="Reset card title to default"
                     className="absolute right-1.5 p-0.5 text-[var(--pf-ink-muted)] hover:text-[var(--pf-neg-ink)] rounded cursor-pointer"
                     title="Reset title to default"
                   >
@@ -337,14 +346,16 @@ const MemoizedCardSlot = React.memo<MemoizedCardSlotProps>(
             </div>
 
             {/* Right: Width, Height (1-4), Move, Hide */}
-            <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+            <div className="flex items-center gap-1 flex-nowrap shrink-0">
               {/* Container Icon selector */}
-              <div className="flex items-center bg-[var(--pf-surface)] p-0.5 rounded-[6px] border border-[var(--pf-border)] max-w-[116px]" title="Select container icon for this card">
-                <ContainerIcon iconId={activeIconId} className="w-3.5 h-3.5 text-[var(--pf-accent-ink)] ml-1 shrink-0" />
+              <div className="flex items-center bg-[var(--pf-surface)] p-0.5 rounded-[6px] border border-[var(--pf-border)] max-w-[104px] shrink-0">
+                <ContainerIcon iconId={activeIconId} className="w-3 h-3 text-[var(--pf-accent-ink)] ml-1 shrink-0" />
                 <select
                   value={activeIconId || ''}
+                  aria-label={`Choose container icon for ${activeTitle || cardId}`}
+                  title="Select container icon for this card"
                   onChange={(e) => onIconChange(cardId, e.target.value)}
-                  className="bg-transparent text-[10px] font-semibold text-[var(--pf-ink)] px-1 py-0.5 outline-none cursor-pointer max-w-[88px] truncate"
+                  className="bg-transparent text-[10px] font-semibold text-[var(--pf-ink)] px-1 py-0.5 outline-none cursor-pointer max-w-[78px] truncate"
                 >
                   <option value="">Default</option>
                   <option value="app_icon">App Icon</option>
@@ -357,13 +368,14 @@ const MemoizedCardSlot = React.memo<MemoizedCardSlotProps>(
               </div>
 
               {/* Width buttons */}
-              <div className="flex items-center bg-[var(--pf-surface)] p-0.5 rounded-[6px] border border-[var(--pf-border)]">
-                <span className="text-[10px] font-medium text-[var(--pf-ink-muted)] px-1.5 hidden sm:inline">W:</span>
+              <div className="flex items-center bg-[var(--pf-surface)] p-0.5 rounded-[6px] border border-[var(--pf-border)] shrink-0">
+                <span className="text-[10px] font-medium text-[var(--pf-ink-muted)] px-1 hidden xl:inline">W:</span>
                 {(['small', 'medium', 'large'] as const).map((sz) => (
                   <button
                     key={sz}
                     type="button"
                     onClick={() => onCardSizeChange(cardId, sz)}
+                    aria-label={sz === 'small' ? 'Small width (1/3)' : sz === 'medium' ? 'Medium width (1/2)' : 'Large width (Full)'}
                     className={clsx(
                       "px-1.5 py-0.5 rounded-[4px] text-[10px] font-medium transition-colors cursor-pointer",
                       size === sz
@@ -378,13 +390,14 @@ const MemoizedCardSlot = React.memo<MemoizedCardSlotProps>(
               </div>
 
               {/* Height buttons (1, 2, 3, 4) */}
-              <div className="flex items-center bg-[var(--pf-surface)] p-0.5 rounded-[6px] border border-[var(--pf-border)]">
-                <span className="text-[10px] font-medium text-[var(--pf-ink-muted)] px-1.5 hidden sm:inline">H:</span>
+              <div className="flex items-center bg-[var(--pf-surface)] p-0.5 rounded-[6px] border border-[var(--pf-border)] shrink-0">
+                <span className="text-[10px] font-medium text-[var(--pf-ink-muted)] px-1 hidden xl:inline">H:</span>
                 {([1, 2, 3, 4] as const).map((h) => (
                   <button
                     key={h}
                     type="button"
                     onClick={() => onCardHeightChange(cardId, h)}
+                    aria-label={`Height ${h}`}
                     className={clsx(
                       "px-1.5 py-0.5 rounded-[4px] text-[10px] font-medium transition-colors cursor-pointer",
                       height === h
@@ -403,27 +416,29 @@ const MemoizedCardSlot = React.memo<MemoizedCardSlotProps>(
               </div>
 
               {/* Move Nudgers with Jump to First & Jump to Last */}
-              <div className="flex items-center gap-0.5 bg-[var(--pf-surface)] p-0.5 rounded-[6px] border border-[var(--pf-border)]">
+              <div className="flex items-center gap-0.5 bg-[var(--pf-surface)] p-0.5 rounded-[6px] border border-[var(--pf-border)] shrink-0">
                 <button
                   type="button"
                   onClick={() => onMoveToTop(cardId)}
                   disabled={isFirst}
+                  aria-label="Jump to first position"
                   className={clsx(
-                    "w-6 h-6 rounded-[4px] flex items-center justify-center transition-colors",
+                    "w-5 h-5 rounded-[4px] flex items-center justify-center transition-colors",
                     isFirst
                       ? "text-[var(--pf-ink-muted)]/35 cursor-not-allowed"
                       : "text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] hover:bg-[var(--pf-surface-alt)] cursor-pointer"
                   )}
                   title="Jump to very first position (#1)"
                 >
-                  <ChevronsLeft className="w-3.5 h-3.5" />
+                  <ChevronsLeft className="w-3 h-3" />
                 </button>
                 <button
                   type="button"
                   onClick={() => onMoveCard(cardId, 'up')}
                   disabled={isFirst}
+                  aria-label="Move card earlier"
                   className={clsx(
-                    "w-6 h-6 rounded-[4px] flex items-center justify-center transition-colors",
+                    "w-5 h-5 rounded-[4px] flex items-center justify-center transition-colors",
                     isFirst
                       ? "text-[var(--pf-ink-muted)]/35 cursor-not-allowed"
                       : "text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] hover:bg-[var(--pf-surface-alt)] cursor-pointer"
@@ -436,8 +451,9 @@ const MemoizedCardSlot = React.memo<MemoizedCardSlotProps>(
                   type="button"
                   onClick={() => onMoveCard(cardId, 'down')}
                   disabled={isLast}
+                  aria-label="Move card later"
                   className={clsx(
-                    "w-6 h-6 rounded-[4px] flex items-center justify-center transition-colors",
+                    "w-5 h-5 rounded-[4px] flex items-center justify-center transition-colors",
                     isLast
                       ? "text-[var(--pf-ink-muted)]/35 cursor-not-allowed"
                       : "text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] hover:bg-[var(--pf-surface-alt)] cursor-pointer"
@@ -450,15 +466,16 @@ const MemoizedCardSlot = React.memo<MemoizedCardSlotProps>(
                   type="button"
                   onClick={() => onMoveToBottom(cardId)}
                   disabled={isLast}
+                  aria-label="Jump to last position"
                   className={clsx(
-                    "w-6 h-6 rounded-[4px] flex items-center justify-center transition-colors",
+                    "w-5 h-5 rounded-[4px] flex items-center justify-center transition-colors",
                     isLast
                       ? "text-[var(--pf-ink-muted)]/35 cursor-not-allowed"
                       : "text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] hover:bg-[var(--pf-surface-alt)] cursor-pointer"
                   )}
                   title={`Jump to very last position (#${totalVisibleCards})`}
                 >
-                  <ChevronsRight className="w-3.5 h-3.5" />
+                  <ChevronsRight className="w-3 h-3" />
                 </button>
               </div>
 
@@ -466,7 +483,8 @@ const MemoizedCardSlot = React.memo<MemoizedCardSlotProps>(
               <button
                 type="button"
                 onClick={() => onHideCard(cardId)}
-                className="p-1 rounded-[6px] border border-[var(--pf-ochre)]/30 bg-[var(--pf-ochre-bg)] text-[var(--pf-ochre-ink)] hover:opacity-85 text-[10px] transition-opacity cursor-pointer"
+                aria-label={`Hide ${activeTitle || cardId} card`}
+                className="p-1 rounded-[6px] border border-[var(--pf-ochre)]/30 bg-[var(--pf-ochre-bg)] text-[var(--pf-ochre-ink)] hover:opacity-85 text-[10px] transition-opacity cursor-pointer shrink-0"
                 title="Hide card from dashboard"
               >
                 <EyeOff className="w-3.5 h-3.5" />
@@ -475,25 +493,21 @@ const MemoizedCardSlot = React.memo<MemoizedCardSlotProps>(
           </div>
         )}
 
-        {/* Custom Title/Icon Bar when not in edit mode */}
-        {!isEditMode && (hasCustomTitle || hasCustomIcon) && (
-          <div className="px-3.5 py-1.5 bg-[var(--pf-surface-alt)] border-b border-[var(--pf-border)] flex items-center justify-between z-10 shrink-0">
+        {/* Custom Icon Bar when not in edit mode (only shown when a custom icon is selected, avoiding duplicate title bars) */}
+        {!isEditMode && hasCustomIcon && (
+          <div className="px-3.5 py-1 bg-[var(--pf-surface-alt)] border-b border-[var(--pf-border)] flex items-center justify-between z-10 shrink-0">
             <div className="flex items-center gap-2 min-w-0">
               <ContainerIcon iconId={activeIconId} className="w-3.5 h-3.5 text-[var(--pf-accent-ink)] shrink-0" />
               <span className="text-xs font-semibold text-[var(--pf-ink)] truncate">
                 {activeTitle}
               </span>
             </div>
-            {activeIconId === 'app_icon' ? (
+            {activeIconId === 'app_icon' && (
               <span className="text-[10px] text-[var(--pf-pos-ink)] font-medium shrink-0 bg-[var(--pf-pos-bg)] px-1.5 py-0.5 rounded-[4px] border border-[var(--pf-pos)]/25 flex items-center gap-1">
                 <BrandIcon showContainer={false} className="w-2.5 h-2.5 text-[var(--pf-pos-ink)]" />
                 App Icon
               </span>
-            ) : hasCustomTitle ? (
-              <span className="text-[10px] text-[var(--pf-accent-ink)] font-medium shrink-0 bg-[var(--pf-accent-bg)] px-1.5 py-0.5 rounded-[4px] border border-[var(--pf-accent)]/25">
-                Custom Title
-              </span>
-            ) : null}
+            )}
           </div>
         )}
 
@@ -1018,9 +1032,13 @@ export const TabCardRenderer = React.memo(function TabCardRenderer({
       onChangeLayout((prev) => {
         if (applyToAll) {
           const updatedConfig: LayoutConfig = { ...prev };
-          for (const tabKey of Object.keys(updatedConfig)) {
+          const allTabKeys = Array.from(new Set([...Object.keys(DEFAULT_LAYOUT), ...Object.keys(updatedConfig)]));
+          for (const tabKey of allTabKeys) {
+            const baseTab = updatedConfig[tabKey] || DEFAULT_LAYOUT[tabKey];
+            if (!baseTab) continue;
             updatedConfig[tabKey] = {
-              ...updatedConfig[tabKey],
+              ...DEFAULT_LAYOUT[tabKey],
+              ...baseTab,
               layoutDensity: newDensity,
             };
           }
@@ -1119,7 +1137,7 @@ export const TabCardRenderer = React.memo(function TabCardRenderer({
                       const activeIdx = draggedIndex ?? touchDragState?.fromIndex ?? 0;
                       const activeCardId = visibleCards[activeIdx];
                       if (!activeCardId) return 'Card';
-                      return currentTabConfig.customTitles?.[activeCardId] || tabDefsById.get(activeCardId)?.title || 'Card';
+                      return currentTabConfig.customTitles?.[activeCardId]?.trim() || tabDefsById.get(activeCardId)?.title || 'Card';
                     })()}
                   </span>
                   <span className="text-[var(--pf-ink-sec)] text-[11px] block sm:inline sm:ml-2">
@@ -1147,10 +1165,10 @@ export const TabCardRenderer = React.memo(function TabCardRenderer({
                 ? "auto-rows-auto"
                 : isEditMode
                 ? activeDensity === 'compact'
-                  ? "auto-rows-[176px]"
+                  ? "auto-rows-[140px]"
                   : activeDensity === 'spacious'
-                  ? "auto-rows-[212px]"
-                  : "auto-rows-[194px]"
+                  ? "auto-rows-[170px]"
+                  : "auto-rows-[155px]"
                 : activeDensity === 'compact'
                 ? "auto-rows-[100px]"
                 : activeDensity === 'spacious'
@@ -1165,8 +1183,11 @@ export const TabCardRenderer = React.memo(function TabCardRenderer({
               const isDragOver = isEditMode && dragOverIndex === index && draggedIndex !== index;
               const cardDef = tabDefsById.get(cardId);
               const customTitle = currentTabConfig.customTitles?.[cardId];
-              const activeTitle = customTitle ?? cardDef?.title ?? cardId;
-              const hasCustomTitle = Boolean(customTitle?.trim());
+              const defaultTitle = cardDef?.title ?? cardId;
+              const activeTitle = isEditMode
+                ? (customTitle ?? defaultTitle)
+                : (customTitle?.trim() || defaultTitle);
+              const hasCustomTitle = customTitle !== undefined && customTitle !== defaultTitle;
               const activeIconId = currentTabConfig.customIcons?.[cardId];
               const hasCustomIcon = Boolean(activeIconId);
 

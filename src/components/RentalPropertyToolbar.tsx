@@ -24,32 +24,22 @@ export function RentalPropertyToolbar({
 }: RentalPropertyToolbarProps) {
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
-
-  // If there's only 1 property and settings mode is OFF, hide the toolbar completely
-  if (properties.length <= 1 && !isEditMode) {
-    return null;
-  }
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
 
   const selectedProperty =
     properties.find((p) => p.id === selectedPropertyId) || properties[0] || null;
 
-  const totalUnits = selectedProperty?.units.length || 0;
   const totalRent =
     selectedProperty?.units.reduce((acc, u) => acc + (Number(u.monthlyRent) || 0), 0) || 0;
 
   const handleDelete = () => {
-    if (!selectedProperty) return;
-    if (properties.length <= 1) {
-      alert('You must keep at least one property in your portfolio. You can edit this property instead.');
+    if (!selectedProperty || properties.length <= 1) return;
+    if (!confirmingDelete) {
+      setConfirmingDelete(true);
       return;
     }
-    if (
-      confirm(
-        `Are you sure you want to delete "${selectedProperty.name}" (${selectedProperty.address})? This will remove all associated lease and maintenance records.`
-      )
-    ) {
-      onDeleteProperty(selectedProperty.id);
-    }
+    onDeleteProperty(selectedProperty.id);
+    setConfirmingDelete(false);
   };
 
   return (
@@ -78,8 +68,12 @@ export function RentalPropertyToolbar({
             <div className="flex items-center gap-2 mt-1 w-full sm:w-auto">
               <select
                 id="rental-property-selector"
+                aria-label="Select active rental property"
                 value={selectedProperty?.id || ''}
-                onChange={(e) => onSelectProperty(e.target.value)}
+                onChange={(e) => {
+                  onSelectProperty(e.target.value);
+                  setConfirmingDelete(false);
+                }}
                 className="bg-[var(--pf-surface-alt)] border border-[var(--pf-border-strong)] hover:border-[var(--pf-accent)]/60 rounded-[6px] px-3 py-2 text-sm font-semibold text-[var(--pf-ink)] focus:outline-none focus:border-[var(--pf-accent)] cursor-pointer min-h-[40px] w-full sm:max-w-md truncate transition"
               >
                 {properties.map((prop) => (
@@ -109,38 +103,59 @@ export function RentalPropertyToolbar({
           </div>
         </div>
 
-        {/* Right: Actions - ONLY visible when Settings mode (isEditMode) is enabled */}
-        {isEditMode && (
-          <div className="flex items-center gap-2 shrink-0 flex-wrap animate-fadeIn">
-            <button
-              onClick={() => setIsEditModalOpen(true)}
-              className="px-3 py-1.5 sm:py-2 rounded-xl text-xs font-semibold bg-blue-500/10 hover:bg-blue-500/20 text-blue-400 hover:text-blue-300 border border-blue-500/30 transition flex items-center gap-1.5 shadow-sm"
-              title="Edit selected property details, mortgage, or units"
-            >
-              <Edit2 className="w-3.5 h-3.5" />
-              <span>Edit Property</span>
-            </button>
+        {/* Right: Actions - Always available on Rentals tab */}
+        <div className="flex items-center gap-2 shrink-0 flex-wrap">
+          <button
+            type="button"
+            onClick={() => setIsEditModalOpen(true)}
+            className="px-3 py-1.5 sm:py-2 rounded-xl text-xs font-semibold bg-blue-500/10 hover:bg-blue-500/20 text-blue-400 hover:text-blue-300 border border-blue-500/30 transition flex items-center gap-1.5 shadow-sm cursor-pointer"
+            title="Edit selected property details, mortgage, or units"
+          >
+            <Edit2 className="w-3.5 h-3.5" />
+            <span>Edit Property</span>
+          </button>
 
-            <button
-              onClick={() => setIsAddModalOpen(true)}
-              className="px-3.5 py-1.5 sm:py-2 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white transition flex items-center gap-1.5 shadow-sm"
-              title="Add a new rental property to your portfolio"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Add Property</span>
-            </button>
+          <button
+            type="button"
+            onClick={() => setIsAddModalOpen(true)}
+            className="px-3.5 py-1.5 sm:py-2 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white transition flex items-center gap-1.5 shadow-sm cursor-pointer"
+            title="Add a new rental property to your portfolio"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>Add Property</span>
+          </button>
 
-            {properties.length > 1 && (
+          {properties.length > 1 && (
+            confirmingDelete ? (
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={handleDelete}
+                  className="px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-rose-600 hover:bg-rose-500 text-white transition cursor-pointer"
+                >
+                  Confirm Delete
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmingDelete(false)}
+                  className="px-2 py-1.5 rounded-xl text-xs font-medium text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] border border-[var(--pf-border)] transition cursor-pointer"
+                >
+                  Cancel
+                </button>
+              </div>
+            ) : (
               <button
+                type="button"
                 onClick={handleDelete}
-                className="p-1.5 sm:p-2 rounded-xl text-xs font-medium text-[#71717A] hover:text-rose-400 hover:bg-rose-500/10 border border-[#27272A] transition"
+                aria-label="Delete selected rental property"
+                className="p-1.5 sm:p-2 rounded-xl text-xs font-medium text-[#71717A] hover:text-rose-400 hover:bg-rose-500/10 border border-[#27272A] transition cursor-pointer"
                 title="Delete this property from portfolio"
               >
                 <Trash2 className="w-3.5 h-3.5" />
               </button>
-            )}
-          </div>
-        )}
+            )
+          )}
+        </div>
       </div>
 
       {/* Add Property Modal */}

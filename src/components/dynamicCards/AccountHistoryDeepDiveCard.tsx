@@ -113,7 +113,7 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
   };
 
   // Determine candidate accounts based on the current tab
-  const rawAccounts = accountsList && accountsList.length > 0 ? accountsList : DEMO_ACCOUNTS_FALLBACK;
+  const rawAccounts = accountsList && accountsList.length > 0 ? accountsList : (isSimpleFinConnected ? [] : DEMO_ACCOUNTS_FALLBACK);
 
   const filteredCandidateAccounts = useMemo(() => {
     const matched = rawAccounts.filter((a) => {
@@ -356,6 +356,7 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
             <div className="relative inline-block mt-0.5 max-w-full">
               <select
                 value={selectedAccountId}
+                aria-label="Select account to inspect"
                 onChange={(e) => handleSelectAccount(e.target.value)}
                 className="w-full appearance-none bg-[#18181B] hover:bg-[#27272A] text-[#F4F4F5] text-xs sm:text-sm font-medium rounded-lg pl-2.5 pr-7 py-1 border border-white/[0.07] hover:border-white/[0.14] focus:outline-none transition-colors cursor-pointer truncate"
               >

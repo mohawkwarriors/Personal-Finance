@@ -53,7 +53,7 @@ export const CurrencyDisplay: React.FC<CurrencyDisplayProps> = ({
       {showCents && centsPart && (
         <span
           className={clsx(
-            'opacity-45 text-[0.72em] font-medium',
+            'opacity-65 text-[0.72em] font-medium',
             hideCentsMobile && 'hidden sm:inline',
             centsClassName
           )}

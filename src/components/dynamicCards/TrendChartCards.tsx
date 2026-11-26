@@ -17,6 +17,7 @@ import {
   makeCurrencyAxisFormatter,
   useStableGradientId
 } from '../../lib/chartPlottingUtils';
+import { useModalBehavior } from '../../hooks/useModalBehavior';
 
 const GraphAccountFilterPortal: React.FC<{
   title: string;
@@ -40,6 +41,8 @@ const GraphAccountFilterPortal: React.FC<{
   positiveColorClass = 'text-[#F4F4F5]',
 }) => {
   const [isOpen, setIsOpen] = useState(false);
+  const closePortal = React.useCallback(() => setIsOpen(false), []);
+  const modalRef = useModalBehavior(isOpen, closePortal);
 
   return (
     <div className="relative inline-block text-left">
@@ -55,10 +58,12 @@ const GraphAccountFilterPortal: React.FC<{
 
       {isOpen && typeof document !== 'undefined' && createPortal(
         <div
+          ref={modalRef}
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4"
           onClick={() => setIsOpen(false)}
           role="dialog"
           aria-modal="true"
+          aria-label={title || 'Filter chart accounts'}
         >
           <div
             className="w-full max-w-sm bg-[var(--pf-surface)] border border-[var(--pf-border-strong)] rounded-[10px] shadow-2xl p-4 flex flex-col gap-2.5 text-[var(--pf-ink)]"
@@ -266,18 +271,44 @@ interface AssetsLiabilitiesHistoryCardProps extends CommonProps {
   assetsLiabilitiesMonthlyData: any[];
   netWorthTimeframe: 'YTD' | '3M' | '6M' | '1Y';
   setNetWorthTimeframe: (tf: 'YTD' | '3M' | '6M' | '1Y') => void;
+  rentalProperties?: any[];
 }
 
 export const AssetsLiabilitiesHistoryCard: React.FC<AssetsLiabilitiesHistoryCardProps> = (props) => {
-  const { cardHeight, THEME, accountsList, classifications, isSimpleFinConnected, padding, isH1, getTitle } = props;
+  const { cardHeight, THEME, accountsList, classifications, isSimpleFinConnected, padding, isH1, getTitle, rentalProperties = [] } = props;
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
   const hasLiveAccounts = accountsList.length > 0;
   const candidateAccounts = useMemo(() => {
-    if (hasLiveAccounts) {
-      // Remove loans and mortgages per user request
-      return accountsList.filter((a) => {
+    const rentalEntries: any[] = [];
+    (Array.isArray(rentalProperties) ? rentalProperties : []).forEach((p: any) => {
+      if (!p || typeof p !== 'object') return;
+      const val = Number(p.estimatedMarketValue) || 0;
+      const mort = Number(p.mortgageBalance) || 0;
+      if (val > 0) {
+        rentalEntries.push({
+          id: `rental_asset_${p.id}`,
+          name: `${p.name || 'Rental Property'} (Real Estate)`,
+          balance: val,
+          category: 'real_estate',
+          orgName: p.address || 'Real Estate Portfolio',
+        });
+      }
+      if (mort > 0) {
+        rentalEntries.push({
+          id: `rental_liab_${p.id}`,
+          name: `${p.name || 'Rental Property'} Mortgage`,
+          balance: -mort,
+          category: 'loan_debt',
+          orgName: p.address || 'Real Estate Mortgage',
+        });
+      }
+    });
+
+    if (hasLiveAccounts || isSimpleFinConnected) {
+      // Remove non-rental loans and mortgages per user request
+      const filteredBank = accountsList.filter((a) => {
         const bal = Number(a.balance);
         if (bal < 0) {
           const t = (a.type || '').toLowerCase();
@@ -288,9 +319,10 @@ export const AssetsLiabilitiesHistoryCard: React.FC<AssetsLiabilitiesHistoryCard
         }
         return true;
       });
+      return [...filteredBank, ...rentalEntries];
     }
-    return [...DEMO_ASSETS, ...DEMO_LIABILITIES];
-  }, [hasLiveAccounts, accountsList]);
+    return [...DEMO_ASSETS, ...DEMO_LIABILITIES, ...rentalEntries];
+  }, [hasLiveAccounts, isSimpleFinConnected, accountsList, rentalProperties]);
 
   const { selectedIds, toggleAccount, selectAll, selectNone } = useSyncedGraphAccounts(
     'nw_assets_liabilities_history',
@@ -481,9 +513,9 @@ export const CashMonthlyTrendCard: React.FC<CashMonthlyTrendCardProps> = (props)
 
   const hasLiveAccounts = accountsList.length > 0;
   const candidateAccounts = useMemo(() => {
-    const raw = hasLiveAccounts ? accountsList : [...DEMO_ASSETS];
+    const raw = (hasLiveAccounts || isSimpleFinConnected) ? accountsList : [...DEMO_ASSETS];
     return raw.filter(a => getAccountCategory(a, classifications) === 'cash');
-  }, [hasLiveAccounts, accountsList, classifications]);
+  }, [hasLiveAccounts, isSimpleFinConnected, accountsList, classifications]);
 
   const { selectedIds, toggleAccount, selectAll, selectNone } = useSyncedGraphAccounts(
     'cash_monthly_trend',
@@ -726,11 +758,11 @@ export const InvestPortfolioTrendCard: React.FC<InvestPortfolioTrendCardProps> =
 
   const hasLiveAccounts = accountsList.length > 0;
   const candidateAccounts = useMemo(() => {
-    const raw = hasLiveAccounts ? accountsList : [...DEMO_ASSETS];
+    const raw = (hasLiveAccounts || isSimpleFinConnected) ? accountsList : [...DEMO_ASSETS];
     return raw.filter(a =>
       getAccountCategory(a, classifications) === 'investment_taxable'
     );
-  }, [hasLiveAccounts, accountsList, classifications]);
+  }, [hasLiveAccounts, isSimpleFinConnected, accountsList, classifications]);
 
   const { selectedIds, toggleAccount, selectAll, selectNone } = useSyncedGraphAccounts(
     'inv_portfolio_trend',
@@ -862,11 +894,12 @@ export const InvestPortfolioTrendCard: React.FC<InvestPortfolioTrendCardProps> =
     return [computedMin, computedMax];
   }, [scaledData, props.investmentsViewMode, currentJoint]);
 
+  const jointPart = currentJoint > 0 ? ` & Joint ($${(currentJoint / 1000).toFixed(1)}k)` : '';
   const trendSubtitle = isSimpleFinConnected
     ? (candidateAccounts.length > 0
         ? `Total: $${displayTrendTotal.toLocaleString(undefined, { minimumFractionDigits: 2 })} across selected investment accounts`
         : `Total: $0.00 · No investment accounts connected`)
-    : `Total: $${displayTrendTotal.toLocaleString(undefined, { minimumFractionDigits: 0 })} across Saahir ($${(currentSaahir/1000).toFixed(1)}k) & Yasmeen ($${(currentYasmeen/1000).toFixed(1)}k)`;
+    : `Total: $${displayTrendTotal.toLocaleString(undefined, { minimumFractionDigits: 0 })} across Saahir ($${(currentSaahir/1000).toFixed(1)}k) & Yasmeen ($${(currentYasmeen/1000).toFixed(1)}k)${jointPart}`;
 
   return (
     <div key="inv_portfolio_trend" className={clsx("w-full h-full flex flex-col justify-between select-text relative", padding)}>
@@ -1076,9 +1109,9 @@ export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProp
   
   // All household retirement accounts
   const allRetirementAccounts = useMemo(() => {
-    const raw = hasLiveAccounts ? accountsList : [...DEMO_ASSETS];
+    const raw = (hasLiveAccounts || isSimpleFinConnected) ? accountsList : [...DEMO_ASSETS];
     return raw.filter(a => getAccountCategory(a, classifications) === 'investment_retirement');
-  }, [hasLiveAccounts, accountsList, classifications]);
+  }, [hasLiveAccounts, isSimpleFinConnected, accountsList, classifications]);
 
   // Candidate accounts filtered by THIS card's ownership toggle
   const candidateAccounts = useMemo(() => {
@@ -1134,7 +1167,7 @@ export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProp
   const activeTotal = currentEmp + currentRoth;
 
   const cardMonthlyContribution = useMemo(() => {
-    if (!hasLiveAccounts) {
+    if (!hasLiveAccounts && !isSimpleFinConnected) {
       if (cardPersonFilter === 'saahir') return 1400;
       if (cardPersonFilter === 'yasmeen') return 1250;
       return 2650;
@@ -1142,7 +1175,7 @@ export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProp
     const fullTotal = allRetirementAccounts.reduce((sum, a) => sum + Math.max(0, Number(a.balance) || 0), 0);
     const ratio = fullTotal > 0 ? activeTotal / fullTotal : 0;
     return Math.round(props.retirementTotalMonthlyContribution * ratio);
-  }, [hasLiveAccounts, cardPersonFilter, allRetirementAccounts, activeTotal, props.retirementTotalMonthlyContribution]);
+  }, [hasLiveAccounts, isSimpleFinConnected, cardPersonFilter, allRetirementAccounts, activeTotal, props.retirementTotalMonthlyContribution]);
 
   const retSnapshots = useMemo(
     () => aggregateAccountSnapshots(

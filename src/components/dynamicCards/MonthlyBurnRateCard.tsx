@@ -256,7 +256,7 @@ export const MonthlyBurnRateCard: React.FC<MonthlyBurnRateCardProps> = React.mem
                         className={clsx(
                           'px-2 py-0.5 rounded-md text-[10px] font-medium capitalize transition-colors cursor-pointer',
                           filterType === tab
-                            ? 'bg-zinc-700/80 text-white font-semibold'
+                            ? 'bg-[var(--pf-active-bg)] text-[var(--pf-active-ink)] font-semibold'
                             : 'text-[#A1A1AA] hover:text-[#F4F4F5]'
                         )}
                       >
@@ -328,7 +328,7 @@ export const MonthlyBurnRateCard: React.FC<MonthlyBurnRateCardProps> = React.mem
                         isH2 ? 'px-2 py-1' : 'px-2.5 py-1.5',
                         isHovered
                           ? 'bg-white/[0.06] border-white/[0.14]'
-                          : 'bg-[#18181B]/75 border-[#27272A]/70 hover:bg-white/[0.03]'
+                          : 'bg-[#18181B]/80 border-[#27272A]/70 hover:bg-white/[0.03]'
                       )}
                     >
                       <div className="flex items-center justify-between gap-2 mb-1 min-w-0">

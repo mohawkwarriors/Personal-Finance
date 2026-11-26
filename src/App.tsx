@@ -1,9 +1,9 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef, Suspense, lazy } from 'react';
 import { motion, AnimatePresence, MotionConfig } from 'framer-motion';
-import { RefreshCw, AlertTriangle, Wallet, CheckCircle2, ExternalLink, X, ShieldCheck, Layers, Sliders, Settings, Sparkles, Sun, Moon } from 'lucide-react';
+import { RefreshCw, AlertTriangle, Wallet, CheckCircle2, ExternalLink, X, ShieldCheck, Layers, Sliders, Settings, Sparkles, Sun, Moon, Eye, EyeOff, Database } from 'lucide-react';
 import clsx from 'clsx';
 import { format, formatDistanceToNow } from 'date-fns';
-import { LayoutConfig, loadLayoutConfig, saveLayoutConfig, flushPendingLayoutSave, parseLayoutConfigObject, DisplayDensity, normalizeDensity, DEFAULT_LAYOUT } from './layoutConfig';
+import { LayoutConfig, loadLayoutConfig, saveLayoutConfig, flushPendingLayoutSave, parseLayoutConfigObject, DisplayDensity, normalizeDensity, DEFAULT_LAYOUT, getCardDefinitionsWithDynamicAccounts } from './layoutConfig';
 import { CardRenderProps } from './components/CardRegistry';
 import { TabCardRenderer, LayoutConfigUpdater } from './components/TabCardRenderer';
 import { RentalPropertyToolbar } from './components/RentalPropertyToolbar';
@@ -15,6 +15,7 @@ import { AccountDetailDrawer } from './components/AccountDetailDrawer';
 import { DesktopSidebar, SidebarTabBalanceMap, renderNavTabIcon } from './components/DesktopSidebar';
 import { EditModeDock } from './components/EditModeDock';
 import { formatCompactBalance } from './components/CurrencyDisplay';
+import { useModalBehavior } from './hooks/useModalBehavior';
 
 const AccountCategorizationModal = lazy(() =>
   import('./components/AccountCategorizationModal').then((m) => ({ default: m.AccountCategorizationModal }))
@@ -114,6 +115,21 @@ const SECTION_TABS = [
   { id: 'zakat', label: 'Zakat' },
 ] as const;
 
+type ValidTabId = typeof SECTION_TABS[number]['id'];
+const VALID_TAB_IDS = new Set<string>(SECTION_TABS.map((t) => t.id));
+
+function parseTabFromHash(): ValidTabId | null {
+  if (typeof window === 'undefined') return null;
+  const rawHash = window.location.hash.replace(/^#/, '');
+  if (!rawHash) return null;
+  if (rawHash.startsWith('tab=')) {
+    const candidate = rawHash.slice(4).trim();
+    if (VALID_TAB_IDS.has(candidate)) return candidate as ValidTabId;
+  }
+  if (VALID_TAB_IDS.has(rawHash)) return rawHash as ValidTabId;
+  return null;
+}
+
 const DEMO_FALLBACK_ACCOUNTS = [
   { id: 'demo_cash_1', name: 'Chase Checking', balance: 8450, category: 'cash', ownership: 'joint', orgName: 'Chase' },
   { id: 'demo_cash_2', name: 'High Yield Savings', balance: 24200, category: 'cash', ownership: 'joint', orgName: 'Marcus by Goldman' },
@@ -151,17 +167,51 @@ export default function App() {
 
   const THEME = colorMode === 'light' ? LIGHT_THEME : DARK_THEME;
 
-  // Keep <html> class and mobile browser theme-color synchronized (fixes portal modals in light mode)
+  // Keep <html> class, data-theme, and mobile browser theme-color synchronized (fixes portal modals in light mode)
   useEffect(() => {
     if (typeof document === 'undefined') return;
     const root = document.documentElement;
     root.classList.remove('theme-light', 'theme-dark');
     root.classList.add(colorMode === 'light' ? 'theme-light' : 'theme-dark');
+    root.setAttribute('data-theme', colorMode);
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) {
       meta.setAttribute('content', colorMode === 'light' ? '#F7F9FC' : '#16181A');
     }
   }, [colorMode]);
+
+  const [privacyMasked, setPrivacyMasked] = useState<boolean>(() => {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      return localStorage.getItem('pf_privacy_masked') === 'true';
+    }
+    return false;
+  });
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    document.documentElement.classList.toggle('pf-privacy-masked', privacyMasked);
+  }, [privacyMasked]);
+
+  const togglePrivacyMasked = useCallback(() => {
+    setPrivacyMasked((prev) => {
+      const next = !prev;
+      if (typeof window !== 'undefined' && window.localStorage) {
+        localStorage.setItem('pf_privacy_masked', String(next));
+      }
+      return next;
+    });
+  }, []);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'h') {
+        e.preventDefault();
+        togglePrivacyMasked();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [togglePrivacyMasked]);
 
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
     if (typeof window !== 'undefined' && window.localStorage) {
@@ -215,10 +265,47 @@ export default function App() {
   }, []);
 
   const [showZakatTab, setShowZakatTab] = useState<boolean>(() => {
+    if (parseTabFromHash() === 'zakat') return true;
     return localStorage.getItem('finance_show_zakat_tab') === 'true'; // false by default
   });
 
-  const [activeTab, setActiveTab] = useState<'overview' | 'networth' | 'cash' | 'investments' | 'retirement' | 'spending' | 'income' | 'rentals' | 'zakat'>('overview');
+  const [activeTab, setActiveTab] = useState<ValidTabId>(() => {
+    const hashTab = parseTabFromHash();
+    if (hashTab) return hashTab;
+    if (typeof window !== 'undefined' && window.localStorage) {
+      const saved = localStorage.getItem('pf_active_tab');
+      if (saved && VALID_TAB_IDS.has(saved)) return saved as ValidTabId;
+    }
+    return 'overview';
+  });
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      localStorage.setItem('pf_active_tab', activeTab);
+      const targetHash = `#tab=${activeTab}`;
+      if (window.location.hash !== targetHash) {
+        window.history.replaceState(null, '', targetHash);
+      }
+    } catch {}
+  }, [activeTab]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onHashChange = () => {
+      const hashTab = parseTabFromHash();
+      if (hashTab) {
+        if (hashTab === 'zakat') setShowZakatTab(true);
+        setActiveTab(hashTab);
+      }
+    };
+    window.addEventListener('hashchange', onHashChange);
+    window.addEventListener('popstate', onHashChange);
+    return () => {
+      window.removeEventListener('hashchange', onHashChange);
+      window.removeEventListener('popstate', onHashChange);
+    };
+  }, []);
 
   // Touch swipe ref (avoids triggering React re-renders on every touchmove pixel)
   const touchSwipeRef = useRef<{
@@ -460,7 +547,12 @@ export default function App() {
     if (typeof window !== 'undefined' && window.localStorage) {
       try {
         const cached = localStorage.getItem('spending_hidden_categories');
-        if (cached) return JSON.parse(cached);
+        if (cached) {
+          const parsed = JSON.parse(cached);
+          if (Array.isArray(parsed)) {
+            return parsed.filter((x): x is string => typeof x === 'string');
+          }
+        }
       } catch {}
     }
     return [];
@@ -468,7 +560,8 @@ export default function App() {
 
   const handleToggleSpendingCategory = useCallback((catName: string) => {
     setSpendingHiddenCategories((prev) => {
-      const next = prev.includes(catName) ? prev.filter((c) => c !== catName) : [...prev, catName];
+      const safePrev = Array.isArray(prev) ? prev : [];
+      const next = safePrev.includes(catName) ? safePrev.filter((c) => c !== catName) : [...safePrev, catName];
       if (typeof window !== 'undefined' && window.localStorage) {
         localStorage.setItem('spending_hidden_categories', JSON.stringify(next));
       }
@@ -611,6 +704,7 @@ export default function App() {
     lastSyncedAt?: number | null;
   } | null>(null);
   const [isConfigModalOpen, setIsConfigModalOpen] = useState(false);
+  useModalBehavior(isConfigModalOpen, () => setIsConfigModalOpen(false));
   const [tokenInput, setTokenInput] = useState('');
   const [isSubmittingToken, setIsSubmittingToken] = useState(false);
   const [configError, setConfigError] = useState<string | null>(null);
@@ -1153,7 +1247,7 @@ export default function App() {
     // 3. Return actual calculated data (empty array if no spending transactions exist)
     // Never inject fake fallback data with phantom "Other" categories
     // Filter out user-hidden categories (configured via Settings mode on Spending by Category card)
-    if (spendingHiddenCategories.length > 0) {
+    if (Array.isArray(spendingHiddenCategories) && spendingHiddenCategories.length > 0) {
       data = data.filter((item) => !spendingHiddenCategories.includes(item.name));
     }
     return data;
@@ -1162,7 +1256,7 @@ export default function App() {
   const currentMonthName = React.useMemo(() => {
     const expenses = effectiveTransactions.filter((t) => Number(t.amount) < 0 && t.date);
     if (expenses.length > 0) {
-      const sorted = [...expenses].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+      const sorted = [...expenses].sort((a, b) => new Date(b.date.includes('T') ? b.date : `${b.date}T12:00:00`).getTime() - new Date(a.date.includes('T') ? a.date : `${a.date}T12:00:00`).getTime());
       const latestDate = new Date(sorted[0].date.includes('T') ? sorted[0].date : `${sorted[0].date}T12:00:00`);
       if (!isNaN(latestDate.getTime())) {
         return format(latestDate, 'MMMM');
@@ -1209,7 +1303,7 @@ export default function App() {
     let currentChecking = checkingAccs.reduce((acc, a) => acc + Math.max(0, Number(a.balance) || 0), 0);
     let currentSavings = savingsAccs.reduce((acc, a) => acc + Math.max(0, Number(a.balance) || 0), 0);
 
-    const hasLiveAccounts = activeVisibleAccounts.length > 0;
+    const hasLiveAccounts = activeVisibleAccounts.length > 0 || isLiveDataMode;
     const currentTotal = hasLiveAccounts ? (currentChecking + currentSavings) : 12400;
     if (!hasLiveAccounts) {
       currentChecking = 8450;
@@ -1230,7 +1324,7 @@ export default function App() {
         savings,
       };
     });
-  }, [cashTimeframe, activeVisibleAccounts, classifications]);
+  }, [cashTimeframe, activeVisibleAccounts, classifications, isLiveDataMode]);
 
   const spendingBarData = React.useMemo(() => {
     const months = getMonthsForTimeframe(spendingTimeframe);
@@ -1383,12 +1477,12 @@ export default function App() {
         };
       });
     }
-    // If the user has connected SimpleFIN (live mode), do not show fake demo accounts
-    if (isSimpleFinConnected) {
+    // If the user is in Real Data mode or has connected SimpleFIN, do not show fake demo accounts
+    if (isLiveDataMode) {
       return [];
     }
     return retirementAccounts;
-  }, [activeVisibleAccounts, retirementAccounts, isSimpleFinConnected, classifications, ownership]);
+  }, [activeVisibleAccounts, retirementAccounts, isLiveDataMode, classifications, ownership]);
 
   const retirementTotalBalance = React.useMemo(() => {
     return activeRetirementAccounts.reduce((acc, a) => acc + a.balance, 0);
@@ -1441,11 +1535,11 @@ export default function App() {
 
     const currentSaahir = hasLiveInvestments
       ? liveInvestAccs.filter(a => getAccountOwnership(a, ownership) === 'saahir').reduce((sum, a) => sum + Math.max(0, a.balance), 0)
-      : (isSimpleFinConnected ? 0 : 68500);
+      : (isLiveDataMode ? 0 : 68500);
 
     const currentYasmeen = hasLiveInvestments
       ? liveInvestAccs.filter(a => getAccountOwnership(a, ownership) === 'yasmeen').reduce((sum, a) => sum + Math.max(0, a.balance), 0)
-      : (isSimpleFinConnected ? 0 : 46350);
+      : (isLiveDataMode ? 0 : 46350);
 
     const currentJoint = hasLiveInvestments
       ? liveInvestAccs.filter(a => getAccountOwnership(a, ownership) === 'joint').reduce((sum, a) => sum + Math.max(0, a.balance), 0)
@@ -1468,7 +1562,7 @@ export default function App() {
         total,
       };
     });
-  }, [investmentsTimeframe, activeVisibleAccounts, ownership, classifications, isSimpleFinConnected]);
+  }, [investmentsTimeframe, activeVisibleAccounts, ownership, classifications, isLiveDataMode]);
 
   // Retirement Investments Monthly Historical Data
   const retirementMonthlyData = React.useMemo(() => {
@@ -1486,11 +1580,9 @@ export default function App() {
     let empBase = 0;
     let rothBase = 0;
 
-    if (isSimpleFinConnected) {
-      if (activeRetirementAccounts.length > 0) {
-        empBase = empPlans.reduce((sum, a) => sum + Math.max(0, Number(a.balance) || 0), 0);
-        rothBase = rothPlans.reduce((sum, a) => sum + Math.max(0, Number(a.balance) || 0), 0);
-      }
+    if (activeRetirementAccounts.length > 0 || isLiveDataMode) {
+      empBase = empPlans.reduce((sum, a) => sum + Math.max(0, Number(a.balance) || 0), 0);
+      rothBase = rothPlans.reduce((sum, a) => sum + Math.max(0, Number(a.balance) || 0), 0);
     } else {
       empBase = 83200; // Demo
       rothBase = 26600; // Demo
@@ -1511,7 +1603,7 @@ export default function App() {
         total,
       };
     });
-  }, [retirementTimeframe, activeRetirementAccounts, isSimpleFinConnected, retirementTotalBalance]);
+  }, [retirementTimeframe, activeRetirementAccounts, isLiveDataMode, retirementTotalBalance]);
 
   // Recurring Expenses Data (Dynamically detected from verified bank ledger transactions)
   const recurringExpensesList = React.useMemo(() => {
@@ -1519,7 +1611,7 @@ export default function App() {
     if (autoDetected.length > 0) {
       return autoDetected;
     }
-    if (dataSourceMode === 'real' && isSimpleFinConnected) {
+    if (isLiveDataMode) {
       return [];
     }
     // Fallback sample data if no live transactions exist yet
@@ -1531,7 +1623,7 @@ export default function App() {
       { id: 'rec-5', name: 'Spotify Family', category: 'Entertainment', amount: 16.99, frequency: 'Monthly', dueDay: '25th', paidFrom: 'Credit Card', logoBg: 'bg-emerald-500/10 text-emerald-400', isUpcoming: false },
       { id: 'rec-6', name: 'Auto & Renters Insurance', category: 'Insurance', amount: 185.50, frequency: 'Monthly', dueDay: '28th', paidFrom: 'Checking Account', logoBg: 'bg-blue-500/10 text-blue-400', isUpcoming: false },
     ];
-  }, [effectiveTransactions, visibility, dataSourceMode, isSimpleFinConnected, categoryRulesVersion]);
+  }, [effectiveTransactions, visibility, isLiveDataMode, categoryRulesVersion]);
 
   const totalMonthlyRecurring = React.useMemo(() => {
     return recurringExpensesList.reduce((acc, item) => acc + item.amount, 0);
@@ -1631,12 +1723,12 @@ export default function App() {
         };
       });
     }
-    // If user has synced bank accounts, do not show mock credit cards if they have none
-    if (accounts.length > 0) {
+    // If user is in Real Data mode or has synced bank accounts, do not show mock credit cards if they have none
+    if (isLiveDataMode) {
       return [];
     }
     return creditCardsList;
-  }, [activeVisibleAccounts, accounts.length, classifications, creditCardsList]);
+  }, [activeVisibleAccounts, isLiveDataMode, classifications, creditCardsList]);
 
   const creditCardAccounts = React.useMemo(() => {
     return activeCreditCardsList.map((c) => ({
@@ -1716,7 +1808,10 @@ export default function App() {
       calculateRentalMetrics(p, rentalUpgrades, rentalExpenses)
     );
     const totalRentalMonthlyIncome = rentalMetricsList.reduce((sum: number, m: any) => sum + m.grossMonthlyRent, 0);
-    const totalRentalNetCashflow = rentalMetricsList.reduce((sum: number, m: any) => sum + m.monthlyCashFlow, 0);
+    const totalRentalNetCashflow = rentalMetricsList.reduce(
+      (sum: number, m: any) => sum + (Number(m.monthlyNetCashFlow) || 0),
+      0
+    );
     const totalRentalLiabilities = rentalProperties.reduce((sum: number, p: any) => sum + (Number(p.mortgageBalance) || 0), 0);
 
     const liquidAccounts = activeVisibleAccounts.filter((a: any) => getAccountCategory(a, classifications) === 'cash');
@@ -1879,7 +1974,7 @@ export default function App() {
       onUpdateRentalUpgrade: handleUpdateRentalUpgrade,
       onDeleteRentalUpgrade: handleDeleteRentalUpgrade,
       isEditMode: false,
-      isSimpleFinConnected,
+      isSimpleFinConnected: isLiveDataMode,
       classifications,
       fetchTransactions,
       fetchAccounts,
@@ -1947,7 +2042,7 @@ export default function App() {
       handleAddRentalUpgrade,
       handleUpdateRentalUpgrade,
       handleDeleteRentalUpgrade,
-      isSimpleFinConnected,
+      isLiveDataMode,
       classifications,
       fetchTransactions,
       fetchAccounts,
@@ -1975,9 +2070,13 @@ export default function App() {
   const handleApplyDensityAllTabs = useCallback(() => {
     handleUpdateLayoutConfig((prev) => {
       const updated: LayoutConfig = { ...prev };
-      for (const tabKey of Object.keys(updated)) {
+      const allTabKeys = Array.from(new Set([...Object.keys(DEFAULT_LAYOUT), ...Object.keys(updated)]));
+      for (const tabKey of allTabKeys) {
+        const baseTab = updated[tabKey] || DEFAULT_LAYOUT[tabKey];
+        if (!baseTab) continue;
         updated[tabKey] = {
-          ...updated[tabKey],
+          ...DEFAULT_LAYOUT[tabKey],
+          ...baseTab,
           layoutDensity: currentTabDensity,
         };
       }
@@ -1990,7 +2089,9 @@ export default function App() {
     handleUpdateLayoutConfig((prev) => {
       const prevTab = prev[activeTab] || DEFAULT_LAYOUT[activeTab] || DEFAULT_LAYOUT.overview;
       const hiddenSet = new Set(prevTab.hiddenCards || []);
-      const visible = (prevTab.cardOrder || []).filter((id) => !hiddenSet.has(id));
+      const allDefs = getCardDefinitionsWithDynamicAccounts(activeTab, activeVisibleAccounts, classifications);
+      const allCardIds = Array.from(new Set([...(prevTab.cardOrder || []), ...allDefs.map((d) => d.id)]));
+      const visible = allCardIds.filter((id) => !hiddenSet.has(id));
       const nextIcons = { ...(prevTab.customIcons || {}) };
       for (const cardId of visible) {
         nextIcons[cardId] = 'app_icon';
@@ -2004,10 +2105,22 @@ export default function App() {
       };
     });
     pushToast('Matched card icons to app emblem', 'success');
-  }, [activeTab, handleUpdateLayoutConfig, pushToast]);
+  }, [activeTab, activeVisibleAccounts, classifications, handleUpdateLayoutConfig, pushToast]);
 
   // Deterministic live balances for DesktopSidebar & Mobile Quick-Jump Pills (single-source parity with computedRollups)
   const sidebarTabBalances: SidebarTabBalanceMap = useMemo(() => {
+    if (privacyMasked) {
+      return {
+        overview: '••••••',
+        networth: '••••••',
+        cash: '••••••',
+        investments: '••••••',
+        retirement: '••••••',
+        rentals: rentalProperties.length > 0 ? '••••••' : undefined,
+        spending: '••••••',
+        income: '••••••',
+      };
+    }
     return {
       overview: formatCompactBalance(computedRollups.realNetWorth),
       networth: formatCompactBalance(computedRollups.realNetWorth),
@@ -2021,7 +2134,7 @@ export default function App() {
       spending: formatCompactBalance(computedRollups.realSpending),
       income: formatCompactBalance(computedRollups.realInflow, true),
     };
-  }, [computedRollups, rentalProperties.length]);
+  }, [computedRollups, rentalProperties.length, privacyMasked]);
 
   const activeTabLabel = useMemo(
     () => visibleTabs.find((t) => t.id === activeTab)?.label || 'Overview',
@@ -2079,7 +2192,7 @@ export default function App() {
             <button
               type="button"
               onClick={toggleColorMode}
-              className="min-h-[38px] min-w-[38px] p-2 rounded-[6px] border border-[var(--pf-border)] bg-[var(--pf-surface)] text-[var(--pf-ink-sec)] transition-colors cursor-pointer flex items-center justify-center active:scale-95"
+              className="min-h-[44px] min-w-[44px] p-2 rounded-[6px] border border-[var(--pf-border)] bg-[var(--pf-surface)] text-[var(--pf-ink-sec)] transition-colors cursor-pointer flex items-center justify-center active:scale-95"
               title={colorMode === 'dark' ? "Switch to Light Mode" : "Switch to Dark Mode"}
               aria-label={colorMode === 'dark' ? "Switch to Light Mode" : "Switch to Dark Mode"}
             >
@@ -2093,14 +2206,14 @@ export default function App() {
                 setConfigError(null);
                 setConfigSuccess(null);
               }}
-              className="min-h-[38px] min-w-[38px] p-2 rounded-[6px] border border-[var(--pf-border)] bg-[var(--pf-surface)] text-[var(--pf-ink-sec)] transition-colors cursor-pointer flex items-center justify-center active:scale-95 relative"
-              title={simpleFinStatus?.connected ? "SimpleFIN Bridge: Connected" : "Configure SimpleFIN Bridge"}
-              aria-label={simpleFinStatus?.connected ? "SimpleFIN Bridge: Connected" : "Configure SimpleFIN Bridge"}
+              className="min-h-[44px] min-w-[44px] p-2 rounded-[6px] border border-[var(--pf-border)] bg-[var(--pf-surface)] text-[var(--pf-ink-sec)] transition-colors cursor-pointer flex items-center justify-center active:scale-95 relative"
+              title={simpleFinStatus?.connected ? "Configure SimpleFIN Bank Connection (Connected)" : "Configure SimpleFIN Bank Connection"}
+              aria-label={simpleFinStatus?.connected ? "Configure SimpleFIN Bank Connection (Connected)" : "Configure SimpleFIN Bank Connection"}
             >
-              <RefreshCw className={clsx("w-4 h-4", isSyncing && "animate-spin")} />
+              <ShieldCheck className="w-4 h-4" />
               <span
                 className={clsx(
-                  "absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full",
+                  "absolute top-2 right-2 w-1.5 h-1.5 rounded-full",
                   simpleFinStatus?.connected ? "bg-[var(--pf-pos)]" : "bg-[var(--pf-ochre)]"
                 )}
               />
@@ -2110,13 +2223,13 @@ export default function App() {
               type="button"
               onClick={() => handleToggleEditLayoutMode()}
               className={clsx(
-                "min-h-[38px] min-w-[38px] p-2 rounded-[6px] border transition-colors cursor-pointer flex items-center justify-center active:scale-95",
+                "min-h-[44px] min-w-[44px] p-2 rounded-[6px] border transition-colors cursor-pointer flex items-center justify-center active:scale-95",
                 isEditLayoutMode
                   ? "bg-[var(--pf-accent)] border-[var(--pf-accent)] text-white"
                   : "bg-[var(--pf-surface)] border-[var(--pf-border)] text-[var(--pf-ink-sec)]"
               )}
-              title="Customize Layout"
-              aria-label="Customize Layout"
+              title={isEditLayoutMode ? "Exit Edit Mode" : "Enter Edit Mode"}
+              aria-label={isEditLayoutMode ? "Exit Edit Mode" : "Enter Edit Mode"}
             >
               <Settings className={clsx("w-4 h-4 transition-transform duration-300", isEditLayoutMode && "rotate-90")} />
             </button>
@@ -2126,7 +2239,12 @@ export default function App() {
 
       {/* Main Content Workspace Column */}
       <div className="flex-1 min-w-0 flex flex-col">
-        <main className="w-full max-w-[1320px] mx-auto px-3 sm:px-5 lg:px-7 py-4 sm:py-6 pb-24 md:pb-12">
+        <main
+          className={clsx(
+            "w-full max-w-[1320px] mx-auto px-3 sm:px-5 lg:px-7 py-4 sm:py-6",
+            isEditLayoutMode ? "pb-36 md:pb-24" : "pb-24 md:pb-12"
+          )}
+        >
           {/* Unified Tab Page Header (Desktop & Mobile) */}
           <div className="flex flex-wrap items-end justify-between gap-2 mb-3.5 sm:mb-5">
             <div className="min-w-0">
@@ -2153,7 +2271,95 @@ export default function App() {
                 </span>
               </p>
             </div>
+
+            {/* Header Quick Controls: Data Source Mode, Privacy Mask, and Customize */}
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => handleSetDataSourceMode(dataSourceMode === 'demo' ? 'real' : 'demo')}
+                aria-label={dataSourceMode === 'demo' ? "Switch to Live Data mode" : "Switch to Demo Data mode"}
+                title={dataSourceMode === 'demo' ? "Currently viewing Demo Data — click to switch to Live Data" : "Currently viewing Live Data — click to switch to Demo Data"}
+                className={clsx(
+                  "px-2.5 py-1.5 rounded-[6px] border text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer",
+                  dataSourceMode === 'real'
+                    ? "bg-[var(--pf-pos)]/15 border-[var(--pf-pos)]/40 text-[var(--pf-pos-ink)]"
+                    : "bg-[var(--pf-surface)] border-[var(--pf-border)] text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)]"
+                )}
+              >
+                <Database className="w-3.5 h-3.5" />
+                <span>{dataSourceMode === 'demo' ? 'Demo Data' : 'Live Data'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={togglePrivacyMasked}
+                aria-label={privacyMasked ? "Disable Privacy Mask" : "Enable Privacy Mask"}
+                title={privacyMasked ? "Show financial balances (Cmd/Ctrl+Shift+H)" : "Hide financial balances (Cmd/Ctrl+Shift+H)"}
+                className={clsx(
+                  "px-2.5 py-1.5 rounded-[6px] border text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer",
+                  privacyMasked
+                    ? "bg-[var(--pf-accent-bg)] border-[var(--pf-accent)]/45 text-[var(--pf-accent-ink)]"
+                    : "bg-[var(--pf-surface)] border-[var(--pf-border)] text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)]"
+                )}
+              >
+                {privacyMasked ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                <span className="hidden sm:inline">{privacyMasked ? 'Masked' : 'Privacy'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleToggleEditLayoutMode()}
+                aria-label={isEditLayoutMode ? "Exit Edit Mode" : "Customize layout"}
+                title={isEditLayoutMode ? "Exit layout customization" : "Customize cards & layout"}
+                className={clsx(
+                  "px-2.5 py-1.5 rounded-[6px] border text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer",
+                  isEditLayoutMode
+                    ? "bg-[var(--pf-accent)] border-[var(--pf-accent)] text-white"
+                    : "bg-[var(--pf-surface)] border-[var(--pf-border)] text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)]"
+                )}
+              >
+                <Sliders className="w-3.5 h-3.5" />
+                <span>{isEditLayoutMode ? 'Editing' : 'Customize'}</span>
+              </button>
+            </div>
           </div>
+
+          {/* Empty Live Data Mode Onboarding Banner (UX-12) */}
+          {dataSourceMode === 'real' && activeVisibleAccounts.length === 0 && (
+            <div className="mb-4 p-3.5 sm:p-4 rounded-xl border border-amber-500/30 bg-amber-500/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-start gap-2.5">
+                <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                <div>
+                  <h2 className="text-xs sm:text-sm font-semibold text-[var(--pf-ink)]">
+                    Live Bank Mode Active — No Accounts Linked Yet
+                  </h2>
+                  <p className="text-[11px] sm:text-xs text-[var(--pf-ink-sec)] mt-0.5">
+                    Connect your SimpleFIN Bridge token to sync live bank accounts, or switch back to Demo Data to explore sample portfolios.
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsConfigModalOpen(true);
+                    setConfigError(null);
+                    setConfigSuccess(null);
+                  }}
+                  className="px-3 py-1.5 rounded-lg bg-[var(--pf-accent)] text-white text-xs font-semibold hover:opacity-95 transition-opacity cursor-pointer"
+                >
+                  Connect Bank (SimpleFIN)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleSetDataSourceMode('demo')}
+                  className="px-3 py-1.5 rounded-lg border border-[var(--pf-border)] bg-[var(--pf-surface)] text-[var(--pf-ink)] text-xs font-medium hover:bg-[var(--pf-surface-hover)] transition-colors cursor-pointer"
+                >
+                  Switch to Demo Data
+                </button>
+              </div>
+            </div>
+          )}
 
           {/* Mobile Quick-Jump Live Pill Strip (< md) — protected from global tab swipe */}
           <div
@@ -2167,9 +2373,10 @@ export default function App() {
                 <button
                   key={tab.id}
                   type="button"
+                  aria-current={isActive ? 'page' : undefined}
                   onClick={() => setActiveTab(tab.id)}
                   className={clsx(
-                    "shrink-0 px-2.5 py-1.5 rounded-[6px] border text-[11px] font-medium flex items-center gap-1.5 transition-colors cursor-pointer",
+                    "shrink-0 px-2.5 py-2 min-h-[36px] rounded-[6px] border text-[11px] font-medium flex items-center gap-1.5 transition-colors cursor-pointer",
                     isActive
                       ? "bg-[var(--pf-accent-bg)] border-[var(--pf-accent)]/45 text-[var(--pf-accent-ink)] font-semibold"
                       : "bg-[var(--pf-surface)] border-[var(--pf-border)] text-[var(--pf-ink-sec)]"
@@ -2189,10 +2396,10 @@ export default function App() {
             })}
           </div>
 
-          {activeTab === 'rentals' && currentRentalProperty && (
+          {activeTab === 'rentals' && (
             <RentalPropertyToolbar
               properties={rentalProperties}
-              selectedPropertyId={currentRentalProperty.id}
+              selectedPropertyId={currentRentalProperty?.id || ''}
               onSelectProperty={setSelectedPropertyId}
               onAddProperty={handleAddRentalProperty}
               onUpdateProperty={handleUpdateRentalProperty}
@@ -2220,13 +2427,14 @@ export default function App() {
         currentDensity={currentTabDensity}
         onCycleDensity={handleCycleDensity}
         onApplyDensityAllTabs={handleApplyDensityAllTabs}
-        accountsCount={accounts.length}
+        accountsCount={enrichedAccounts.length}
         onOpenAccountsModal={() => setIsCategorizationModalOpen(true)}
         onOpenSmartRulesModal={() => setIsSmartRulesModalOpen(true)}
         showZakatTab={showZakatTab}
         onToggleZakatTab={handleToggleZakatTab}
         onMatchAllIconsToApp={handleMatchAllIconsToApp}
         onDone={() => handleToggleEditLayoutMode(false)}
+        sidebarCollapsed={sidebarCollapsed}
       />
 
       {/* SimpleFIN Bridge Modal (Semantic tokens for both Dark & Light modes) */}
@@ -2237,6 +2445,7 @@ export default function App() {
             onClick={() => setIsConfigModalOpen(false)}
             role="dialog"
             aria-modal="true"
+            aria-label="SimpleFIN Bank Integration"
           >
             <motion.div
               initial={{ opacity: 0, scale: 0.96 }}
@@ -2443,10 +2652,11 @@ export default function App() {
               {/* Form Input */}
               <form onSubmit={handleSaveSimpleFin} className="space-y-4">
                 <div>
-                  <label className="block text-xs font-medium text-[var(--pf-ink-sec)] mb-1.5">
+                  <label htmlFor="simplefin-token-input" className="block text-xs font-medium text-[var(--pf-ink-sec)] mb-1.5">
                     SimpleFIN Setup Token or Access URL
                   </label>
                   <input
+                    id="simplefin-token-input"
                     type="text"
                     value={tokenInput}
                     onChange={(e) => setTokenInput(e.target.value)}
@@ -2550,7 +2760,7 @@ export default function App() {
 
       <AccountDetailDrawer
         account={inspectedAccount}
-        transactions={transactions}
+        transactions={effectiveTransactions}
         colorMode={colorMode}
         onClose={() => setInspectedAccount(null)}
         onNavigateTab={setActiveTab}

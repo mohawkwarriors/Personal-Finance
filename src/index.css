@@ -22,7 +22,7 @@
   --pf-border-strong: rgba(255, 255, 255, 0.15);
   --pf-ink: #ECECE8;
   --pf-ink-sec: #A1A6AB;
-  --pf-ink-muted: #747A80;
+  --pf-ink-muted: #8B929A;
 
   --pf-accent: #5C9CE6;
   --pf-accent-ink: #7FB5F2;
@@ -207,6 +207,7 @@ h1, h2, h3, h4 {
    Maps legacy zinc/black hex utilities in dynamic cards & modals to Option H
    ========================================================================= */
 .theme-dark .bg-\[\#09090B\],
+.theme-dark .bg-\[\#09090b\],
 .theme-dark .bg-\[\#0A0A0A\],
 .theme-dark .bg-\[\#0A0A0C\],
 .theme-dark .bg-\[\#0E0E10\],
@@ -226,6 +227,7 @@ h1, h2, h3, h4 {
 }
 
 .theme-dark .bg-\[\#18181B\],
+.theme-dark .bg-\[\#18181B\]\/75,
 .theme-dark .bg-\[\#18181C\],
 .theme-dark .bg-\[\#1A1A1E\],
 .theme-dark .bg-\[\#1F1F23\],
@@ -251,7 +253,8 @@ h1, h2, h3, h4 {
 .theme-dark .border-\[\#27272A\]\/80,
 .theme-dark .border-\[\#27272A\]\/70,
 .theme-dark .border-\[\#27272A\]\/50,
-.theme-dark .border-\[\#3F3F46\] {
+.theme-dark .border-\[\#3F3F46\],
+.theme-dark .border-\[\#3f3f46\] {
   border-color: var(--pf-border) !important;
 }
 
@@ -314,31 +317,58 @@ h1, h2, h3, h4 {
 }
 
 /* Preserve crisp white ink on all solid-fill primary/status buttons & badges */
-.theme-light .bg-zinc-900,
-.theme-light .bg-zinc-900 .text-white,
 .theme-light .bg-blue-600,
 .theme-light .bg-blue-600 .text-white,
 .theme-light .bg-emerald-600,
 .theme-light .bg-emerald-600 .text-white,
+.theme-light .bg-emerald-500,
+.theme-light .bg-emerald-500 .text-white,
 .theme-light .bg-rose-600,
 .theme-light .bg-rose-600 .text-white,
+.theme-light .bg-purple-600,
+.theme-light .bg-purple-600 .text-white,
+.theme-light .bg-purple-500,
+.theme-light .bg-purple-500 .text-white,
+.theme-light .bg-indigo-600,
+.theme-light .bg-indigo-600 .text-white,
+.theme-light .bg-amber-600,
+.theme-light .bg-amber-600 .text-white,
+.theme-light .bg-orange-500,
+.theme-light .bg-orange-500 .text-white,
 .theme-light .bg-\[var\(--pf-accent\)\],
 .theme-light .bg-\[var\(--pf-accent\)\] .text-white,
-.theme-light button.bg-zinc-900,
+.theme-light .bg-\[var\(--pf-pos\)\],
+.theme-light .bg-\[var\(--pf-pos\)\] .text-white,
+.theme-light .bg-\[var\(--pf-neg\)\],
+.theme-light .bg-\[var\(--pf-neg\)\] .text-white,
+.theme-light .bg-\[var\(--pf-ochre\)\],
+.theme-light .bg-\[var\(--pf-ochre\)\] .text-white,
 .theme-light button.bg-blue-600,
 .theme-light button.bg-emerald-600,
+.theme-light button.bg-emerald-500,
 .theme-light button.bg-rose-600,
-.theme-light button.bg-\[var\(--pf-accent\)\] {
+.theme-light button.bg-purple-600,
+.theme-light button.bg-purple-500,
+.theme-light button.bg-indigo-600,
+.theme-light button.bg-amber-600,
+.theme-light button.bg-orange-500,
+.theme-light button.bg-\[var\(--pf-accent\)\],
+.theme-light button.bg-\[var\(--pf-pos\)\],
+.theme-light button.bg-\[var\(--pf-neg\)\],
+.theme-light button.bg-\[var\(--pf-ochre\)\] {
   color: #FFFFFF !important;
 }
 
 .theme-light .text-\[\#A1A1AA\],
+.theme-light .text-\[\#D4D4D8\],
+.theme-light .text-slate-300,
 .theme-light .text-zinc-400 {
   color: var(--pf-ink-sec) !important;
 }
 
 .theme-light .text-\[\#71717A\],
-.theme-light .text-zinc-500 {
+.theme-light .text-zinc-500,
+.theme-light .text-zinc-600 {
   color: var(--pf-ink-muted) !important;
 }
 
@@ -371,12 +401,13 @@ h1, h2, h3, h4 {
 .theme-light .bg-\[\#18181B\]\/95,
 .theme-light .bg-\[\#18181B\]\/90,
 .theme-light .bg-\[\#18181B\]\/80,
+.theme-light .bg-\[\#18181B\]\/75,
 .theme-light .bg-\[\#18181B\]\/70,
 .theme-light .bg-\[\#18181B\]\/60,
 .theme-light .bg-\[\#18181B\]\/50,
 .theme-light .bg-\[\#18181B\]\/40,
 .theme-light .bg-\[\#18181B\]\/30,
-.theme-light .bg-zinc-900:not(.text-white),
+.theme-light .bg-zinc-900,
 .theme-light .bg-zinc-900\/90,
 .theme-light .bg-zinc-900\/80,
 .theme-light .bg-zinc-900\/70,
@@ -387,18 +418,21 @@ h1, h2, h3, h4 {
 .theme-light .bg-zinc-800\/70,
 .theme-light .bg-zinc-800\/60,
 .theme-light .bg-zinc-800\/50,
-.theme-light .bg-zinc-800\/40 {
+.theme-light .bg-zinc-800\/40,
+.theme-light .bg-zinc-700\/80 {
   background-color: var(--pf-surface-alt) !important;
 }
 
 /* Portal modal containers in light mode should use crisp white surface */
 .theme-light [role="dialog"] > div.bg-\[\#18181B\],
-.theme-light [role="dialog"] > div.bg-\[\#111113\] {
+.theme-light [role="dialog"] > div.bg-\[\#111113\],
+.theme-light [role="dialog"] > div.bg-\[\#121214\] {
   background-color: var(--pf-surface) !important;
 }
 
 .theme-light .bg-\[\#0A0A0A\],
 .theme-light .bg-\[\#09090B\],
+.theme-light .bg-\[\#09090b\],
 .theme-light .bg-\[\#0D0D10\]\/90,
 .theme-light .bg-\[\#0E0E10\],
 .theme-light .bg-\[\#0E0E11\],
@@ -415,6 +449,7 @@ h1, h2, h3, h4 {
 
 .theme-light .border-\[\#27272A\],
 .theme-light .border-\[\#3F3F46\],
+.theme-light .border-\[\#3f3f46\],
 .theme-light .border-white\/\[0\.04\],
 .theme-light .border-white\/\[0\.05\],
 .theme-light .border-white\/\[0\.06\],
@@ -479,12 +514,14 @@ h1, h2, h3, h4 {
   background-image: none !important;
 }
 
-/* Nordic Semantic Accents in Light Mode */
+/* Nordic Semantic Accents in Light Mode (WCAG AA >= 4.5:1 contrast on #FFFFFF and #F1F5F9) */
 .theme-light .text-amber-400,
-.theme-light .text-amber-300 {
-  color: var(--pf-ochre-ink) !important;
+.theme-light .text-amber-300,
+.theme-light .text-amber-400\/90 {
+  color: #9A6418 !important;
 }
-.theme-light .bg-amber-500\/10 {
+.theme-light .bg-amber-500\/10,
+.theme-light .bg-amber-500\/15 {
   background-color: var(--pf-ochre-bg) !important;
 }
 .theme-light .border-amber-500\/20,
@@ -493,11 +530,19 @@ h1, h2, h3, h4 {
 }
 
 .theme-light .text-purple-400,
-.theme-light .text-purple-300 {
+.theme-light .text-purple-300,
+.theme-light .text-purple-200 {
   color: #5B4CB8 !important;
 }
-.theme-light .bg-purple-500\/10 {
+.theme-light .bg-purple-500\/10,
+.theme-light .bg-purple-500\/15,
+.theme-light .bg-purple-500\/20 {
   background-color: rgba(91, 76, 184, 0.08) !important;
+}
+
+.theme-light .text-indigo-400,
+.theme-light .text-indigo-300 {
+  color: #4338CA !important;
 }
 
 .theme-light .text-blue-400,
@@ -505,12 +550,31 @@ h1, h2, h3, h4 {
   color: var(--pf-accent-ink) !important;
 }
 .theme-light .bg-blue-500\/10,
-.theme-light .bg-blue-500\/15 {
+.theme-light .bg-blue-500\/15,
+.theme-light .bg-blue-500\/20 {
   background-color: var(--pf-accent-bg) !important;
+}
+
+.theme-light .text-sky-400,
+.theme-light .text-sky-300 {
+  color: #0369A1 !important;
+}
+
+.theme-light .text-teal-400,
+.theme-light .text-teal-300 {
+  color: #0F766E !important;
+}
+
+.theme-light .text-orange-400,
+.theme-light .text-orange-300 {
+  color: #C2410C !important;
 }
 
 .theme-light .text-emerald-400,
 .theme-light .text-emerald-300,
+.theme-light .text-emerald-200,
+.theme-light .text-emerald-200\/90,
+.theme-light .text-emerald-400\/90,
 .theme-light .text-\[\#10B981\] {
   color: var(--pf-pos-ink) !important;
 }

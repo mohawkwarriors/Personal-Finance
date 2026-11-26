@@ -17,6 +17,7 @@ import {
   getAccountOwnership,
   OWNERSHIP_CONFIG,
 } from '../lib/accountClassification';
+import { useModalBehavior } from '../hooks/useModalBehavior';
 
 interface AccountCategorizationModalProps {
   isOpen: boolean;
@@ -88,6 +89,7 @@ export const AccountCategorizationModal: React.FC<AccountCategorizationModalProp
   onResetClassifications,
   onUpdateAccountName,
 }) => {
+  const modalRef = useModalBehavior(isOpen, onClose);
   const [searchTerm, setSearchTerm] = useState('');
   const [ownershipFilter, setOwnershipFilter] = useState<'all' | AccountOwnership>('all');
   const [visibilityFilter, setVisibilityFilter] = useState<'all' | 'visible' | 'hidden'>('all');
@@ -142,10 +144,12 @@ export const AccountCategorizationModal: React.FC<AccountCategorizationModalProp
   return (
     <AnimatePresence>
       <div
+        ref={modalRef}
         className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-6"
         onClick={onClose}
         role="dialog"
         aria-modal="true"
+        aria-label="Linked Accounts and Tab Categorization"
       >
         <motion.div
           initial={{ opacity: 0, scale: 0.96 }}
@@ -195,6 +199,7 @@ export const AccountCategorizationModal: React.FC<AccountCategorizationModalProp
             <div className="relative flex-1 max-w-xl">
               <input
                 type="text"
+                aria-label="Search accounts"
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 placeholder="Search accounts by name, institution, or type..."

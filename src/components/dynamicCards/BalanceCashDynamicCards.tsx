@@ -18,7 +18,8 @@ import {
   calculateTrailingYearMonthlyBurn,
   computeNetSpendOutflow,
 } from '../../lib/transactionUtils';
-import { getAccountCategory, isLiabilityAccount, getRealBankAssets, getRealBankLiabilities } from '../../lib/accountClassification';
+import { getAccountCategory, isLiabilityAccount, getRealBankAssets, getRealBankLiabilities, getEffectiveCreditLimit } from '../../lib/accountClassification';
+import { useModalBehavior } from '../../hooks/useModalBehavior';
 
 interface CardProps {
   cardHeight: CardHeight;
@@ -72,11 +73,7 @@ export const DebtPayoffSnowballCard: React.FC<CardProps> = ({ cardHeight, layout
   const totalDebt = debtAccounts.reduce((sum, a) => sum + Math.abs(Number(a.balance) || 0), 0);
   const hasDebt = totalDebt > 0;
   const primaryDebt = debtAccounts[0];
-  const estimatedCreditLine = debtAccounts.reduce((sum, a) => {
-    const bal = Math.abs(Number(a.balance) || 0);
-    const avail = Number(a.availableBalance) > 0 ? Number(a.availableBalance) : 10000;
-    return sum + bal + avail;
-  }, 0);
+  const estimatedCreditLine = debtAccounts.reduce((sum, a) => sum + getEffectiveCreditLimit(a, 10000), 0);
   const utilizationPct = hasDebt && estimatedCreditLine > 0 ? Math.min(100, Math.max(4, (totalDebt / estimatedCreditLine) * 100)) : 100;
 
   return (
@@ -86,10 +83,14 @@ export const DebtPayoffSnowballCard: React.FC<CardProps> = ({ cardHeight, layout
           <div className={clsx("w-7 h-7 rounded-lg flex items-center justify-center shrink-0", hasDebt ? "bg-rose-500/10" : "bg-emerald-500/10")}>
             <Flame className={clsx("w-4 h-4", hasDebt ? "text-rose-400" : "text-emerald-400")} />
           </div>
-          <div>
+          <div className="min-w-0">
             <span className={clsx("text-xs md:text-sm font-medium truncate block", THEME.textSecondary)}>Debt Payoff Plan</span>
-            <span className="text-[10px] text-[#A1A1AA]">
-              {hasDebt ? (primaryDebt ? primaryDebt.name : `${debtAccounts.length} Debt Accounts`) : 'No Active Debt Detected'}
+            <span className="text-[10px] text-[#A1A1AA] truncate block">
+              {hasDebt
+                ? (debtAccounts.length > 1 && primaryDebt
+                    ? `${debtAccounts.length} Active Liabilities (Smallest: ${primaryDebt.name})`
+                    : (primaryDebt ? primaryDebt.name : `${debtAccounts.length} Debt Accounts`))
+                : 'No Active Debt Detected'}
             </span>
           </div>
         </div>
@@ -105,7 +106,7 @@ export const DebtPayoffSnowballCard: React.FC<CardProps> = ({ cardHeight, layout
         <div className="flex justify-between text-xs text-[#A1A1AA]">
           <span>{hasDebt ? "Debt Status" : "Debt Free"}</span>
           <span className={clsx("font-medium", hasDebt ? "text-rose-400" : "text-emerald-400")}>
-            {hasDebt ? `${debtAccounts.length} Active Liability` : "100% Cleared"}
+            {hasDebt ? `${debtAccounts.length} Active ${debtAccounts.length === 1 ? 'Liability' : 'Liabilities'}` : "100% Cleared"}
           </span>
         </div>
         <div className="w-full h-2 rounded-full bg-[#27272A] overflow-hidden">
@@ -205,7 +206,7 @@ export const NetWorthVelocityCard: React.FC<CardProps> = ({ cardHeight, layoutDe
   const isH1 = cardHeight === 1;
 
   const totalBalance = getRealBankAssets(accounts) - getRealBankLiabilities(accounts);
-  const incomeTxs = transactions.filter(t => isTrueIncomeTransaction(t));
+  const incomeTxs = transactions.filter(t => isTrueIncomeTransaction(t, accounts));
   const incomeMonths = Math.max(1, new Set(incomeTxs.map(t => String(t.date || '').slice(0, 7)).filter(Boolean)).size);
   const spendTxs = transactions.filter(t => isEligibleSpendTransaction(t, accounts));
   const spendMonths = Math.max(1, new Set(spendTxs.map(t => String(t.date || '').slice(0, 7)).filter(Boolean)).size);
@@ -285,6 +286,7 @@ export const EmergencyRunwayCard: React.FC<CardProps> = ({ cardHeight, layoutDen
 
   const [isConfigOpen, setIsConfigOpen] = useState(false);
   const [searchFilter, setSearchFilter] = useState('');
+  const configModalRef = useModalBehavior(isConfigOpen, () => setIsConfigOpen(false));
 
   const cashAccounts = useMemo(
     () => accounts.filter((a: any) => getAccountCategory(a) === 'cash'),
@@ -376,6 +378,7 @@ export const EmergencyRunwayCard: React.FC<CardProps> = ({ cardHeight, layoutDen
               <button
                 type="button"
                 onClick={() => setIsConfigOpen(true)}
+                aria-label="Configure emergency savings account"
                 className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#27272A] hover:bg-[#3F3F46] text-emerald-400 border border-[#3F3F46] transition-all cursor-pointer shadow-sm"
                 title="Configure dedicated single bank account or goal"
               >
@@ -408,8 +411,10 @@ export const EmergencyRunwayCard: React.FC<CardProps> = ({ cardHeight, layoutDen
           onClick={() => setIsConfigOpen(false)}
           role="dialog"
           aria-modal="true"
+          aria-label="Configure Emergency Savings Account"
         >
           <div
+            ref={configModalRef}
             className="w-full max-w-md p-4 sm:p-5 bg-[#18181B] border border-[#3F3F46] rounded-2xl shadow-2xl flex flex-col justify-between overflow-hidden gap-3"
             onClick={(e) => e.stopPropagation()}
           >

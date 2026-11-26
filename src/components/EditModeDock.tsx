@@ -19,6 +19,7 @@ interface EditModeDockProps {
   onToggleZakatTab: (show: boolean) => void;
   onMatchAllIconsToApp: () => void;
   onDone: () => void;
+  sidebarCollapsed?: boolean;
 }
 
 /**
@@ -39,6 +40,7 @@ export const EditModeDock: React.FC<EditModeDockProps> = ({
   onToggleZakatTab,
   onMatchAllIconsToApp,
   onDone,
+  sidebarCollapsed = false,
 }) => {
   return (
     <AnimatePresence>
@@ -49,7 +51,12 @@ export const EditModeDock: React.FC<EditModeDockProps> = ({
           exit={{ opacity: 0, y: 16, scale: 0.97 }}
           transition={{ type: 'spring', stiffness: 420, damping: 32 }}
           data-no-tab-swipe="true"
-          className="fixed bottom-[74px] md:bottom-5 inset-x-3 z-40 flex justify-center pointer-events-none select-none"
+          role="region"
+          aria-label="Layout customization toolbar"
+          className={clsx(
+            'fixed bottom-[74px] md:bottom-5 left-3 right-3 z-40 flex justify-center pointer-events-none select-none',
+            sidebarCollapsed ? 'md:left-[72px]' : 'md:left-[72px] lg:left-[248px]'
+          )}
         >
           <div className="pointer-events-auto w-max max-w-full flex items-center gap-1.5 px-2.5 py-2 rounded-[10px] border border-[var(--pf-border-strong)] bg-[var(--pf-surface)]/95 backdrop-blur-xl shadow-2xl overflow-x-auto no-scrollbar">
             {/* Status Indicator */}

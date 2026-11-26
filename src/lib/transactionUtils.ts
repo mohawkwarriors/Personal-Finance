@@ -2586,18 +2586,44 @@ if (typeof window !== 'undefined') {
   });
 }
 
+export function parseLocalDate(dateInput?: string | Date | null): Date {
+  if (!dateInput) return new Date(NaN);
+  if (dateInput instanceof Date) return dateInput;
+  const s = String(dateInput).trim();
+  if (!s) return new Date(NaN);
+  return new Date(s.includes('T') ? s : `${s}T12:00:00`);
+}
+
+export function getLocalYearMonth(d: Date = new Date()): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
+
+export function getLocalIsoDate(d: Date = new Date()): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
 function getCachedOverrides(): Record<string, string> {
   if (cachedOverrides !== null) return cachedOverrides;
   if (typeof window !== 'undefined' && window.localStorage) {
     try {
       const raw = localStorage.getItem('finance_transaction_category_overrides');
       const parsed = raw ? JSON.parse(raw) : {};
-      cachedOverrides = parsed && typeof parsed === 'object' ? parsed : {};
+      cachedOverrides = parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
       return cachedOverrides;
     } catch {}
   }
   cachedOverrides = {};
   return cachedOverrides;
+}
+
+function sanitizeLearnedRulesList(
+  rules?: any
+): Array<{ keyword: string; category: string }> {
+  if (!Array.isArray(rules)) return [];
+  return rules.filter(
+    (r): r is { keyword: string; category: string } =>
+      Boolean(r && typeof r === 'object' && typeof r.keyword === 'string' && r.keyword.trim())
+  );
 }
 
 function getCachedSortedRules(): Array<{ keyword: string; category: string }> {
@@ -2606,10 +2632,9 @@ function getCachedSortedRules(): Array<{ keyword: string; category: string }> {
     try {
       const raw = localStorage.getItem('finance_learned_category_rules');
       const parsed = raw ? JSON.parse(raw) : [];
-      if (Array.isArray(parsed)) {
-        cachedSortedLearnedRules = [...parsed].sort((a, b) => (b.keyword?.length || 0) - (a.keyword?.length || 0));
-        return cachedSortedLearnedRules;
-      }
+      const valid = sanitizeLearnedRulesList(parsed);
+      cachedSortedLearnedRules = [...valid].sort((a, b) => (b.keyword?.length || 0) - (a.keyword?.length || 0));
+      return cachedSortedLearnedRules;
     } catch {}
   }
   cachedSortedLearnedRules = [];
@@ -2643,7 +2668,8 @@ export function resolveTransactionCategory(
   if (Array.isArray(learnedRules)) {
     let cached = sortedRulesWeakCache.get(learnedRules);
     if (!cached) {
-      cached = [...learnedRules].sort((a, b) => (b.keyword?.length || 0) - (a.keyword?.length || 0));
+      const valid = sanitizeLearnedRulesList(learnedRules);
+      cached = [...valid].sort((a, b) => (b.keyword?.length || 0) - (a.keyword?.length || 0));
       sortedRulesWeakCache.set(learnedRules, cached);
     }
     sortedRules = cached;
@@ -2653,7 +2679,7 @@ export function resolveTransactionCategory(
 
   if (sortedRules.length > 0) {
     const desc = (tx.description || tx.name || '').toLowerCase();
-    const matched = sortedRules.find((r) => r.keyword && matchesMerchantKeyword(desc, r.keyword));
+    const matched = sortedRules.find((r) => r && r.keyword && matchesMerchantKeyword(desc, r.keyword));
     if (matched && matched.category) {
       return normalizeCategory(matched.category);
     }
@@ -2945,8 +2971,9 @@ export function getAutoTagMetadata(
   const category = normalizeCategory(tx.category);
 
   // 1. Check if it matches any user-learned rule
-  const sortedRules = [...learnedRules].sort((a, b) => (b.keyword?.length || 0) - (a.keyword?.length || 0));
-  const matchedRule = sortedRules.find((r) => r.keyword && matchesMerchantKeyword(desc, r.keyword));
+  const validRules = sanitizeLearnedRulesList(learnedRules);
+  const sortedRules = [...validRules].sort((a, b) => (b.keyword?.length || 0) - (a.keyword?.length || 0));
+  const matchedRule = sortedRules.find((r) => r && r.keyword && matchesMerchantKeyword(desc, r.keyword));
 
   if (matchedRule) {
     return {

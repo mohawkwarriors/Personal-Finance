@@ -184,7 +184,7 @@ export const DEFAULT_CARD_SIZES: Record<CardId, CardSize> = {
   income_inflow_outflow_sankey: 'large',
   income_card_salary_saahir: 'medium',
   income_card_salary_yasmeen: 'medium',
-  income_card_salary: 'medium',
+  income_card_salary: 'large',
   income_card_dividends: 'medium',
   income_recent_inflows: 'medium',
   income_tax_withholding_tracker: 'medium',
@@ -222,9 +222,9 @@ export const DEFAULT_CARD_SIZES: Record<CardId, CardSize> = {
 
 // Default heights:
 // 1 = ~115px (matches the basic net worth stat card)
-// 2 = ~254px (2x unit + grid gap)
-// 3 = ~393px (3x unit + grid gaps)
-// 4 = ~532px (4x unit + grid gaps)
+// 2 = ~250px (2x unit + 20px grid gap)
+// 3 = ~385px (3x unit + 2x 20px grid gaps)
+// 4 = ~520px (4x unit + 3x 20px grid gaps)
 export const DEFAULT_CARD_HEIGHTS: Record<CardId, CardHeight> = {
   // Overview Tab Cards
   ov_stat_networth: 1,
@@ -369,45 +369,47 @@ export function getCardHeight(tabConfig: TabCardsConfig | undefined, cardId: Car
 export function getCardHeightPx(height: CardHeight, densityInput?: string): number {
   const density = normalizeDensity(densityInput);
   if (density === 'compact') {
+    // 100px base row + 14px gap (sm:gap-3.5)
     switch (height) {
       case 1:
         return 100;
       case 2:
-        return 220;
+        return 214;
       case 3:
-        return 340;
+        return 328;
       case 4:
-        return 460;
+        return 442;
       default:
-        return 340;
+        return 328;
     }
   }
   if (density === 'spacious') {
+    // 130px base row + 24px gap (sm:gap-6)
     switch (height) {
       case 1:
         return 130;
       case 2:
-        return 285;
+        return 284;
       case 3:
-        return 440;
+        return 438;
       case 4:
-        return 595;
+        return 592;
       default:
-        return 440;
+        return 438;
     }
   }
-  // 'comfortable' (default)
+  // 'comfortable' (default): 115px base row + 20px gap (sm:gap-5)
   switch (height) {
     case 1:
       return 115;
     case 2:
-      return 254;
+      return 250;
     case 3:
-      return 393;
+      return 385;
     case 4:
-      return 532;
+      return 520;
     default:
-      return 393;
+      return 385;
   }
 }
 
@@ -759,7 +761,7 @@ export const DEFAULT_LAYOUT: LayoutConfig = {
       income_account_balance_history: 'large',
       income_card_salary_saahir: 'medium',
       income_card_salary_yasmeen: 'medium',
-      income_card_salary: 'medium',
+      income_card_salary: 'large',
       income_card_dividends: 'medium',
       income_recent_inflows: 'medium',
       income_tax_withholding_tracker: 'medium',

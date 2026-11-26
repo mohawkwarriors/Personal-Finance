@@ -156,7 +156,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
         </div>
 
         {/* Grouped Navigation Sections */}
-        <nav role="tablist" aria-orientation="vertical" className="space-y-4">
+        <nav aria-label="Dashboard sections" className="space-y-4">
           {NAV_GROUPS.map((group) => {
             const items = group.ids.filter((id) => visibleMap.has(id));
             if (items.length === 0) return null;
@@ -178,8 +178,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
                     <button
                       key={id}
                       type="button"
-                      role="tab"
-                      aria-selected={isActive}
+                      aria-current={isActive ? 'page' : undefined}
                       onClick={() => onSelectTab(id)}
                       title={balanceText ? `${label} (${balanceText})` : label}
                       className={clsx(
@@ -228,6 +227,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
           id="simplefin-config-btn"
           onClick={onOpenSimpleFinModal}
           title={isSimpleFinConnected ? 'SimpleFIN Bridge: Connected' : 'Configure SimpleFIN Bridge'}
+          aria-label={isSimpleFinConnected ? 'Synced — Configure SimpleFIN Bridge' : 'Connect Bank — Configure SimpleFIN Bridge'}
           className={clsx(
             'w-full flex items-center gap-2 rounded-[6px] px-2 py-2 text-xs font-medium border border-[var(--pf-border)] bg-[var(--pf-surface)] hover:border-[var(--pf-border-strong)] text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] transition-colors cursor-pointer',
             collapsed ? 'justify-center' : 'justify-center lg:justify-between'
@@ -253,7 +253,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
             type="button"
             onClick={onToggleColorMode}
             title={colorMode === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
-            aria-label={colorMode === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+            aria-label={colorMode === 'dark' ? 'Light — Switch to Light Mode' : 'Dark — Switch to Dark Mode'}
             className="flex-1 flex items-center justify-center gap-1.5 min-h-[34px] rounded-[6px] border border-[var(--pf-border)] bg-[var(--pf-surface)] hover:border-[var(--pf-border-strong)] text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] text-xs font-medium transition-colors cursor-pointer"
           >
             {colorMode === 'dark' ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
@@ -265,7 +265,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
             id="layout-settings-toggle-btn"
             onClick={onToggleEditMode}
             title={isEditMode ? 'Layout Editing: ON (Click to lock & save)' : 'Customize Layout'}
-            aria-label="Toggle layout customization mode"
+            aria-label={isEditMode ? 'Done customizing layout' : 'Edit layout'}
             className={clsx(
               'flex-1 flex items-center justify-center gap-1.5 min-h-[34px] rounded-[6px] border text-xs font-medium transition-colors cursor-pointer',
               isEditMode

@@ -7,7 +7,7 @@ import {
 import clsx from 'clsx';
 import { CardHeight, CardSize, getCardPadding } from '../../layoutConfig';
 import { isTrueIncomeTransaction, cleanTransactionName, formatSmartDate } from '../../lib/transactionUtils';
-import { getAccountCategory } from '../../lib/accountClassification';
+import { getAccountCategory, getEffectiveCreditLimit } from '../../lib/accountClassification';
 import { loadRentalProperties, calculateRentalMetrics } from '../../lib/rentalStorage';
 import { RentalProperty } from '../../types/rental';
 
@@ -68,12 +68,7 @@ export const GroupedCreditCardsCard: React.FC<GroupedCardProps> = ({
 
   // Approximate or calculate total limit
   const totalLimit = hasLiveCreditCards
-    ? creditCards.reduce((sum: number, c: any) => {
-        const avail = Number(c.availableBalance);
-        const bal = Math.abs(Number(c.balance) || 0);
-        if (!isNaN(avail) && avail > 0) return sum + (avail + bal);
-        return sum + Math.max(5000, bal * 3);
-      }, 0)
+    ? creditCards.reduce((sum: number, c: any) => sum + getEffectiveCreditLimit(c, 5000), 0)
     : (isSimpleFinConnected ? 0 : 25000);
 
   const utilization = totalLimit > 0 ? (totalBalance / totalLimit) * 100 : 0;
@@ -101,6 +96,7 @@ export const GroupedCreditCardsCard: React.FC<GroupedCardProps> = ({
             <button
               type="button"
               onClick={() => setActiveTab('spending')}
+              aria-label="View spending analysis"
               className="p-1 text-zinc-400 hover:text-zinc-200 transition-colors"
               title="View spending analysis"
             >
@@ -169,7 +165,7 @@ export const GroupedCreditCardsCard: React.FC<GroupedCardProps> = ({
             {hasLiveCreditCards ? (
               creditCards.slice(0, effectiveHeight === 2 ? 2 : effectiveHeight === 3 ? 4 : 6).map((card: any) => {
                 const cardBal = Math.abs(Number(card.balance) || 0);
-                const cardLimit = Number(card.availableBalance) > 0 ? (Number(card.availableBalance) + cardBal) : 5000;
+                const cardLimit = getEffectiveCreditLimit(card, 5000);
                 const cardUtil = cardLimit > 0 ? (cardBal / cardLimit) * 100 : 0;
                 return (
                   <div key={card.id} className="flex items-center justify-between text-[#A1A1AA] hover:text-[#F4F4F5] transition-colors py-1">

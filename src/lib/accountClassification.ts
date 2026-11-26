@@ -85,7 +85,10 @@ export interface AccountCustomNamesMap {
 export function loadAccountCustomNames(): AccountCustomNamesMap {
   try {
     const raw = localStorage.getItem(CUSTOM_NAMES_STORAGE_KEY);
-    if (raw) return JSON.parse(raw);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+    }
   } catch (e) {
     console.error('Failed to load custom account names', e);
   }
@@ -110,7 +113,10 @@ export function saveAccountCustomNames(map: AccountCustomNamesMap, syncServer: b
 export function loadAccountVisibility(): AccountVisibilityMap {
   try {
     const raw = localStorage.getItem(VISIBILITY_STORAGE_KEY);
-    if (raw) return JSON.parse(raw);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+    }
   } catch (e) {
     console.error('Failed to load account visibility', e);
   }
@@ -135,7 +141,10 @@ export function saveAccountVisibility(map: AccountVisibilityMap, syncServer: boo
 export function loadAccountOwnership(): AccountOwnershipMap {
   try {
     const raw = localStorage.getItem(OWNERSHIP_STORAGE_KEY);
-    if (raw) return JSON.parse(raw);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+    }
   } catch (e) {
     console.error('Failed to load account ownership', e);
   }
@@ -158,17 +167,31 @@ export function saveAccountOwnership(map: AccountOwnershipMap, syncServer: boole
 }
 
 export function isAccountHidden(account: any, visibilityMap: AccountVisibilityMap = {}): boolean {
-  if (account && account.id && visibilityMap[account.id] !== undefined) {
+  if (account && account.id && visibilityMap && visibilityMap[account.id] !== undefined) {
     return Boolean(visibilityMap[account.id]);
   }
   return false;
 }
 
 export function getAccountOwnership(account: any, ownershipMap: AccountOwnershipMap = {}): AccountOwnership {
-  if (account && account.id && ownershipMap[account.id]) {
+  if (account && account.id && ownershipMap && ownershipMap[account.id]) {
     return ownershipMap[account.id];
   }
+  const rawOwn = typeof account?.ownership === 'string' ? account.ownership.toLowerCase() : '';
+  if (rawOwn === 'saahir' || rawOwn === 'yasmeen' || rawOwn === 'joint') {
+    return rawOwn as AccountOwnership;
+  }
   return 'joint';
+}
+
+export function getEffectiveCreditLimit(account: any, defaultLimit: number = 10000): number {
+  if (!account) return defaultLimit;
+  const explicitLimit = Number(account.limit);
+  if (Number.isFinite(explicitLimit) && explicitLimit > 0) return explicitLimit;
+  const avail = Number(account.availableBalance);
+  const bal = Math.abs(Number(account.balance) || 0);
+  if (Number.isFinite(avail) && avail > 0) return avail + bal;
+  return Math.max(defaultLimit, bal * 3);
 }
 
 let cachedClassifications: AccountClassificationMap | null = null;
@@ -189,7 +212,7 @@ export function loadAccountClassifications(): AccountClassificationMap {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     const parsed = raw ? JSON.parse(raw) : {};
-    cachedClassifications = parsed && typeof parsed === 'object' ? parsed : {};
+    cachedClassifications = parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
     return cachedClassifications;
   } catch (e) {
     console.error('Failed to load account classifications', e);

@@ -34,6 +34,8 @@ import clsx from 'clsx';
 import { CardHeight, CardSize, getCardPadding } from '../../layoutConfig';
 import { PropertyUpgrade, RentalProperty, UpgradeCategory, TaxTreatmentType } from '../../types/rental';
 import { calculateTaxUpgradeSummary } from '../../lib/rentalStorage';
+import { useModalBehavior } from '../../hooks/useModalBehavior';
+import { getLocalIsoDate, parseLocalDate } from '../../lib/transactionUtils';
 
 interface RentalUpgradesReceiptsCardProps {
   key?: React.Key;
@@ -74,16 +76,20 @@ export function RentalUpgradesReceiptsCard({
   const [editingUpgrade, setEditingUpgrade] = useState<PropertyUpgrade | null>(null);
   const [viewingReceipt, setViewingReceipt] = useState<PropertyUpgrade | null>(null);
   const [isTaxSummaryOpen, setIsTaxSummaryOpen] = useState(false);
+  const closeTaxSummary = React.useCallback(() => setIsTaxSummaryOpen(false), []);
+  const taxSummaryModalRef = useModalBehavior(isTaxSummaryOpen, closeTaxSummary);
   const [copiedTaxSummary, setCopiedTaxSummary] = useState(false);
+  const [confirmingDeleteId, setConfirmingDeleteId] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Filter upgrades
   const filteredUpgrades = upgrades.filter((upg) => {
+    const upgYear = upg.taxYear || parseLocalDate(upg.completionDate).getFullYear();
     const matchesYear =
       selectedYear === 'all' ||
       String(upg.taxYear) === selectedYear ||
-      String(new Date(upg.completionDate).getFullYear()) === selectedYear;
+      String(upgYear) === selectedYear;
     const matchesCategory = selectedCategory === 'all' || upg.category === selectedCategory;
     return matchesYear && matchesCategory;
   });
@@ -91,7 +97,7 @@ export function RentalUpgradesReceiptsCard({
   const summary = calculateTaxUpgradeSummary(upgrades);
   const currentYear = new Date().getFullYear();
   const availableYears = Array.from(
-    new Set(upgrades.map((u) => String(u.taxYear || new Date(u.completionDate).getFullYear())))
+    new Set(upgrades.map((u) => String(u.taxYear || parseLocalDate(u.completionDate).getFullYear())))
   ).sort().reverse();
 
   // Export CSV for CPA / Tax Filing
@@ -255,22 +261,22 @@ ${upgrades
       </div>
 
       {/* Simplified 3-Metric Summary Strip */}
-      <div className="grid grid-cols-3 gap-2 mb-2 sm:mb-3 shrink-0">
-        <div className="p-2 sm:p-2.5 rounded-xl bg-[#18181B] border border-[#27272A]">
+      <div className={clsx("grid grid-cols-3 gap-2 shrink-0", (isH2 || height === 3) ? "mb-1.5" : "mb-2 sm:mb-3")}>
+        <div className={clsx("rounded-xl bg-[#18181B] border border-[#27272A]", (isH2 || height === 3) ? "p-1.5 sm:p-2" : "p-2 sm:p-2.5")}>
           <span className="text-[10px] text-[#A1A1AA] uppercase font-medium tracking-wider block">Total Spent</span>
           <span className="text-sm sm:text-base font-bold text-[#F4F4F5] font-mono mt-0.5 block">
             ${summary.totalSpent.toLocaleString()}
           </span>
         </div>
 
-        <div className="p-2 sm:p-2.5 rounded-xl bg-[#18181B] border border-emerald-500/20">
+        <div className={clsx("rounded-xl bg-[#18181B] border border-emerald-500/20", (isH2 || height === 3) ? "p-1.5 sm:p-2" : "p-2 sm:p-2.5")}>
           <span className="text-[10px] text-emerald-400 uppercase font-medium tracking-wider block">Basis Increase</span>
           <span className="text-sm sm:text-base font-bold text-emerald-400 font-mono mt-0.5 block">
             +${summary.basisAdditions.toLocaleString()}
           </span>
         </div>
 
-        <div className="p-2 sm:p-2.5 rounded-xl bg-[#18181B] border border-purple-500/20">
+        <div className={clsx("rounded-xl bg-[#18181B] border border-purple-500/20", (isH2 || height === 3) ? "p-1.5 sm:p-2" : "p-2 sm:p-2.5")}>
           <span className="text-[10px] text-purple-400 uppercase font-medium tracking-wider block">Receipts</span>
           <div className="flex items-center gap-1 mt-0.5">
             <span className="text-sm sm:text-base font-bold text-[#F4F4F5] font-mono">
@@ -285,7 +291,7 @@ ${upgrades
 
       {/* Year Filter (shown unobtrusively when multiple years exist) */}
       {availableYears.length > 1 && (
-        <div className="flex items-center justify-between gap-2 mb-2 shrink-0 text-xs">
+        <div className="flex items-center justify-between gap-2 mb-1.5 shrink-0 text-xs">
           <div className="flex items-center gap-1.5">
             <span className="text-[10px] text-[#71717A] uppercase font-medium">Year:</span>
             <button
@@ -319,22 +325,22 @@ ${upgrades
       )}
 
       {/* Upgrades & Receipts Feed List */}
-      <div className="space-y-1.5 sm:space-y-2 flex-1 overflow-hidden no-scrollbar pr-1">
+      <div className="space-y-1.5 flex-1 overflow-hidden no-scrollbar pr-1">
         {filteredUpgrades.length === 0 ? (
-          <div className="p-6 text-center rounded-xl bg-[#18181B] border border-[#27272A]">
-            <Hammer className="w-7 h-7 text-[#52525B] mx-auto mb-1.5 opacity-50" />
+          <div className="p-4 text-center rounded-xl bg-[#18181B] border border-[#27272A]">
+            <Hammer className="w-6 h-6 text-[#52525B] mx-auto mb-1 opacity-50" />
             <p className="text-xs sm:text-sm font-semibold text-[#A1A1AA]">No upgrades recorded</p>
             <p className="text-[11px] text-[#71717A] mt-0.5">Click "Add Upgrade" to track improvements and receipts.</p>
           </div>
         ) : (
-          filteredUpgrades.slice(0, isH2 ? 2 : height === 3 ? 4 : 7).map((upgrade) => {
+          filteredUpgrades.slice(0, isH2 ? 1 : height === 3 ? 2 : 5).map((upgrade) => {
             const hasReceipt = Boolean(upgrade.receiptAttachment);
             const isCapex = upgrade.adjustedBasisImpact;
 
             return (
               <div
                 key={upgrade.id}
-                className="p-2 sm:p-2.5 rounded-xl bg-[#18181B] border border-[#27272A] hover:border-[#3F3F46] transition group"
+                className={clsx("rounded-xl bg-[#18181B] border border-[#27272A] hover:border-[#3F3F46] transition group", (isH2 || height === 3) ? "p-1.5 sm:p-2" : "p-2 sm:p-2.5")}
               >
                 <div className="flex items-center justify-between gap-2">
                   {/* Left: Category icon & Details */}
@@ -421,14 +427,23 @@ ${upgrades
 
                       <button
                         onClick={() => {
-                          if (confirm(`Delete upgrade "${upgrade.title}"?`)) {
+                          if (confirmingDeleteId === upgrade.id) {
                             onDeleteUpgrade(upgrade.id);
+                            setConfirmingDeleteId(null);
+                          } else {
+                            setConfirmingDeleteId(upgrade.id);
                           }
                         }}
-                        className="p-1 rounded-md text-[#71717A] hover:text-rose-400 hover:bg-rose-500/10 transition"
-                        title="Delete Upgrade"
+                        className={clsx(
+                          "p-1 rounded-md transition",
+                          confirmingDeleteId === upgrade.id
+                            ? "text-white bg-rose-600 hover:bg-rose-500 px-2 text-[10px] font-semibold"
+                            : "text-[#71717A] hover:text-rose-400 hover:bg-rose-500/10"
+                        )}
+                        title={confirmingDeleteId === upgrade.id ? "Click again to confirm deletion" : "Delete Upgrade"}
+                        aria-label={confirmingDeleteId === upgrade.id ? `Confirm delete ${upgrade.title}` : `Delete ${upgrade.title}`}
                       >
-                        <Trash2 className="w-3 h-3" />
+                        {confirmingDeleteId === upgrade.id ? 'Confirm' : <Trash2 className="w-3 h-3" />}
                       </button>
                     </div>
                   </div>
@@ -479,10 +494,12 @@ ${upgrades
       {/* ========================================================================= */}
       {isTaxSummaryOpen && typeof document !== 'undefined' && createPortal(
         <div
+          ref={taxSummaryModalRef}
           className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto"
           onClick={() => setIsTaxSummaryOpen(false)}
           role="dialog"
           aria-modal="true"
+          aria-label="Schedule E Real Estate Tax Filing Packet"
         >
           <div
             className="bg-[#18181B] border border-[#27272A] rounded-2xl w-full max-w-2xl p-5 sm:p-6 shadow-2xl relative max-h-[90vh] flex flex-col"
@@ -628,11 +645,13 @@ interface UpgradeEditModalProps {
 }
 
 function UpgradeEditModal({ upgrade, propertyId, onClose, onSave }: UpgradeEditModalProps) {
+  const modalRef = useModalBehavior(true, onClose);
+  const [formError, setFormError] = useState<string | null>(null);
   const [title, setTitle] = useState(upgrade?.title || '');
   const [description, setDescription] = useState(upgrade?.description || '');
   const [category, setCategory] = useState<UpgradeCategory>(upgrade?.category || 'kitchen');
   const [completionDate, setCompletionDate] = useState(
-    upgrade?.completionDate || new Date().toISOString().split('T')[0]
+    upgrade?.completionDate || getLocalIsoDate()
   );
   const [totalCost, setTotalCost] = useState<number>(upgrade?.totalCost || 0);
   const [contractorOrVendor, setContractorOrVendor] = useState(upgrade?.contractorOrVendor || '');
@@ -652,9 +671,10 @@ function UpgradeEditModal({ upgrade, propertyId, onClose, onSave }: UpgradeEditM
     if (!file) return;
 
     if (file.size > 10 * 1024 * 1024) {
-      alert('File exceeds 10MB limit. Please upload a smaller image or compressed PDF.');
+      setFormError('File exceeds 10MB limit. Please upload a smaller image or compressed PDF.');
       return;
     }
+    setFormError(null);
 
     const reader = new FileReader();
     reader.onload = (event) => {
@@ -664,7 +684,7 @@ function UpgradeEditModal({ upgrade, propertyId, onClose, onSave }: UpgradeEditM
         fileType: file.type || 'application/octet-stream',
         fileSize: file.size,
         dataUrl,
-        uploadDate: new Date().toISOString().split('T')[0],
+        uploadDate: getLocalIsoDate(),
       });
     };
     reader.readAsDataURL(file);
@@ -673,9 +693,10 @@ function UpgradeEditModal({ upgrade, propertyId, onClose, onSave }: UpgradeEditM
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim() || totalCost <= 0) {
-      alert('Please provide an upgrade title and cost greater than $0.');
+      setFormError('Please provide an upgrade title and cost greater than $0.');
       return;
     }
+    setFormError(null);
 
     const isBasisImpact =
       taxTreatment === 'capital_improvement_27_5' ||
@@ -703,22 +724,16 @@ function UpgradeEditModal({ upgrade, propertyId, onClose, onSave }: UpgradeEditM
     onSave(saved);
   };
 
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [onClose]);
-
   if (typeof document === 'undefined') return null;
 
   return createPortal(
     <div
+      ref={modalRef}
       className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
+      aria-label={upgrade ? 'Edit Upgrade and Receipt' : 'Log New Property Upgrade and Receipt'}
     >
       <div
         className="bg-[#18181B] border border-[#27272A] rounded-2xl w-full max-w-xl p-5 sm:p-6 shadow-2xl relative max-h-[90vh] flex flex-col"
@@ -746,6 +761,12 @@ function UpgradeEditModal({ upgrade, propertyId, onClose, onSave }: UpgradeEditM
             </p>
           </div>
         </div>
+
+        {formError && (
+          <div className="mb-3 px-3 py-2 rounded-xl bg-rose-500/10 border border-rose-500/30 text-xs text-rose-300 font-medium">
+            {formError}
+          </div>
+        )}
 
         <form onSubmit={handleSubmit} className="space-y-4 flex-1 overflow-y-auto max-h-[calc(85vh-140px)] pr-1 text-xs card-scroll-container">
           {/* Title & Category */}
@@ -812,7 +833,7 @@ function UpgradeEditModal({ upgrade, propertyId, onClose, onSave }: UpgradeEditM
                 value={completionDate}
                 onChange={(e) => {
                   setCompletionDate(e.target.value);
-                  const yr = new Date(e.target.value).getFullYear();
+                  const yr = parseLocalDate(e.target.value).getFullYear();
                   if (yr) setTaxYear(yr);
                 }}
                 className="w-full px-3 py-2 rounded-xl bg-[#27272A] border border-[#3F3F46] text-[#F4F4F5] focus:outline-none focus:border-emerald-500"
@@ -1015,7 +1036,8 @@ interface ReceiptLightboxModalProps {
   onUpdateUpgrade: (upg: PropertyUpgrade) => void;
 }
 
-function ReceiptLightboxModal({ upgrade, property, onClose, onUpdateUpgrade }: ReceiptLightboxModalProps) {
+function ReceiptLightboxModal({ upgrade, property, onClose }: ReceiptLightboxModalProps) {
+  const modalRef = useModalBehavior(true, onClose);
   const receipt = upgrade.receiptAttachment;
   const isImage = Boolean(
     receipt?.dataUrl && (receipt.fileType.startsWith('image/') || receipt.dataUrl.startsWith('data:image/'))
@@ -1060,22 +1082,16 @@ function ReceiptLightboxModal({ upgrade, property, onClose, onUpdateUpgrade }: R
     link.click();
   };
 
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [onClose]);
-
   if (typeof document === 'undefined') return null;
 
   return createPortal(
     <div
+      ref={modalRef}
       className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
+      aria-label="Official Receipt and Invoice Documentation"
     >
       <div
         className="bg-[#18181B] border border-[#27272A] rounded-2xl w-full max-w-xl p-5 sm:p-6 shadow-2xl relative max-h-[90vh] flex flex-col"
@@ -1352,25 +1368,22 @@ export function RentalStatUpgradesTaxCard({
   const summary = calculateTaxUpgradeSummary(upgrades);
   const isH1 = height === 1;
   return (
-    <div className={clsx("w-full h-full flex items-center justify-between select-text", padding)}>
-      <div className="flex items-center gap-3">
-        <div className="w-9 h-9 rounded-xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-400 shrink-0">
-          <Hammer className="w-4 h-4" />
-        </div>
-        <div>
-          <span className="text-xs text-[#A1A1AA] uppercase font-semibold tracking-wider block">
-            Upgrades & Tax Basis
-          </span>
-          <span className={clsx(isH1 ? "text-base sm:text-lg" : "text-xl sm:text-2xl", "font-bold text-amber-400 block mt-0.5 font-mono")}>
-            +${summary.totalSpent.toLocaleString()}
-          </span>
+    <div className={clsx("w-full h-full flex flex-col justify-between select-text min-w-0", padding)}>
+      <div className="flex items-center justify-between gap-2 min-w-0">
+        <span className="text-[11px] sm:text-xs text-[#A1A1AA] uppercase font-semibold tracking-wider truncate">
+          Upgrades & Tax Basis
+        </span>
+        <div className="w-7 h-7 rounded-lg bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-400 shrink-0">
+          <Hammer className="w-3.5 h-3.5" />
         </div>
       </div>
-      <div className="text-right">
-        <span className="text-xs text-emerald-400 font-semibold block">
-          +${summary.basisAdditions.toLocaleString()} Basis
+      <div className="flex items-baseline justify-between gap-2 min-w-0">
+        <span className={clsx(isH1 ? "text-base sm:text-xl" : "text-xl sm:text-2xl", "font-bold text-amber-400 font-mono truncate")}>
+          +${summary.totalSpent.toLocaleString()}
         </span>
-        <span className="text-[10px] text-[#A1A1AA]">{summary.receiptsCount} Receipts Attached</span>
+        <span className="text-[10px] text-emerald-400 font-semibold shrink-0 truncate">
+          +${summary.basisAdditions.toLocaleString()} Basis ({summary.receiptsCount} Receipts)
+        </span>
       </div>
     </div>
   );

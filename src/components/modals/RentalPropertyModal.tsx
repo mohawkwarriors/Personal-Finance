@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { Building, Plus, Trash2, X, DollarSign, Calendar, Check, ShieldCheck, Landmark, Tag } from 'lucide-react';
 import clsx from 'clsx';
 import { RentalProperty, RentalUnit } from '../../types/rental';
+import { useModalBehavior } from '../../hooks/useModalBehavior';
+import { getLocalIsoDate } from '../../lib/transactionUtils';
 
 interface RentalPropertyModalProps {
   isOpen: boolean;
@@ -16,7 +18,8 @@ export function RentalPropertyModal({
   onSave,
   existingProperty,
 }: RentalPropertyModalProps) {
-  if (!isOpen) return null;
+  const modalRef = useModalBehavior(isOpen, onClose);
+  const [formError, setFormError] = useState<string | null>(null);
 
   const isEditing = Boolean(existingProperty);
 
@@ -39,7 +42,7 @@ export function RentalPropertyModal({
   const [acquireDate, setAcquireDate] = useState<string>(() => {
     if (existingProperty?.acquireDate) return existingProperty.acquireDate;
     if (existingProperty?.yearAcquired) return `${existingProperty.yearAcquired}-01-15`;
-    return new Date().toISOString().split('T')[0];
+    return getLocalIsoDate();
   });
 
   const [purchasePrice, setPurchasePrice] = useState<number>(
@@ -118,6 +121,8 @@ export function RentalPropertyModal({
     ]
   );
 
+  if (!isOpen) return null;
+
   const handleAddUnit = () => {
     const newUnitNum = units.length + 1;
     const now = new Date();
@@ -131,8 +136,8 @@ export function RentalPropertyModal({
         unitNumber: `Unit ${String.fromCharCode(64 + newUnitNum)}`,
         tenantName: 'Vacant / New Tenant',
         monthlyRent: 1500,
-        leaseStartDate: now.toISOString().split('T')[0],
-        leaseEndDate: oneYearLater.toISOString().split('T')[0],
+        leaseStartDate: getLocalIsoDate(now),
+        leaseEndDate: getLocalIsoDate(oneYearLater),
         securityDeposit: 1500,
         status: 'vacant',
         paymentStatus: 'pending',
@@ -142,9 +147,10 @@ export function RentalPropertyModal({
 
   const handleRemoveUnit = (id: string) => {
     if (units.length <= 1) {
-      alert('A property must have at least 1 unit.');
+      setFormError('A property must have at least 1 unit.');
       return;
     }
+    setFormError(null);
     setUnits(units.filter((u) => u.id !== id));
   };
 
@@ -162,9 +168,10 @@ export function RentalPropertyModal({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim() || !address.trim()) {
-      alert('Please fill in Property Name and Address.');
+      setFormError('Please fill in Property Name and Address.');
       return;
     }
+    setFormError(null);
 
     const isCash = financingType === 'cash';
     const parsedYear = acquireDate ? parseInt(acquireDate.split('-')[0], 10) || new Date().getFullYear() : new Date().getFullYear();
@@ -207,10 +214,12 @@ export function RentalPropertyModal({
 
   return (
     <div
+      ref={modalRef}
       className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
+      aria-label={isEditing ? 'Edit Rental Property' : 'Add New Rental Property'}
     >
       <div
         className="bg-[#18181B] border border-[#27272A] rounded-2xl w-full max-w-2xl p-5 sm:p-6 shadow-2xl relative max-h-[92vh] flex flex-col"
@@ -237,6 +246,12 @@ export function RentalPropertyModal({
             </p>
           </div>
         </div>
+
+        {formError && (
+          <div className="mb-3 px-3 py-2 rounded-xl bg-rose-500/10 border border-rose-500/30 text-xs text-rose-300 font-medium">
+            {formError}
+          </div>
+        )}
 
         <form onSubmit={handleSubmit} className="space-y-4 flex-1 overflow-y-auto pr-1 text-xs">
           {/* Section 1: Property Identification & Acquisition Date */}

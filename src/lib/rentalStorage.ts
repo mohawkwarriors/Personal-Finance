@@ -1,8 +1,11 @@
 import { RentalProperty, MaintenanceExpense, RentalCalculations, PropertyUpgrade } from '../types/rental';
 
-const RENTAL_STORAGE_KEY = 'persoanal_finance_rental_properties_v1';
-const EXPENSES_STORAGE_KEY = 'persoanal_finance_rental_expenses_v1';
-const UPGRADES_STORAGE_KEY = 'persoanal_finance_rental_upgrades_v1';
+const RENTAL_STORAGE_KEY = 'personal_finance_rental_properties_v1';
+const LEGACY_RENTAL_STORAGE_KEY = 'persoanal_finance_rental_properties_v1';
+const EXPENSES_STORAGE_KEY = 'personal_finance_rental_expenses_v1';
+const LEGACY_EXPENSES_STORAGE_KEY = 'persoanal_finance_rental_expenses_v1';
+const UPGRADES_STORAGE_KEY = 'personal_finance_rental_upgrades_v1';
+const LEGACY_UPGRADES_STORAGE_KEY = 'persoanal_finance_rental_upgrades_v1';
 
 export const DEFAULT_RENTAL_PROPERTIES: RentalProperty[] = [
   {
@@ -212,10 +215,14 @@ export const DEFAULT_PROPERTY_UPGRADES: PropertyUpgrade[] = [
 export function loadPropertyUpgrades(): PropertyUpgrade[] {
   if (typeof window === 'undefined') return DEFAULT_PROPERTY_UPGRADES;
   try {
-    const raw = localStorage.getItem(UPGRADES_STORAGE_KEY);
+    const raw =
+      localStorage.getItem(UPGRADES_STORAGE_KEY) ??
+      localStorage.getItem(LEGACY_UPGRADES_STORAGE_KEY);
     if (!raw) return DEFAULT_PROPERTY_UPGRADES;
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : DEFAULT_PROPERTY_UPGRADES;
+    if (!Array.isArray(parsed)) return DEFAULT_PROPERTY_UPGRADES;
+    const valid = parsed.filter((u: any) => u && typeof u === 'object');
+    return valid.length > 0 || parsed.length === 0 ? valid : DEFAULT_PROPERTY_UPGRADES;
   } catch (err) {
     console.error('Failed to load property upgrades from localStorage', err);
     return DEFAULT_PROPERTY_UPGRADES;
@@ -225,7 +232,9 @@ export function loadPropertyUpgrades(): PropertyUpgrade[] {
 export function savePropertyUpgrades(upgrades: PropertyUpgrade[]): void {
   if (typeof window === 'undefined') return;
   try {
-    localStorage.setItem(UPGRADES_STORAGE_KEY, JSON.stringify(upgrades));
+    const payload = JSON.stringify(upgrades);
+    localStorage.setItem(UPGRADES_STORAGE_KEY, payload);
+    localStorage.setItem(LEGACY_UPGRADES_STORAGE_KEY, payload);
   } catch (err) {
     console.error('Failed to save property upgrades to localStorage', err);
   }
@@ -254,11 +263,15 @@ export function calculateTaxUpgradeSummary(upgrades: PropertyUpgrade[]): TaxUpgr
   let receiptsCount = 0;
   const taxYearTotals: Record<number, number> = {};
 
-  for (const upg of upgrades) {
+  for (const upg of (Array.isArray(upgrades) ? upgrades : [])) {
+    if (!upg || typeof upg !== 'object') continue;
     const cost = Number(upg.totalCost) || 0;
     totalSpent += cost;
 
-    const year = upg.taxYear || new Date(upg.completionDate).getFullYear() || 2026;
+    const parsedDateYear = upg.completionDate
+      ? parseInt(String(upg.completionDate).slice(0, 4), 10)
+      : NaN;
+    const year = upg.taxYear || (Number.isFinite(parsedDateYear) ? parsedDateYear : 2026);
     taxYearTotals[year] = (taxYearTotals[year] || 0) + cost;
 
     if (upg.receiptAttachment) {
@@ -281,7 +294,7 @@ export function calculateTaxUpgradeSummary(upgrades: PropertyUpgrade[]): TaxUpgr
     deMinimisDeduction,
     routineRepairs,
     taxYearTotals,
-    upgradesCount: upgrades.length,
+    upgradesCount: Array.isArray(upgrades) ? upgrades.length : 0,
     receiptsCount,
   };
 }
@@ -289,25 +302,40 @@ export function calculateTaxUpgradeSummary(upgrades: PropertyUpgrade[]): TaxUpgr
 export function loadRentalProperties(): RentalProperty[] {
   if (typeof window === 'undefined') return DEFAULT_RENTAL_PROPERTIES;
   try {
-    const raw = localStorage.getItem(RENTAL_STORAGE_KEY);
+    const raw =
+      localStorage.getItem(RENTAL_STORAGE_KEY) ??
+      localStorage.getItem(LEGACY_RENTAL_STORAGE_KEY);
     if (!raw) return DEFAULT_RENTAL_PROPERTIES;
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return DEFAULT_RENTAL_PROPERTIES;
 
+    const validObjects = parsed.filter(
+      (p: any) => p && typeof p === 'object' && !Array.isArray(p) && (typeof p.name === 'string' || Array.isArray(p.units))
+    );
+    if (validObjects.length === 0 && parsed.length > 0) {
+      return DEFAULT_RENTAL_PROPERTIES;
+    }
+
     // Migrate properties so default is cash purchase and annual expenses are normalized
-    return parsed.map((p: any) => {
-      const year = p.yearAcquired || 2021;
+    return validObjects.map((p: any, idx: number) => {
+      const year = Number(p.yearAcquired) || 2021;
       const acquireDate = p.acquireDate || `${year}-01-15`;
       const annualPropertyTax = p.annualPropertyTax !== undefined ? Number(p.annualPropertyTax) : (Number(p.monthlyPropertyTax) || 0) * 12;
       const annualInsurance = p.annualInsurance !== undefined ? Number(p.annualInsurance) : (Number(p.monthlyInsurance) || 0) * 12;
       const annualHoa = p.annualHoa !== undefined ? Number(p.annualHoa) : (Number(p.monthlyHoa) || 0) * 12;
       const annualMaintenance = p.annualMaintenance !== undefined ? Number(p.annualMaintenance) : 2400;
+      const units = Array.isArray(p.units)
+        ? p.units.filter((u: any) => u && typeof u === 'object')
+        : DEFAULT_RENTAL_PROPERTIES[0].units;
 
       // If legacy property had the $286,400 demo mortgage and no explicit financingType, update to cash
       if (p.financingType === undefined) {
         if (p.mortgageBalance === 286400 || !p.mortgageBalance) {
           return {
+            ...DEFAULT_RENTAL_PROPERTIES[0],
             ...p,
+            id: p.id || `prop-${idx + 1}`,
+            units,
             acquireDate,
             yearAcquired: year,
             annualPropertyTax,
@@ -322,7 +350,10 @@ export function loadRentalProperties(): RentalProperty[] {
           };
         }
         return {
+          ...DEFAULT_RENTAL_PROPERTIES[0],
           ...p,
+          id: p.id || `prop-${idx + 1}`,
+          units,
           acquireDate,
           yearAcquired: year,
           annualPropertyTax,
@@ -333,7 +364,10 @@ export function loadRentalProperties(): RentalProperty[] {
         };
       }
       return {
+        ...DEFAULT_RENTAL_PROPERTIES[0],
         ...p,
+        id: p.id || `prop-${idx + 1}`,
+        units,
         acquireDate,
         yearAcquired: year,
         annualPropertyTax,
@@ -351,7 +385,9 @@ export function loadRentalProperties(): RentalProperty[] {
 export function saveRentalProperties(properties: RentalProperty[]): void {
   if (typeof window === 'undefined') return;
   try {
-    localStorage.setItem(RENTAL_STORAGE_KEY, JSON.stringify(properties));
+    const payload = JSON.stringify(properties);
+    localStorage.setItem(RENTAL_STORAGE_KEY, payload);
+    localStorage.setItem(LEGACY_RENTAL_STORAGE_KEY, payload);
   } catch (err) {
     console.error('Failed to save rental properties to localStorage', err);
   }
@@ -365,10 +401,14 @@ export function saveRentalProperties(properties: RentalProperty[]): void {
 export function loadMaintenanceExpenses(): MaintenanceExpense[] {
   if (typeof window === 'undefined') return DEFAULT_MAINTENANCE_EXPENSES;
   try {
-    const raw = localStorage.getItem(EXPENSES_STORAGE_KEY);
+    const raw =
+      localStorage.getItem(EXPENSES_STORAGE_KEY) ??
+      localStorage.getItem(LEGACY_EXPENSES_STORAGE_KEY);
     if (!raw) return DEFAULT_MAINTENANCE_EXPENSES;
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : DEFAULT_MAINTENANCE_EXPENSES;
+    if (!Array.isArray(parsed)) return DEFAULT_MAINTENANCE_EXPENSES;
+    const valid = parsed.filter((e: any) => e && typeof e === 'object');
+    return valid.length > 0 || parsed.length === 0 ? valid : DEFAULT_MAINTENANCE_EXPENSES;
   } catch (err) {
     console.error('Failed to load rental expenses from localStorage', err);
     return DEFAULT_MAINTENANCE_EXPENSES;
@@ -378,7 +418,9 @@ export function loadMaintenanceExpenses(): MaintenanceExpense[] {
 export function saveMaintenanceExpenses(expenses: MaintenanceExpense[]): void {
   if (typeof window === 'undefined') return;
   try {
-    localStorage.setItem(EXPENSES_STORAGE_KEY, JSON.stringify(expenses));
+    const payload = JSON.stringify(expenses);
+    localStorage.setItem(EXPENSES_STORAGE_KEY, payload);
+    localStorage.setItem(LEGACY_EXPENSES_STORAGE_KEY, payload);
   } catch (err) {
     console.error('Failed to save rental expenses to localStorage', err);
   }
@@ -393,13 +435,19 @@ export function syncRentalDataFromServer(serverData: any): void {
   if (!serverData || typeof window === 'undefined') return;
   try {
     if (Array.isArray(serverData.rentalProperties)) {
-      localStorage.setItem(RENTAL_STORAGE_KEY, JSON.stringify(serverData.rentalProperties));
+      const payload = JSON.stringify(serverData.rentalProperties);
+      localStorage.setItem(RENTAL_STORAGE_KEY, payload);
+      localStorage.setItem(LEGACY_RENTAL_STORAGE_KEY, payload);
     }
     if (Array.isArray(serverData.rentalExpenses)) {
-      localStorage.setItem(EXPENSES_STORAGE_KEY, JSON.stringify(serverData.rentalExpenses));
+      const payload = JSON.stringify(serverData.rentalExpenses);
+      localStorage.setItem(EXPENSES_STORAGE_KEY, payload);
+      localStorage.setItem(LEGACY_EXPENSES_STORAGE_KEY, payload);
     }
     if (Array.isArray(serverData.rentalUpgrades)) {
-      localStorage.setItem(UPGRADES_STORAGE_KEY, JSON.stringify(serverData.rentalUpgrades));
+      const payload = JSON.stringify(serverData.rentalUpgrades);
+      localStorage.setItem(UPGRADES_STORAGE_KEY, payload);
+      localStorage.setItem(LEGACY_UPGRADES_STORAGE_KEY, payload);
     }
   } catch (e) {
     console.error('Failed to sync rental data from server', e);
@@ -411,8 +459,9 @@ export function calculateRentalMetrics(
   upgrades: PropertyUpgrade[] = [],
   maintenanceExpenses: MaintenanceExpense[] = []
 ): RentalCalculations {
-  const grossMonthlyRent = property.units.reduce((acc, u) => {
-    return u.status !== 'vacant' ? acc + (Number(u.monthlyRent) || 0) : acc;
+  const safeUnits = Array.isArray(property?.units) ? property.units : [];
+  const grossMonthlyRent = safeUnits.reduce((acc, u) => {
+    return u && u.status !== 'vacant' ? acc + (Number(u.monthlyRent) || 0) : acc;
   }, 0);
 
   const annualGrossRent = grossMonthlyRent * 12;

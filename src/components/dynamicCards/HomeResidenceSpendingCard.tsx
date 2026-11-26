@@ -9,6 +9,7 @@ import clsx from 'clsx';
 import { CardHeight, CardSize, getCardPadding } from '../../layoutConfig';
 import { detectRecurringObligations } from '../../lib/transactionUtils';
 import { ContainerIcon } from '../ContainerIcon';
+import { useModalBehavior } from '../../hooks/useModalBehavior';
 
 export interface HomeExpenseItem {
   id: string;
@@ -94,13 +95,17 @@ export const HomeResidenceSpendingCard: React.FC<CardProps> = ({
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [sortBy, setSortBy] = useState<'amount_desc' | 'amount_asc' | 'due_date' | 'name'>('amount_desc');
   const [isModalOpen, setIsModalOpen] = useState<boolean>(false);
+  const modalRef = useModalBehavior(isModalOpen, () => setIsModalOpen(false));
 
   // Custom user home expenses state stored in localStorage
   const [customHomeItems, setCustomHomeItems] = useState<HomeExpenseItem[]>(() => {
     if (typeof window !== 'undefined' && window.localStorage) {
       const saved = localStorage.getItem(CUSTOM_HOME_EXPENSES_KEY);
       if (saved) {
-        try { return JSON.parse(saved); } catch (e) { console.error(e); }
+        try {
+          const parsed = JSON.parse(saved);
+          if (Array.isArray(parsed)) return parsed.filter((x: any) => x && typeof x === 'object' && typeof x.name === 'string');
+        } catch (e) { console.error(e); }
       }
     }
     return [];
@@ -111,7 +116,10 @@ export const HomeResidenceSpendingCard: React.FC<CardProps> = ({
     if (typeof window !== 'undefined' && window.localStorage) {
       const saved = localStorage.getItem(PAUSED_HOME_EXPENSES_KEY);
       if (saved) {
-        try { return JSON.parse(saved); } catch (e) { console.error(e); }
+        try {
+          const parsed = JSON.parse(saved);
+          if (Array.isArray(parsed)) return parsed.filter((x: any) => typeof x === 'string');
+        } catch (e) { console.error(e); }
       }
     }
     return [];
@@ -217,8 +225,8 @@ export const HomeResidenceSpendingCard: React.FC<CardProps> = ({
 
     // 4. Merge custom items
     customHomeItems.forEach(item => {
-      const normName = item.name.trim().toLowerCase();
-      if (!seenNames.has(normName)) {
+      const normName = (item.name || '').trim().toLowerCase();
+      if (normName && !seenNames.has(normName)) {
         seenNames.add(normName);
         list.push({ ...item });
       }
@@ -259,10 +267,10 @@ export const HomeResidenceSpendingCard: React.FC<CardProps> = ({
   // Filter & Sort
   const filteredItems = useMemo(() => {
     return allHomeExpenses.filter(item => {
-      const matchCat = selectedCategory === 'All' || item.category.toLowerCase().includes(selectedCategory.toLowerCase());
+      const matchCat = selectedCategory === 'All' || (item.category || '').toLowerCase().includes(selectedCategory.toLowerCase());
       const matchSearch = searchQuery === '' ||
-        item.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        item.paidFrom.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        (item.name || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
+        (item.paidFrom || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
         (item.notes || '').toLowerCase().includes(searchQuery.toLowerCase());
       return matchCat && matchSearch;
     }).sort((a, b) => {
@@ -319,12 +327,13 @@ export const HomeResidenceSpendingCard: React.FC<CardProps> = ({
 
   const CATEGORIES = ['All', 'Mortgage & Rent', 'HOA & Condo', 'Home Insurance', 'Lawn & Care', 'Utilities & Repairs'];
   const titleText = getTitle(cardId, 'Home & Primary Residence Spending');
+  const sliceCount = isH2 ? 1 : isH3 ? (layoutDensity === 'compact' ? 2 : 3) : 5;
 
   return (
     <div className={clsx("w-full h-full flex flex-col justify-between relative select-text", padding)}>
       
       {/* Header Section */}
-      <div className={clsx("flex-none", !isH1 && "pb-2")}>
+      <div className={clsx("flex-none", !isH1 && "pb-1.5")}>
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-7 h-7 rounded-lg bg-zinc-800/60 border border-white/[0.05] flex items-center justify-center shrink-0">
@@ -346,6 +355,7 @@ export const HomeResidenceSpendingCard: React.FC<CardProps> = ({
             <button
               type="button"
               onClick={() => setIsModalOpen(true)}
+              aria-label="Add primary residence expense"
               className="px-2.5 py-1 text-xs font-medium rounded-lg text-zinc-200 bg-zinc-800/70 border border-white/[0.08] hover:bg-zinc-800 hover:text-white transition-colors flex items-center gap-1 shrink-0 whitespace-nowrap cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5 text-zinc-400" />
@@ -375,7 +385,7 @@ export const HomeResidenceSpendingCard: React.FC<CardProps> = ({
           </div>
         ) : (
         /* Stats Row */
-        <div className="grid grid-cols-2 sm:grid-cols-3 divide-x divide-white/[0.06] mt-3 pt-2.5 border-t border-white/[0.06]">
+        <div className="grid grid-cols-2 sm:grid-cols-3 divide-x divide-white/[0.06] mt-2 pt-2 border-t border-white/[0.06]">
           <div className="pr-3">
             <div className="text-[10px] font-medium uppercase tracking-wider text-[#A1A1AA]">
               Monthly Primary Home
@@ -415,9 +425,9 @@ export const HomeResidenceSpendingCard: React.FC<CardProps> = ({
 
       {/* Filter / Search Bar (H2, H3, H4) */}
       {!isH1 && (
-        <div className="flex-none py-2 border-t border-white/[0.06] flex flex-wrap items-center justify-between gap-2">
+        <div className="flex-none py-1.5 border-t border-white/[0.06] flex flex-wrap items-center justify-between gap-2">
           {/* Category Tabs */}
-          <div className="flex items-center gap-1 p-0.5 bg-zinc-900/90 border border-white/[0.06] rounded-lg overflow-x-auto no-scrollbar">
+          <div className="flex items-center gap-1 p-0.5 bg-zinc-900/90 border border-white/[0.06] rounded-lg overflow-x-auto overflow-y-hidden no-scrollbar">
             {CATEGORIES.map(cat => (
               <button
                 type="button"
@@ -441,6 +451,7 @@ export const HomeResidenceSpendingCard: React.FC<CardProps> = ({
               <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-500" />
               <input
                 type="text"
+                aria-label="Search home expenses"
                 placeholder="Search..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
@@ -450,6 +461,7 @@ export const HomeResidenceSpendingCard: React.FC<CardProps> = ({
 
             <select
               value={sortBy}
+              aria-label="Sort home expenses"
               onChange={(e: any) => setSortBy(e.target.value)}
               className="py-1 px-2 text-xs rounded-lg bg-zinc-900/70 border border-white/[0.07] text-zinc-300 focus:outline-none focus:border-zinc-500"
             >
@@ -464,7 +476,7 @@ export const HomeResidenceSpendingCard: React.FC<CardProps> = ({
 
       {/* List Feed Section (H2, H3, H4 — sliced cleanly to prevent card overflow) */}
       {!isH1 && (
-      <div className="flex-1 min-h-0 overflow-hidden py-1 flex flex-col justify-between">
+      <div className="flex-1 min-h-0 overflow-hidden py-0.5 flex flex-col justify-between">
         {filteredItems.length === 0 ? (
           <div className="h-full flex flex-col items-center justify-center text-center p-4">
             <Home className="w-7 h-7 text-zinc-600 mb-2" />
@@ -472,14 +484,14 @@ export const HomeResidenceSpendingCard: React.FC<CardProps> = ({
           </div>
         ) : (
           <>
-          <div className="divide-y divide-white/[0.06]">
-            {filteredItems.slice(0, isH2 ? 2 : isH3 ? 4 : 6).map(item => {
+          <div className="divide-y divide-white/[0.06] overflow-hidden">
+            {filteredItems.slice(0, sliceCount).map(item => {
               const isPaused = !item.isActive;
               return (
                 <div
                   key={item.id}
                   className={clsx(
-                    "group py-2 first:pt-1 transition-all flex items-center justify-between gap-3",
+                    "group py-1.5 first:pt-0.5 transition-all flex items-center justify-between gap-3",
                     isPaused && "opacity-50"
                   )}
                 >
@@ -534,6 +546,7 @@ export const HomeResidenceSpendingCard: React.FC<CardProps> = ({
                       <button
                         type="button"
                         onClick={() => handleTogglePause(item.id)}
+                        aria-label={isPaused ? `Resume tracking ${item.name}` : `Pause tracking ${item.name}`}
                         title={isPaused ? "Resume tracking" : "Pause tracking"}
                         className="p-1.5 rounded-lg border border-white/[0.06] bg-zinc-800/60 text-zinc-400 hover:text-white transition-colors cursor-pointer"
                       >
@@ -544,6 +557,7 @@ export const HomeResidenceSpendingCard: React.FC<CardProps> = ({
                         <button
                           type="button"
                           onClick={() => handleDeleteCustomItem(item.id)}
+                          aria-label={`Delete ${item.name}`}
                           title="Delete custom home expense"
                           className="p-1.5 rounded-lg border border-white/[0.06] bg-zinc-800/60 text-zinc-400 hover:text-rose-400 hover:border-rose-500/30 transition-colors cursor-pointer"
                         >
@@ -556,9 +570,9 @@ export const HomeResidenceSpendingCard: React.FC<CardProps> = ({
               );
             })}
           </div>
-          {filteredItems.length > (isH2 ? 2 : isH3 ? 4 : 6) && (
-            <div className="pt-1.5 border-t border-white/[0.05] text-[10px] text-zinc-400 flex items-center justify-between shrink-0 tabular-nums">
-              <span>Showing {isH2 ? 2 : isH3 ? 4 : 6} of {filteredItems.length} home items</span>
+          {filteredItems.length > sliceCount && (
+            <div className="pt-1 border-t border-white/[0.05] text-[10px] text-zinc-400 flex items-center justify-between shrink-0 tabular-nums">
+              <span>Showing {sliceCount} of {filteredItems.length} home items</span>
               <span>Filter or increase card height to view more</span>
             </div>
           )}
@@ -574,8 +588,10 @@ export const HomeResidenceSpendingCard: React.FC<CardProps> = ({
           onClick={() => setIsModalOpen(false)}
           role="dialog"
           aria-modal="true"
+          aria-label="Add Primary Residence Expense"
         >
           <div
+            ref={modalRef}
             className="w-full max-w-md rounded-2xl p-5 shadow-2xl border border-white/[0.08] bg-[#141417] flex flex-col gap-4 max-h-[90vh] overflow-y-auto card-scroll-container"
             onClick={(e) => e.stopPropagation()}
           >
@@ -600,10 +616,11 @@ export const HomeResidenceSpendingCard: React.FC<CardProps> = ({
 
             <form onSubmit={handleAddSubmit} className="space-y-3 text-xs">
               <div>
-                <label className="block text-[#A1A1AA] font-medium mb-1">
+                <label htmlFor="home-name-input" className="block text-[#A1A1AA] font-medium mb-1">
                   Expense / Obligation Name
                 </label>
                 <input
+                  id="home-name-input"
                   type="text"
                   required
                   placeholder="e.g. HOA Fee, Lawn Guy, Homeowners Insurance"
@@ -615,10 +632,11 @@ export const HomeResidenceSpendingCard: React.FC<CardProps> = ({
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[#A1A1AA] font-medium mb-1">
+                  <label htmlFor="home-cat-select" className="block text-[#A1A1AA] font-medium mb-1">
                     Category
                   </label>
                   <select
+                    id="home-cat-select"
                     value={newCategory}
                     onChange={e => setNewCategory(e.target.value)}
                     className="w-full px-3 py-2 rounded-lg bg-zinc-900 border border-white/[0.08] text-white focus:outline-none focus:border-zinc-500"
@@ -632,10 +650,11 @@ export const HomeResidenceSpendingCard: React.FC<CardProps> = ({
                 </div>
 
                 <div>
-                  <label className="block text-[#A1A1AA] font-medium mb-1">
+                  <label htmlFor="home-amount-input" className="block text-[#A1A1AA] font-medium mb-1">
                     Amount ($)
                   </label>
                   <input
+                    id="home-amount-input"
                     type="number"
                     step="0.01"
                     required
@@ -649,10 +668,11 @@ export const HomeResidenceSpendingCard: React.FC<CardProps> = ({
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[#A1A1AA] font-medium mb-1">
+                  <label htmlFor="home-freq-select" className="block text-[#A1A1AA] font-medium mb-1">
                     Frequency
                   </label>
                   <select
+                    id="home-freq-select"
                     value={newFrequency}
                     onChange={e => setNewFrequency(e.target.value as any)}
                     className="w-full px-3 py-2 rounded-lg bg-zinc-900 border border-white/[0.08] text-white focus:outline-none focus:border-zinc-500"
@@ -663,10 +683,11 @@ export const HomeResidenceSpendingCard: React.FC<CardProps> = ({
                 </div>
 
                 <div>
-                  <label className="block text-[#A1A1AA] font-medium mb-1">
+                  <label htmlFor="home-dueday-input" className="block text-[#A1A1AA] font-medium mb-1">
                     Due Day of Month
                   </label>
                   <input
+                    id="home-dueday-input"
                     type="number"
                     min="1"
                     max="31"
@@ -678,10 +699,11 @@ export const HomeResidenceSpendingCard: React.FC<CardProps> = ({
               </div>
 
               <div>
-                <label className="block text-[#A1A1AA] font-medium mb-1">
+                <label htmlFor="home-paidfrom-input" className="block text-[#A1A1AA] font-medium mb-1">
                   Paid From Account
                 </label>
                 <input
+                  id="home-paidfrom-input"
                   type="text"
                   placeholder="e.g. Chase Checking, High Yield Savings"
                   value={newPaidFrom}
@@ -691,10 +713,11 @@ export const HomeResidenceSpendingCard: React.FC<CardProps> = ({
               </div>
 
               <div>
-                <label className="block text-[#A1A1AA] font-medium mb-1">
+                <label htmlFor="home-notes-input" className="block text-[#A1A1AA] font-medium mb-1">
                   Notes (Optional)
                 </label>
                 <input
+                  id="home-notes-input"
                   type="text"
                   placeholder="e.g. Bi-weekly service, annual escrow"
                   value={newNotes}
@@ -713,7 +736,7 @@ export const HomeResidenceSpendingCard: React.FC<CardProps> = ({
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 text-xs font-medium rounded-lg bg-[#F4F4F5] hover:bg-white text-zinc-950 transition-colors shadow-xs"
+                  className="px-4 py-2 text-xs font-semibold rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white transition-colors shadow-xs"
                 >
                   Save Home Expense
                 </button>

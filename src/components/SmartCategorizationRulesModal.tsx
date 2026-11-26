@@ -21,6 +21,7 @@ interface SmartCategorizationRulesModalProps {
 }
 
 import { APP_CATEGORIES, getCategoryEmoji } from '../lib/transactionUtils';
+import { useModalBehavior } from '../hooks/useModalBehavior';
 
 export const STANDARD_CATEGORIES = APP_CATEGORIES;
 
@@ -29,6 +30,7 @@ export const SmartCategorizationRulesModal: React.FC<SmartCategorizationRulesMod
   onClose,
   onRulesUpdated,
 }) => {
+  const modalRef = useModalBehavior(isOpen, onClose);
   const [rules, setRules] = useState<SmartRule[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [isApplying, setIsApplying] = useState(false);
@@ -49,7 +51,7 @@ export const SmartCategorizationRulesModal: React.FC<SmartCategorizationRulesMod
       const res = await fetch('/api/categories/rules');
       if (res.ok) {
         const data = await res.json();
-        setRules(data);
+        setRules(Array.isArray(data) ? data.filter((r) => Boolean(r && typeof r === 'object' && typeof r.keyword === 'string')) : []);
       }
     } catch (e) {
       console.error('Failed to fetch categorization rules', e);
@@ -126,10 +128,12 @@ export const SmartCategorizationRulesModal: React.FC<SmartCategorizationRulesMod
   return (
     <AnimatePresence>
       <div
+        ref={modalRef}
         className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-6"
         onClick={onClose}
         role="dialog"
         aria-modal="true"
+        aria-label="Smart Categorization and Learning Engine"
       >
         <motion.div
           initial={{ opacity: 0, scale: 0.96 }}
@@ -185,11 +189,13 @@ export const SmartCategorizationRulesModal: React.FC<SmartCategorizationRulesMod
 
             <form onSubmit={handleAddRule} className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end pt-1">
               <div className="sm:col-span-6">
-                <label className="block text-[11px] font-medium text-zinc-400 mb-1">
+                <label htmlFor="smart-rule-keyword-input" className="block text-[11px] font-medium text-zinc-400 mb-1">
                   Merchant / Transaction Keyword
                 </label>
                 <input
+                  id="smart-rule-keyword-input"
                   type="text"
+                  aria-label="Merchant or transaction keyword"
                   value={newKeyword}
                   onChange={(e) => setNewKeyword(e.target.value)}
                   placeholder='e.g., "Trader Joe", "DoorDash", "Target", "Chevron"'
@@ -198,10 +204,12 @@ export const SmartCategorizationRulesModal: React.FC<SmartCategorizationRulesMod
               </div>
 
               <div className="sm:col-span-4">
-                <label className="block text-[11px] font-medium text-zinc-400 mb-1">
+                <label htmlFor="smart-rule-category-select" className="block text-[11px] font-medium text-zinc-400 mb-1">
                   Assign Category
                 </label>
                 <select
+                  id="smart-rule-category-select"
+                  aria-label="Assign category"
                   value={newCategory}
                   onChange={(e) => setNewCategory(e.target.value)}
                   className="w-full px-3 py-1.5 bg-[#18181B] border border-[#27272A] rounded-lg text-xs text-white focus:outline-none focus:border-purple-500"
@@ -242,7 +250,7 @@ export const SmartCategorizationRulesModal: React.FC<SmartCategorizationRulesMod
                 <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-400" />
                 <span>{feedback.message}</span>
               </div>
-              <button onClick={() => setFeedback(null)} className="text-zinc-400 hover:text-white">
+              <button onClick={() => setFeedback(null)} aria-label="Dismiss notification" className="text-zinc-400 hover:text-white">
                 <X className="w-3.5 h-3.5" />
               </button>
             </motion.div>
@@ -252,6 +260,7 @@ export const SmartCategorizationRulesModal: React.FC<SmartCategorizationRulesMod
           <div className="mb-3 shrink-0">
             <input
               type="text"
+              aria-label="Search learned rules"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               placeholder="Search learned rules by keyword or category..."

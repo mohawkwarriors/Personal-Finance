@@ -15,6 +15,7 @@ import {
 import clsx from 'clsx';
 import { AppTabId } from '../types';
 import { CurrencyDisplay } from './CurrencyDisplay';
+import { useModalBehavior } from '../hooks/useModalBehavior';
 
 interface AccountDetailDrawerProps {
   account: any | null;
@@ -63,6 +64,7 @@ export const AccountDetailDrawer: React.FC<AccountDetailDrawerProps> = ({
   onClose,
   onNavigateTab,
 }) => {
+  const modalRef = useModalBehavior(Boolean(account), onClose);
   const [searchQuery, setSearchQuery] = useState('');
   const [isMobileViewport, setIsMobileViewport] = useState(() =>
     typeof window !== 'undefined' ? window.matchMedia('(max-width: 767px)').matches : false
@@ -80,15 +82,6 @@ export const AccountDetailDrawer: React.FC<AccountDetailDrawerProps> = ({
   useEffect(() => {
     setSearchQuery('');
   }, [account?.id]);
-
-  useEffect(() => {
-    if (!account) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [account, onClose]);
 
   const accountTransactions = useMemo(() => {
     if (!account) return [];
@@ -143,6 +136,7 @@ export const AccountDetailDrawer: React.FC<AccountDetailDrawerProps> = ({
     <AnimatePresence>
       {account && (
         <motion.div
+          ref={modalRef}
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
@@ -256,6 +250,7 @@ export const AccountDetailDrawer: React.FC<AccountDetailDrawerProps> = ({
                 <Search className="w-3.5 h-3.5 text-[var(--pf-ink-muted)] shrink-0" />
                 <input
                   type="text"
+                  aria-label="Filter account transactions"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Filter transactions by merchant, category, or date..."
@@ -264,6 +259,7 @@ export const AccountDetailDrawer: React.FC<AccountDetailDrawerProps> = ({
                 {searchQuery && (
                   <button
                     type="button"
+                    aria-label="Clear transaction filter"
                     onClick={() => setSearchQuery('')}
                     className="text-[var(--pf-ink-muted)] hover:text-[var(--pf-ink)] cursor-pointer"
                   >

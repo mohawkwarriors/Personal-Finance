@@ -30,7 +30,9 @@ import {
   isTaxDeductibleCategory,
   isUnsureTransaction,
   getCategoryEmoji,
+  getLocalYearMonth,
 } from '../lib/transactionUtils';
+import { useModalBehavior } from '../hooks/useModalBehavior';
 import type { LearnedCategoryRule } from './modals/MonthlyExpenseTaggingModal';
 const MonthlyExpenseTaggingModal = React.lazy(() =>
   import('./modals/MonthlyExpenseTaggingModal').then(m => ({ default: m.MonthlyExpenseTaggingModal }))
@@ -390,6 +392,8 @@ const SpendRecentExpensesCard: React.FC<{
   const isH3 = cardHeight === 3;
   const [selectedMonthIdx, setSelectedMonthIdx] = React.useState<number>(-1);
   const [selectedTx, setSelectedTx] = React.useState<any | null>(null);
+  const closeTxDetail = React.useCallback(() => setSelectedTx(null), []);
+  const txModalRef = useModalBehavior(Boolean(selectedTx), closeTxDetail);
   const [updatingTxId, setUpdatingTxId] = React.useState<string | null>(null);
   const [isBulkCategorizing, setIsBulkCategorizing] = React.useState(false);
   const [bulkMessage, setBulkMessage] = React.useState<string | null>(null);
@@ -399,7 +403,12 @@ const SpendRecentExpensesCard: React.FC<{
     if (typeof window !== 'undefined' && window.localStorage) {
       try {
         const cached = localStorage.getItem('finance_learned_category_rules');
-        if (cached) return JSON.parse(cached);
+        if (cached) {
+          const parsed = JSON.parse(cached);
+          if (Array.isArray(parsed)) {
+            return parsed.filter((r): r is LearnedCategoryRule => Boolean(r && typeof r === 'object' && typeof (r as any).keyword === 'string'));
+          }
+        }
       } catch {}
     }
     return [];
@@ -412,9 +421,10 @@ const SpendRecentExpensesCard: React.FC<{
         .then((res) => (res.ok ? res.json() : []))
         .then((rules) => {
           if (isMounted && Array.isArray(rules)) {
-            setLearnedRules(rules);
+            const clean = rules.filter((r): r is LearnedCategoryRule => Boolean(r && typeof r === 'object' && typeof (r as any).keyword === 'string'));
+            setLearnedRules(clean);
             if (typeof window !== 'undefined' && window.localStorage) {
-              localStorage.setItem('finance_learned_category_rules', JSON.stringify(rules));
+              localStorage.setItem('finance_learned_category_rules', JSON.stringify(clean));
             }
           }
         })
@@ -481,7 +491,7 @@ const SpendRecentExpensesCard: React.FC<{
       }
     });
     if (dates.size === 0) {
-      dates.add(new Date().toISOString().slice(0, 7));
+      dates.add(getLocalYearMonth());
     }
     return Array.from(dates).sort((a, b) => a.localeCompare(b)); // Ascending (older first, newer last)
   }, [eligibleTransactions]);
@@ -500,7 +510,7 @@ const SpendRecentExpensesCard: React.FC<{
     setSelectedMonthIdx((prev) => Math.min(monthsList.length - 1, prev + 1));
   };
 
-  const currentMonthStr = monthsList[selectedMonthIdx] || new Date().toISOString().slice(0, 7);
+  const currentMonthStr = monthsList[selectedMonthIdx] || getLocalYearMonth();
   
   const monthlyTransactions = React.useMemo(() => {
     const rawTxs = eligibleTransactions.filter((t: any) => t.date && t.date.startsWith(currentMonthStr));
@@ -739,10 +749,12 @@ const SpendRecentExpensesCard: React.FC<{
       {/* Detailed View Modal */}
       {selectedTx && typeof document !== 'undefined' && createPortal(
         <div
+          ref={txModalRef}
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4"
           onClick={() => setSelectedTx(null)}
           role="dialog"
           aria-modal="true"
+          aria-label="Transaction Detail"
         >
           <div
             className="w-full max-w-sm rounded-2xl bg-[#18181B] border border-[#27272A] p-5 shadow-2xl space-y-4"
@@ -797,6 +809,7 @@ const SpendRecentExpensesCard: React.FC<{
                 </label>
                 <select
                   value={normalizeCategory(selectedTx.category)}
+                  aria-label="Transaction category"
                   onChange={(e) => handleCategoryChange(selectedTx.id, e.target.value)}
                   disabled={updatingTxId === selectedTx.id}
                   className="w-full text-xs bg-[#1F1F23] border border-[#27272A] rounded-xl px-3 py-2 text-[#F4F4F5] focus:outline-none focus:border-[#10B981] cursor-pointer"
@@ -856,6 +869,8 @@ const SpendCategoryBreakdownCardComponent: React.FC<{
   THEME: any;
 }> = ({ props, cardHeight, cardWidth, padding, THEME }) => {
   const [isCategoryFilterOpen, setIsCategoryFilterOpen] = React.useState(false);
+  const closeCategoryFilter = React.useCallback(() => setIsCategoryFilterOpen(false), []);
+  const categoryFilterRef = useModalBehavior(isCategoryFilterOpen, closeCategoryFilter);
   const [hoveredCategory, setHoveredCategory] = React.useState<string | null>(null);
   const allAvailableCategories = React.useMemo(() => {
     return APP_CATEGORIES.filter((c) => c !== 'Transfers');
@@ -907,10 +922,12 @@ const SpendCategoryBreakdownCardComponent: React.FC<{
 
                     {isCategoryFilterOpen && typeof document !== 'undefined' && createPortal(
                       <div
+                        ref={categoryFilterRef}
                         className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4"
                         onClick={() => setIsCategoryFilterOpen(false)}
                         role="dialog"
                         aria-modal="true"
+                        aria-label="Filter Chart Categories"
                       >
                         <div
                           className="w-full max-w-xs bg-[#18181B] border border-[#27272A] rounded-2xl shadow-2xl p-4 flex flex-col gap-2 select-none"
@@ -1585,7 +1602,7 @@ export function computeCardRegistryMetrics(props: CardRenderProps): CardRegistry
   const accountsList = props.accounts || [];
   const isDemoMode = props.dataSourceMode === 'demo';
   const hasLiveAccounts = !isDemoMode && accountsList.length > 0;
-  const isSimpleFinConnected = Boolean(props.isSimpleFinConnected || hasLiveAccounts);
+  const isSimpleFinConnected = Boolean(!isDemoMode || props.isSimpleFinConnected || hasLiveAccounts);
 
   const classifications = props.classifications || {};
   const ownership = props.ownership || {};
@@ -1711,7 +1728,7 @@ export function renderCardComponent(
   const isSmall = cardWidth === 'small';
   const isMobile = Boolean(props.isMobile ?? (typeof window !== 'undefined' ? window.innerWidth < 768 : false));
 
-  const getTitle = (id: string, fallback: string) => props.customTitles?.[id] || fallback;
+  const getTitle = (id: string, fallback: string) => props.customTitles?.[id]?.trim() || fallback;
 
   const {
     accountsList,
@@ -2175,6 +2192,7 @@ export function renderCardComponent(
           netWorthTimeframe={props.netWorthTimeframe}
           setNetWorthTimeframe={props.setNetWorthTimeframe}
           accountSnapshots={props.accountSnapshots}
+          rentalProperties={rentalPropsList}
         />
       );
     }
@@ -2189,9 +2207,9 @@ export function renderCardComponent(
       return renderCardComponent('ov_group_cash', props, cardHeight, cardWidth);
 
     case 'cash_card_chase_checking': {
-      const chkBalance = checkingAcc ? checkingAcc.balance : (hasLiveAccounts ? 0 : 8450);
+      const chkBalance = checkingAcc ? checkingAcc.balance : (isSimpleFinConnected ? 0 : 8450);
       const chkTitle = getTitle('cash_card_chase_checking', checkingAcc?.name || 'Primary Cash Account');
-      const chkOrg = checkingAcc?.orgName || (hasLiveAccounts ? 'Live Synced' : 'Cash Account');
+      const chkOrg = checkingAcc?.orgName || (isSimpleFinConnected ? 'Not Linked' : 'Cash Account');
 
       return (
         <div key="cash_card_chase_checking" className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
@@ -2215,7 +2233,7 @@ export function renderCardComponent(
             <div className="space-y-1.5 pt-2 border-t border-white/[0.06] text-xs">
               <div className="flex justify-between items-center text-[#A1A1AA]">
                 <span>Status</span>
-                <span className="text-emerald-400 font-medium">{hasLiveAccounts ? 'Connected' : 'Ready to Sync'}</span>
+                <span className="text-emerald-400 font-medium">{checkingAcc ? 'Connected' : isSimpleFinConnected ? 'None Detected' : 'Ready to Sync'}</span>
               </div>
               <div className="flex justify-between items-center text-[#A1A1AA]">
                 <span>Institution</span>
@@ -2569,10 +2587,10 @@ export function renderCardComponent(
 
       return (
         <div key="ret_stat_projected_fire" className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
-          <div className="flex items-center justify-between gap-2">
-            <div>
-              <span className={clsx("text-xs md:text-sm font-medium", THEME.textSecondary)}>Target Retirement Balance ({targetYear})</span>
-              <div className={clsx(isH1 ? "text-xl sm:text-2xl" : "text-2xl sm:text-3xl", "font-semibold tabular-nums text-[#F4F4F5] mt-0.5")}>
+          <div className="flex items-center justify-between gap-2 min-w-0">
+            <div className="min-w-0">
+              <span className={clsx("text-xs md:text-sm font-medium truncate block", THEME.textSecondary)}>Target Retirement Balance ({targetYear})</span>
+              <div className={clsx(isH1 ? "text-base sm:text-xl" : "text-2xl sm:text-3xl", "font-semibold tabular-nums text-[#F4F4F5] mt-0.5 truncate")}>
                 ${terminalBalance.toLocaleString()}
               </div>
             </div>
@@ -2580,9 +2598,9 @@ export function renderCardComponent(
               <ShieldCheck className="w-4 h-4 text-zinc-400" />
             </div>
           </div>
-          <div className="text-[11px] text-[#A1A1AA] flex items-center justify-between">
-            <span>{yearsRemaining} years remaining</span>
-            <span className="text-zinc-300 font-medium">Target {targetYear}</span>
+          <div className="text-[11px] text-[#A1A1AA] flex items-center justify-between gap-2 truncate">
+            <span className="truncate">{yearsRemaining} years remaining</span>
+            <span className="text-zinc-300 font-medium shrink-0">Target {targetYear}</span>
           </div>
         </div>
       );
@@ -2594,10 +2612,10 @@ export function renderCardComponent(
 
       return (
         <div key="ret_stat_annual_contributions" className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
-          <div className="flex items-center justify-between gap-2">
-            <div>
-              <span className={clsx("text-xs md:text-sm font-medium", THEME.textSecondary)}>Annual Savings Pace</span>
-              <div className={clsx(isH1 ? "text-xl sm:text-2xl" : "text-2xl sm:text-3xl", "font-semibold tabular-nums text-[#F4F4F5] mt-0.5")}>
+          <div className="flex items-center justify-between gap-2 min-w-0">
+            <div className="min-w-0">
+              <span className={clsx("text-xs md:text-sm font-medium truncate block", THEME.textSecondary)}>Annual Savings Pace</span>
+              <div className={clsx(isH1 ? "text-base sm:text-xl" : "text-2xl sm:text-3xl", "font-semibold tabular-nums text-[#F4F4F5] mt-0.5 truncate")}>
                 +${annual.toLocaleString()}/yr
               </div>
             </div>
@@ -2605,7 +2623,7 @@ export function renderCardComponent(
               <PiggyBank className="w-4 h-4 text-zinc-400" />
             </div>
           </div>
-          <div className="text-[11px] text-emerald-400 tabular-nums font-medium">
+          <div className="text-[11px] text-emerald-400 tabular-nums font-medium truncate">
             +${monthly.toLocaleString()}/mo employee + employer match
           </div>
         </div>
@@ -2778,7 +2796,7 @@ export function renderCardComponent(
 
       return (
         <div key="spend_credit_card_snapshot" className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
-          <div className={clsx("flex items-center justify-between gap-2 shrink-0", !isH1 && "mb-2")}>
+          <div className={clsx("flex items-center justify-between gap-2 shrink-0", !isH1 && (isH2 ? "mb-1" : "mb-2"))}>
             <div className="flex items-center gap-2 min-w-0">
               <div className="w-6 h-6 rounded-md bg-zinc-800/60 border border-white/[0.05] flex items-center justify-center shrink-0">
                 <CreditCard className="w-3.5 h-3.5 text-zinc-400" />
@@ -2816,16 +2834,16 @@ export function renderCardComponent(
               <span className="font-semibold text-[#F4F4F5] shrink-0">${card.balance.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
             </div>
           ) : (
-            <div className="bg-zinc-900/60 p-3 rounded-xl border border-white/[0.07] shrink-0">
+            <div className={clsx("bg-zinc-900/60 rounded-xl border border-white/[0.07] shrink-0", isH2 ? "px-2.5 py-1.5" : "p-3")}>
               <div className="flex items-center justify-between">
                 <span className="font-semibold text-xs text-[#F4F4F5] tracking-wide">{card.name || card.bank}</span>
                 <span className="text-[11px] tabular-nums text-zinc-400">•••• {card.last4}</span>
               </div>
 
-              <div className="flex items-end justify-between mt-2">
+              <div className={clsx("flex items-end justify-between", isH2 ? "mt-1" : "mt-2")}>
                 <div>
                   <span className="text-[10px] text-zinc-400 block">Balance</span>
-                  <span className="text-base sm:text-lg font-semibold tabular-nums text-[#F4F4F5]">${card.balance.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                  <span className={clsx(isH2 ? "text-sm sm:text-base" : "text-base sm:text-lg", "font-semibold tabular-nums text-[#F4F4F5]")}>${card.balance.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                 </div>
                 <div className="text-right">
                   <span className="text-[10px] text-zinc-400 block">Due Date</span>
@@ -2837,15 +2855,15 @@ export function renderCardComponent(
 
           {/* Recent Card Transactions for H2, H3, H4 */}
           {!isH1 && (
-            <div className="mt-2 pt-2 border-t border-white/[0.06] space-y-1 text-xs overflow-hidden flex-1 min-h-0 flex flex-col justify-start">
+            <div className={clsx("border-t border-white/[0.06] space-y-1 text-xs overflow-hidden flex-1 min-h-0 flex flex-col justify-start", isH2 ? "mt-1.5 pt-1.5" : "mt-2 pt-2")}>
               <div className="flex items-center justify-between text-[10px] uppercase font-semibold text-zinc-500 tracking-wider mb-0.5 shrink-0">
                 <span>Recent Card Activity</span>
                 <span className="tabular-nums text-zinc-400 font-normal">{cardTxs.length} items</span>
               </div>
               {cardTxs.length > 0 ? (
                 <div className="divide-y divide-white/[0.05] overflow-hidden flex-1 min-h-0 pr-0.5">
-                  {cardTxs.slice(0, isH4 ? 6 : isH3 ? 4 : 2).map((tx: any) => (
-                    <div key={tx.id} className="flex items-center justify-between text-zinc-300 py-1.5 hover:text-[#F4F4F5] transition-colors">
+                  {cardTxs.slice(0, isH4 ? 5 : isH3 ? 3 : 1).map((tx: any) => (
+                    <div key={tx.id} className={clsx("flex items-center justify-between text-zinc-300 hover:text-[#F4F4F5] transition-colors", isH2 ? "py-1" : "py-1.5")}>
                       <div className="min-w-0 pr-2">
                         <span className="text-xs truncate block font-medium text-[#F4F4F5]">{cleanTransactionName(tx.description)}</span>
                         <span className="text-[11px] text-zinc-500">{formatSmartDate(tx.date)} · {normalizeCategory(tx.category)}</span>
@@ -2937,7 +2955,7 @@ export function renderCardComponent(
 
       const accountsList = props.accounts || [];
       const salaryTxs = props.transactions.filter((t: any) => {
-        if (!isTrueIncomeTransaction(t)) return false;
+        if (!isTrueIncomeTransaction(t, accountsList, classifications, props.transactions)) return false;
         const d = (t.description || '').toLowerCase();
         return !d.includes('dividend') && !d.includes('interest') && !d.includes('yield');
       });
@@ -3106,8 +3124,8 @@ export function renderCardComponent(
       });
       const realPassiveTotal = passiveTxs.reduce((sum: number, t: any) => sum + Number(t.amount), 0);
       const distinctMonths = Math.max(1, new Set(passiveTxs.map((t: any) => String(t.date || '').slice(0, 7)).filter(Boolean)).size);
-      const displayTotal = isSimpleFinConnected ? realPassiveTotal : 400.0;
-      const annualizedEst = isSimpleFinConnected ? (realPassiveTotal / distinctMonths) * 12 : displayTotal * 12;
+      const displayTotal = passiveTxs.length > 0 ? realPassiveTotal : (isSimpleFinConnected ? 0 : 400.0);
+      const annualizedEst = passiveTxs.length > 0 ? (realPassiveTotal / distinctMonths) * 12 : (isSimpleFinConnected ? 0 : displayTotal * 12);
       const cardTitle = getTitle('income_card_dividends', 'Investments & Dividends');
 
       return (
@@ -3126,13 +3144,13 @@ export function renderCardComponent(
 
           {isH1 ? (
             <div className="text-[11px] text-[#A1A1AA] truncate">
-              {isSimpleFinConnected
+              {isSimpleFinConnected || passiveTxs.length > 0
                 ? (passiveTxs.length > 0 ? `${passiveTxs.length} passive yield transaction${passiveTxs.length > 1 ? 's' : ''}` : 'No passive yield recorded')
                 : 'Dividends & savings interest'}
             </div>
           ) : (
             <div className="space-y-1.5 pt-2 border-t border-white/[0.06] text-xs">
-              {isSimpleFinConnected ? (
+              {isSimpleFinConnected || passiveTxs.length > 0 ? (
                 passiveTxs.length > 0 ? (
                   passiveTxs.slice(0, 2).map((ptx: any, pIdx: number) => (
                     <div key={ptx.id || pIdx} className="flex justify-between items-center text-[#A1A1AA]">
@@ -3173,14 +3191,14 @@ export function renderCardComponent(
 
     case 'income_recent_inflows': {
       const itemsToShow = isH1 ? 1 : isH2 ? 3 : isH3 ? 4 : 6;
-      const inflows = props.transactions.filter((t) => isTrueIncomeTransaction(t)).slice(0, itemsToShow);
+      const inflows = props.transactions.filter((t) => isTrueIncomeTransaction(t, accountsList, classifications, props.transactions)).slice(0, itemsToShow);
 
       return (
         <div key="income_recent_inflows" className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
           <div className={clsx("flex items-center justify-between shrink-0", isH1 ? "mb-1" : "mb-2")}>
             <div className="min-w-0">
               <h3 className="font-semibold text-xs sm:text-sm text-[#F4F4F5] truncate leading-tight">
-                {props.customTitles?.['income_recent_inflows'] || 'Recent Inflows'}
+                {getTitle('income_recent_inflows', 'Recent Inflows')}
               </h3>
               {!isH1 && <p className={clsx("text-xs mt-0.5", THEME.textSecondary)}>Verified direct deposits and investment yield</p>}
             </div>

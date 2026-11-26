@@ -16,6 +16,7 @@ import {
 import clsx from 'clsx';
 import { AppTabId } from '../types';
 import type { SidebarTabBalanceMap } from './DesktopSidebar';
+import { useModalBehavior } from '../hooks/useModalBehavior';
 
 interface MobileBottomNavProps {
   activeTab: AppTabId;
@@ -59,6 +60,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
   onSelectTab,
 }) => {
   const [isMoreOpen, setIsMoreOpen] = useState(false);
+  useModalBehavior(isMoreOpen, () => setIsMoreOpen(false));
 
   const primaryTabs = visibleTabs.filter((t) => PRIMARY_TAB_IDS.includes(t.id));
   const secondaryTabs = visibleTabs.filter((t) => !PRIMARY_TAB_IDS.includes(t.id));
@@ -74,6 +76,9 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={() => setIsMoreOpen(false)}
+            role="dialog"
+            aria-modal="true"
+            aria-label="More Sections"
             className="fixed inset-0 z-[70] bg-black/50 backdrop-blur-xs md:hidden flex items-end"
           >
             <motion.div
@@ -92,7 +97,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
                 <button
                   type="button"
                   onClick={() => setIsMoreOpen(false)}
-                  className="p-1.5 rounded-[6px] text-[var(--pf-ink-muted)] hover:text-[var(--pf-ink)] hover:bg-[var(--pf-surface-alt)] cursor-pointer"
+                  className="p-2 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-[6px] text-[var(--pf-ink-muted)] hover:text-[var(--pf-ink)] hover:bg-[var(--pf-surface-alt)] cursor-pointer"
                   aria-label="Close sections menu"
                 >
                   <X className="w-4 h-4" />
@@ -106,12 +111,13 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
                     <button
                       key={tab.id}
                       type="button"
+                      aria-current={active ? 'page' : undefined}
                       onClick={() => {
                         onSelectTab(tab.id);
                         setIsMoreOpen(false);
                       }}
                       className={clsx(
-                        'flex items-center justify-between gap-2 px-3 py-3 rounded-[8px] border text-left transition-colors cursor-pointer',
+                        'flex items-center justify-between gap-2 px-3 py-3 min-h-[44px] rounded-[8px] border text-left transition-colors cursor-pointer',
                         active
                           ? 'bg-[var(--pf-accent-bg)] text-[var(--pf-accent-ink)] border-[var(--pf-accent)]/40 font-semibold'
                           : 'bg-[var(--pf-surface-alt)] border-[var(--pf-border)] text-[var(--pf-ink)]'
@@ -150,12 +156,13 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
               <button
                 key={tab.id}
                 type="button"
+                aria-current={active ? 'page' : undefined}
                 onClick={() => {
                   setIsMoreOpen(false);
                   onSelectTab(tab.id);
                 }}
                 className={clsx(
-                  'relative flex flex-col items-center justify-center gap-0.5 py-1 px-3 rounded-[6px] min-w-[58px] transition-colors cursor-pointer',
+                  'relative flex flex-col items-center justify-center gap-0.5 py-1.5 px-3 rounded-[6px] min-w-[58px] min-h-[44px] transition-colors cursor-pointer',
                   active ? 'text-[var(--pf-accent-ink)] font-semibold' : 'text-[var(--pf-ink-muted)]'
                 )}
               >
@@ -175,9 +182,11 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
           {secondaryTabs.length > 0 && (
             <button
               type="button"
+              aria-expanded={isMoreOpen}
+              aria-haspopup="dialog"
               onClick={() => setIsMoreOpen((v) => !v)}
               className={clsx(
-                'relative flex flex-col items-center justify-center gap-0.5 py-1 px-3 rounded-[6px] min-w-[58px] transition-colors cursor-pointer',
+                'relative flex flex-col items-center justify-center gap-0.5 py-1.5 px-3 rounded-[6px] min-w-[58px] min-h-[44px] transition-colors cursor-pointer',
                 isSecondaryActive || isMoreOpen
                   ? 'text-[var(--pf-accent-ink)] font-semibold'
                   : 'text-[var(--pf-ink-muted)]'

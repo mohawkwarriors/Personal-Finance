@@ -14,6 +14,7 @@ import { getAccountCategory, isAssetAccount, isLiabilityAccount, CATEGORY_LABELS
 import { loadRentalProperties, loadMaintenanceExpenses } from '../../lib/rentalStorage';
 import { makeCurrencyAxisFormatter, useStableGradientId } from '../../lib/chartPlottingUtils';
 import { RentalProperty, MaintenanceExpense } from '../../types/rental';
+import { useModalBehavior } from '../../hooks/useModalBehavior';
 
 function formatCompactSignedCurrency(val: number): string {
   const sign = val < 0 ? '-' : '';
@@ -74,6 +75,7 @@ export const TotalAssetsBreakdownCard: React.FC<CardProps> = ({
 }) => {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
+  const assetsModalRef = useModalBehavior(isModalOpen, () => setIsModalOpen(false));
   const padding = getCardPadding(cardHeight, layoutDensity);
   const isH1 = cardHeight === 1;
   const isH2 = cardHeight === 2;
@@ -146,6 +148,7 @@ export const TotalAssetsBreakdownCard: React.FC<CardProps> = ({
           </div>
           <button
             onClick={() => setIsModalOpen(true)}
+            aria-label="Inspect itemized asset breakdown"
             className="px-2.5 py-1 rounded-full bg-zinc-800/70 hover:bg-zinc-800 text-zinc-300 border border-white/[0.06] text-[10px] font-medium transition-colors flex items-center gap-1 shrink-0 cursor-pointer"
             title="Inspect itemized asset breakdown"
           >
@@ -366,8 +369,10 @@ export const TotalAssetsBreakdownCard: React.FC<CardProps> = ({
               onClick={() => setIsModalOpen(false)}
               role="dialog"
               aria-modal="true"
+              aria-label="Total Assets Itemized Breakdown"
             >
               <motion.div
+                ref={assetsModalRef}
                 initial={{ opacity: 0, scale: 0.96 }}
                 animate={{ opacity: 1, scale: 1 }}
                 exit={{ opacity: 0, scale: 0.96 }}
@@ -403,6 +408,7 @@ export const TotalAssetsBreakdownCard: React.FC<CardProps> = ({
               <div className="mb-4">
                 <input
                   type="text"
+                  aria-label="Filter asset holdings"
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
                   placeholder="Filter asset holdings by name, property, or institution..."
@@ -522,6 +528,7 @@ export const TotalLiabilitiesBreakdownCard: React.FC<CardProps> = ({
 }) => {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
+  const liabilitiesModalRef = useModalBehavior(isModalOpen, () => setIsModalOpen(false));
   const padding = getCardPadding(cardHeight, layoutDensity);
   const isH1 = cardHeight === 1;
   const isH2 = cardHeight === 2;
@@ -595,6 +602,7 @@ export const TotalLiabilitiesBreakdownCard: React.FC<CardProps> = ({
           </div>
           <button
             onClick={() => setIsModalOpen(true)}
+            aria-label="Inspect itemized liabilities breakdown"
             className="px-2.5 py-1 rounded-full bg-zinc-800/70 hover:bg-zinc-800 text-zinc-300 border border-white/[0.06] text-[10px] font-medium transition-colors flex items-center gap-1 shrink-0 cursor-pointer"
             title="Inspect itemized liabilities breakdown"
           >
@@ -793,8 +801,10 @@ export const TotalLiabilitiesBreakdownCard: React.FC<CardProps> = ({
               onClick={() => setIsModalOpen(false)}
               role="dialog"
               aria-modal="true"
+              aria-label="Total Liabilities Itemized Breakdown"
             >
               <motion.div
+                ref={liabilitiesModalRef}
                 initial={{ opacity: 0, scale: 0.96 }}
                 animate={{ opacity: 1, scale: 1 }}
                 exit={{ opacity: 0, scale: 0.96 }}
@@ -830,6 +840,7 @@ export const TotalLiabilitiesBreakdownCard: React.FC<CardProps> = ({
               <div className="mb-4">
                 <input
                   type="text"
+                  aria-label="Filter liability accounts"
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
                   placeholder="Filter liability accounts by name, property, or institution..."
@@ -1068,6 +1079,7 @@ export const NetWorthProjectionCard: React.FC<NetWorthProjectionCardProps> = ({
           <button
             type="button"
             onClick={() => setShowConfig(!showConfig)}
+            aria-label="Adjust Growth Rate and Monthly Savings"
             className={clsx(
               "p-1.5 rounded-lg border text-xs transition-colors cursor-pointer flex items-center gap-1",
               showConfig
