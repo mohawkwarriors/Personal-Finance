@@ -144,7 +144,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = React.memo(function
     const useTransition = animate && hasMeasuredRef.current && !getPrefersReducedMotion();
     hasMeasuredRef.current = true;
     el.style.transition = useTransition
-      ? 'transform 260ms cubic-bezier(0.34, 1.24, 0.64, 1)'
+      ? 'transform 300ms cubic-bezier(0.34, 1.38, 0.64, 1)'
       : 'none';
     el.style.height = `${pos.height}px`;
     el.style.transform = `translate3d(0, ${pos.top}px, 0)`;
@@ -186,7 +186,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = React.memo(function
     const shouldAnimate = hasMeasuredRef.current && !collapseChanged && !getPrefersReducedMotion();
     hasMeasuredRef.current = true;
     el.style.transition = shouldAnimate
-      ? 'transform 260ms cubic-bezier(0.34, 1.24, 0.64, 1)'
+      ? 'transform 300ms cubic-bezier(0.34, 1.38, 0.64, 1)'
       : 'none';
     el.style.height = `${pos.height}px`;
     el.style.transform = `translate3d(0, ${pos.top}px, 0)`;

@@ -3,7 +3,7 @@ import { motion, AnimatePresence, MotionConfig, LayoutGroup } from 'framer-motio
 import { RefreshCw, AlertTriangle, Wallet, CheckCircle2, ExternalLink, X, ShieldCheck, Layers, Sliders, Settings, Sparkles, Sun, Moon } from 'lucide-react';
 import clsx from 'clsx';
 import { format, formatDistanceToNow } from 'date-fns';
-import { SPRING_PILL, SPRING_MODAL, BACKDROP_ENTER, EXIT_FAST } from './lib/motionConfig';
+import { SPRING_PILL, SPRING_MODAL, BACKDROP_ENTER, EXIT_FAST, TabActivationContext } from './lib/motionConfig';
 import { LayoutConfig, loadLayoutConfig, saveLayoutConfig, flushPendingLayoutSave, parseLayoutConfigObject, hasPersistedLayoutConfig, DisplayDensity, normalizeDensity, DEFAULT_LAYOUT, getCardDefinitionsWithDynamicAccounts } from './layoutConfig';
 import { CardRenderProps } from './components/CardRegistry';
 import type { LearnedCategoryRule } from './components/modals/MonthlyExpenseTaggingModal';
@@ -191,59 +191,58 @@ const KeepAliveTabPanel = React.memo<KeepAliveTabPanelProps>(
     rentalToolbarProps,
   }) {
     const panelRef = useRef<HTMLDivElement | null>(null);
-    const activationCountRef = useRef(0);
-    const prevActiveRef = useRef(false);
+    const prevActiveRef = useRef<boolean>(isActive);
+    const [activationWave, setActivationWave] = useState<number>(() => (isActive ? 1 : 0));
 
     useLayoutEffect(() => {
       if (isActive && !prevActiveRef.current) {
-        activationCountRef.current += 1;
+        setActivationWave((w) => w + 1);
       }
       prevActiveRef.current = isActive;
-      const el = panelRef.current;
-      if (el) {
-        if (isActive) {
-          el.setAttribute('data-visit', activationCountRef.current <= 1 ? 'cold' : 'warm');
-        } else {
-          el.removeAttribute('data-visit');
-        }
-      }
     }, [isActive]);
 
+    const visitTier = activationWave <= 1 ? 'cold' : 'warm';
+    const visitWave = activationWave > 0 ? (activationWave % 2 === 1 ? 'a' : 'b') : undefined;
+
     return (
-      <div
-        ref={panelRef}
-        data-tab-panel={tabId}
-        data-active={isActive ? 'true' : 'false'}
-        aria-hidden={!isActive || undefined}
-        inert={!isActive ? true : undefined}
-        className={
-          isActive
-            ? 'relative block'
-            : 'absolute inset-x-0 top-0 h-0 overflow-hidden invisible pointer-events-none select-none'
-        }
-        style={isActive ? undefined : { contentVisibility: 'hidden' }}
-      >
-        {tabId === 'rentals' && rentalToolbarProps && (
-          <RentalPropertyToolbar
-            properties={rentalToolbarProps.properties}
-            selectedPropertyId={rentalToolbarProps.selectedPropertyId}
-            onSelectProperty={rentalToolbarProps.onSelectProperty}
-            onAddProperty={rentalToolbarProps.onAddProperty}
-            onUpdateProperty={rentalToolbarProps.onUpdateProperty}
-            onDeleteProperty={rentalToolbarProps.onDeleteProperty}
+      <TabActivationContext.Provider value={activationWave}>
+        <div
+          ref={panelRef}
+          data-tab-panel={tabId}
+          data-active={isActive ? 'true' : 'false'}
+          data-visit={isActive ? visitTier : undefined}
+          data-visit-wave={isActive ? visitWave : undefined}
+          aria-hidden={!isActive || undefined}
+          inert={!isActive ? true : undefined}
+          className={
+            isActive
+              ? 'relative block'
+              : 'absolute inset-x-0 top-0 h-0 overflow-hidden invisible pointer-events-none select-none'
+          }
+          style={isActive ? undefined : { contentVisibility: 'hidden' }}
+        >
+          {tabId === 'rentals' && rentalToolbarProps && (
+            <RentalPropertyToolbar
+              properties={rentalToolbarProps.properties}
+              selectedPropertyId={rentalToolbarProps.selectedPropertyId}
+              onSelectProperty={rentalToolbarProps.onSelectProperty}
+              onAddProperty={rentalToolbarProps.onAddProperty}
+              onUpdateProperty={rentalToolbarProps.onUpdateProperty}
+              onDeleteProperty={rentalToolbarProps.onDeleteProperty}
+              isEditMode={isEditMode}
+            />
+          )}
+          <TabCardRenderer
+            activeTab={tabId}
+            layoutConfig={layoutConfig}
+            onChangeLayout={onChangeLayout}
+            cardProps={cardProps}
             isEditMode={isEditMode}
+            setIsEditMode={setIsEditMode}
+            isMobile={isMobile}
           />
-        )}
-        <TabCardRenderer
-          activeTab={tabId}
-          layoutConfig={layoutConfig}
-          onChangeLayout={onChangeLayout}
-          cardProps={cardProps}
-          isEditMode={isEditMode}
-          setIsEditMode={setIsEditMode}
-          isMobile={isMobile}
-        />
-      </div>
+        </div>
+      </TabActivationContext.Provider>
     );
   },
   (prev, next) => {

@@ -49,7 +49,7 @@ function SegmentedPillControlInner<T extends string>({
     const shouldAnimate = hasMeasuredRef.current && !getPrefersReducedMotion();
     hasMeasuredRef.current = true;
     el.style.transition = shouldAnimate
-      ? 'transform 280ms cubic-bezier(0.34, 1.28, 0.64, 1), width 280ms cubic-bezier(0.34, 1.28, 0.64, 1)'
+      ? 'transform 300ms cubic-bezier(0.34, 1.38, 0.64, 1), width 300ms cubic-bezier(0.34, 1.38, 0.64, 1)'
       : 'none';
     el.style.width = `${activeBtn.offsetWidth}px`;
     el.style.transform = `translate3d(${activeBtn.offsetLeft}px, 0, 0)`;

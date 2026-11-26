@@ -137,7 +137,9 @@ const MemoizedCardBody = React.memo<MemoizedCardBodyProps>(
       >
         <ErrorBoundary cardId={cardId} cardTitle={activeTitle}>
           <Suspense fallback={<CardLazyFallback />}>
-            {rendered}
+            <div className="pf-card-body-enter w-full h-full flex flex-col min-h-0 overflow-hidden [&>*]:h-full [&>*]:max-h-full [&>*]:min-h-0 [&>*]:overflow-hidden">
+              {rendered}
+            </div>
           </Suspense>
         </ErrorBoundary>
       </div>

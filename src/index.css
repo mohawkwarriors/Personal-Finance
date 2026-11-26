@@ -198,15 +198,15 @@ th,
   background-color: var(--pf-surface);
   border-color: var(--pf-border);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.28);
-  transition: transform 180ms var(--pf-ease-expressive), border-color 160ms ease, box-shadow 200ms ease, background-color 180ms ease;
+  transition: transform 200ms var(--pf-ease-expressive), border-color 160ms ease, box-shadow 220ms ease, background-color 180ms ease;
 }
 .bento-card:hover {
   border-color: var(--pf-border-strong);
-  box-shadow: 0 8px 22px -8px rgba(0, 0, 0, 0.44);
+  box-shadow: 0 14px 28px -10px rgba(0, 0, 0, 0.46);
 }
 @media (hover: hover) and (pointer: fine) {
   .bento-card:not([data-edit-mode="true"]):not([data-dragging="true"]):hover {
-    transform: translateY(-2px);
+    transform: translateY(-3px);
   }
 }
 .theme-light .bento-card {
@@ -216,7 +216,7 @@ th,
 }
 .theme-light .bento-card:hover {
   border-color: var(--pf-border-strong);
-  box-shadow: 0 4px 10px rgba(15, 23, 42, 0.06), 0 12px 24px -6px rgba(15, 23, 42, 0.07);
+  box-shadow: 0 6px 14px rgba(15, 23, 42, 0.07), 0 16px 30px -8px rgba(15, 23, 42, 0.11);
 }
 
 /* Zero-CLS Shimmer Skeleton */
@@ -754,40 +754,42 @@ th,
 /* =========================================================================
    Expressive & Fluid GPU-Composited Motion Primitives
    (Uses fill-mode: backwards so completed animations release transform back
-   to normal cascade for pixel-sharp :hover interactions)
+   to normal cascade for pixel-sharp :hover interactions; alternating A/B
+   keyframes replay smoothly on every Keep-Alive tab switch with zero remounts)
    ========================================================================= */
-@keyframes pfCardColdEnter {
+@keyframes pfCardEnterA {
   from {
     opacity: 0;
-    transform: translateY(12px);
+    transform: translateY(14px) scale(0.975);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: translateY(0) scale(1);
   }
 }
 
-[data-tab-panel][data-active="true"][data-visit="cold"] .bento-card {
-  animation: pfCardColdEnter 300ms var(--pf-ease-expressive) backwards;
-  animation-delay: calc(var(--card-stagger, 0) * 28ms);
-}
-
-@keyframes pfTabWarmReveal {
+@keyframes pfCardEnterB {
   from {
-    opacity: 0.92;
-    transform: translateY(5px);
+    opacity: 0;
+    transform: translateY(14px) scale(0.975);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: translateY(0) scale(1);
   }
 }
 
-[data-tab-panel][data-active="true"][data-visit="warm"] {
-  animation: pfTabWarmReveal 160ms var(--pf-ease-expressive) backwards;
+[data-tab-panel][data-active="true"][data-visit-wave="a"] .bento-card {
+  animation: pfCardEnterA 360ms var(--pf-ease-expressive) backwards;
+  animation-delay: calc(var(--card-stagger, 0) * 38ms);
 }
 
-@keyframes pfTitleExpressive {
+[data-tab-panel][data-active="true"][data-visit-wave="b"] .bento-card {
+  animation: pfCardEnterB 360ms var(--pf-ease-expressive) backwards;
+  animation-delay: calc(var(--card-stagger, 0) * 38ms);
+}
+
+@keyframes pfCardBodyEnter {
   from {
     opacity: 0;
     transform: translateY(6px);
@@ -797,8 +799,24 @@ th,
     transform: translateY(0);
   }
 }
+.pf-card-body-enter {
+  animation: pfCardBodyEnter 240ms var(--pf-ease-expressive) backwards;
+}
+
+@keyframes pfTitleExpressive {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+    filter: blur(2px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    filter: blur(0);
+  }
+}
 .pf-title-expressive {
-  animation: pfTitleExpressive 210ms var(--pf-ease-expressive) backwards;
+  animation: pfTitleExpressive 280ms var(--pf-ease-expressive) backwards;
 }
 
 @keyframes pfEditBarEnter {
@@ -832,7 +850,7 @@ th,
 @keyframes pfDeltaPop {
   0% {
     opacity: 0;
-    transform: translateY(4px) scale(0.9);
+    transform: translateY(5px) scale(0.86);
   }
   18% {
     opacity: 1;
@@ -848,7 +866,7 @@ th,
   }
 }
 .pf-delta-pop {
-  animation: pfDeltaPop 1650ms var(--pf-ease-expressive) forwards;
+  animation: pfDeltaPop 1700ms var(--pf-ease-expressive) forwards;
 }
 
 @keyframes pfSyncHalo {
@@ -884,7 +902,7 @@ th,
   transition-timing-function: var(--pf-ease-expressive);
 }
 .pf-pressable:active:not(:disabled) {
-  transform: scale(0.96);
+  transform: scale(0.95);
 }
 
 /* Odometer vertical digit reel (GPU transform only) */
@@ -898,7 +916,7 @@ th,
   display: flex;
   flex-direction: column;
   line-height: 1.2em;
-  transition: transform 440ms var(--pf-ease-expressive);
+  transition: transform 540ms var(--pf-ease-expressive);
 }
 
 /* Global reduced-motion accessibility guarantee */
