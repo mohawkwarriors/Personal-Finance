@@ -1185,34 +1185,6 @@ export const TabCardRenderer = React.memo(function TabCardRenderer({
     return paired;
   }, [isEditMode, visibleCards, currentTabConfig]);
 
-  // Single rAF-throttled cursor spotlight handler for desktop fine-pointer cards (zero React state / zero re-renders)
-  const spotlightRafRef = useRef<number | null>(null);
-  const handleGridPointerMove = useCallback(
-    (e: React.PointerEvent<HTMLDivElement>) => {
-      if (isMobile || isEditMode || e.pointerType !== 'mouse') return;
-      const cardEl = (e.target as HTMLElement | null)?.closest('.bento-card') as HTMLElement | null;
-      if (!cardEl) return;
-      const clientX = e.clientX;
-      const clientY = e.clientY;
-      if (spotlightRafRef.current !== null) return;
-      spotlightRafRef.current = window.requestAnimationFrame(() => {
-        spotlightRafRef.current = null;
-        const rect = cardEl.getBoundingClientRect();
-        cardEl.style.setProperty('--pf-mx', `${Math.round(clientX - rect.left)}px`);
-        cardEl.style.setProperty('--pf-my', `${Math.round(clientY - rect.top)}px`);
-      });
-    },
-    [isMobile, isEditMode]
-  );
-
-  useEffect(() => {
-    return () => {
-      if (spotlightRafRef.current !== null) {
-        window.cancelAnimationFrame(spotlightRafRef.current);
-      }
-    };
-  }, []);
-
   return (
     <div className="space-y-4 sm:space-y-5">
       {/* Empty State when all cards hidden */}
@@ -1266,7 +1238,6 @@ export const TabCardRenderer = React.memo(function TabCardRenderer({
 
           {/* Bento Grid with Direct Drag & Drop and Sizing (no layout-property CSS transitions that thrash ResizeObserver) */}
           <div
-            onPointerMove={!isMobile && !isEditMode ? handleGridPointerMove : undefined}
             className={clsx(
               "grid grid-cols-12 items-stretch",
               activeDensity === 'compact'

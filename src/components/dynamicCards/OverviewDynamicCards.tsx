@@ -187,9 +187,9 @@ export const FinancialHealthScoreCard: React.FC<CardProps> = ({
               <BarChart data={pillarData} margin={{ top: 5, right: 5, bottom: 0, left: 0 }}>
                 <XAxis dataKey="name" tick={{ fill: '#A1A1AA', fontSize: 10 }} axisLine={false} tickLine={false} />
                 <YAxis width={36} domain={[0, 100]} tick={{ fill: '#71717A', fontSize: 9 }} axisLine={false} tickLine={false} />
-                <Tooltip content={<CustomTooltip suffix="/100" />} />
-                <Bar dataKey="score" name="Score" fill="#10B981" radius={[4, 4, 0, 0]} isAnimationActive={false} />
-                <Bar dataKey="benchmark" name="Benchmark" fill="#27272A" radius={[4, 4, 0, 0]} isAnimationActive={false} />
+                <Tooltip cursor={false} content={<CustomTooltip suffix="/100" />} />
+                <Bar dataKey="score" name="Score" fill="#10B981" radius={[4, 4, 0, 0]} activeBar isAnimationActive={false} />
+                <Bar dataKey="benchmark" name="Benchmark" fill="var(--pf-chart-benchmark)" radius={[4, 4, 0, 0]} activeBar isAnimationActive={false} />
               </BarChart>
             </ResponsiveContainer>
           </div>

@@ -154,9 +154,9 @@ export const AssetAllocationTargetsCard: React.FC<CardProps> = ({
               <BarChart data={compareData} margin={{ top: 5, right: 5, bottom: 0, left: 0 }}>
                 <XAxis dataKey="cat" tick={{ fill: '#A1A1AA', fontSize: 10 }} axisLine={false} tickLine={false} />
                 <YAxis width={38} tick={{ fill: '#71717A', fontSize: 9 }} tickFormatter={(v) => `${v}%`} axisLine={false} tickLine={false} />
-                <Tooltip content={<CustomTooltip suffix="%" />} />
-                <Bar dataKey="actual" name="Actual" fill="#10B981" radius={[4, 4, 0, 0]} isAnimationActive={false} />
-                <Bar dataKey="target" name="Target" fill="#3F3F46" radius={[4, 4, 0, 0]} isAnimationActive={false} />
+                <Tooltip cursor={false} content={<CustomTooltip suffix="%" />} />
+                <Bar dataKey="actual" name="Actual" fill="#10B981" radius={[4, 4, 0, 0]} activeBar isAnimationActive={false} />
+                <Bar dataKey="target" name="Target" fill="var(--pf-chart-benchmark)" radius={[4, 4, 0, 0]} activeBar isAnimationActive={false} />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -267,8 +267,8 @@ export const DividendCalendarCard: React.FC<CardProps> = ({
               <BarChart data={divData} margin={{ top: 5, right: 5, bottom: 0, left: 0 }}>
                 <XAxis dataKey="q" tick={{ fill: '#A1A1AA', fontSize: 10 }} axisLine={false} tickLine={false} />
                 <YAxis width={42} tick={{ fill: '#71717A', fontSize: 9 }} tickFormatter={(v) => `$${v}`} axisLine={false} tickLine={false} />
-                <Tooltip content={<CustomTooltip prefix="$" />} />
-                <Bar dataKey="amount" name="Dividends" fill="#F59E0B" radius={[4, 4, 0, 0]} isAnimationActive={false} />
+                <Tooltip cursor={false} content={<CustomTooltip prefix="$" />} />
+                <Bar dataKey="amount" name="Dividends" fill="#F59E0B" radius={[4, 4, 0, 0]} activeBar isAnimationActive={false} />
               </BarChart>
             </ResponsiveContainer>
           </div>

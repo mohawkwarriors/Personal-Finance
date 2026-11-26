@@ -47,6 +47,8 @@
 
   --pf-active-bg: #292E33;
   --pf-active-ink: #FFFFFF;
+  --pf-chart-benchmark: #636D7A;
+  --pf-bar-active-stroke: rgba(255, 255, 255, 0.28);
   --pf-radius-card: 10px;
   --pf-radius-sm: 6px;
 
@@ -104,6 +106,8 @@
 
   --pf-active-bg: rgba(15, 23, 42, 0.06);
   --pf-active-ink: #0F172A;
+  --pf-chart-benchmark: #8594A8;
+  --pf-bar-active-stroke: rgba(15, 23, 42, 0.24);
 
   --surface-canvas: var(--pf-canvas);
   --surface-card: var(--pf-surface);
@@ -196,17 +200,6 @@ th,
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.28);
   transition: transform 180ms var(--pf-ease-expressive), border-color 160ms ease, box-shadow 200ms ease, background-color 180ms ease;
 }
-.bento-card::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  pointer-events: none;
-  opacity: 0;
-  transition: opacity 220ms ease;
-  background: radial-gradient(240px circle at var(--pf-mx, 50%) var(--pf-my, 50%), rgba(92, 156, 230, 0.085), transparent 68%);
-  z-index: 0;
-}
 .bento-card:hover {
   border-color: var(--pf-border-strong);
   box-shadow: 0 8px 22px -8px rgba(0, 0, 0, 0.44);
@@ -215,17 +208,11 @@ th,
   .bento-card:not([data-edit-mode="true"]):not([data-dragging="true"]):hover {
     transform: translateY(-2px);
   }
-  .bento-card:not([data-edit-mode="true"]):not([data-dragging="true"]):hover::before {
-    opacity: 1;
-  }
 }
 .theme-light .bento-card {
   background-color: var(--pf-surface);
   border-color: var(--pf-border);
   box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 12px rgba(15, 23, 42, 0.03);
-}
-.theme-light .bento-card::before {
-  background: radial-gradient(240px circle at var(--pf-mx, 50%) var(--pf-my, 50%), rgba(45, 108, 223, 0.055), transparent 68%);
 }
 .theme-light .bento-card:hover {
   border-color: var(--pf-border-strong);
@@ -622,6 +609,42 @@ th,
 .theme-light .recharts-tooltip-label,
 .theme-light .recharts-tooltip-item {
   color: var(--pf-ink) !important;
+}
+
+/* BarChart focus-dimming hover polish (replaces Recharts' opaque #ccc cursor box) */
+.recharts-wrapper:has(.recharts-bar) .recharts-tooltip-cursor {
+  fill: transparent !important;
+  stroke: none !important;
+}
+.recharts-wrapper .recharts-inactive-bar,
+.recharts-wrapper .recharts-active-bar {
+  transition: opacity 160ms var(--pf-ease-expressive), filter 160ms ease;
+}
+.recharts-wrapper .recharts-active-bar .recharts-rectangle,
+.recharts-wrapper .recharts-inactive-bar .recharts-rectangle {
+  transition: fill-opacity 160ms ease, stroke-opacity 160ms ease;
+}
+/* Only dim sibling bars while hovering an active bar group inside this chart */
+.recharts-wrapper:has(.recharts-active-bar) .recharts-inactive-bar {
+  opacity: 0.36;
+}
+.recharts-wrapper .recharts-active-bar {
+  opacity: 1;
+  filter: brightness(1.08);
+}
+.recharts-wrapper .recharts-active-bar .recharts-rectangle {
+  fill-opacity: 1;
+  stroke: var(--pf-bar-active-stroke);
+  stroke-width: 1px;
+}
+.theme-light .recharts-wrapper .recharts-active-bar {
+  filter: brightness(0.95) saturate(1.1);
+}
+@media (forced-colors: active) {
+  .recharts-wrapper .recharts-active-bar .recharts-rectangle {
+    stroke: Highlight;
+    stroke-width: 2px;
+  }
 }
 
 /* Card inner surfaces in light mode */

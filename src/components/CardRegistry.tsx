@@ -376,6 +376,7 @@ const SpendTrendOverlaysCard: React.FC<{
                 tickLine={false}
               />
               <Tooltip
+                cursor={false}
                 contentStyle={{ backgroundColor: '#18181B', border: '1px solid rgba(255,255,255,0.08)', borderRadius: '10px', color: '#F4F4F5' }}
                 formatter={(val: number) => [`$${val.toLocaleString()}`, 'Total Spend']}
               />
@@ -384,6 +385,7 @@ const SpendTrendOverlaysCard: React.FC<{
                 fill="#F43F5E"
                 fillOpacity={0.85}
                 radius={[4, 4, 0, 0]}
+                activeBar
                 isAnimationActive={!prefersReducedMotion}
                 animationDuration={CHART_ANIMATION_DURATION_MS}
                 animationEasing="ease-out"
@@ -3116,10 +3118,11 @@ export function renderCardComponent(
                   <XAxis dataKey="month" stroke="#27272A" tick={{ fill: '#A1A1AA', fontSize: 10 }} axisLine={false} tickLine={false} />
                   <YAxis width={46} stroke="#27272A" tick={{ fill: '#71717A', fontSize: 9 }} tickFormatter={salaryYAxisFormatter} axisLine={false} tickLine={false} />
                   <Tooltip
+                    cursor={false}
                     contentStyle={{ backgroundColor: '#18181B', border: '1px solid #27272A', borderRadius: '8px', color: '#F4F4F5' }}
                     formatter={(val: number) => [`$${Number(val).toLocaleString()}`, `${earnerName} Inflow`]}
                   />
-                  <Bar dataKey="amount" fill={themeColor} radius={[4, 4, 0, 0]} isAnimationActive={false} />
+                  <Bar dataKey="amount" fill={themeColor} radius={[4, 4, 0, 0]} activeBar isAnimationActive={false} />
                 </BarChart>
               </ResponsiveContainer>
             </div>

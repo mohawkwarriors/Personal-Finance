@@ -1784,6 +1784,7 @@ export function RentalCashflowTrendCard({
                 tickFormatter={makeCurrencyAxisFormatter(chartData.flatMap(d => [d.grossRent, d.expenses]))}
               />
               <Tooltip
+                cursor={false}
                 contentStyle={{
                   backgroundColor: '#18181B',
                   borderRadius: '10px',
@@ -1793,8 +1794,8 @@ export function RentalCashflowTrendCard({
                 }}
                 formatter={(value: number) => [`$${value.toLocaleString()}`]}
               />
-              <Bar dataKey="grossRent" name="Gross Rent" fill="#10b981" radius={[3, 3, 0, 0]} maxBarSize={14} isAnimationActive={false} />
-              <Bar dataKey="expenses" name="Expenses" fill="#f43f5e" radius={[3, 3, 0, 0]} maxBarSize={14} isAnimationActive={false} />
+              <Bar dataKey="grossRent" name="Gross Rent" fill="#10b981" radius={[3, 3, 0, 0]} maxBarSize={14} activeBar isAnimationActive={false} />
+              <Bar dataKey="expenses" name="Expenses" fill="#f43f5e" radius={[3, 3, 0, 0]} maxBarSize={14} activeBar isAnimationActive={false} />
             </BarChart>
           )}
         </ResponsiveContainer>

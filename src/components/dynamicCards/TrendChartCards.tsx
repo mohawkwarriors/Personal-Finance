@@ -498,6 +498,7 @@ export const AssetsLiabilitiesHistoryCard: React.FC<AssetsLiabilitiesHistoryCard
                 domain={yDomain}
               />
               <Tooltip
+                cursor={false}
                 contentStyle={{ backgroundColor: '#18181B', border: '1px solid #27272A', borderRadius: '8px', color: '#F4F4F5' }}
                 formatter={(val: number, name: string) => [`$${val.toLocaleString()}`, name === 'assets' ? 'Assets' : 'Liabilities']}
               />
@@ -505,6 +506,7 @@ export const AssetsLiabilitiesHistoryCard: React.FC<AssetsLiabilitiesHistoryCard
                 dataKey="assets"
                 fill="#10B981"
                 radius={[4, 4, 0, 0]}
+                activeBar
                 isAnimationActive={!prefersReducedMotion}
                 animationDuration={CHART_ANIMATION_DURATION_MS}
                 animationEasing="ease-out"
@@ -513,6 +515,7 @@ export const AssetsLiabilitiesHistoryCard: React.FC<AssetsLiabilitiesHistoryCard
                 dataKey="liabilities"
                 fill="#F43F5E"
                 radius={[4, 4, 0, 0]}
+                activeBar
                 isAnimationActive={!prefersReducedMotion}
                 animationDuration={CHART_ANIMATION_DURATION_MS}
                 animationEasing="ease-out"
