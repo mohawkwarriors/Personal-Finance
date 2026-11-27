@@ -36,9 +36,26 @@
     <noscript>
       <link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500;600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
     </noscript>
-    <!-- Android / Chrome PWA -->
+    <!-- Android / Chrome PWA (manifest & registerSW injected cleanly by VitePWA at build time) -->
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="application-name" content="Finance" />
+    <script>
+      // Capture Chrome's beforeinstallprompt synchronously before React mounts so WebAPK install is never missed
+      (function() {
+        window.__pfDeferredInstallPrompt = null;
+        window.__pfAppInstalled = false;
+        window.addEventListener('beforeinstallprompt', function(e) {
+          e.preventDefault();
+          window.__pfDeferredInstallPrompt = e;
+          window.dispatchEvent(new CustomEvent('pf:installprompt-ready'));
+        });
+        window.addEventListener('appinstalled', function() {
+          window.__pfDeferredInstallPrompt = null;
+          window.__pfAppInstalled = true;
+          window.dispatchEvent(new CustomEvent('pf:app-installed'));
+        });
+      })();
+    </script>
     <!-- iOS / Safari PWA -->
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />

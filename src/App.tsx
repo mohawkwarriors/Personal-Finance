@@ -13,6 +13,7 @@ import { BrandIcon } from './components/BrandIcon';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { ToastBanner, ToastItem } from './components/ToastBanner';
 import { MobileBottomNav } from './components/MobileBottomNav';
+import { PWAInstallButton } from './components/PWAInstallButton';
 import { AccountDetailDrawer } from './components/AccountDetailDrawer';
 import { DesktopSidebar, SidebarTabBalanceMap } from './components/DesktopSidebar';
 import { EditModeDock } from './components/EditModeDock';
@@ -2593,6 +2594,8 @@ export default function App() {
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
+            <PWAInstallButton variant="compact" />
+
             <button
               type="button"
               onClick={toggleColorMode}

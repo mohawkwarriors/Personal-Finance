@@ -2357,7 +2357,7 @@ app.post('/api/account-settings', async (req, res) => {
 app.get(['/sw.js', '/api/sw.js'], (req, res) => {
   const distSw = path.join(process.cwd(), 'dist', 'sw.js');
   const pubSw = path.join(process.cwd(), 'public', 'sw.js');
-  const targetPath = (process.env.NODE_ENV === 'production' && fs.existsSync(distSw)) ? distSw : pubSw;
+  const targetPath = (process.env.NODE_ENV !== 'development' && fs.existsSync(distSw)) ? distSw : pubSw;
   if (fs.existsSync(targetPath)) {
     res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
     res.setHeader('Service-Worker-Allowed', '/');
@@ -2390,10 +2390,12 @@ app.get(/^\/workbox-[a-zA-Z0-9_-]+\.js$/, (req, res) => {
 });
 
 app.get(['/manifest.json', '/manifest.webmanifest', '/api/manifest.json'], (req, res) => {
-  const manifestPath = path.join(process.cwd(), 'public', 'manifest.json');
+  const distManifest = path.join(process.cwd(), 'dist', 'manifest.json');
+  const pubManifest = path.join(process.cwd(), 'public', 'manifest.json');
+  const manifestPath = (process.env.NODE_ENV !== 'development' && fs.existsSync(distManifest)) ? distManifest : pubManifest;
   if (fs.existsSync(manifestPath)) {
-    res.setHeader('Content-Type', 'application/manifest+json');
-    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache');
     return res.sendFile(manifestPath);
   }
   res.status(404).send('Manifest not found');
@@ -2408,13 +2410,29 @@ app.get('/twa-manifest.json', (req, res) => {
   res.status(404).send('TWA manifest not found');
 });
 
+app.get('/screenshots/:filename', (req, res) => {
+  const filename = path.basename(req.params.filename || '');
+  if (!filename || !/^[a-zA-Z0-9._-]+\.png$/i.test(filename)) {
+    return res.status(400).send('Invalid screenshot filename');
+  }
+  const distShot = path.join(process.cwd(), 'dist', 'screenshots', filename);
+  const pubShot = path.join(process.cwd(), 'public', 'screenshots', filename);
+  const shotPath = fs.existsSync(distShot) ? distShot : pubShot;
+  if (fs.existsSync(shotPath)) {
+    res.setHeader('Content-Type', 'image/png');
+    res.setHeader('Cache-Control', 'public, max-age=86400');
+    return res.sendFile(shotPath);
+  }
+  res.status(404).send('Screenshot not found');
+});
+
 app.get([
   '/apple-touch-icon.png', '/api/apple-touch-icon.png',
   '/icon.png', '/api/icon.png',
   '/logo.png', '/api/logo.png',
   '/favicon.png', '/api/favicon.png',
   '/favicon.ico', '/api/favicon.ico',
-  '/pwa-192x192.png', '/pwa-512x512.png', '/pwa-maskable-512x512.png'
+  '/pwa-192x192.png', '/pwa-512x512.png', '/pwa-maskable-192x192.png', '/pwa-maskable-512x512.png'
 ], (req, res) => {
   const filename = path.basename(req.path);
   let iconPath = path.join(process.cwd(), 'public', filename);

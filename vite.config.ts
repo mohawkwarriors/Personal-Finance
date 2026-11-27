@@ -52,49 +52,113 @@ export default defineConfig(() => {
       VitePWA({
         registerType: 'autoUpdate',
         manifestFilename: 'manifest.json',
-        includeAssets: ['favicon.svg', 'icon.svg', 'apple-touch-icon.png'],
+        includeAssets: [
+          'favicon.svg',
+          'icon.svg',
+          'apple-touch-icon.png',
+          'pwa-192x192.png',
+          'pwa-512x512.png',
+          'pwa-maskable-192x192.png',
+          'pwa-maskable-512x512.png',
+          'screenshots/mobile-overview.png',
+          'screenshots/desktop-overview.png',
+        ],
         manifest: {
           id: '/',
           name: 'Personal Finance Dashboard',
           short_name: 'Finance',
           description: 'Comprehensive personal finance dashboard with real estate rental property tracking, cash flow, investments, and net worth management.',
-          theme_color: '#09090b',
-          background_color: '#09090b',
+          theme_color: '#16181A',
+          background_color: '#16181A',
           display: 'standalone',
+          display_override: ['standalone', 'minimal-ui'],
           orientation: 'any',
+          prefer_related_applications: false,
           categories: ['finance', 'productivity'],
           lang: 'en',
           dir: 'ltr',
-          start_url: '/',
+          start_url: '/?source=pwa',
           scope: '/',
           icons: [
             {
               src: '/pwa-192x192.png',
               sizes: '192x192',
               type: 'image/png',
-              purpose: 'any'
+              purpose: 'any',
             },
             {
               src: '/pwa-512x512.png',
               sizes: '512x512',
               type: 'image/png',
-              purpose: 'any'
+              purpose: 'any',
+            },
+            {
+              src: '/pwa-maskable-192x192.png',
+              sizes: '192x192',
+              type: 'image/png',
+              purpose: 'maskable',
             },
             {
               src: '/pwa-maskable-512x512.png',
               sizes: '512x512',
               type: 'image/png',
-              purpose: 'maskable'
-            }
-          ]
+              purpose: 'maskable',
+            },
+          ],
+          screenshots: [
+            {
+              src: '/screenshots/mobile-overview.png',
+              sizes: '540x960',
+              type: 'image/png',
+              form_factor: 'narrow',
+              label: 'Mobile Overview Dashboard',
+            },
+            {
+              src: '/screenshots/desktop-overview.png',
+              sizes: '1280x720',
+              type: 'image/png',
+              form_factor: 'wide',
+              label: 'Desktop Overview Dashboard',
+            },
+          ],
+          shortcuts: [
+            {
+              name: 'Overview',
+              short_name: 'Overview',
+              url: '/#tab=overview',
+              icons: [{ src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' }],
+            },
+            {
+              name: 'Net Worth',
+              short_name: 'Net Worth',
+              url: '/#tab=networth',
+              icons: [{ src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' }],
+            },
+            {
+              name: 'Spending',
+              short_name: 'Spending',
+              url: '/#tab=spending',
+              icons: [{ src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' }],
+            },
+            {
+              name: 'Cash Flow',
+              short_name: 'Cash',
+              url: '/#tab=cash',
+              icons: [{ src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' }],
+            },
+          ],
         },
         workbox: {
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
+          navigateFallback: '/index.html',
+          navigateFallbackDenylist: [/^\/api\//],
+          clientsClaim: true,
+          skipWaiting: true,
         },
         devOptions: {
           enabled: false,
-        }
+        },
       })
     ],
     resolve: {

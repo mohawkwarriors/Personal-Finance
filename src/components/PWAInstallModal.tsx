@@ -34,11 +34,21 @@ interface PWAInstallModalProps {
 
 export const PWAInstallModal: React.FC<PWAInstallModalProps> = ({ isOpen, onClose }) => {
   const modalRef = useModalBehavior(isOpen, onClose);
-  const { isInstallable, isInstalled, isIOS, isAndroid, install } = usePWAInstall();
+  const {
+    isInstallable,
+    isInstalled,
+    isIOS,
+    isAndroid,
+    isSecureContext,
+    hasServiceWorker,
+    manifestLoaded,
+    install,
+  } = usePWAInstall();
   const [activeTab, setActiveTab] = useState<'pwa' | 'apk' | 'ios' | 'zimaos'>(isIOS ? 'ios' : 'pwa');
   const [hasCopiedWorkflow, setHasCopiedWorkflow] = useState(false);
   const [hasCopiedSvgUrl, setHasCopiedSvgUrl] = useState(false);
   const [hasCopiedPngUrl, setHasCopiedPngUrl] = useState(false);
+  const [hasCopiedOrigin, setHasCopiedOrigin] = useState(false);
   const [installStatus, setInstallStatus] = useState<string | null>(null);
   const [iconError, setIconError] = useState(false);
 
@@ -59,20 +69,29 @@ export const PWAInstallModal: React.FC<PWAInstallModalProps> = ({ isOpen, onClos
     setHasCopiedPngUrl(true);
     setTimeout(() => setHasCopiedPngUrl(false), 2000);
   };
+
+  const copyOriginUrl = () => {
+    if (!currentAppUrl) return;
+    navigator.clipboard.writeText(currentAppUrl);
+    setHasCopiedOrigin(true);
+    setTimeout(() => setHasCopiedOrigin(false), 2000);
+  };
   const pwaBuilderUrl = `https://www.pwabuilder.com/?url=${encodeURIComponent(currentAppUrl || 'https://ais-pre-lc36to6x5wa35gb2utyeub-393379263483.us-west1.run.app')}`;
 
   const handleInstallClick = async () => {
     if (isInstallable) {
-      setInstallStatus('Prompting Android install...');
+      setInstallStatus('Opening native Chrome Web App installer...');
       const accepted = await install();
       if (accepted) {
-        setInstallStatus('Installed successfully!');
+        setInstallStatus('Installed as Android Chrome Web App!');
         setTimeout(() => onClose(), 1500);
       } else {
-        setInstallStatus('Prompt dismissed. You can also use the Chrome menu.');
+        setInstallStatus('Prompt dismissed. You can tap Chrome menu (⋮) → Install app anytime.');
       }
+    } else if (!isSecureContext) {
+      setInstallStatus('Blocked by plain HTTP: Chrome Android requires HTTPS (or the chrome://flags origin override below) to install a real Web App instead of a shortcut.');
     } else {
-      setInstallStatus('To install on Android: Tap Chrome menu (⋮) -> Install App / Add to Home screen.');
+      setInstallStatus('Open Chrome menu (⋮) → "Install app" (wait 2–3 seconds after page load if Chrome is still verifying the service worker).');
     }
   };
 
@@ -149,6 +168,7 @@ jobs:
             </div>
           </div>
           <button
+            type="button"
             onClick={onClose}
             className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-100 hover:bg-[#27272A] transition cursor-pointer"
             aria-label="Close"
@@ -158,11 +178,12 @@ jobs:
         </div>
 
         {/* Navigation Tabs */}
-        <div className="flex border-b border-[#27272A] px-4 sm:px-5 bg-[#18181B]/30 shrink-0">
+        <div className="flex overflow-x-auto no-scrollbar border-b border-[#27272A] px-4 sm:px-5 bg-[#18181B]/30 shrink-0">
           <button
+            type="button"
             onClick={() => setActiveTab('pwa')}
             className={clsx(
-              "py-3 px-3 text-xs sm:text-sm font-medium border-b-2 transition flex items-center gap-2 cursor-pointer",
+              "py-3 px-3 text-xs sm:text-sm font-medium border-b-2 transition flex items-center gap-2 cursor-pointer whitespace-nowrap shrink-0",
               activeTab === 'pwa'
                 ? "border-emerald-500 text-emerald-400 font-semibold"
                 : "border-transparent text-zinc-400 hover:text-zinc-200"
@@ -173,9 +194,10 @@ jobs:
           </button>
 
           <button
+            type="button"
             onClick={() => setActiveTab('apk')}
             className={clsx(
-              "py-3 px-3 text-xs sm:text-sm font-medium border-b-2 transition flex items-center gap-2 cursor-pointer",
+              "py-3 px-3 text-xs sm:text-sm font-medium border-b-2 transition flex items-center gap-2 cursor-pointer whitespace-nowrap shrink-0",
               activeTab === 'apk'
                 ? "border-emerald-500 text-emerald-400 font-semibold"
                 : "border-transparent text-zinc-400 hover:text-zinc-200"
@@ -186,9 +208,10 @@ jobs:
           </button>
 
           <button
+            type="button"
             onClick={() => setActiveTab('ios')}
             className={clsx(
-              "py-3 px-3 text-xs sm:text-sm font-medium border-b-2 transition flex items-center gap-2 cursor-pointer",
+              "py-3 px-3 text-xs sm:text-sm font-medium border-b-2 transition flex items-center gap-2 cursor-pointer whitespace-nowrap shrink-0",
               activeTab === 'ios'
                 ? "border-emerald-500 text-emerald-400 font-semibold"
                 : "border-transparent text-zinc-400 hover:text-zinc-200"
@@ -199,9 +222,10 @@ jobs:
           </button>
 
           <button
+            type="button"
             onClick={() => setActiveTab('zimaos')}
             className={clsx(
-              "py-3 px-3 text-xs sm:text-sm font-medium border-b-2 transition flex items-center gap-2 cursor-pointer",
+              "py-3 px-3 text-xs sm:text-sm font-medium border-b-2 transition flex items-center gap-2 cursor-pointer whitespace-nowrap shrink-0",
               activeTab === 'zimaos'
                 ? "border-emerald-500 text-emerald-400 font-semibold"
                 : "border-transparent text-zinc-400 hover:text-zinc-200"
@@ -228,6 +252,72 @@ jobs:
                 </div>
               </div>
 
+              {/* Live WebAPK Readiness Diagnostics */}
+              <div className="p-3.5 rounded-xl bg-[#18181B] border border-[#27272A] space-y-2.5">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400 block">
+                  Chrome WebAPK Readiness ({currentAppUrl || 'current host'})
+                </span>
+                <div className="grid grid-cols-2 gap-2 text-xs">
+                  <div className="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-[#121214] border border-[#27272A]">
+                    <span className="text-zinc-300">HTTPS Secure</span>
+                    <span className={isSecureContext ? 'text-emerald-400 font-semibold' : 'text-amber-400 font-semibold'}>
+                      {isSecureContext ? 'Ready' : 'HTTP Only'}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-[#121214] border border-[#27272A]">
+                    <span className="text-zinc-300">Service Worker</span>
+                    <span className={hasServiceWorker ? 'text-emerald-400 font-semibold' : 'text-amber-400 font-semibold'}>
+                      {hasServiceWorker ? 'Active' : 'Inactive'}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-[#121214] border border-[#27272A]">
+                    <span className="text-zinc-300">Web Manifest</span>
+                    <span className={manifestLoaded ? 'text-emerald-400 font-semibold' : 'text-amber-400 font-semibold'}>
+                      {manifestLoaded ? 'Valid PNGs' : 'Missing'}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-[#121214] border border-[#27272A]">
+                    <span className="text-zinc-300">Install Prompt</span>
+                    <span className={isInstallable ? 'text-emerald-400 font-semibold' : 'text-zinc-400 font-medium'}>
+                      {isInstallable ? 'Ready' : isInstalled ? 'Installed' : 'Waiting'}
+                    </span>
+                  </div>
+                </div>
+
+                {!isSecureContext && (
+                  <div className="p-3 rounded-lg bg-amber-500/10 border border-amber-500/25 text-xs text-amber-200 space-y-2">
+                    <strong className="text-amber-300 block font-semibold">
+                      Why Chrome shows &quot;Add shortcut&quot; instead of &quot;Install app&quot;:
+                    </strong>
+                    <p className="text-amber-100/90 leading-relaxed">
+                      You are viewing this app over plain <code>http://</code>. Android Chrome only mints a standalone Chrome Web App (WebAPK) over <strong>HTTPS</strong>.
+                    </p>
+                    <ul className="list-disc pl-4 space-y-1 text-amber-100/85">
+                      <li><strong>Best (Permanent HTTPS):</strong> Access via <strong>Tailscale Serve (HTTPS)</strong>, <strong>Cloudflare Tunnel</strong>, or a reverse proxy with Let&apos;s Encrypt.</li>
+                      <li>
+                        <strong>Quick LAN Override in Android Chrome:</strong> Open{' '}
+                        <code className="text-amber-200">chrome://flags/#unsafely-treat-insecure-origin-as-secure</code>, enable it, add your origin below, and relaunch Chrome:
+                      </li>
+                    </ul>
+                    {currentAppUrl && (
+                      <div className="flex items-center gap-2 pt-0.5">
+                        <code className="flex-1 px-2.5 py-1.5 rounded bg-black/40 border border-amber-500/20 text-[11px] text-amber-200 truncate">
+                          {currentAppUrl}
+                        </code>
+                        <button
+                          type="button"
+                          onClick={copyOriginUrl}
+                          className="px-2.5 py-1.5 rounded bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-500/30 text-[11px] font-semibold flex items-center gap-1 cursor-pointer shrink-0"
+                        >
+                          {hasCopiedOrigin ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                          <span>{hasCopiedOrigin ? 'Copied' : 'Copy'}</span>
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+
               {/* Direct Install Button */}
               <div className="p-4 rounded-xl bg-[#18181B] border border-[#27272A] space-y-3">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -236,6 +326,7 @@ jobs:
                     <span className="text-xs text-zinc-400">Install onto your Android home screen right now</span>
                   </div>
                   <button
+                    type="button"
                     onClick={handleInstallClick}
                     className="px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 active:scale-95 text-zinc-950 font-bold text-xs sm:text-sm transition flex items-center justify-center gap-2 shadow-lg shadow-emerald-500/20 cursor-pointer shrink-0"
                   >

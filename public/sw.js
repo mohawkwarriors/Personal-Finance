@@ -46,22 +46,35 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Never intercept or cache API requests, Vite development files, or preview/local environments
+  // Never intercept API requests or Vite HMR/dev module paths
   if (
     url.pathname.startsWith('/api/') ||
     url.pathname.startsWith('/@') ||
     url.pathname.startsWith('/src/') ||
     url.pathname.startsWith('/node_modules/') ||
     url.pathname.includes('?v=') ||
-    url.search.includes('import') ||
-    url.hostname.includes('run.app') ||
-    url.hostname === 'localhost' ||
-    url.hostname === '127.0.0.1'
+    url.search.includes('import')
   ) {
     return;
   }
 
-  // Stale-while-revalidate for static assets and shell navigation
+  // Network-first with offline shell fallback for SPA navigations (ensures WebAPK start_url works offline)
+  if (request.mode === 'navigate') {
+    event.respondWith(
+      fetch(request)
+        .then((networkResponse) => {
+          if (networkResponse && networkResponse.status === 200) {
+            const clone = networkResponse.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put('/', clone));
+          }
+          return networkResponse;
+        })
+        .catch(() => caches.match('/') || caches.match(request))
+    );
+    return;
+  }
+
+  // Stale-while-revalidate for static assets
   event.respondWith(
     caches.match(request).then((cachedResponse) => {
       const fetchPromise = fetch(request)
