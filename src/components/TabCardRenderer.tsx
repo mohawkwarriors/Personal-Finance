@@ -421,9 +421,9 @@ const MemoizedCardSlot = React.memo<MemoizedCardSlotProps>(
     if (isMobile) {
       const hasChart = isGraphicOrChartCard(cardId, height);
       if (height === 1) {
-        if (activeDensity === 'compact') baseHeightPx = mobileTwoUp ? 78 : 84;
-        else if (activeDensity === 'spacious') baseHeightPx = mobileTwoUp ? 102 : 112;
-        else baseHeightPx = mobileTwoUp ? 88 : 96;
+        if (activeDensity === 'compact') baseHeightPx = mobileTwoUp ? 86 : 92;
+        else if (activeDensity === 'spacious') baseHeightPx = mobileTwoUp ? 110 : 120;
+        else baseHeightPx = mobileTwoUp ? 96 : 104;
       } else if (hasChart) {
         if (activeDensity === 'compact') {
           baseHeightPx = height === 2 ? 216 : height === 3 ? 296 : 368;

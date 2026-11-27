@@ -1413,7 +1413,10 @@ export function RentalTaxDepreciationCard({
             <FileText className="w-4 h-4" />
           </div>
           <div className="min-w-0">
-            <h2 className="font-bold text-xs sm:text-base text-[#F4F4F5] truncate">Schedule E Tax Shield & Depreciation</h2>
+            <h2 className="font-bold text-xs sm:text-base text-[#F4F4F5] truncate">
+              <span className="sm:hidden">Schedule E Tax Shield</span>
+              <span className="hidden sm:inline">Schedule E Tax Shield &amp; Depreciation</span>
+            </h2>
             <p className="text-[11px] sm:text-xs text-[#A1A1AA] truncate">
               {recoveryYears}-Year {property.propertyType === 'commercial' ? 'Commercial' : 'Residential'} MACRS Asset Depreciation
             </p>

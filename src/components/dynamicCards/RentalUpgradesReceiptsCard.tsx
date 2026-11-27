@@ -216,12 +216,12 @@ ${upgrades
   return (
     <div className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
       {/* Streamlined Header */}
-      <div className="flex flex-wrap items-center justify-between gap-2 shrink-0 mb-2 sm:mb-3 pb-2 border-b border-[#27272A]">
-        <div className="flex items-center gap-2.5 min-w-0 flex-1">
-          <div className="w-8 h-8 rounded-xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-400 shrink-0">
-            <Hammer className="w-4 h-4" />
+      <div className="flex flex-wrap items-center justify-between gap-1.5 sm:gap-2 shrink-0 mb-2 sm:mb-3 pb-2 border-b border-[#27272A]">
+        <div className="flex items-center gap-2 sm:gap-2.5 min-w-0 flex-1">
+          <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-400 shrink-0">
+            <Hammer className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
           </div>
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1">
             <h2 className="font-bold text-xs sm:text-base text-[#F4F4F5] truncate">Rental Expenses</h2>
             <p className="text-[11px] sm:text-xs text-[#A1A1AA] truncate">
               {summary.upgradesCount} items · ${summary.totalSpent.toLocaleString()} spent
@@ -229,12 +229,12 @@ ${upgrades
           </div>
         </div>
 
-        <div className="flex items-center gap-1.5 shrink-0">
+        <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
           <button
             type="button"
             onClick={() => setIsTaxSummaryOpen(true)}
             aria-label="View Schedule E Tax Packet"
-            className="px-2 py-1 sm:px-2.5 sm:py-1 rounded-lg text-xs font-medium bg-[#27272A] hover:bg-[#3F3F46] text-[#A1A1AA] hover:text-[#F4F4F5] border border-[#3F3F46] transition flex items-center gap-1.5 cursor-pointer"
+            className="px-1.5 py-1 sm:px-2.5 sm:py-1 rounded-lg text-xs font-medium bg-[#27272A] hover:bg-[#3F3F46] text-[#A1A1AA] hover:text-[#F4F4F5] border border-[#3F3F46] transition flex items-center gap-1.5 cursor-pointer"
             title="View Schedule E Tax Packet"
           >
             <FileText className="w-3.5 h-3.5 text-amber-400" />
@@ -245,7 +245,7 @@ ${upgrades
             type="button"
             onClick={handleExportCSV}
             aria-label="Export CSV for Tax Filing"
-            className="px-2 py-1 sm:px-2.5 sm:py-1 rounded-lg text-xs font-medium bg-[#27272A] hover:bg-[#3F3F46] text-[#A1A1AA] hover:text-[#F4F4F5] border border-[#3F3F46] transition flex items-center gap-1.5 cursor-pointer"
+            className="px-1.5 py-1 sm:px-2.5 sm:py-1 rounded-lg text-xs font-medium bg-[#27272A] hover:bg-[#3F3F46] text-[#A1A1AA] hover:text-[#F4F4F5] border border-[#3F3F46] transition flex items-center gap-1.5 cursor-pointer"
             title="Export CSV for Tax Filing"
           >
             <Download className="w-3.5 h-3.5 text-emerald-400" />
@@ -258,7 +258,7 @@ ${upgrades
               setEditingUpgrade(null);
               setIsAddModalOpen(true);
             }}
-            className="px-2.5 py-1 sm:py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white transition flex items-center gap-1 shadow-sm cursor-pointer whitespace-nowrap"
+            className="px-2 py-1 sm:px-2.5 sm:py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white transition flex items-center gap-1 shadow-sm cursor-pointer whitespace-nowrap"
           >
             <Plus className="w-3.5 h-3.5" />
             <span className="text-[11px]">Add</span>

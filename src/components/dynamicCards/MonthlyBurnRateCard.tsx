@@ -185,7 +185,7 @@ export const MonthlyBurnRateCard: React.FC<MonthlyBurnRateCardProps> = React.mem
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-1.5 min-w-0">
                 <h2 className="font-semibold text-xs sm:text-sm text-[#F4F4F5] leading-tight truncate">
-                  <span className="sm:hidden">Burn Rate (12M)</span>
+                  <span className="sm:hidden">Burn Rate</span>
                   <span className="hidden sm:inline">{title}</span>
                 </h2>
                 {!isSmall && (

@@ -416,8 +416,13 @@ export const SavingsRateCard: React.FC<CardProps> = ({
           </div>
           <span className={clsx("text-xs md:text-sm font-medium truncate", THEME.textSecondary)}>Monthly Savings Rate</span>
         </div>
-        <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-teal-500/10 text-teal-400 border border-teal-500/20 shrink-0">
-          {isSimpleFinConnected ? 'Live Delta' : 'Benchmark: 20%+'}
+        <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-teal-500/10 text-teal-400 border border-teal-500/20 shrink-0 whitespace-nowrap">
+          {isSimpleFinConnected ? 'Live Delta' : (
+            <>
+              <span className="hidden sm:inline">Benchmark: 20%+</span>
+              <span className="sm:hidden">Goal 20%+</span>
+            </>
+          )}
         </span>
       </div>
 
