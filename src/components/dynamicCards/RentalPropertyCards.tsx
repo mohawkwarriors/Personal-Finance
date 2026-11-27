@@ -672,18 +672,21 @@ export function RentalCashflowPnlCard({
       </div>
 
       {/* Top Banner KPI */}
-      <div className={clsx("rounded-xl bg-gradient-to-r from-emerald-950/40 via-[#18181B] to-[#18181B] border border-emerald-500/30 flex items-center justify-between gap-3 shrink-0", (isH2 || height === 3) ? "p-2 mb-1.5" : "p-2.5 sm:p-3.5 mb-2 sm:mb-3")}>
-        <div>
-          <span className="text-[10px] sm:text-xs uppercase font-semibold text-emerald-400 block tracking-wider">
+      <div className={clsx("rounded-xl bg-[var(--pf-pos-bg)] border border-[var(--pf-pos)]/30 flex items-center justify-between gap-3 shrink-0", (isH2 || height === 3) ? "p-2.5 mb-1.5" : "p-2.5 sm:p-3.5 mb-2 sm:mb-3")}>
+        <div className="min-w-0">
+          <span className="text-[10px] sm:text-xs uppercase font-semibold text-[var(--pf-pos-ink)] block tracking-wider">
             Net {viewMode === 'annual' ? 'Annual' : 'Monthly'} Cash Flow
           </span>
-          <span className={clsx("font-bold text-[#F4F4F5] block mt-0.5", (isH2 || height === 3) ? "text-base sm:text-xl" : "text-lg sm:text-2xl")}>
+          <span className={clsx("font-bold text-[var(--pf-ink)] block mt-0.5", (isH2 || height === 3) ? "text-base sm:text-xl" : "text-lg sm:text-2xl")}>
             <CurrencyDisplay value={Math.round(netCashFlow)} showSign="always" showCents={false} animate compactLargeOnMobile={false} />
           </span>
         </div>
-        <div className="text-right">
-          <span className="text-[10px] sm:text-[11px] text-[#A1A1AA] block">Net Operating Income (NOI)</span>
-          <span className="text-xs sm:text-base font-semibold text-[#F4F4F5]">
+        <div className="text-right shrink-0">
+          <span className="text-[10px] sm:text-[11px] text-[var(--pf-ink-sec)] block">
+            <span className="sm:hidden">NOI</span>
+            <span className="hidden sm:inline">Net Operating Income (NOI)</span>
+          </span>
+          <span className="text-xs sm:text-base font-semibold text-[var(--pf-ink)]">
             <CurrencyDisplay value={Math.round(viewMode === 'annual' ? metrics.annualNOI : metrics.monthlyNOI)} showSign="always" showCents={false} animate compactLargeOnMobile={false} />
           </span>
         </div>
@@ -1186,8 +1189,10 @@ export function RentalMaintenanceCapexCard({
         </div>
 
         <button
+          type="button"
+          aria-label="Log repair or maintenance expense"
           onClick={() => setIsModalOpen(true)}
-          className="px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-lg border border-amber-500/30 bg-amber-500/10 hover:bg-amber-500/20 text-xs text-amber-400 transition-all flex items-center gap-1 shrink-0"
+          className="px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-lg border border-amber-500/30 bg-amber-500/10 hover:bg-amber-500/20 text-xs text-amber-400 transition-all flex items-center gap-1 shrink-0 cursor-pointer"
         >
           <Plus className="w-3.5 h-3.5" />
           <span className="hidden sm:inline">Log Repair</span>
@@ -1478,18 +1483,21 @@ export function RentalStatCashflowCard({ property, upgrades, maintenanceExpenses
   const isH1 = height === 1;
   return (
     <div className={clsx("w-full h-full flex flex-col justify-between select-text min-w-0", padding)}>
-      <div className="flex items-center justify-between gap-2 min-w-0">
-        <span className="text-[11px] sm:text-xs text-[#A1A1AA] uppercase font-semibold tracking-wider truncate">Net Rental Cashflow</span>
-        <div className="w-7 h-7 rounded-lg bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400 shrink-0">
-          <DollarSign className="w-3.5 h-3.5" />
+      <div className="flex items-center justify-between gap-1.5 sm:gap-2 min-w-0">
+        <span className="text-[11px] sm:text-xs text-[#A1A1AA] uppercase font-semibold tracking-wider truncate">
+          <span className="sm:hidden">Cashflow</span>
+          <span className="hidden sm:inline">Net Rental Cashflow</span>
+        </span>
+        <div className="w-6 h-6 sm:w-7 sm:h-7 rounded-lg bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400 shrink-0">
+          <DollarSign className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
         </div>
       </div>
-      <div className="flex items-baseline justify-between gap-2 min-w-0">
-        <span className={clsx(isH1 ? "text-sm sm:text-xl" : "text-xl sm:text-2xl", "font-bold text-emerald-400 tabular-nums shrink-0 whitespace-nowrap inline-flex items-baseline")}>
+      <div className="flex flex-col sm:flex-row sm:items-baseline sm:justify-between gap-0.5 sm:gap-2 min-w-0">
+        <span className={clsx(isH1 ? "text-base sm:text-xl" : "text-xl sm:text-2xl", "font-bold text-emerald-400 tabular-nums shrink-0 whitespace-nowrap inline-flex items-baseline leading-tight")}>
           <CurrencyDisplay value={metrics.monthlyNetCashFlow} showSign="always" showCents={false} animate compactLargeOnMobile={false} />
-          <span className="text-xs text-[#A1A1AA] font-normal">/mo</span>
+          <span className="text-[11px] sm:text-xs text-[#A1A1AA] font-normal">/mo</span>
         </span>
-        <span className="text-[10px] text-emerald-400 font-semibold tabular-nums px-1.5 py-0.5 rounded bg-emerald-500/10 border border-emerald-500/20 min-w-0 truncate text-right">
+        <span className="text-[10px] text-emerald-400 font-semibold tabular-nums sm:px-1.5 sm:py-0.5 sm:rounded sm:bg-emerald-500/10 sm:border sm:border-emerald-500/20 min-w-0 truncate sm:text-right">
           +${metrics.annualNetCashFlow.toLocaleString()}/yr
         </span>
       </div>
@@ -1504,17 +1512,20 @@ export function RentalStatEquityCard({ property, upgrades, maintenanceExpenses, 
   const isH1 = height === 1;
   return (
     <div className={clsx("w-full h-full flex flex-col justify-between select-text min-w-0", padding)}>
-      <div className="flex items-center justify-between gap-2 min-w-0">
-        <span className="text-[11px] sm:text-xs text-[#A1A1AA] uppercase font-semibold tracking-wider truncate">Property Equity</span>
-        <div className="w-7 h-7 rounded-lg bg-blue-500/10 border border-blue-500/20 flex items-center justify-center text-blue-400 shrink-0">
-          <Home className="w-3.5 h-3.5" />
+      <div className="flex items-center justify-between gap-1.5 sm:gap-2 min-w-0">
+        <span className="text-[11px] sm:text-xs text-[#A1A1AA] uppercase font-semibold tracking-wider truncate">
+          <span className="sm:hidden">Equity</span>
+          <span className="hidden sm:inline">Property Equity</span>
+        </span>
+        <div className="w-6 h-6 sm:w-7 sm:h-7 rounded-lg bg-blue-500/10 border border-blue-500/20 flex items-center justify-center text-blue-400 shrink-0">
+          <Home className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
         </div>
       </div>
-      <div className="flex items-baseline justify-between gap-2 min-w-0">
-        <span className={clsx(isH1 ? "text-sm sm:text-xl" : "text-xl sm:text-2xl", "font-bold text-[#F4F4F5] tabular-nums shrink-0 whitespace-nowrap")}>
+      <div className="flex flex-col sm:flex-row sm:items-baseline sm:justify-between gap-0.5 sm:gap-2 min-w-0">
+        <span className={clsx(isH1 ? "text-base sm:text-xl" : "text-xl sm:text-2xl", "font-bold text-[#F4F4F5] tabular-nums shrink-0 whitespace-nowrap leading-tight")}>
           <CurrencyDisplay value={metrics.equity} showCents={false} animate compactLargeOnMobile={false} />
         </span>
-        <span className="text-[10px] text-emerald-400 font-semibold min-w-0 truncate text-right">
+        <span className="text-[10px] text-emerald-400 font-semibold min-w-0 truncate sm:text-right">
           {isCash ? '100% Free & Clear' : `${metrics.loanToValue.toFixed(1)}% LTV`}
         </span>
       </div>
@@ -1529,17 +1540,20 @@ export function RentalStatOccupancyCard({ property, upgrades, maintenanceExpense
   const isH1 = height === 1;
   return (
     <div className={clsx("w-full h-full flex flex-col justify-between select-text min-w-0", padding)}>
-      <div className="flex items-center justify-between gap-2 min-w-0">
-        <span className="text-[11px] sm:text-xs text-[#A1A1AA] uppercase font-semibold tracking-wider truncate">Occupancy Rate</span>
-        <div className="w-7 h-7 rounded-lg bg-purple-500/10 border border-purple-500/20 flex items-center justify-center text-purple-400 shrink-0">
-          <Users className="w-3.5 h-3.5" />
+      <div className="flex items-center justify-between gap-1.5 sm:gap-2 min-w-0">
+        <span className="text-[11px] sm:text-xs text-[#A1A1AA] uppercase font-semibold tracking-wider truncate">
+          <span className="sm:hidden">Occupancy</span>
+          <span className="hidden sm:inline">Occupancy Rate</span>
+        </span>
+        <div className="w-6 h-6 sm:w-7 sm:h-7 rounded-lg bg-purple-500/10 border border-purple-500/20 flex items-center justify-center text-purple-400 shrink-0">
+          <Users className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
         </div>
       </div>
-      <div className="flex items-baseline justify-between gap-2 min-w-0">
-        <span className={clsx(isH1 ? "text-sm sm:text-xl" : "text-xl sm:text-2xl", "font-bold text-[#F4F4F5] tabular-nums shrink-0 whitespace-nowrap")}>
+      <div className="flex flex-col sm:flex-row sm:items-baseline sm:justify-between gap-0.5 sm:gap-2 min-w-0">
+        <span className={clsx(isH1 ? "text-base sm:text-xl" : "text-xl sm:text-2xl", "font-bold text-[#F4F4F5] tabular-nums shrink-0 whitespace-nowrap leading-tight")}>
           {Math.round(metrics.occupancyRate)}%
         </span>
-        <span className="text-[10px] text-emerald-400 font-semibold tabular-nums min-w-0 truncate text-right">
+        <span className="text-[10px] text-emerald-400 font-semibold tabular-nums min-w-0 truncate sm:text-right">
           {occupiedCount}/{property.units.length} Units ({occupiedCount === property.units.length ? 'Full' : `${property.units.length - occupiedCount} Vacant`})
         </span>
       </div>
@@ -1553,18 +1567,21 @@ export function RentalStatGrossIncomeCard({ property, upgrades, maintenanceExpen
   const isH1 = height === 1;
   return (
     <div className={clsx("w-full h-full flex flex-col justify-between select-text min-w-0", padding)}>
-      <div className="flex items-center justify-between gap-2 min-w-0">
-        <span className="text-[11px] sm:text-xs text-[#A1A1AA] uppercase font-semibold tracking-wider truncate">Gross Rental Inflow</span>
-        <div className="w-7 h-7 rounded-lg bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-400 shrink-0">
-          <Building className="w-3.5 h-3.5" />
+      <div className="flex items-center justify-between gap-1.5 sm:gap-2 min-w-0">
+        <span className="text-[11px] sm:text-xs text-[#A1A1AA] uppercase font-semibold tracking-wider truncate">
+          <span className="sm:hidden">Gross Rent</span>
+          <span className="hidden sm:inline">Gross Rental Inflow</span>
+        </span>
+        <div className="w-6 h-6 sm:w-7 sm:h-7 rounded-lg bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-400 shrink-0">
+          <Building className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
         </div>
       </div>
-      <div className="flex items-baseline justify-between gap-2 min-w-0">
-        <span className={clsx(isH1 ? "text-sm sm:text-xl" : "text-xl sm:text-2xl", "font-bold text-[#F4F4F5] tabular-nums shrink-0 whitespace-nowrap inline-flex items-baseline")}>
+      <div className="flex flex-col sm:flex-row sm:items-baseline sm:justify-between gap-0.5 sm:gap-2 min-w-0">
+        <span className={clsx(isH1 ? "text-base sm:text-xl" : "text-xl sm:text-2xl", "font-bold text-[#F4F4F5] tabular-nums shrink-0 whitespace-nowrap inline-flex items-baseline leading-tight")}>
           <CurrencyDisplay value={metrics.grossMonthlyRent} showCents={false} animate compactLargeOnMobile={false} />
-          <span className="text-xs text-[#A1A1AA] font-normal">/mo</span>
+          <span className="text-[11px] sm:text-xs text-[#A1A1AA] font-normal">/mo</span>
         </span>
-        <span className="text-[10px] text-[#A1A1AA] tabular-nums min-w-0 truncate text-right">
+        <span className="text-[10px] text-[#A1A1AA] tabular-nums min-w-0 truncate sm:text-right">
           ${metrics.annualGrossRent.toLocaleString()}/yr
         </span>
       </div>
@@ -1728,7 +1745,7 @@ export function RentalCashflowTrendCard({
       )}
 
       {/* Responsive Graph Container */}
-      <div className="w-full flex-1 min-h-0 mt-1 relative">
+      <div className="w-full h-[185px] md:h-auto md:flex-1 md:min-h-0 mt-1 relative">
         <ResponsiveContainer width="100%" height="100%" debounce={60}>
           {chartType === 'area' ? (
             <AreaChart data={chartData} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
@@ -1739,7 +1756,7 @@ export function RentalCashflowTrendCard({
                 </linearGradient>
               </defs>
               <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#27272A" />
-              <XAxis dataKey="month" stroke="#71717A" fontSize={10} tickLine={false} axisLine={false} />
+              <XAxis dataKey="month" stroke="#71717A" fontSize={10} tickLine={false} axisLine={false} minTickGap={22} />
               <YAxis
                 width={48}
                 stroke="#71717A"
@@ -1777,7 +1794,7 @@ export function RentalCashflowTrendCard({
           ) : (
             <BarChart data={chartData} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
               <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#27272A" />
-              <XAxis dataKey="month" stroke="#71717A" fontSize={10} tickLine={false} axisLine={false} />
+              <XAxis dataKey="month" stroke="#71717A" fontSize={10} tickLine={false} axisLine={false} minTickGap={22} />
               <YAxis
                 width={48}
                 stroke="#71717A"
@@ -1998,7 +2015,7 @@ export function RentalEquityOverTimeCard({
       )}
 
       {/* Chart Canvas */}
-      <div className="w-full flex-1 min-h-0 mt-1 relative">
+      <div className="w-full h-[185px] md:h-auto md:flex-1 md:min-h-0 mt-1 relative">
         <ResponsiveContainer width="100%" height="100%" debounce={60}>
           <AreaChart data={projectionData} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
             <defs>
@@ -2012,7 +2029,7 @@ export function RentalEquityOverTimeCard({
               </linearGradient>
             </defs>
             <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#27272A" />
-            <XAxis dataKey="year" stroke="#71717A" fontSize={10} tickLine={false} axisLine={false} />
+            <XAxis dataKey="year" stroke="#71717A" fontSize={10} tickLine={false} axisLine={false} minTickGap={24} />
             <YAxis
               width={48}
               stroke="#71717A"

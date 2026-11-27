@@ -149,7 +149,7 @@ export const AssetAllocationTargetsCard: React.FC<CardProps> = ({
             <span>Actual Allocation vs Target Model</span>
             <span className="text-emerald-400 font-semibold">{isSimpleFinConnected ? 'Live Holdings' : 'Tight Drift'}</span>
           </div>
-          <div className="w-full flex-1 min-h-[100px] relative">
+          <div className="w-full h-[155px] md:h-auto md:flex-1 md:min-h-[100px] relative">
             <ResponsiveContainer width="100%" height="100%" debounce={60}>
               <BarChart data={compareData} margin={{ top: 5, right: 5, bottom: 0, left: 0 }}>
                 <XAxis dataKey="cat" tick={{ fill: '#A1A1AA', fontSize: 10 }} axisLine={false} tickLine={false} />
@@ -262,7 +262,7 @@ export const DividendCalendarCard: React.FC<CardProps> = ({
             <span>Quarterly Reinvested Distributions</span>
             <span className="text-amber-400 font-semibold">{isSimpleFinConnected ? 'Synced' : '100% DRIP'}</span>
           </div>
-          <div className="w-full flex-1 min-h-[100px] relative">
+          <div className="w-full h-[155px] md:h-auto md:flex-1 md:min-h-[100px] relative">
             <ResponsiveContainer width="100%" height="100%" debounce={60}>
               <BarChart data={divData} margin={{ top: 5, right: 5, bottom: 0, left: 0 }}>
                 <XAxis dataKey="q" tick={{ fill: '#A1A1AA', fontSize: 10 }} axisLine={false} tickLine={false} />

@@ -25,43 +25,43 @@ export function getCardPadding(height: CardHeight, densityInput?: string): strin
   if (density === 'compact') {
     switch (height) {
       case 1:
-        return 'px-3.5 py-2.5 sm:px-4 sm:py-3';
+        return 'px-2.5 py-2 sm:px-4 sm:py-3';
       case 2:
-        return 'p-3.5 sm:px-4.5 sm:py-4';
+        return 'p-3 sm:px-4.5 sm:py-4';
       case 3:
-        return 'p-3.5 sm:px-5 sm:py-4.5';
+        return 'p-3 sm:px-5 sm:py-4.5';
       case 4:
-        return 'p-4 sm:px-5.5 sm:py-5';
+        return 'p-3.5 sm:px-5.5 sm:py-5';
       default:
-        return 'p-3.5 sm:px-4.5 sm:py-4';
+        return 'p-3 sm:px-4.5 sm:py-4';
     }
   }
   if (density === 'spacious') {
     switch (height) {
       case 1:
-        return 'px-4 py-3 sm:px-6 sm:py-3.5';
+        return 'px-3.5 py-2.5 sm:px-6 sm:py-3.5';
       case 2:
-        return 'p-4.5 sm:px-7 sm:py-6';
+        return 'p-4 sm:px-7 sm:py-6';
       case 3:
-        return 'p-5 sm:px-8 sm:py-6.5';
+        return 'p-4.5 sm:px-8 sm:py-6.5';
       case 4:
-        return 'p-5.5 sm:px-8 sm:py-7';
+        return 'p-5 sm:px-8 sm:py-7';
       default:
-        return 'p-4.5 sm:px-7 sm:py-6';
+        return 'p-4 sm:px-7 sm:py-6';
     }
   }
   // 'comfortable' (default)
   switch (height) {
     case 1:
-      return 'px-3.5 py-3 sm:px-5 sm:py-3.5';
+      return 'px-3 py-2.5 sm:px-5 sm:py-3.5';
     case 2:
-      return 'p-4 sm:px-5.5 sm:py-5';
+      return 'p-3.5 sm:px-5.5 sm:py-5';
     case 3:
-      return 'p-4 sm:px-6 sm:py-5.5';
+      return 'p-3.5 sm:px-6 sm:py-5.5';
     case 4:
-      return 'p-4.5 sm:px-6.5 sm:py-6';
+      return 'p-4 sm:px-6.5 sm:py-6';
     default:
-      return 'p-4 sm:px-5.5 sm:py-5';
+      return 'p-3.5 sm:px-5.5 sm:py-5';
   }
 }
 
@@ -423,7 +423,7 @@ export function getCardColSpanClass(
         ? 'col-span-6 md:col-span-6 lg:col-span-4'
         : 'col-span-12 md:col-span-6 lg:col-span-4'; // 2-up on mobile when paired, 1/2 on tablet, 1/3 on desktop
     case 'medium':
-      return 'col-span-12 md:col-span-6'; // half width
+      return 'col-span-12 lg:col-span-6'; // full width on mobile & narrow tablet (with sidebar), half width on desktop
     case 'large':
     default:
       return 'col-span-12'; // full width
@@ -1667,17 +1667,29 @@ export function parseLayoutConfigObject(parsed: any): LayoutConfig {
         }
       }
 
-      // Merge custom titles
-      const savedTitles =
-        typeof parsed[tabKey].customTitles === 'object' && parsed[tabKey].customTitles !== null
+      // Merge custom titles (strictly sanitize values to strings so corrupt storage cannot throw on .trim())
+      const rawSavedTitles =
+        typeof parsed[tabKey].customTitles === 'object' && parsed[tabKey].customTitles !== null && !Array.isArray(parsed[tabKey].customTitles)
           ? parsed[tabKey].customTitles
           : {};
+      const savedTitles: Record<CardId, string> = {};
+      for (const [cardId, titleVal] of Object.entries(rawSavedTitles)) {
+        if (typeof titleVal === 'string') {
+          savedTitles[cardId] = titleVal;
+        }
+      }
 
-      // Merge custom icons
-      const savedIcons =
-        typeof parsed[tabKey].customIcons === 'object' && parsed[tabKey].customIcons !== null
+      // Merge custom icons (strictly sanitize values to strings)
+      const rawSavedIcons =
+        typeof parsed[tabKey].customIcons === 'object' && parsed[tabKey].customIcons !== null && !Array.isArray(parsed[tabKey].customIcons)
           ? parsed[tabKey].customIcons
           : {};
+      const savedIcons: Record<CardId, string> = {};
+      for (const [cardId, iconVal] of Object.entries(rawSavedIcons)) {
+        if (typeof iconVal === 'string') {
+          savedIcons[cardId] = iconVal;
+        }
+      }
 
       // Merge layout density
       const rawDensity = parsed[tabKey].layoutDensity;

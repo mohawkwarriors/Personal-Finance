@@ -379,12 +379,13 @@ export const HomeResidenceSpendingCard: React.FC<CardProps> = ({
               <ContainerIcon iconId={customIcons[cardId]} defaultIcon={Home} className="w-4 h-4 text-zinc-400" />
             </div>
             <div className="min-w-0">
-              <h2 className="font-semibold text-xs sm:text-sm text-[#F4F4F5] truncate leading-tight">
-                {titleText}
+              <h2 className="font-semibold text-xs sm:text-sm text-[#F4F4F5] leading-tight">
+                <span className="sm:hidden">Home &amp; Residence</span>
+                <span className="hidden sm:inline">{titleText}</span>
               </h2>
               {!isH1 && (
                 <p className="text-[11px] text-[#A1A1AA] truncate mt-0.5">
-                  HOA, home insurance, rent/mortgage, lawn care & utilities
+                  HOA, insurance, rent/mortgage &amp; utilities
                 </p>
               )}
             </div>
@@ -425,28 +426,28 @@ export const HomeResidenceSpendingCard: React.FC<CardProps> = ({
         ) : (
         /* Stats Row */
         <div className="grid grid-cols-2 sm:grid-cols-3 divide-x divide-white/[0.06] mt-2 pt-2 border-t border-white/[0.06]">
-          <div className="pr-3">
-            <div className="text-[10px] font-medium uppercase tracking-wider text-[#A1A1AA]">
-              Monthly Primary Home
+          <div className="pr-3 min-w-0">
+            <div className="text-[10px] font-medium uppercase tracking-wider text-[#A1A1AA] truncate">
+              Monthly Home
             </div>
-            <div className="text-base sm:text-lg font-semibold font-mono tabular-nums tracking-tight text-[#F4F4F5] mt-0.5">
+            <div className="text-base sm:text-lg font-semibold font-mono tabular-nums tracking-tight text-[#F4F4F5] mt-0.5 truncate">
               ${totalMonthly.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
               <span className="text-xs font-normal text-zinc-500 font-sans ml-1">/mo</span>
             </div>
           </div>
 
-          <div className="px-3">
-            <div className="text-[10px] font-medium uppercase tracking-wider text-[#A1A1AA]">
+          <div className="px-3 min-w-0">
+            <div className="text-[10px] font-medium uppercase tracking-wider text-[#A1A1AA] truncate">
               Annualized Total
             </div>
-            <div className="text-base sm:text-lg font-semibold font-mono tabular-nums tracking-tight text-[#F4F4F5] mt-0.5">
+            <div className="text-base sm:text-lg font-semibold font-mono tabular-nums tracking-tight text-[#F4F4F5] mt-0.5 truncate">
               ${totalAnnual.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}
               <span className="text-xs font-normal text-zinc-500 font-sans ml-1">/yr</span>
             </div>
           </div>
 
-          <div className="hidden sm:block pl-3">
-              <div className="text-[10px] font-medium uppercase tracking-wider text-[#A1A1AA]">
+          <div className="hidden sm:block pl-3 min-w-0">
+              <div className="text-[10px] font-medium uppercase tracking-wider text-[#A1A1AA] truncate">
                 Next Due Date
               </div>
               <div className="text-sm font-medium truncate text-[#F4F4F5] mt-0.5">
@@ -464,16 +465,16 @@ export const HomeResidenceSpendingCard: React.FC<CardProps> = ({
 
       {/* Filter / Search Bar (H2, H3, H4) */}
       {!isH1 && (
-        <div className="flex-none py-1.5 border-t border-white/[0.06] flex flex-wrap items-center justify-between gap-2">
+        <div className="flex-none py-1.5 border-t border-white/[0.06] flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center justify-between gap-2 min-w-0">
           {/* Category Tabs */}
-          <div className="flex items-center gap-1 p-0.5 bg-zinc-900/90 border border-white/[0.06] rounded-lg overflow-x-auto overflow-y-hidden no-scrollbar">
+          <div className="w-full max-w-full min-w-0 sm:w-auto flex items-center gap-1 p-0.5 bg-zinc-900/90 border border-white/[0.06] rounded-lg overflow-x-auto overflow-y-hidden no-scrollbar">
             {CATEGORIES.map(cat => (
               <button
                 type="button"
                 key={cat}
                 onClick={() => setSelectedCategory(cat)}
                 className={clsx(
-                  "px-2.5 py-1 text-xs font-medium rounded-md whitespace-nowrap transition-colors cursor-pointer",
+                  "px-2.5 py-1 text-xs font-medium rounded-md whitespace-nowrap shrink-0 transition-colors cursor-pointer",
                   selectedCategory === cat
                     ? "bg-zinc-800 text-[#F4F4F5] shadow-xs"
                     : "text-[#A1A1AA] hover:text-zinc-200"
@@ -485,8 +486,8 @@ export const HomeResidenceSpendingCard: React.FC<CardProps> = ({
           </div>
 
           {/* Search & Sort */}
-          <div className="flex items-center gap-2">
-            <div className="relative">
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="relative flex-1 min-w-0 sm:flex-initial">
               <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-500" />
               <input
                 type="text"
@@ -494,7 +495,7 @@ export const HomeResidenceSpendingCard: React.FC<CardProps> = ({
                 placeholder="Search..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="pl-8 pr-2.5 py-1 text-xs rounded-lg bg-zinc-900/70 border border-white/[0.07] text-[#F4F4F5] placeholder-zinc-500 focus:outline-none focus:border-zinc-500 w-28 sm:w-36"
+                className="pl-8 pr-2.5 py-1 text-xs rounded-lg bg-zinc-900/70 border border-white/[0.07] text-[#F4F4F5] placeholder-zinc-500 focus:outline-none focus:border-zinc-500 w-full sm:w-36"
               />
             </div>
 
@@ -502,7 +503,7 @@ export const HomeResidenceSpendingCard: React.FC<CardProps> = ({
               value={sortBy}
               aria-label="Sort home expenses"
               onChange={(e: any) => setSortBy(e.target.value)}
-              className="py-1 px-2 text-xs rounded-lg bg-zinc-900/70 border border-white/[0.07] text-zinc-300 focus:outline-none focus:border-zinc-500"
+              className="py-1 px-2 text-xs rounded-lg bg-zinc-900/70 border border-white/[0.07] text-zinc-300 focus:outline-none focus:border-zinc-500 shrink-0"
             >
               <option value="amount_desc">Highest Cost</option>
               <option value="amount_asc">Lowest Cost</option>
@@ -530,11 +531,11 @@ export const HomeResidenceSpendingCard: React.FC<CardProps> = ({
                 <div
                   key={item.id}
                   className={clsx(
-                    "group py-1.5 first:pt-0.5 transition-all flex items-center justify-between gap-3",
+                    "group py-1.5 first:pt-0.5 transition-all flex items-center justify-between gap-2 sm:gap-3",
                     isPaused && "opacity-50"
                   )}
                 >
-                  <div className="flex items-center gap-3 min-w-0">
+                  <div className="flex items-center gap-2.5 min-w-0 flex-1">
                     <div className="w-7 h-7 rounded-lg bg-zinc-800/70 border border-white/[0.06] text-zinc-400 flex items-center justify-center flex-none">
                       {item.category === 'Mortgage & Rent' ? <Home className="w-3.5 h-3.5" /> :
                        item.category === 'HOA & Condo' ? <ShieldCheck className="w-3.5 h-3.5" /> :
@@ -543,30 +544,21 @@ export const HomeResidenceSpendingCard: React.FC<CardProps> = ({
                        <CreditCard className="w-3.5 h-3.5" />}
                     </div>
 
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5 min-w-0">
                         <span className="font-medium text-xs sm:text-sm truncate text-[#F4F4F5]">
                           {item.name}
                         </span>
                         {item.isAutoDetected && (
-                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-zinc-800/60 border border-white/[0.06] text-zinc-400 font-medium shrink-0">
+                          <span className="hidden sm:inline text-[10px] px-1.5 py-0.5 rounded bg-zinc-800/60 border border-white/[0.06] text-zinc-400 font-medium shrink-0">
                             Synced
                           </span>
                         )}
                       </div>
 
                       <div className="text-[11px] truncate mt-0.5 text-[#A1A1AA]">
-                        <span>{item.category}</span>
-                        <span className="mx-1">·</span>
-                        <span>Due {item.dueDay}{typeof item.dueDay === 'number' ? 'th' : ''}</span>
-                        <span className="mx-1">·</span>
-                        <span>{item.paidFrom}</span>
-                        {item.notes && (
-                          <>
-                            <span className="mx-1">·</span>
-                            <span className="text-zinc-500">{item.notes}</span>
-                          </>
-                        )}
+                        {item.category} · Due {item.dueDay}{typeof item.dueDay === 'number' ? 'th' : ''} · {item.paidFrom}
+                        {item.notes ? ` · ${item.notes}` : ''}
                       </div>
                     </div>
                   </div>

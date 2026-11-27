@@ -269,7 +269,7 @@ export const CurrencyDisplay: React.FC<CurrencyDisplayProps> = ({
           key={deltaFlash.key}
           aria-hidden="true"
           className={clsx(
-            'pf-delta-pop pointer-events-none absolute -top-4 right-0 text-[10px] font-semibold tabular-nums px-1.5 py-0.5 rounded-[4px] border shadow-xs',
+            'pf-delta-pop hidden sm:inline-block pointer-events-none absolute -top-4 right-0 text-[10px] font-semibold tabular-nums px-1.5 py-0.5 rounded-[4px] border shadow-xs',
             deltaFlash.diff > 0
               ? 'bg-[var(--pf-pos-bg)] border-[var(--pf-pos)]/30 text-[var(--pf-pos-ink)]'
               : 'bg-[var(--pf-neg-bg)] border-[var(--pf-neg)]/30 text-[var(--pf-neg-ink)]'

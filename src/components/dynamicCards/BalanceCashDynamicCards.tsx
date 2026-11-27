@@ -366,40 +366,41 @@ export const EmergencyRunwayCard: React.FC<CardProps> = ({ cardHeight, layoutDen
   return (
     <div className={clsx("w-full h-full flex flex-col justify-between select-text relative", padding)}>
       {/* Header */}
-      <div className="flex items-center justify-between gap-2 shrink-0">
-        <div className="flex items-center gap-2 min-w-0">
-          <div className="w-7 h-7 rounded-lg bg-emerald-500/10 flex items-center justify-center shrink-0">
+      <div className="flex items-start justify-between gap-2 shrink-0">
+        <div className="flex items-start gap-2 min-w-0 flex-1">
+          <div className="w-7 h-7 rounded-lg bg-emerald-500/10 flex items-center justify-center shrink-0 mt-0.5">
             <ShieldCheck className="w-4 h-4 text-emerald-400" />
           </div>
-          <div className="min-w-0">
-            <div className="flex items-center gap-1.5 flex-wrap">
-              <span className={clsx("text-xs md:text-sm font-medium truncate block", THEME.textSecondary)}>
-                Emergency Fund & Runway
-              </span>
+          <div className="min-w-0 flex-1">
+            <span className={clsx("text-xs md:text-sm font-medium block leading-tight", THEME.textSecondary)}>
+              <span className="sm:hidden">Emergency Runway</span>
+              <span className="hidden sm:inline">Emergency Fund &amp; Runway</span>
+            </span>
+            <div className="flex items-center gap-1.5 flex-wrap mt-1">
               <button
                 type="button"
                 onClick={() => setIsConfigOpen(true)}
                 aria-label="Configure emergency savings account"
-                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#27272A] hover:bg-[#3F3F46] text-emerald-400 border border-[#3F3F46] transition-all cursor-pointer shadow-sm"
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#27272A] hover:bg-[#3F3F46] text-emerald-400 border border-[#3F3F46] transition-all cursor-pointer shadow-sm max-w-full"
                 title="Configure dedicated single bank account or goal"
               >
-                <SlidersHorizontal className="w-2.5 h-2.5" />
-                <span className="truncate max-w-[120px]">{isSingleAccountMode ? selectedAccount!.name : 'All Cash Combined'}</span>
+                <SlidersHorizontal className="w-2.5 h-2.5 shrink-0" />
+                <span className="truncate max-w-[130px]">{isSingleAccountMode ? selectedAccount!.name : 'All Cash Combined'}</span>
               </button>
+              <span className="hidden sm:inline text-[10px] text-zinc-400 truncate">
+                {isSingleAccountMode ? `Dedicated (${selectedAccount?.orgName || 'Bank'})` : `${effectiveAccounts.length} accounts`}
+              </span>
             </div>
-            <span className="text-[10px] text-zinc-400 block truncate">
-              {isSingleAccountMode ? `Dedicated Bank Account (${selectedAccount?.orgName || 'Bank'})` : `All ${effectiveAccounts.length} Cash Accounts Combined`}
-            </span>
           </div>
         </div>
         <div className="text-right shrink-0">
           <div className="flex items-baseline justify-end gap-1">
-            <span className={clsx(isH1 ? "text-xl sm:text-2xl" : "text-2xl sm:text-3xl", "font-bold text-[#F4F4F5] tracking-tight font-mono")}>
+            <span className={clsx(isH1 ? "text-xl sm:text-2xl" : "text-2xl sm:text-3xl", "font-bold text-[#F4F4F5] tracking-tight font-mono leading-none")}>
               {runwayMonths > 90 ? '99+' : runwayMonths}
             </span>
-            <span className="text-xs text-[#71717A]">Months</span>
+            <span className="text-xs text-[#71717A]">Mo</span>
           </div>
-          <span className={clsx("text-[9px] font-semibold px-1.5 py-0.5 rounded border inline-block", statusColor)}>
+          <span className={clsx("text-[9px] font-semibold px-1.5 py-0.5 rounded border inline-block mt-1 whitespace-nowrap", statusColor)}>
             {statusText}
           </span>
         </div>
@@ -788,17 +789,18 @@ export const CashBurnBreakdownDetailCard: React.FC<CardProps & { setActiveTab?: 
     <div className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
       {/* Header */}
       <div className="flex items-center justify-between gap-2 shrink-0 mb-1">
-        <div className="flex items-center gap-2 min-w-0">
+        <div className="flex items-center gap-2 min-w-0 flex-1">
           <div className="w-7 h-7 rounded-lg bg-amber-500/10 flex items-center justify-center shrink-0">
             <Flame className="w-4 h-4 text-amber-400" />
           </div>
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1">
             <h2 className="font-semibold text-xs sm:text-sm text-[#F4F4F5] truncate">
               Burn Rate Breakdown
             </h2>
             {!isH1 && (
-              <p className={clsx("text-[10px]", THEME.textSecondary)}>
-                Past 1-Year Average · {sortedCategories.length} Categories
+              <p className={clsx("text-[10px] truncate", THEME.textSecondary)}>
+                <span className="hidden sm:inline">Past 1-Year Average</span>
+                <span className="sm:hidden">1Y Avg</span> · {sortedCategories.length} Categories
               </p>
             )}
           </div>
@@ -808,7 +810,12 @@ export const CashBurnBreakdownDetailCard: React.FC<CardProps & { setActiveTab?: 
           <div className="text-sm sm:text-base font-bold text-rose-400 font-mono">
             <CurrencyDisplay value={avgMonthlyBurn} showCents={false} animate compactLargeOnMobile={false} />/mo
           </div>
-          {!isH1 && <span className="text-[9px] text-zinc-400 font-medium block">1-Year Monthly Average</span>}
+          {!isH1 && (
+            <span className="text-[9px] text-zinc-400 font-medium block">
+              <span className="hidden sm:inline">1-Year Monthly Average</span>
+              <span className="sm:hidden">Monthly Avg</span>
+            </span>
+          )}
         </div>
       </div>
 

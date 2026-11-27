@@ -182,7 +182,7 @@ export const FinancialHealthScoreCard: React.FC<CardProps> = ({
             <span>Score vs Top 10% Benchmark</span>
             <span className="text-emerald-400 font-medium">{overallScore} vs 80 target</span>
           </div>
-          <div className="w-full flex-1 min-h-[100px] relative">
+          <div className="w-full h-[155px] md:h-auto md:flex-1 md:min-h-[100px] relative">
             <ResponsiveContainer width="100%" height="100%" debounce={60}>
               <BarChart data={pillarData} margin={{ top: 5, right: 5, bottom: 0, left: 0 }}>
                 <XAxis dataKey="name" tick={{ fill: '#A1A1AA', fontSize: 10 }} axisLine={false} tickLine={false} />
@@ -348,7 +348,7 @@ export const BudgetPacingMeterCard: React.FC<CardProps> = ({
             <span>Spend Pacing vs Linear Timeline</span>
             <span className="text-emerald-400 font-semibold">${remainingAllowance.toLocaleString(undefined, { maximumFractionDigits: 0 })} left</span>
           </div>
-          <div className="w-full flex-1 min-h-[100px] relative">
+          <div className="w-full h-[155px] md:h-auto md:flex-1 md:min-h-[100px] relative">
             <ResponsiveContainer width="100%" height="100%" debounce={60}>
               <AreaChart data={pacingData} margin={{ top: 5, right: 5, bottom: 0, left: 0 }}>
                 <XAxis dataKey="day" tick={{ fill: '#A1A1AA', fontSize: 10 }} axisLine={false} tickLine={false} />

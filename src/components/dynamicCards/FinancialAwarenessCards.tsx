@@ -164,10 +164,11 @@ export const CategoryBudgetGuardCard: React.FC<CardProps> = ({
                 <button
                   type="button"
                   key={mode}
+                  aria-pressed={filter === mode}
                   onClick={() => setFilter(mode)}
                   className={clsx(
-                    "px-2 py-0.5 rounded text-[11px] font-medium capitalize transition-all",
-                    filter === mode ? "bg-orange-500 text-white font-semibold" : "text-[#A1A1AA] hover:text-[#F4F4F5]"
+                    "px-2 py-0.5 rounded text-[11px] font-medium capitalize transition-all cursor-pointer",
+                    filter === mode ? "bg-orange-700 text-white font-semibold" : "text-[#A1A1AA] hover:text-[#F4F4F5]"
                   )}
                 >
                   {mode === 'alert' ? 'Over-Pacing' : mode}
@@ -291,9 +292,9 @@ export const BudgetRule503020Card: React.FC<CardProps> = ({
   const savePct = denom > 0 ? Math.round((saveExact / denom) * 100) : (isSimpleFinConnected ? 0 : 27.0);
 
   const metrics = [
-    { label: 'Needs (50%)', targetPct: 50, actualPct: needsPct, actualAmt: needsAmt, color: '#3B82F6' },
-    { label: 'Wants (30%)', targetPct: 30, actualPct: wantsPct, actualAmt: wantsAmt, color: '#F97316' },
-    { label: 'Savings (20%)', targetPct: 20, actualPct: savePct, actualAmt: saveAmt, color: '#10B981' },
+    { label: 'Needs (50%)', targetPct: 50, actualPct: needsPct, actualAmt: needsAmt, color: 'var(--pf-accent-ink)' },
+    { label: 'Wants (30%)', targetPct: 30, actualPct: wantsPct, actualAmt: wantsAmt, color: 'var(--pf-ochre-ink)' },
+    { label: 'Savings (20%)', targetPct: 20, actualPct: savePct, actualAmt: saveAmt, color: 'var(--pf-pos-ink)' },
   ];
 
   return (
@@ -426,11 +427,11 @@ export const MicroTransactionsRadarCard: React.FC<CardProps> = ({
           <div className="w-7 h-7 rounded-lg bg-rose-500/10 flex items-center justify-center shrink-0">
             <ShieldAlert className="w-4 h-4 text-rose-400" />
           </div>
-          <div>
-            <div className="flex items-center gap-1.5">
-              <span className="text-xs md:text-sm font-semibold text-[#F4F4F5]">Micro-Transaction Radar</span>
-              <span className="text-[10px] px-1.5 py-0.5 rounded font-medium bg-rose-500/10 text-rose-400 border border-rose-500/30">
-                Purchases &lt;$30
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <span className="text-xs md:text-sm font-semibold text-[#F4F4F5] truncate">Micro-Transaction Radar</span>
+              <span className="text-[10px] px-1.5 py-0.5 rounded font-medium bg-rose-500/10 text-rose-400 border border-rose-500/30 whitespace-nowrap shrink-0">
+                &lt;$30
               </span>
             </div>
             <p className={clsx("text-[11px] truncate", THEME.textSecondary)}>
@@ -453,7 +454,7 @@ export const MicroTransactionsRadarCard: React.FC<CardProps> = ({
       )}
 
       {isH2 && (
-        <div className="my-auto space-y-1.5 py-1 text-xs overflow-hidden">
+        <div className="md:my-auto space-y-1.5 py-1 text-xs overflow-hidden">
           {isSimpleFinConnected && microTxs.length === 0 ? (
             <div className="text-zinc-400 italic">No micro-transactions under $30 detected.</div>
           ) : (
@@ -462,9 +463,9 @@ export const MicroTransactionsRadarCard: React.FC<CardProps> = ({
               { description: 'Food Delivery Delivery Fees', amount: -94.50 },
               { description: 'Quick Parking & City Meters', amount: -118.00 },
             ]).map((t, idx) => (
-              <div key={idx} className="flex justify-between items-center">
+              <div key={idx} className="flex justify-between items-center gap-2">
                 <span className="text-[#A1A1AA] truncate">{cleanTransactionName(t.description)}</span>
-                <span className="text-[#F4F4F5] font-semibold">${Math.abs(Number(t.amount)).toFixed(2)}</span>
+                <span className="text-[#F4F4F5] font-semibold shrink-0">${Math.abs(Number(t.amount)).toFixed(2)}</span>
               </div>
             ))
           )}
@@ -472,7 +473,7 @@ export const MicroTransactionsRadarCard: React.FC<CardProps> = ({
       )}
 
       {(isH3 || isH4) && (
-        <div className="my-auto space-y-1.5 py-1 text-xs overflow-hidden flex-1 min-h-0">
+        <div className="md:my-auto space-y-1.5 py-1 text-xs overflow-hidden flex-1 min-h-0">
           {isSimpleFinConnected && microTxs.length === 0 ? (
             <div className="p-3 rounded-xl bg-[#18181B] border border-[#27272A] text-zinc-400">
               No small transactions under $30 recorded in synced ledger.
@@ -486,7 +487,7 @@ export const MicroTransactionsRadarCard: React.FC<CardProps> = ({
               { description: 'Quick Convenience Sundries', amount: -42.50 },
               { description: 'Vending & Small Bites', amount: -18.25 },
             ].slice(0, isH4 ? 6 : 4)).map((t, idx) => (
-              <div key={idx} className="p-2 rounded-xl bg-[#18181B] border border-[#27272A] flex justify-between items-center">
+              <div key={idx} className="p-2 rounded-xl bg-[#18181B] border border-[#27272A] flex justify-between items-center gap-2">
                 <span className="text-[#F4F4F5] font-medium truncate">{cleanTransactionName(t.description)}</span>
                 <span className="text-rose-400 font-bold shrink-0">-${Math.abs(Number(t.amount)).toFixed(2)}</span>
               </div>
@@ -496,9 +497,9 @@ export const MicroTransactionsRadarCard: React.FC<CardProps> = ({
       )}
 
       {!isH1 && (
-        <div className="pt-2 border-t border-[#27272A]/80 flex items-center justify-between text-[11px] text-[#A1A1AA] shrink-0">
+        <div className="pt-2 border-t border-[#27272A]/80 flex items-center justify-between gap-2 text-[11px] text-[#A1A1AA] shrink-0">
           <span>Annualized Drain: <strong className="text-rose-400 font-semibold">${(displayTotal * 12).toFixed(2)}/yr</strong></span>
-          <span className="text-emerald-400 font-medium">Tracking small transactions</span>
+          <span className="text-emerald-400 font-medium shrink-0">Small swipes</span>
         </div>
       )}
     </div>
@@ -530,16 +531,16 @@ export const SinkingFundsPlannerCard: React.FC<CardProps> = ({
 
   return (
     <div className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
-      <div className="flex items-center justify-between gap-1.5 shrink-0">
-        <div className="flex items-center gap-2 min-w-0">
+      <div className="flex items-center justify-between gap-2 shrink-0">
+        <div className="flex items-center gap-2 min-w-0 flex-1">
           <div className="w-7 h-7 rounded-lg bg-emerald-500/10 flex items-center justify-center shrink-0">
             <PiggyBank className="w-4 h-4 text-emerald-400" />
           </div>
-          <div>
-            <div className="flex items-center gap-1.5">
-              <span className="text-xs md:text-sm font-semibold text-[#F4F4F5]">Sinking Funds Planner</span>
-              <span className="text-[10px] px-1.5 py-0.5 rounded font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">
-                {savingsAccounts.length} Savings Envelopes
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <span className="text-xs md:text-sm font-semibold text-[#F4F4F5] truncate">Sinking Funds Planner</span>
+              <span className="text-[10px] px-1.5 py-0.5 rounded font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 whitespace-nowrap shrink-0">
+                {savingsAccounts.length} Envelopes
               </span>
             </div>
             <p className={clsx("text-[11px] truncate", THEME.textSecondary)}>
@@ -554,20 +555,20 @@ export const SinkingFundsPlannerCard: React.FC<CardProps> = ({
         </div>
       </div>
 
-      <div className={clsx("my-auto", isH1 ? "space-y-1" : "space-y-2")}>
+      <div className={clsx("md:my-auto py-2", isH1 ? "space-y-1" : "space-y-2")}>
         <div className={clsx("w-full bg-[#27272A] rounded-full overflow-hidden", isH1 ? "h-2" : "h-2.5")}>
           <div className="bg-emerald-500 h-full rounded-full transition-all" style={{ width: `${Math.min(100, fundedPct)}%` }} />
         </div>
-        <div className="flex justify-between text-[11px] text-[#A1A1AA]">
-          <span>${displaySaved.toLocaleString()} saved in reserves</span>
+        <div className="flex justify-between gap-2 text-[11px] text-[#A1A1AA]">
+          <span>${displaySaved.toLocaleString()} saved</span>
           <span>${Math.max(0, targetTotal - displaySaved).toLocaleString()} target buffer</span>
         </div>
       </div>
 
       {!isH1 && (
-        <div className="pt-2 border-t border-[#27272A]/80 flex items-center justify-between text-[11px] text-[#A1A1AA] shrink-0">
-          <span>Prevents surprise credit card spikes</span>
-          <span className="text-emerald-400 font-semibold">{fundedPct.toFixed(0)}% cushion ready</span>
+        <div className="pt-2 border-t border-[#27272A]/80 flex items-center justify-between gap-2 text-[11px] text-[#A1A1AA] shrink-0">
+          <span className="truncate">Prevents surprise credit card spikes</span>
+          <span className="text-emerald-400 font-semibold shrink-0">{fundedPct.toFixed(0)}% ready</span>
         </div>
       )}
     </div>
@@ -618,27 +619,27 @@ export const WeekendVelocityMeterCard: React.FC<CardProps> = ({
 
   return (
     <div className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
-      <div className="flex items-center justify-between gap-1.5 shrink-0">
-        <div className="flex items-center gap-2 min-w-0">
-          <div className="w-7 h-7 rounded-lg bg-indigo-500/10 flex items-center justify-center shrink-0">
+      <div className="flex items-start justify-between gap-2 shrink-0">
+        <div className="flex items-start gap-2 min-w-0 flex-1">
+          <div className="w-7 h-7 rounded-lg bg-indigo-500/10 flex items-center justify-center shrink-0 mt-0.5">
             <CalendarClock className="w-4 h-4 text-indigo-400" />
           </div>
-          <div>
-            <div className="flex items-center gap-1.5">
-              <span className="text-xs md:text-sm font-semibold text-[#F4F4F5]">Weekend Velocity Meter</span>
-              <span className="text-[10px] px-1.5 py-0.5 rounded font-medium bg-amber-500/10 text-amber-400 border border-amber-500/30">
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <span className="text-xs md:text-sm font-semibold text-[#F4F4F5] truncate">Weekend Velocity</span>
+              <span className="text-[10px] px-1.5 py-0.5 rounded font-medium bg-amber-500/10 text-amber-400 border border-amber-500/30 whitespace-nowrap shrink-0">
                 {multiplier}x Surge
               </span>
             </div>
-            <p className={clsx("text-[11px] truncate", THEME.textSecondary)}>
-              Weekday (${weekdayDaily.toFixed(0)}/day) vs Weekend (${weekendDaily.toFixed(0)}/day)
+            <p className={clsx("text-[11px] truncate mt-0.5", THEME.textSecondary)}>
+              Wkday ${weekdayDaily.toFixed(0)}/d vs Wkend ${weekendDaily.toFixed(0)}/d
             </p>
           </div>
         </div>
 
         <div className="text-right shrink-0">
-          <span className="text-base sm:text-lg font-bold text-amber-400">{multiplier}x</span>
-          <span className="text-[10px] text-[#A1A1AA] block">weekend acceleration</span>
+          <span className="text-base sm:text-lg font-bold text-amber-400 leading-tight block">{multiplier}x</span>
+          <span className="text-[10px] text-[#A1A1AA] block whitespace-nowrap">wkend pace</span>
         </div>
       </div>
 

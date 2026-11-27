@@ -83,8 +83,8 @@ export const GroupedCreditCardsCard: React.FC<GroupedCardProps> = React.memo(fun
   return (
     <div className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
       {/* Header — KPI Parity */}
-      <div className="flex items-center justify-between gap-2 shrink-0">
-        <div className="flex items-center gap-2 min-w-0">
+      <div className="flex items-center justify-between gap-1.5 sm:gap-2 shrink-0">
+        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
           <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-[6px] bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] flex items-center justify-center shrink-0">
             <CreditCard className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[var(--pf-ink-muted)]" />
           </div>
@@ -92,8 +92,8 @@ export const GroupedCreditCardsCard: React.FC<GroupedCardProps> = React.memo(fun
             Credit Cards
           </span>
         </div>
-        <div className="flex items-center gap-1.5 shrink-0">
-          <span className={clsx("text-[11px] font-medium tabular-nums whitespace-nowrap", utilizationToneClass)}>
+        <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+          <span className={clsx("text-[11px] font-medium tabular-nums whitespace-nowrap", isH1 ? "hidden sm:inline" : "inline", utilizationToneClass)}>
             {utilization.toFixed(1)}% used
           </span>
           {setActiveTab && (
@@ -113,18 +113,27 @@ export const GroupedCreditCardsCard: React.FC<GroupedCardProps> = React.memo(fun
       {isH1 ? (
         /* H1 View: KPI-parity hero figure + compact availability & slim utilization bar */
         <div className="flex-1 flex flex-col justify-end min-h-0 pt-1">
-          <div className="flex items-baseline justify-between gap-2">
+          <div className="flex items-baseline justify-between gap-1.5 flex-wrap">
             <CurrencyDisplay
               value={totalBalance}
               animate
               className="text-[16px] sm:text-xl md:text-2xl font-semibold text-[var(--pf-ink)] leading-none"
             />
-            <span className="text-[11px] text-[var(--pf-ink-muted)] tabular-nums whitespace-nowrap shrink-0">
+            <span className="hidden sm:inline text-[11px] text-[var(--pf-ink-muted)] tabular-nums whitespace-nowrap shrink-0">
               {formatCompactBalance(availableCredit)} avail
             </span>
           </div>
 
-          <div className="w-full h-1 rounded-full bg-[var(--pf-surface-alt)] overflow-hidden mt-2">
+          <div className="sm:hidden flex items-center justify-between gap-1 text-[10px] text-[var(--pf-ink-muted)] tabular-nums mt-1">
+            <span className={clsx("font-medium whitespace-nowrap", utilizationToneClass)}>
+              {utilization.toFixed(0)}% used
+            </span>
+            <span className="whitespace-nowrap truncate">
+              {formatCompactBalance(availableCredit)} avail
+            </span>
+          </div>
+
+          <div className="w-full h-1 rounded-full bg-[var(--pf-surface-alt)] overflow-hidden mt-1.5 sm:mt-2">
             <div className="pf-meter-bar w-full h-full">
               <div
                 className={clsx(
@@ -338,9 +347,14 @@ export const GroupedIncomeCard: React.FC<GroupedCardProps> = React.memo(function
             className="text-[16px] sm:text-xl md:text-2xl font-semibold text-[var(--pf-ink)] leading-none"
           />
           <div className="text-[11px] text-[var(--pf-ink-muted)] tabular-nums mt-1.5 truncate">
-            {rentalGrossIncome > 0
-              ? `Includes $${rentalGrossIncome.toLocaleString()}/mo rental revenue`
-              : `${sourceBreakdown.length} verified income ${sourceBreakdown.length === 1 ? 'stream' : 'streams'}`}
+            {rentalGrossIncome > 0 ? (
+              <>
+                <span className="sm:hidden">Incl. {formatCompactBalance(rentalGrossIncome)}/mo rent</span>
+                <span className="hidden sm:inline">Includes ${rentalGrossIncome.toLocaleString()}/mo rental revenue</span>
+              </>
+            ) : (
+              `${sourceBreakdown.length} verified ${sourceBreakdown.length === 1 ? 'stream' : 'streams'}`
+            )}
           </div>
         </div>
       ) : (

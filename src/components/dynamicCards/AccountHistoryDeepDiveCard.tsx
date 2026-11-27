@@ -416,16 +416,16 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
       )}
 
       {/* Account Balance KPI & Metadata row */}
-      <div className={clsx("flex flex-wrap items-baseline justify-between gap-2 shrink-0", isH1 ? "my-auto" : "my-2")}>
+      <div className={clsx("flex flex-wrap items-baseline justify-between gap-1.5 sm:gap-2 shrink-0", isH1 ? "my-auto" : "my-1.5 sm:my-2")}>
         <div className="min-w-0">
-          <div className="flex items-baseline gap-2.5 flex-wrap">
+          <div className="flex items-baseline gap-2 sm:gap-2.5 flex-wrap">
             <CurrencyDisplay
               value={displayBalance}
               animate
               instant={Boolean(scrubPoint)}
               compactLargeOnMobile={false}
               className={clsx(
-                isH1 ? "text-lg sm:text-xl" : "text-2xl sm:text-3xl",
+                isH1 ? "text-lg sm:text-xl" : "text-xl sm:text-3xl",
                 "kpi-value font-semibold text-[#F4F4F5] leading-tight"
               )}
               centsClassName="text-[0.65em] font-medium text-zinc-500 opacity-100"
@@ -495,7 +495,7 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
             </span>
           )}
           {!isH1 && (
-            <span className="text-[10px] font-medium px-2 py-0.5 rounded-full border border-white/[0.06] bg-zinc-800/70 text-zinc-400">
+            <span className="hidden sm:inline-block text-[10px] font-medium px-2 py-0.5 rounded-full border border-white/[0.06] bg-zinc-800/70 text-zinc-400">
               {granularity.charAt(0).toUpperCase() + granularity.slice(1)} Plot
             </span>
           )}
@@ -504,7 +504,7 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
 
       {/* Chart Canvas: CLEAN AREA CHART with live scrubbing */}
       {!isH1 && (
-        <div className="w-full flex-1 min-h-[80px] sm:min-h-0 relative">
+        <div className="w-full h-[180px] md:h-auto md:flex-1 md:min-h-0 relative">
           <ResponsiveContainer width="100%" height="100%" debounce={60}>
             <AreaChart
               data={trajectoryData}

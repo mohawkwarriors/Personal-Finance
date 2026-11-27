@@ -401,7 +401,7 @@ export const RecurringSubscriptionsCard: React.FC<CardProps> = ({
 
       {/* MEDIUM H2 RENDER */}
       {isH2 && (
-        <div className="flex-1 min-h-0 flex flex-col justify-between my-auto space-y-1.5">
+        <div className="flex-1 min-h-0 flex flex-col justify-between md:my-auto space-y-1.5">
           {nextRenewal && (
             <div className="py-1 px-2.5 rounded-lg bg-zinc-900/50 border border-white/[0.05] flex items-center justify-between text-xs shrink-0">
               <div className="flex items-center gap-2 min-w-0">
@@ -425,15 +425,11 @@ export const RecurringSubscriptionsCard: React.FC<CardProps> = ({
                   <div className="flex items-center gap-1.5">
                     <span className="font-medium text-[#F4F4F5] truncate">{sub.name}</span>
                     {sub.isAutoDetected && (
-                      <span className="text-[10px] text-zinc-400 bg-zinc-800/70 border border-white/[0.05] px-1.5 py-0.5 rounded">Synced</span>
+                      <span className="text-[10px] text-zinc-400 bg-zinc-800/70 border border-white/[0.05] px-1.5 py-0.5 rounded shrink-0">Synced</span>
                     )}
                   </div>
-                  <div className="flex items-center gap-1.5 text-[11px] text-[#A1A1AA] mt-0.5 truncate">
-                    <span>{sub.category}</span>
-                    <span>·</span>
-                    <span>{sub.paidFrom}</span>
-                    <span>·</span>
-                    <span>Due {sub.dueDay}</span>
+                  <div className="text-[11px] text-[#A1A1AA] mt-0.5 truncate">
+                    {sub.category} · {sub.paidFrom} · Due {sub.dueDay}
                   </div>
                 </div>
                 <div className="text-right shrink-0">
@@ -448,11 +444,11 @@ export const RecurringSubscriptionsCard: React.FC<CardProps> = ({
 
       {/* TALL H3 / H4 RENDER (FULL INTERACTIVE CARD) */}
       {(isH3 || isH4) && (
-        <div className="flex-1 min-h-0 flex flex-col justify-between my-auto space-y-2">
+        <div className="flex-1 min-h-0 flex flex-col justify-between md:my-auto space-y-2">
           {/* SEARCH & CATEGORY FILTER BAR */}
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2 shrink-0">
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2 shrink-0 min-w-0">
             {/* Category Tabs */}
-            <div className="flex items-center gap-1 p-0.5 bg-zinc-900/90 border border-white/[0.06] rounded-lg overflow-x-auto overflow-y-hidden no-scrollbar">
+            <div className="w-full max-w-full min-w-0 flex items-center gap-1 p-0.5 bg-zinc-900/90 border border-white/[0.06] rounded-lg overflow-x-auto overflow-y-hidden no-scrollbar">
               {['All', 'Entertainment', 'Software & AI', 'Utilities & Phone', 'Health & Fitness', 'Housing & Bills'].map((cat) => (
                 <button
                   type="button"
@@ -471,8 +467,8 @@ export const RecurringSubscriptionsCard: React.FC<CardProps> = ({
             </div>
 
             {/* Search & Sort Input */}
-            <div className="flex items-center gap-2">
-              <div className="relative flex-1 sm:w-44">
+            <div className="flex items-center gap-2 min-w-0">
+              <div className="relative flex-1 min-w-0 sm:w-44">
                 <Search className="w-3.5 h-3.5 text-zinc-500 absolute left-2.5 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
@@ -498,7 +494,7 @@ export const RecurringSubscriptionsCard: React.FC<CardProps> = ({
                 value={sortBy}
                 aria-label="Sort subscriptions"
                 onChange={(e: any) => setSortBy(e.target.value)}
-                className="bg-zinc-900/70 border border-white/[0.07] text-xs text-zinc-300 rounded-lg px-2 py-1 focus:outline-none focus:border-zinc-500"
+                className="bg-zinc-900/70 border border-white/[0.07] text-xs text-zinc-300 rounded-lg px-2 py-1 focus:outline-none focus:border-zinc-500 shrink-0"
               >
                 <option value="amount_desc">Cost (High → Low)</option>
                 <option value="amount_asc">Cost (Low → High)</option>
@@ -519,12 +515,12 @@ export const RecurringSubscriptionsCard: React.FC<CardProps> = ({
                 <div
                   key={sub.id}
                   className={clsx(
-                    "flex items-center justify-between py-2 first:pt-1 transition-all text-xs group",
+                    "flex items-center justify-between gap-2 py-2 first:pt-1 transition-all text-xs group",
                     !sub.isActive && "opacity-50"
                   )}
                 >
                   {/* Left info */}
-                  <div className="flex items-center gap-3 min-w-0 pr-2">
+                  <div className="flex items-center gap-2.5 min-w-0 flex-1">
                     <div className={clsx(
                       "w-7 h-7 rounded-lg flex items-center justify-center shrink-0 font-semibold text-xs border",
                       sub.isActive ? "bg-zinc-800/70 text-zinc-300 border-white/[0.06]" : "bg-zinc-900 text-zinc-500 border-white/[0.04]"
@@ -532,13 +528,13 @@ export const RecurringSubscriptionsCard: React.FC<CardProps> = ({
                       {sub.name.charAt(0).toUpperCase()}
                     </div>
 
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5 min-w-0">
                         <span className={clsx("font-medium truncate", sub.isActive ? "text-[#F4F4F5]" : "text-zinc-500 line-through")}>
                           {sub.name}
                         </span>
                         {sub.isAutoDetected && (
-                          <span className="text-[10px] font-medium text-zinc-400 bg-zinc-800/60 px-1.5 py-0.5 rounded border border-white/[0.06] shrink-0">
+                          <span className="hidden sm:inline text-[10px] font-medium text-zinc-400 bg-zinc-800/60 px-1.5 py-0.5 rounded border border-white/[0.06] shrink-0">
                             Synced
                           </span>
                         )}
@@ -549,25 +545,21 @@ export const RecurringSubscriptionsCard: React.FC<CardProps> = ({
                         )}
                       </div>
 
-                      {/* Clean unboxed metadata with dot separators */}
-                      <div className="flex items-center gap-1.5 text-[11px] text-[#A1A1AA] mt-0.5">
-                        <span>{sub.category}</span>
-                        <span aria-hidden="true">·</span>
-                        <span>{sub.paidFrom}</span>
-                        <span aria-hidden="true">·</span>
-                        <span>Due day {sub.dueDay}</span>
+                      {/* Clean single-line truncated metadata on mobile */}
+                      <div className="text-[11px] text-[#A1A1AA] mt-0.5 truncate">
+                        {sub.category} · {sub.paidFrom} · Due {sub.dueDay}
                       </div>
                     </div>
                   </div>
 
                   {/* Right Price & Actions */}
-                  <div className="flex items-center gap-3 shrink-0">
+                  <div className="flex items-center gap-2 sm:gap-3 shrink-0">
                     <div className="text-right">
-                      <span className="font-mono font-semibold tabular-nums text-[#F4F4F5] text-sm block">
+                      <span className="font-mono font-semibold tabular-nums text-[#F4F4F5] text-xs sm:text-sm block">
                         ${sub.amount.toFixed(2)}
                       </span>
                       <span className="text-[10px] text-zinc-500 block font-mono tabular-nums">
-                        {sub.frequency === 'Annual' ? `$${(sub.amount / 12).toFixed(2)}/mo equivalent` : '/monthly'}
+                        {sub.frequency === 'Annual' ? `$${(sub.amount / 12).toFixed(2)}/mo eq.` : '/mo'}
                       </span>
                     </div>
 

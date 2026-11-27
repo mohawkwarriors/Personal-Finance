@@ -361,10 +361,10 @@ const SpendTrendOverlaysCard: React.FC<{
           </div>
         </div>
       ) : (
-        <div className="w-full flex-1 min-h-0 relative">
+        <div className="w-full h-[185px] md:h-auto md:flex-1 md:min-h-0 relative">
           <ResponsiveContainer width="100%" height="100%" debounce={60}>
-            <BarChart data={props.filteredSpendingMonthlyData} margin={{ top: 15, right: 10, left: 0, bottom: 0 }}>
-              <XAxis dataKey="month" stroke="#27272A" tick={{ fill: '#A1A1AA', fontSize: 11 }} axisLine={false} tickLine={false} minTickGap={15} />
+            <BarChart data={props.filteredSpendingMonthlyData} margin={{ top: 20, right: 10, left: 0, bottom: 0 }}>
+              <XAxis dataKey="month" stroke="#27272A" tick={{ fill: '#A1A1AA', fontSize: 11 }} axisLine={false} tickLine={false} minTickGap={18} />
               <YAxis
                 width={46}
                 stroke="#27272A"
@@ -394,8 +394,9 @@ const SpendTrendOverlaysCard: React.FC<{
                   strokeDasharray="4 4"
                   strokeWidth={1.5}
                   label={{
-                    value: `Avg: $${Math.round(props.avgMonthlySpend).toLocaleString()}`,
-                    position: 'top',
+                    value: `Avg $${Math.round(props.avgMonthlySpend).toLocaleString()}`,
+                    position: 'insideTopRight',
+                    dy: -14,
                     fill: '#10B981',
                     fontSize: 10,
                     fontWeight: 'semibold'
@@ -619,7 +620,7 @@ const SpendRecentExpensesCard: React.FC<{
   return (
     <div className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
       {/* Header */}
-      <div className={clsx("flex items-center justify-between gap-3 shrink-0", isH1 ? "mb-1" : "mb-2 border-b border-white/[0.06] pb-2")}>
+      <div className={clsx("flex items-center justify-between gap-2 shrink-0", isH1 ? "mb-1" : "mb-2 border-b border-white/[0.06] pb-2")}>
         <div className="min-w-0 flex-1">
           <h2 className="font-semibold text-xs sm:text-sm text-[#F4F4F5] leading-tight truncate">
             {headerTitle}
@@ -638,19 +639,20 @@ const SpendRecentExpensesCard: React.FC<{
         </div>
 
         {/* Month & Smart Actions Selector */}
-        <div className="flex items-center gap-2.5 shrink-0 select-none">
+        <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0 select-none">
           {/* Analysis Button matching Spending by Category card */}
           <button
             type="button"
+            aria-label="Open expense analysis and tagging"
             onClick={() => {
               setBulkTaggingInitialMode('table');
               setIsBulkTaggingOpen(true);
             }}
-            className="text-xs text-[#A1A1AA] hover:text-[#F4F4F5] transition-colors flex items-center gap-1 shrink-0 cursor-pointer"
+            className="text-xs text-[#A1A1AA] hover:text-[#F4F4F5] transition-colors flex items-center justify-center gap-1 min-h-[32px] min-w-[32px] sm:min-h-0 sm:min-w-0 px-1.5 sm:px-0 rounded-lg shrink-0 cursor-pointer"
             title="Open expense analysis & tagging center"
           >
-            <span>Analysis</span>
-            <ExternalLink className="w-3 h-3" />
+            <span className="hidden sm:inline">Analysis</span>
+            <ExternalLink className="w-3.5 h-3.5 sm:w-3 sm:h-3" />
             {unsureCount > 0 && (
               <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-amber-500/15 text-amber-400 font-semibold tabular-nums">
                 {unsureCount}
@@ -692,7 +694,7 @@ const SpendRecentExpensesCard: React.FC<{
           </div>
         ) : (
           <>
-          <div className="divide-y divide-white/[0.06] my-auto">
+          <div className="divide-y divide-white/[0.06] md:my-auto">
           {monthlyTransactions.slice(0, visibleItemLimit).map((tx: any, idx: number) => {
             const isPositive = Number(tx.amount) > 0;
             const cat = normalizeCategory(tx.category);
@@ -1071,8 +1073,9 @@ const SpendCategoryBreakdownCardComponent: React.FC<{
               </p>
             </div>
             <button
+              type="button"
               onClick={() => props.setActiveTab("spending")}
-              className="text-xs text-[#A1A1AA] hover:text-[#F4F4F5] transition-colors flex items-center gap-1 shrink-0"
+              className="text-xs text-[#A1A1AA] hover:text-[#F4F4F5] transition-colors flex items-center gap-1 shrink-0 cursor-pointer"
             >
               <span>Analysis</span>
               <ExternalLink className="w-3 h-3" />
@@ -1115,14 +1118,17 @@ const SpendCategoryBreakdownCardComponent: React.FC<{
                 <div className="w-full h-3 rounded-lg overflow-hidden flex bg-[#27272A] gap-0.5 shrink-0">
                   {props.spendingData.map((entry, idx) => {
                     const pct = props.totalSpending > 0 ? (entry.value / props.totalSpending) * 100 : 0;
+                    const isHovered = hoveredCategory === entry.name;
                     return (
-                      <div
+                      <button
                         key={entry.name}
+                        type="button"
+                        aria-label={`${entry.name}: $${entry.value.toLocaleString()} (${pct.toFixed(0)}%)`}
+                        aria-pressed={isHovered}
                         style={{ width: `${pct}%`, backgroundColor: getCategoryPieColor(entry.name, idx) }}
-                        className="h-full hover:opacity-80 transition-opacity cursor-pointer"
+                        className="h-full hover:opacity-80 transition-opacity cursor-pointer border-0 p-0"
                         title={`${entry.name}: $${entry.value} (${pct.toFixed(0)}%)`}
-                        onMouseEnter={() => setHoveredCategory(entry.name)}
-                        onMouseLeave={() => setHoveredCategory(null)}
+                        onClick={() => setHoveredCategory(isHovered ? null : entry.name)}
                       />
                     );
                   })}
@@ -1136,12 +1142,13 @@ const SpendCategoryBreakdownCardComponent: React.FC<{
                     const percentage = props.totalSpending > 0 ? ((entry.value / props.totalSpending) * 100).toFixed(1) : '0';
                     const isHovered = hoveredCategory === entry.name;
                     return (
-                      <div
+                      <button
                         key={entry.name}
-                        onMouseEnter={() => setHoveredCategory(entry.name)}
-                        onMouseLeave={() => setHoveredCategory(null)}
+                        type="button"
+                        aria-pressed={isHovered}
+                        onClick={() => setHoveredCategory(isHovered ? null : entry.name)}
                         className={clsx(
-                          "flex flex-col justify-center p-1.5 px-2 rounded-xl border transition-all cursor-pointer text-xs min-w-0",
+                          "flex flex-col justify-center p-1.5 px-2 rounded-xl border transition-all cursor-pointer text-xs min-w-0 text-left",
                           isHovered ? "bg-[#27272A] border-[#3F3F46] ring-1 ring-white/10" : "bg-[#18181B]/80 border-[#27272A]/70 hover:bg-[#27272A]/50"
                         )}
                       >
@@ -1159,7 +1166,7 @@ const SpendCategoryBreakdownCardComponent: React.FC<{
                             style={{ width: `${Math.min(100, Math.max(4, Number(percentage)))}%`, backgroundColor: color }}
                           />
                         </div>
-                      </div>
+                      </button>
                     );
                   })}
                 </div>
@@ -1171,24 +1178,26 @@ const SpendCategoryBreakdownCardComponent: React.FC<{
                       const color = getCategoryPieColor(entry.name, idx);
                       const isHovered = hoveredCategory === entry.name;
                       return (
-                        <div
+                        <button
                           key={entry.name}
+                          type="button"
+                          aria-label={`${entry.name}: $${entry.value.toLocaleString()} (${pct.toFixed(1)}%)`}
+                          aria-pressed={isHovered}
                           style={{ width: `${pct}%`, backgroundColor: color }}
                           className={clsx(
-                            "h-full transition-all cursor-pointer relative flex items-center justify-center overflow-hidden rounded-sm",
+                            "h-full transition-all cursor-pointer relative flex items-center justify-center overflow-hidden rounded-sm border-0 p-0",
                             hoveredCategory && !isHovered ? "opacity-35" : "opacity-100 hover:brightness-110",
                             isHovered && "ring-2 ring-white z-10"
                           )}
                           title={`${entry.name}: $${entry.value.toLocaleString()} (${pct.toFixed(1)}%)`}
-                          onMouseEnter={() => setHoveredCategory(entry.name)}
-                          onMouseLeave={() => setHoveredCategory(null)}
+                          onClick={() => setHoveredCategory(isHovered ? null : entry.name)}
                         >
                           {pct > 16 && (
-                            <span className="text-[9px] font-bold text-white drop-shadow truncate px-0.5">
+                            <span className="text-[9px] font-bold text-white bg-black/60 px-1 py-0.5 rounded leading-none truncate max-w-full">
                               {pct.toFixed(0)}%
                             </span>
                           )}
-                        </div>
+                        </button>
                       );
                     })}
                   </div>
@@ -1213,41 +1222,42 @@ const SpendCategoryBreakdownCardComponent: React.FC<{
               </div>
             ) : (
               /* MOBILE VIEW Height 3 & 4: Categories on Top + Horizontal Segmented Breakdown Bar at Bottom */
-              <div className="flex flex-col w-full flex-1 min-h-0 justify-between gap-3 py-1">
+              <div className="flex flex-col w-full flex-1 min-h-0 justify-between gap-2.5 py-1">
                 {/* Categories at Top: 2-column side by side arrangement */}
                 <div className="w-full flex-1 min-h-0 overflow-hidden space-y-1.5">
-                  <div className="w-full grid grid-cols-2 gap-2">
+                  <div className="w-full grid grid-cols-2 gap-1.5 sm:gap-2">
                     {props.spendingData.slice(0, isH4 ? 8 : 6).map((entry, idx) => {
                       const color = getCategoryPieColor(entry.name, idx);
                       const percentage = props.totalSpending > 0 ? ((entry.value / props.totalSpending) * 100).toFixed(1) : '0';
                       const isHovered = hoveredCategory === entry.name;
                       return (
-                        <div
+                        <button
                           key={entry.name}
-                          onMouseEnter={() => setHoveredCategory(entry.name)}
-                          onMouseLeave={() => setHoveredCategory(null)}
+                          type="button"
+                          aria-pressed={isHovered}
+                          onClick={() => setHoveredCategory(isHovered ? null : entry.name)}
                           className={clsx(
-                            "flex flex-col justify-between p-2 sm:p-2.5 rounded-xl border transition-all cursor-pointer min-w-0",
+                            "flex flex-col justify-between p-2 rounded-xl border transition-all cursor-pointer min-w-0 text-left",
                             isHovered
                               ? "bg-[#27272A] border-[#3F3F46] ring-1 ring-white/10"
                               : "bg-[#18181B]/80 border-[#27272A]/70 hover:bg-[#27272A]/50"
                           )}
                         >
-                          <div className="flex items-center gap-2 min-w-0 w-full">
-                            <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: color }} />
-                            <span className="font-medium text-[#F4F4F5] text-xs sm:text-sm leading-snug truncate">{entry.name}</span>
+                          <div className="flex items-center gap-1.5 min-w-0 w-full">
+                            <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: color }} />
+                            <span className="font-medium text-[#F4F4F5] text-xs leading-snug truncate">{entry.name}</span>
                           </div>
-                          <div className="flex items-center gap-1.5 pl-4.5 mt-1 text-xs">
-                            <span className="font-semibold text-xs sm:text-sm text-[#F4F4F5] whitespace-nowrap">${entry.value.toLocaleString()}</span>
-                            <span className="text-[11px] text-[#A1A1AA] font-mono">({percentage}%)</span>
+                          <div className="flex items-baseline justify-between gap-1 mt-1 text-xs w-full min-w-0">
+                            <span className="font-semibold text-xs text-[#F4F4F5] whitespace-nowrap tabular-nums">${entry.value.toLocaleString()}</span>
+                            <span className="text-[10.5px] text-[#A1A1AA] font-mono shrink-0">{percentage}%</span>
                           </div>
-                          <div className="w-full h-2 rounded-full bg-[#27272A] overflow-hidden mt-1.5">
+                          <div className="w-full h-1.5 rounded-full bg-[#27272A] overflow-hidden mt-1.5">
                             <div
                               className="h-full rounded-full transition-all duration-300"
                               style={{ width: `${Math.min(100, Math.max(3, Number(percentage)))}%`, backgroundColor: color }}
                             />
                           </div>
-                        </div>
+                        </button>
                       );
                     })}
                   </div>
@@ -1257,55 +1267,57 @@ const SpendCategoryBreakdownCardComponent: React.FC<{
                 <div className="w-full flex flex-col gap-1.5 shrink-0">
                   <div className={clsx(
                     "w-full overflow-hidden flex bg-[#27272A] gap-0.5 p-1 border border-[#3F3F46]/50 shadow-inner",
-                    isH4 ? "h-11 sm:h-12 rounded-2xl" : "h-9 sm:h-10 rounded-xl"
+                    isH4 ? "h-10 sm:h-12 rounded-xl sm:rounded-2xl" : "h-8 sm:h-10 rounded-xl"
                   )}>
                     {props.spendingData.map((entry, idx) => {
                       const pct = props.totalSpending > 0 ? (entry.value / props.totalSpending) * 100 : 0;
                       const color = getCategoryPieColor(entry.name, idx);
                       const isHovered = hoveredCategory === entry.name;
                       return (
-                        <div
+                        <button
                           key={entry.name}
+                          type="button"
+                          aria-label={`${entry.name}: $${entry.value.toLocaleString()} (${pct.toFixed(1)}%)`}
+                          aria-pressed={isHovered}
                           style={{ width: `${pct}%`, backgroundColor: color }}
                           className={clsx(
-                            "h-full transition-all cursor-pointer relative flex items-center justify-center overflow-hidden rounded",
+                            "h-full transition-all cursor-pointer relative flex items-center justify-center overflow-hidden rounded border-0 p-0",
                             hoveredCategory && !isHovered ? "opacity-35" : "opacity-100 hover:brightness-110",
                             isHovered && "ring-2 ring-white z-10"
                           )}
                           title={`${entry.name}: $${entry.value.toLocaleString()} (${pct.toFixed(1)}%)`}
-                          onMouseEnter={() => setHoveredCategory(entry.name)}
-                          onMouseLeave={() => setHoveredCategory(null)}
+                          onClick={() => setHoveredCategory(isHovered ? null : entry.name)}
                         >
                           {pct > 12 && (
                             <div className="flex flex-col items-center justify-center leading-none px-1 text-center pointer-events-none">
-                              <span className="text-[10px] sm:text-xs font-bold text-white drop-shadow truncate max-w-full">
+                              <span className="text-[10px] sm:text-xs font-bold text-white bg-black/60 px-1 py-0.5 rounded leading-none truncate max-w-full">
                                 {pct.toFixed(0)}%
                               </span>
                               {pct > 22 && isH4 && (
-                                <span className="text-[9px] text-white/90 truncate max-w-full font-medium">
+                                <span className="text-[9px] text-white bg-black/55 px-1 rounded truncate max-w-full font-medium mt-0.5">
                                   {entry.name}
                                 </span>
                               )}
                             </div>
                           )}
-                        </div>
+                        </button>
                       );
                     })}
                   </div>
-                  <div className="flex items-center justify-between text-xs px-1">
+                  <div className="flex items-center justify-between text-xs px-0.5 gap-2">
                     {hoveredItem ? (
-                      <div className="flex items-center gap-1.5 truncate">
+                      <div className="flex items-center gap-1.5 min-w-0 truncate">
                         <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: hoveredColor }} />
                         <span className="font-semibold text-[#F4F4F5] truncate">{hoveredItem.name}:</span>
-                        <span className="font-mono text-white font-bold">${hoveredItem.value.toLocaleString()}</span>
-                        <span className="text-[#A1A1AA] font-mono">({props.totalSpending > 0 ? ((hoveredItem.value / props.totalSpending) * 100).toFixed(1) : 0}%)</span>
+                        <span className="font-mono text-white font-bold shrink-0">${hoveredItem.value.toLocaleString()}</span>
+                        <span className="text-[#A1A1AA] font-mono shrink-0">({props.totalSpending > 0 ? ((hoveredItem.value / props.totalSpending) * 100).toFixed(1) : 0}%)</span>
                       </div>
                     ) : (
-                      <span className="text-[#A1A1AA]">
-                        Hover over segments or categories to inspect breakdown
+                      <span className="text-[11px] text-[#A1A1AA] truncate">
+                        Tap a category or bar segment to inspect
                       </span>
                     )}
-                    <span className="text-[#71717A] text-[11px] font-mono shrink-0 ml-2">
+                    <span className="text-[#71717A] text-[11px] font-mono shrink-0">
                       ${Math.round(props.totalSpending).toLocaleString()} Total
                     </span>
                   </div>
@@ -1763,7 +1775,10 @@ export function renderCardComponent(
   const isSmall = cardWidth === 'small';
   const isMobile = Boolean(props.isMobile ?? (typeof window !== 'undefined' ? window.innerWidth < 768 : false));
 
-  const getTitle = (id: string, fallback: string) => props.customTitles?.[id]?.trim() || fallback;
+  const getTitle = (id: string, fallback: string) => {
+    const raw = props.customTitles?.[id];
+    return (typeof raw === 'string' ? raw.trim() : '') || fallback;
+  };
 
   const resolvedMetrics = precomputedMetrics || computeCardRegistryMetrics(props);
   const {
@@ -2128,7 +2143,7 @@ export function renderCardComponent(
             </button>
           </div>
 
-          <div className="divide-y divide-white/[0.06] flex-1 min-h-0 overflow-hidden my-auto flex flex-col justify-center">
+          <div className="divide-y divide-white/[0.06] flex-1 min-h-0 overflow-hidden md:my-auto flex flex-col justify-start md:justify-center">
             {displayTx.length === 0 ? (
               <div className={clsx("text-center text-xs text-zinc-500 italic", isH1 ? "py-1" : "py-6")}>
                 No recent transactions recorded in synced accounts.
@@ -2391,7 +2406,7 @@ export function renderCardComponent(
             </button>
           </div>
 
-          <div className="divide-y divide-white/[0.06] flex-1 min-h-0 overflow-hidden my-auto flex flex-col justify-center">
+          <div className="divide-y divide-white/[0.06] flex-1 min-h-0 overflow-hidden md:my-auto flex flex-col justify-start md:justify-center">
             {txs.map((tx, idx) => {
               const cleanName = cleanTransactionName(tx.description);
               const smartDate = formatSmartDate(tx.date);
@@ -2638,8 +2653,11 @@ export function renderCardComponent(
         <div key="ret_stat_projected_fire" className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
           <div className="flex items-center justify-between gap-1.5 min-w-0">
             <div className="min-w-0 flex-1">
-              <span className={clsx("text-[11px] sm:text-sm font-medium truncate block", THEME.textSecondary)}>Target Retirement ({targetYear})</span>
-              <div className={clsx(isH1 ? "text-sm sm:text-xl" : "text-2xl sm:text-3xl", "font-semibold tabular-nums text-[#F4F4F5] mt-0.5 whitespace-nowrap")}>
+              <span className={clsx("text-[11px] sm:text-sm font-medium truncate block", THEME.textSecondary)}>
+                <span className="sm:hidden">Target ({targetYear})</span>
+                <span className="hidden sm:inline">Target Retirement ({targetYear})</span>
+              </span>
+              <div className={clsx(isH1 ? "text-base sm:text-xl" : "text-2xl sm:text-3xl", "font-semibold tabular-nums text-[#F4F4F5] mt-0.5 whitespace-nowrap")}>
                 <CurrencyDisplay value={terminalBalance} showCents={false} animate compactLargeOnMobile={false} />
               </div>
             </div>
@@ -2647,9 +2665,12 @@ export function renderCardComponent(
               <ShieldCheck className="w-4 h-4 text-zinc-400" />
             </div>
           </div>
-          <div className="text-[11px] text-[#A1A1AA] flex items-center justify-between gap-2 truncate">
-            <span className="truncate">{yearsRemaining} years remaining</span>
-            <span className="text-zinc-300 font-medium shrink-0">Target {targetYear}</span>
+          <div className="text-[10.5px] sm:text-[11px] text-[#A1A1AA] flex items-center justify-between gap-1.5 truncate">
+            <span className="truncate">
+              <span className="sm:hidden">{yearsRemaining} yrs left</span>
+              <span className="hidden sm:inline">{yearsRemaining} years remaining</span>
+            </span>
+            <span className="hidden sm:inline text-zinc-300 font-medium shrink-0">Target {targetYear}</span>
           </div>
         </div>
       );
@@ -2663,8 +2684,11 @@ export function renderCardComponent(
         <div key="ret_stat_annual_contributions" className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
           <div className="flex items-center justify-between gap-1.5 min-w-0">
             <div className="min-w-0 flex-1">
-              <span className={clsx("text-[11px] sm:text-sm font-medium truncate block", THEME.textSecondary)}>Annual Savings Pace</span>
-              <div className={clsx(isH1 ? "text-sm sm:text-xl" : "text-2xl sm:text-3xl", "font-semibold tabular-nums text-[#F4F4F5] mt-0.5 whitespace-nowrap")}>
+              <span className={clsx("text-[11px] sm:text-sm font-medium truncate block", THEME.textSecondary)}>
+                <span className="sm:hidden">Savings Pace</span>
+                <span className="hidden sm:inline">Annual Savings Pace</span>
+              </span>
+              <div className={clsx(isH1 ? "text-base sm:text-xl" : "text-2xl sm:text-3xl", "font-semibold tabular-nums text-[#F4F4F5] mt-0.5 whitespace-nowrap")}>
                 <CurrencyDisplay value={annual} showSign="always" showCents={false} animate compactLargeOnMobile={false} />/yr
               </div>
             </div>
@@ -2672,8 +2696,9 @@ export function renderCardComponent(
               <PiggyBank className="w-4 h-4 text-zinc-400" />
             </div>
           </div>
-          <div className="text-[11px] text-emerald-400 tabular-nums font-medium truncate">
-            +${monthly.toLocaleString()}/mo employee + employer match
+          <div className="text-[10.5px] sm:text-[11px] text-emerald-400 tabular-nums font-medium truncate">
+            <span className="sm:hidden">+${monthly.toLocaleString()}/mo total</span>
+            <span className="hidden sm:inline">+${monthly.toLocaleString()}/mo employee + employer match</span>
           </div>
         </div>
       );
@@ -2853,26 +2878,35 @@ export function renderCardComponent(
                 <CreditCard className="w-3.5 h-3.5 text-zinc-400" />
               </div>
               <div className="min-w-0">
-                <h2 className="font-semibold text-xs sm:text-sm text-[#F4F4F5] leading-tight truncate">{ccTitle}</h2>
+                <h2 className="font-semibold text-xs sm:text-sm text-[#F4F4F5] leading-tight truncate">
+                  {ccTitle === 'Credit Cards Snapshot' ? (
+                    <>
+                      <span className="hidden sm:inline">Credit Cards Snapshot</span>
+                      <span className="sm:hidden">Credit Cards</span>
+                    </>
+                  ) : ccTitle}
+                </h2>
                 {!isH1 && <span className="text-[11px] text-[#A1A1AA]">{props.creditCardAccounts.length} active cards</span>}
               </div>
             </div>
 
             <div className="flex items-center gap-1 shrink-0">
-              <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-zinc-800/70 text-zinc-300 border border-white/[0.06] tabular-nums">
-                {props.totalCreditUtilization.toFixed(1)}% utilization
+              <span className="text-[10px] font-medium px-1.5 sm:px-2 py-0.5 rounded-full bg-zinc-800/70 text-zinc-300 border border-white/[0.06] tabular-nums whitespace-nowrap">
+                {props.totalCreditUtilization.toFixed(1)}%<span className="hidden sm:inline"> utilization</span><span className="sm:hidden"> util</span>
               </span>
               <button
+                type="button"
                 onClick={() => props.setCreditCardCarouselIndex((props.creditCardCarouselIndex - 1 + props.creditCardAccounts.length) % props.creditCardAccounts.length)}
                 aria-label="Previous credit card"
-                className="p-1 rounded-md bg-zinc-800/60 border border-white/[0.05] text-[#A1A1AA] hover:text-[#F4F4F5]"
+                className="p-1 rounded-md bg-zinc-800/60 border border-white/[0.05] text-[#A1A1AA] hover:text-[#F4F4F5] cursor-pointer"
               >
                 <ChevronLeft className="w-3.5 h-3.5" />
               </button>
               <button
+                type="button"
                 onClick={() => props.setCreditCardCarouselIndex((props.creditCardCarouselIndex + 1) % props.creditCardAccounts.length)}
                 aria-label="Next credit card"
-                className="p-1 rounded-md bg-zinc-800/60 border border-white/[0.05] text-[#A1A1AA] hover:text-[#F4F4F5]"
+                className="p-1 rounded-md bg-zinc-800/60 border border-white/[0.05] text-[#A1A1AA] hover:text-[#F4F4F5] cursor-pointer"
               >
                 <ChevronRight className="w-3.5 h-3.5" />
               </button>
@@ -3095,7 +3129,7 @@ export function renderCardComponent(
           {/* Header */}
           <div className="flex items-center justify-between gap-2 shrink-0">
             <div className="min-w-0">
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                 <span className={clsx("text-xs md:text-sm font-semibold truncate text-[#F4F4F5]")}>
                   {cardTitle}
                 </span>
@@ -3103,8 +3137,8 @@ export function renderCardComponent(
                   {orgName}
                 </span>
               </div>
-              <div className="flex items-baseline gap-2 mt-0.5">
-                <div className={clsx(isH1 ? "text-lg sm:text-xl" : isH2 ? "text-2xl sm:text-3xl" : "text-3xl sm:text-4xl", "font-semibold tracking-tight tabular-nums text-[#F4F4F5] leading-tight")}>
+              <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 mt-0.5">
+                <div className={clsx(isH1 ? "text-lg sm:text-xl" : isH2 ? "text-xl sm:text-3xl" : "text-2xl sm:text-4xl", "font-semibold tracking-tight tabular-nums text-[#F4F4F5] leading-tight")}>
                   <CurrencyDisplay value={monthlyAvg} showSign="always" animate compactLargeOnMobile={false} />
                   <span className="text-xs font-normal text-zinc-400 ml-1">/mo</span>
                 </div>
@@ -3120,7 +3154,7 @@ export function renderCardComponent(
 
           {/* Graphical Inflow Trend */}
           {!isH1 && (
-            <div className="w-full flex-1 min-h-[65px] relative my-2">
+            <div className="w-full h-[160px] md:h-auto md:flex-1 md:min-h-[65px] relative my-2">
               <ResponsiveContainer width="100%" height="100%" debounce={60}>
                 <BarChart data={chartData} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
                   <XAxis dataKey="month" stroke="#27272A" tick={{ fill: '#A1A1AA', fontSize: 10 }} axisLine={false} tickLine={false} />
@@ -3267,7 +3301,7 @@ export function renderCardComponent(
             </div>
           </div>
 
-          <div className="divide-y divide-white/[0.06] flex-1 min-h-0 overflow-hidden my-auto flex flex-col justify-center">
+          <div className="divide-y divide-white/[0.06] flex-1 min-h-0 overflow-hidden md:my-auto flex flex-col justify-start md:justify-center">
             {inflows.map((tx, idx) => {
               const cleanName = cleanTransactionName(tx.description);
               const smartDate = formatSmartDate(tx.date);
@@ -3463,6 +3497,7 @@ export function renderCardComponent(
           rentalProperties={rentalPropsList}
           isSimpleFinConnected={isSimpleFinConnected}
           customTitle={props.customTitles?.[cardId]}
+          isMobile={isMobile}
         />
       );
 

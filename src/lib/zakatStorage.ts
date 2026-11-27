@@ -32,6 +32,15 @@ export const DEFAULT_ZAKAT_SETTINGS: ZakatSettings = {
 
 export function sanitizeZakatSettings(raw: any): ZakatSettings {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return DEFAULT_ZAKAT_SETTINGS;
+  const toFiniteNonNegative = (v: unknown): number => {
+    const n = Number(v);
+    return Number.isFinite(n) && n >= 0 ? n : 0;
+  };
+  const parsedYear = Number(raw.selectedYear);
+  const safeYear =
+    Number.isFinite(parsedYear) && parsedYear >= 2000 && parsedYear <= 2100
+      ? Math.round(parsedYear)
+      : DEFAULT_ZAKAT_SETTINGS.selectedYear;
   return {
     includeRetirement: typeof raw.includeRetirement === 'boolean' ? raw.includeRetirement : DEFAULT_ZAKAT_SETTINGS.includeRetirement,
     rateType: raw.rateType === 'lunar' ? 'lunar' : 'solar',
@@ -40,10 +49,10 @@ export function sanitizeZakatSettings(raw: any): ZakatSettings {
     customInvestments: raw.customInvestments != null && Number.isFinite(Number(raw.customInvestments)) ? Number(raw.customInvestments) : null,
     customRetirement: raw.customRetirement != null && Number.isFinite(Number(raw.customRetirement)) ? Number(raw.customRetirement) : null,
     customLiabilities: raw.customLiabilities != null && Number.isFinite(Number(raw.customLiabilities)) ? Number(raw.customLiabilities) : null,
-    additionalGold: Number(raw.additionalGold) || 0,
-    additionalBusiness: Number(raw.additionalBusiness) || 0,
-    paidAmount: Number(raw.paidAmount) || 0,
-    selectedYear: Number(raw.selectedYear) || DEFAULT_ZAKAT_SETTINGS.selectedYear,
+    additionalGold: toFiniteNonNegative(raw.additionalGold),
+    additionalBusiness: toFiniteNonNegative(raw.additionalBusiness),
+    paidAmount: toFiniteNonNegative(raw.paidAmount),
+    selectedYear: safeYear,
   };
 }
 

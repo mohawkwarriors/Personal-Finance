@@ -39,8 +39,17 @@ export class ErrorBoundary extends React.Component<Props, State> {
 
   private handleResetAndReload = () => {
     try {
+      const keysToRemove: string[] = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k && k.toLowerCase().includes('finance') && k.toLowerCase().includes('layout')) {
+          keysToRemove.push(k);
+        }
+      }
+      keysToRemove.forEach((k) => localStorage.removeItem(k));
       localStorage.removeItem('finance_dashboard_tab_layouts_v9');
       localStorage.removeItem('finance_dashboard_tab_layouts_stable');
+      localStorage.removeItem('finance_dashboard_layout_v1');
       localStorage.removeItem('finance_layout_last_updated_at');
       localStorage.removeItem('finance_transaction_category_overrides');
       localStorage.removeItem('finance_learned_category_rules');

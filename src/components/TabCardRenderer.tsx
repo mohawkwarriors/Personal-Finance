@@ -93,6 +93,45 @@ function cardBodyUsesEditMode(cardId: string): boolean {
   );
 }
 
+/**
+ * Identifies cards that render a Recharts chart or graphical flow diagram at the given height,
+ * allowing mobile viewports to allocate chart-friendly floors without bloating sparse list/KPI cards.
+ */
+function isGraphicOrChartCard(cardId: string, height: CardHeight): boolean {
+  if (height <= 1) return false;
+  if (cardId.endsWith('_account_balance_history')) return true;
+  if (cardId.endsWith('_sankey')) return true;
+  if (
+    cardId === 'nw_projection_10yr' ||
+    cardId === 'nw_assets_liabilities_history' ||
+    cardId === 'cash_monthly_trend' ||
+    cardId === 'inv_portfolio_trend' ||
+    cardId === 'inv_retirement_bento' ||
+    cardId === 'inv_retirement_projection' ||
+    cardId === 'ret_portfolio_trend' ||
+    cardId === 'ret_bento_breakdown' ||
+    cardId === 'ret_projection_calculator' ||
+    cardId === 'spend_trend_overlays' ||
+    cardId === 'income_card_salary' ||
+    cardId === 'income_card_salary_saahir' ||
+    cardId === 'income_card_salary_yasmeen' ||
+    cardId === 'rental_cashflow_trend' ||
+    cardId === 'rental_equity_over_time'
+  ) {
+    return true;
+  }
+  if (
+    height >= 3 &&
+    (cardId === 'ov_financial_health_score' ||
+      cardId === 'ov_budget_pacing_meter' ||
+      cardId === 'inv_asset_allocation_targets' ||
+      cardId === 'inv_dividend_calendar')
+  ) {
+    return true;
+  }
+  return false;
+}
+
 interface MemoizedCardBodyProps {
   cardId: string;
   cardProps: CardRenderProps;
@@ -137,12 +176,24 @@ const MemoizedCardBody = React.memo<MemoizedCardBodyProps>(
 
     return (
       <div
-        className="w-full flex-1 min-h-0 overflow-hidden flex flex-col [&>*]:h-full [&>*]:max-h-full [&>*]:min-h-0 [&>*]:overflow-hidden"
+        className={clsx(
+          "w-full flex-1 min-h-0 overflow-hidden flex flex-col",
+          isMobile
+            ? "[&>*]:flex-1 [&>*]:min-h-0 [&>*]:overflow-hidden"
+            : "[&>*]:h-full [&>*]:max-h-full [&>*]:min-h-0 [&>*]:overflow-hidden"
+        )}
         style={{ contain: 'layout style' }}
       >
         <ErrorBoundary cardId={cardId} cardTitle={activeTitle}>
           <Suspense fallback={<CardLazyFallback />}>
-            <div className="pf-card-body-enter w-full h-full flex flex-col min-h-0 overflow-hidden [&>*]:h-full [&>*]:max-h-full [&>*]:min-h-0 [&>*]:overflow-hidden">
+            <div
+              className={clsx(
+                "pf-card-body-enter w-full flex flex-col min-h-0 overflow-hidden",
+                isMobile
+                  ? "flex-1 [&>*]:flex-1 [&>*]:min-h-0 [&>*]:overflow-hidden"
+                  : "h-full [&>*]:h-full [&>*]:max-h-full [&>*]:min-h-0 [&>*]:overflow-hidden"
+              )}
+            >
               {rendered}
             </div>
           </Suspense>
@@ -364,24 +415,34 @@ const MemoizedCardSlot = React.memo<MemoizedCardSlotProps>(
     const cardWaveAttr =
       revealState.chartWave > 0 ? (revealState.chartWave % 2 === 1 ? 'a' : 'b') : undefined;
 
-    // In Mobile, scale base heights according to active density (tighter H1 height for 2-up KPI tiles)
+    // In Mobile, scale base heights by card category (2-up KPI, compact non-chart flow, or chart/graphic)
+    // and active density so sparse cards hug content cleanly while chart cards keep balanced proportions.
     let baseHeightPx = heightPx;
     if (isMobile) {
-      if (activeDensity === 'compact') {
-        if (height === 1) baseHeightPx = mobileTwoUp ? 98 : 114;
-        else if (height === 2) baseHeightPx = 236;
-        else if (height === 3) baseHeightPx = 360;
-        else if (height === 4) baseHeightPx = 480;
-      } else if (activeDensity === 'spacious') {
-        if (height === 1) baseHeightPx = mobileTwoUp ? 124 : 144;
-        else if (height === 2) baseHeightPx = 300;
-        else if (height === 3) baseHeightPx = 460;
-        else if (height === 4) baseHeightPx = 610;
+      const hasChart = isGraphicOrChartCard(cardId, height);
+      if (height === 1) {
+        if (activeDensity === 'compact') baseHeightPx = mobileTwoUp ? 78 : 84;
+        else if (activeDensity === 'spacious') baseHeightPx = mobileTwoUp ? 102 : 112;
+        else baseHeightPx = mobileTwoUp ? 88 : 96;
+      } else if (hasChart) {
+        if (activeDensity === 'compact') {
+          baseHeightPx = height === 2 ? 216 : height === 3 ? 296 : 368;
+        } else if (activeDensity === 'spacious') {
+          baseHeightPx = height === 2 ? 268 : height === 3 ? 366 : 452;
+        } else {
+          baseHeightPx = height === 2 ? 236 : height === 3 ? 326 : 404;
+        }
+      } else if (cardId === 'nw_card_total_assets') {
+        // Reserve accurate mobile height for lazy-loaded Total Assets breakdown to keep mobile CLS < 0.02
+        baseHeightPx = activeDensity === 'compact' ? 184 : activeDensity === 'spacious' ? 224 : 200;
+      } else if (cardId === 'nw_card_total_liabilities') {
+        // Reserve accurate mobile height for lazy-loaded Total Liabilities breakdown to keep mobile CLS < 0.02
+        baseHeightPx = activeDensity === 'compact' ? 138 : activeDensity === 'spacious' ? 168 : 150;
       } else {
-        if (height === 1) baseHeightPx = mobileTwoUp ? 110 : 128;
-        else if (height === 2) baseHeightPx = 266;
-        else if (height === 3) baseHeightPx = 411;
-        else if (height === 4) baseHeightPx = 545;
+        // Non-chart stacked H2-H4 cards size naturally to content with clean density floors
+        if (activeDensity === 'compact') baseHeightPx = 100;
+        else if (activeDensity === 'spacious') baseHeightPx = 128;
+        else baseHeightPx = 112;
       }
     }
 
@@ -1413,7 +1474,8 @@ export const TabCardRenderer = React.memo(function TabCardRenderer({
                       const activeIdx = draggedIndex ?? touchDragState?.fromIndex ?? 0;
                       const activeCardId = visibleCards[activeIdx];
                       if (!activeCardId) return 'Card';
-                      return currentTabConfig.customTitles?.[activeCardId]?.trim() || tabDefsById.get(activeCardId)?.title || 'Card';
+                      const rawActiveTitle = currentTabConfig.customTitles?.[activeCardId];
+                      return (typeof rawActiveTitle === 'string' ? rawActiveTitle.trim() : '') || tabDefsById.get(activeCardId)?.title || 'Card';
                     })()}
                   </span>
                   <span className="text-[var(--pf-ink-sec)] text-[11px] block sm:inline sm:ml-2">
@@ -1432,10 +1494,10 @@ export const TabCardRenderer = React.memo(function TabCardRenderer({
             className={clsx(
               "grid grid-cols-12 items-stretch",
               activeDensity === 'compact'
-                ? "gap-2.5 sm:gap-3.5"
+                ? "gap-2 sm:gap-3.5"
                 : activeDensity === 'spacious'
-                ? "gap-4 sm:gap-6"
-                : "gap-3 sm:gap-5",
+                ? "gap-3.5 sm:gap-6"
+                : "gap-2.5 sm:gap-5",
               "grid-flow-dense",
               isMobile
                 ? "auto-rows-auto"
@@ -1458,7 +1520,8 @@ export const TabCardRenderer = React.memo(function TabCardRenderer({
               const isDragging = isEditMode && draggedIndex === index;
               const isDragOver = isEditMode && dragOverIndex === index && draggedIndex !== index;
               const cardDef = tabDefsById.get(cardId);
-              const customTitle = currentTabConfig.customTitles?.[cardId];
+              const rawCustomTitle = currentTabConfig.customTitles?.[cardId];
+              const customTitle = typeof rawCustomTitle === 'string' ? rawCustomTitle : undefined;
               const defaultTitle = cardDef?.title ?? cardId;
               const activeTitle = isEditMode
                 ? (customTitle ?? defaultTitle)

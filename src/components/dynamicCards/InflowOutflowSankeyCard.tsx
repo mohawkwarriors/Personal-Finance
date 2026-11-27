@@ -1,4 +1,4 @@
-import React, { useId, useMemo, useState } from 'react';
+import React, { useEffect, useId, useMemo, useState } from 'react';
 import { GitFork, Calendar, Clock } from 'lucide-react';
 import clsx from 'clsx';
 import {
@@ -49,6 +49,7 @@ interface InflowOutflowSankeyCardProps {
   rentalProperties?: RentalProperty[];
   isSimpleFinConnected?: boolean;
   customTitle?: string;
+  isMobile?: boolean;
 }
 
 interface FlowItem {
@@ -129,6 +130,7 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
     rentalProperties,
     isSimpleFinConnected = false,
     customTitle,
+    isMobile = false,
   }) {
     const sankeyUid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
     const density = normalizeDensity(layoutDensity);
@@ -142,6 +144,20 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
 
     const [periodMode, setPeriodMode] = useState<SankeyPeriodMode>('12m');
     const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null);
+    const [isNarrowViewport, setIsNarrowViewport] = useState<boolean>(() =>
+      typeof window !== 'undefined' ? window.matchMedia('(max-width: 1023px)').matches : false
+    );
+
+    useEffect(() => {
+      if (typeof window === 'undefined') return;
+      const mq = window.matchMedia('(max-width: 1023px)');
+      const handleChange = () => setIsNarrowViewport(mq.matches);
+      handleChange();
+      mq.addEventListener('change', handleChange);
+      return () => mq.removeEventListener('change', handleChange);
+    }, []);
+
+    const useCompactFlow = isMobile || isNarrowViewport;
 
     // Preserve WeakMap cache reference when transactions are already pre-filtered at root
     const visibleTransactions = useMemo(
@@ -862,7 +878,7 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
                       </span>
                     </>
                   )}
-                  <span className="text-zinc-700">·</span>
+                  <span aria-hidden="true" className="text-zinc-700">·</span>
                   <span className="text-[#A1A1AA]">
                     Saved{' '}
                     <strong
@@ -885,7 +901,11 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
           <div className="inline-flex items-center p-0.5 rounded-xl bg-[#18181B] border border-[#27272A] shrink-0">
             <button
               type="button"
-              onClick={() => setPeriodMode('live')}
+              aria-pressed={periodMode === 'live'}
+              onClick={() => {
+                setPeriodMode('live');
+                setHoveredNodeId(null);
+              }}
               className={clsx(
                 'px-2.5 py-1 rounded-lg text-[10px] sm:text-[11px] font-medium transition-colors flex items-center gap-1 cursor-pointer',
                 periodMode === 'live'
@@ -899,7 +919,11 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
             </button>
             <button
               type="button"
-              onClick={() => setPeriodMode('12m')}
+              aria-pressed={periodMode === '12m'}
+              onClick={() => {
+                setPeriodMode('12m');
+                setHoveredNodeId(null);
+              }}
               className={clsx(
                 'px-2.5 py-1 rounded-lg text-[10px] sm:text-[11px] font-medium transition-colors flex items-center gap-1 cursor-pointer',
                 periodMode === '12m'
@@ -932,8 +956,361 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
               {totalWealthSaved >= 0 ? '+' : '-'}${Math.abs(Math.round(totalWealthSaved)).toLocaleString()} ({savingsRatePct.toFixed(0)}%)
             </span>
           </div>
+        ) : useCompactFlow ? (
+          /* Mobile & Tablet (<1024px) Vertical Cashflow Flow Diagram: Crisp readable labels + proportional SVG ribbons */
+          (() => {
+            const inflowTotal = Math.max(1, inflowItems.reduce((s, item) => s + Math.max(0, item.amount), 0));
+            const outflowTotal = Math.max(1, outflowItems.reduce((s, item) => s + Math.max(0, item.amount), 0));
+            const maxOutflowRows = isH2 ? 4 : isH4 ? 9 : 6;
+            const visibleOutflows = outflowItems.slice(0, maxOutflowRows);
+            const hiddenOutflowsCount = Math.max(0, outflowItems.length - visibleOutflows.length);
+
+            // Compute proportional horizontal ribbon segments in a native 340px-wide viewBox
+            const W_MOB = 340;
+            const HUB_LEFT = 88;
+            const HUB_W = 164;
+
+            let inCursor = 0;
+            const inSegs = inflowItems.map((item) => {
+              const frac = Math.max(0.03, item.amount / inflowTotal);
+              const x0 = inCursor;
+              const w = frac * W_MOB;
+              inCursor += w;
+              return { item, x0, x1: x0 + w };
+            });
+            const inScale = inCursor > 0 ? W_MOB / inCursor : 1;
+
+            let outCursor = 0;
+            const outSegs = outflowItems.map((item) => {
+              const frac = Math.max(0.025, item.amount / outflowTotal);
+              const x0 = outCursor;
+              const w = frac * W_MOB;
+              outCursor += w;
+              return { item, x0, x1: x0 + w };
+            });
+            const outScale = outCursor > 0 ? W_MOB / outCursor : 1;
+
+            const makeVerticalRibbon = (tx0: number, tx1: number, bx0: number, bx1: number, h: number) =>
+              `M ${tx0.toFixed(1)} 0 C ${tx0.toFixed(1)} ${(h * 0.55).toFixed(1)}, ${bx0.toFixed(1)} ${(h * 0.45).toFixed(1)}, ${bx0.toFixed(1)} ${h} L ${bx1.toFixed(1)} ${h} C ${bx1.toFixed(1)} ${(h * 0.45).toFixed(1)}, ${tx1.toFixed(1)} ${(h * 0.55).toFixed(1)}, ${tx1.toFixed(1)} 0 Z`;
+
+            let hubInCur = HUB_LEFT;
+            const topRibbons = inSegs.map((seg) => {
+              const sx0 = seg.x0 * inScale;
+              const sx1 = seg.x1 * inScale;
+              const hubSpan = ((sx1 - sx0) / W_MOB) * HUB_W;
+              const hx0 = hubInCur;
+              const hx1 = hubInCur + hubSpan;
+              hubInCur = hx1;
+              return {
+                id: seg.item.id,
+                color: seg.item.color,
+                path: makeVerticalRibbon(sx0, sx1, hx0, hx1, 24),
+              };
+            });
+
+            let hubOutCur = HUB_LEFT;
+            const botRibbons = outSegs.map((seg) => {
+              const dx0 = seg.x0 * outScale;
+              const dx1 = seg.x1 * outScale;
+              const hubSpan = ((dx1 - dx0) / W_MOB) * HUB_W;
+              const hx0 = hubOutCur;
+              const hx1 = hubOutCur + hubSpan;
+              hubOutCur = hx1;
+              return {
+                id: seg.item.id,
+                color: seg.item.color,
+                path: makeVerticalRibbon(hx0, hx1, dx0, dx1, 24),
+              };
+            });
+
+            const isTabletCompact = !isMobile && useCompactFlow;
+
+            if (isTabletCompact) {
+              const tabletOutflows = outflowItems.slice(0, isH2 ? 3 : isH4 ? 7 : 5);
+              const tabletHiddenCount = Math.max(0, outflowItems.length - tabletOutflows.length);
+              return (
+                <div className="w-full flex-1 min-h-0 flex flex-col justify-between gap-2 pt-1">
+                  {/* Compact Flow Summary Strip */}
+                  <div className="flex items-center gap-2 shrink-0">
+                    <div className="flex-1 h-2 rounded-full overflow-hidden flex gap-0.5 bg-[var(--pf-surface-alt)]">
+                      {inflowItems.map((item) => (
+                        <div
+                          key={`tab_inbar_${item.id}`}
+                          style={{ width: `${Math.max(3, item.pct)}%`, backgroundColor: item.color }}
+                          className={clsx(
+                            'h-full rounded-xs transition-opacity',
+                            hoveredNodeId && hoveredNodeId !== item.id ? 'opacity-30' : 'opacity-95'
+                          )}
+                        />
+                      ))}
+                    </div>
+                    <div className="px-2.5 py-0.5 rounded-full bg-[var(--pf-surface-alt)] border border-[var(--pf-border-strong)] text-[11px] font-semibold text-[var(--pf-ink)] tabular-nums shrink-0">
+                      Pool · {formatCompactMoney(totalFlowVolume)}/mo
+                    </div>
+                    <div className="flex-1 h-2 rounded-full overflow-hidden flex gap-0.5 bg-[var(--pf-surface-alt)]">
+                      {outflowItems.map((item) => (
+                        <div
+                          key={`tab_outbar_${item.id}`}
+                          style={{ width: `${Math.max(2.5, item.pct)}%`, backgroundColor: item.color }}
+                          className={clsx(
+                            'h-full rounded-xs transition-opacity',
+                            hoveredNodeId && hoveredNodeId !== item.id ? 'opacity-30' : 'opacity-95'
+                          )}
+                        />
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* 2-Column Side-by-Side Inflows & Outflows (fits cleanly inside fixed H2-H4 tablet card heights) */}
+                  <div className="grid grid-cols-2 gap-3 flex-1 min-h-0 items-start">
+                    <div className="space-y-1 min-w-0">
+                      <div className="flex items-center justify-between text-[10px] uppercase tracking-wider font-semibold text-[var(--pf-ink-muted)]">
+                        <span>Inflows</span>
+                        <span className="text-[var(--pf-pos-ink)] tabular-nums">+${Math.round(totalInflow).toLocaleString()}/mo</span>
+                      </div>
+                      <div className="space-y-1">
+                        {inflowItems.slice(0, isH2 ? 3 : 5).map((item) => {
+                          const isActive = hoveredNodeId === item.id;
+                          const isDimmed = hoveredNodeId !== null && !isActive;
+                          return (
+                            <button
+                              key={`tab_in_${item.id}`}
+                              type="button"
+                              aria-pressed={isActive}
+                              onClick={() => setHoveredNodeId((prev) => (prev === item.id ? null : item.id))}
+                              className={clsx(
+                                'w-full flex items-center justify-between gap-2 px-2 py-1 rounded-[6px] border text-left transition-opacity cursor-pointer',
+                                isActive
+                                  ? 'bg-[var(--pf-surface-alt)] border-[var(--pf-border-strong)]'
+                                  : 'bg-[var(--pf-surface-alt)]/55 border-[var(--pf-border)]',
+                                isDimmed && 'opacity-45'
+                              )}
+                            >
+                              <span className="flex items-center gap-1.5 min-w-0">
+                                <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: item.color }} />
+                                <span className="text-xs font-medium text-[var(--pf-ink)] truncate">{item.label}</span>
+                              </span>
+                              <span className="text-xs font-semibold tabular-nums text-[var(--pf-ink)] shrink-0">
+                                ${Math.round(item.amount).toLocaleString()}{' '}
+                                <span className="text-[10.5px] font-normal text-[var(--pf-ink-muted)]">({item.pct.toFixed(0)}%)</span>
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <div className="space-y-1 min-w-0">
+                      <div className="flex items-center justify-between text-[10px] uppercase tracking-wider font-semibold text-[var(--pf-ink-muted)]">
+                        <span>Outflows &amp; Savings</span>
+                        <span className={clsx('tabular-nums', totalWealthSaved >= 0 ? 'text-[var(--pf-pos-ink)]' : 'text-[var(--pf-neg-ink)]')}>
+                          {savingsRatePct.toFixed(0)}% saved
+                        </span>
+                      </div>
+                      <div className="space-y-1">
+                        {tabletOutflows.map((item) => {
+                          const isActive = hoveredNodeId === item.id;
+                          const isDimmed = hoveredNodeId !== null && !isActive;
+                          return (
+                            <button
+                              key={`tab_out_${item.id}`}
+                              type="button"
+                              aria-pressed={isActive}
+                              onClick={() => setHoveredNodeId((prev) => (prev === item.id ? null : item.id))}
+                              className={clsx(
+                                'w-full flex items-center justify-between gap-2 px-2 py-1 rounded-[6px] border text-left transition-opacity cursor-pointer',
+                                isActive
+                                  ? 'bg-[var(--pf-surface-alt)] border-[var(--pf-border-strong)]'
+                                  : 'bg-[var(--pf-surface-alt)]/55 border-[var(--pf-border)]',
+                                isDimmed && 'opacity-45'
+                              )}
+                            >
+                              <span className="flex items-center gap-1.5 min-w-0">
+                                <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: item.color }} />
+                                <span
+                                  className={clsx(
+                                    'text-xs truncate',
+                                    item.kind === 'surplus'
+                                      ? 'font-semibold text-[var(--pf-pos-ink)]'
+                                      : item.kind === 'investment'
+                                      ? 'font-semibold text-[var(--pf-accent-ink)]'
+                                      : 'font-medium text-[var(--pf-ink)]'
+                                  )}
+                                >
+                                  {item.label}
+                                </span>
+                              </span>
+                              <span className="text-xs font-semibold tabular-nums text-[var(--pf-ink)] shrink-0">
+                                ${Math.round(item.amount).toLocaleString()}{' '}
+                                <span className="text-[10.5px] font-normal text-[var(--pf-ink-muted)]">({item.pct.toFixed(0)}%)</span>
+                              </span>
+                            </button>
+                          );
+                        })}
+                        {tabletHiddenCount > 0 && (
+                          <div className="text-[10.5px] text-[var(--pf-ink-muted)] text-right pr-1">
+                            +{tabletHiddenCount} more {tabletHiddenCount === 1 ? 'category' : 'categories'}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              );
+            }
+
+            return (
+              <div className="w-full flex flex-col gap-2 pt-1">
+                {/* Stage 1: Inflows Breakdown */}
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between text-[10px] uppercase tracking-wider font-semibold text-[var(--pf-ink-muted)]">
+                    <span>Inflows</span>
+                    <span className="text-[var(--pf-pos-ink)] tabular-nums">+${Math.round(totalInflow).toLocaleString()}/mo</span>
+                  </div>
+                  <div className="space-y-1">
+                    {inflowItems.map((item) => {
+                      const isActive = hoveredNodeId === item.id;
+                      const isDimmed = hoveredNodeId !== null && !isActive;
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          aria-pressed={isActive}
+                          onClick={() => setHoveredNodeId((prev) => (prev === item.id ? null : item.id))}
+                          className={clsx(
+                            'w-full flex items-center justify-between gap-2 px-2 py-1 rounded-[6px] border text-left transition-opacity cursor-pointer',
+                            isActive
+                              ? 'bg-[var(--pf-surface-alt)] border-[var(--pf-border-strong)]'
+                              : 'bg-[var(--pf-surface-alt)]/55 border-[var(--pf-border)]',
+                            isDimmed && 'opacity-45'
+                          )}
+                        >
+                          <span className="flex items-center gap-1.5 min-w-0">
+                            <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: item.color }} />
+                            <span className="text-xs font-medium text-[var(--pf-ink)] truncate">{item.label}</span>
+                          </span>
+                          <span className="text-xs font-semibold tabular-nums text-[var(--pf-ink)] shrink-0">
+                            ${Math.round(item.amount).toLocaleString()}{' '}
+                            <span className="text-[10.5px] font-normal text-[var(--pf-ink-muted)]">({item.pct.toFixed(0)}%)</span>
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {/* Proportional Inflow Bar */}
+                  <div className="w-full h-2 rounded-full overflow-hidden flex gap-0.5 bg-[var(--pf-surface-alt)]">
+                    {inflowItems.map((item) => (
+                      <div
+                        key={item.id}
+                        style={{ width: `${Math.max(3, item.pct)}%`, backgroundColor: item.color }}
+                        className={clsx(
+                          'h-full rounded-xs transition-opacity',
+                          hoveredNodeId && hoveredNodeId !== item.id ? 'opacity-30' : 'opacity-95'
+                        )}
+                      />
+                    ))}
+                  </div>
+                </div>
+
+                {/* Flow Connector + Household Pool Hub */}
+                <div className="flex flex-col items-center -my-1">
+                  <svg viewBox="0 0 340 24" preserveAspectRatio="none" className="w-full h-5 block overflow-visible" aria-hidden="true">
+                    {topRibbons.map((r) => (
+                      <path
+                        key={`mob_in_${r.id}`}
+                        d={r.path}
+                        fill={r.color}
+                        fillOpacity={hoveredNodeId === r.id ? 0.72 : hoveredNodeId ? 0.14 : 0.42}
+                      />
+                    ))}
+                  </svg>
+                  <div className="px-3 py-1 rounded-full bg-[var(--pf-surface-alt)] border border-[var(--pf-border-strong)] text-[11px] font-semibold text-[var(--pf-ink)] tabular-nums shadow-xs">
+                    Household Pool · {formatCompactMoney(totalFlowVolume)}/mo
+                  </div>
+                  <svg viewBox="0 0 340 24" preserveAspectRatio="none" className="w-full h-5 block overflow-visible" aria-hidden="true">
+                    {botRibbons.map((r) => (
+                      <path
+                        key={`mob_out_${r.id}`}
+                        d={r.path}
+                        fill={r.color}
+                        fillOpacity={hoveredNodeId === r.id ? 0.72 : hoveredNodeId ? 0.14 : 0.42}
+                      />
+                    ))}
+                  </svg>
+                </div>
+
+                {/* Stage 2: Outflows & Wealth Retained */}
+                <div className="space-y-1">
+                  <div className="w-full h-2 rounded-full overflow-hidden flex gap-0.5 bg-[var(--pf-surface-alt)]">
+                    {outflowItems.map((item) => (
+                      <div
+                        key={item.id}
+                        style={{ width: `${Math.max(2.5, item.pct)}%`, backgroundColor: item.color }}
+                        className={clsx(
+                          'h-full rounded-xs transition-opacity',
+                          hoveredNodeId && hoveredNodeId !== item.id ? 'opacity-30' : 'opacity-95'
+                        )}
+                      />
+                    ))}
+                  </div>
+                  <div className="flex items-center justify-between text-[10px] uppercase tracking-wider font-semibold text-[var(--pf-ink-muted)] pt-0.5">
+                    <span>Outflows &amp; Savings</span>
+                    <span className={clsx('tabular-nums', totalWealthSaved >= 0 ? 'text-[var(--pf-pos-ink)]' : 'text-[var(--pf-neg-ink)]')}>
+                      {savingsRatePct.toFixed(0)}% saved
+                    </span>
+                  </div>
+                  <div className="space-y-1">
+                    {visibleOutflows.map((item) => {
+                      const isActive = hoveredNodeId === item.id;
+                      const isDimmed = hoveredNodeId !== null && !isActive;
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          aria-pressed={isActive}
+                          onClick={() => setHoveredNodeId((prev) => (prev === item.id ? null : item.id))}
+                          className={clsx(
+                            'w-full flex items-center justify-between gap-2 px-2 py-1 rounded-[6px] border text-left transition-opacity cursor-pointer',
+                            isActive
+                              ? 'bg-[var(--pf-surface-alt)] border-[var(--pf-border-strong)]'
+                              : 'bg-[var(--pf-surface-alt)]/55 border-[var(--pf-border)]',
+                            isDimmed && 'opacity-45'
+                          )}
+                        >
+                          <span className="flex items-center gap-1.5 min-w-0">
+                            <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: item.color }} />
+                            <span
+                              className={clsx(
+                                'text-xs truncate',
+                                item.kind === 'surplus'
+                                  ? 'font-semibold text-[var(--pf-pos-ink)]'
+                                  : item.kind === 'investment'
+                                  ? 'font-semibold text-[var(--pf-accent-ink)]'
+                                  : 'font-medium text-[var(--pf-ink)]'
+                              )}
+                            >
+                              {item.label}
+                            </span>
+                          </span>
+                          <span className="text-xs font-semibold tabular-nums text-[var(--pf-ink)] shrink-0">
+                            ${Math.round(item.amount).toLocaleString()}{' '}
+                            <span className="text-[10.5px] font-normal text-[var(--pf-ink-muted)]">({item.pct.toFixed(0)}%)</span>
+                          </span>
+                        </button>
+                      );
+                    })}
+                    {hiddenOutflowsCount > 0 && (
+                      <div className="text-[10.5px] text-[var(--pf-ink-muted)] text-right pr-1">
+                        +{hiddenOutflowsCount} more {hiddenOutflowsCount === 1 ? 'category' : 'categories'}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            );
+          })()
         ) : (
-          /* Heights 2, 3, 4: Full-Bleed Hero SVG Sankey Flow Diagram */
+          /* Desktop Heights 2, 3, 4: Full-Bleed Hero SVG Sankey Flow Diagram */
           <div className="w-full flex-1 min-h-0 relative flex items-center justify-center overflow-hidden">
             <svg
               viewBox={`0 0 ${svgLayout.W} ${svgLayout.H}`}

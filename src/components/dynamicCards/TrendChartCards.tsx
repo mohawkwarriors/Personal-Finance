@@ -482,10 +482,10 @@ export const AssetsLiabilitiesHistoryCard: React.FC<AssetsLiabilitiesHistoryCard
           </div>
         </div>
       ) : (
-        <div className="w-full flex-1 min-h-0 relative">
+        <div className="w-full h-[185px] md:h-auto md:flex-1 md:min-h-0 relative">
           <ResponsiveContainer width="100%" height="100%" debounce={60}>
             <BarChart data={scaledData} margin={{ top: 5, right: 10, left: 0, bottom: 0 }}>
-              <XAxis dataKey="month" stroke="#27272A" tick={{ fill: '#A1A1AA', fontSize: 11 }} axisLine={false} tickLine={false} />
+              <XAxis dataKey="month" stroke="#27272A" tick={{ fill: '#A1A1AA', fontSize: 11 }} axisLine={false} tickLine={false} minTickGap={22} />
               <YAxis
                 width={48}
                 stroke="#27272A"
@@ -706,7 +706,7 @@ export const CashMonthlyTrendCard: React.FC<CashMonthlyTrendCardProps> = React.m
           </div>
         </div>
       ) : (
-        <div className="w-full flex-1 min-h-0 relative">
+        <div className="w-full h-[185px] md:h-auto md:flex-1 md:min-h-0 relative">
           <ResponsiveContainer width="100%" height="100%" debounce={60}>
             <AreaChart data={scaledData} margin={{ top: 5, right: 10, left: 0, bottom: 0 }}>
               <defs>
@@ -969,7 +969,7 @@ export const InvestPortfolioTrendCard: React.FC<InvestPortfolioTrendCardProps> =
           </div>
         </div>
       ) : (
-        <div className="w-full flex-1 min-h-0 relative">
+        <div className="w-full h-[185px] md:h-auto md:flex-1 md:min-h-0 relative">
           <ResponsiveContainer width="100%" height="100%" debounce={60}>
             <AreaChart data={scaledData} margin={{ top: 5, right: 10, left: 0, bottom: 0 }}>
               <defs>
@@ -1375,7 +1375,7 @@ export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProp
           </div>
         </div>
       ) : (
-        <div className="w-full flex-1 min-h-0 relative">
+        <div className="w-full h-[185px] md:h-auto md:flex-1 md:min-h-0 relative">
           <ResponsiveContainer width="100%" height="100%" debounce={60}>
             <AreaChart data={scaledData} margin={{ top: 5, right: 10, left: 0, bottom: 0 }}>
               <defs>
@@ -1595,7 +1595,7 @@ export const RetirementProjectionCard: React.FC<RetirementProjectionCardProps> =
           </div>
         </div>
       ) : (
-        <div className="w-full flex-1 min-h-0 relative">
+        <div className="w-full h-[185px] md:h-auto md:flex-1 md:min-h-0 relative">
           <ResponsiveContainer width="100%" height="100%" debounce={60}>
             <AreaChart data={props.retirementProjectionData} margin={{ top: 5, right: 10, left: 0, bottom: 0 }}>
               <defs>
@@ -1608,7 +1608,7 @@ export const RetirementProjectionCard: React.FC<RetirementProjectionCardProps> =
                   <stop offset="95%" stopColor="#6366F1" stopOpacity={0.02} />
                 </linearGradient>
               </defs>
-              <XAxis dataKey="year" stroke="#27272A" tick={{ fill: '#A1A1AA', fontSize: 11 }} axisLine={false} tickLine={false} />
+              <XAxis dataKey="year" stroke="#27272A" tick={{ fill: '#A1A1AA', fontSize: 11 }} axisLine={false} tickLine={false} minTickGap={24} />
               <YAxis width={48} stroke="#27272A" tick={{ fill: '#A1A1AA', fontSize: 10 }} tickFormatter={makeCurrencyAxisFormatter(props.retirementProjectionData.map((d: any) => Number(d.balance) || 0))} axisLine={false} tickLine={false} />
               <Tooltip
                 contentStyle={{ backgroundColor: '#18181B', border: '1px solid #27272A', borderRadius: '8px', color: '#F4F4F5' }}

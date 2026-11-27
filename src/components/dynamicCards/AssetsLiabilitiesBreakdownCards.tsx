@@ -1178,7 +1178,7 @@ export const NetWorthProjectionCard: React.FC<NetWorthProjectionCardProps> = ({
         </div>
       ) : (
         <div className="w-full flex-1 min-h-0 flex flex-col justify-between gap-1">
-          <div className="w-full flex-1 min-h-0 relative">
+          <div className="w-full h-[175px] md:h-auto md:flex-1 md:min-h-0 relative">
             <ResponsiveContainer width="100%" height="100%" debounce={60}>
               <AreaChart data={dynamicProjectionData} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
                 <defs>
@@ -1193,6 +1193,7 @@ export const NetWorthProjectionCard: React.FC<NetWorthProjectionCardProps> = ({
                   tick={{ fill: '#A1A1AA', fontSize: 11 }}
                   axisLine={false}
                   tickLine={false}
+                  minTickGap={24}
                 />
                 <YAxis
                   width={48}

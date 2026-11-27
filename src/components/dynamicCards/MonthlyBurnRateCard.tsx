@@ -178,14 +178,15 @@ export const MonthlyBurnRateCard: React.FC<MonthlyBurnRateCardProps> = React.mem
       <div className={clsx('w-full h-full flex flex-col justify-between select-text overflow-hidden', padding)}>
         {/* Header Row */}
         <div className="flex items-start justify-between gap-2 shrink-0 mb-1.5">
-          <div className="flex items-center gap-2 min-w-0">
+          <div className="flex items-center gap-2 min-w-0 flex-1">
             <div className="w-7 h-7 rounded-lg bg-rose-500/10 border border-rose-500/20 flex items-center justify-center shrink-0">
               <Flame className="w-4 h-4 text-rose-400" />
             </div>
-            <div className="min-w-0">
+            <div className="min-w-0 flex-1">
               <div className="flex items-center gap-1.5 min-w-0">
-                <h2 className="font-semibold text-xs sm:text-sm text-[#F4F4F5] truncate leading-tight">
-                  {title}
+                <h2 className="font-semibold text-xs sm:text-sm text-[#F4F4F5] leading-tight truncate">
+                  <span className="sm:hidden">Burn Rate (12M)</span>
+                  <span className="hidden sm:inline">{title}</span>
                 </h2>
                 {!isSmall && (
                   <span className="hidden sm:inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-white/[0.04] border border-white/[0.06] text-[10px] font-medium text-[#A1A1AA] shrink-0">
@@ -195,7 +196,8 @@ export const MonthlyBurnRateCard: React.FC<MonthlyBurnRateCardProps> = React.mem
                 )}
               </div>
               <p className={clsx('text-[10px] truncate mt-0.5', THEME.textSecondary)}>
-                {windowLabel} · {categories.length} {categories.length === 1 ? 'category' : 'categories'}
+                <span className="sm:hidden">{monthsCount}m avg · {categories.length} cats</span>
+                <span className="hidden sm:inline">{windowLabel} · {categories.length} {categories.length === 1 ? 'category' : 'categories'}</span>
               </p>
             </div>
           </div>
@@ -212,7 +214,7 @@ export const MonthlyBurnRateCard: React.FC<MonthlyBurnRateCardProps> = React.mem
             </div>
             {!isH1 && (
               <span className="text-[10px] text-[#71717A] tabular-nums block">
-                ${Math.round(dailyBurn).toLocaleString()}/day · {formatCurrencyCompact(totalTrailingSpend)} / 12m
+                ${Math.round(dailyBurn).toLocaleString()}/day · {formatCurrencyCompact(totalTrailingSpend)}/12m
               </span>
             )}
           </div>
@@ -313,11 +315,11 @@ export const MonthlyBurnRateCard: React.FC<MonthlyBurnRateCardProps> = React.mem
               </div>
             </div>
 
-            {/* Category Breakdown List (Adaptive 1 or 2 Columns, Strictly Zero Nested Scrolling) */}
+            {/* Category Breakdown List (Adaptive 1 or 2 Columns on sm+, 1 Column on Mobile; Zero Nested Scrolling) */}
             <div
               className={clsx(
                 'flex-1 min-h-0 overflow-hidden grid content-start',
-                useTwoColumns ? 'grid-cols-2 gap-x-3 gap-y-1.5' : 'grid-cols-1 gap-1.5'
+                useTwoColumns ? 'grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-1.5' : 'grid-cols-1 gap-1.5'
               )}
             >
               {visibleSlice.length === 0 ? (

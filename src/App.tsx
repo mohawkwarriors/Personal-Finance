@@ -2641,12 +2641,12 @@ export default function App() {
       <div className="flex-1 min-w-0 flex flex-col">
         <main
           className={clsx(
-            "w-full max-w-[1320px] mx-auto px-3 sm:px-5 lg:px-7 py-4 sm:py-6",
+            "w-full max-w-[1320px] mx-auto px-3 sm:px-5 lg:px-7 py-3 sm:py-6",
             isEditLayoutMode ? "pb-36 md:pb-24" : "pb-24 md:pb-12"
           )}
         >
           {/* Unified Tab Page Header (Desktop & Mobile) */}
-          <div className="flex flex-wrap items-end justify-between gap-2 mb-3.5 sm:mb-5">
+          <div className="flex flex-wrap items-end justify-between gap-2 mb-2.5 sm:mb-5">
             <div className="min-w-0">
               <h1
                 key={displayTab}
@@ -2700,7 +2700,7 @@ export default function App() {
             <LayoutGroup id="mobile-quick-pills">
               <div
                 data-no-tab-swipe="true"
-                className="md:hidden flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-3 mb-1 -mx-3 px-3 touch-pan-x"
+                className="md:hidden flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-2.5 mb-0.5 -mx-3 px-3 touch-pan-x"
               >
                 {visibleTabs.map((tab) => {
                   const isActive = displayTab === tab.id;

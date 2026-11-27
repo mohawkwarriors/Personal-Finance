@@ -54,15 +54,15 @@ export function RentalPropertyToolbar({
             <Building className="w-4 h-4" />
           </div>
           <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <span className="text-[11px] text-[var(--pf-ink-muted)] uppercase font-semibold tracking-wider">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="text-[11px] text-[var(--pf-ink-muted)] uppercase font-semibold tracking-wider whitespace-nowrap">
                 Active Rental Property
               </span>
-              <span className="text-[10px] px-2 py-0.5 rounded-[4px] bg-[var(--pf-pos-bg)] text-[var(--pf-pos-ink)] font-mono font-medium border border-[var(--pf-pos)]/25">
+              <span className="text-[10px] px-2 py-0.5 rounded-[4px] bg-[var(--pf-pos-bg)] text-[var(--pf-pos-ink)] font-mono font-medium border border-[var(--pf-pos)]/25 whitespace-nowrap shrink-0">
                 {properties.length} {properties.length === 1 ? 'Property' : 'Properties'}
               </span>
               {isEditMode && (
-                <span className="text-[10px] px-2 py-0.5 rounded-[4px] bg-[var(--pf-accent-bg)] text-[var(--pf-accent-ink)] font-medium border border-[var(--pf-accent)]/30">
+                <span className="text-[10px] px-2 py-0.5 rounded-[4px] bg-[var(--pf-accent-bg)] text-[var(--pf-accent-ink)] font-medium border border-[var(--pf-accent)]/30 whitespace-nowrap shrink-0">
                   Settings Enabled
                 </span>
               )}

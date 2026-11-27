@@ -216,23 +216,25 @@ ${upgrades
   return (
     <div className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
       {/* Streamlined Header */}
-      <div className="flex items-center justify-between gap-2.5 shrink-0 mb-2 sm:mb-3 pb-2 border-b border-[#27272A]">
-        <div className="flex items-center gap-2.5 min-w-0">
+      <div className="flex flex-wrap items-center justify-between gap-2 shrink-0 mb-2 sm:mb-3 pb-2 border-b border-[#27272A]">
+        <div className="flex items-center gap-2.5 min-w-0 flex-1">
           <div className="w-8 h-8 rounded-xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-400 shrink-0">
             <Hammer className="w-4 h-4" />
           </div>
           <div className="min-w-0">
             <h2 className="font-bold text-xs sm:text-base text-[#F4F4F5] truncate">Rental Expenses</h2>
             <p className="text-[11px] sm:text-xs text-[#A1A1AA] truncate">
-              {summary.upgradesCount} improvements · ${summary.totalSpent.toLocaleString()} total spent
+              {summary.upgradesCount} items · ${summary.totalSpent.toLocaleString()} spent
             </p>
           </div>
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
           <button
+            type="button"
             onClick={() => setIsTaxSummaryOpen(true)}
-            className="px-2 py-1 sm:px-2.5 sm:py-1 rounded-lg text-xs font-medium bg-[#27272A] hover:bg-[#3F3F46] text-[#A1A1AA] hover:text-[#F4F4F5] border border-[#3F3F46] transition flex items-center gap-1.5"
+            aria-label="View Schedule E Tax Packet"
+            className="px-2 py-1 sm:px-2.5 sm:py-1 rounded-lg text-xs font-medium bg-[#27272A] hover:bg-[#3F3F46] text-[#A1A1AA] hover:text-[#F4F4F5] border border-[#3F3F46] transition flex items-center gap-1.5 cursor-pointer"
             title="View Schedule E Tax Packet"
           >
             <FileText className="w-3.5 h-3.5 text-amber-400" />
@@ -240,8 +242,10 @@ ${upgrades
           </button>
 
           <button
+            type="button"
             onClick={handleExportCSV}
-            className="px-2 py-1 sm:px-2.5 sm:py-1 rounded-lg text-xs font-medium bg-[#27272A] hover:bg-[#3F3F46] text-[#A1A1AA] hover:text-[#F4F4F5] border border-[#3F3F46] transition flex items-center gap-1.5"
+            aria-label="Export CSV for Tax Filing"
+            className="px-2 py-1 sm:px-2.5 sm:py-1 rounded-lg text-xs font-medium bg-[#27272A] hover:bg-[#3F3F46] text-[#A1A1AA] hover:text-[#F4F4F5] border border-[#3F3F46] transition flex items-center gap-1.5 cursor-pointer"
             title="Export CSV for Tax Filing"
           >
             <Download className="w-3.5 h-3.5 text-emerald-400" />
@@ -249,14 +253,16 @@ ${upgrades
           </button>
 
           <button
+            type="button"
             onClick={() => {
               setEditingUpgrade(null);
               setIsAddModalOpen(true);
             }}
-            className="px-2.5 py-1 sm:py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white transition flex items-center gap-1 shadow-sm"
+            className="px-2.5 py-1 sm:py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white transition flex items-center gap-1 shadow-sm cursor-pointer whitespace-nowrap"
           >
             <Plus className="w-3.5 h-3.5" />
-            <span className="text-[11px]">Add Upgrade</span>
+            <span className="text-[11px]">Add</span>
+            <span className="hidden sm:inline text-[11px]">Upgrade</span>
           </button>
         </div>
       </div>
@@ -392,8 +398,10 @@ ${upgrades
                     {/* Receipt Preview or Attach Button */}
                     {hasReceipt ? (
                       <button
+                        type="button"
+                        aria-label={`View stored receipt for ${upgrade.title || 'upgrade'}`}
                         onClick={() => setViewingReceipt(upgrade)}
-                        className="px-2 py-1 rounded-lg text-xs font-medium bg-purple-500/15 hover:bg-purple-500/25 text-purple-300 border border-purple-500/30 transition flex items-center gap-1"
+                        className="px-2 py-1 rounded-lg text-xs font-medium bg-purple-500/15 hover:bg-purple-500/25 text-purple-300 border border-purple-500/30 transition flex items-center gap-1 cursor-pointer"
                         title="View Stored Receipt"
                       >
                         <Paperclip className="w-3 h-3 text-purple-400" />
@@ -401,11 +409,13 @@ ${upgrades
                       </button>
                     ) : (
                       <button
+                        type="button"
+                        aria-label={`Attach receipt for ${upgrade.title || 'upgrade'}`}
                         onClick={() => {
                           setEditingUpgrade(upgrade);
                           setIsAddModalOpen(true);
                         }}
-                        className="px-2 py-1 rounded-lg text-xs font-medium bg-[#27272A] hover:bg-[#3F3F46] text-[#71717A] hover:text-[#A1A1AA] border border-[#3F3F46] transition flex items-center gap-1"
+                        className="px-2 py-1 rounded-lg text-xs font-medium bg-[#27272A] hover:bg-[#3F3F46] text-[#71717A] hover:text-[#A1A1AA] border border-[#3F3F46] transition flex items-center gap-1 cursor-pointer"
                         title="Attach Receipt"
                       >
                         <Plus className="w-3 h-3" />
@@ -1372,16 +1382,17 @@ export function RentalStatUpgradesTaxCard({
   const isH1 = height === 1;
   return (
     <div className={clsx("w-full h-full flex flex-col justify-between select-text min-w-0", padding)}>
-      <div className="flex items-center justify-between gap-2 min-w-0">
+      <div className="flex items-center justify-between gap-1.5 sm:gap-2 min-w-0">
         <span className="text-[11px] sm:text-xs text-[#A1A1AA] uppercase font-semibold tracking-wider truncate">
-          Upgrades & Tax Basis
+          <span className="sm:hidden">Upgrades</span>
+          <span className="hidden sm:inline">Upgrades &amp; Tax Basis</span>
         </span>
-        <div className="w-7 h-7 rounded-lg bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-400 shrink-0">
-          <Hammer className="w-3.5 h-3.5" />
+        <div className="w-6 h-6 sm:w-7 sm:h-7 rounded-lg bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-400 shrink-0">
+          <Hammer className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
         </div>
       </div>
-      <div className="flex items-baseline justify-between gap-2 min-w-0">
-        <span className={clsx(isH1 ? "text-sm sm:text-xl" : "text-xl sm:text-2xl", "font-bold text-amber-400 font-mono shrink-0 whitespace-nowrap")}>
+      <div className="flex flex-col sm:flex-row sm:items-baseline sm:justify-between gap-0.5 sm:gap-2 min-w-0">
+        <span className={clsx(isH1 ? "text-base sm:text-xl" : "text-xl sm:text-2xl", "font-bold text-amber-400 font-mono shrink-0 whitespace-nowrap leading-tight")}>
           <CurrencyDisplay
             value={summary.totalSpent}
             showSign="always"
@@ -1390,7 +1401,7 @@ export function RentalStatUpgradesTaxCard({
             compactLargeOnMobile={false}
           />
         </span>
-        <span className="text-[10px] text-emerald-400 font-semibold min-w-0 truncate text-right">
+        <span className="text-[10px] text-emerald-400 font-semibold min-w-0 truncate sm:text-right">
           +${summary.basisAdditions.toLocaleString()} Basis ({summary.receiptsCount})
         </span>
       </div>

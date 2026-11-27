@@ -177,7 +177,7 @@ export const DynamicAccountCard: React.FC<DynamicAccountCardProps> = React.memo(
       </div>
 
       {/* Main Balance */}
-      <div className={clsx(isH1 ? "flex items-baseline justify-between gap-2 min-w-0 pt-1" : "space-y-1 my-1")}>
+      <div className={clsx(isH1 ? "flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 min-w-0 pt-1" : "space-y-1 my-1")}>
         <CurrencyDisplay
           value={displayBalance}
           animate
@@ -191,7 +191,7 @@ export const DynamicAccountCard: React.FC<DynamicAccountCardProps> = React.memo(
             "text-[11px] text-[var(--pf-ink-muted)] tabular-nums font-normal shrink-0 whitespace-nowrap",
             isH1 ? "leading-tight" : "mt-0.5 leading-normal"
           )}>
-            Available: ${Math.max(0, availBalance!).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            Avail: ${Math.max(0, availBalance!).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
           </div>
         )}
       </div>
