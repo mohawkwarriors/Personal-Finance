@@ -19,7 +19,6 @@ import {
 } from '../../lib/chartPlottingUtils';
 import { useModalBehavior } from '../../hooks/useModalBehavior';
 import { SegmentedPillControl } from '../SegmentedPillControl';
-import { usePrefersReducedMotion, CHART_ANIMATION_DURATION_MS } from '../../lib/motionConfig';
 
 const TF_OPTIONS = [
   { id: 'YTD' as const, label: 'YTD' },
@@ -309,7 +308,6 @@ interface AssetsLiabilitiesHistoryCardProps extends CommonProps {
 
 export const AssetsLiabilitiesHistoryCard: React.FC<AssetsLiabilitiesHistoryCardProps> = React.memo(function AssetsLiabilitiesHistoryCard(props) {
   const { cardHeight, THEME, accountsList, classifications, isSimpleFinConnected, padding, isH1, getTitle, rentalProperties = [] } = props;
-  const prefersReducedMotion = usePrefersReducedMotion();
 
   const hasLiveAccounts = accountsList.length > 0;
   const candidateAccounts = useMemo(() => {
@@ -507,18 +505,14 @@ export const AssetsLiabilitiesHistoryCard: React.FC<AssetsLiabilitiesHistoryCard
                 fill="#10B981"
                 radius={[4, 4, 0, 0]}
                 activeBar
-                isAnimationActive={!prefersReducedMotion}
-                animationDuration={CHART_ANIMATION_DURATION_MS}
-                animationEasing="ease-out"
+                isAnimationActive={false}
               />
               <Bar
                 dataKey="liabilities"
                 fill="#F43F5E"
                 radius={[4, 4, 0, 0]}
                 activeBar
-                isAnimationActive={!prefersReducedMotion}
-                animationDuration={CHART_ANIMATION_DURATION_MS}
-                animationEasing="ease-out"
+                isAnimationActive={false}
               />
             </BarChart>
           </ResponsiveContainer>
@@ -541,7 +535,6 @@ interface CashMonthlyTrendCardProps extends CommonProps {
 
 export const CashMonthlyTrendCard: React.FC<CashMonthlyTrendCardProps> = React.memo(function CashMonthlyTrendCard(props) {
   const { cardHeight, THEME, accountsList, classifications, isSimpleFinConnected, padding, isH1, getTitle } = props;
-  const prefersReducedMotion = usePrefersReducedMotion();
 
   const hasLiveAccounts = accountsList.length > 0;
   const candidateAccounts = useMemo(() => {
@@ -743,9 +736,7 @@ export const CashMonthlyTrendCard: React.FC<CashMonthlyTrendCardProps> = React.m
                 strokeWidth={2.5}
                 fillOpacity={1}
                 fill={`url(#${cashGradId})`}
-                isAnimationActive={!prefersReducedMotion}
-                animationDuration={CHART_ANIMATION_DURATION_MS}
-                animationEasing="ease-out"
+                isAnimationActive={false}
                 dot={false}
                 activeDot={{ r: 4, stroke: '#10B981', strokeWidth: 2, fill: '#18181B' }}
               />
@@ -771,7 +762,6 @@ interface InvestPortfolioTrendCardProps extends CommonProps {
 
 export const InvestPortfolioTrendCard: React.FC<InvestPortfolioTrendCardProps> = React.memo(function InvestPortfolioTrendCard(props) {
   const { cardHeight, THEME, accountsList, classifications, ownership, isSimpleFinConnected, padding, isH1, getTitle } = props;
-  const prefersReducedMotion = usePrefersReducedMotion();
 
   const hasLiveAccounts = accountsList.length > 0;
   const candidateAccounts = useMemo(() => {
@@ -1022,9 +1012,7 @@ export const InvestPortfolioTrendCard: React.FC<InvestPortfolioTrendCardProps> =
                   stroke="#10B981"
                   strokeWidth={2.5}
                   fill={`url(#${invTotalGradId})`}
-                  isAnimationActive={!prefersReducedMotion}
-                  animationDuration={CHART_ANIMATION_DURATION_MS}
-                  animationEasing="ease-out"
+                  isAnimationActive={false}
                   dot={false}
                   activeDot={{ r: 4, stroke: '#10B981', strokeWidth: 2, fill: '#18181B' }}
                 />
@@ -1037,9 +1025,7 @@ export const InvestPortfolioTrendCard: React.FC<InvestPortfolioTrendCardProps> =
                     stroke="#10B981"
                     strokeWidth={2}
                     fill={`url(#${invSaahirGradId})`}
-                    isAnimationActive={!prefersReducedMotion}
-                    animationDuration={CHART_ANIMATION_DURATION_MS}
-                    animationEasing="ease-out"
+                    isAnimationActive={false}
                     dot={false}
                     activeDot={{ r: 4, stroke: '#10B981', strokeWidth: 2, fill: '#18181B' }}
                   />
@@ -1050,9 +1036,7 @@ export const InvestPortfolioTrendCard: React.FC<InvestPortfolioTrendCardProps> =
                     stroke="#A855F7"
                     strokeWidth={2}
                     fill={`url(#${invYasmeenGradId})`}
-                    isAnimationActive={!prefersReducedMotion}
-                    animationDuration={CHART_ANIMATION_DURATION_MS}
-                    animationEasing="ease-out"
+                    isAnimationActive={false}
                     dot={false}
                     activeDot={{ r: 4, stroke: '#A855F7', strokeWidth: 2, fill: '#18181B' }}
                   />
@@ -1064,9 +1048,7 @@ export const InvestPortfolioTrendCard: React.FC<InvestPortfolioTrendCardProps> =
                       stroke="#6366F1"
                       strokeWidth={2}
                       fill={`url(#${invJointGradId})`}
-                      isAnimationActive={!prefersReducedMotion}
-                      animationDuration={CHART_ANIMATION_DURATION_MS}
-                      animationEasing="ease-out"
+                      isAnimationActive={false}
                       dot={false}
                       activeDot={{ r: 4, stroke: '#6366F1', strokeWidth: 2, fill: '#18181B' }}
                     />
@@ -1115,7 +1097,6 @@ const RETURN_RATE_OPTIONS = [
 
 export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProps> = React.memo(function RetirementMonthlyTrendCard(props) {
   const { cardHeight, THEME, accountsList, classifications, ownership, isSimpleFinConnected, padding, isH1, getTitle } = props;
-  const prefersReducedMotion = usePrefersReducedMotion();
   const [isOptionsOpen, setIsOptionsOpen] = useState(false);
 
   // Local card-only ownership filter so toggling it changes only this card's graph while other cards remain as is
@@ -1433,9 +1414,7 @@ export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProp
                   stroke="#6366F1"
                   strokeWidth={2.5}
                   fill={`url(#${retTotalGradId})`}
-                  isAnimationActive={!prefersReducedMotion}
-                  animationDuration={CHART_ANIMATION_DURATION_MS}
-                  animationEasing="ease-out"
+                  isAnimationActive={false}
                   dot={false}
                   activeDot={{ r: 4, stroke: '#6366F1', strokeWidth: 2, fill: '#18181B' }}
                 />
@@ -1448,9 +1427,7 @@ export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProp
                     stroke="#6366F1"
                     strokeWidth={2}
                     fill={`url(#${retEmpGradId})`}
-                    isAnimationActive={!prefersReducedMotion}
-                    animationDuration={CHART_ANIMATION_DURATION_MS}
-                    animationEasing="ease-out"
+                    isAnimationActive={false}
                     dot={false}
                     activeDot={{ r: 4, stroke: '#6366F1', strokeWidth: 2, fill: '#18181B' }}
                   />
@@ -1461,9 +1438,7 @@ export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProp
                     stroke="#10B981"
                     strokeWidth={2}
                     fill={`url(#${retRothGradId})`}
-                    isAnimationActive={!prefersReducedMotion}
-                    animationDuration={CHART_ANIMATION_DURATION_MS}
-                    animationEasing="ease-out"
+                    isAnimationActive={false}
                     dot={false}
                     activeDot={{ r: 4, stroke: '#10B981', strokeWidth: 2, fill: '#18181B' }}
                   />
@@ -1491,7 +1466,6 @@ export interface RetirementProjectionCardProps extends CommonProps {
 
 export const RetirementProjectionCard: React.FC<RetirementProjectionCardProps> = React.memo(function RetirementProjectionCard(props) {
   const { cardHeight, THEME, padding, isH1 } = props;
-  const prefersReducedMotion = usePrefersReducedMotion();
   const [isOptionsOpen, setIsOptionsOpen] = useState(false);
   const retProjNestGradId = useStableGradientId('invRetProjNestGrad');
   const retProjContribGradId = useStableGradientId('invRetProjContribGrad');
@@ -1647,9 +1621,7 @@ export const RetirementProjectionCard: React.FC<RetirementProjectionCardProps> =
                 stroke="#F59E0B"
                 strokeWidth={2.5}
                 fill={`url(#${retProjNestGradId})`}
-                isAnimationActive={!prefersReducedMotion}
-                animationDuration={CHART_ANIMATION_DURATION_MS}
-                animationEasing="ease-out"
+                isAnimationActive={false}
                 dot={false}
                 activeDot={{ r: 4, stroke: '#F59E0B', strokeWidth: 2, fill: '#18181B' }}
               />
@@ -1660,9 +1632,7 @@ export const RetirementProjectionCard: React.FC<RetirementProjectionCardProps> =
                 stroke="#6366F1"
                 strokeWidth={1.5}
                 fill={`url(#${retProjContribGradId})`}
-                isAnimationActive={!prefersReducedMotion}
-                animationDuration={CHART_ANIMATION_DURATION_MS}
-                animationEasing="ease-out"
+                isAnimationActive={false}
                 dot={false}
                 activeDot={{ r: 4, stroke: '#6366F1', strokeWidth: 2, fill: '#18181B' }}
               />

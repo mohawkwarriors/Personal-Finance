@@ -11,7 +11,6 @@ import {
 import clsx from 'clsx';
 import { CardHeight, CardSize, getCardPadding } from '../../layoutConfig';
 import { CurrencyDisplay } from '../CurrencyDisplay';
-import { usePrefersReducedMotion, CHART_ANIMATION_DURATION_MS } from '../../lib/motionConfig';
 import { getAccountCategory, isAssetAccount, isLiabilityAccount, CATEGORY_LABELS, OWNERSHIP_CONFIG, AccountOwnership, AccountClassificationMap } from '../../lib/accountClassification';
 import { loadRentalProperties, loadMaintenanceExpenses } from '../../lib/rentalStorage';
 import { makeCurrencyAxisFormatter, useStableGradientId } from '../../lib/chartPlottingUtils';
@@ -162,7 +161,8 @@ export const TotalAssetsBreakdownCard: React.FC<CardProps> = ({
         {/* Category Breakdown Progress Bar */}
         {!isH1 && totalAssets > 0 && (
           <div className={clsx("my-2 shrink-0 flex-1 flex flex-col justify-center", isH2 ? "space-y-3" : "space-y-2.5")}>
-            <div className="w-full h-2.5 rounded-full bg-zinc-800 overflow-hidden flex gap-0.5">
+            <div className="w-full h-2.5 rounded-full bg-zinc-800 overflow-hidden">
+              <div className="pf-meter-bar w-full h-full flex gap-0.5">
               {cashTotal > 0 && (
                 <div
                   style={{ width: `${(cashTotal / totalAssets) * 100}%` }}
@@ -198,6 +198,7 @@ export const TotalAssetsBreakdownCard: React.FC<CardProps> = ({
                   title={`Other: $${otherTotal.toLocaleString()} (${((otherTotal / totalAssets) * 100).toFixed(1)}%)`}
                 />
               )}
+              </div>
             </div>
 
             {/* Category Legend Underneath - Clean hairline-separated columns instead of nested boxes */}
@@ -620,7 +621,8 @@ export const TotalLiabilitiesBreakdownCard: React.FC<CardProps> = ({
         {/* Subcategories progress bar */}
         {!isH1 && totalLiabilities > 0 && (
           <div className={clsx("my-2 shrink-0 flex-1 flex flex-col justify-center", isH2 ? "space-y-3" : "space-y-2.5")}>
-            <div className="w-full h-2.5 rounded-full bg-zinc-800 overflow-hidden flex gap-0.5">
+            <div className="w-full h-2.5 rounded-full bg-zinc-800 overflow-hidden">
+              <div className="pf-meter-bar w-full h-full flex gap-0.5">
               {creditTotal > 0 && (
                 <div
                   style={{ width: `${(creditTotal / totalLiabilities) * 100}%` }}
@@ -649,6 +651,7 @@ export const TotalLiabilitiesBreakdownCard: React.FC<CardProps> = ({
                   title={`Other: $${otherTotal.toLocaleString()} (${((otherTotal / totalLiabilities) * 100).toFixed(1)}%)`}
                 />
               )}
+              </div>
             </div>
 
             {/* Category Legend Underneath */}
@@ -1043,7 +1046,6 @@ export const NetWorthProjectionCard: React.FC<NetWorthProjectionCardProps> = ({
   const totalGainDollar = Math.max(0, Math.round(terminalValExact - exactNetWorth));
 
   const nwProjGradId = useStableGradientId('nwProjGradUnified');
-  const prefersReducedMotion = usePrefersReducedMotion();
 
   return (
     <div className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
@@ -1210,8 +1212,7 @@ export const NetWorthProjectionCard: React.FC<NetWorthProjectionCardProps> = ({
                   labelFormatter={(label) => `Year ${label} (${Number(label) - currentYear === 0 ? 'Current Baseline' : `${Number(label) - currentYear} yrs from now`})`}
                 />
                 <Area
-                  isAnimationActive={!prefersReducedMotion}
-                  animationDuration={CHART_ANIMATION_DURATION_MS}
+                  isAnimationActive={false}
                   type="monotone"
                   dataKey="value"
                   name="Net Worth"

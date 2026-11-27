@@ -42,13 +42,34 @@ export const BACKDROP_ENTER = {
   ease: [0.16, 1, 0.3, 1] as const,
 };
 
-export const CHART_ANIMATION_DURATION_MS = 420;
+export interface TabActivationState {
+  wave: number;
+  isActive: boolean;
+}
 
 /**
- * Increments whenever a Keep-Alive tab panel becomes active, enabling hero odometers
- * to replay a crisp GPU settle-in roll on tab entry without remounting the panel.
+ * Tracks each Keep-Alive tab panel's active state and monotonically incrementing activation wave,
+ * enabling viewport-aware card/chart/odometer reveals without remounting the panel.
  */
-export const TabActivationContext = React.createContext<number>(0);
+export const TabActivationContext = React.createContext<TabActivationState>({
+  wave: 0,
+  isActive: true,
+});
+
+export interface CardRevealState {
+  wave: number;
+  delayMs: number;
+}
+
+/**
+ * Provided by each card slot once the card is visible (immediately above the fold or upon
+ * intersecting the viewport when scrolled into view), synchronizing odometer rolls with card/chart reveals.
+ * Defaults to wave=1 so standalone drawers/modals (e.g., AccountDetailDrawer) also roll crisply on mount.
+ */
+export const CardRevealContext = React.createContext<CardRevealState>({
+  wave: 1,
+  delayMs: 40,
+});
 
 // Shared module-level subscription so multiple cards never attach duplicate MediaQueryList listeners
 type Listener = (reduced: boolean) => void;

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef, useTransition, startTransition, Suspense, lazy } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef, useTransition, startTransition, Suspense, lazy } from 'react';
 import { motion, AnimatePresence, MotionConfig, LayoutGroup } from 'framer-motion';
 import { RefreshCw, AlertTriangle, Wallet, CheckCircle2, ExternalLink, X, ShieldCheck, Layers, Sliders, Settings, Sparkles, Sun, Moon } from 'lucide-react';
 import clsx from 'clsx';
@@ -169,6 +169,7 @@ interface KeepAliveRentalToolbarProps {
 interface KeepAliveTabPanelProps {
   tabId: ValidTabId;
   isActive: boolean;
+  activationWave: number;
   isMobile: boolean;
   layoutConfig: LayoutConfig;
   onChangeLayout: (updater: LayoutConfigUpdater, options?: { immediate?: boolean }) => void;
@@ -182,6 +183,7 @@ const KeepAliveTabPanel = React.memo<KeepAliveTabPanelProps>(
   function KeepAliveTabPanel({
     tabId,
     isActive,
+    activationWave,
     isMobile,
     layoutConfig,
     onChangeLayout,
@@ -190,24 +192,17 @@ const KeepAliveTabPanel = React.memo<KeepAliveTabPanelProps>(
     setIsEditMode,
     rentalToolbarProps,
   }) {
-    const panelRef = useRef<HTMLDivElement | null>(null);
-    const prevActiveRef = useRef<boolean>(isActive);
-    const [activationWave, setActivationWave] = useState<number>(() => (isActive ? 1 : 0));
-
-    useLayoutEffect(() => {
-      if (isActive && !prevActiveRef.current) {
-        setActivationWave((w) => w + 1);
-      }
-      prevActiveRef.current = isActive;
-    }, [isActive]);
+    const tabActivationValue = useMemo(
+      () => ({ wave: activationWave, isActive }),
+      [activationWave, isActive]
+    );
 
     const visitTier = activationWave <= 1 ? 'cold' : 'warm';
     const visitWave = activationWave > 0 ? (activationWave % 2 === 1 ? 'a' : 'b') : undefined;
 
     return (
-      <TabActivationContext.Provider value={activationWave}>
+      <TabActivationContext.Provider value={tabActivationValue}>
         <div
-          ref={panelRef}
           data-tab-panel={tabId}
           data-active={isActive ? 'true' : 'false'}
           data-visit={isActive ? visitTier : undefined}
@@ -251,6 +246,7 @@ const KeepAliveTabPanel = React.memo<KeepAliveTabPanelProps>(
     return (
       prev.tabId === next.tabId &&
       prev.isActive === next.isActive &&
+      prev.activationWave === next.activationWave &&
       prev.isMobile === next.isMobile &&
       prev.layoutConfig === next.layoutConfig &&
       prev.onChangeLayout === next.onChangeLayout &&
@@ -394,6 +390,9 @@ export default function App() {
     return 'overview';
   });
   const [displayTab, setDisplayTab] = useState<ValidTabId>(activeTab);
+  const [tabActivationWaves, setTabActivationWaves] = useState<Partial<Record<ValidTabId, number>>>(() => ({
+    [activeTab]: 1,
+  }));
   const [isTabPending, startTabTransition] = useTransition();
   const displayTabRef = useRef<ValidTabId>(displayTab);
   displayTabRef.current = displayTab;
@@ -404,6 +403,12 @@ export default function App() {
     setDisplayTab(nextTab);
     startTabTransition(() => {
       setActiveTabState(nextTab);
+      if (isChanging) {
+        setTabActivationWaves((prev) => ({
+          ...prev,
+          [nextTab]: (prev[nextTab] ?? 0) + 1,
+        }));
+      }
     });
     if (isChanging && typeof window !== 'undefined') {
       if (options?.pushHistory !== false) {
@@ -2757,6 +2762,7 @@ export default function App() {
                     key={tabId}
                     tabId={tabId}
                     isActive={isActive}
+                    activationWave={tabActivationWaves[tabId] ?? (isActive ? 1 : 0)}
                     isMobile={isMobile}
                     layoutConfig={layoutConfig}
                     onChangeLayout={handleUpdateLayoutConfig}

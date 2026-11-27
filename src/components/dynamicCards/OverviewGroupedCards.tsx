@@ -125,13 +125,15 @@ export const GroupedCreditCardsCard: React.FC<GroupedCardProps> = React.memo(fun
           </div>
 
           <div className="w-full h-1 rounded-full bg-[var(--pf-surface-alt)] overflow-hidden mt-2">
-            <div
-              className={clsx(
-                "w-full h-full rounded-full origin-left transition-transform duration-500 ease-[var(--pf-ease-spring-meter)]",
-                utilization < 10 ? "bg-[var(--pf-pos)]" : utilization < 30 ? "bg-[var(--pf-accent)]" : "bg-[var(--pf-ochre)]"
-              )}
-              style={{ transform: `scaleX(${Math.min(1, Math.max(0.02, utilization / 100))})` }}
-            />
+            <div className="pf-meter-bar w-full h-full">
+              <div
+                className={clsx(
+                  "w-full h-full rounded-full origin-left transition-transform duration-500 ease-[var(--pf-ease-spring-meter)]",
+                  utilization < 10 ? "bg-[var(--pf-pos)]" : utilization < 30 ? "bg-[var(--pf-accent)]" : "bg-[var(--pf-ochre)]"
+                )}
+                style={{ transform: `scaleX(${Math.min(1, Math.max(0.02, utilization / 100))})` }}
+              />
+            </div>
           </div>
         </div>
       ) : (
@@ -158,13 +160,15 @@ export const GroupedCreditCardsCard: React.FC<GroupedCardProps> = React.memo(fun
           {/* Utilization Bar */}
           <div className="space-y-1 mb-1 shrink-0">
             <div className="w-full h-1.5 rounded-full bg-[var(--pf-surface-alt)] overflow-hidden">
-              <div
-                className={clsx(
-                  "w-full h-full rounded-full origin-left transition-transform duration-500 ease-[var(--pf-ease-spring-meter)]",
-                  utilization < 10 ? "bg-[var(--pf-pos)]" : utilization < 30 ? "bg-[var(--pf-accent)]" : "bg-[var(--pf-ochre)]"
-                )}
-                style={{ transform: `scaleX(${Math.min(1, Math.max(0.02, utilization / 100))})` }}
-              />
+              <div className="pf-meter-bar w-full h-full">
+                <div
+                  className={clsx(
+                    "w-full h-full rounded-full origin-left transition-transform duration-500 ease-[var(--pf-ease-spring-meter)]",
+                    utilization < 10 ? "bg-[var(--pf-pos)]" : utilization < 30 ? "bg-[var(--pf-accent)]" : "bg-[var(--pf-ochre)]"
+                  )}
+                  style={{ transform: `scaleX(${Math.min(1, Math.max(0.02, utilization / 100))})` }}
+                />
+              </div>
             </div>
           </div>
 

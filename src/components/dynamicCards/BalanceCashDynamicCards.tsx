@@ -20,6 +20,7 @@ import {
 } from '../../lib/transactionUtils';
 import { getAccountCategory, isLiabilityAccount, getRealBankAssets, getRealBankLiabilities, getEffectiveCreditLimit } from '../../lib/accountClassification';
 import { useModalBehavior } from '../../hooks/useModalBehavior';
+import { CurrencyDisplay } from '../CurrencyDisplay';
 
 interface CardProps {
   cardHeight: CardHeight;
@@ -96,7 +97,7 @@ export const DebtPayoffSnowballCard: React.FC<CardProps> = ({ cardHeight, layout
         </div>
         <div className="text-right shrink-0">
           <span className={clsx(isH1 ? "text-base sm:text-lg" : "text-lg sm:text-xl", "font-bold", hasDebt ? "text-rose-400" : "text-emerald-400")}>
-            ${totalDebt.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            <CurrencyDisplay value={totalDebt} animate compactLargeOnMobile={false} />
           </span>
           <span className="text-[10px] text-[#71717A] block">{hasDebt ? "remaining" : "balance"}</span>
         </div>
@@ -111,7 +112,7 @@ export const DebtPayoffSnowballCard: React.FC<CardProps> = ({ cardHeight, layout
         </div>
         <div className="w-full h-2 rounded-full bg-[#27272A] overflow-hidden">
           <div
-            className={clsx("h-full rounded-full", hasDebt ? "bg-gradient-to-r from-rose-500 to-amber-500" : "bg-emerald-400")}
+            className={clsx("pf-meter-bar h-full rounded-full", hasDebt ? "bg-gradient-to-r from-rose-500 to-amber-500" : "bg-emerald-400")}
             style={{ width: `${utilizationPct}%` }}
           />
         </div>
@@ -228,7 +229,7 @@ export const NetWorthVelocityCard: React.FC<CardProps> = ({ cardHeight, layoutDe
         </div>
         <div className="text-right shrink-0">
           <span className={clsx(isH1 ? "text-base sm:text-lg" : "text-lg sm:text-xl", "font-bold", netMonthly >= 0 ? "text-emerald-400" : "text-rose-400")}>
-            {netMonthly >= 0 ? '+' : '-'}${Math.abs(netMonthly).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            <CurrencyDisplay value={netMonthly} showSign="always" animate compactLargeOnMobile={false} />
           </span>
           {!isH1 && <span className="text-[10px] text-[#71717A] block">recent net flow</span>}
         </div>
@@ -805,7 +806,7 @@ export const CashBurnBreakdownDetailCard: React.FC<CardProps & { setActiveTab?: 
 
         <div className="text-right shrink-0">
           <div className="text-sm sm:text-base font-bold text-rose-400 font-mono">
-            ${avgMonthlyBurn.toLocaleString(undefined, { maximumFractionDigits: 0 })}/mo
+            <CurrencyDisplay value={avgMonthlyBurn} showCents={false} animate compactLargeOnMobile={false} />/mo
           </div>
           {!isH1 && <span className="text-[9px] text-zinc-400 font-medium block">1-Year Monthly Average</span>}
         </div>
@@ -854,15 +855,17 @@ export const CashBurnBreakdownDetailCard: React.FC<CardProps & { setActiveTab?: 
                 <span className="truncate">Variable: ${variableOutflow.toLocaleString(undefined, { maximumFractionDigits: 0 })}/mo</span>
               </span>
             </div>
-            <div className="w-full h-1.5 sm:h-2 rounded-full bg-[#27272A] overflow-hidden flex gap-0.5">
-              <div
-                style={{ width: `${totalExpensesSum > 0 ? Math.max(5, (fixedOutflow / totalExpensesSum) * 100) : 50}%` }}
-                className="h-full bg-rose-500 rounded-l-full transition-all"
-              />
-              <div
-                style={{ width: `${totalExpensesSum > 0 ? Math.max(5, (variableOutflow / totalExpensesSum) * 100) : 50}%` }}
-                className="h-full bg-amber-400 rounded-r-full transition-all"
-              />
+            <div className="w-full h-1.5 sm:h-2 rounded-full bg-[#27272A] overflow-hidden">
+              <div className="pf-meter-bar w-full h-full flex gap-0.5">
+                <div
+                  style={{ width: `${totalExpensesSum > 0 ? Math.max(5, (fixedOutflow / totalExpensesSum) * 100) : 50}%` }}
+                  className="h-full bg-rose-500 rounded-l-full transition-all"
+                />
+                <div
+                  style={{ width: `${totalExpensesSum > 0 ? Math.max(5, (variableOutflow / totalExpensesSum) * 100) : 50}%` }}
+                  className="h-full bg-amber-400 rounded-r-full transition-all"
+                />
+              </div>
             </div>
           </div>
 

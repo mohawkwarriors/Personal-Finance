@@ -753,10 +753,17 @@ th,
 
 /* =========================================================================
    Expressive & Fluid GPU-Composited Motion Primitives
-   (Uses fill-mode: backwards so completed animations release transform back
-   to normal cascade for pixel-sharp :hover interactions; alternating A/B
-   keyframes replay smoothly on every Keep-Alive tab switch with zero remounts)
+   - Card shell entrance (`data-card-enter`) applies ONLY to above-the-fold reveals so
+     scrolling into below-the-fold cards never flashes already-visible shells to opacity 0.
+   - Chart, bar, pie, meter, and odometer reveals (`data-card-wave` / `data-odo-wave`)
+     fire synchronously AFTER card entrance begins (above fold) or the instant a card
+     enters the viewport (below fold), then settle cleanly so hover/resize/filter states
+     never replay animations.
    ========================================================================= */
+:root {
+  --pf-ease-chart: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
 @keyframes pfCardEnterA {
   from {
     opacity: 0;
@@ -779,17 +786,15 @@ th,
   }
 }
 
-[data-tab-panel][data-active="true"][data-visit-wave="a"] .bento-card {
-  animation: pfCardEnterA 360ms var(--pf-ease-expressive) backwards;
-  animation-delay: calc(var(--card-stagger, 0) * 38ms);
+.bento-card[data-card-enter="a"] {
+  animation: pfCardEnterA 340ms var(--pf-ease-expressive) var(--card-enter-delay, 0ms) backwards;
 }
 
-[data-tab-panel][data-active="true"][data-visit-wave="b"] .bento-card {
-  animation: pfCardEnterB 360ms var(--pf-ease-expressive) backwards;
-  animation-delay: calc(var(--card-stagger, 0) * 38ms);
+.bento-card[data-card-enter="b"] {
+  animation: pfCardEnterB 340ms var(--pf-ease-expressive) var(--card-enter-delay, 0ms) backwards;
 }
 
-/* Expressive GPU Graph Draw / Grow / Bloom on EVERY tab switch (Keep-Alive compatible, zero remounts) */
+/* Expressive GPU Graph Draw / Cascade / Bloom / Meter on EVERY tab switch & viewport reveal */
 @keyframes pfChartWipeA {
   from { clip-path: inset(0 100% 0 0); }
   to   { clip-path: inset(0 0% 0 0); }
@@ -798,53 +803,87 @@ th,
   from { clip-path: inset(0 100% 0 0); }
   to   { clip-path: inset(0 0% 0 0); }
 }
-[data-tab-panel][data-active="true"][data-visit-wave="a"] .recharts-area,
-[data-tab-panel][data-active="true"][data-visit-wave="a"] .recharts-line,
-[data-tab-panel][data-active="true"][data-visit-wave="a"] .pf-sankey-flow {
-  animation: pfChartWipeA 660ms var(--pf-ease-expressive) 100ms backwards;
+.bento-card[data-card-wave="a"] .recharts-area,
+.bento-card[data-card-wave="a"] .recharts-line,
+.bento-card[data-card-wave="a"] .pf-sankey-flow {
+  animation: pfChartWipeA 780ms var(--pf-ease-chart) var(--card-chart-delay, 80ms) backwards;
 }
-[data-tab-panel][data-active="true"][data-visit-wave="b"] .recharts-area,
-[data-tab-panel][data-active="true"][data-visit-wave="b"] .recharts-line,
-[data-tab-panel][data-active="true"][data-visit-wave="b"] .pf-sankey-flow {
-  animation: pfChartWipeB 660ms var(--pf-ease-expressive) 100ms backwards;
+.bento-card[data-card-wave="b"] .recharts-area,
+.bento-card[data-card-wave="b"] .recharts-line,
+.bento-card[data-card-wave="b"] .pf-sankey-flow {
+  animation: pfChartWipeB 780ms var(--pf-ease-chart) var(--card-chart-delay, 80ms) backwards;
 }
 
 @keyframes pfBarGrowA {
-  from { transform: scaleY(0.05); opacity: 0.35; }
+  from { transform: scaleY(0.04); opacity: 0.2; }
   to   { transform: scaleY(1); opacity: 1; }
 }
 @keyframes pfBarGrowB {
-  from { transform: scaleY(0.05); opacity: 0.35; }
+  from { transform: scaleY(0.04); opacity: 0.2; }
   to   { transform: scaleY(1); opacity: 1; }
 }
-[data-tab-panel][data-active="true"][data-visit-wave="a"] .recharts-bar-rectangles {
+.bento-card[data-card-wave="a"] .recharts-bar-rectangle {
   transform-box: fill-box;
   transform-origin: center bottom;
-  animation: pfBarGrowA 560ms var(--pf-ease-spring-meter) 110ms backwards;
+  animation: pfBarGrowA 640ms var(--pf-ease-spring-meter) var(--card-chart-delay, 80ms) backwards;
 }
-[data-tab-panel][data-active="true"][data-visit-wave="b"] .recharts-bar-rectangles {
+.bento-card[data-card-wave="b"] .recharts-bar-rectangle {
   transform-box: fill-box;
   transform-origin: center bottom;
-  animation: pfBarGrowB 560ms var(--pf-ease-spring-meter) 110ms backwards;
+  animation: pfBarGrowB 640ms var(--pf-ease-spring-meter) var(--card-chart-delay, 80ms) backwards;
 }
+.bento-card[data-card-wave] .recharts-bar-rectangle:nth-child(2)  { animation-delay: calc(var(--card-chart-delay, 80ms) + 28ms); }
+.bento-card[data-card-wave] .recharts-bar-rectangle:nth-child(3)  { animation-delay: calc(var(--card-chart-delay, 80ms) + 56ms); }
+.bento-card[data-card-wave] .recharts-bar-rectangle:nth-child(4)  { animation-delay: calc(var(--card-chart-delay, 80ms) + 84ms); }
+.bento-card[data-card-wave] .recharts-bar-rectangle:nth-child(5)  { animation-delay: calc(var(--card-chart-delay, 80ms) + 112ms); }
+.bento-card[data-card-wave] .recharts-bar-rectangle:nth-child(6)  { animation-delay: calc(var(--card-chart-delay, 80ms) + 140ms); }
+.bento-card[data-card-wave] .recharts-bar-rectangle:nth-child(7)  { animation-delay: calc(var(--card-chart-delay, 80ms) + 168ms); }
+.bento-card[data-card-wave] .recharts-bar-rectangle:nth-child(8)  { animation-delay: calc(var(--card-chart-delay, 80ms) + 196ms); }
+.bento-card[data-card-wave] .recharts-bar-rectangle:nth-child(9)  { animation-delay: calc(var(--card-chart-delay, 80ms) + 224ms); }
+.bento-card[data-card-wave] .recharts-bar-rectangle:nth-child(10) { animation-delay: calc(var(--card-chart-delay, 80ms) + 252ms); }
+.bento-card[data-card-wave] .recharts-bar-rectangle:nth-child(11) { animation-delay: calc(var(--card-chart-delay, 80ms) + 280ms); }
+.bento-card[data-card-wave] .recharts-bar-rectangle:nth-child(12) { animation-delay: calc(var(--card-chart-delay, 80ms) + 308ms); }
+.bento-card[data-card-wave] .recharts-bar-rectangle:nth-child(13) { animation-delay: calc(var(--card-chart-delay, 80ms) + 336ms); }
+.bento-card[data-card-wave] .recharts-bar-rectangle:nth-child(14) { animation-delay: calc(var(--card-chart-delay, 80ms) + 364ms); }
+.bento-card[data-card-wave] .recharts-bar-rectangle:nth-child(15) { animation-delay: calc(var(--card-chart-delay, 80ms) + 392ms); }
+.bento-card[data-card-wave] .recharts-bar-rectangle:nth-child(16) { animation-delay: calc(var(--card-chart-delay, 80ms) + 420ms); }
+.bento-card[data-card-wave] .recharts-bar-rectangle:nth-child(n+17) { animation-delay: calc(var(--card-chart-delay, 80ms) + 448ms); }
 
 @keyframes pfPieBloomA {
-  from { transform: scale(0.84) rotate(-18deg); opacity: 0; }
+  from { transform: scale(0.72) rotate(-48deg); opacity: 0; }
   to   { transform: scale(1) rotate(0deg); opacity: 1; }
 }
 @keyframes pfPieBloomB {
-  from { transform: scale(0.84) rotate(-18deg); opacity: 0; }
+  from { transform: scale(0.72) rotate(-48deg); opacity: 0; }
   to   { transform: scale(1) rotate(0deg); opacity: 1; }
 }
-[data-tab-panel][data-active="true"][data-visit-wave="a"] .recharts-pie {
+.bento-card[data-card-wave="a"] .recharts-pie {
   transform-box: fill-box;
   transform-origin: center;
-  animation: pfPieBloomA 580ms var(--pf-ease-expressive) 90ms backwards;
+  animation: pfPieBloomA 720ms var(--pf-ease-chart) var(--card-chart-delay, 80ms) backwards;
 }
-[data-tab-panel][data-active="true"][data-visit-wave="b"] .recharts-pie {
+.bento-card[data-card-wave="b"] .recharts-pie {
   transform-box: fill-box;
   transform-origin: center;
-  animation: pfPieBloomB 580ms var(--pf-ease-expressive) 90ms backwards;
+  animation: pfPieBloomB 720ms var(--pf-ease-chart) var(--card-chart-delay, 80ms) backwards;
+}
+
+@keyframes pfMeterGrowA {
+  from { transform: scaleX(0.04); }
+  to   { transform: scaleX(1); }
+}
+@keyframes pfMeterGrowB {
+  from { transform: scaleX(0.04); }
+  to   { transform: scaleX(1); }
+}
+.pf-meter-bar {
+  transform-origin: left center;
+}
+.bento-card[data-card-wave="a"] .pf-meter-bar {
+  animation: pfMeterGrowA 680ms var(--pf-ease-spring-meter) var(--card-chart-delay, 90ms) backwards;
+}
+.bento-card[data-card-wave="b"] .pf-meter-bar {
+  animation: pfMeterGrowB 680ms var(--pf-ease-spring-meter) var(--card-chart-delay, 90ms) backwards;
 }
 
 @keyframes pfCardBodyEnter {
@@ -963,7 +1002,15 @@ th,
   transform: scale(0.95);
 }
 
-/* Odometer vertical digit reel (GPU transform only) */
+/* Odometer vertical digit reel (GPU transform only; unidirectional 20-digit roll on reveal + live transition) */
+@keyframes pfOdoRollA {
+  from { transform: var(--odo-from); }
+  to   { transform: var(--odo-to); }
+}
+@keyframes pfOdoRollB {
+  from { transform: var(--odo-from); }
+  to   { transform: var(--odo-to); }
+}
 .pf-odo-slot {
   display: inline-block;
   height: 1.2em;
@@ -974,7 +1021,22 @@ th,
   display: flex;
   flex-direction: column;
   line-height: 1.2em;
-  transition: transform 680ms var(--pf-ease-expressive);
+  transition: transform 420ms var(--pf-ease-expressive);
+}
+.pf-odo-reel > span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 1.2em;
+  line-height: 1.2em;
+  flex-shrink: 0;
+  text-box: normal;
+}
+.pf-odo-reel[data-odo-wave="a"] {
+  animation: pfOdoRollA 760ms var(--pf-ease-chart) var(--odo-delay, 60ms) backwards;
+}
+.pf-odo-reel[data-odo-wave="b"] {
+  animation: pfOdoRollB 760ms var(--pf-ease-chart) var(--odo-delay, 60ms) backwards;
 }
 
 /* Global reduced-motion accessibility guarantee */
@@ -985,6 +1047,9 @@ th,
     animation-delay: 0ms !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+  .pf-card-body-enter {
+    animation: none !important;
   }
 }
 

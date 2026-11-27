@@ -21,7 +21,6 @@ import {
 import { getAccountCategory, getAccountOwnership, AccountClassificationMap, AccountOwnershipMap } from '../../lib/accountClassification';
 import { SegmentedPillControl } from '../SegmentedPillControl';
 import { CurrencyDisplay } from '../CurrencyDisplay';
-import { usePrefersReducedMotion, CHART_ANIMATION_DURATION_MS } from '../../lib/motionConfig';
 
 const DEEP_DIVE_TF_OPTIONS = [
   { id: 'YTD' as const, label: 'YTD' },
@@ -347,7 +346,6 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
 
   const owner = selectedAccount ? getAccountOwnership(selectedAccount, ownership) : null;
   const ownerLabel = owner === 'saahir' ? 'Saahir' : owner === 'yasmeen' ? 'Yasmeen' : owner === 'joint' ? 'Joint' : null;
-  const prefersReducedMotion = usePrefersReducedMotion();
 
   return (
     <div className={clsx("w-full h-full flex flex-col justify-between select-text relative", padding)}>
@@ -423,7 +421,8 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
           <div className="flex items-baseline gap-2.5 flex-wrap">
             <CurrencyDisplay
               value={displayBalance}
-              animate={!scrubPoint}
+              animate
+              instant={Boolean(scrubPoint)}
               compactLargeOnMobile={false}
               className={clsx(
                 isH1 ? "text-lg sm:text-xl" : "text-2xl sm:text-3xl",
@@ -511,7 +510,14 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
               data={trajectoryData}
               margin={{ top: 8, right: 10, left: 0, bottom: 0 }}
               onMouseMove={(state: any) => {
-                const pt = state?.activePayload?.[0]?.payload;
+                if (!state || state.isTooltipActive === false) return;
+                const rawIdx = state.activeTooltipIndex;
+                const idx = typeof rawIdx === 'number' ? rawIdx : Number(rawIdx);
+                const pt =
+                  state.activePayload?.[0]?.payload ??
+                  (Number.isInteger(idx) && idx >= 0 && idx < trajectoryData.length
+                    ? trajectoryData[idx]
+                    : trajectoryData.find((d) => String(d.label) === String(state.activeLabel ?? '')));
                 if (pt && typeof pt.amount === 'number') {
                   setScrubPoint({ label: String(pt.label ?? ''), amount: pt.amount });
                 }
@@ -561,9 +567,7 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
                 labelFormatter={(lbl: string) => `${lbl}`}
               />
               <Area
-                isAnimationActive={!prefersReducedMotion}
-                animationDuration={CHART_ANIMATION_DURATION_MS}
-                animationEasing="ease-out"
+                isAnimationActive={false}
                 type="monotone"
                 dataKey="amount"
                 stroke={themeStroke}

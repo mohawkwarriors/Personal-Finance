@@ -288,7 +288,7 @@ export const ZakatStatNisabCard: React.FC<CardProps> = ({
           isH1 ? "text-xl sm:text-2xl" : isH2 ? "text-2xl sm:text-3xl" : "text-3xl sm:text-4xl",
           "font-semibold tracking-tight text-[#F4F4F5]"
         )}>
-          ${nisabValue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+          <CurrencyDisplay value={nisabValue} animate compactLargeOnMobile={false} />
         </div>
         <div className={clsx("text-[11px] truncate text-emerald-400 font-medium")}>
           {multiple}x minimum threshold
@@ -372,11 +372,11 @@ export const ZakatStatPacingCard: React.FC<CardProps> = ({
           isH1 ? "text-xl sm:text-2xl" : isH2 ? "text-2xl sm:text-3xl" : "text-3xl sm:text-4xl",
           "font-semibold tracking-tight text-[#F4F4F5]"
         )}>
-          ${paid.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+          <CurrencyDisplay value={paid} animate compactLargeOnMobile={false} />
           <span className="text-xs text-[#A1A1AA] font-normal ml-1">/ ${annualObligation.toFixed(0)}</span>
         </div>
         <div className="w-full h-1.5 bg-[#27272A] rounded-full overflow-hidden">
-          <div className="h-full bg-indigo-500 rounded-full transition-all" style={{ width: `${paidPct}%` }} />
+          <div className="pf-meter-bar h-full bg-indigo-500 rounded-full transition-all" style={{ width: `${paidPct}%` }} />
         </div>
       </div>
 
@@ -618,7 +618,7 @@ export const ZakatCalculatorCard: React.FC<CardProps> = ({
             <div>
               <span className="text-[10px] text-[#A1A1AA] block uppercase font-medium">Annual Zakat Due</span>
               <div className="text-2xl font-bold text-emerald-400">
-                ${annualZakatDue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                <CurrencyDisplay value={annualZakatDue} animate compactLargeOnMobile={false} />
               </div>
               <span className="text-[10px] text-[#A1A1AA] block mt-0.5">
                 Net Base: ${netZakatableWealth.toLocaleString()}
@@ -766,7 +766,7 @@ export const ZakatCalculatorCard: React.FC<CardProps> = ({
                 <div>
                   <span className="text-[10px] text-[#A1A1AA] block uppercase font-medium">Estimated Annual Zakat</span>
                   <div className={clsx("font-bold text-emerald-400", isH3 ? "text-xl sm:text-2xl" : "text-2xl sm:text-3xl mt-0.5")}>
-                    ${annualZakatDue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    <CurrencyDisplay value={annualZakatDue} animate compactLargeOnMobile={false} />
                   </div>
                 </div>
                 <div className="text-right">
@@ -845,7 +845,7 @@ export const ZakatCalculatorCard: React.FC<CardProps> = ({
                     </div>
                     <div className="w-full h-1.5 bg-[#27272A] rounded-full overflow-hidden">
                       <div
-                        className="h-full bg-emerald-500 rounded-full"
+                        className="pf-meter-bar h-full bg-emerald-500 rounded-full"
                         style={{ width: `${Math.min(100, nisabThreshold > 0 ? (netZakatableWealth / nisabThreshold) * 100 : 0)}%` }}
                       />
                     </div>

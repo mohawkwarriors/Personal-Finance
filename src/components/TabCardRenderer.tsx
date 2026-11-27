@@ -1,4 +1,4 @@
-import React, { Suspense, useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import React, { Suspense, useState, useEffect, useLayoutEffect, useContext, useMemo, useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import {
   GripVertical, EyeOff, ArrowUp, ArrowDown, ArrowLeft, ArrowRight, RotateCcw,
@@ -14,6 +14,11 @@ import {
   CardRegistryComputedMetrics,
 } from './CardRegistry';
 import { ErrorBoundary } from './ErrorBoundary';
+import {
+  TabActivationContext,
+  CardRevealContext,
+  usePrefersReducedMotion,
+} from '../lib/motionConfig';
 import {
   CardId,
   CardSize,
@@ -167,6 +172,7 @@ interface MemoizedCardSlotProps {
   dropPosition: 'before' | 'after';
   cardProps: CardRenderProps;
   sharedMetrics: CardRegistryComputedMetrics;
+  observeBelowFold: (el: Element, onVisible: () => void) => () => void;
   onDragStart: (e: React.DragEvent, index: number, cardTitle: string) => void;
   onDragOver: (e: React.DragEvent, index: number) => void;
   onDrop: (e: React.DragEvent, index: number) => void;
@@ -208,6 +214,7 @@ const MemoizedCardSlot = React.memo<MemoizedCardSlotProps>(
     dropPosition,
     cardProps,
     sharedMetrics,
+    observeBelowFold,
     onDragStart,
     onDragOver,
     onDrop,
@@ -233,6 +240,129 @@ const MemoizedCardSlot = React.memo<MemoizedCardSlotProps>(
     const isLast = index === totalVisibleCards - 1;
     const bodyEditMode = isEditMode && cardBodyUsesEditMode(cardId);
     const activeIconLabel = ICON_LABEL_MAP.get(activeIconId || '') || 'Default';
+
+    // Viewport-aware reveal orchestration synchronized with Keep-Alive tab activations:
+    // - Above-the-fold cards animate shell entrance (data-card-enter) + charts/meters/odometers (data-card-wave)
+    //   with chart/odometer delays offset AFTER card entrance begins so stagger never masks inner animations.
+    // - Below-the-fold cards wait cleanly on the tab's shared IntersectionObserver and trigger charts/meters/odometers
+    //   (without flashing the card shell to opacity 0) the instant they enter the viewport.
+    // - Transient CSS animation attributes clear after settling so timeframe toggles / window resize never replay.
+    const { wave: tabWave, isActive: isTabActive } = useContext(TabActivationContext);
+    const prefersReducedMotion = usePrefersReducedMotion();
+    const cardRef = useRef<HTMLDivElement | null>(null);
+    const indexRef = useRef<number>(index);
+    indexRef.current = index;
+    const lastHandledWaveRef = useRef<number>(0);
+
+    const [revealState, setRevealState] = useState<{
+      enterWave: number;
+      chartWave: number;
+      odometerWave: number;
+      cardDelayMs: number;
+      contentDelayMs: number;
+    }>({
+      enterWave: 0,
+      chartWave: 0,
+      odometerWave: 0,
+      cardDelayMs: 0,
+      contentDelayMs: 0,
+    });
+
+    useLayoutEffect(() => {
+      if (!isTabActive) {
+        setRevealState((cur) =>
+          cur.enterWave === 0 && cur.chartWave === 0
+            ? cur
+            : { ...cur, enterWave: 0, chartWave: 0 }
+        );
+        return;
+      }
+      if (prefersReducedMotion || tabWave <= 0) {
+        lastHandledWaveRef.current = tabWave;
+        setRevealState({
+          enterWave: 0,
+          chartWave: 0,
+          odometerWave: 0,
+          cardDelayMs: 0,
+          contentDelayMs: 0,
+        });
+        return;
+      }
+      if (lastHandledWaveRef.current === tabWave) {
+        return;
+      }
+      lastHandledWaveRef.current = tabWave;
+
+      let settleTimer: number | null = null;
+      let unobserve: (() => void) | null = null;
+
+      const scheduleSettle = (waveNum: number, delayMs: number) => {
+        if (settleTimer !== null) window.clearTimeout(settleTimer);
+        settleTimer = window.setTimeout(() => {
+          setRevealState((cur) =>
+            cur.chartWave === waveNum || cur.enterWave === waveNum
+              ? { ...cur, enterWave: 0, chartWave: 0 }
+              : cur
+          );
+        }, delayMs + 1450);
+      };
+
+      const el = cardRef.current;
+      const vwHeight = typeof window !== 'undefined' ? window.innerHeight : 900;
+      const rect = el ? el.getBoundingClientRect() : null;
+      const isCurrentlyVisible =
+        !rect ||
+        typeof IntersectionObserver === 'undefined' ||
+        (rect.height > 0 && rect.top < vwHeight + 24 && rect.bottom > -24);
+
+      if (isCurrentlyVisible) {
+        const stagger = Math.min(indexRef.current, 5);
+        const cardDelayMs = stagger * 36;
+        const contentDelayMs = cardDelayMs + 80;
+        setRevealState({
+          enterWave: tabWave,
+          chartWave: tabWave,
+          odometerWave: tabWave,
+          cardDelayMs,
+          contentDelayMs,
+        });
+        scheduleSettle(tabWave, contentDelayMs);
+      } else if (el) {
+        // Below the fold: keep shell visible (no opacity-0 flash), arm charts/meters/odometers until scrolled in
+        setRevealState((cur) => ({
+          ...cur,
+          enterWave: 0,
+          chartWave: 0,
+          cardDelayMs: 0,
+          contentDelayMs: 55,
+        }));
+        unobserve = observeBelowFold(el, () => {
+          setRevealState({
+            enterWave: 0,
+            chartWave: tabWave,
+            odometerWave: tabWave,
+            cardDelayMs: 0,
+            contentDelayMs: 55,
+          });
+          scheduleSettle(tabWave, 55);
+        });
+      }
+
+      return () => {
+        if (unobserve) unobserve();
+        if (settleTimer !== null) window.clearTimeout(settleTimer);
+      };
+    }, [tabWave, isTabActive, prefersReducedMotion, observeBelowFold]);
+
+    const cardRevealValue = useMemo(
+      () => ({ wave: revealState.odometerWave, delayMs: revealState.contentDelayMs }),
+      [revealState.odometerWave, revealState.contentDelayMs]
+    );
+
+    const cardEnterAttr =
+      revealState.enterWave > 0 ? (revealState.enterWave % 2 === 1 ? 'a' : 'b') : undefined;
+    const cardWaveAttr =
+      revealState.chartWave > 0 ? (revealState.chartWave % 2 === 1 ? 'a' : 'b') : undefined;
 
     // In Mobile, scale base heights according to active density (tighter H1 height for 2-up KPI tiles)
     let baseHeightPx = heightPx;
@@ -262,7 +392,10 @@ const MemoizedCardSlot = React.memo<MemoizedCardSlotProps>(
 
     return (
       <div
+        ref={cardRef}
         data-card-index={index}
+        data-card-enter={cardEnterAttr}
+        data-card-wave={cardWaveAttr}
         data-edit-mode={isEditMode ? 'true' : undefined}
         data-dragging={isDragging ? 'true' : undefined}
         draggable={isEditMode}
@@ -285,6 +418,8 @@ const MemoizedCardSlot = React.memo<MemoizedCardSlotProps>(
             height: isMobile ? 'auto' : '100%',
             minHeight: `${effectiveHeightPx}px`,
             '--card-stagger': Math.min(index, 5),
+            '--card-enter-delay': `${revealState.cardDelayMs}ms`,
+            '--card-chart-delay': `${revealState.contentDelayMs}ms`,
           } as React.CSSProperties
         }
       >
@@ -530,19 +665,21 @@ const MemoizedCardSlot = React.memo<MemoizedCardSlotProps>(
         )}
 
         {/* Card Content clipped without creating nested vertical scrollbars (Zero Nested Scrolling Rule) */}
-        <MemoizedCardBody
-          cardId={cardId}
-          cardProps={cardProps}
-          sharedMetrics={sharedMetrics}
-          height={height}
-          size={size}
-          activeDensity={activeDensity}
-          isMobile={isMobile}
-          bodyEditMode={bodyEditMode}
-          customTitle={customTitle}
-          customIcon={activeIconId}
-          activeTitle={activeTitle}
-        />
+        <CardRevealContext.Provider value={cardRevealValue}>
+          <MemoizedCardBody
+            cardId={cardId}
+            cardProps={cardProps}
+            sharedMetrics={sharedMetrics}
+            height={height}
+            size={size}
+            activeDensity={activeDensity}
+            isMobile={isMobile}
+            bodyEditMode={bodyEditMode}
+            customTitle={customTitle}
+            customIcon={activeIconId}
+            activeTitle={activeTitle}
+          />
+        </CardRevealContext.Provider>
       </div>
     );
   }
@@ -556,6 +693,58 @@ export const TabCardRenderer = React.memo(function TabCardRenderer({
   isEditMode,
   isMobile: isMobileProp,
 }: TabCardRendererProps) {
+  // Single shared IntersectionObserver per tab for below-the-fold card reveals (zero per-card observer bloat)
+  const { isActive: isTabActive } = useContext(TabActivationContext);
+  const revealObserverRef = useRef<IntersectionObserver | null>(null);
+  const revealCallbacksRef = useRef<Map<Element, () => void>>(new Map());
+
+  useEffect(() => {
+    if (!isTabActive) {
+      if (revealObserverRef.current) {
+        revealObserverRef.current.disconnect();
+        revealObserverRef.current = null;
+      }
+      revealCallbacksRef.current.clear();
+    }
+  }, [isTabActive]);
+
+  useEffect(() => {
+    return () => {
+      if (revealObserverRef.current) {
+        revealObserverRef.current.disconnect();
+        revealObserverRef.current = null;
+      }
+      revealCallbacksRef.current.clear();
+    };
+  }, []);
+
+  const observeBelowFold = useCallback((el: Element, onVisible: () => void) => {
+    if (typeof IntersectionObserver === 'undefined') {
+      onVisible();
+      return () => {};
+    }
+    if (!revealObserverRef.current) {
+      revealObserverRef.current = new IntersectionObserver(
+        (entries, obs) => {
+          for (const entry of entries) {
+            if (!entry.isIntersecting) continue;
+            const cb = revealCallbacksRef.current.get(entry.target);
+            revealCallbacksRef.current.delete(entry.target);
+            obs.unobserve(entry.target);
+            if (cb) cb();
+          }
+        },
+        { threshold: 0.02, rootMargin: '0px' }
+      );
+    }
+    revealCallbacksRef.current.set(el, onVisible);
+    revealObserverRef.current.observe(el);
+    return () => {
+      revealCallbacksRef.current.delete(el);
+      revealObserverRef.current?.unobserve(el);
+    };
+  }, []);
+
   const [draggedIndex, setDraggedIndex] = useState<number | null>(null);
   const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
   const [dropPosition, setDropPosition] = useState<'before' | 'after'>('before');
@@ -1300,6 +1489,7 @@ export const TabCardRenderer = React.memo(function TabCardRenderer({
                   dropPosition={dropPosition}
                   cardProps={cardProps}
                   sharedMetrics={sharedMetrics}
+                  observeBelowFold={observeBelowFold}
                   onDragStart={handleDragStart}
                   onDragOver={handleDragOver}
                   onDrop={handleDrop}

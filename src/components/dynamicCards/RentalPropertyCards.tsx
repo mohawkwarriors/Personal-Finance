@@ -22,7 +22,6 @@ import {
 import clsx from 'clsx';
 import { CardHeight, CardSize, getCardPadding } from '../../layoutConfig';
 import { CurrencyDisplay } from '../CurrencyDisplay';
-import { usePrefersReducedMotion, CHART_ANIMATION_DURATION_MS } from '../../lib/motionConfig';
 import { RentalProperty, MaintenanceExpense, PropertyUpgrade, RentalCalculations } from '../../types/rental';
 import { calculateRentalMetrics } from '../../lib/rentalStorage';
 import { makeCurrencyAxisFormatter, useStableGradientId } from '../../lib/chartPlottingUtils';
@@ -679,13 +678,13 @@ export function RentalCashflowPnlCard({
             Net {viewMode === 'annual' ? 'Annual' : 'Monthly'} Cash Flow
           </span>
           <span className={clsx("font-bold text-[#F4F4F5] block mt-0.5", (isH2 || height === 3) ? "text-base sm:text-xl" : "text-lg sm:text-2xl")}>
-            +${Math.round(netCashFlow).toLocaleString()}
+            <CurrencyDisplay value={Math.round(netCashFlow)} showSign="always" showCents={false} animate compactLargeOnMobile={false} />
           </span>
         </div>
         <div className="text-right">
           <span className="text-[10px] sm:text-[11px] text-[#A1A1AA] block">Net Operating Income (NOI)</span>
           <span className="text-xs sm:text-base font-semibold text-[#F4F4F5]">
-            +${Math.round(viewMode === 'annual' ? metrics.annualNOI : metrics.monthlyNOI).toLocaleString()}
+            <CurrencyDisplay value={Math.round(viewMode === 'annual' ? metrics.annualNOI : metrics.monthlyNOI)} showSign="always" showCents={false} animate compactLargeOnMobile={false} />
           </span>
         </div>
       </div>
@@ -1629,7 +1628,6 @@ export function RentalCashflowTrendCard({
   });
   const chartData = rawChartData;
 
-  const prefersReducedMotion = usePrefersReducedMotion();
   const avgMonthlyNetExact = rawChartData.reduce((acc, d) => acc + d.netCashFlowExact, 0) / rawChartData.length;
   const avgMonthlyNet = Math.round(avgMonthlyNetExact);
   const totalAnnualNet = Math.round(rawChartData.reduce((acc, d) => acc + d.netCashFlowExact, 0));
@@ -1644,7 +1642,7 @@ export function RentalCashflowTrendCard({
           <div className="min-w-0">
             <span className="text-[10px] text-[#A1A1AA] uppercase tracking-wider block font-medium">Cash Flow Trend</span>
             <span className="text-sm sm:text-lg font-bold text-emerald-400 font-mono">
-              +${avgMonthlyNet.toLocaleString()}/mo avg
+              <CurrencyDisplay value={avgMonthlyNet} showSign="always" showCents={false} animate compactLargeOnMobile={false} />/mo avg
             </span>
           </div>
         </div>
@@ -1709,14 +1707,14 @@ export function RentalCashflowTrendCard({
           <div className="p-2 sm:p-2.5 rounded-xl bg-[#18181B] border border-[#27272A]">
             <span className="text-[10px] text-[#A1A1AA] uppercase tracking-wider block font-medium">Avg Net / Mo</span>
             <span className="text-sm sm:text-base font-bold text-emerald-400 font-mono mt-0.5 block">
-              +${avgMonthlyNet.toLocaleString()}
+              <CurrencyDisplay value={avgMonthlyNet} showSign="always" showCents={false} animate compactLargeOnMobile={false} />
             </span>
           </div>
 
           <div className="p-2 sm:p-2.5 rounded-xl bg-[#18181B] border border-[#27272A]">
             <span className="text-[10px] text-[#A1A1AA] uppercase tracking-wider block font-medium">Gross Inflow</span>
             <span className="text-sm sm:text-base font-bold text-[#F4F4F5] font-mono mt-0.5 block">
-              ${baseGross.toLocaleString()}/mo
+              <CurrencyDisplay value={baseGross} showCents={false} animate compactLargeOnMobile={false} />/mo
             </span>
           </div>
 
@@ -1764,8 +1762,7 @@ export function RentalCashflowTrendCard({
                 ]}
               />
               <Area
-                isAnimationActive={!prefersReducedMotion}
-                animationDuration={CHART_ANIMATION_DURATION_MS}
+                isAnimationActive={false}
                 type="monotone"
                 dataKey="netCashFlow"
                 name="Net Cash Flow"
@@ -1800,8 +1797,8 @@ export function RentalCashflowTrendCard({
                 }}
                 formatter={(value: number) => [`$${value.toLocaleString()}`]}
               />
-              <Bar dataKey="grossRent" name="Gross Rent" fill="#10b981" radius={[3, 3, 0, 0]} maxBarSize={14} activeBar isAnimationActive={!prefersReducedMotion} animationDuration={CHART_ANIMATION_DURATION_MS} />
-              <Bar dataKey="expenses" name="Expenses" fill="#f43f5e" radius={[3, 3, 0, 0]} maxBarSize={14} activeBar isAnimationActive={!prefersReducedMotion} animationDuration={CHART_ANIMATION_DURATION_MS} />
+              <Bar dataKey="grossRent" name="Gross Rent" fill="#10b981" radius={[3, 3, 0, 0]} maxBarSize={14} activeBar isAnimationActive={false} />
+              <Bar dataKey="expenses" name="Expenses" fill="#f43f5e" radius={[3, 3, 0, 0]} maxBarSize={14} activeBar isAnimationActive={false} />
             </BarChart>
           )}
         </ResponsiveContainer>
@@ -1893,7 +1890,6 @@ export function RentalEquityOverTimeCard({
     };
   });
 
-  const prefersReducedMotion = usePrefersReducedMotion();
   const equityYAxisFormatter = makeCurrencyAxisFormatter(
     projectionData.flatMap((d) => [d.equity, ...(!isCash && currentLoan > 0 ? [d.loanBalance] : [])])
   );
@@ -1972,7 +1968,7 @@ export function RentalEquityOverTimeCard({
           <div className="p-2 sm:p-2.5 rounded-xl bg-[#18181B] border border-[#27272A]">
             <span className="text-[10px] text-[#A1A1AA] uppercase tracking-wider block font-medium">Current Equity</span>
             <span className="text-sm sm:text-base font-bold text-[#F4F4F5] font-mono mt-0.5 block">
-              ${metrics.equity.toLocaleString()}
+              <CurrencyDisplay value={metrics.equity} showCents={false} animate compactLargeOnMobile={false} />
             </span>
             <span className="text-[10px] text-emerald-400 block">
               {isCash ? '100% Owned' : `${(100 - metrics.loanToValue).toFixed(1)}% Owned`}
@@ -1984,7 +1980,7 @@ export function RentalEquityOverTimeCard({
               Projected ({timeframe})
             </span>
             <span className="text-sm sm:text-base font-bold text-blue-400 font-mono mt-0.5 block">
-              ${projectedEndingEquity.toLocaleString()}
+              <CurrencyDisplay value={projectedEndingEquity} showCents={false} animate compactLargeOnMobile={false} />
             </span>
             <span className="text-[10px] text-[#71717A] block">At 3.2% CAGR</span>
           </div>
@@ -1992,7 +1988,7 @@ export function RentalEquityOverTimeCard({
           <div className="p-2 sm:p-2.5 rounded-xl bg-[#18181B] border border-emerald-500/20">
             <span className="text-[10px] text-emerald-400 uppercase tracking-wider block font-medium">Equity Built</span>
             <span className="text-sm sm:text-base font-bold text-emerald-400 font-mono mt-0.5 block">
-              +${equityGrowth.toLocaleString()}
+              <CurrencyDisplay value={equityGrowth} showSign="always" showCents={false} animate compactLargeOnMobile={false} />
             </span>
             <span className="text-[10px] text-[#71717A] block">
               +{metrics.equity > 0 ? Math.round((equityGrowthExact / metrics.equity) * 100) : 0}% Gain
@@ -2043,8 +2039,7 @@ export function RentalEquityOverTimeCard({
               ]}
             />
             <Area
-              isAnimationActive={!prefersReducedMotion}
-              animationDuration={CHART_ANIMATION_DURATION_MS}
+              isAnimationActive={false}
               type="monotone"
               dataKey="equity"
               name="Net Equity"
@@ -2057,8 +2052,7 @@ export function RentalEquityOverTimeCard({
             />
             {!isCash && currentLoan > 0 && (
               <Area
-                isAnimationActive={!prefersReducedMotion}
-                animationDuration={CHART_ANIMATION_DURATION_MS}
+                isAnimationActive={false}
                 type="monotone"
                 dataKey="loanBalance"
                 name="Mortgage Debt"

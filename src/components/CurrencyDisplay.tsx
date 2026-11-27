@@ -1,6 +1,6 @@
 import React, { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
-import { usePrefersReducedMotion, TabActivationContext } from '../lib/motionConfig';
+import { usePrefersReducedMotion, CardRevealContext } from '../lib/motionConfig';
 
 interface CurrencyDisplayProps {
   value: number;
@@ -10,31 +10,58 @@ interface CurrencyDisplayProps {
   compactLargeOnMobile?: boolean;
   /** When true, renders place-value keyed vertical odometer digit reels so changed digits and tab reveals roll smoothly */
   animate?: boolean;
+  /** When true (e.g. during live pointer chart scrubbing), updates reels immediately without unmounting them */
+  instant?: boolean;
   /** When true (with animate), flashes a compact zero-reflow delta badge when the value updates after mount */
   showDeltaBadge?: boolean;
   className?: string;
   centsClassName?: string;
 }
 
-const ODO_DIGITS = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'] as const;
+// 20-digit unidirectional strip (0..9 repeated twice) so every digit 0..9 rolls 5 full slots
+// in the exact same downward slot-machine direction without wrap discontinuities.
+const ODO_DIGITS = [
+  '0', '1', '2', '3', '4', '5', '6', '7', '8', '9',
+  '0', '1', '2', '3', '4', '5', '6', '7', '8', '9',
+] as const;
 
-const OdometerDigit: React.FC<{ digit: number; delayMs?: number; instant?: boolean }> = React.memo(function OdometerDigit({
+const ODO_ROLL_STEPS = 5;
+const ODO_ROLL_DURATION_MS = 760;
+
+const OdometerDigit: React.FC<{
+  digit: number;
+  rollWave: 'a' | 'b' | undefined;
+  rollDelayMs: number;
+  liveDelayMs: number;
+  instant: boolean;
+}> = React.memo(function OdometerDigit({
   digit,
-  delayMs = 0,
-  instant = false,
+  rollWave,
+  rollDelayMs,
+  liveDelayMs,
+  instant,
 }) {
+  const toTransform = `translate3d(0, -${digit * 1.2}em, 0)`;
+  const fromTransform = `translate3d(0, -${(digit + ODO_ROLL_STEPS) * 1.2}em, 0)`;
+
   return (
     <span className="pf-odo-slot" aria-hidden="true">
       <span
         className="pf-odo-reel"
-        style={{
-          transform: `translate3d(0, -${digit * 1.2}em, 0)`,
-          transition: instant ? 'none' : undefined,
-          transitionDelay: !instant && delayMs ? `${delayMs}ms` : undefined,
-        }}
+        data-odo-wave={instant ? undefined : rollWave}
+        style={
+          {
+            transform: toTransform,
+            transition: instant ? 'none' : undefined,
+            transitionDelay: !instant && liveDelayMs ? `${liveDelayMs}ms` : undefined,
+            '--odo-from': fromTransform,
+            '--odo-to': toTransform,
+            '--odo-delay': `${rollDelayMs}ms`,
+          } as React.CSSProperties
+        }
       >
-        {ODO_DIGITS.map((d) => (
-          <span key={d}>{d}</span>
+        {ODO_DIGITS.map((d, i) => (
+          <span key={i}>{d}</span>
         ))}
       </span>
     </span>
@@ -44,8 +71,10 @@ const OdometerDigit: React.FC<{ digit: number; delayMs?: number; instant?: boole
 function renderOdometerSegment(
   text: string,
   keyPrefix: string,
-  fromRight = true,
-  isPrimingRoll = false
+  fromRight: boolean,
+  rollWave: 'a' | 'b' | undefined,
+  baseDelayMs: number,
+  instant: boolean
 ) {
   const chars = text.split('');
   let digitIdxFromRight = 0;
@@ -76,17 +105,16 @@ function renderOdometerSegment(
     }
     const place = digitOrder[idx];
     const targetDigit = Number(ch);
-    // On mount or tab activation, prime every digit 4 ticks below target so all digits visibly roll into place
-    const primedDigit = isPrimingRoll
-      ? (targetDigit + 6) % 10
-      : targetDigit;
-    const delayMs = fromRight ? Math.min(place, 6) * 32 : Math.min(place, 2) * 24;
+    const placeDelayMs = fromRight ? Math.min(place, 6) * 28 : Math.min(place, 2) * 22;
+    const liveDelayMs = fromRight ? Math.min(place, 5) * 18 : 0;
     return (
       <OdometerDigit
         key={`${keyPrefix}-p${place}`}
-        digit={primedDigit}
-        delayMs={delayMs}
-        instant={isPrimingRoll}
+        digit={targetDigit}
+        rollWave={rollWave}
+        rollDelayMs={baseDelayMs + placeDelayMs}
+        liveDelayMs={liveDelayMs}
+        instant={instant}
       />
     );
   });
@@ -103,32 +131,53 @@ export const CurrencyDisplay: React.FC<CurrencyDisplayProps> = ({
   showCents = true,
   compactLargeOnMobile = true,
   animate = false,
+  instant = false,
   showDeltaBadge = false,
   className,
   centsClassName,
 }) => {
   const prefersReducedMotion = usePrefersReducedMotion();
-  const tabActivationWave = useContext(TabActivationContext);
+  const { wave: cardRevealWave, delayMs: cardRevealDelayMs } = useContext(CardRevealContext);
   const safeVal = Number.isFinite(value) ? value : 0;
   const absVal = Math.abs(safeVal);
   const useOdometer = animate && !prefersReducedMotion;
 
-  // Prime a crisp 4-tick odometer roll on initial mount and each tab activation
-  const [isPrimingRoll, setIsPrimingRoll] = useState<boolean>(() => useOdometer);
+  // Track transient active roll wave so keyframe roll plays once per card reveal and then
+  // clears, allowing subsequent live value updates (and newly added digit places like $999 -> $1,000)
+  // to smoothly transition without replaying a 5-slot roll.
+  const settledWaveRef = useRef<number>(0);
+  const [activeRollWave, setActiveRollWave] = useState<number>(() =>
+    useOdometer && !instant && cardRevealWave > 0 ? cardRevealWave : 0
+  );
 
   useLayoutEffect(() => {
-    if (!useOdometer) {
-      setIsPrimingRoll(false);
+    if (!useOdometer || cardRevealWave <= 0) {
+      settledWaveRef.current = 0;
+      setActiveRollWave(0);
       return;
     }
-    setIsPrimingRoll(true);
+    if (instant) {
+      // Cancel any in-flight reveal roll immediately so mouseLeave after an early scrub never replays
+      settledWaveRef.current = cardRevealWave;
+      setActiveRollWave(0);
+      return;
+    }
+    if (settledWaveRef.current === cardRevealWave) {
+      return;
+    }
+    setActiveRollWave(cardRevealWave);
+    const settleMs = cardRevealDelayMs + 6 * 28 + ODO_ROLL_DURATION_MS + 90;
     const timer = window.setTimeout(() => {
-      setIsPrimingRoll(false);
-    }, 60);
+      settledWaveRef.current = cardRevealWave;
+      setActiveRollWave((cur) => (cur === cardRevealWave ? 0 : cur));
+    }, settleMs);
     return () => {
       window.clearTimeout(timer);
     };
-  }, [tabActivationWave, useOdometer]);
+  }, [cardRevealWave, cardRevealDelayMs, useOdometer, instant]);
+
+  const rollWaveAttr: 'a' | 'b' | undefined =
+    useOdometer && !instant && activeRollWave > 0 ? (activeRollWave % 2 === 1 ? 'a' : 'b') : undefined;
 
   const prevValRef = useRef<number>(safeVal);
   const [deltaFlash, setDeltaFlash] = useState<{ key: number; diff: number } | null>(null);
@@ -181,18 +230,18 @@ export const CurrencyDisplay: React.FC<CurrencyDisplayProps> = ({
           <span className="sr-only">{fullAccessibleLabel}</span>
           <span className="inline-flex items-baseline select-none" aria-hidden="true">
             <span>{prefix}$</span>
-            {renderOdometerSegment(wholePart, 'w', true, isPrimingRoll)}
+            {renderOdometerSegment(wholePart, 'w', true, rollWaveAttr, cardRevealDelayMs, instant)}
           </span>
           {showCents && centsPart && (
             <span
               aria-hidden="true"
               className={clsx(
-                'opacity-65 text-[0.72em] font-medium inline-flex items-baseline select-none',
-                hideCentsMobile && 'hidden sm:inline-flex',
+                'opacity-65 text-[0.72em] font-medium items-baseline select-none',
+                hideCentsMobile ? 'hidden sm:inline-flex' : 'inline-flex',
                 centsClassName
               )}
             >
-              {renderOdometerSegment(centsPart, 'c', false, isPrimingRoll)}
+              {renderOdometerSegment(centsPart, 'c', false, rollWaveAttr, cardRevealDelayMs, instant)}
             </span>
           )}
         </>

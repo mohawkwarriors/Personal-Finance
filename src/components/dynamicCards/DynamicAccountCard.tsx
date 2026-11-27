@@ -180,6 +180,7 @@ export const DynamicAccountCard: React.FC<DynamicAccountCardProps> = React.memo(
       <div className={clsx(isH1 ? "flex items-baseline justify-between gap-2 min-w-0 pt-1" : "space-y-1 my-1")}>
         <CurrencyDisplay
           value={displayBalance}
+          animate
           className={clsx(
             isH1 ? "text-[16px] sm:text-xl md:text-2xl" : isH2 ? "text-xl sm:text-2xl md:text-3xl" : "text-2xl sm:text-3xl md:text-4xl",
             "font-semibold text-[var(--pf-ink)] leading-none"

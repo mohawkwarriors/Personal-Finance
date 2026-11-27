@@ -41,7 +41,6 @@ import { CardHeight, CardSize, getCardPadding as getGlobalCardPadding, DisplayDe
 import { getAccountCategory, getAccountOwnership, isAssetAccount, isLiabilityAccount, AccountClassificationMap, AccountOwnershipMap } from '../lib/accountClassification';
 import { makeCurrencyAxisFormatter } from '../lib/chartPlottingUtils';
 import { SegmentedPillControl } from './SegmentedPillControl';
-import { usePrefersReducedMotion, CHART_ANIMATION_DURATION_MS } from '../lib/motionConfig';
 const lazyNamed = <T extends React.ComponentType<any>>(
   loader: () => Promise<Record<string, any>>,
   exportName: string
@@ -305,7 +304,6 @@ const SpendTrendOverlaysCard: React.FC<{
   getTitle: (id: string, fallback: string) => string;
 }> = ({ props, cardHeight, cardWidth, padding, THEME, getTitle }) => {
   const [showAverageLine, setShowAverageLine] = React.useState<boolean>(true);
-  const prefersReducedMotion = usePrefersReducedMotion();
 
   const isH1 = cardHeight === 1;
 
@@ -386,9 +384,7 @@ const SpendTrendOverlaysCard: React.FC<{
                 fillOpacity={0.85}
                 radius={[4, 4, 0, 0]}
                 activeBar
-                isAnimationActive={!prefersReducedMotion}
-                animationDuration={CHART_ANIMATION_DURATION_MS}
-                animationEasing="ease-out"
+                isAnimationActive={false}
               />
               
               {showAverageLine && (
@@ -1442,36 +1438,38 @@ const SpendCategoryBreakdownCardComponent: React.FC<{
                       </Pie>
                     </PieChart>
                   </ResponsiveContainer>
-                  {/* Center text inside Donut */}
+                  {/* Center text inside Donut (single always-mounted CurrencyDisplay so hover transitions smoothly without replaying tab roll) */}
                   <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none text-center px-2">
-                    {hoveredItem ? (
-                      <div className="flex flex-col items-center justify-center">
+                    <div className="flex flex-col items-center justify-center">
+                      {hoveredItem ? (
                         <span
                           className="text-[10px] font-semibold uppercase leading-snug px-1 text-center whitespace-normal"
                           style={{ color: hoveredColor }}
                         >
                           {hoveredItem.name}
                         </span>
-                        <span className="text-sm font-bold text-[#F4F4F5] tabular-nums whitespace-nowrap leading-none my-0.5">
-                          ${hoveredItem.value.toLocaleString()}
-                        </span>
-                        <span className="text-[10px] text-[#A1A1AA] tabular-nums leading-none whitespace-nowrap">
-                          {props.totalSpending > 0 ? ((hoveredItem.value / props.totalSpending) * 100).toFixed(0) : 0}%
-                        </span>
-                      </div>
-                    ) : (
-                      <div className="flex flex-col items-center justify-center">
+                      ) : (
                         <span className="text-[10px] text-[#A1A1AA] uppercase tracking-wider font-medium leading-snug whitespace-nowrap">
                           Total
                         </span>
-                        <span className="text-sm font-bold text-[#F4F4F5] tabular-nums whitespace-nowrap leading-none my-0.5">
-                          ${Math.round(props.totalSpending).toLocaleString()}
+                      )}
+                      <CurrencyDisplay
+                        value={hoveredItem ? hoveredItem.value : Math.round(props.totalSpending)}
+                        showCents={false}
+                        animate
+                        compactLargeOnMobile={false}
+                        className="text-sm font-bold text-[#F4F4F5] leading-none my-0.5"
+                      />
+                      {hoveredItem ? (
+                        <span className="text-[10px] text-[#A1A1AA] tabular-nums leading-none whitespace-nowrap">
+                          {props.totalSpending > 0 ? ((hoveredItem.value / props.totalSpending) * 100).toFixed(0) : 0}%
                         </span>
+                      ) : (
                         <span className="text-[10px] text-[#71717A] leading-none whitespace-nowrap">
                           {props.spendingData.length} cats
                         </span>
-                      </div>
-                    )}
+                      )}
+                    </div>
                   </div>
                 </div>
               </div>
@@ -1539,10 +1537,10 @@ const SpendCategoryBreakdownCardComponent: React.FC<{
                     </PieChart>
                   </ResponsiveContainer>
 
-                  {/* Center text inside Donut */}
+                  {/* Center text inside Donut (single always-mounted CurrencyDisplay) */}
                   <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none text-center px-2">
-                    {hoveredItem ? (
-                      <div className="flex flex-col items-center justify-center">
+                    <div className="flex flex-col items-center justify-center">
+                      {hoveredItem ? (
                         <span
                           className={clsx(
                             "font-semibold uppercase tracking-wider leading-snug px-1 text-center whitespace-normal",
@@ -1552,14 +1550,27 @@ const SpendCategoryBreakdownCardComponent: React.FC<{
                         >
                           {hoveredItem.name}
                         </span>
+                      ) : (
                         <span className={clsx(
-                          "font-bold text-[#F4F4F5] tracking-tight whitespace-nowrap leading-none my-1",
+                          "text-[#A1A1AA] uppercase tracking-wider font-medium leading-snug whitespace-nowrap",
+                          isH4 ? "text-xs sm:text-sm" : "text-[10px] sm:text-xs"
+                        )}>
+                          {props.currentMonthName || 'Monthly'} Total
+                        </span>
+                      )}
+                      <CurrencyDisplay
+                        value={hoveredItem ? hoveredItem.value : Math.round(props.totalSpending)}
+                        showCents={false}
+                        animate
+                        compactLargeOnMobile={false}
+                        className={clsx(
+                          "font-bold text-[#F4F4F5] tracking-tight leading-none my-1",
                           isH4
                             ? (isWide ? "text-2xl sm:text-3xl" : "text-xl sm:text-2xl")
                             : (isWide ? "text-xl sm:text-2xl" : "text-lg sm:text-xl")
-                        )}>
-                          ${hoveredItem.value.toLocaleString()}
-                        </span>
+                        )}
+                      />
+                      {hoveredItem ? (
                         <span
                           className={clsx(
                             "font-medium px-2 py-0.5 rounded-full border leading-tight whitespace-nowrap",
@@ -1573,31 +1584,15 @@ const SpendCategoryBreakdownCardComponent: React.FC<{
                         >
                           {props.totalSpending > 0 ? ((hoveredItem.value / props.totalSpending) * 100).toFixed(1) : 0}% of spend
                         </span>
-                      </div>
-                    ) : (
-                      <div className="flex flex-col items-center justify-center">
-                        <span className={clsx(
-                          "text-[#A1A1AA] uppercase tracking-wider font-medium leading-snug whitespace-nowrap",
-                          isH4 ? "text-xs sm:text-sm" : "text-[10px] sm:text-xs"
-                        )}>
-                          {props.currentMonthName || 'Monthly'} Total
-                        </span>
-                        <span className={clsx(
-                          "font-bold text-[#F4F4F5] tracking-tight whitespace-nowrap leading-none my-1",
-                          isH4
-                            ? (isWide ? "text-2xl sm:text-3xl" : "text-xl sm:text-2xl")
-                            : (isWide ? "text-xl sm:text-2xl" : "text-lg sm:text-xl")
-                        )}>
-                          ${Math.round(props.totalSpending).toLocaleString()}
-                        </span>
+                      ) : (
                         <span className={clsx(
                           "text-[#71717A] font-medium leading-tight whitespace-nowrap",
                           isH4 ? "text-xs" : "text-[10px]"
                         )}>
                           {props.spendingData.length} Categories
                         </span>
-                      </div>
-                    )}
+                      )}
+                    </div>
                   </div>
                 </div>
               </div>
@@ -2887,7 +2882,9 @@ export function renderCardComponent(
           {isH1 ? (
             <div className="flex items-center justify-between text-xs my-auto tabular-nums">
               <span className="text-[#F4F4F5] font-medium truncate">{card.name || card.bank} (•••• {card.last4})</span>
-              <span className="font-semibold text-[#F4F4F5] shrink-0">${card.balance.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+              <span className="font-semibold text-[#F4F4F5] shrink-0">
+                <CurrencyDisplay value={card.balance} animate compactLargeOnMobile={false} />
+              </span>
             </div>
           ) : (
             <div className={clsx("bg-zinc-900/60 rounded-xl border border-white/[0.07] shrink-0", isH2 ? "px-2.5 py-1.5" : "p-3")}>
@@ -2899,7 +2896,9 @@ export function renderCardComponent(
               <div className={clsx("flex items-end justify-between", isH2 ? "mt-1" : "mt-2")}>
                 <div>
                   <span className="text-[10px] text-zinc-400 block">Balance</span>
-                  <span className={clsx(isH2 ? "text-sm sm:text-base" : "text-base sm:text-lg", "font-semibold tabular-nums text-[#F4F4F5]")}>${card.balance.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                  <span className={clsx(isH2 ? "text-sm sm:text-base" : "text-base sm:text-lg", "font-semibold tabular-nums text-[#F4F4F5]")}>
+                    <CurrencyDisplay value={card.balance} animate compactLargeOnMobile={false} />
+                  </span>
                 </div>
                 <div className="text-right">
                   <span className="text-[10px] text-zinc-400 block">Due Date</span>
