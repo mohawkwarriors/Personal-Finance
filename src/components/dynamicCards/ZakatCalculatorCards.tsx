@@ -5,7 +5,7 @@ import {
   Calendar, Layers, Percent, DollarSign, PieChart as PieIcon, Check, Copy,
   Info, ExternalLink
 } from 'lucide-react';
-import { ResponsiveContainer, PieChart, Pie, Cell, Tooltip } from 'recharts';
+import { ResponsiveContainer, PieChart, Pie, Cell, Sector } from 'recharts';
 import clsx from 'clsx';
 import { CardHeight, CardSize, getCardPadding } from '../../layoutConfig';
 import { CurrencyDisplay } from '../CurrencyDisplay';
@@ -1072,6 +1072,7 @@ export const ZakatAssetBreakdownChartCard: React.FC<CardProps> = ({
   const isMobileEffective = Boolean(isMobile ?? (typeof window !== 'undefined' ? window.innerWidth < 768 : false));
 
   const [settings] = useZakatSettings();
+  const [hoveredAsset, setHoveredAsset] = useState<string | null>(null);
 
   const defaultCash = cashTotal ?? APP_DATA.cash;
   const defaultInv = investmentsTotal ?? APP_DATA.investments;
@@ -1217,64 +1218,124 @@ export const ZakatAssetBreakdownChartCard: React.FC<CardProps> = ({
         </div>
       ) : (
         /* NON-MOBILE VIEW: Categories on LEFT (Single Column) + Classic Recharts Donut Pie Chart on RIGHT */
-        <div className="flex flex-row items-center justify-between gap-4 py-2 flex-1 min-h-0 w-full">
-          {/* Categories on Left: Single column arrangement with values */}
-          <div className="w-1/2 flex flex-col gap-2 text-xs shrink-0">
-            {pieData.map((entry) => (
-              <div key={entry.name} className="flex items-center justify-between p-2 rounded-xl bg-[#18181B] border border-[#27272A] min-w-0 gap-2">
-                <div className="flex items-center gap-2 min-w-0 flex-1">
-                  <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: entry.color }} />
-                  <span className="text-zinc-300 font-medium truncate">{entry.name}</span>
+        (() => {
+          const totalPieVal = safePieData.reduce((acc, d) => acc + d.value, 0);
+          const hoveredSlice = hoveredAsset ? safePieData.find((d) => d.name === hoveredAsset) : null;
+          return (
+            <div className="flex flex-row items-center justify-between gap-4 py-2 flex-1 min-h-0 w-full">
+              {/* Categories on Left: Single column arrangement with values */}
+              <div className="w-1/2 flex flex-col gap-2 text-xs shrink-0">
+                {pieData.map((entry) => {
+                  const isHovered = hoveredAsset === entry.name;
+                  return (
+                    <div
+                      key={entry.name}
+                      onMouseEnter={() => setHoveredAsset(entry.name)}
+                      onMouseLeave={() => setHoveredAsset(null)}
+                      style={isHovered ? { borderColor: entry.color } : undefined}
+                      className={clsx(
+                        "flex items-center justify-between p-2 rounded-xl bg-[#18181B] border border-[#27272A] min-w-0 gap-2 transition-all cursor-pointer",
+                        isHovered ? "shadow-sm" : "hover:border-zinc-500/50"
+                      )}
+                    >
+                      <div className="flex items-center gap-2 min-w-0 flex-1">
+                        <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: entry.color }} />
+                        <span className="text-zinc-300 font-medium truncate">{entry.name}</span>
+                      </div>
+                      <div className="shrink-0 tabular-nums">
+                        <span className="font-semibold text-white text-xs">${entry.value.toLocaleString()}</span>
+                      </div>
+                    </div>
+                  );
+                })}
+                <div className="flex items-center justify-between p-2 rounded-xl bg-[#18181B] border border-[#27272A] min-w-0 gap-2">
+                  <div className="flex items-center gap-2 min-w-0 flex-1">
+                    <span className="w-2.5 h-2.5 rounded-full shrink-0 bg-[#F43F5E]" />
+                    <span className="text-rose-300 font-medium truncate">Liabilities Offset</span>
+                  </div>
+                  <div className="shrink-0 tabular-nums">
+                    <span className="font-semibold text-rose-400 text-xs">-${liabVal.toLocaleString()}</span>
+                  </div>
                 </div>
-                <div className="shrink-0">
-                  <span className="font-semibold text-white text-xs">${entry.value.toLocaleString()}</span>
-                </div>
               </div>
-            ))}
-            <div className="flex items-center justify-between p-2 rounded-xl bg-[#18181B] border border-[#27272A] min-w-0 gap-2">
-              <div className="flex items-center gap-2 min-w-0 flex-1">
-                <span className="w-2.5 h-2.5 rounded-full shrink-0 bg-[#F43F5E]" />
-                <span className="text-rose-300 font-medium truncate">Liabilities Offset</span>
-              </div>
-              <div className="shrink-0">
-                <span className="font-semibold text-rose-400 text-xs">-${liabVal.toLocaleString()}</span>
-              </div>
-            </div>
-          </div>
 
-          {/* Pie graph on Right */}
-          <div className="w-1/2 h-full min-h-[120px] sm:min-h-[160px] relative flex items-center justify-center shrink-0">
-            <ResponsiveContainer width="100%" height="100%" debounce={60}>
-              <PieChart margin={{ top: 4, right: 4, bottom: 4, left: 4 }}>
-                <Pie
-                  isAnimationActive={false}
-                  data={safePieData}
-                  cx="50%"
-                  cy="50%"
-                  innerRadius="55%"
-                  outerRadius="80%"
-                  paddingAngle={safePieData.length > 1 ? 3 : 0}
-                  dataKey="value"
-                  stroke="none"
-                >
-                  {safePieData.map((entry) => (
-                    <Cell key={entry.name} fill={entry.color} />
-                  ))}
-                </Pie>
-                <Tooltip
-                  formatter={(val: number) => [`$${val.toLocaleString()}`, 'Amount']}
-                  contentStyle={{ backgroundColor: '#18181B', borderColor: '#27272A', borderRadius: '8px', color: '#F4F4F5' }}
-                />
-              </PieChart>
-            </ResponsiveContainer>
-            <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-              <span className="text-[10px] text-[#A1A1AA]">{(zakatRate * 100).toFixed(zakatRate === 0.025 ? 1 : 3)}% Due</span>
-              <span className="text-xs sm:text-sm font-bold text-emerald-400">
-                ${annualObligation.toFixed(0)}
-              </span>
+              {/* Pie graph on Right (Center-readout only + active slice pop, no overlapping tooltip) */}
+              <div className="w-1/2 h-full min-h-[120px] sm:min-h-[160px] relative flex items-center justify-center shrink-0">
+                <ResponsiveContainer width="100%" height="100%" debounce={60}>
+                  <PieChart margin={{ top: 8, right: 8, bottom: 8, left: 8 }}>
+                    <Pie
+                      isAnimationActive={false}
+                      data={safePieData}
+                      cx="50%"
+                      cy="50%"
+                      innerRadius="56%"
+                      outerRadius="78%"
+                      paddingAngle={safePieData.length > 1 ? 3 : 0}
+                      dataKey="value"
+                      nameKey="name"
+                      stroke="none"
+                      shape={(sectorProps: any) => {
+                        const isSliceActive = Boolean(hoveredAsset && sectorProps?.name === hoveredAsset);
+                        const isDimmed = Boolean(hoveredAsset && !isSliceActive);
+                        const baseOuter = Number(sectorProps?.outerRadius) || 0;
+                        const baseInner = Number(sectorProps?.innerRadius) || 0;
+                        return (
+                          <Sector
+                            cx={sectorProps.cx}
+                            cy={sectorProps.cy}
+                            innerRadius={baseInner}
+                            outerRadius={isSliceActive ? baseOuter + 5 : baseOuter}
+                            startAngle={sectorProps.startAngle}
+                            endAngle={sectorProps.endAngle}
+                            fill={sectorProps.fill}
+                            opacity={isDimmed ? 0.35 : 1}
+                            cornerRadius={isSliceActive ? 3 : 0}
+                            stroke={isSliceActive ? 'rgba(255,255,255,0.72)' : 'none'}
+                            strokeWidth={isSliceActive ? 1.5 : 0}
+                            style={{ transition: 'opacity 160ms ease', cursor: 'pointer' }}
+                          />
+                        );
+                      }}
+                      onMouseEnter={(data: any) => {
+                        if (data && data.name != null) setHoveredAsset(String(data.name));
+                      }}
+                      onMouseLeave={() => setHoveredAsset(null)}
+                    >
+                      {safePieData.map((entry) => (
+                        <Cell key={entry.name} fill={entry.color} />
+                      ))}
+                    </Pie>
+                  </PieChart>
+                </ResponsiveContainer>
+                <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none text-center px-3">
+                  {hoveredSlice ? (
+                    <>
+                      <span
+                        className="text-[10px] font-semibold uppercase tracking-wider leading-tight truncate max-w-[92px]"
+                        style={{ color: hoveredSlice.color }}
+                      >
+                        {hoveredSlice.name.replace(/\s*\([^)]*\)/g, '')}
+                      </span>
+                      <span className="text-xs sm:text-sm font-bold text-[#F4F4F5] tabular-nums leading-tight my-0.5">
+                        ${hoveredSlice.value.toLocaleString()}
+                      </span>
+                      <span className="text-[10px] text-[#A1A1AA] tabular-nums leading-none">
+                        {totalPieVal > 0 ? ((hoveredSlice.value / totalPieVal) * 100).toFixed(1) : '0'}%
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <span className="text-[10px] text-[#A1A1AA]">{(zakatRate * 100).toFixed(zakatRate === 0.025 ? 1 : 3)}% Due</span>
+                      <span className="text-xs sm:text-sm font-bold text-emerald-400 tabular-nums">
+                        ${annualObligation.toFixed(0)}
+                      </span>
+                    </>
+                  )}
+                </div>
+              </div>
             </div>
-          </div>
-        </div>
+          );
+        })()
       )}
 
       {/* Footer */}

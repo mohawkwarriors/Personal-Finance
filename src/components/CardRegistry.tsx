@@ -9,7 +9,7 @@ import {
   Gauge, Percent, Compass, Receipt, Flame, Layers, Award, Scale, Zap, Sliders,
   ShoppingBag, GitFork, ArrowUpRight, Check, X, Tag, Brain, Filter
 } from 'lucide-react';
-import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, BarChart, Bar, ReferenceLine } from 'recharts';
+import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, Sector, BarChart, Bar, ReferenceLine } from 'recharts';
 import clsx from 'clsx';
 import { format } from 'date-fns';
 import { CurrencyDisplay } from './CurrencyDisplay';
@@ -919,6 +919,28 @@ const SpendCategoryBreakdownCardComponent: React.FC<{
     : null;
   const hoveredIndex = hoveredItem ? props.spendingData.indexOf(hoveredItem) : -1;
   const hoveredColor = hoveredItem ? getCategoryPieColor(hoveredItem.name, hoveredIndex) : '#10B981';
+  const renderPieSlice = (popPx: number) => (sectorProps: any) => {
+    const isSliceActive = Boolean(hoveredCategory && sectorProps?.name === hoveredCategory);
+    const isDimmed = Boolean(hoveredCategory && !isSliceActive);
+    const baseOuter = Number(sectorProps?.outerRadius) || 0;
+    const baseInner = Number(sectorProps?.innerRadius) || 0;
+    return (
+      <Sector
+        cx={sectorProps.cx}
+        cy={sectorProps.cy}
+        innerRadius={baseInner}
+        outerRadius={isSliceActive ? baseOuter + popPx : baseOuter}
+        startAngle={sectorProps.startAngle}
+        endAngle={sectorProps.endAngle}
+        fill={sectorProps.fill}
+        opacity={isDimmed ? 0.35 : 1}
+        cornerRadius={isSliceActive ? 3 : 0}
+        stroke={isSliceActive ? 'rgba(255,255,255,0.72)' : 'none'}
+        strokeWidth={isSliceActive ? 1.5 : 0}
+        style={{ transition: 'opacity 160ms ease, filter 160ms ease', cursor: 'pointer' }}
+      />
+    );
+  };
   const effectivePadding = padding;
       return (
         <div
@@ -1320,18 +1342,19 @@ const SpendCategoryBreakdownCardComponent: React.FC<{
                 </div>
                 <div className="w-1/2 h-full min-h-[60px] relative flex items-center justify-center shrink-0">
                   <ResponsiveContainer width="100%" height="100%" debounce={60}>
-                    <PieChart margin={{ top: 1, right: 1, bottom: 1, left: 1 }}>
+                    <PieChart margin={{ top: 4, right: 4, bottom: 4, left: 4 }}>
                       <Pie
                         data={props.spendingData}
                         cx="50%"
                         cy="50%"
                         innerRadius="50%"
-                        outerRadius="80%"
+                        outerRadius="76%"
                         paddingAngle={2}
                         dataKey="value"
                         nameKey="name"
                         stroke="none"
                         isAnimationActive={false}
+                        shape={renderPieSlice(3)}
                         onMouseEnter={(data: any) => {
                           if (data && data.name != null) setHoveredCategory(String(data.name));
                         }}
@@ -1341,19 +1364,17 @@ const SpendCategoryBreakdownCardComponent: React.FC<{
                           <Cell
                             key={`cell-h1-${index}`}
                             fill={getCategoryPieColor(entry.name, index)}
-                            opacity={hoveredCategory && hoveredCategory !== entry.name ? 0.35 : 1}
                           />
                         ))}
                       </Pie>
-                      <Tooltip
-                        contentStyle={{ backgroundColor: '#18181B', border: '1px solid #27272A', borderRadius: '6px', color: '#F4F4F5', fontSize: '10px' }}
-                        formatter={(val: number) => [`$${val.toLocaleString()}`, 'Amount']}
-                      />
                     </PieChart>
                   </ResponsiveContainer>
                   <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none text-center">
-                    <span className="text-[9px] font-bold text-[#F4F4F5] leading-none">
-                      ${Math.round(props.totalSpending).toLocaleString()}
+                    <span
+                      className="text-[9px] font-bold leading-none tabular-nums"
+                      style={{ color: hoveredItem ? hoveredColor : '#F4F4F5' }}
+                    >
+                      ${Math.round(hoveredItem ? hoveredItem.value : props.totalSpending).toLocaleString()}
                     </span>
                   </div>
                 </div>
@@ -1394,18 +1415,19 @@ const SpendCategoryBreakdownCardComponent: React.FC<{
                 {/* Pie graph on the Right Side */}
                 <div className="w-1/2 h-full min-h-[110px] relative flex items-center justify-center shrink-0">
                   <ResponsiveContainer width="100%" height="100%" debounce={60}>
-                    <PieChart margin={{ top: 2, right: 2, bottom: 2, left: 2 }}>
+                    <PieChart margin={{ top: 6, right: 6, bottom: 6, left: 6 }}>
                       <Pie
                         data={props.spendingData}
                         cx="50%"
                         cy="50%"
-                        innerRadius="60%"
-                        outerRadius="82%"
+                        innerRadius="58%"
+                        outerRadius="78%"
                         paddingAngle={2}
                         dataKey="value"
                         nameKey="name"
                         stroke="none"
                         isAnimationActive={false}
+                        shape={renderPieSlice(5)}
                         onMouseEnter={(data: any) => {
                           if (data && data.name != null) setHoveredCategory(String(data.name));
                         }}
@@ -1415,16 +1437,9 @@ const SpendCategoryBreakdownCardComponent: React.FC<{
                           <Cell
                             key={`cell-h2-${index}`}
                             fill={getCategoryPieColor(entry.name, index)}
-                            opacity={hoveredCategory && hoveredCategory !== entry.name ? 0.35 : 1}
-                            stroke={hoveredCategory === entry.name ? 'currentColor' : 'none'}
-                            strokeWidth={hoveredCategory === entry.name ? 1.5 : 0}
                           />
                         ))}
                       </Pie>
-                      <Tooltip
-                        contentStyle={{ backgroundColor: '#18181B', border: '1px solid rgba(255,255,255,0.08)', borderRadius: '10px', color: '#F4F4F5' }}
-                        formatter={(val: number) => [`$${val.toLocaleString()}`, 'Amount']}
-                      />
                     </PieChart>
                   </ResponsiveContainer>
                   {/* Center text inside Donut */}
@@ -1496,18 +1511,19 @@ const SpendCategoryBreakdownCardComponent: React.FC<{
                 {/* Pie Chart on the Right Side */}
                 <div className="w-1/2 h-full min-h-[160px] sm:min-h-[200px] relative flex items-center justify-center shrink-0">
                   <ResponsiveContainer width="100%" height="100%" debounce={60}>
-                    <PieChart margin={{ top: 6, right: 6, bottom: 6, left: 6 }}>
+                    <PieChart margin={{ top: 8, right: 8, bottom: 8, left: 8 }}>
                       <Pie
                         data={props.spendingData}
                         cx="50%"
                         cy="50%"
                         innerRadius="58%"
-                        outerRadius="82%"
+                        outerRadius="78%"
                         paddingAngle={2.5}
                         dataKey="value"
                         nameKey="name"
                         stroke="none"
                         isAnimationActive={false}
+                        shape={renderPieSlice(6)}
                         onMouseEnter={(data: any) => {
                           if (data && data.name != null) setHoveredCategory(String(data.name));
                         }}
@@ -1517,16 +1533,9 @@ const SpendCategoryBreakdownCardComponent: React.FC<{
                           <Cell
                             key={`cell-${index}`}
                             fill={getCategoryPieColor(entry.name, index)}
-                            opacity={hoveredCategory && hoveredCategory !== entry.name ? 0.35 : 1}
-                            stroke={hoveredCategory === entry.name ? 'currentColor' : 'none'}
-                            strokeWidth={hoveredCategory === entry.name ? 2 : 0}
                           />
                         ))}
                       </Pie>
-                      <Tooltip
-                        contentStyle={{ backgroundColor: '#18181B', border: '1px solid #27272A', borderRadius: '8px', color: '#F4F4F5' }}
-                        formatter={(val: number) => [`$${val.toLocaleString()}`, 'Amount']}
-                      />
                     </PieChart>
                   </ResponsiveContainer>
 
