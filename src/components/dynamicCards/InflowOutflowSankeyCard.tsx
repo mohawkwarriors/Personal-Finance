@@ -955,45 +955,47 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
                 ))}
               </defs>
 
-              {/* Left -> Center Ribbons */}
-              {svgLayout.leftLinks.map((link) => {
-                const isHovered = hoveredNodeId === link.nodeId;
-                const isDimmed = hoveredNodeId !== null && !isHovered;
-                return (
-                  <path
-                    key={link.id}
-                    d={link.path}
-                    fill={`url(#grad_${sankeyUid}_${link.id})`}
-                    fillOpacity={isHovered ? 1 : isDimmed ? 0.18 : 0.85}
-                    stroke={link.color}
-                    strokeOpacity={isHovered ? 0.95 : isDimmed ? 0.12 : 0.25}
-                    strokeWidth={isHovered ? 1.75 : 0.5}
-                    onMouseEnter={() => setHoveredNodeId(link.nodeId)}
-                    onMouseLeave={() => setHoveredNodeId(null)}
-                    className="cursor-pointer transition-[fill-opacity,stroke-opacity,stroke-width] duration-200 ease-out"
-                  />
-                );
-              })}
+              <g className="pf-sankey-flow">
+                {/* Left -> Center Ribbons */}
+                {svgLayout.leftLinks.map((link) => {
+                  const isHovered = hoveredNodeId === link.nodeId;
+                  const isDimmed = hoveredNodeId !== null && !isHovered;
+                  return (
+                    <path
+                      key={link.id}
+                      d={link.path}
+                      fill={`url(#grad_${sankeyUid}_${link.id})`}
+                      fillOpacity={isHovered ? 1 : isDimmed ? 0.18 : 0.85}
+                      stroke={link.color}
+                      strokeOpacity={isHovered ? 0.95 : isDimmed ? 0.12 : 0.25}
+                      strokeWidth={isHovered ? 1.75 : 0.5}
+                      onMouseEnter={() => setHoveredNodeId(link.nodeId)}
+                      onMouseLeave={() => setHoveredNodeId(null)}
+                      className="cursor-pointer transition-[fill-opacity,stroke-opacity,stroke-width] duration-200 ease-out"
+                    />
+                  );
+                })}
 
-              {/* Center -> Right Ribbons */}
-              {svgLayout.rightLinks.map((link) => {
-                const isHovered = hoveredNodeId === link.nodeId;
-                const isDimmed = hoveredNodeId !== null && !isHovered;
-                return (
-                  <path
-                    key={link.id}
-                    d={link.path}
-                    fill={`url(#grad_${sankeyUid}_${link.id})`}
-                    fillOpacity={isHovered ? 1 : isDimmed ? 0.18 : 0.85}
-                    stroke={link.color}
-                    strokeOpacity={isHovered ? 0.95 : isDimmed ? 0.12 : 0.25}
-                    strokeWidth={isHovered ? 1.75 : 0.5}
-                    onMouseEnter={() => setHoveredNodeId(link.nodeId)}
-                    onMouseLeave={() => setHoveredNodeId(null)}
-                    className="cursor-pointer transition-[fill-opacity,stroke-opacity,stroke-width] duration-200 ease-out"
-                  />
-                );
-              })}
+                {/* Center -> Right Ribbons */}
+                {svgLayout.rightLinks.map((link) => {
+                  const isHovered = hoveredNodeId === link.nodeId;
+                  const isDimmed = hoveredNodeId !== null && !isHovered;
+                  return (
+                    <path
+                      key={link.id}
+                      d={link.path}
+                      fill={`url(#grad_${sankeyUid}_${link.id})`}
+                      fillOpacity={isHovered ? 1 : isDimmed ? 0.18 : 0.85}
+                      stroke={link.color}
+                      strokeOpacity={isHovered ? 0.95 : isDimmed ? 0.12 : 0.25}
+                      strokeWidth={isHovered ? 1.75 : 0.5}
+                      onMouseEnter={() => setHoveredNodeId(link.nodeId)}
+                      onMouseLeave={() => setHoveredNodeId(null)}
+                      className="cursor-pointer transition-[fill-opacity,stroke-opacity,stroke-width] duration-200 ease-out"
+                    />
+                  );
+                })}
+              </g>
 
               {/* Center Household Pool Hub */}
               <g>

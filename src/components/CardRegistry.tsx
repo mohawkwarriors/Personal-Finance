@@ -2261,8 +2261,8 @@ export function renderCardComponent(
           <div className="flex items-center justify-between gap-2">
             <div>
               <span className={clsx("text-xs md:text-sm font-medium", THEME.textSecondary)}>{chkTitle}</span>
-              <div className={clsx(isH1 ? "text-xl sm:text-2xl" : isH2 ? "text-2xl sm:text-3xl" : "text-3xl sm:text-4xl", "font-semibold tabular-nums text-[#F4F4F5] mt-0.5")}>
-                ${chkBalance.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              <div className={clsx(isH1 ? "text-xl sm:text-2xl" : isH2 ? "text-2xl sm:text-3xl" : "text-3xl sm:text-4xl", "font-semibold text-[#F4F4F5] mt-0.5")}>
+                <CurrencyDisplay value={chkBalance} animate />
               </div>
             </div>
             <div className="w-8 h-8 rounded-lg bg-zinc-800/60 border border-white/[0.05] flex items-center justify-center shrink-0">
@@ -2305,8 +2305,8 @@ export function renderCardComponent(
                   {isLinked ? (savingsAcc?.type === 'savings' ? 'Savings' : 'Linked') : 'Not Synced'}
                 </span>
               </div>
-              <div className={clsx(isH1 ? "text-xl sm:text-2xl" : isH2 ? "text-2xl sm:text-3xl" : "text-3xl sm:text-4xl", "font-semibold tabular-nums text-[#F4F4F5] mt-0.5")}>
-                ${savBalance.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              <div className={clsx(isH1 ? "text-xl sm:text-2xl" : isH2 ? "text-2xl sm:text-3xl" : "text-3xl sm:text-4xl", "font-semibold text-[#F4F4F5] mt-0.5")}>
+                <CurrencyDisplay value={savBalance} animate />
               </div>
             </div>
             <div className="w-8 h-8 rounded-lg bg-zinc-800/60 border border-white/[0.05] flex items-center justify-center shrink-0">
@@ -2443,7 +2443,7 @@ export function renderCardComponent(
                 </span>
               </div>
               <div className={clsx(isH1 ? "text-xl sm:text-2xl" : isH2 ? "text-2xl sm:text-3xl" : "text-3xl sm:text-4xl", "font-semibold tabular-nums text-[#F4F4F5] mt-0.5")}>
-                ${vgBal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                <CurrencyDisplay value={vgBal} animate compactLargeOnMobile={false} />
               </div>
             </div>
             <div className="w-8 h-8 rounded-lg bg-zinc-800/60 border border-white/[0.05] flex items-center justify-center shrink-0">
@@ -2495,7 +2495,7 @@ export function renderCardComponent(
                 </span>
               </div>
               <div className={clsx(isH1 ? "text-xl sm:text-2xl" : isH2 ? "text-2xl sm:text-3xl" : "text-3xl sm:text-4xl", "font-semibold tabular-nums text-[#F4F4F5] mt-0.5")}>
-                ${fidBal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                <CurrencyDisplay value={fidBal} animate compactLargeOnMobile={false} />
               </div>
             </div>
             <div className="w-8 h-8 rounded-lg bg-zinc-800/60 border border-white/[0.05] flex items-center justify-center shrink-0">
@@ -2636,7 +2636,7 @@ export function renderCardComponent(
             <div className="min-w-0 flex-1">
               <span className={clsx("text-[11px] sm:text-sm font-medium truncate block", THEME.textSecondary)}>Target Retirement ({targetYear})</span>
               <div className={clsx(isH1 ? "text-sm sm:text-xl" : "text-2xl sm:text-3xl", "font-semibold tabular-nums text-[#F4F4F5] mt-0.5 whitespace-nowrap")}>
-                ${terminalBalance.toLocaleString()}
+                <CurrencyDisplay value={terminalBalance} showCents={false} animate compactLargeOnMobile={false} />
               </div>
             </div>
             <div className="hidden sm:flex w-8 h-8 rounded-lg bg-zinc-800/60 border border-white/[0.05] items-center justify-center shrink-0">
@@ -2661,7 +2661,7 @@ export function renderCardComponent(
             <div className="min-w-0 flex-1">
               <span className={clsx("text-[11px] sm:text-sm font-medium truncate block", THEME.textSecondary)}>Annual Savings Pace</span>
               <div className={clsx(isH1 ? "text-sm sm:text-xl" : "text-2xl sm:text-3xl", "font-semibold tabular-nums text-[#F4F4F5] mt-0.5 whitespace-nowrap")}>
-                +${annual.toLocaleString()}/yr
+                <CurrencyDisplay value={annual} showSign="always" showCents={false} animate compactLargeOnMobile={false} />/yr
               </div>
             </div>
             <div className="hidden sm:flex w-8 h-8 rounded-lg bg-zinc-800/60 border border-white/[0.05] items-center justify-center shrink-0">
@@ -3097,7 +3097,7 @@ export function renderCardComponent(
               </div>
               <div className="flex items-baseline gap-2 mt-0.5">
                 <div className={clsx(isH1 ? "text-lg sm:text-xl" : isH2 ? "text-2xl sm:text-3xl" : "text-3xl sm:text-4xl", "font-semibold tracking-tight tabular-nums text-[#F4F4F5] leading-tight")}>
-                  +${monthlyAvg.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  <CurrencyDisplay value={monthlyAvg} showSign="always" animate compactLargeOnMobile={false} />
                   <span className="text-xs font-normal text-zinc-400 ml-1">/mo</span>
                 </div>
                 <span className={clsx("text-xs font-medium tabular-nums", textAccent)}>
@@ -3186,7 +3186,7 @@ export function renderCardComponent(
             <div>
               <span className={clsx("text-xs md:text-sm font-medium", THEME.textSecondary)}>{cardTitle}</span>
               <div className={clsx(isH1 ? "text-xl sm:text-2xl" : isH2 ? "text-2xl sm:text-3xl" : "text-3xl sm:text-4xl", "font-semibold tabular-nums text-[#F4F4F5] mt-0.5")}>
-                +${displayTotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                <CurrencyDisplay value={displayTotal} showSign="always" animate compactLargeOnMobile={false} />
               </div>
             </div>
             <div className="w-8 h-8 rounded-lg bg-zinc-800/60 border border-white/[0.05] flex items-center justify-center shrink-0">

@@ -21,6 +21,8 @@ import {
 } from 'recharts';
 import clsx from 'clsx';
 import { CardHeight, CardSize, getCardPadding } from '../../layoutConfig';
+import { CurrencyDisplay } from '../CurrencyDisplay';
+import { usePrefersReducedMotion, CHART_ANIMATION_DURATION_MS } from '../../lib/motionConfig';
 import { RentalProperty, MaintenanceExpense, PropertyUpgrade, RentalCalculations } from '../../types/rental';
 import { calculateRentalMetrics } from '../../lib/rentalStorage';
 import { makeCurrencyAxisFormatter, useStableGradientId } from '../../lib/chartPlottingUtils';
@@ -1484,8 +1486,9 @@ export function RentalStatCashflowCard({ property, upgrades, maintenanceExpenses
         </div>
       </div>
       <div className="flex items-baseline justify-between gap-2 min-w-0">
-        <span className={clsx(isH1 ? "text-sm sm:text-xl" : "text-xl sm:text-2xl", "font-bold text-emerald-400 tabular-nums shrink-0 whitespace-nowrap")}>
-          +${metrics.monthlyNetCashFlow.toLocaleString()}<span className="text-xs text-[#A1A1AA] font-normal">/mo</span>
+        <span className={clsx(isH1 ? "text-sm sm:text-xl" : "text-xl sm:text-2xl", "font-bold text-emerald-400 tabular-nums shrink-0 whitespace-nowrap inline-flex items-baseline")}>
+          <CurrencyDisplay value={metrics.monthlyNetCashFlow} showSign="always" showCents={false} animate compactLargeOnMobile={false} />
+          <span className="text-xs text-[#A1A1AA] font-normal">/mo</span>
         </span>
         <span className="text-[10px] text-emerald-400 font-semibold tabular-nums px-1.5 py-0.5 rounded bg-emerald-500/10 border border-emerald-500/20 min-w-0 truncate text-right">
           +${metrics.annualNetCashFlow.toLocaleString()}/yr
@@ -1510,7 +1513,7 @@ export function RentalStatEquityCard({ property, upgrades, maintenanceExpenses, 
       </div>
       <div className="flex items-baseline justify-between gap-2 min-w-0">
         <span className={clsx(isH1 ? "text-sm sm:text-xl" : "text-xl sm:text-2xl", "font-bold text-[#F4F4F5] tabular-nums shrink-0 whitespace-nowrap")}>
-          ${metrics.equity.toLocaleString()}
+          <CurrencyDisplay value={metrics.equity} showCents={false} animate compactLargeOnMobile={false} />
         </span>
         <span className="text-[10px] text-emerald-400 font-semibold min-w-0 truncate text-right">
           {isCash ? '100% Free & Clear' : `${metrics.loanToValue.toFixed(1)}% LTV`}
@@ -1558,8 +1561,9 @@ export function RentalStatGrossIncomeCard({ property, upgrades, maintenanceExpen
         </div>
       </div>
       <div className="flex items-baseline justify-between gap-2 min-w-0">
-        <span className={clsx(isH1 ? "text-sm sm:text-xl" : "text-xl sm:text-2xl", "font-bold text-[#F4F4F5] tabular-nums shrink-0 whitespace-nowrap")}>
-          ${metrics.grossMonthlyRent.toLocaleString()}<span className="text-xs text-[#A1A1AA] font-normal">/mo</span>
+        <span className={clsx(isH1 ? "text-sm sm:text-xl" : "text-xl sm:text-2xl", "font-bold text-[#F4F4F5] tabular-nums shrink-0 whitespace-nowrap inline-flex items-baseline")}>
+          <CurrencyDisplay value={metrics.grossMonthlyRent} showCents={false} animate compactLargeOnMobile={false} />
+          <span className="text-xs text-[#A1A1AA] font-normal">/mo</span>
         </span>
         <span className="text-[10px] text-[#A1A1AA] tabular-nums min-w-0 truncate text-right">
           ${metrics.annualGrossRent.toLocaleString()}/yr
@@ -1625,6 +1629,7 @@ export function RentalCashflowTrendCard({
   });
   const chartData = rawChartData;
 
+  const prefersReducedMotion = usePrefersReducedMotion();
   const avgMonthlyNetExact = rawChartData.reduce((acc, d) => acc + d.netCashFlowExact, 0) / rawChartData.length;
   const avgMonthlyNet = Math.round(avgMonthlyNetExact);
   const totalAnnualNet = Math.round(rawChartData.reduce((acc, d) => acc + d.netCashFlowExact, 0));
@@ -1759,7 +1764,8 @@ export function RentalCashflowTrendCard({
                 ]}
               />
               <Area
-                isAnimationActive={false}
+                isAnimationActive={!prefersReducedMotion}
+                animationDuration={CHART_ANIMATION_DURATION_MS}
                 type="monotone"
                 dataKey="netCashFlow"
                 name="Net Cash Flow"
@@ -1794,8 +1800,8 @@ export function RentalCashflowTrendCard({
                 }}
                 formatter={(value: number) => [`$${value.toLocaleString()}`]}
               />
-              <Bar dataKey="grossRent" name="Gross Rent" fill="#10b981" radius={[3, 3, 0, 0]} maxBarSize={14} activeBar isAnimationActive={false} />
-              <Bar dataKey="expenses" name="Expenses" fill="#f43f5e" radius={[3, 3, 0, 0]} maxBarSize={14} activeBar isAnimationActive={false} />
+              <Bar dataKey="grossRent" name="Gross Rent" fill="#10b981" radius={[3, 3, 0, 0]} maxBarSize={14} activeBar isAnimationActive={!prefersReducedMotion} animationDuration={CHART_ANIMATION_DURATION_MS} />
+              <Bar dataKey="expenses" name="Expenses" fill="#f43f5e" radius={[3, 3, 0, 0]} maxBarSize={14} activeBar isAnimationActive={!prefersReducedMotion} animationDuration={CHART_ANIMATION_DURATION_MS} />
             </BarChart>
           )}
         </ResponsiveContainer>
@@ -1887,6 +1893,7 @@ export function RentalEquityOverTimeCard({
     };
   });
 
+  const prefersReducedMotion = usePrefersReducedMotion();
   const equityYAxisFormatter = makeCurrencyAxisFormatter(
     projectionData.flatMap((d) => [d.equity, ...(!isCash && currentLoan > 0 ? [d.loanBalance] : [])])
   );
@@ -2036,7 +2043,8 @@ export function RentalEquityOverTimeCard({
               ]}
             />
             <Area
-              isAnimationActive={false}
+              isAnimationActive={!prefersReducedMotion}
+              animationDuration={CHART_ANIMATION_DURATION_MS}
               type="monotone"
               dataKey="equity"
               name="Net Equity"
@@ -2049,7 +2057,8 @@ export function RentalEquityOverTimeCard({
             />
             {!isCash && currentLoan > 0 && (
               <Area
-                isAnimationActive={false}
+                isAnimationActive={!prefersReducedMotion}
+                animationDuration={CHART_ANIMATION_DURATION_MS}
                 type="monotone"
                 dataKey="loanBalance"
                 name="Mortgage Debt"

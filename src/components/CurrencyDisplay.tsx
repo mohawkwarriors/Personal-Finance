@@ -76,12 +76,11 @@ function renderOdometerSegment(
     }
     const place = digitOrder[idx];
     const targetDigit = Number(ch);
-    // On mount or tab activation, prime digits 2 ticks below target so reels settle smoothly into place
-    const primedDigit =
-      isPrimingRoll && (fromRight ? place < 4 : true)
-        ? (targetDigit + 8) % 10
-        : targetDigit;
-    const delayMs = fromRight ? Math.min(place, 5) * 24 : Math.min(place, 2) * 18;
+    // On mount or tab activation, prime every digit 4 ticks below target so all digits visibly roll into place
+    const primedDigit = isPrimingRoll
+      ? (targetDigit + 6) % 10
+      : targetDigit;
+    const delayMs = fromRight ? Math.min(place, 6) * 32 : Math.min(place, 2) * 24;
     return (
       <OdometerDigit
         key={`${keyPrefix}-p${place}`}
@@ -114,7 +113,7 @@ export const CurrencyDisplay: React.FC<CurrencyDisplayProps> = ({
   const absVal = Math.abs(safeVal);
   const useOdometer = animate && !prefersReducedMotion;
 
-  // Prime a crisp 2-tick odometer settle-in on initial mount and each tab activation
+  // Prime a crisp 4-tick odometer roll on initial mount and each tab activation
   const [isPrimingRoll, setIsPrimingRoll] = useState<boolean>(() => useOdometer);
 
   useLayoutEffect(() => {
@@ -123,15 +122,11 @@ export const CurrencyDisplay: React.FC<CurrencyDisplayProps> = ({
       return;
     }
     setIsPrimingRoll(true);
-    let raf2 = 0;
-    const raf1 = window.requestAnimationFrame(() => {
-      raf2 = window.requestAnimationFrame(() => {
-        setIsPrimingRoll(false);
-      });
-    });
+    const timer = window.setTimeout(() => {
+      setIsPrimingRoll(false);
+    }, 60);
     return () => {
-      window.cancelAnimationFrame(raf1);
-      if (raf2) window.cancelAnimationFrame(raf2);
+      window.clearTimeout(timer);
     };
   }, [tabActivationWave, useOdometer]);
 

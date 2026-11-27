@@ -10,6 +10,8 @@ import {
 } from 'lucide-react';
 import clsx from 'clsx';
 import { CardHeight, CardSize, getCardPadding } from '../../layoutConfig';
+import { CurrencyDisplay } from '../CurrencyDisplay';
+import { usePrefersReducedMotion, CHART_ANIMATION_DURATION_MS } from '../../lib/motionConfig';
 import { getAccountCategory, isAssetAccount, isLiabilityAccount, CATEGORY_LABELS, OWNERSHIP_CONFIG, AccountOwnership, AccountClassificationMap } from '../../lib/accountClassification';
 import { loadRentalProperties, loadMaintenanceExpenses } from '../../lib/rentalStorage';
 import { makeCurrencyAxisFormatter, useStableGradientId } from '../../lib/chartPlottingUtils';
@@ -141,9 +143,9 @@ export const TotalAssetsBreakdownCard: React.FC<CardProps> = ({
             </span>
             <div className={clsx(
               isH1 ? "text-xl sm:text-2xl" : isH2 ? "text-2xl sm:text-3xl" : "text-3xl sm:text-4xl",
-              "font-semibold tabular-nums text-[#F4F4F5] tracking-tight mt-0.5"
+              "font-semibold text-[#F4F4F5] tracking-tight mt-0.5"
             )}>
-              ${totalAssets.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              <CurrencyDisplay value={totalAssets} animate compactLargeOnMobile={false} />
             </div>
           </div>
           <button
@@ -597,7 +599,11 @@ export const TotalLiabilitiesBreakdownCard: React.FC<CardProps> = ({
               isH1 ? "text-xl sm:text-2xl" : isH2 ? "text-2xl sm:text-3xl" : "text-3xl sm:text-4xl",
               "font-semibold tabular-nums text-[#F4F4F5] tracking-tight mt-0.5"
             )}>
-              {totalLiabilities > 0 ? '-' : ''}${totalLiabilities.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              <CurrencyDisplay
+                value={totalLiabilities > 0 ? -totalLiabilities : 0}
+                animate
+                compactLargeOnMobile={false}
+              />
             </div>
           </div>
           <button
@@ -1037,6 +1043,7 @@ export const NetWorthProjectionCard: React.FC<NetWorthProjectionCardProps> = ({
   const totalGainDollar = Math.max(0, Math.round(terminalValExact - exactNetWorth));
 
   const nwProjGradId = useStableGradientId('nwProjGradUnified');
+  const prefersReducedMotion = usePrefersReducedMotion();
 
   return (
     <div className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
@@ -1203,7 +1210,8 @@ export const NetWorthProjectionCard: React.FC<NetWorthProjectionCardProps> = ({
                   labelFormatter={(label) => `Year ${label} (${Number(label) - currentYear === 0 ? 'Current Baseline' : `${Number(label) - currentYear} yrs from now`})`}
                 />
                 <Area
-                  isAnimationActive={false}
+                  isAnimationActive={!prefersReducedMotion}
+                  animationDuration={CHART_ANIMATION_DURATION_MS}
                   type="monotone"
                   dataKey="value"
                   name="Net Worth"

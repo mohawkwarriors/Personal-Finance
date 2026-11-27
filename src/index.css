@@ -789,6 +789,64 @@ th,
   animation-delay: calc(var(--card-stagger, 0) * 38ms);
 }
 
+/* Expressive GPU Graph Draw / Grow / Bloom on EVERY tab switch (Keep-Alive compatible, zero remounts) */
+@keyframes pfChartWipeA {
+  from { clip-path: inset(0 100% 0 0); }
+  to   { clip-path: inset(0 0% 0 0); }
+}
+@keyframes pfChartWipeB {
+  from { clip-path: inset(0 100% 0 0); }
+  to   { clip-path: inset(0 0% 0 0); }
+}
+[data-tab-panel][data-active="true"][data-visit-wave="a"] .recharts-area,
+[data-tab-panel][data-active="true"][data-visit-wave="a"] .recharts-line,
+[data-tab-panel][data-active="true"][data-visit-wave="a"] .pf-sankey-flow {
+  animation: pfChartWipeA 660ms var(--pf-ease-expressive) 100ms backwards;
+}
+[data-tab-panel][data-active="true"][data-visit-wave="b"] .recharts-area,
+[data-tab-panel][data-active="true"][data-visit-wave="b"] .recharts-line,
+[data-tab-panel][data-active="true"][data-visit-wave="b"] .pf-sankey-flow {
+  animation: pfChartWipeB 660ms var(--pf-ease-expressive) 100ms backwards;
+}
+
+@keyframes pfBarGrowA {
+  from { transform: scaleY(0.05); opacity: 0.35; }
+  to   { transform: scaleY(1); opacity: 1; }
+}
+@keyframes pfBarGrowB {
+  from { transform: scaleY(0.05); opacity: 0.35; }
+  to   { transform: scaleY(1); opacity: 1; }
+}
+[data-tab-panel][data-active="true"][data-visit-wave="a"] .recharts-bar-rectangles {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation: pfBarGrowA 560ms var(--pf-ease-spring-meter) 110ms backwards;
+}
+[data-tab-panel][data-active="true"][data-visit-wave="b"] .recharts-bar-rectangles {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation: pfBarGrowB 560ms var(--pf-ease-spring-meter) 110ms backwards;
+}
+
+@keyframes pfPieBloomA {
+  from { transform: scale(0.84) rotate(-18deg); opacity: 0; }
+  to   { transform: scale(1) rotate(0deg); opacity: 1; }
+}
+@keyframes pfPieBloomB {
+  from { transform: scale(0.84) rotate(-18deg); opacity: 0; }
+  to   { transform: scale(1) rotate(0deg); opacity: 1; }
+}
+[data-tab-panel][data-active="true"][data-visit-wave="a"] .recharts-pie {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: pfPieBloomA 580ms var(--pf-ease-expressive) 90ms backwards;
+}
+[data-tab-panel][data-active="true"][data-visit-wave="b"] .recharts-pie {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: pfPieBloomB 580ms var(--pf-ease-expressive) 90ms backwards;
+}
+
 @keyframes pfCardBodyEnter {
   from {
     opacity: 0;
@@ -916,7 +974,7 @@ th,
   display: flex;
   flex-direction: column;
   line-height: 1.2em;
-  transition: transform 540ms var(--pf-ease-expressive);
+  transition: transform 680ms var(--pf-ease-expressive);
 }
 
 /* Global reduced-motion accessibility guarantee */

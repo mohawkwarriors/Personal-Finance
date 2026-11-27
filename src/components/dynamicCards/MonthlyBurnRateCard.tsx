@@ -8,6 +8,7 @@ import {
   getCategoryPieColor,
 } from '../../lib/transactionUtils';
 import { AccountClassificationMap } from '../../lib/accountClassification';
+import { CurrencyDisplay } from '../CurrencyDisplay';
 
 const FIXED_CATEGORY_SET = new Set([
   'Rent',
@@ -201,7 +202,12 @@ export const MonthlyBurnRateCard: React.FC<MonthlyBurnRateCardProps> = React.mem
 
           <div className="text-right shrink-0">
             <div className={clsx(isH1 ? 'text-base sm:text-lg' : 'text-lg sm:text-xl', 'font-bold text-rose-400 tabular-nums leading-tight')}>
-              ${Math.round(avgMonthlyBurn).toLocaleString()}
+              <CurrencyDisplay
+                value={Math.round(avgMonthlyBurn)}
+                showCents={false}
+                animate
+                compactLargeOnMobile={false}
+              />
               <span className="text-[11px] font-medium text-[#A1A1AA]">/mo</span>
             </div>
             {!isH1 && (

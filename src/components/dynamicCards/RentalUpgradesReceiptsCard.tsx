@@ -36,6 +36,7 @@ import { PropertyUpgrade, RentalProperty, UpgradeCategory, TaxTreatmentType } fr
 import { calculateTaxUpgradeSummary } from '../../lib/rentalStorage';
 import { useModalBehavior } from '../../hooks/useModalBehavior';
 import { getLocalIsoDate, parseLocalDate } from '../../lib/transactionUtils';
+import { CurrencyDisplay } from '../CurrencyDisplay';
 
 interface RentalUpgradesReceiptsCardProps {
   key?: React.Key;
@@ -1381,7 +1382,13 @@ export function RentalStatUpgradesTaxCard({
       </div>
       <div className="flex items-baseline justify-between gap-2 min-w-0">
         <span className={clsx(isH1 ? "text-sm sm:text-xl" : "text-xl sm:text-2xl", "font-bold text-amber-400 font-mono shrink-0 whitespace-nowrap")}>
-          +${summary.totalSpent.toLocaleString()}
+          <CurrencyDisplay
+            value={summary.totalSpent}
+            showSign="always"
+            showCents={false}
+            animate
+            compactLargeOnMobile={false}
+          />
         </span>
         <span className="text-[10px] text-emerald-400 font-semibold min-w-0 truncate text-right">
           +${summary.basisAdditions.toLocaleString()} Basis ({summary.receiptsCount})

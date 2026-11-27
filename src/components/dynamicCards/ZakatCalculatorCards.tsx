@@ -8,6 +8,7 @@ import {
 import { ResponsiveContainer, PieChart, Pie, Cell, Tooltip } from 'recharts';
 import clsx from 'clsx';
 import { CardHeight, CardSize, getCardPadding } from '../../layoutConfig';
+import { CurrencyDisplay } from '../CurrencyDisplay';
 
 interface CardProps {
   cardHeight: CardHeight;
@@ -133,7 +134,7 @@ export const ZakatStatObligationCard: React.FC<CardProps> = ({
           isH1 ? "text-xl sm:text-2xl" : isH2 ? "text-2xl sm:text-3xl" : "text-3xl sm:text-4xl",
           "font-semibold tracking-tight text-emerald-400"
         )}>
-          ${annualObligation.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+          <CurrencyDisplay value={annualObligation} animate compactLargeOnMobile={false} />
         </div>
         <div className={clsx("text-[11px] truncate", THEME.textSecondary)}>
           {settings.rateType === 'solar' ? '2.577% (Solar Year)' : '2.50% (Hijri Year)'} on ${netZakatable.toLocaleString()} net wealth
@@ -207,7 +208,7 @@ export const ZakatStatNetZakatableCard: React.FC<CardProps> = ({
           isH1 ? "text-xl sm:text-2xl" : isH2 ? "text-2xl sm:text-3xl" : "text-3xl sm:text-4xl",
           "font-semibold tracking-tight text-[#F4F4F5]"
         )}>
-          ${netZakatable.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+          <CurrencyDisplay value={netZakatable} animate compactLargeOnMobile={false} />
         </div>
         <div className={clsx("text-[11px] truncate", THEME.textSecondary)}>
           Cash: ${(cash / 1000).toFixed(1)}k · Inv: ${(investments / 1000).toFixed(1)}k · Debt: -${(liabilities / 1000).toFixed(1)}k

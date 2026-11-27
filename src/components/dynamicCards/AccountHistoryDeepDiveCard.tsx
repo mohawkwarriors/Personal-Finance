@@ -20,6 +20,7 @@ import {
 } from '../../lib/chartPlottingUtils';
 import { getAccountCategory, getAccountOwnership, AccountClassificationMap, AccountOwnershipMap } from '../../lib/accountClassification';
 import { SegmentedPillControl } from '../SegmentedPillControl';
+import { CurrencyDisplay } from '../CurrencyDisplay';
 import { usePrefersReducedMotion, CHART_ANIMATION_DURATION_MS } from '../../lib/motionConfig';
 
 const DEEP_DIVE_TF_OPTIONS = [
@@ -420,13 +421,16 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
       <div className={clsx("flex flex-wrap items-baseline justify-between gap-2 shrink-0", isH1 ? "my-auto" : "my-2")}>
         <div className="min-w-0">
           <div className="flex items-baseline gap-2.5 flex-wrap">
-            <span className={clsx(
-              isH1 ? "text-lg sm:text-xl" : "text-2xl sm:text-3xl",
-              "kpi-value kpi-hero font-semibold text-[#F4F4F5] leading-tight"
-            )}>
-              {displayBalance < 0 ? '-' : ''}${balanceWhole}
-              <span className="text-[0.65em] font-medium text-zinc-500">.{balanceCents}</span>
-            </span>
+            <CurrencyDisplay
+              value={displayBalance}
+              animate={!scrubPoint}
+              compactLargeOnMobile={false}
+              className={clsx(
+                isH1 ? "text-lg sm:text-xl" : "text-2xl sm:text-3xl",
+                "kpi-value font-semibold text-[#F4F4F5] leading-tight"
+              )}
+              centsClassName="text-[0.65em] font-medium text-zinc-500 opacity-100"
+            />
 
             <span className={clsx(
               "text-xs font-medium tabular-nums flex items-center gap-0.5",
