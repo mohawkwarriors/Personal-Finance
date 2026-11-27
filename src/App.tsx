@@ -1,9 +1,9 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef, useTransition, startTransition, Suspense, lazy } from 'react';
-import { motion, AnimatePresence, MotionConfig, LayoutGroup } from 'framer-motion';
+import { motion, AnimatePresence, MotionConfig } from 'framer-motion';
 import { RefreshCw, AlertTriangle, Wallet, CheckCircle2, ExternalLink, X, ShieldCheck, Layers, Sliders, Settings, Sparkles, Sun, Moon } from 'lucide-react';
 import clsx from 'clsx';
 import { format, formatDistanceToNow } from 'date-fns';
-import { SPRING_PILL, SPRING_MODAL, BACKDROP_ENTER, EXIT_FAST, TabActivationContext } from './lib/motionConfig';
+import { SPRING_MODAL, BACKDROP_ENTER, EXIT_FAST, TabActivationContext } from './lib/motionConfig';
 import { LayoutConfig, loadLayoutConfig, saveLayoutConfig, flushPendingLayoutSave, parseLayoutConfigObject, hasPersistedLayoutConfig, DisplayDensity, normalizeDensity, DEFAULT_LAYOUT, getCardDefinitionsWithDynamicAccounts } from './layoutConfig';
 import { CardRenderProps } from './components/CardRegistry';
 import type { LearnedCategoryRule } from './components/modals/MonthlyExpenseTaggingModal';
@@ -14,7 +14,7 @@ import { OfflineIndicator } from './components/OfflineIndicator';
 import { ToastBanner, ToastItem } from './components/ToastBanner';
 import { MobileBottomNav } from './components/MobileBottomNav';
 import { AccountDetailDrawer } from './components/AccountDetailDrawer';
-import { DesktopSidebar, SidebarTabBalanceMap, renderNavTabIcon } from './components/DesktopSidebar';
+import { DesktopSidebar, SidebarTabBalanceMap } from './components/DesktopSidebar';
 import { EditModeDock } from './components/EditModeDock';
 import { formatCompactBalance } from './components/CurrencyDisplay';
 import { useModalBehavior } from './hooks/useModalBehavior';
@@ -2694,52 +2694,6 @@ export default function App() {
               </button>
             </div>
           </div>
-
-          {/* Mobile Quick-Jump Live Pill Strip (< md) — gated on isMobile to avoid hidden Framer Motion layout work on desktop */}
-          {isMobile && (
-            <LayoutGroup id="mobile-quick-pills">
-              <div
-                data-no-tab-swipe="true"
-                className="md:hidden flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-2.5 mb-0.5 -mx-3 px-3 touch-pan-x"
-              >
-                {visibleTabs.map((tab) => {
-                  const isActive = displayTab === tab.id;
-                  const bal = sidebarTabBalances[tab.id];
-                  return (
-                    <button
-                      key={tab.id}
-                      type="button"
-                      aria-current={isActive ? 'page' : undefined}
-                      onClick={() => handleSelectTab(tab.id)}
-                      className={clsx(
-                        "pf-pressable relative shrink-0 px-3 py-2 min-h-[44px] rounded-[6px] border text-[11px] font-medium flex items-center gap-1.5 transition-colors cursor-pointer",
-                        isActive
-                          ? "border-transparent text-[var(--pf-accent-ink)] font-semibold"
-                          : "bg-[var(--pf-surface)] border-[var(--pf-border)] text-[var(--pf-ink-sec)]"
-                      )}
-                    >
-                      {isActive && (
-                        <motion.span
-                          layoutId="mobile-quick-pill"
-                          transition={SPRING_PILL}
-                          className="absolute inset-0 rounded-[6px] bg-[var(--pf-accent-bg)] border border-[var(--pf-accent)]/45 pointer-events-none"
-                        />
-                      )}
-                      <span className={clsx("relative z-10", isActive ? "text-[var(--pf-accent-ink)]" : "text-[var(--pf-ink-muted)]")}>
-                        {renderNavTabIcon(tab.id, "w-3 h-3")}
-                      </span>
-                      <span className="relative z-10 whitespace-nowrap">{tab.label}</span>
-                      {bal && (
-                        <span className="relative z-10 tabular-nums opacity-70 text-[10.5px] whitespace-nowrap">
-                          {bal}
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-            </LayoutGroup>
-          )}
 
           {/* Lazy-Mounted Keep-Alive LRU Tab Host (gated on first-visit bootstrap for CLS = 0.000) */}
           <div className="relative">
