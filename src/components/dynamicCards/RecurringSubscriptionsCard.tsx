@@ -6,9 +6,10 @@ import {
   ShieldCheck, CreditCard, ChevronRight, Eye, EyeOff
 } from 'lucide-react';
 import clsx from 'clsx';
-import { CardHeight, CardSize, getCardPadding } from '../../layoutConfig';
+import { CardHeight, CardSize, getCardPadding, getKpiAmountOffsetClass, getKpiHeroSizeClass, normalizeDensity } from '../../layoutConfig';
 import { detectRecurringObligations, cleanTransactionName } from '../../lib/transactionUtils';
 import { ContainerIcon } from '../ContainerIcon';
+import { CurrencyDisplay } from '../CurrencyDisplay';
 import { useModalBehavior } from '../../hooks/useModalBehavior';
 
 export interface SubscriptionItem {
@@ -346,56 +347,55 @@ export const RecurringSubscriptionsCard: React.FC<CardProps> = ({
   };
 
   const titleText = getTitle(cardId, 'Recurring & Subscriptions');
-  const h3SliceCount = layoutDensity === 'compact' ? 2 : 3;
+  const h3SliceCount = normalizeDensity(layoutDensity) === 'compact' ? 2 : 3;
 
   return (
-    <div className={clsx("w-full h-full flex flex-col justify-between select-text relative", padding)}>
-      {/* CARD HEADER */}
-      <div className="flex items-center justify-between gap-2 shrink-0 mb-1.5">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <div className="w-7 h-7 rounded-lg bg-zinc-800/60 border border-white/[0.05] flex items-center justify-center shrink-0">
-            <ContainerIcon iconId={customIcons[cardId]} defaultIcon={Repeat} className="w-4 h-4 text-zinc-400" />
+    <div className={clsx("w-full h-full flex flex-col select-text relative", padding)}>
+      {/* Band 1: Single-line Header */}
+      <div className="h-5 sm:h-6 flex items-center justify-between gap-1.5 sm:gap-2 shrink-0">
+        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+          <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-[6px] bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] flex items-center justify-center shrink-0">
+            <ContainerIcon iconId={customIcons[cardId]} defaultIcon={Repeat} className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[var(--pf-ink-muted)]" />
           </div>
-          <div className="min-w-0">
-            <h2 className="font-semibold text-xs sm:text-sm text-[#F4F4F5] truncate leading-tight">{titleText}</h2>
-            <div className="flex items-center gap-1.5 text-[11px] text-[#A1A1AA] tabular-nums mt-0.5">
-              <span>{activeSubs.length} Active</span>
-              <span>·</span>
-              <span className="font-mono text-[#F4F4F5] font-medium">${totalMonthly.toFixed(2)}/mo</span>
-              <span>·</span>
-              <span className="font-mono text-zinc-400">${totalAnnual.toFixed(0)}/yr</span>
-            </div>
-          </div>
+          <h2 className="text-[11px] sm:text-xs md:text-sm font-medium text-[var(--pf-ink-sec)] truncate whitespace-nowrap leading-tight">{titleText}</h2>
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
+          <span className="text-[10.5px] text-[var(--pf-ink-muted)] tabular-nums shrink-0">{activeSubs.length} Active</span>
           {!isH1 && (
             <button
               type="button"
               onClick={() => setIsModalOpen(true)}
               aria-label="Add recurring subscription"
-              className="flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-zinc-200 bg-zinc-800/70 border border-white/[0.08] rounded-lg hover:bg-zinc-800 hover:text-white transition-colors whitespace-nowrap cursor-pointer"
+              className="flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium text-zinc-200 bg-zinc-800/70 border border-white/[0.08] rounded-md hover:bg-zinc-800 hover:text-white transition-colors whitespace-nowrap cursor-pointer"
             >
-              <Plus className="w-3.5 h-3.5 text-zinc-400" />
+              <Plus className="w-3 h-3 text-zinc-400" />
               <span className="hidden sm:inline">Add Recurring</span>
             </button>
           )}
         </div>
       </div>
 
+      {/* Band 2: Canonical Top-Left Hero Amount */}
+      <div className={clsx(getKpiAmountOffsetClass(layoutDensity), "flex items-baseline justify-between gap-2 shrink-0 min-w-0", !isH1 && "mb-1.5")}>
+        <div className="inline-flex items-baseline min-w-0">
+          <CurrencyDisplay
+            value={totalMonthly}
+            animate
+            compactLargeOnMobile={false}
+            className={clsx(getKpiHeroSizeClass(cardHeight), "font-semibold text-[var(--pf-ink)]")}
+          />
+          <span className="text-[11px] sm:text-xs font-medium text-[var(--pf-ink-muted)] ml-1">/mo</span>
+        </div>
+        <span className="text-[10.5px] sm:text-[11px] text-[var(--pf-ink-muted)] tabular-nums shrink-0">
+          ${totalAnnual.toFixed(0)}/yr
+        </span>
+      </div>
+
       {/* COMPACT H1 RENDER */}
       {isH1 && (
-        <div className="my-auto space-y-1.5">
-          <div className="flex justify-between items-center text-xs">
-            <span className="text-[#A1A1AA]">Monthly Total</span>
-            <span className="font-mono font-semibold tabular-nums text-[#F4F4F5]">${totalMonthly.toFixed(2)}</span>
-          </div>
-          <div className="flex justify-between items-center text-[11px] text-[#A1A1AA]">
-            <span>Next Renewal</span>
-            <span className="text-zinc-200 font-medium tabular-nums truncate max-w-[150px]">
-              {nextRenewal ? `${nextRenewal.name} ($${nextRenewal.amount.toFixed(2)})` : 'None upcoming'}
-            </span>
-          </div>
+        <div className="mt-auto pt-0.5 flex justify-between items-center text-[10.5px] sm:text-[11px] leading-tight text-[var(--pf-ink-muted)] tabular-nums shrink-0">
+          <span className="truncate">Next: {nextRenewal ? `${nextRenewal.name} ($${nextRenewal.amount.toFixed(2)})` : 'None upcoming'}</span>
         </div>
       )}
 
@@ -408,7 +408,7 @@ export const RecurringSubscriptionsCard: React.FC<CardProps> = ({
                 <Calendar className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
                 <span className="text-zinc-400 truncate">Upcoming: <strong className="text-[#F4F4F5] font-medium">{nextRenewal.name}</strong></span>
               </div>
-              <span className="font-mono font-semibold tabular-nums text-[#F4F4F5] shrink-0">${nextRenewal.amount.toFixed(2)}</span>
+              <span className="font-semibold tabular-nums text-[#F4F4F5] shrink-0">${nextRenewal.amount.toFixed(2)}</span>
             </div>
           )}
 
@@ -433,7 +433,7 @@ export const RecurringSubscriptionsCard: React.FC<CardProps> = ({
                   </div>
                 </div>
                 <div className="text-right shrink-0">
-                  <span className="font-mono font-semibold tabular-nums text-[#F4F4F5] block">${sub.amount.toFixed(2)}</span>
+                  <span className="font-semibold tabular-nums text-[#F4F4F5] block">${sub.amount.toFixed(2)}</span>
                   <span className="text-[10px] text-zinc-500">{sub.frequency}</span>
                 </div>
               </div>
@@ -447,23 +447,35 @@ export const RecurringSubscriptionsCard: React.FC<CardProps> = ({
         <div className="flex-1 min-h-0 flex flex-col justify-between md:my-auto space-y-2">
           {/* SEARCH & CATEGORY FILTER BAR */}
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2 shrink-0 min-w-0">
-            {/* Category Tabs */}
-            <div className="w-full max-w-full min-w-0 flex items-center gap-1 p-0.5 bg-zinc-900/90 border border-white/[0.06] rounded-lg overflow-x-auto overflow-y-hidden no-scrollbar">
-              {['All', 'Entertainment', 'Software & AI', 'Utilities & Phone', 'Health & Fitness', 'Housing & Bills'].map((cat) => (
-                <button
-                  type="button"
-                  key={cat}
-                  onClick={() => setSelectedCategory(cat)}
-                  className={clsx(
-                    "px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer",
-                    selectedCategory === cat
-                      ? "bg-zinc-800 text-[#F4F4F5] shadow-xs"
-                      : "text-[#A1A1AA] hover:text-zinc-200"
-                  )}
-                >
-                  {cat}
-                </button>
-              ))}
+            {/* Category Tabs with horizontal scroll fade cue */}
+            <div className="relative w-full max-w-full min-w-0 sm:flex-1">
+              <div className={clsx(
+                "w-full flex items-center gap-0.5 p-0.5 bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] rounded-lg overflow-x-auto overflow-y-hidden no-scrollbar",
+                cardWidth === 'large' ? "pr-4 xl:pr-0.5" : "pr-4"
+              )}>
+                {['All', 'Entertainment', 'Software & AI', 'Utilities & Phone', 'Health & Fitness', 'Housing & Bills'].map((cat) => (
+                  <button
+                    type="button"
+                    key={cat}
+                    onClick={() => setSelectedCategory(cat)}
+                    className={clsx(
+                      "px-2 py-0.5 text-[11px] font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer",
+                      selectedCategory === cat
+                        ? "bg-zinc-800 text-[#F4F4F5] shadow-xs"
+                        : "text-[#A1A1AA] hover:text-zinc-200"
+                    )}
+                  >
+                    {cat}
+                  </button>
+                ))}
+              </div>
+              <div
+                className={clsx(
+                  "pointer-events-none absolute right-0.5 top-0.5 bottom-0.5 w-4 rounded-r-md bg-gradient-to-l from-[var(--pf-surface-alt)] via-[var(--pf-surface-alt)]/80 to-transparent",
+                  cardWidth === 'large' && "xl:hidden"
+                )}
+                aria-hidden="true"
+              />
             </div>
 
             {/* Search & Sort Input */}
@@ -555,10 +567,10 @@ export const RecurringSubscriptionsCard: React.FC<CardProps> = ({
                   {/* Right Price & Actions */}
                   <div className="flex items-center gap-2 sm:gap-3 shrink-0">
                     <div className="text-right">
-                      <span className="font-mono font-semibold tabular-nums text-[#F4F4F5] text-xs sm:text-sm block">
+                      <span className="font-semibold tabular-nums text-[#F4F4F5] text-xs sm:text-sm block">
                         ${sub.amount.toFixed(2)}
                       </span>
-                      <span className="text-[10px] text-zinc-500 block font-mono tabular-nums">
+                      <span className="text-[10px] text-zinc-500 block tabular-nums">
                         {sub.frequency === 'Annual' ? `$${(sub.amount / 12).toFixed(2)}/mo eq.` : '/mo'}
                       </span>
                     </div>
@@ -599,7 +611,7 @@ export const RecurringSubscriptionsCard: React.FC<CardProps> = ({
       {!isH1 && (
         <div className="pt-2 mt-1 border-t border-white/[0.06] text-xs text-[#A1A1AA] flex items-center justify-between shrink-0">
           <span>Active Annualized Run-Rate</span>
-          <span className="font-mono font-semibold tabular-nums text-[#F4F4F5]">
+          <span className="font-semibold tabular-nums text-[#F4F4F5]">
             ${totalAnnual.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}/yr
           </span>
         </div>

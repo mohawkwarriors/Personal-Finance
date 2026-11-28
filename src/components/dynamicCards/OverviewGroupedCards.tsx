@@ -5,7 +5,7 @@ import {
   CheckCircle2, Sparkles, Building2, Wallet, Landmark, Home
 } from 'lucide-react';
 import clsx from 'clsx';
-import { CardHeight, CardSize, getCardPadding } from '../../layoutConfig';
+import { CardHeight, CardSize, getCardPadding, getKpiAmountOffsetClass, getKpiHeroSizeClass } from '../../layoutConfig';
 import { isTrueIncomeTransaction, cleanTransactionName, formatSmartDate } from '../../lib/transactionUtils';
 import { getAccountCategory, getEffectiveCreditLimit } from '../../lib/accountClassification';
 import { loadRentalProperties, calculateRentalMetrics } from '../../lib/rentalStorage';
@@ -52,7 +52,6 @@ export const GroupedCreditCardsCard: React.FC<GroupedCardProps> = React.memo(fun
   const effectiveHeight: CardHeight = (Number(cardHeight) >= 1 && Number(cardHeight) <= 4) ? (Number(cardHeight) as CardHeight) : 2;
   const padding = getCardPadding(effectiveHeight, layoutDensity);
   const isH1 = effectiveHeight === 1;
-  const isH2 = effectiveHeight === 2;
 
   // Filter all credit accounts
   const creditCards = accounts.filter((a: any) => {
@@ -80,10 +79,13 @@ export const GroupedCreditCardsCard: React.FC<GroupedCardProps> = React.memo(fun
         ? 'text-[var(--pf-ink-sec)]'
         : 'text-[var(--pf-ochre-ink)]';
 
+  const amountOffset = getKpiAmountOffsetClass(layoutDensity);
+  const heroSizeClass = getKpiHeroSizeClass(effectiveHeight);
+
   return (
-    <div className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
-      {/* Header — KPI Parity */}
-      <div className="flex items-center justify-between gap-1.5 sm:gap-2 shrink-0">
+    <div className={clsx("w-full h-full flex flex-col select-text", padding)}>
+      {/* Band 1: Single-line Header */}
+      <div className="h-5 sm:h-6 flex items-center justify-between gap-1.5 sm:gap-2 shrink-0">
         <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
           <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-[6px] bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] flex items-center justify-center shrink-0">
             <CreditCard className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[var(--pf-ink-muted)]" />
@@ -111,63 +113,60 @@ export const GroupedCreditCardsCard: React.FC<GroupedCardProps> = React.memo(fun
       </div>
 
       {isH1 ? (
-        /* H1 View: KPI-parity hero figure + compact availability & slim utilization bar */
-        <div className="flex-1 flex flex-col justify-end min-h-0 pt-1">
-          <div className="flex items-baseline justify-between gap-1.5 flex-wrap">
+        <>
+          {/* Band 2: Hero Balance (Fixed Top Offset) */}
+          <div className={clsx(amountOffset, "flex items-baseline justify-between gap-1.5 min-w-0 shrink-0")}>
             <CurrencyDisplay
               value={totalBalance}
               animate
-              className="text-[16px] sm:text-xl md:text-2xl font-semibold text-[var(--pf-ink)] leading-none"
+              className={clsx(heroSizeClass, "font-semibold text-[var(--pf-ink)] shrink-0")}
             />
-            <span className="hidden sm:inline text-[11px] text-[var(--pf-ink-muted)] tabular-nums whitespace-nowrap shrink-0">
+            <span className="hidden sm:inline text-[11px] text-[var(--pf-ink-muted)] tabular-nums truncate min-w-0">
               {formatCompactBalance(availableCredit)} avail
             </span>
           </div>
 
-          <div className="sm:hidden flex items-center justify-between gap-1 text-[10px] text-[var(--pf-ink-muted)] tabular-nums mt-1">
-            <span className={clsx("font-medium whitespace-nowrap", utilizationToneClass)}>
-              {utilization.toFixed(0)}% used
-            </span>
-            <span className="whitespace-nowrap truncate">
-              {formatCompactBalance(availableCredit)} avail
-            </span>
-          </div>
-
-          <div className="w-full h-1 rounded-full bg-[var(--pf-surface-alt)] overflow-hidden mt-1.5 sm:mt-2">
-            <div className="pf-meter-bar w-full h-full">
-              <div
-                className={clsx(
-                  "w-full h-full rounded-full origin-left transition-transform duration-500 ease-[var(--pf-ease-spring-meter)]",
-                  utilization < 10 ? "bg-[var(--pf-pos)]" : utilization < 30 ? "bg-[var(--pf-accent)]" : "bg-[var(--pf-ochre)]"
-                )}
-                style={{ transform: `scaleX(${Math.min(1, Math.max(0.02, utilization / 100))})` }}
-              />
+          {/* Band 3: Utilization Bar & Mobile Availability */}
+          <div className="mt-auto pt-0.5 shrink-0">
+            <div className="sm:hidden flex items-center justify-between gap-1 text-[10px] leading-tight text-[var(--pf-ink-muted)] tabular-nums mb-1">
+              <span className={clsx("font-medium whitespace-nowrap shrink-0", utilizationToneClass)}>
+                {utilization.toFixed(0)}% used
+              </span>
+              <span className="truncate whitespace-nowrap">
+                {formatCompactBalance(availableCredit)} avail
+              </span>
+            </div>
+            <div className="w-full h-1 rounded-full bg-[var(--pf-surface-alt)] overflow-hidden">
+              <div className="pf-meter-bar w-full h-full">
+                <div
+                  className={clsx(
+                    "w-full h-full rounded-full origin-left transition-transform duration-500 ease-[var(--pf-ease-spring-meter)]",
+                    utilization < 10 ? "bg-[var(--pf-pos)]" : utilization < 30 ? "bg-[var(--pf-accent)]" : "bg-[var(--pf-ochre)]"
+                  )}
+                  style={{ transform: `scaleX(${Math.min(1, Math.max(0.02, utilization / 100))})` }}
+                />
+              </div>
             </div>
           </div>
-        </div>
+        </>
       ) : (
         <>
-          {/* Main Metric */}
-          <div className="space-y-1 my-1 shrink-0">
-            <div>
-              <CurrencyDisplay
-                value={totalBalance}
-                animate
-                className={clsx(
-                  isH2 ? "text-xl sm:text-2xl md:text-3xl" : "text-2xl sm:text-3xl",
-                  "font-semibold text-[var(--pf-ink)]"
-                )}
-              />
-              <div className="text-[11px] text-[var(--pf-ink-muted)] tabular-nums mt-0.5 flex items-center gap-2">
-                <span>Limit: ${totalLimit.toLocaleString(undefined, { maximumFractionDigits: 0 })}</span>
-                <span>·</span>
-                <span>Avail: ${availableCredit.toLocaleString(undefined, { maximumFractionDigits: 0 })}</span>
-              </div>
+          {/* Band 2: Hero Balance */}
+          <div className={clsx(amountOffset, "shrink-0")}>
+            <CurrencyDisplay
+              value={totalBalance}
+              animate
+              className={clsx(heroSizeClass, "font-semibold text-[var(--pf-ink)]")}
+            />
+            <div className="text-[11px] leading-tight text-[var(--pf-ink-muted)] tabular-nums mt-1 flex items-center gap-2">
+              <span>Limit: ${totalLimit.toLocaleString(undefined, { maximumFractionDigits: 0 })}</span>
+              <span>·</span>
+              <span>Avail: ${availableCredit.toLocaleString(undefined, { maximumFractionDigits: 0 })}</span>
             </div>
           </div>
 
           {/* Utilization Bar */}
-          <div className="space-y-1 mb-1 shrink-0">
+          <div className="mt-2 mb-1 shrink-0">
             <div className="w-full h-1.5 rounded-full bg-[var(--pf-surface-alt)] overflow-hidden">
               <div className="pf-meter-bar w-full h-full">
                 <div
@@ -182,7 +181,7 @@ export const GroupedCreditCardsCard: React.FC<GroupedCardProps> = React.memo(fun
           </div>
 
           {/* Individual Card Breakdown (for H2, H3, H4) */}
-          <div className="pt-2 border-t border-[var(--pf-border)] divide-y divide-white/[0.04] text-xs overflow-hidden flex-1 min-h-0 pr-0.5 pb-1">
+          <div className="mt-1 pt-2 border-t border-[var(--pf-border)] divide-y divide-white/[0.04] text-xs overflow-hidden flex-1 min-h-0 pr-0.5 pb-1">
             {hasLiveCreditCards ? (
               creditCards.slice(0, effectiveHeight === 2 ? 2 : effectiveHeight === 3 ? 4 : 6).map((card: any) => {
                 const cardBal = Math.abs(Number(card.balance) || 0);
@@ -251,7 +250,6 @@ export const GroupedIncomeCard: React.FC<GroupedCardProps> = React.memo(function
   const effectiveHeight: CardHeight = (Number(cardHeight) >= 1 && Number(cardHeight) <= 4) ? (Number(cardHeight) as CardHeight) : 2;
   const padding = getCardPadding(effectiveHeight, layoutDensity);
   const isH1 = effectiveHeight === 1;
-  const isH2 = effectiveHeight === 2;
 
   // Rental gross income
   const rentalPropsList = (rentalProperties && rentalProperties.length > 0)
@@ -307,11 +305,14 @@ export const GroupedIncomeCard: React.FC<GroupedCardProps> = React.memo(function
     return list.sort((a, b) => b.amount - a.amount);
   }, [trueIncomeTxs, incomeMonthsCount, rentalPropsList, isSimpleFinConnected]);
 
+  const amountOffset = getKpiAmountOffsetClass(layoutDensity);
+  const heroSizeClass = getKpiHeroSizeClass(effectiveHeight);
+
   return (
-    <div className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
-      {/* Header — KPI Parity */}
-      <div className="flex items-center justify-between gap-2 shrink-0">
-        <div className="flex items-center gap-2 min-w-0">
+    <div className={clsx("w-full h-full flex flex-col select-text", padding)}>
+      {/* Band 1: Single-line Header */}
+      <div className="h-5 sm:h-6 flex items-center justify-between gap-1.5 sm:gap-2 shrink-0">
+        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
           <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-[6px] bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] flex items-center justify-center shrink-0">
             <DollarSign className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[var(--pf-ink-muted)]" />
           </div>
@@ -338,15 +339,19 @@ export const GroupedIncomeCard: React.FC<GroupedCardProps> = React.memo(function
       </div>
 
       {isH1 ? (
-        /* H1 View: KPI-parity hero figure + concise rental subtitle */
-        <div className="flex-1 flex flex-col justify-end min-h-0 pt-1">
-          <CurrencyDisplay
-            value={verifiedMonthlyIncome}
-            showSign="always"
-            animate
-            className="text-[16px] sm:text-xl md:text-2xl font-semibold text-[var(--pf-ink)] leading-none"
-          />
-          <div className="text-[11px] text-[var(--pf-ink-muted)] tabular-nums mt-1.5 truncate">
+        <>
+          {/* Band 2: Hero Income (Fixed Top Offset) */}
+          <div className={clsx(amountOffset, "flex items-baseline shrink-0 min-w-0")}>
+            <CurrencyDisplay
+              value={verifiedMonthlyIncome}
+              showSign="always"
+              animate
+              className={clsx(heroSizeClass, "font-semibold text-[var(--pf-ink)]")}
+            />
+          </div>
+
+          {/* Band 3: Concise Rental / Stream Subtitle */}
+          <div className="mt-auto pt-0.5 text-[10.5px] sm:text-[11px] leading-tight text-[var(--pf-ink-muted)] tabular-nums truncate shrink-0">
             {rentalGrossIncome > 0 ? (
               <>
                 <span className="sm:hidden">Incl. {formatCompactBalance(rentalGrossIncome)}/mo rent</span>
@@ -356,29 +361,24 @@ export const GroupedIncomeCard: React.FC<GroupedCardProps> = React.memo(function
               `${sourceBreakdown.length} verified ${sourceBreakdown.length === 1 ? 'stream' : 'streams'}`
             )}
           </div>
-        </div>
+        </>
       ) : (
         <>
-          {/* Main Total Metric */}
-          <div className="space-y-1 my-1 shrink-0">
-            <div>
-              <CurrencyDisplay
-                value={verifiedMonthlyIncome}
-                showSign="always"
-                animate
-                className={clsx(
-                  isH2 ? "text-xl sm:text-2xl md:text-3xl" : "text-2xl sm:text-3xl",
-                  "font-semibold text-[var(--pf-ink)]"
-                )}
-              />
-              <div className="text-[11px] text-[var(--pf-ink-muted)] tabular-nums mt-0.5">
-                Includes ${rentalGrossIncome.toLocaleString()}/mo gross rental property revenue
-              </div>
+          {/* Band 2: Hero Income */}
+          <div className={clsx(amountOffset, "shrink-0")}>
+            <CurrencyDisplay
+              value={verifiedMonthlyIncome}
+              showSign="always"
+              animate
+              className={clsx(heroSizeClass, "font-semibold text-[var(--pf-ink)]")}
+            />
+            <div className="text-[11px] leading-tight text-[var(--pf-ink-muted)] tabular-nums mt-1 truncate">
+              Includes ${rentalGrossIncome.toLocaleString()}/mo gross rental property revenue
             </div>
           </div>
 
           {/* Income Streams Breakdown */}
-          <div className="pt-2 border-t border-[var(--pf-border)] divide-y divide-white/[0.04] text-xs overflow-hidden flex-1 min-h-0 pr-0.5 pb-1">
+          <div className="mt-2 pt-2 border-t border-[var(--pf-border)] divide-y divide-white/[0.04] text-xs overflow-hidden flex-1 min-h-0 pr-0.5 pb-1">
             {sourceBreakdown.slice(0, effectiveHeight === 2 ? 2 : effectiveHeight === 3 ? 4 : 6).map((source, i) => (
               <div key={i} className="flex items-center justify-between text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] transition-colors py-1">
                 <div className="min-w-0 pr-2 flex items-center gap-1.5">
@@ -421,7 +421,6 @@ export const GroupedInvestmentsCard: React.FC<GroupedCardProps> = React.memo(fun
   const effectiveHeight: CardHeight = (Number(cardHeight) >= 1 && Number(cardHeight) <= 4) ? (Number(cardHeight) as CardHeight) : 2;
   const padding = getCardPadding(effectiveHeight, layoutDensity);
   const isH1 = effectiveHeight === 1;
-  const isH2 = effectiveHeight === 2;
 
   // Filter taxable investment & brokerage accounts (excluding cash & retirement)
   const investAccounts = accounts.filter((a: any) => {
@@ -432,11 +431,14 @@ export const GroupedInvestmentsCard: React.FC<GroupedCardProps> = React.memo(fun
     ? investAccounts.reduce((sum, a) => sum + Math.max(0, Number(a.balance) || 0), 0)
     : (isSimpleFinConnected ? 0 : 85100);
 
+  const amountOffset = getKpiAmountOffsetClass(layoutDensity);
+  const heroSizeClass = getKpiHeroSizeClass(effectiveHeight);
+
   return (
-    <div className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
-      {/* Header — KPI Parity */}
-      <div className="flex items-center justify-between gap-2 shrink-0">
-        <div className="flex items-center gap-2 min-w-0">
+    <div className={clsx("w-full h-full flex flex-col select-text", padding)}>
+      {/* Band 1: Single-line Header */}
+      <div className="h-5 sm:h-6 flex items-center justify-between gap-1.5 sm:gap-2 shrink-0">
+        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
           <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-[6px] bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] flex items-center justify-center shrink-0">
             <TrendingUp className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[var(--pf-ink-muted)]" />
           </div>
@@ -445,7 +447,7 @@ export const GroupedInvestmentsCard: React.FC<GroupedCardProps> = React.memo(fun
           </span>
         </div>
         <div className="flex items-center gap-1.5 shrink-0">
-          <span className="text-[11px] text-[var(--pf-ink-muted)] whitespace-nowrap">
+          <span className="text-[11px] text-[var(--pf-ink-muted)] whitespace-nowrap hidden sm:inline">
             {investAccounts.length > 0
               ? `${investAccounts.length} ${investAccounts.length === 1 ? 'account' : 'accounts'}`
               : (isSimpleFinConnected ? '0 accounts' : '2 holdings')}
@@ -465,42 +467,40 @@ export const GroupedInvestmentsCard: React.FC<GroupedCardProps> = React.memo(fun
       </div>
 
       {isH1 ? (
-        /* H1 View: KPI-parity hero figure */
-        <div className="flex-1 flex flex-col justify-end min-h-0 pt-1">
-          <CurrencyDisplay
-            value={totalInvestments}
-            animate
-            className="text-[16px] sm:text-xl md:text-2xl font-semibold text-[var(--pf-ink)] leading-none"
-          />
-          <div className="text-[11px] text-[var(--pf-ink-muted)] mt-1.5 truncate">
+        <>
+          {/* Band 2: Hero Balance (Fixed Top Offset) */}
+          <div className={clsx(amountOffset, "flex items-baseline shrink-0 min-w-0")}>
+            <CurrencyDisplay
+              value={totalInvestments}
+              animate
+              className={clsx(heroSizeClass, "font-semibold text-[var(--pf-ink)]")}
+            />
+          </div>
+          {/* Band 3: Subtitle */}
+          <div className="mt-auto pt-0.5 text-[10.5px] sm:text-[11px] leading-tight text-[var(--pf-ink-muted)] truncate shrink-0">
             {investAccounts.length > 0
               ? `Combined across ${investAccounts.length} taxable accounts`
               : (isSimpleFinConnected ? 'No brokerage accounts synced' : 'Taxable equities & ETF portfolios')}
           </div>
-        </div>
+        </>
       ) : (
         <>
-          {/* Main Metric */}
-          <div className="space-y-1 my-1 shrink-0">
-            <div>
-              <CurrencyDisplay
-                value={totalInvestments}
-                animate
-                className={clsx(
-                  isH2 ? "text-xl sm:text-2xl md:text-3xl" : "text-2xl sm:text-3xl",
-                  "font-semibold text-[var(--pf-ink)]"
-                )}
-              />
-              <div className="text-[11px] text-[var(--pf-ink-muted)] mt-0.5">
-                {investAccounts.length > 0
-                  ? `Combined across ${investAccounts.length} taxable accounts`
-                  : (isSimpleFinConnected ? 'No brokerage accounts synced' : 'Taxable equities & ETF portfolios')}
-              </div>
+          {/* Band 2: Hero Balance */}
+          <div className={clsx(amountOffset, "shrink-0")}>
+            <CurrencyDisplay
+              value={totalInvestments}
+              animate
+              className={clsx(heroSizeClass, "font-semibold text-[var(--pf-ink)]")}
+            />
+            <div className="text-[11px] leading-tight text-[var(--pf-ink-muted)] mt-1 truncate">
+              {investAccounts.length > 0
+                ? `Combined across ${investAccounts.length} taxable accounts`
+                : (isSimpleFinConnected ? 'No brokerage accounts synced' : 'Taxable equities & ETF portfolios')}
             </div>
           </div>
 
           {/* Breakdown */}
-          <div className="pt-2 border-t border-[var(--pf-border)] divide-y divide-white/[0.04] text-xs overflow-hidden flex-1 min-h-0 pr-0.5 pb-1">
+          <div className="mt-2 pt-2 border-t border-[var(--pf-border)] divide-y divide-white/[0.04] text-xs overflow-hidden flex-1 min-h-0 pr-0.5 pb-1">
             {investAccounts.length > 0 ? (
               investAccounts.slice(0, effectiveHeight === 2 ? 2 : effectiveHeight === 3 ? 4 : 6).map((acc: any) => {
                 const bal = Math.max(0, Number(acc.balance) || 0);
@@ -577,7 +577,6 @@ export const GroupedRetirementCard: React.FC<GroupedCardProps> = React.memo(func
   const effectiveHeight: CardHeight = (Number(cardHeight) >= 1 && Number(cardHeight) <= 4) ? (Number(cardHeight) as CardHeight) : 2;
   const padding = getCardPadding(effectiveHeight, layoutDensity);
   const isH1 = effectiveHeight === 1;
-  const isH2 = effectiveHeight === 2;
 
   // Filter retirement accounts
   const retAccounts = accounts.filter((a: any) => {
@@ -588,11 +587,14 @@ export const GroupedRetirementCard: React.FC<GroupedCardProps> = React.memo(func
     ? retAccounts.reduce((sum, a) => sum + Math.max(0, Number(a.balance) || 0), 0)
     : (isSimpleFinConnected ? 0 : 45000);
 
+  const amountOffset = getKpiAmountOffsetClass(layoutDensity);
+  const heroSizeClass = getKpiHeroSizeClass(effectiveHeight);
+
   return (
-    <div className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
-      {/* Header — KPI Parity */}
-      <div className="flex items-center justify-between gap-2 shrink-0">
-        <div className="flex items-center gap-2 min-w-0">
+    <div className={clsx("w-full h-full flex flex-col select-text", padding)}>
+      {/* Band 1: Single-line Header */}
+      <div className="h-5 sm:h-6 flex items-center justify-between gap-1.5 sm:gap-2 shrink-0">
+        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
           <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-[6px] bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] flex items-center justify-center shrink-0">
             <PiggyBank className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[var(--pf-ink-muted)]" />
           </div>
@@ -601,7 +603,7 @@ export const GroupedRetirementCard: React.FC<GroupedCardProps> = React.memo(func
           </span>
         </div>
         <div className="flex items-center gap-1.5 shrink-0">
-          <span className="text-[11px] text-[var(--pf-ink-muted)] whitespace-nowrap">
+          <span className="text-[11px] text-[var(--pf-ink-muted)] whitespace-nowrap hidden sm:inline">
             {retAccounts.length > 0
               ? `${retAccounts.length} ${retAccounts.length === 1 ? 'plan' : 'plans'}`
               : (isSimpleFinConnected ? '0 plans' : 'Tax-sheltered')}
@@ -621,42 +623,40 @@ export const GroupedRetirementCard: React.FC<GroupedCardProps> = React.memo(func
       </div>
 
       {isH1 ? (
-        /* H1 View: KPI-parity hero figure */
-        <div className="flex-1 flex flex-col justify-end min-h-0 pt-1">
-          <CurrencyDisplay
-            value={totalRetirement}
-            animate
-            className="text-[16px] sm:text-xl md:text-2xl font-semibold text-[var(--pf-ink)] leading-none"
-          />
-          <div className="text-[11px] text-[var(--pf-ink-muted)] mt-1.5 truncate">
+        <>
+          {/* Band 2: Hero Balance (Fixed Top Offset) */}
+          <div className={clsx(amountOffset, "flex items-baseline shrink-0 min-w-0")}>
+            <CurrencyDisplay
+              value={totalRetirement}
+              animate
+              className={clsx(heroSizeClass, "font-semibold text-[var(--pf-ink)]")}
+            />
+          </div>
+          {/* Band 3: Subtitle */}
+          <div className="mt-auto pt-0.5 text-[10.5px] sm:text-[11px] leading-tight text-[var(--pf-ink-muted)] truncate shrink-0">
             {retAccounts.length > 0
               ? `Combined across ${retAccounts.length} 401(k) & IRA plans`
               : (isSimpleFinConnected ? 'No 401(k) or IRA accounts linked' : '401(k) + Roth IRA long-term nest egg')}
           </div>
-        </div>
+        </>
       ) : (
         <>
-          {/* Main Metric */}
-          <div className="space-y-1 my-1 shrink-0">
-            <div>
-              <CurrencyDisplay
-                value={totalRetirement}
-                animate
-                className={clsx(
-                  isH2 ? "text-xl sm:text-2xl md:text-3xl" : "text-2xl sm:text-3xl",
-                  "font-semibold text-[var(--pf-ink)]"
-                )}
-              />
-              <div className="text-[11px] text-[var(--pf-ink-muted)] mt-0.5">
-                {retAccounts.length > 0
-                  ? `Combined across ${retAccounts.length} 401(k) and IRA plans`
-                  : (isSimpleFinConnected ? 'No 401(k) or IRA accounts found in SimpleFIN' : '401(k) + Roth IRA long-term nest egg')}
-              </div>
+          {/* Band 2: Hero Balance */}
+          <div className={clsx(amountOffset, "shrink-0")}>
+            <CurrencyDisplay
+              value={totalRetirement}
+              animate
+              className={clsx(heroSizeClass, "font-semibold text-[var(--pf-ink)]")}
+            />
+            <div className="text-[11px] leading-tight text-[var(--pf-ink-muted)] mt-1 truncate">
+              {retAccounts.length > 0
+                ? `Combined across ${retAccounts.length} 401(k) and IRA plans`
+                : (isSimpleFinConnected ? 'No 401(k) or IRA accounts found in SimpleFIN' : '401(k) + Roth IRA long-term nest egg')}
             </div>
           </div>
 
           {/* Breakdown */}
-          <div className="pt-2 border-t border-[var(--pf-border)] divide-y divide-white/[0.04] text-xs overflow-hidden flex-1 min-h-0 pr-0.5 pb-1">
+          <div className="mt-2 pt-2 border-t border-[var(--pf-border)] divide-y divide-white/[0.04] text-xs overflow-hidden flex-1 min-h-0 pr-0.5 pb-1">
             {retAccounts.length > 0 ? (
               retAccounts.slice(0, effectiveHeight === 2 ? 2 : effectiveHeight === 3 ? 4 : 6).map((acc: any) => {
                 const bal = Math.max(0, Number(acc.balance) || 0);
@@ -734,7 +734,6 @@ export const GroupedCashCard: React.FC<GroupedCardProps> = React.memo(function G
   const effectiveHeight: CardHeight = (Number(cardHeight) >= 1 && Number(cardHeight) <= 4) ? (Number(cardHeight) as CardHeight) : 2;
   const padding = getCardPadding(effectiveHeight, layoutDensity);
   const isH1 = effectiveHeight === 1;
-  const isH2 = effectiveHeight === 2;
 
   // Filter cash accounts
   const cashAccounts = accounts.filter((a: any) => {
@@ -750,12 +749,14 @@ export const GroupedCashCard: React.FC<GroupedCardProps> = React.memo(function G
     .reduce((sum, a) => sum + Math.max(0, Number(a.balance) || 0), 0);
 
   const savingsTotal = totalCash - checkingTotal;
+  const amountOffset = getKpiAmountOffsetClass(layoutDensity);
+  const heroSizeClass = getKpiHeroSizeClass(effectiveHeight);
 
   return (
-    <div className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
-      {/* Header — KPI Parity */}
-      <div className="flex items-center justify-between gap-2 shrink-0">
-        <div className="flex items-center gap-2 min-w-0">
+    <div className={clsx("w-full h-full flex flex-col select-text", padding)}>
+      {/* Band 1: Single-line Header */}
+      <div className="h-5 sm:h-6 flex items-center justify-between gap-1.5 sm:gap-2 shrink-0">
+        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
           <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-[6px] bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] flex items-center justify-center shrink-0">
             <Landmark className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[var(--pf-ink-muted)]" />
           </div>
@@ -764,7 +765,7 @@ export const GroupedCashCard: React.FC<GroupedCardProps> = React.memo(function G
           </span>
         </div>
         <div className="flex items-center gap-1.5 shrink-0">
-          <span className="text-[11px] text-[var(--pf-ink-muted)] whitespace-nowrap">
+          <span className="text-[11px] text-[var(--pf-ink-muted)] whitespace-nowrap hidden sm:inline">
             {cashAccounts.length > 0
               ? `${cashAccounts.length} ${cashAccounts.length === 1 ? 'account' : 'accounts'}`
               : 'Liquid funds'}
@@ -784,38 +785,36 @@ export const GroupedCashCard: React.FC<GroupedCardProps> = React.memo(function G
       </div>
 
       {isH1 ? (
-        /* H1 View: KPI-parity hero figure */
-        <div className="flex-1 flex flex-col justify-end min-h-0 pt-1">
-          <CurrencyDisplay
-            value={totalCash}
-            animate
-            className="text-[16px] sm:text-xl md:text-2xl font-semibold text-[var(--pf-ink)] leading-none"
-          />
-          <div className="text-[11px] text-[var(--pf-ink-muted)] tabular-nums mt-1.5 truncate">
+        <>
+          {/* Band 2: Hero Balance (Fixed Top Offset) */}
+          <div className={clsx(amountOffset, "flex items-baseline shrink-0 min-w-0")}>
+            <CurrencyDisplay
+              value={totalCash}
+              animate
+              className={clsx(heroSizeClass, "font-semibold text-[var(--pf-ink)]")}
+            />
+          </div>
+          {/* Band 3: Subtitle */}
+          <div className="mt-auto pt-0.5 text-[10.5px] sm:text-[11px] leading-tight text-[var(--pf-ink-muted)] tabular-nums truncate shrink-0">
             Checking: ${checkingTotal.toLocaleString(undefined, { maximumFractionDigits: 0 })} · Savings: ${savingsTotal.toLocaleString(undefined, { maximumFractionDigits: 0 })}
           </div>
-        </div>
+        </>
       ) : (
         <>
-          {/* Main Metric */}
-          <div className="space-y-1 my-1 shrink-0">
-            <div>
-              <CurrencyDisplay
-                value={totalCash}
-                animate
-                className={clsx(
-                  isH2 ? "text-xl sm:text-2xl md:text-3xl" : "text-2xl sm:text-3xl",
-                  "font-semibold text-[var(--pf-ink)]"
-                )}
-              />
-              <div className="text-[11px] text-[var(--pf-ink-muted)] tabular-nums mt-0.5">
-                Checking: ${checkingTotal.toLocaleString(undefined, { maximumFractionDigits: 0 })} · Savings: ${savingsTotal.toLocaleString(undefined, { maximumFractionDigits: 0 })}
-              </div>
+          {/* Band 2: Hero Balance */}
+          <div className={clsx(amountOffset, "shrink-0")}>
+            <CurrencyDisplay
+              value={totalCash}
+              animate
+              className={clsx(heroSizeClass, "font-semibold text-[var(--pf-ink)]")}
+            />
+            <div className="text-[11px] leading-tight text-[var(--pf-ink-muted)] tabular-nums mt-1 truncate">
+              Checking: ${checkingTotal.toLocaleString(undefined, { maximumFractionDigits: 0 })} · Savings: ${savingsTotal.toLocaleString(undefined, { maximumFractionDigits: 0 })}
             </div>
           </div>
 
           {/* Breakdown */}
-          <div className="pt-2 border-t border-[var(--pf-border)] divide-y divide-white/[0.04] text-xs overflow-hidden flex-1 min-h-0 pr-0.5 pb-1">
+          <div className="mt-2 pt-2 border-t border-[var(--pf-border)] divide-y divide-white/[0.04] text-xs overflow-hidden flex-1 min-h-0 pr-0.5 pb-1">
             {cashAccounts.length > 0 ? (
               cashAccounts.slice(0, effectiveHeight === 2 ? 2 : effectiveHeight === 3 ? 4 : 6).map((acc: any) => {
                 const bal = Math.max(0, Number(acc.balance) || 0);

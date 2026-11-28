@@ -9,7 +9,7 @@ import {
   Settings2, RefreshCw
 } from 'lucide-react';
 import clsx from 'clsx';
-import { CardHeight, CardSize, getCardPadding } from '../../layoutConfig';
+import { CardHeight, CardSize, getCardPadding, getKpiAmountOffsetClass, getKpiHeroSizeClass } from '../../layoutConfig';
 import { CurrencyDisplay } from '../CurrencyDisplay';
 import { getAccountCategory, isAssetAccount, isLiabilityAccount, CATEGORY_LABELS, OWNERSHIP_CONFIG, AccountOwnership, AccountClassificationMap } from '../../lib/accountClassification';
 import { loadRentalProperties, loadMaintenanceExpenses } from '../../lib/rentalStorage';
@@ -134,28 +134,30 @@ export const TotalAssetsBreakdownCard: React.FC<CardProps> = ({
   return (
     <>
       <div className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
-        {/* Top Header */}
-        <div className="flex items-center justify-between gap-2 shrink-0">
-          <div className="min-w-0">
-            <span className="text-xs sm:text-sm font-medium block truncate text-[#A1A1AA]">
+        {/* Top Header & Hero Balance */}
+        <div className="shrink-0">
+          <div className="h-5 sm:h-6 flex items-center justify-between gap-2">
+            <span className="text-[11px] sm:text-xs md:text-sm font-medium block truncate text-[var(--pf-ink-sec)]">
               {customTitles['nw_card_total_assets'] || 'Total Assets'}
             </span>
-            <div className={clsx(
-              isH1 ? "text-xl sm:text-2xl" : isH2 ? "text-2xl sm:text-3xl" : "text-3xl sm:text-4xl",
-              "font-semibold text-[#F4F4F5] tracking-tight mt-0.5"
-            )}>
-              <CurrencyDisplay value={totalAssets} animate compactLargeOnMobile={false} />
-            </div>
+            <button
+              onClick={() => setIsModalOpen(true)}
+              aria-label="Inspect itemized asset breakdown"
+              className="px-2.5 py-1 rounded-full bg-zinc-800/70 hover:bg-zinc-800 text-zinc-300 border border-white/[0.06] text-[10px] font-medium transition-colors flex items-center gap-1 shrink-0 cursor-pointer"
+              title="Inspect itemized asset breakdown"
+            >
+              <Eye className="w-3 h-3 text-zinc-400" />
+              <span>{totalItemCount} Assets</span>
+            </button>
           </div>
-          <button
-            onClick={() => setIsModalOpen(true)}
-            aria-label="Inspect itemized asset breakdown"
-            className="px-2.5 py-1 rounded-full bg-zinc-800/70 hover:bg-zinc-800 text-zinc-300 border border-white/[0.06] text-[10px] font-medium transition-colors flex items-center gap-1 shrink-0 cursor-pointer"
-            title="Inspect itemized asset breakdown"
-          >
-            <Eye className="w-3 h-3 text-zinc-400" />
-            <span>{totalItemCount} Assets</span>
-          </button>
+          <div className={clsx(getKpiAmountOffsetClass(layoutDensity), "min-w-0")}>
+            <CurrencyDisplay
+              value={totalAssets}
+              animate
+              compactLargeOnMobile={false}
+              className={clsx(getKpiHeroSizeClass(cardHeight), "font-semibold text-[var(--pf-ink)]")}
+            />
+          </div>
         </div>
 
         {/* Category Breakdown Progress Bar */}
@@ -202,7 +204,12 @@ export const TotalAssetsBreakdownCard: React.FC<CardProps> = ({
             </div>
 
             {/* Category Legend Underneath - Clean hairline-separated columns instead of nested boxes */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-1 w-full">
+            <div
+              className={clsx(
+                "grid pt-1 w-full",
+                otherTotal > 0 && isH2 ? "grid-cols-3 xl:grid-cols-5 gap-x-2 gap-y-1.5" : "grid-cols-2 xl:grid-cols-4 gap-x-3 gap-y-2"
+              )}
+            >
               {cashTotal > 0 && (
                 <div className="flex items-start gap-2 min-w-0">
                   <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0 mt-1" />
@@ -590,32 +597,30 @@ export const TotalLiabilitiesBreakdownCard: React.FC<CardProps> = ({
   return (
     <>
       <div className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
-        {/* Top Header */}
-        <div className="flex items-center justify-between gap-2 shrink-0">
-          <div className="min-w-0">
-            <span className="text-xs sm:text-sm font-medium block truncate text-[#A1A1AA]">
+        {/* Top Header & Hero Balance */}
+        <div className="shrink-0">
+          <div className="h-5 sm:h-6 flex items-center justify-between gap-2">
+            <span className="text-[11px] sm:text-xs md:text-sm font-medium block truncate text-[var(--pf-ink-sec)]">
               {customTitles['nw_card_total_liabilities'] || 'Total Liabilities'}
             </span>
-            <div className={clsx(
-              isH1 ? "text-xl sm:text-2xl" : isH2 ? "text-2xl sm:text-3xl" : "text-3xl sm:text-4xl",
-              "font-semibold tabular-nums text-[#F4F4F5] tracking-tight mt-0.5"
-            )}>
-              <CurrencyDisplay
-                value={totalLiabilities > 0 ? -totalLiabilities : 0}
-                animate
-                compactLargeOnMobile={false}
-              />
-            </div>
+            <button
+              onClick={() => setIsModalOpen(true)}
+              aria-label="Inspect itemized liabilities breakdown"
+              className="px-2.5 py-1 rounded-full bg-zinc-800/70 hover:bg-zinc-800 text-zinc-300 border border-white/[0.06] text-[10px] font-medium transition-colors flex items-center gap-1 shrink-0 cursor-pointer"
+              title="Inspect itemized liabilities breakdown"
+            >
+              <Eye className="w-3 h-3 text-zinc-400" />
+              <span>{totalDebtsCount} Debts</span>
+            </button>
           </div>
-          <button
-            onClick={() => setIsModalOpen(true)}
-            aria-label="Inspect itemized liabilities breakdown"
-            className="px-2.5 py-1 rounded-full bg-zinc-800/70 hover:bg-zinc-800 text-zinc-300 border border-white/[0.06] text-[10px] font-medium transition-colors flex items-center gap-1 shrink-0 cursor-pointer"
-            title="Inspect itemized liabilities breakdown"
-          >
-            <Eye className="w-3 h-3 text-zinc-400" />
-            <span>{totalDebtsCount} Debts</span>
-          </button>
+          <div className={clsx(getKpiAmountOffsetClass(layoutDensity), "min-w-0")}>
+            <CurrencyDisplay
+              value={totalLiabilities > 0 ? -totalLiabilities : 0}
+              animate
+              compactLargeOnMobile={false}
+              className={clsx(getKpiHeroSizeClass(cardHeight), "font-semibold text-[var(--pf-ink)]")}
+            />
+          </div>
         </div>
 
         {/* Subcategories progress bar */}
@@ -655,7 +660,7 @@ export const TotalLiabilitiesBreakdownCard: React.FC<CardProps> = ({
             </div>
 
             {/* Category Legend Underneath */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-1 w-full">
+            <div className="grid grid-cols-2 xl:grid-cols-4 gap-x-3 gap-y-2 pt-1 w-full">
               {creditTotal > 0 && (
                 <div className="flex items-start gap-2 min-w-0">
                   <span className="w-2 h-2 rounded-full bg-amber-500 shrink-0 mt-1" />
@@ -1048,73 +1053,84 @@ export const NetWorthProjectionCard: React.FC<NetWorthProjectionCardProps> = ({
   const nwProjGradId = useStableGradientId('nwProjGradUnified');
 
   return (
-    <div className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
-      {/* Top Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 mb-1 sm:mb-1.5 shrink-0">
-        <div className="min-w-0">
-          <div className="flex items-center gap-2 flex-wrap">
-            <h2 className="font-semibold text-sm sm:text-base text-[#F4F4F5]">
+    <div className={clsx("w-full h-full flex flex-col justify-between select-text relative", padding)}>
+      {/* Top Header: Clean 2-row layout (1-row at H1) to prevent subtitle squeezing and badge clipping */}
+      <div className={clsx("flex flex-col shrink-0 min-w-0", isH1 ? "gap-0 mb-1" : "gap-1.5 mb-1.5")}>
+        {/* Row 1: Title + Current NW pill | Projected Gain pill */}
+        <div className={clsx("flex items-center justify-between gap-2 min-w-0", isH1 && "h-5 sm:h-6")}>
+          <div className="flex items-center gap-2 min-w-0">
+            <h2 className="font-semibold text-sm sm:text-base text-[#F4F4F5] truncate">
               {customTitles['nw_projection_10yr'] || `${horizonYears}-Year Net Worth Projection`}
             </h2>
-            <span className="text-[10px] tabular-nums px-2 py-0.5 rounded-full bg-zinc-800/70 text-zinc-300 border border-white/[0.06] font-medium">
+            <span className="hidden xl:inline-flex text-[10px] tabular-nums px-2 py-0.5 rounded-full bg-zinc-800/70 text-zinc-300 border border-white/[0.06] font-medium shrink-0 whitespace-nowrap">
               Now: {formatCompactSignedCurrency(exactNetWorth)}
             </span>
           </div>
-          <p className={clsx("text-xs mt-0.5 tabular-nums", THEME.textSecondary)}>
-            {(cagrRate * 100).toFixed(0)}% annual CAGR + ${monthlyContribution.toLocaleString()}/mo ongoing additions
-          </p>
-        </div>
-
-        <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
-          {/* Horizon Presets */}
-          <div className="flex items-center bg-[#18181B] p-0.5 rounded-lg border border-white/[0.07]">
-            {[5, 10, 15, 20].map((yrs) => (
-              <button
-                type="button"
-                key={yrs}
-                onClick={() => setHorizonYears(yrs)}
-                className={clsx(
-                  "px-2 py-0.5 text-[11px] font-medium rounded-md transition-colors cursor-pointer tabular-nums",
-                  horizonYears === yrs
-                    ? "bg-zinc-800 text-[#F4F4F5] shadow-sm"
-                    : "text-zinc-400 hover:text-[#F4F4F5]"
-                )}
-              >
-                {yrs}Y
-              </button>
-            ))}
-          </div>
-
-          <button
-            type="button"
-            onClick={() => setShowConfig(!showConfig)}
-            aria-label="Adjust Growth Rate and Monthly Savings"
-            className={clsx(
-              "p-1.5 rounded-lg border text-xs transition-colors cursor-pointer flex items-center gap-1",
-              showConfig
-                ? "bg-zinc-800 border-white/[0.12] text-[#F4F4F5]"
-                : "bg-[#18181B] border-white/[0.07] text-zinc-400 hover:text-[#F4F4F5]"
-            )}
-            title="Adjust Growth Rate & Monthly Savings"
-          >
-            <Sliders className="w-3.5 h-3.5" />
-          </button>
-
-          <span className="text-xs px-2.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 tabular-nums font-medium border border-emerald-500/20">
-            +{totalGainPct}% (+${(totalGainDollar / 1000).toFixed(0)}k in {horizonYears}y)
+          <span className="text-[11px] px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 tabular-nums font-medium border border-emerald-500/20 shrink-0 whitespace-nowrap">
+            +{totalGainPct}%<span className="hidden sm:inline"> (+${(totalGainDollar / 1000).toFixed(0)}k in {horizonYears}y)</span>
           </span>
         </div>
+
+        {/* Row 2: CAGR subtitle | Horizon Presets + Tune Button (hidden at H1 to preserve vertical budget) */}
+        {!isH1 && (
+          <div className="flex items-center justify-between gap-2 min-w-0">
+            <p className={clsx("text-xs tabular-nums truncate min-w-0", THEME.textSecondary)}>
+              {(cagrRate * 100).toFixed(0)}% <span className="hidden sm:inline">annual </span>CAGR<span className="hidden sm:inline"> + ${monthlyContribution.toLocaleString()}/mo additions</span>
+            </p>
+
+            <div className="flex items-center gap-1.5 shrink-0">
+              {/* Horizon Presets */}
+              <div className="flex items-center bg-[#18181B] p-0.5 rounded-lg border border-white/[0.07]">
+                {[5, 10, 15, 20].map((yrs) => (
+                  <button
+                    type="button"
+                    key={yrs}
+                    onClick={() => setHorizonYears(yrs)}
+                    className={clsx(
+                      "px-2 py-0.5 text-[11px] font-medium rounded-md transition-colors cursor-pointer tabular-nums",
+                      horizonYears === yrs
+                        ? "bg-zinc-800 text-[#F4F4F5] shadow-sm"
+                        : "text-zinc-400 hover:text-[#F4F4F5]"
+                    )}
+                  >
+                    {yrs}Y
+                  </button>
+                ))}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setShowConfig(!showConfig)}
+                aria-label="Adjust Growth Rate and Monthly Savings"
+                className={clsx(
+                  "p-1.5 rounded-lg border text-xs transition-colors cursor-pointer flex items-center gap-1",
+                  showConfig
+                    ? "bg-zinc-800 border-white/[0.12] text-[#F4F4F5]"
+                    : "bg-[#18181B] border-white/[0.07] text-zinc-400 hover:text-[#F4F4F5]"
+                )}
+                title="Adjust Growth Rate & Monthly Savings"
+              >
+                <Sliders className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
-      {/* Parameter Tuning Bar when opened */}
-      {showConfig && (
+      {/* Parameter Tuning Bar when opened (overlay popover at H2 so chart never collapses) */}
+      {showConfig && !isH1 && (
         <motion.div
-          initial={{ opacity: 0, height: 0 }}
-          animate={{ opacity: 1, height: 'auto' }}
-          exit={{ opacity: 0, height: 0 }}
-          className="mb-2 p-2.5 bg-[#18181B]/95 border border-white/[0.07] rounded-xl flex flex-wrap items-center justify-between gap-3 text-xs shrink-0"
+          initial={{ opacity: 0, y: isH2 ? -4 : 0, height: isH2 ? 'auto' : 0 }}
+          animate={{ opacity: 1, y: 0, height: 'auto' }}
+          exit={{ opacity: 0, height: isH2 ? 'auto' : 0 }}
+          className={clsx(
+            "p-2.5 bg-[#18181B]/95 border rounded-xl flex flex-wrap items-center justify-between gap-2.5 text-xs shrink-0",
+            isH2
+              ? "absolute left-3 right-3 top-[68px] z-20 border-white/[0.14] shadow-2xl backdrop-blur-sm"
+              : "mb-2 border-white/[0.07]"
+          )}
         >
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
             <span className="text-zinc-400 text-[11px]">Expected CAGR:</span>
             {[0.05, 0.07, 0.08, 0.10].map((rate) => (
               <button
@@ -1128,12 +1144,12 @@ export const NetWorthProjectionCard: React.FC<NetWorthProjectionCardProps> = ({
                     : "bg-zinc-900 text-zinc-400 hover:text-zinc-200 border border-white/[0.06]"
                 )}
               >
-                {(rate * 100)}%
+                {Math.round(rate * 100)}%
               </button>
             ))}
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
             <span className="text-zinc-400 text-[11px]">Monthly Savings:</span>
             {[0, 500, 1000, 1500, 2000].map((amt) => (
               <button
@@ -1156,22 +1172,22 @@ export const NetWorthProjectionCard: React.FC<NetWorthProjectionCardProps> = ({
 
       {isH1 ? (
         /* Height 1 Summary */
-        <div className="grid grid-cols-3 divide-x divide-white/[0.06] my-auto text-center py-1">
-          <div className="px-2">
-            <span className="text-[11px] text-[#A1A1AA] block">Current ({currentYear})</span>
-            <span className="text-sm font-semibold text-[#F4F4F5] tabular-nums">
+        <div className="grid grid-cols-3 divide-x divide-white/[0.06] my-auto text-center py-0.5">
+          <div className="px-1.5 min-w-0">
+            <span className="text-[10px] leading-tight text-[#A1A1AA] block truncate">Current ({currentYear})</span>
+            <span className="text-xs sm:text-sm leading-tight font-semibold text-[#F4F4F5] tabular-nums block mt-0.5">
               {formatCompactSignedCurrency(exactNetWorth)}
             </span>
           </div>
-          <div className="px-2">
-            <span className="text-[11px] text-[#A1A1AA] block">Year {midpointIndex} ({currentYear + midpointIndex})</span>
-            <span className="text-sm font-semibold text-[#F4F4F5] tabular-nums">
+          <div className="px-1.5 min-w-0">
+            <span className="text-[10px] leading-tight text-[#A1A1AA] block truncate">Year {midpointIndex} ({currentYear + midpointIndex})</span>
+            <span className="text-xs sm:text-sm leading-tight font-semibold text-[#F4F4F5] tabular-nums block mt-0.5">
               {formatCompactSignedCurrency(midpointVal)}
             </span>
           </div>
-          <div className="px-2">
-            <span className="text-[11px] text-[#A1A1AA] block">Year {horizonYears} ({currentYear + horizonYears})</span>
-            <span className="text-sm font-semibold text-emerald-400 tabular-nums">
+          <div className="px-1.5 min-w-0">
+            <span className="text-[10px] leading-tight text-[#A1A1AA] block truncate">Year {horizonYears} ({currentYear + horizonYears})</span>
+            <span className="text-xs sm:text-sm leading-tight font-semibold text-emerald-400 tabular-nums block mt-0.5">
               {formatCompactSignedCurrency(terminalVal)}
             </span>
           </div>

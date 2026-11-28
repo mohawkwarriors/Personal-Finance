@@ -5,7 +5,7 @@ import {
   Building2, Landmark
 } from 'lucide-react';
 import clsx from 'clsx';
-import { CardHeight, CardSize, getCardPadding } from '../../layoutConfig';
+import { CardHeight, CardSize, getCardPadding, getKpiAmountOffsetClass, getKpiHeroSizeClass } from '../../layoutConfig';
 import { cleanTransactionName, formatSmartDate, isTransactionMatchForAccount } from '../../lib/transactionUtils';
 import { AccountClassificationMap, getAccountCategory } from '../../lib/accountClassification';
 import { ContainerIcon } from '../ContainerIcon';
@@ -83,7 +83,6 @@ export const DynamicAccountCard: React.FC<DynamicAccountCardProps> = React.memo(
   const effectiveHeight: CardHeight = (Number(cardHeight) >= 1 && Number(cardHeight) <= 4) ? (Number(cardHeight) as CardHeight) : 2;
   const padding = getCardPadding(effectiveHeight, layoutDensity);
   const isH1 = effectiveHeight === 1;
-  const isH2 = effectiveHeight === 2;
   const isH3 = effectiveHeight === 3;
   const isH4 = effectiveHeight === 4;
 
@@ -132,18 +131,20 @@ export const DynamicAccountCard: React.FC<DynamicAccountCardProps> = React.memo(
     (isCash || isLiability || availBalance > 0);
 
   const displayBalance = isLiability && balance > 0 ? -balance : balance;
+  const amountOffset = getKpiAmountOffsetClass(layoutDensity);
+  const heroSizeClass = getKpiHeroSizeClass(effectiveHeight);
+  const hasFooterMeta = showAvailableSubtitle || showOrgSubtitle;
 
   return (
     <div
       className={clsx(
         "w-full h-full flex flex-col select-text",
-        isH1 ? "justify-between" : "justify-between",
         padding
       )}
     >
-      {/* Top Bar */}
-      <div className="flex items-center justify-between gap-2 shrink-0">
-        <div className="flex items-center gap-2 min-w-0">
+      {/* Band 1: Single-line Header */}
+      <div className="h-5 sm:h-6 flex items-center justify-between gap-1.5 sm:gap-2 shrink-0">
+        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
           <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-[6px] bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] flex items-center justify-center shrink-0">
             <ContainerIcon
               iconId={customIcons[cardId]}
@@ -151,54 +152,60 @@ export const DynamicAccountCard: React.FC<DynamicAccountCardProps> = React.memo(
               className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[var(--pf-ink-muted)]"
             />
           </div>
-          <div className="min-w-0">
-            <span className="text-xs sm:text-[13px] font-medium text-[var(--pf-ink)] block truncate whitespace-nowrap leading-tight">
-              {customTitle}
-            </span>
-            {showOrgSubtitle && (
-              <span className="text-[11px] text-[var(--pf-ink-muted)] block truncate whitespace-nowrap leading-tight mt-0.5">
-                {orgName}
-              </span>
-            )}
-          </div>
+          <span className="text-[11px] sm:text-xs md:text-sm font-medium text-[var(--pf-ink-sec)] block truncate whitespace-nowrap">
+            {customTitle}
+          </span>
         </div>
         <div className="flex items-center gap-1.5 shrink-0">
           {account.ownership && account.ownership !== 'joint' && (
-            <span className="text-[11px] font-medium px-2 py-0.5 rounded-full border shrink-0 text-[var(--pf-ink-sec)] bg-[var(--pf-surface-alt)] border-[var(--pf-border)]">
+            <span className="text-[10px] sm:text-[11px] font-medium px-1.5 sm:px-2 py-0.5 rounded-full border shrink-0 text-[var(--pf-ink-sec)] bg-[var(--pf-surface-alt)] border-[var(--pf-border)]">
               {account.ownership === 'saahir' ? 'Saahir' : 'Yasmeen'}
             </span>
           )}
           {account.ownership === 'joint' && (
-            <span className="text-[11px] font-medium px-2 py-0.5 rounded-full border shrink-0 text-[var(--pf-ink-sec)] bg-[var(--pf-surface-alt)] border-[var(--pf-border)]">
+            <span className="text-[10px] sm:text-[11px] font-medium px-1.5 sm:px-2 py-0.5 rounded-full border shrink-0 text-[var(--pf-ink-sec)] bg-[var(--pf-surface-alt)] border-[var(--pf-border)]">
               Joint
             </span>
           )}
         </div>
       </div>
 
-      {/* Main Balance */}
-      <div className={clsx(isH1 ? "flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 min-w-0 pt-1" : "space-y-1 my-1")}>
+      {/* Band 2: Hero Balance (Fixed Top Offset) */}
+      <div className={clsx(amountOffset, "flex items-baseline shrink-0 min-w-0")}>
         <CurrencyDisplay
           value={displayBalance}
           animate
-          className={clsx(
-            isH1 ? "text-[16px] sm:text-xl md:text-2xl" : isH2 ? "text-xl sm:text-2xl md:text-3xl" : "text-2xl sm:text-3xl md:text-4xl",
-            "font-semibold text-[var(--pf-ink)] leading-none"
-          )}
+          className={clsx(heroSizeClass, "font-semibold text-[var(--pf-ink)]")}
         />
-        {showAvailableSubtitle && (
-          <div className={clsx(
-            "text-[11px] text-[var(--pf-ink-muted)] tabular-nums font-normal shrink-0 whitespace-nowrap",
-            isH1 ? "leading-tight" : "mt-0.5 leading-normal"
-          )}>
-            Avail: ${Math.max(0, availBalance!).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-          </div>
-        )}
       </div>
+
+      {/* Band 3: Flush-left Metadata (Avail + Institution) */}
+      {hasFooterMeta && (
+        <div
+          className={clsx(
+            "flex items-center min-w-0 text-[10.5px] sm:text-[11px] leading-tight text-[var(--pf-ink-muted)] tabular-nums font-normal shrink-0",
+            isH1 ? "mt-auto pt-0.5" : "mt-1"
+          )}
+        >
+          {showAvailableSubtitle && (
+            <span className="shrink-0 whitespace-nowrap">
+              Avail: ${Math.max(0, availBalance!).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            </span>
+          )}
+          {showAvailableSubtitle && showOrgSubtitle && (
+            <span className="mx-1.5 opacity-50 shrink-0" aria-hidden="true">·</span>
+          )}
+          {showOrgSubtitle && (
+            <span className="truncate whitespace-nowrap">
+              {orgName}
+            </span>
+          )}
+        </div>
+      )}
 
       {/* Detailed stats & recent activity for H2, H3, H4 */}
       {!isH1 && (
-        <div className="pt-2 border-t border-[var(--pf-border)] space-y-1.5 text-xs overflow-hidden min-h-0 flex-1 pr-0.5">
+        <div className="mt-2 pt-2 border-t border-[var(--pf-border)] space-y-1.5 text-xs overflow-hidden min-h-0 flex-1 pr-0.5">
           {accountTxs.length > 0 ? (
             <div>
               <span className="text-[10px] uppercase tracking-wider font-medium text-[var(--pf-ink-muted)] block mb-1">Recent Activity</span>
@@ -210,7 +217,7 @@ export const DynamicAccountCard: React.FC<DynamicAccountCardProps> = React.memo(
                       <span className="text-xs md:text-[10px] text-[var(--pf-ink-muted)]">{formatSmartDate(tx.date)}</span>
                     </div>
                     <span className={clsx(
-                      "text-sm md:text-xs font-mono font-semibold tabular-nums shrink-0",
+                      "text-sm md:text-xs font-semibold tabular-nums shrink-0",
                       tx.amount > 0 ? "text-[var(--pf-pos-ink)]" : "text-[var(--pf-ink)]"
                     )}>
                       {tx.amount > 0 ? '+' : ''}${Math.abs(tx.amount).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}

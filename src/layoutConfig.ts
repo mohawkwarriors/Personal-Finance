@@ -25,44 +25,54 @@ export function getCardPadding(height: CardHeight, densityInput?: string): strin
   if (density === 'compact') {
     switch (height) {
       case 1:
-        return 'px-2.5 py-2 sm:px-4 sm:py-3';
+        return 'px-2.5 pt-2 pb-2 sm:px-4 sm:pt-2.5 sm:pb-2.5';
       case 2:
-        return 'p-3 sm:px-4.5 sm:py-4';
       case 3:
-        return 'p-3 sm:px-5 sm:py-4.5';
       case 4:
-        return 'p-3.5 sm:px-5.5 sm:py-5';
       default:
-        return 'p-3 sm:px-4.5 sm:py-4';
+        return 'px-2.5 pt-2 pb-3 sm:px-4 sm:pt-2.5 sm:pb-3.5';
     }
   }
   if (density === 'spacious') {
     switch (height) {
       case 1:
-        return 'px-3.5 py-2.5 sm:px-6 sm:py-3.5';
+        return 'px-3.5 pt-2.5 pb-2.5 sm:px-6 sm:pt-3.5 sm:pb-3.5';
       case 2:
-        return 'p-4 sm:px-7 sm:py-6';
       case 3:
-        return 'p-4.5 sm:px-8 sm:py-6.5';
       case 4:
-        return 'p-5 sm:px-8 sm:py-7';
       default:
-        return 'p-4 sm:px-7 sm:py-6';
+        return 'px-3.5 pt-2.5 pb-4 sm:px-6 sm:pt-3.5 sm:pb-5.5';
     }
   }
   // 'comfortable' (default)
   switch (height) {
     case 1:
-      return 'px-3 py-2.5 sm:px-5 sm:py-3.5';
+      return 'px-3 pt-2.5 pb-2.5 sm:px-5 sm:pt-3.5 sm:pb-3.5';
     case 2:
-      return 'p-3.5 sm:px-5.5 sm:py-5';
     case 3:
-      return 'p-3.5 sm:px-6 sm:py-5.5';
     case 4:
-      return 'p-4 sm:px-6.5 sm:py-6';
     default:
-      return 'p-3.5 sm:px-5.5 sm:py-5';
+      return 'px-3 pt-2.5 pb-3.5 sm:px-5 sm:pt-3.5 sm:pb-4.5';
   }
+}
+
+/**
+ * Shared top spacing between Band 1 (single-line card header) and Band 2 (hero amount)
+ * so every KPI, stat, and account card aligns on the exact same horizontal baseline.
+ */
+export function getKpiAmountOffsetClass(densityInput?: string): string {
+  const density = normalizeDensity(densityInput);
+  if (density === 'compact') return 'mt-1 sm:mt-1.5';
+  if (density === 'spacious') return 'mt-2 sm:mt-3';
+  return 'mt-1.5 sm:mt-2.5';
+}
+
+/**
+ * Shared canonical hero amount typography scale across all card heights (H1-H4)
+ * so every card renders monetary figures in the exact same font size and weight.
+ */
+export function getKpiHeroSizeClass(_height?: CardHeight): string {
+  return 'text-[16px] sm:text-xl md:text-2xl';
 }
 
 export interface TabCardsConfig {
@@ -1859,7 +1869,7 @@ function persistLayoutToServer(config: LayoutConfig, timestamp: number, keepaliv
     body: JSON.stringify({ layoutConfig: config, updatedAt: timestamp }),
     keepalive,
   }).catch((e) => {
-    console.error('Failed to save layout config to database API', e);
+    console.warn('Failed to save layout config to database API', e);
   });
 }
 

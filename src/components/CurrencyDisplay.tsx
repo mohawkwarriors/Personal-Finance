@@ -27,6 +27,7 @@ const ODO_DIGITS = [
 
 const ODO_ROLL_STEPS = 5;
 const ODO_ROLL_DURATION_MS = 760;
+const ODO_STEP_EM = 1.15;
 
 const OdometerDigit: React.FC<{
   digit: number;
@@ -41,18 +42,19 @@ const OdometerDigit: React.FC<{
   liveDelayMs,
   instant,
 }) {
-  const toTransform = `translate3d(0, -${digit * 1.2}em, 0)`;
-  const fromTransform = `translate3d(0, -${(digit + ODO_ROLL_STEPS) * 1.2}em, 0)`;
+  const toTransform = `translate3d(0, -${digit * ODO_STEP_EM}em, 0)`;
+  const fromTransform = `translate3d(0, -${(digit + ODO_ROLL_STEPS) * ODO_STEP_EM}em, 0)`;
 
   return (
     <span className="pf-odo-slot" aria-hidden="true">
+      <span className="pf-odo-phantom" aria-hidden="true">0</span>
       <span
         className="pf-odo-reel"
         data-odo-wave={instant ? undefined : rollWave}
         style={
           {
             transform: toTransform,
-            transition: instant ? 'none' : undefined,
+            transitionProperty: instant ? 'none' : undefined,
             transitionDelay: !instant && liveDelayMs ? `${liveDelayMs}ms` : undefined,
             '--odo-from': fromTransform,
             '--odo-to': toTransform,
@@ -236,7 +238,8 @@ export const CurrencyDisplay: React.FC<CurrencyDisplayProps> = ({
             <span
               aria-hidden="true"
               className={clsx(
-                'opacity-65 text-[0.72em] font-medium items-baseline select-none',
+                !(centsClassName && /\bopacity-/.test(centsClassName)) && 'opacity-65',
+                'text-[0.72em] font-medium items-baseline select-none',
                 hideCentsMobile ? 'hidden sm:inline-flex' : 'inline-flex',
                 centsClassName
               )}
@@ -253,7 +256,8 @@ export const CurrencyDisplay: React.FC<CurrencyDisplayProps> = ({
           {showCents && centsPart && (
             <span
               className={clsx(
-                'opacity-65 text-[0.72em] font-medium',
+                !(centsClassName && /\bopacity-/.test(centsClassName)) && 'opacity-65',
+                'text-[0.72em] font-medium',
                 hideCentsMobile && 'hidden sm:inline',
                 centsClassName
               )}
@@ -269,7 +273,7 @@ export const CurrencyDisplay: React.FC<CurrencyDisplayProps> = ({
           key={deltaFlash.key}
           aria-hidden="true"
           className={clsx(
-            'pf-delta-pop hidden sm:inline-block pointer-events-none absolute -top-4 right-0 text-[10px] font-semibold tabular-nums px-1.5 py-0.5 rounded-[4px] border shadow-xs',
+            'pf-delta-pop hidden sm:inline-block pointer-events-none absolute left-full ml-2 top-1/2 -translate-y-1/2 whitespace-nowrap text-[10px] font-semibold tabular-nums px-1.5 py-0.5 rounded-[4px] border shadow-xs',
             deltaFlash.diff > 0
               ? 'bg-[var(--pf-pos-bg)] border-[var(--pf-pos)]/30 text-[var(--pf-pos-ink)]'
               : 'bg-[var(--pf-neg-bg)] border-[var(--pf-neg)]/30 text-[var(--pf-neg-ink)]'

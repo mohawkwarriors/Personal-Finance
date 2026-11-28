@@ -124,7 +124,7 @@ const GraphAccountFilterPortal: React.FC<{
                         {a.orgName && <span className="text-[9px] text-[var(--pf-ink-muted)] block leading-none">{a.orgName}</span>}
                       </div>
                     </div>
-                    <span className={clsx('font-mono tabular-nums text-[11px]', balColor)}>
+                    <span className={clsx('tabular-nums text-[11px]', balColor)}>
                       ${(showNegativeColor ? Math.abs(bal) : Math.max(0, bal)).toLocaleString(undefined, { maximumFractionDigits: 0 })}
                     </span>
                   </label>

@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Flame, Calendar, Layers } from 'lucide-react';
 import clsx from 'clsx';
-import { CardHeight, CardSize, DisplayDensity, getCardPadding, normalizeDensity } from '../../layoutConfig';
+import { CardHeight, CardSize, DisplayDensity, getCardPadding, getKpiAmountOffsetClass, getKpiHeroSizeClass, normalizeDensity } from '../../layoutConfig';
 import {
   calculateTrailingYearMonthlyBurn,
   filterVisibleSanitizedTransactions,
@@ -177,58 +177,65 @@ export const MonthlyBurnRateCard: React.FC<MonthlyBurnRateCardProps> = React.mem
     return (
       <div className={clsx('w-full h-full flex flex-col justify-between select-text overflow-hidden', padding)}>
         {/* Header Row */}
-        <div className="flex items-start justify-between gap-2 shrink-0 mb-1.5">
-          <div className="flex items-center gap-2 min-w-0 flex-1">
-            <div className="w-7 h-7 rounded-lg bg-rose-500/10 border border-rose-500/20 flex items-center justify-center shrink-0">
-              <Flame className="w-4 h-4 text-rose-400" />
+        {/* Band 1: Single-line Header */}
+        <div className="h-5 sm:h-6 flex items-center justify-between gap-1.5 sm:gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+            <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-[6px] bg-rose-500/10 border border-rose-500/20 flex items-center justify-center shrink-0">
+              <Flame className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-rose-400" />
             </div>
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-1.5 min-w-0">
-                <h2 className="font-semibold text-xs sm:text-sm text-[#F4F4F5] leading-tight truncate">
-                  <span className="sm:hidden">Burn Rate</span>
-                  <span className="hidden sm:inline">{title}</span>
-                </h2>
-                {!isSmall && (
-                  <span className="hidden sm:inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-white/[0.04] border border-white/[0.06] text-[10px] font-medium text-[#A1A1AA] shrink-0">
-                    <Calendar className="w-2.5 h-2.5 text-rose-400" />
-                    <span>12M Avg</span>
-                  </span>
-                )}
-              </div>
-              <p className={clsx('text-[10px] truncate mt-0.5', THEME.textSecondary)}>
-                <span className="sm:hidden">{monthsCount}m avg · {categories.length} cats</span>
-                <span className="hidden sm:inline">{windowLabel} · {categories.length} {categories.length === 1 ? 'category' : 'categories'}</span>
-              </p>
-            </div>
+            <h2 className="text-[11px] sm:text-xs md:text-sm font-medium text-[var(--pf-ink-sec)] leading-tight truncate whitespace-nowrap">
+              <span className="sm:hidden">Burn Rate</span>
+              <span className="hidden sm:inline">{title}</span>
+            </h2>
           </div>
 
-          <div className="text-right shrink-0">
-            <div className={clsx(isH1 ? 'text-base sm:text-lg' : 'text-lg sm:text-xl', 'font-bold text-rose-400 tabular-nums leading-tight')}>
-              <CurrencyDisplay
-                value={Math.round(avgMonthlyBurn)}
-                showCents={false}
-                animate
-                compactLargeOnMobile={false}
-              />
-              <span className="text-[11px] font-medium text-[#A1A1AA]">/mo</span>
-            </div>
-            {!isH1 && (
-              <span className="text-[10px] text-[#71717A] tabular-nums block">
-                ${Math.round(dailyBurn).toLocaleString()}/day · {formatCurrencyCompact(totalTrailingSpend)}/12m
+          <div className="flex items-center gap-1.5 shrink-0">
+            {!isSmall && (
+              <span title={windowLabel} className="hidden sm:inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-white/[0.04] border border-white/[0.06] text-[10px] font-medium text-[#A1A1AA] shrink-0">
+                <Calendar className="w-2.5 h-2.5 text-rose-400" />
+                <span>12M Avg</span>
               </span>
             )}
+            <span className={clsx('text-[10px] truncate hidden md:inline', THEME.textSecondary)}>
+              {categories.length} {categories.length === 1 ? 'category' : 'categories'}
+            </span>
           </div>
+        </div>
+
+        {/* Band 2: Canonical Top-Left Hero Burn Rate */}
+        <div className={clsx(getKpiAmountOffsetClass(layoutDensity), 'flex items-baseline justify-between gap-2 shrink-0 min-w-0', !isH1 && 'mb-1.5')}>
+          <div className="inline-flex items-baseline min-w-0">
+            <CurrencyDisplay
+              value={hasData ? Math.round(avgMonthlyBurn) : 0}
+              showCents={false}
+              animate
+              compactLargeOnMobile={false}
+              className={clsx(getKpiHeroSizeClass(cardHeight), 'font-semibold', hasData ? 'text-rose-400' : 'text-[var(--pf-ink)]')}
+            />
+            <span className="text-[11px] sm:text-xs font-medium text-[var(--pf-ink-muted)] ml-1">/mo</span>
+          </div>
+          {!isH1 && hasData && (
+            <span className="text-[10.5px] text-[var(--pf-ink-muted)] tabular-nums truncate shrink-0">
+              ${Math.round(dailyBurn).toLocaleString()}/day · {formatCurrencyCompact(totalTrailingSpend)}/12m
+            </span>
+          )}
         </div>
 
         {/* Empty State */}
         {!hasData ? (
-          <div className="flex-1 min-h-0 flex flex-col items-center justify-center text-center px-3 py-2 rounded-xl bg-[#18181B]/60 border border-[#27272A]/70 my-auto">
-            <Layers className="w-5 h-5 text-zinc-500 mb-1.5" />
-            <span className="text-xs font-medium text-zinc-300">No 12-month spending data yet</span>
-            <span className="text-[11px] text-zinc-500 mt-0.5 max-w-xs">
-              Connect a bank account or switch to Demo Data to calculate your trailing 12-month burn rate and category breakdown.
-            </span>
-          </div>
+          isH1 ? (
+            <div className="mt-auto pt-0.5 text-[10.5px] sm:text-[11px] leading-tight text-[var(--pf-ink-muted)] truncate shrink-0">
+              No 12-month spending data yet
+            </div>
+          ) : (
+            <div className="flex-1 min-h-0 flex flex-col items-center justify-center text-center px-3 py-2 rounded-xl bg-[#18181B]/60 border border-[#27272A]/70 my-auto">
+              <Layers className="w-5 h-5 text-zinc-500 mb-1.5" />
+              <span className="text-xs font-medium text-zinc-300">No 12-month spending data yet</span>
+              <span className="text-[11px] text-zinc-500 mt-0.5 max-w-xs">
+                Connect a bank account or switch to Demo Data to calculate your trailing 12-month burn rate and category breakdown.
+              </span>
+            </div>
+          )
         ) : isH1 ? (
           /* Height 1: Ultra-compact KPI strip */
           <div className="flex items-center justify-between gap-2 my-auto text-xs tabular-nums">

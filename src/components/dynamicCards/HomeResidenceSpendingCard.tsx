@@ -6,9 +6,10 @@ import {
   ShieldCheck, CreditCard, ChevronRight, Eye, EyeOff, Wrench, Shield
 } from 'lucide-react';
 import clsx from 'clsx';
-import { CardHeight, CardSize, getCardPadding } from '../../layoutConfig';
+import { CardHeight, CardSize, getCardPadding, getKpiAmountOffsetClass, getKpiHeroSizeClass, normalizeDensity } from '../../layoutConfig';
 import { detectRecurringObligations } from '../../lib/transactionUtils';
 import { ContainerIcon } from '../ContainerIcon';
+import { CurrencyDisplay } from '../CurrencyDisplay';
 import { useModalBehavior } from '../../hooks/useModalBehavior';
 
 export interface HomeExpenseItem {
@@ -366,123 +367,102 @@ export const HomeResidenceSpendingCard: React.FC<CardProps> = ({
 
   const CATEGORIES = ['All', 'Mortgage & Rent', 'HOA & Condo', 'Home Insurance', 'Lawn & Care', 'Utilities & Repairs'];
   const titleText = getTitle(cardId, 'Home & Primary Residence Spending');
-  const sliceCount = isH2 ? 1 : isH3 ? (layoutDensity === 'compact' ? 2 : 3) : 5;
+  const sliceCount = isH2 ? 1 : isH3 ? (normalizeDensity(layoutDensity) === 'compact' ? 2 : 3) : 5;
 
   return (
-    <div className={clsx("w-full h-full flex flex-col justify-between relative select-text", padding)}>
-      
-      {/* Header Section */}
-      <div className={clsx("flex-none", !isH1 && "pb-1.5")}>
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-7 h-7 rounded-lg bg-zinc-800/60 border border-white/[0.05] flex items-center justify-center shrink-0">
-              <ContainerIcon iconId={customIcons[cardId]} defaultIcon={Home} className="w-4 h-4 text-zinc-400" />
-            </div>
-            <div className="min-w-0">
-              <h2 className="font-semibold text-xs sm:text-sm text-[#F4F4F5] leading-tight">
-                <span className="sm:hidden">Home &amp; Residence</span>
-                <span className="hidden sm:inline">{titleText}</span>
-              </h2>
-              {!isH1 && (
-                <p className="text-[11px] text-[#A1A1AA] truncate mt-0.5">
-                  HOA, insurance, rent/mortgage &amp; utilities
-                </p>
-              )}
-            </div>
+    <div className={clsx("w-full h-full flex flex-col relative select-text", padding)}>
+      {/* Band 1: Single-line Header */}
+      <div className="h-5 sm:h-6 flex items-center justify-between gap-1.5 sm:gap-2 shrink-0">
+        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+          <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-[6px] bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] flex items-center justify-center shrink-0">
+            <ContainerIcon iconId={customIcons[cardId]} defaultIcon={Home} className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[var(--pf-ink-muted)]" />
           </div>
-
-          {!isH1 && (
-            <button
-              type="button"
-              onClick={() => setIsModalOpen(true)}
-              aria-label="Add primary residence expense"
-              className="px-2.5 py-1 text-xs font-medium rounded-lg text-zinc-200 bg-zinc-800/70 border border-white/[0.08] hover:bg-zinc-800 hover:text-white transition-colors flex items-center gap-1 shrink-0 whitespace-nowrap cursor-pointer"
-            >
-              <Plus className="w-3.5 h-3.5 text-zinc-400" />
-              <span className="hidden sm:inline">Add Home Expense</span>
-            </button>
-          )}
+          <h2 className="text-[11px] sm:text-xs md:text-sm font-medium text-[var(--pf-ink-sec)] leading-tight truncate whitespace-nowrap">
+            <span className="sm:hidden">Home &amp; Residence</span>
+            <span className="hidden sm:inline">{titleText}</span>
+          </h2>
         </div>
 
-        {/* Compact H1 Summary */}
-        {isH1 ? (
-          <div className="flex items-center justify-between gap-3 pt-1.5 mt-1.5 border-t border-white/[0.06] text-xs">
-            <div className="flex items-baseline gap-1.5 min-w-0">
-              <span className="text-base sm:text-lg font-semibold font-mono tabular-nums text-[#F4F4F5]">
-                ${totalMonthly.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-              </span>
-              <span className="text-[11px] text-[#A1A1AA] shrink-0">/mo</span>
-            </div>
-            <div className="flex items-center gap-2 shrink-0 text-[11px] text-[#A1A1AA] tabular-nums">
-              <span>${totalAnnual.toLocaleString('en-US', { maximumFractionDigits: 0 })}/yr</span>
-              {nextRenewal && (
-                <>
-                  <span>·</span>
-                  <span className="truncate max-w-[120px] text-zinc-300 font-medium">{nextRenewal.name}</span>
-                </>
-              )}
-            </div>
-          </div>
-        ) : (
-        /* Stats Row */
-        <div className="grid grid-cols-2 sm:grid-cols-3 divide-x divide-white/[0.06] mt-2 pt-2 border-t border-white/[0.06]">
-          <div className="pr-3 min-w-0">
-            <div className="text-[10px] font-medium uppercase tracking-wider text-[#A1A1AA] truncate">
-              Monthly Home
-            </div>
-            <div className="text-base sm:text-lg font-semibold font-mono tabular-nums tracking-tight text-[#F4F4F5] mt-0.5 truncate">
-              ${totalMonthly.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-              <span className="text-xs font-normal text-zinc-500 font-sans ml-1">/mo</span>
-            </div>
-          </div>
-
-          <div className="px-3 min-w-0">
-            <div className="text-[10px] font-medium uppercase tracking-wider text-[#A1A1AA] truncate">
-              Annualized Total
-            </div>
-            <div className="text-base sm:text-lg font-semibold font-mono tabular-nums tracking-tight text-[#F4F4F5] mt-0.5 truncate">
-              ${totalAnnual.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}
-              <span className="text-xs font-normal text-zinc-500 font-sans ml-1">/yr</span>
-            </div>
-          </div>
-
-          <div className="hidden sm:block pl-3 min-w-0">
-              <div className="text-[10px] font-medium uppercase tracking-wider text-[#A1A1AA] truncate">
-                Next Due Date
-              </div>
-              <div className="text-sm font-medium truncate text-[#F4F4F5] mt-0.5">
-                {nextRenewal ? (
-                  <>
-                    <span>{nextRenewal.name}</span>
-                    <span className="text-xs text-zinc-500 ml-1 tabular-nums">({nextRenewal.dueDay}{typeof nextRenewal.dueDay === 'number' ? 'th' : ''})</span>
-                  </>
-                ) : 'None'}
-              </div>
-            </div>
-        </div>
+        {!isH1 && (
+          <button
+            type="button"
+            onClick={() => setIsModalOpen(true)}
+            aria-label="Add primary residence expense"
+            className="px-2 py-0.5 text-[11px] font-medium rounded-md text-zinc-200 bg-zinc-800/70 border border-white/[0.08] hover:bg-zinc-800 hover:text-white transition-colors flex items-center gap-1 shrink-0 whitespace-nowrap cursor-pointer"
+          >
+            <Plus className="w-3 h-3 text-zinc-400" />
+            <span className="hidden sm:inline">Add Home Expense</span>
+          </button>
         )}
       </div>
+
+      {/* Band 2: Canonical Top-Left Hero Amount */}
+      <div className={clsx(getKpiAmountOffsetClass(layoutDensity), "flex items-baseline justify-between gap-2 shrink-0 min-w-0")}>
+        <div className="inline-flex items-baseline min-w-0">
+          <CurrencyDisplay
+            value={totalMonthly}
+            animate
+            compactLargeOnMobile={false}
+            className={clsx(getKpiHeroSizeClass(cardHeight), "font-semibold text-[var(--pf-ink)]")}
+          />
+          <span className="text-[11px] sm:text-xs font-medium text-[var(--pf-ink-muted)] ml-1">/mo</span>
+        </div>
+        <span className="text-[10.5px] sm:text-[11px] text-[var(--pf-ink-muted)] tabular-nums truncate shrink-0">
+          ${totalAnnual.toLocaleString('en-US', { maximumFractionDigits: 0 })}/yr
+        </span>
+      </div>
+
+      {/* Band 3 / Secondary Metadata */}
+      {isH1 ? (
+        <div className="mt-auto pt-0.5 flex items-center justify-between gap-2 text-[10.5px] sm:text-[11px] leading-tight text-[var(--pf-ink-muted)] tabular-nums shrink-0">
+          <span className="truncate">HOA, insurance, rent &amp; utilities</span>
+          {nextRenewal && (
+            <span className="truncate max-w-[120px] text-zinc-300 font-medium shrink-0">Next: {nextRenewal.name}</span>
+          )}
+        </div>
+      ) : (
+        <div className="flex items-center justify-between gap-2 mt-1 pb-1.5 text-[11px] text-[var(--pf-ink-muted)] shrink-0 min-w-0">
+          <span className={clsx("truncate", nextRenewal && "hidden sm:inline")}>HOA, insurance, rent/mortgage &amp; utilities</span>
+          {nextRenewal && (
+            <span className="truncate text-zinc-300 tabular-nums">
+              Next: <strong className="font-medium text-[var(--pf-ink)]">{nextRenewal.name}</strong> ({nextRenewal.dueDay}{typeof nextRenewal.dueDay === 'number' ? 'th' : ''})
+            </span>
+          )}
+        </div>
+      )}
 
       {/* Filter / Search Bar (H2, H3, H4) */}
       {!isH1 && (
         <div className="flex-none py-1.5 border-t border-white/[0.06] flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center justify-between gap-2 min-w-0">
-          {/* Category Tabs */}
-          <div className="w-full max-w-full min-w-0 sm:w-auto flex items-center gap-1 p-0.5 bg-zinc-900/90 border border-white/[0.06] rounded-lg overflow-x-auto overflow-y-hidden no-scrollbar">
-            {CATEGORIES.map(cat => (
-              <button
-                type="button"
-                key={cat}
-                onClick={() => setSelectedCategory(cat)}
-                className={clsx(
-                  "px-2.5 py-1 text-xs font-medium rounded-md whitespace-nowrap shrink-0 transition-colors cursor-pointer",
-                  selectedCategory === cat
-                    ? "bg-zinc-800 text-[#F4F4F5] shadow-xs"
-                    : "text-[#A1A1AA] hover:text-zinc-200"
-                )}
-              >
-                {cat}
-              </button>
-            ))}
+          {/* Category Tabs with horizontal scroll fade cue */}
+          <div className="relative w-full max-w-full min-w-0 sm:flex-1">
+            <div className={clsx(
+              "w-full flex items-center gap-0.5 p-0.5 bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] rounded-lg overflow-x-auto overflow-y-hidden no-scrollbar",
+              cardWidth === 'large' ? "pr-4 xl:pr-0.5" : "pr-4"
+            )}>
+              {CATEGORIES.map(cat => (
+                <button
+                  type="button"
+                  key={cat}
+                  onClick={() => setSelectedCategory(cat)}
+                  className={clsx(
+                    "px-2 py-0.5 text-[11px] font-medium rounded-md whitespace-nowrap shrink-0 transition-colors cursor-pointer",
+                    selectedCategory === cat
+                      ? "bg-zinc-800 text-[#F4F4F5] shadow-xs"
+                      : "text-[#A1A1AA] hover:text-zinc-200"
+                  )}
+                >
+                  {cat}
+                </button>
+              ))}
+            </div>
+            <div
+              className={clsx(
+                "pointer-events-none absolute right-0.5 top-0.5 bottom-0.5 w-4 rounded-r-md bg-gradient-to-l from-[var(--pf-surface-alt)] via-[var(--pf-surface-alt)]/80 to-transparent",
+                cardWidth === 'large' && "xl:hidden"
+              )}
+              aria-hidden="true"
+            />
           </div>
 
           {/* Search & Sort */}
@@ -565,7 +545,7 @@ export const HomeResidenceSpendingCard: React.FC<CardProps> = ({
 
                   <div className="flex items-center gap-2.5 flex-none">
                     <div className="text-right">
-                      <div className="font-semibold text-xs sm:text-sm font-mono tabular-nums text-[#F4F4F5]">
+                      <div className="font-semibold text-xs sm:text-sm tabular-nums text-[#F4F4F5]">
                         ${item.amount.toFixed(2)}
                       </div>
                       <div className="text-[10px] text-zinc-500">

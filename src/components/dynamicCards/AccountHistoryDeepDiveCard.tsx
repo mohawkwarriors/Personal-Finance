@@ -6,7 +6,7 @@ import {
 } from 'lucide-react';
 import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip, CartesianGrid } from 'recharts';
 import clsx from 'clsx';
-import { CardHeight, CardSize, getCardPadding } from '../../layoutConfig';
+import { CardHeight, CardSize, getCardPadding, getKpiAmountOffsetClass, getKpiHeroSizeClass } from '../../layoutConfig';
 import {
   PlotGranularity,
   PlotGranularityBar,
@@ -416,7 +416,7 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
       )}
 
       {/* Account Balance KPI & Metadata row */}
-      <div className={clsx("flex flex-wrap items-baseline justify-between gap-1.5 sm:gap-2 shrink-0", isH1 ? "my-auto" : "my-1.5 sm:my-2")}>
+      <div className={clsx("flex flex-wrap items-baseline justify-between gap-1.5 sm:gap-2 shrink-0", getKpiAmountOffsetClass(layoutDensity), !isH1 && "mb-1.5 sm:mb-2")}>
         <div className="min-w-0">
           <div className="flex items-baseline gap-2 sm:gap-2.5 flex-wrap">
             <CurrencyDisplay
@@ -425,10 +425,9 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
               instant={Boolean(scrubPoint)}
               compactLargeOnMobile={false}
               className={clsx(
-                isH1 ? "text-lg sm:text-xl" : "text-xl sm:text-3xl",
-                "kpi-value font-semibold text-[#F4F4F5] leading-tight"
+                getKpiHeroSizeClass(effectiveHeight),
+                "font-semibold text-[var(--pf-ink)]"
               )}
-              centsClassName="text-[0.65em] font-medium text-zinc-500 opacity-100"
             />
 
             <span className={clsx(

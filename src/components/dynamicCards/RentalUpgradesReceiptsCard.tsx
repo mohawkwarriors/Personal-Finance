@@ -31,7 +31,7 @@ import {
   Loader2,
 } from 'lucide-react';
 import clsx from 'clsx';
-import { CardHeight, CardSize, getCardPadding } from '../../layoutConfig';
+import { CardHeight, CardSize, getCardPadding, getKpiAmountOffsetClass, getKpiHeroSizeClass } from '../../layoutConfig';
 import { PropertyUpgrade, RentalProperty, UpgradeCategory, TaxTreatmentType } from '../../types/rental';
 import { calculateTaxUpgradeSummary } from '../../lib/rentalStorage';
 import { useModalBehavior } from '../../hooks/useModalBehavior';
@@ -188,7 +188,7 @@ ${upgrades
           </div>
           <div className="min-w-0">
             <span className="text-[10px] text-[#A1A1AA] uppercase tracking-wider block font-medium">CapEx Upgrades</span>
-            <span className="text-sm sm:text-lg font-bold text-emerald-400 font-mono">
+            <span className="text-sm sm:text-lg font-bold text-emerald-400 tabular-nums">
               +${summary.basisAdditions.toLocaleString()} Basis
             </span>
           </div>
@@ -271,14 +271,14 @@ ${upgrades
       <div className={clsx("grid grid-cols-3 gap-2 shrink-0", (isH2 || height === 3) ? "mb-1.5" : "mb-2 sm:mb-3")}>
         <div className={clsx("rounded-xl bg-[#18181B] border border-[#27272A]", (isH2 || height === 3) ? "p-1.5 sm:p-2" : "p-2 sm:p-2.5")}>
           <span className="text-[10px] text-[#A1A1AA] uppercase font-medium tracking-wider block">Total Spent</span>
-          <span className="text-sm sm:text-base font-bold text-[#F4F4F5] font-mono mt-0.5 block">
+          <span className="text-sm sm:text-base font-bold text-[#F4F4F5] tabular-nums mt-0.5 block">
             ${summary.totalSpent.toLocaleString()}
           </span>
         </div>
 
         <div className={clsx("rounded-xl bg-[#18181B] border border-emerald-500/20", (isH2 || height === 3) ? "p-1.5 sm:p-2" : "p-2 sm:p-2.5")}>
           <span className="text-[10px] text-emerald-400 uppercase font-medium tracking-wider block">Basis Increase</span>
-          <span className="text-sm sm:text-base font-bold text-emerald-400 font-mono mt-0.5 block">
+          <span className="text-sm sm:text-base font-bold text-emerald-400 tabular-nums mt-0.5 block">
             +${summary.basisAdditions.toLocaleString()}
           </span>
         </div>
@@ -286,7 +286,7 @@ ${upgrades
         <div className={clsx("rounded-xl bg-[#18181B] border border-purple-500/20", (isH2 || height === 3) ? "p-1.5 sm:p-2" : "p-2 sm:p-2.5")}>
           <span className="text-[10px] text-purple-400 uppercase font-medium tracking-wider block">Receipts</span>
           <div className="flex items-center gap-1 mt-0.5">
-            <span className="text-sm sm:text-base font-bold text-[#F4F4F5] font-mono">
+            <span className="text-sm sm:text-base font-bold text-[#F4F4F5] tabular-nums">
               {summary.receiptsCount}/{summary.upgradesCount}
             </span>
             {summary.receiptsCount === summary.upgradesCount && summary.upgradesCount > 0 && (
@@ -389,7 +389,7 @@ ${upgrades
                   {/* Right: Cost & Receipt / Actions */}
                   <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
                     <div className="text-right">
-                      <span className="font-mono font-bold text-xs sm:text-sm text-[#F4F4F5] block">
+                      <span className="tabular-nums font-bold text-xs sm:text-sm text-[#F4F4F5] block">
                         ${upgrade.totalCost.toLocaleString()}
                       </span>
                       <span className="text-[9px] text-[#71717A] block">{upgrade.taxYear}</span>
@@ -542,13 +542,13 @@ ${upgrades
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="p-3 rounded-xl bg-[#27272A]/50 border border-[#3F3F46]">
                   <span className="text-[#A1A1AA] block font-medium">Original Purchase Price</span>
-                  <span className="text-base font-bold text-[#F4F4F5] font-mono">
+                  <span className="text-base font-bold text-[#F4F4F5] tabular-nums">
                     ${property.purchasePrice.toLocaleString()}
                   </span>
                 </div>
                 <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20">
                   <span className="text-emerald-400 block font-medium">Adjusted Depreciable Cost Basis</span>
-                  <span className="text-base font-bold text-emerald-400 font-mono">
+                  <span className="text-base font-bold text-emerald-400 tabular-nums">
                     ${Math.max(0, (Number(property.purchasePrice) || 0) - (Number(property.landValue) || 0) + summary.basisAdditions).toLocaleString()}
                   </span>
                   <span className="text-[10px] text-[#A1A1AA]">
@@ -563,7 +563,7 @@ ${upgrades
                 <div className="space-y-1.5">
                   <div className="flex justify-between py-1 border-b border-[#27272A]">
                     <span className="text-[#A1A1AA]">Form 4562 (27.5-Yr Residential Depreciation Basis):</span>
-                    <span className="font-semibold text-emerald-400 font-mono">
+                    <span className="font-semibold text-emerald-400 tabular-nums">
                       +${summary.basisAdditions.toLocaleString()}
                     </span>
                   </div>
@@ -571,13 +571,13 @@ ${upgrades
                     <span className="text-[#A1A1AA]">
                       Schedule E Line 19 (De Minimis Safe Harbor 100% Write-Off):
                     </span>
-                    <span className="font-semibold text-blue-400 font-mono">
+                    <span className="font-semibold text-blue-400 tabular-nums">
                       -${summary.deMinimisDeduction.toLocaleString()}
                     </span>
                   </div>
                   <div className="flex justify-between py-1">
                     <span className="text-[#A1A1AA]">Total Receipts Documented for IRS Audit Defense:</span>
-                    <span className="font-semibold text-purple-300 font-mono">
+                    <span className="font-semibold text-purple-300 tabular-nums">
                       {summary.receiptsCount} of {summary.upgradesCount} items
                     </span>
                   </div>
@@ -599,7 +599,7 @@ ${upgrades
                         </div>
                       </div>
                       <div className="text-right shrink-0">
-                        <div className="font-mono font-bold text-[#F4F4F5]">${u.totalCost.toLocaleString()}</div>
+                        <div className="tabular-nums font-bold text-[#F4F4F5]">${u.totalCost.toLocaleString()}</div>
                         <div className="text-[10px] text-emerald-400">
                           {getTaxTreatmentShortPill(u.taxTreatment)}
                         </div>
@@ -1141,13 +1141,13 @@ function ReceiptLightboxModal({ upgrade, property, onClose }: ReceiptLightboxMod
             </div>
             <div className="flex items-center justify-between">
               <span className="text-[#A1A1AA]">Invoice / Receipt #:</span>
-              <span className="font-mono font-semibold text-emerald-400">
+              <span className="tabular-nums font-semibold text-emerald-400">
                 {upgrade.invoiceOrReceiptNumber || 'N/A'}
               </span>
             </div>
             <div className="flex items-center justify-between">
               <span className="text-[#A1A1AA]">Total Amount Paid:</span>
-              <span className="font-mono font-bold text-base text-[#F4F4F5]">
+              <span className="tabular-nums font-bold text-base text-[#F4F4F5]">
                 ${upgrade.totalCost.toLocaleString('en-US', { minimumFractionDigits: 2 })}
               </span>
             </div>
@@ -1260,7 +1260,7 @@ function ReceiptLightboxModal({ upgrade, property, onClose }: ReceiptLightboxMod
               File: {receipt?.fileName || 'digital_receipt_slip.pdf'}
             </span>
             {receipt?.fileSize && (
-              <span className="text-[10px] text-zinc-500 font-mono shrink-0">
+              <span className="text-[10px] text-zinc-500 tabular-nums shrink-0">
                 ({(receipt.fileSize / 1024).toFixed(0)} KB)
               </span>
             )}
@@ -1378,32 +1378,36 @@ export function RentalStatUpgradesTaxCard({
   layoutDensity?: string;
 }) {
   const padding = getCardPadding(height, layoutDensity);
+  const amountOffset = getKpiAmountOffsetClass(layoutDensity);
+  const heroSizeClass = getKpiHeroSizeClass(height);
   const summary = calculateTaxUpgradeSummary(upgrades);
-  const isH1 = height === 1;
   return (
-    <div className={clsx("w-full h-full flex flex-col justify-between select-text min-w-0", padding)}>
-      <div className="flex items-center justify-between gap-1.5 sm:gap-2 min-w-0">
-        <span className="text-[11px] sm:text-xs text-[#A1A1AA] uppercase font-semibold tracking-wider truncate">
-          <span className="sm:hidden">Upgrades</span>
-          <span className="hidden sm:inline">Upgrades &amp; Tax Basis</span>
-        </span>
-        <div className="w-6 h-6 sm:w-7 sm:h-7 rounded-lg bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-400 shrink-0">
-          <Hammer className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
+    <div className={clsx("w-full h-full flex flex-col select-text min-w-0", padding)}>
+      <div className="h-5 sm:h-6 flex items-center justify-between gap-1.5 sm:gap-2 min-w-0 shrink-0">
+        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+          <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-[6px] bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-400 shrink-0">
+            <Hammer className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
+          </div>
+          <span className="text-[11px] sm:text-xs md:text-sm font-medium text-[var(--pf-ink-sec)] truncate whitespace-nowrap">
+            <span className="sm:hidden">Upgrades</span>
+            <span className="hidden sm:inline">Upgrades &amp; Tax Basis</span>
+          </span>
         </div>
       </div>
-      <div className="flex flex-col sm:flex-row sm:items-baseline sm:justify-between gap-0.5 sm:gap-2 min-w-0">
-        <span className={clsx(isH1 ? "text-base sm:text-xl" : "text-xl sm:text-2xl", "font-bold text-amber-400 font-mono shrink-0 whitespace-nowrap leading-tight")}>
-          <CurrencyDisplay
-            value={summary.totalSpent}
-            showSign="always"
-            showCents={false}
-            animate
-            compactLargeOnMobile={false}
-          />
-        </span>
-        <span className="text-[10px] text-emerald-400 font-semibold min-w-0 truncate sm:text-right">
-          +${summary.basisAdditions.toLocaleString()} Basis ({summary.receiptsCount})
-        </span>
+
+      <div className={clsx(amountOffset, "flex items-baseline shrink-0 min-w-0")}>
+        <CurrencyDisplay
+          value={summary.totalSpent}
+          showSign="always"
+          showCents={false}
+          animate
+          compactLargeOnMobile={false}
+          className={clsx(heroSizeClass, "font-semibold text-amber-400")}
+        />
+      </div>
+
+      <div className="mt-auto pt-0.5 text-[10.5px] sm:text-[11px] leading-tight text-emerald-400 font-medium tabular-nums truncate shrink-0">
+        +${summary.basisAdditions.toLocaleString()} Basis ({summary.receiptsCount})
       </div>
     </div>
   );

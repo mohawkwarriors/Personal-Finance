@@ -1013,22 +1013,33 @@ th,
 }
 .pf-odo-slot {
   display: inline-block;
-  height: 1.2em;
-  overflow: hidden;
-  vertical-align: -0.15em;
+  position: relative;
+  overflow: clip;
+  line-height: 1.15;
+  vertical-align: baseline;
+  text-box: normal;
+}
+.pf-odo-phantom {
+  visibility: hidden;
+  display: inline;
+  line-height: 1.15;
+  text-box: normal;
 }
 .pf-odo-reel {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
   display: flex;
   flex-direction: column;
-  line-height: 1.2em;
+  line-height: 1.15;
   transition: transform 420ms var(--pf-ease-expressive);
 }
 .pf-odo-reel > span {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  height: 1.2em;
-  line-height: 1.2em;
+  display: block;
+  height: 1.15em;
+  line-height: 1.15;
+  text-align: center;
   flex-shrink: 0;
   text-box: normal;
 }
@@ -1146,7 +1157,7 @@ th,
   }
   .bento-card .text-\[16px\] {
     font-size: 19px !important;
-    line-height: 1.2;
+    line-height: 1.15;
   }
   .bento-card h2.text-xs {
     font-size: 14.5px !important;
@@ -1179,4 +1190,14 @@ th,
     font-size: 13.75px !important;
     line-height: 1.42;
   }
+}
+
+/* Lock currency & KPI hero line-height to exact 1.15 odometer step across desktop & mobile */
+.kpi-hero,
+.bento-card .kpi-hero {
+  line-height: 1.15;
+  text-box: normal;
+}
+.kpi-hero * {
+  text-box: normal;
 }
