@@ -146,6 +146,7 @@ import {
 import { DynamicAccountCard } from './dynamicCards/DynamicAccountCard';
 import { AccountHistoryDeepDiveCard } from './dynamicCards/AccountHistoryDeepDiveCard';
 import { InflowOutflowSankeyCard } from './dynamicCards/InflowOutflowSankeyCard';
+import { WealthStatTelemetryCard } from './dynamicCards/WealthStatTelemetryCard';
 import { RentalProperty, MaintenanceExpense, PropertyUpgrade } from '../types/rental';
 import { loadRentalProperties, calculateRentalMetrics } from '../lib/rentalStorage';
 
@@ -1820,106 +1821,207 @@ export function renderCardComponent(
     // ----------------------------------------------------
     case 'ov_stat_networth': {
       const netWorthVal = computedNetWorth;
+      const assetsVal = computedTotalAssets;
+      const liabVal = computedTotalLiabilities;
+      const rentalTotal = rentalPropsList.reduce((sum, p) => sum + (Number(p.estimatedMarketValue) || 0), 0);
+      const nwSeries =
+        Array.isArray(props.netWorthData) && props.netWorthData.length >= 2
+          ? props.netWorthData.map((d: any) => Number(d.netWorth ?? d.value ?? d.amount ?? 0))
+          : Array.isArray(props.assetsLiabilitiesMonthlyData)
+            ? props.assetsLiabilitiesMonthlyData.map((d: any) => (Number(d.assets) || 0) - Math.abs(Number(d.liabilities) || 0))
+            : [];
+
+      const fmtShort = (v: number) => {
+        const s = v < 0 ? '-' : '';
+        const a = Math.abs(v);
+        if (a >= 1_000_000) return `${s}$${(a / 1_000_000).toFixed(2)}M`;
+        if (a >= 1_000) return `${s}$${(a / 1_000).toFixed(1)}k`;
+        return `${s}$${Math.round(a).toLocaleString('en-US')}`;
+      };
+
+      const rawBuckets = [
+        { id: 'nw_ret', name: 'Retirement', amount: props.retirementTotalBalance || retirementTotal, dotColor: 'var(--pf-pos)' },
+        { id: 'nw_inv', name: 'Investments', amount: investTotal, dotColor: 'var(--pf-accent)' },
+        { id: 'nw_cash', name: 'Liquid Cash', amount: realLiquidCash, dotColor: 'var(--pf-ochre)' },
+        ...(rentalTotal > 0 ? [{ id: 'nw_rent', name: 'Rental Real Estate', amount: rentalTotal, dotColor: 'var(--pf-ink-muted)' }] : []),
+      ]
+        .filter((b) => b.amount > 0)
+        .sort((a, b) => b.amount - a.amount)
+        .map((b) => ({
+          ...b,
+          sharePct: assetsVal > 0 ? (b.amount / assetsVal) * 100 : undefined,
+        }));
 
       return (
-        <div key="ov_stat_networth" className={clsx("w-full h-full flex flex-col select-text", padding)}>
-          <div className="h-5 sm:h-6 flex items-center gap-1.5 sm:gap-2 min-w-0 shrink-0">
-            <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-[6px] bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] flex items-center justify-center shrink-0">
-              <Wallet className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[var(--pf-ink-muted)]" />
-            </div>
-            <span className="text-[11px] sm:text-xs md:text-sm font-medium truncate whitespace-nowrap text-[var(--pf-ink-sec)]">
-              {getTitle('ov_stat_networth', 'Net Worth')}
-            </span>
-          </div>
-
-          <div className={clsx(amountOffset, "flex items-baseline shrink-0 min-w-0")}>
-            <CurrencyDisplay
-              value={netWorthVal}
-              animate
-              showDeltaBadge
-              className={clsx(heroSizeClass, "font-semibold text-[var(--pf-ink)]")}
-            />
-          </div>
-        </div>
+        <WealthStatTelemetryCard
+          key="ov_stat_networth"
+          cardId="ov_stat_networth"
+          title={getTitle('ov_stat_networth', 'Net Worth')}
+          icon={<Wallet className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[var(--pf-ink-muted)]" />}
+          value={netWorthVal}
+          cardHeight={cardHeight}
+          cardWidth={cardWidth}
+          layoutDensity={props.layoutDensity}
+          seriesPoints={nwSeries}
+          accentColorToken="var(--pf-pos)"
+          splitPair={[
+            { label: 'Assets', amount: assetsVal, displayValue: fmtShort(assetsVal), colorToken: 'var(--pf-pos)' },
+            { label: 'Debt', amount: liabVal, displayValue: liabVal > 0 ? `-${fmtShort(liabVal)}` : '$0', colorToken: 'var(--pf-neg)' },
+          ]}
+          ledgerRows={rawBuckets}
+        />
       );
     }
 
     case 'ov_stat_cash': {
       const cashVal = realLiquidCash;
+      const checkingTotal = liquidAccounts
+        .filter((a: any) => (a.type || '').toLowerCase().includes('checking') || (a.name || '').toLowerCase().includes('checking'))
+        .reduce((s: number, a: any) => s + Math.max(0, Number(a.balance) || 0), 0);
+      const savingsTotal = Math.max(0, cashVal - checkingTotal);
+      const cashSeries = Array.isArray(props.cashMonthlyData)
+        ? props.cashMonthlyData.map((d: any) => Number(d.amount ?? d.balance ?? d.total ?? 0))
+        : [];
+      const fmtShort = (v: number) =>
+        Math.abs(v) >= 1_000_000
+          ? `$${(v / 1_000_000).toFixed(2)}M`
+          : Math.abs(v) >= 1_000
+            ? `$${(v / 1_000).toFixed(1)}k`
+            : `$${Math.round(v).toLocaleString('en-US')}`;
+
+      const sortedCash = [...liquidAccounts]
+        .filter((a: any) => (Number(a.balance) || 0) > 0)
+        .sort((a: any, b: any) => (Number(b.balance) || 0) - (Number(a.balance) || 0))
+        .map((a: any, idx: number) => ({
+          id: String(a.id || `cash_${idx}`),
+          name: a.name || 'Cash Account',
+          amount: Number(a.balance) || 0,
+          sharePct: cashVal > 0 ? ((Number(a.balance) || 0) / cashVal) * 100 : undefined,
+          dotColor: idx === 0 ? 'var(--pf-pos)' : 'var(--pf-accent)',
+        }));
 
       return (
-        <div key="ov_stat_cash" className={clsx("w-full h-full flex flex-col select-text", padding)}>
-          <div className="h-5 sm:h-6 flex items-center gap-1.5 sm:gap-2 min-w-0 shrink-0">
-            <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-[6px] bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] flex items-center justify-center shrink-0">
-              <Banknote className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[var(--pf-ink-muted)]" />
-            </div>
-            <span className="text-[11px] sm:text-xs md:text-sm font-medium truncate whitespace-nowrap text-[var(--pf-ink-sec)]">
-              {getTitle('ov_stat_cash', 'Cash Balance')}
-            </span>
-          </div>
-
-          <div className={clsx(amountOffset, "flex items-baseline shrink-0 min-w-0")}>
-            <CurrencyDisplay
-              value={cashVal}
-              animate
-              showDeltaBadge
-              className={clsx(heroSizeClass, "font-semibold text-[var(--pf-ink)]")}
-            />
-          </div>
-        </div>
+        <WealthStatTelemetryCard
+          key="ov_stat_cash"
+          cardId="ov_stat_cash"
+          title={getTitle('ov_stat_cash', 'Cash Balance')}
+          icon={<Banknote className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[var(--pf-ink-muted)]" />}
+          value={cashVal}
+          cardHeight={cardHeight}
+          cardWidth={cardWidth}
+          layoutDensity={props.layoutDensity}
+          seriesPoints={cashSeries}
+          accentColorToken="var(--pf-pos)"
+          splitPair={[
+            { label: 'Savings', amount: savingsTotal, displayValue: fmtShort(savingsTotal), colorToken: 'var(--pf-pos)' },
+            { label: 'Checking', amount: checkingTotal, displayValue: fmtShort(checkingTotal), colorToken: 'var(--pf-accent)' },
+          ]}
+          ledgerRows={sortedCash}
+        />
       );
     }
 
     case 'ov_stat_investments': {
       const displayTotal = investTotal;
+      const invSeries = Array.isArray(props.nonRetirementInvestmentsMonthlyData)
+        ? props.nonRetirementInvestmentsMonthlyData.map((d: any) => Number(d.total ?? d.amount ?? d.balance ?? 0))
+        : [];
+      const sortedInv = [...investAccounts]
+        .filter((a: any) => (Number(a.balance) || 0) > 0)
+        .sort((a: any, b: any) => (Number(b.balance) || 0) - (Number(a.balance) || 0));
+      const topInv = sortedInv[0];
+      const topInvVal = topInv ? Number(topInv.balance) || 0 : 0;
+      const otherInvVal = Math.max(0, displayTotal - topInvVal);
+      const fmtShort = (v: number) =>
+        Math.abs(v) >= 1_000_000
+          ? `$${(v / 1_000_000).toFixed(2)}M`
+          : Math.abs(v) >= 1_000
+            ? `$${(v / 1_000).toFixed(1)}k`
+            : `$${Math.round(v).toLocaleString('en-US')}`;
 
       return (
-        <div key="ov_stat_investments" className={clsx("w-full h-full flex flex-col select-text", padding)}>
-          <div className="h-5 sm:h-6 flex items-center gap-1.5 sm:gap-2 min-w-0 shrink-0">
-            <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-[6px] bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] flex items-center justify-center shrink-0">
-              <LineChart className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[var(--pf-ink-muted)]" />
-            </div>
-            <span className="text-[11px] sm:text-xs md:text-sm font-medium truncate whitespace-nowrap text-[var(--pf-ink-sec)]">
-              {getTitle('ov_stat_investments', 'Investments')}
-            </span>
-          </div>
-
-          <div className={clsx(amountOffset, "flex items-baseline shrink-0 min-w-0")}>
-            <CurrencyDisplay
-              value={displayTotal}
-              animate
-              showDeltaBadge
-              className={clsx(heroSizeClass, "font-semibold text-[var(--pf-ink)]")}
-            />
-          </div>
-        </div>
+        <WealthStatTelemetryCard
+          key="ov_stat_investments"
+          cardId="ov_stat_investments"
+          title={getTitle('ov_stat_investments', 'Investments')}
+          icon={<LineChart className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[var(--pf-ink-muted)]" />}
+          value={displayTotal}
+          cardHeight={cardHeight}
+          cardWidth={cardWidth}
+          layoutDensity={props.layoutDensity}
+          seriesPoints={invSeries}
+          accentColorToken="var(--pf-accent)"
+          splitPair={[
+            { label: 'Top Acct', amount: topInvVal, displayValue: fmtShort(topInvVal), colorToken: 'var(--pf-accent)' },
+            { label: 'Other', amount: otherInvVal, displayValue: fmtShort(otherInvVal), colorToken: 'var(--pf-pos)' },
+          ]}
+          ledgerRows={sortedInv.map((a: any, idx: number) => ({
+            id: String(a.id || `inv_${idx}`),
+            name: a.name || 'Brokerage Account',
+            amount: Number(a.balance) || 0,
+            sharePct: displayTotal > 0 ? ((Number(a.balance) || 0) / displayTotal) * 100 : undefined,
+            dotColor: idx === 0 ? 'var(--pf-accent)' : 'var(--pf-pos)',
+          }))}
+        />
       );
     }
 
     case 'ov_stat_retirement': {
       const retTotal = props.retirementTotalBalance || retirementTotal;
       const displayTotal = retTotal;
+      const retAccts =
+        Array.isArray(props.retirementAccountsList) && props.retirementAccountsList.length > 0
+          ? props.retirementAccountsList
+          : retirementAccounts;
+      const isRothAccount = (a: any) => {
+        const t = `${a.type || ''} ${a.name || ''}`.toLowerCase();
+        return t.includes('roth');
+      };
+      const rothTotal = retAccts
+        .filter(isRothAccount)
+        .reduce((s: number, a: any) => s + Math.max(0, Number(a.balance) || 0), 0);
+      const employerTotal = Math.max(0, displayTotal - rothTotal);
+      const retSeries = Array.isArray(props.retirementMonthlyData)
+        ? props.retirementMonthlyData.map((d: any) =>
+            Number(d.total ?? (Number(d.employerPlans) || 0) + (Number(d.rothIRAs) || 0))
+          )
+        : [];
+      const fmtShort = (v: number) =>
+        Math.abs(v) >= 1_000_000
+          ? `$${(v / 1_000_000).toFixed(2)}M`
+          : Math.abs(v) >= 1_000
+            ? `$${(v / 1_000).toFixed(1)}k`
+            : `$${Math.round(v).toLocaleString('en-US')}`;
+
+      const sortedRet = [...retAccts]
+        .filter((a: any) => (Number(a.balance) || 0) > 0)
+        .sort((a: any, b: any) => (Number(b.balance) || 0) - (Number(a.balance) || 0))
+        .map((a: any, idx: number) => ({
+          id: String(a.id || `ret_${idx}`),
+          name: a.name || 'Retirement Plan',
+          amount: Number(a.balance) || 0,
+          sharePct: displayTotal > 0 ? ((Number(a.balance) || 0) / displayTotal) * 100 : undefined,
+          dotColor: isRothAccount(a) ? 'var(--pf-accent)' : 'var(--pf-pos)',
+        }));
 
       return (
-        <div key="ov_stat_retirement" className={clsx("w-full h-full flex flex-col select-text", padding)}>
-          <div className="h-5 sm:h-6 flex items-center gap-1.5 sm:gap-2 min-w-0 shrink-0">
-            <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-[6px] bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] flex items-center justify-center shrink-0">
-              <PiggyBank className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[var(--pf-ink-muted)]" />
-            </div>
-            <span className="text-[11px] sm:text-xs md:text-sm font-medium truncate whitespace-nowrap text-[var(--pf-ink-sec)]">
-              {getTitle('ov_stat_retirement', 'Retirement')}
-            </span>
-          </div>
-
-          <div className={clsx(amountOffset, "flex items-baseline shrink-0 min-w-0")}>
-            <CurrencyDisplay
-              value={displayTotal}
-              animate
-              showDeltaBadge
-              className={clsx(heroSizeClass, "font-semibold text-[var(--pf-ink)]")}
-            />
-          </div>
-        </div>
+        <WealthStatTelemetryCard
+          key="ov_stat_retirement"
+          cardId="ov_stat_retirement"
+          title={getTitle('ov_stat_retirement', 'Retirement')}
+          icon={<PiggyBank className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[var(--pf-ink-muted)]" />}
+          value={displayTotal}
+          cardHeight={cardHeight}
+          cardWidth={cardWidth}
+          layoutDensity={props.layoutDensity}
+          seriesPoints={retSeries}
+          accentColorToken="var(--pf-pos)"
+          splitPair={[
+            { label: '401(k)', amount: employerTotal, displayValue: fmtShort(employerTotal), colorToken: 'var(--pf-pos)' },
+            { label: 'Roth IRA', amount: rothTotal, displayValue: fmtShort(rothTotal), colorToken: 'var(--pf-accent)' },
+          ]}
+          ledgerRows={sortedRet}
+        />
       );
     }
 
