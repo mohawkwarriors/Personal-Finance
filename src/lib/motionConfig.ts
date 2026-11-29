@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 /**
  * Calibrated Expressive & Fluid spring physics (matched to approved Expressive preset):
@@ -71,36 +71,62 @@ export const CardRevealContext = React.createContext<CardRevealState>({
   delayMs: 40,
 });
 
-// Shared module-level subscription so multiple cards never attach duplicate MediaQueryList listeners
+// App-level motion preference ('full' by default so OS desktop settings like Windows
+// "Animation effects: Off" do not suppress dashboard graph/odometer animations;
+// users can still opt into reduced motion via setMotionPreference('reduced')).
+export type MotionPreference = 'full' | 'reduced';
+const MOTION_PREF_STORAGE_KEY = 'pf_motion_preference';
+
 type Listener = (reduced: boolean) => void;
 const reducedMotionListeners = new Set<Listener>();
-let mediaQueryList: MediaQueryList | null = null;
-let cachedReducedMotion = false;
-let initializedMediaQuery = false;
+let cachedMotionPreference: MotionPreference = 'full';
+let initializedMotionPreference = false;
 
-function initReducedMotionQuery() {
-  if (initializedMediaQuery || typeof window === 'undefined' || !window.matchMedia) return;
-  initializedMediaQuery = true;
-  mediaQueryList = window.matchMedia('(prefers-reduced-motion: reduce)');
-  cachedReducedMotion = mediaQueryList.matches;
-  const onChange = (e: MediaQueryListEvent) => {
-    cachedReducedMotion = e.matches;
-    reducedMotionListeners.forEach((fn) => fn(cachedReducedMotion));
-  };
-  mediaQueryList.addEventListener('change', onChange);
+function syncDocumentMotionAttr(pref: MotionPreference) {
+  if (typeof document === 'undefined') return;
+  document.documentElement.setAttribute('data-motion', pref);
+}
+
+function initMotionPreference() {
+  if (initializedMotionPreference || typeof window === 'undefined') return;
+  initializedMotionPreference = true;
+  try {
+    const saved = window.localStorage?.getItem(MOTION_PREF_STORAGE_KEY);
+    cachedMotionPreference = saved === 'reduced' ? 'reduced' : 'full';
+  } catch {
+    cachedMotionPreference = 'full';
+  }
+  syncDocumentMotionAttr(cachedMotionPreference);
+}
+
+export function getMotionPreference(): MotionPreference {
+  initMotionPreference();
+  return cachedMotionPreference;
+}
+
+export function setMotionPreference(pref: MotionPreference): void {
+  initMotionPreference();
+  cachedMotionPreference = pref;
+  try {
+    window.localStorage?.setItem(MOTION_PREF_STORAGE_KEY, pref);
+  } catch {}
+  syncDocumentMotionAttr(pref);
+  const isReduced = pref === 'reduced';
+  reducedMotionListeners.forEach((fn) => fn(isReduced));
 }
 
 export function getPrefersReducedMotion(): boolean {
-  initReducedMotionQuery();
-  return cachedReducedMotion;
+  initMotionPreference();
+  return cachedMotionPreference === 'reduced';
 }
 
 export function usePrefersReducedMotion(): boolean {
   const [reduced, setReduced] = useState<boolean>(() => getPrefersReducedMotion());
 
   useEffect(() => {
-    initReducedMotionQuery();
-    setReduced(cachedReducedMotion);
+    initMotionPreference();
+    const isReduced = cachedMotionPreference === 'reduced';
+    setReduced(isReduced);
     reducedMotionListeners.add(setReduced);
     return () => {
       reducedMotionListeners.delete(setReduced);
@@ -108,4 +134,36 @@ export function usePrefersReducedMotion(): boolean {
   }, []);
 
   return reduced;
+}
+
+/**
+ * Triggers an alternating CSS GPU chart-wipe wave ('a' | 'b') whenever interactive chart
+ * controls (timeframe, account filter, horizon, granularity, view mode) change AFTER initial mount.
+ * Auto-clears after settling so window resizes never cause stray replays.
+ */
+export function useChartReplayWave(triggerKey: string | number): 'a' | 'b' | undefined {
+  const prefersReducedMotion = usePrefersReducedMotion();
+  const prevKeyRef = useRef<string | number>(triggerKey);
+  const [wave, setWave] = useState<number>(0);
+
+  useLayoutEffect(() => {
+    if (prevKeyRef.current === triggerKey) return;
+    prevKeyRef.current = triggerKey;
+    if (prefersReducedMotion) {
+      setWave(0);
+      return;
+    }
+    setWave((w) => w + 1);
+  }, [triggerKey, prefersReducedMotion]);
+
+  useEffect(() => {
+    if (wave <= 0) return;
+    const timer = window.setTimeout(() => {
+      setWave((cur) => (cur === wave ? 0 : cur));
+    }, 860);
+    return () => window.clearTimeout(timer);
+  }, [wave]);
+
+  if (prefersReducedMotion || wave <= 0) return undefined;
+  return wave % 2 === 1 ? 'a' : 'b';
 }

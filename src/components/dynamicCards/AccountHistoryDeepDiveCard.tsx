@@ -21,6 +21,7 @@ import {
 import { getAccountCategory, getAccountOwnership, AccountClassificationMap, AccountOwnershipMap } from '../../lib/accountClassification';
 import { SegmentedPillControl } from '../SegmentedPillControl';
 import { CurrencyDisplay } from '../CurrencyDisplay';
+import { useChartReplayWave } from '../../lib/motionConfig';
 
 const DEEP_DIVE_TF_OPTIONS = [
   { id: 'YTD' as const, label: 'YTD' },
@@ -346,6 +347,7 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
 
   const owner = selectedAccount ? getAccountOwnership(selectedAccount, ownership) : null;
   const ownerLabel = owner === 'saahir' ? 'Saahir' : owner === 'yasmeen' ? 'Yasmeen' : owner === 'joint' ? 'Joint' : null;
+  const chartReplayWave = useChartReplayWave(`${timeframe}|${selectedAccountId}|${granularity}`);
 
   return (
     <div className={clsx("w-full h-full flex flex-col justify-between select-text relative", padding)}>
@@ -503,7 +505,10 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
 
       {/* Chart Canvas: CLEAN AREA CHART with live scrubbing */}
       {!isH1 && (
-        <div className="w-full h-[180px] md:h-auto md:flex-1 md:min-h-0 relative">
+        <div
+          data-chart-wave={chartReplayWave}
+          className="w-full h-[180px] md:h-auto md:flex-1 md:min-h-0 relative"
+        >
           <ResponsiveContainer width="100%" height="100%" debounce={60}>
             <AreaChart
               data={trajectoryData}

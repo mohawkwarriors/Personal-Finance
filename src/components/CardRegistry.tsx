@@ -41,6 +41,7 @@ import { CardHeight, CardSize, getCardPadding as getGlobalCardPadding, getKpiAmo
 import { getAccountCategory, getAccountOwnership, isAssetAccount, isLiabilityAccount, AccountClassificationMap, AccountOwnershipMap } from '../lib/accountClassification';
 import { makeCurrencyAxisFormatter } from '../lib/chartPlottingUtils';
 import { SegmentedPillControl } from './SegmentedPillControl';
+import { useChartReplayWave } from '../lib/motionConfig';
 const lazyNamed = <T extends React.ComponentType<any>>(
   loader: () => Promise<Record<string, any>>,
   exportName: string
@@ -304,6 +305,7 @@ const SpendTrendOverlaysCard: React.FC<{
   getTitle: (id: string, fallback: string) => string;
 }> = ({ props, cardHeight, cardWidth, padding, THEME, getTitle }) => {
   const [showAverageLine, setShowAverageLine] = React.useState<boolean>(true);
+  const spendChartWave = useChartReplayWave(props.spendingTimeframe);
 
   const isH1 = cardHeight === 1;
 
@@ -361,7 +363,7 @@ const SpendTrendOverlaysCard: React.FC<{
           </div>
         </div>
       ) : (
-        <div className="w-full h-[185px] md:h-auto md:flex-1 md:min-h-0 relative">
+        <div data-chart-wave={spendChartWave} className="w-full h-[185px] md:h-auto md:flex-1 md:min-h-0 relative">
           <ResponsiveContainer width="100%" height="100%" debounce={60}>
             <BarChart data={props.filteredSpendingMonthlyData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
               <XAxis dataKey="month" stroke="#27272A" tick={{ fill: '#A1A1AA', fontSize: 11 }} axisLine={false} tickLine={false} minTickGap={18} />

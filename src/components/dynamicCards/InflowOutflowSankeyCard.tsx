@@ -23,6 +23,7 @@ import {
   getAccountOwnership,
 } from '../../lib/accountClassification';
 import { RentalProperty } from '../../types/rental';
+import { useChartReplayWave } from '../../lib/motionConfig';
 import { calculateRentalMetrics, loadRentalProperties } from '../../lib/rentalStorage';
 
 type SankeyPeriodMode = 'live' | '12m';
@@ -143,6 +144,7 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
     const isLight = THEME?.mode === 'light';
 
     const [periodMode, setPeriodMode] = useState<SankeyPeriodMode>('12m');
+    const sankeyReplayWave = useChartReplayWave(periodMode);
     const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null);
     const [isNarrowViewport, setIsNarrowViewport] = useState<boolean>(() =>
       typeof window !== 'undefined' ? window.matchMedia('(max-width: 1023px)').matches : false
@@ -1311,7 +1313,7 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
           })()
         ) : (
           /* Desktop Heights 2, 3, 4: Full-Bleed Hero SVG Sankey Flow Diagram */
-          <div className="w-full flex-1 min-h-0 relative flex items-center justify-center overflow-hidden">
+          <div data-chart-wave={sankeyReplayWave} className="w-full flex-1 min-h-0 relative flex items-center justify-center overflow-hidden">
             <svg
               viewBox={`0 0 ${svgLayout.W} ${svgLayout.H}`}
               preserveAspectRatio="xMidYMid meet"

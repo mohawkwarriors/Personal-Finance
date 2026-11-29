@@ -3,7 +3,7 @@ import { motion, AnimatePresence, MotionConfig } from 'framer-motion';
 import { RefreshCw, AlertTriangle, Wallet, CheckCircle2, ExternalLink, X, ShieldCheck, Layers, Sliders, Settings, Sparkles, Sun, Moon } from 'lucide-react';
 import clsx from 'clsx';
 import { format, formatDistanceToNow } from 'date-fns';
-import { SPRING_MODAL, BACKDROP_ENTER, EXIT_FAST, TabActivationContext } from './lib/motionConfig';
+import { SPRING_MODAL, BACKDROP_ENTER, EXIT_FAST, TabActivationContext, usePrefersReducedMotion } from './lib/motionConfig';
 import { LayoutConfig, loadLayoutConfig, saveLayoutConfig, flushPendingLayoutSave, parseLayoutConfigObject, hasPersistedLayoutConfig, DisplayDensity, normalizeDensity, DEFAULT_LAYOUT, getCardDefinitionsWithDynamicAccounts } from './layoutConfig';
 import { CardRenderProps } from './components/CardRegistry';
 import type { LearnedCategoryRule } from './components/modals/MonthlyExpenseTaggingModal';
@@ -2551,8 +2551,10 @@ export default function App() {
     [simpleFinStatus?.lastSyncedAt]
   );
 
+  const prefersReducedMotion = usePrefersReducedMotion();
+
   return (
-    <MotionConfig reducedMotion="user">
+    <MotionConfig reducedMotion={prefersReducedMotion ? 'always' : 'never'}>
     <div
       className={clsx(
         "min-h-dvh font-sans antialiased transition-colors duration-200 flex flex-col md:flex-row",

@@ -14,7 +14,7 @@ import {
 import clsx from 'clsx';
 import { AppTabId } from '../types';
 import type { SidebarTabBalanceMap } from './DesktopSidebar';
-import { SPRING_PILL } from '../lib/motionConfig';
+import { SPRING_PILL, getPrefersReducedMotion } from '../lib/motionConfig';
 
 interface MobileBottomNavProps {
   activeTab: AppTabId;
@@ -97,10 +97,8 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = React.memo(functi
   useEffect(() => {
     const activeBtn = buttonRefs.current[activeTab];
     if (!activeBtn) return;
-    const prefersReducedMotion =
-      typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     activeBtn.scrollIntoView({
-      behavior: prefersReducedMotion ? 'auto' : 'smooth',
+      behavior: getPrefersReducedMotion() ? 'auto' : 'smooth',
       inline: 'center',
       block: 'nearest',
     });

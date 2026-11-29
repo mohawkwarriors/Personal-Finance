@@ -16,6 +16,7 @@ import { loadRentalProperties, loadMaintenanceExpenses } from '../../lib/rentalS
 import { makeCurrencyAxisFormatter, useStableGradientId } from '../../lib/chartPlottingUtils';
 import { RentalProperty, MaintenanceExpense } from '../../types/rental';
 import { useModalBehavior } from '../../hooks/useModalBehavior';
+import { useChartReplayWave } from '../../lib/motionConfig';
 
 function formatCompactSignedCurrency(val: number): string {
   const sign = val < 0 ? '-' : '';
@@ -1051,6 +1052,7 @@ export const NetWorthProjectionCard: React.FC<NetWorthProjectionCardProps> = ({
   const totalGainDollar = Math.max(0, Math.round(terminalValExact - exactNetWorth));
 
   const nwProjGradId = useStableGradientId('nwProjGradUnified');
+  const chartReplayWave = useChartReplayWave(`${horizonYears}|${cagrRate}|${monthlyContribution}`);
 
   return (
     <div className={clsx("w-full h-full flex flex-col justify-between select-text relative", padding)}>
@@ -1194,7 +1196,7 @@ export const NetWorthProjectionCard: React.FC<NetWorthProjectionCardProps> = ({
         </div>
       ) : (
         <div className="w-full flex-1 min-h-0 flex flex-col justify-between gap-1">
-          <div className="w-full h-[175px] md:h-auto md:flex-1 md:min-h-0 relative">
+          <div data-chart-wave={chartReplayWave} className="w-full h-[175px] md:h-auto md:flex-1 md:min-h-0 relative">
             <ResponsiveContainer width="100%" height="100%" debounce={60}>
               <AreaChart data={dynamicProjectionData} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
                 <defs>

@@ -27,6 +27,7 @@ import { calculateRentalMetrics } from '../../lib/rentalStorage';
 import { makeCurrencyAxisFormatter, useStableGradientId } from '../../lib/chartPlottingUtils';
 import { useModalBehavior } from '../../hooks/useModalBehavior';
 import { getLocalIsoDate, parseLocalDate } from '../../lib/transactionUtils';
+import { useChartReplayWave } from '../../lib/motionConfig';
 
 interface RentalCardProps {
   key?: React.Key;
@@ -1651,6 +1652,7 @@ export function RentalCashflowTrendCard({
 }: RentalCardProps) {
   const padding = getCardPadding(height, layoutDensity);
   const [chartType, setChartType] = useState<'area' | 'bar'>('area');
+  const cashflowChartWave = useChartReplayWave(chartType);
   const metrics = calculateRentalMetrics(property, upgrades, maintenanceExpenses);
   const cashflowGradId = useStableGradientId('colorCashflow');
   const isCash = property.monthlyMortgagePI === 0;
@@ -1795,7 +1797,7 @@ export function RentalCashflowTrendCard({
       )}
 
       {/* Responsive Graph Container */}
-      <div className="w-full h-[185px] md:h-auto md:flex-1 md:min-h-0 mt-1 relative">
+      <div data-chart-wave={cashflowChartWave} className="w-full h-[185px] md:h-auto md:flex-1 md:min-h-0 mt-1 relative">
         <ResponsiveContainer width="100%" height="100%" debounce={60}>
           {chartType === 'area' ? (
             <AreaChart data={chartData} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
@@ -1905,6 +1907,7 @@ export function RentalEquityOverTimeCard({
 }: RentalCardProps) {
   const padding = getCardPadding(height, layoutDensity);
   const [timeframe, setTimeframe] = useState<'5yr' | '10yr' | '30yr'>('10yr');
+  const equityChartWave = useChartReplayWave(timeframe);
   const metrics = calculateRentalMetrics(property, upgrades, maintenanceExpenses);
   const equityGradId = useStableGradientId('colorEquity');
   const loanGradId = useStableGradientId('colorLoan');
@@ -2065,7 +2068,7 @@ export function RentalEquityOverTimeCard({
       )}
 
       {/* Chart Canvas */}
-      <div className="w-full h-[185px] md:h-auto md:flex-1 md:min-h-0 mt-1 relative">
+      <div data-chart-wave={equityChartWave} className="w-full h-[185px] md:h-auto md:flex-1 md:min-h-0 mt-1 relative">
         <ResponsiveContainer width="100%" height="100%" debounce={60}>
           <AreaChart data={projectionData} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
             <defs>

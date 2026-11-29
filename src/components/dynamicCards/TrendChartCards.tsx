@@ -19,6 +19,7 @@ import {
 } from '../../lib/chartPlottingUtils';
 import { useModalBehavior } from '../../hooks/useModalBehavior';
 import { SegmentedPillControl } from '../SegmentedPillControl';
+import { useChartReplayWave } from '../../lib/motionConfig';
 
 const TF_OPTIONS = [
   { id: 'YTD' as const, label: 'YTD' },
@@ -308,6 +309,7 @@ interface AssetsLiabilitiesHistoryCardProps extends CommonProps {
 
 export const AssetsLiabilitiesHistoryCard: React.FC<AssetsLiabilitiesHistoryCardProps> = React.memo(function AssetsLiabilitiesHistoryCard(props) {
   const { cardHeight, THEME, accountsList, classifications, isSimpleFinConnected, padding, isH1, getTitle, rentalProperties = [] } = props;
+  const chartReplayWave = useChartReplayWave(props.netWorthTimeframe);
 
   const hasLiveAccounts = accountsList.length > 0;
   const candidateAccounts = useMemo(() => {
@@ -482,7 +484,7 @@ export const AssetsLiabilitiesHistoryCard: React.FC<AssetsLiabilitiesHistoryCard
           </div>
         </div>
       ) : (
-        <div className="w-full h-[185px] md:h-auto md:flex-1 md:min-h-0 relative">
+        <div data-chart-wave={chartReplayWave} className="w-full h-[185px] md:h-auto md:flex-1 md:min-h-0 relative">
           <ResponsiveContainer width="100%" height="100%" debounce={60}>
             <BarChart data={scaledData} margin={{ top: 5, right: 10, left: 0, bottom: 0 }}>
               <XAxis dataKey="month" stroke="#27272A" tick={{ fill: '#A1A1AA', fontSize: 11 }} axisLine={false} tickLine={false} minTickGap={22} />
@@ -552,6 +554,7 @@ export const CashMonthlyTrendCard: React.FC<CashMonthlyTrendCardProps> = React.m
     return getSavedPlotGranularity('cash_monthly_trend', 'monthly');
   });
   const cashGradId = useStableGradientId('cashGradientDynamic');
+  const cashChartWave = useChartReplayWave(`${props.cashTimeframe}|${granularity}`);
 
   useEffect(() => {
     const onSync = () => setGranularity(getSavedPlotGranularity('cash_monthly_trend', 'monthly'));
@@ -706,7 +709,7 @@ export const CashMonthlyTrendCard: React.FC<CashMonthlyTrendCardProps> = React.m
           </div>
         </div>
       ) : (
-        <div className="w-full h-[185px] md:h-auto md:flex-1 md:min-h-0 relative">
+        <div data-chart-wave={cashChartWave} className="w-full h-[185px] md:h-auto md:flex-1 md:min-h-0 relative">
           <ResponsiveContainer width="100%" height="100%" debounce={60}>
             <AreaChart data={scaledData} margin={{ top: 5, right: 10, left: 0, bottom: 0 }}>
               <defs>
@@ -784,6 +787,7 @@ export const InvestPortfolioTrendCard: React.FC<InvestPortfolioTrendCardProps> =
   const invSaahirGradId = useStableGradientId('invNonRetSaahirGradDynamic');
   const invYasmeenGradId = useStableGradientId('invNonRetYasmeenGradDynamic');
   const invJointGradId = useStableGradientId('invNonRetJointGradDynamic');
+  const invChartWave = useChartReplayWave(`${props.investmentsTimeframe}|${granularity}|${props.investmentsViewMode}`);
 
   useEffect(() => {
     const onSync = () => setGranularity(getSavedPlotGranularity('inv_portfolio_trend', 'monthly'));
@@ -969,7 +973,7 @@ export const InvestPortfolioTrendCard: React.FC<InvestPortfolioTrendCardProps> =
           </div>
         </div>
       ) : (
-        <div className="w-full h-[185px] md:h-auto md:flex-1 md:min-h-0 relative">
+        <div data-chart-wave={invChartWave} className="w-full h-[185px] md:h-auto md:flex-1 md:min-h-0 relative">
           <ResponsiveContainer width="100%" height="100%" debounce={60}>
             <AreaChart data={scaledData} margin={{ top: 5, right: 10, left: 0, bottom: 0 }}>
               <defs>
@@ -1133,6 +1137,7 @@ export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProp
   const retTotalGradId = useStableGradientId('invRetTotalGradDynamic');
   const retEmpGradId = useStableGradientId('invRetEmployerGradDynamic');
   const retRothGradId = useStableGradientId('invRetRothGradDynamic');
+  const retChartWave = useChartReplayWave(`${props.retirementTimeframe}|${granularity}|${cardPersonFilter}|${props.retirementViewMode}`);
 
   useEffect(() => {
     const onSync = () => setGranularity(getSavedPlotGranularity('inv_retirement_bento', 'monthly'));
@@ -1375,7 +1380,7 @@ export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProp
           </div>
         </div>
       ) : (
-        <div className="w-full h-[185px] md:h-auto md:flex-1 md:min-h-0 relative">
+        <div data-chart-wave={retChartWave} className="w-full h-[185px] md:h-auto md:flex-1 md:min-h-0 relative">
           <ResponsiveContainer width="100%" height="100%" debounce={60}>
             <AreaChart data={scaledData} margin={{ top: 5, right: 10, left: 0, bottom: 0 }}>
               <defs>
@@ -1469,6 +1474,7 @@ export const RetirementProjectionCard: React.FC<RetirementProjectionCardProps> =
   const [isOptionsOpen, setIsOptionsOpen] = useState(false);
   const retProjNestGradId = useStableGradientId('invRetProjNestGrad');
   const retProjContribGradId = useStableGradientId('invRetProjContribGrad');
+  const retProjChartWave = useChartReplayWave(`${props.retirementTargetYear}|${props.retirementAnnualReturn}`);
 
   const currentYear = new Date().getFullYear();
   const targetYear = props.retirementTargetYear || 2055;
@@ -1595,7 +1601,7 @@ export const RetirementProjectionCard: React.FC<RetirementProjectionCardProps> =
           </div>
         </div>
       ) : (
-        <div className="w-full h-[185px] md:h-auto md:flex-1 md:min-h-0 relative">
+        <div data-chart-wave={retProjChartWave} className="w-full h-[185px] md:h-auto md:flex-1 md:min-h-0 relative">
           <ResponsiveContainer width="100%" height="100%" debounce={60}>
             <AreaChart data={props.retirementProjectionData} margin={{ top: 5, right: 10, left: 0, bottom: 0 }}>
               <defs>

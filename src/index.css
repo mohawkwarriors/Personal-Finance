@@ -813,6 +813,16 @@ th,
 .bento-card[data-card-wave="b"] .pf-sankey-flow {
   animation: pfChartWipeB 780ms var(--pf-ease-chart) var(--card-chart-delay, 80ms) backwards;
 }
+[data-chart-wave="a"] .recharts-area,
+[data-chart-wave="a"] .recharts-line,
+[data-chart-wave="a"] .pf-sankey-flow {
+  animation: pfChartWipeA 620ms var(--pf-ease-chart) 0ms backwards;
+}
+[data-chart-wave="b"] .recharts-area,
+[data-chart-wave="b"] .recharts-line,
+[data-chart-wave="b"] .pf-sankey-flow {
+  animation: pfChartWipeB 620ms var(--pf-ease-chart) 0ms backwards;
+}
 
 @keyframes pfBarGrowA {
   from { transform: scaleY(0.04); opacity: 0.2; }
@@ -832,6 +842,16 @@ th,
   transform-origin: center bottom;
   animation: pfBarGrowB 640ms var(--pf-ease-spring-meter) var(--card-chart-delay, 80ms) backwards;
 }
+[data-chart-wave="a"] .recharts-bar-rectangle {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation: pfBarGrowA 540ms var(--pf-ease-spring-meter) 0ms backwards;
+}
+[data-chart-wave="b"] .recharts-bar-rectangle {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation: pfBarGrowB 540ms var(--pf-ease-spring-meter) 0ms backwards;
+}
 .bento-card[data-card-wave] .recharts-bar-rectangle:nth-child(2)  { animation-delay: calc(var(--card-chart-delay, 80ms) + 28ms); }
 .bento-card[data-card-wave] .recharts-bar-rectangle:nth-child(3)  { animation-delay: calc(var(--card-chart-delay, 80ms) + 56ms); }
 .bento-card[data-card-wave] .recharts-bar-rectangle:nth-child(4)  { animation-delay: calc(var(--card-chart-delay, 80ms) + 84ms); }
@@ -848,6 +868,19 @@ th,
 .bento-card[data-card-wave] .recharts-bar-rectangle:nth-child(15) { animation-delay: calc(var(--card-chart-delay, 80ms) + 392ms); }
 .bento-card[data-card-wave] .recharts-bar-rectangle:nth-child(16) { animation-delay: calc(var(--card-chart-delay, 80ms) + 420ms); }
 .bento-card[data-card-wave] .recharts-bar-rectangle:nth-child(n+17) { animation-delay: calc(var(--card-chart-delay, 80ms) + 448ms); }
+
+[data-chart-wave] .recharts-bar-rectangle:nth-child(2)  { animation-delay: 22ms; }
+[data-chart-wave] .recharts-bar-rectangle:nth-child(3)  { animation-delay: 44ms; }
+[data-chart-wave] .recharts-bar-rectangle:nth-child(4)  { animation-delay: 66ms; }
+[data-chart-wave] .recharts-bar-rectangle:nth-child(5)  { animation-delay: 88ms; }
+[data-chart-wave] .recharts-bar-rectangle:nth-child(6)  { animation-delay: 110ms; }
+[data-chart-wave] .recharts-bar-rectangle:nth-child(7)  { animation-delay: 132ms; }
+[data-chart-wave] .recharts-bar-rectangle:nth-child(8)  { animation-delay: 154ms; }
+[data-chart-wave] .recharts-bar-rectangle:nth-child(9)  { animation-delay: 176ms; }
+[data-chart-wave] .recharts-bar-rectangle:nth-child(10) { animation-delay: 198ms; }
+[data-chart-wave] .recharts-bar-rectangle:nth-child(11) { animation-delay: 220ms; }
+[data-chart-wave] .recharts-bar-rectangle:nth-child(12) { animation-delay: 242ms; }
+[data-chart-wave] .recharts-bar-rectangle:nth-child(n+13) { animation-delay: 264ms; }
 
 @keyframes pfPieBloomA {
   from { transform: scale(0.72) rotate(-48deg); opacity: 0; }
@@ -1050,18 +1083,18 @@ th,
   animation: pfOdoRollB 760ms var(--pf-ease-chart) var(--odo-delay, 60ms) backwards;
 }
 
-/* Global reduced-motion accessibility guarantee */
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    animation-delay: 0ms !important;
-    transition-duration: 0.01ms !important;
-    scroll-behavior: auto !important;
-  }
-  .pf-card-body-enter {
-    animation: none !important;
-  }
+/* App-controlled reduced-motion mode (avoids OS desktop settings like Windows Animation effects: Off nuking dashboard charts/odometers) */
+html[data-motion="reduced"] *,
+html[data-motion="reduced"] *::before,
+html[data-motion="reduced"] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  animation-delay: 0ms !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+html[data-motion="reduced"] .pf-card-body-enter {
+  animation: none !important;
 }
 
 /* Hide scrollbars while allowing touch scrolling */
