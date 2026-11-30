@@ -140,7 +140,7 @@ export const GroupedCreditCardsCard: React.FC<GroupedCardProps> = React.memo(fun
               <div className="pf-meter-bar w-full h-full">
                 <div
                   className={clsx(
-                    "w-full h-full rounded-full origin-left transition-transform duration-500 ease-[var(--pf-ease-spring-meter)]",
+                    "w-full h-full rounded-full origin-left transition-transform duration-[350ms] ease-[var(--pf-ease-spring-meter)]",
                     utilization < 10 ? "bg-[var(--pf-pos)]" : utilization < 30 ? "bg-[var(--pf-accent)]" : "bg-[var(--pf-ochre)]"
                   )}
                   style={{ transform: `scaleX(${Math.min(1, Math.max(0.02, utilization / 100))})` }}
@@ -171,7 +171,7 @@ export const GroupedCreditCardsCard: React.FC<GroupedCardProps> = React.memo(fun
               <div className="pf-meter-bar w-full h-full">
                 <div
                   className={clsx(
-                    "w-full h-full rounded-full origin-left transition-transform duration-500 ease-[var(--pf-ease-spring-meter)]",
+                    "w-full h-full rounded-full origin-left transition-transform duration-[350ms] ease-[var(--pf-ease-spring-meter)]",
                     utilization < 10 ? "bg-[var(--pf-pos)]" : utilization < 30 ? "bg-[var(--pf-accent)]" : "bg-[var(--pf-ochre)]"
                   )}
                   style={{ transform: `scaleX(${Math.min(1, Math.max(0.02, utilization / 100))})` }}

@@ -748,7 +748,7 @@ th,
   to { opacity: 1; transform: translateY(0); }
 }
 .animate-fadeIn {
-  animation: fadeIn 180ms ease-out backwards;
+  animation: fadeIn 126ms ease-out backwards;
 }
 
 /* =========================================================================
@@ -787,11 +787,11 @@ th,
 }
 
 .bento-card[data-card-enter="a"] {
-  animation: pfCardEnterA 340ms var(--pf-ease-expressive) var(--card-enter-delay, 0ms) backwards;
+  animation: pfCardEnterA 238ms var(--pf-ease-expressive) var(--card-enter-delay, 0ms) backwards;
 }
 
 .bento-card[data-card-enter="b"] {
-  animation: pfCardEnterB 340ms var(--pf-ease-expressive) var(--card-enter-delay, 0ms) backwards;
+  animation: pfCardEnterB 238ms var(--pf-ease-expressive) var(--card-enter-delay, 0ms) backwards;
 }
 
 /* Expressive GPU Graph Draw / Cascade / Bloom / Meter on EVERY tab switch & viewport reveal */
@@ -806,22 +806,22 @@ th,
 .bento-card[data-card-wave="a"] .recharts-area,
 .bento-card[data-card-wave="a"] .recharts-line,
 .bento-card[data-card-wave="a"] .pf-sankey-flow {
-  animation: pfChartWipeA 780ms var(--pf-ease-chart) var(--card-chart-delay, 80ms) backwards;
+  animation: pfChartWipeA 546ms var(--pf-ease-chart) var(--card-chart-delay, 56ms) backwards;
 }
 .bento-card[data-card-wave="b"] .recharts-area,
 .bento-card[data-card-wave="b"] .recharts-line,
 .bento-card[data-card-wave="b"] .pf-sankey-flow {
-  animation: pfChartWipeB 780ms var(--pf-ease-chart) var(--card-chart-delay, 80ms) backwards;
+  animation: pfChartWipeB 546ms var(--pf-ease-chart) var(--card-chart-delay, 56ms) backwards;
 }
 [data-chart-wave="a"] .recharts-area,
 [data-chart-wave="a"] .recharts-line,
 [data-chart-wave="a"] .pf-sankey-flow {
-  animation: pfChartWipeA 620ms var(--pf-ease-chart) 0ms backwards;
+  animation: pfChartWipeA 434ms var(--pf-ease-chart) 0ms backwards;
 }
 [data-chart-wave="b"] .recharts-area,
 [data-chart-wave="b"] .recharts-line,
 [data-chart-wave="b"] .pf-sankey-flow {
-  animation: pfChartWipeB 620ms var(--pf-ease-chart) 0ms backwards;
+  animation: pfChartWipeB 434ms var(--pf-ease-chart) 0ms backwards;
 }
 
 @keyframes pfBarGrowA {
@@ -835,22 +835,22 @@ th,
 .bento-card[data-card-wave="a"] .recharts-bar-rectangle {
   transform-box: fill-box;
   transform-origin: center bottom;
-  animation: pfBarGrowA 640ms var(--pf-ease-spring-meter) var(--card-chart-delay, 80ms) backwards;
+  animation: pfBarGrowA 448ms var(--pf-ease-spring-meter) var(--card-chart-delay, 56ms) backwards;
 }
 .bento-card[data-card-wave="b"] .recharts-bar-rectangle {
   transform-box: fill-box;
   transform-origin: center bottom;
-  animation: pfBarGrowB 640ms var(--pf-ease-spring-meter) var(--card-chart-delay, 80ms) backwards;
+  animation: pfBarGrowB 448ms var(--pf-ease-spring-meter) var(--card-chart-delay, 56ms) backwards;
 }
 [data-chart-wave="a"] .recharts-bar-rectangle {
   transform-box: fill-box;
   transform-origin: center bottom;
-  animation: pfBarGrowA 540ms var(--pf-ease-spring-meter) 0ms backwards;
+  animation: pfBarGrowA 378ms var(--pf-ease-spring-meter) 0ms backwards;
 }
 [data-chart-wave="b"] .recharts-bar-rectangle {
   transform-box: fill-box;
   transform-origin: center bottom;
-  animation: pfBarGrowB 540ms var(--pf-ease-spring-meter) 0ms backwards;
+  animation: pfBarGrowB 378ms var(--pf-ease-spring-meter) 0ms backwards;
 }
 .bento-card[data-card-wave] .recharts-bar-rectangle:nth-child(2)  { animation-delay: calc(var(--card-chart-delay, 80ms) + 28ms); }
 .bento-card[data-card-wave] .recharts-bar-rectangle:nth-child(3)  { animation-delay: calc(var(--card-chart-delay, 80ms) + 56ms); }
@@ -893,12 +893,12 @@ th,
 .bento-card[data-card-wave="a"] .recharts-pie {
   transform-box: fill-box;
   transform-origin: center;
-  animation: pfPieBloomA 720ms var(--pf-ease-chart) var(--card-chart-delay, 80ms) backwards;
+  animation: pfPieBloomA 504ms var(--pf-ease-chart) var(--card-chart-delay, 56ms) backwards;
 }
 .bento-card[data-card-wave="b"] .recharts-pie {
   transform-box: fill-box;
   transform-origin: center;
-  animation: pfPieBloomB 720ms var(--pf-ease-chart) var(--card-chart-delay, 80ms) backwards;
+  animation: pfPieBloomB 504ms var(--pf-ease-chart) var(--card-chart-delay, 56ms) backwards;
 }
 
 @keyframes pfMeterGrowA {
@@ -913,10 +913,10 @@ th,
   transform-origin: left center;
 }
 .bento-card[data-card-wave="a"] .pf-meter-bar {
-  animation: pfMeterGrowA 680ms var(--pf-ease-spring-meter) var(--card-chart-delay, 90ms) backwards;
+  animation: pfMeterGrowA 476ms var(--pf-ease-spring-meter) var(--card-chart-delay, 63ms) backwards;
 }
 .bento-card[data-card-wave="b"] .pf-meter-bar {
-  animation: pfMeterGrowB 680ms var(--pf-ease-spring-meter) var(--card-chart-delay, 90ms) backwards;
+  animation: pfMeterGrowB 476ms var(--pf-ease-spring-meter) var(--card-chart-delay, 63ms) backwards;
 }
 
 @keyframes pfCardBodyEnter {
@@ -930,7 +930,7 @@ th,
   }
 }
 .pf-card-body-enter {
-  animation: pfCardBodyEnter 240ms var(--pf-ease-expressive) backwards;
+  animation: pfCardBodyEnter 168ms var(--pf-ease-expressive) backwards;
 }
 
 @keyframes pfTitleExpressive {
@@ -946,7 +946,7 @@ th,
   }
 }
 .pf-title-expressive {
-  animation: pfTitleExpressive 280ms var(--pf-ease-expressive) backwards;
+  animation: pfTitleExpressive 196ms var(--pf-ease-expressive) backwards;
 }
 
 @keyframes pfEditBarEnter {
@@ -960,7 +960,7 @@ th,
   }
 }
 .pf-editbar-enter {
-  animation: pfEditBarEnter 180ms var(--pf-ease-expressive) backwards;
+  animation: pfEditBarEnter 126ms var(--pf-ease-expressive) backwards;
 }
 
 @keyframes pfDropIndicatorEnter {
@@ -974,7 +974,7 @@ th,
   }
 }
 .pf-drop-indicator {
-  animation: pfDropIndicatorEnter 160ms var(--pf-ease-expressive) backwards;
+  animation: pfDropIndicatorEnter 112ms var(--pf-ease-expressive) backwards;
 }
 
 @keyframes pfSyncHalo {
@@ -1006,7 +1006,7 @@ th,
 /* Tactile button press micro-interaction */
 .pf-pressable {
   transition-property: transform, color, background-color, border-color, opacity;
-  transition-duration: 140ms;
+  transition-duration: 98ms;
   transition-timing-function: var(--pf-ease-expressive);
 }
 .pf-pressable:active:not(:disabled) {
@@ -1044,7 +1044,7 @@ th,
   display: flex;
   flex-direction: column;
   line-height: 1.15;
-  transition: transform 420ms var(--pf-ease-expressive);
+  transition: transform 294ms var(--pf-ease-expressive);
 }
 .pf-odo-reel > span {
   display: block;
@@ -1055,10 +1055,10 @@ th,
   text-box: normal;
 }
 .pf-odo-reel[data-odo-wave="a"] {
-  animation: pfOdoRollA 760ms var(--pf-ease-chart) var(--odo-delay, 60ms) backwards;
+  animation: pfOdoRollA 532ms var(--pf-ease-chart) var(--odo-delay, 42ms) backwards;
 }
 .pf-odo-reel[data-odo-wave="b"] {
-  animation: pfOdoRollB 760ms var(--pf-ease-chart) var(--odo-delay, 60ms) backwards;
+  animation: pfOdoRollB 532ms var(--pf-ease-chart) var(--odo-delay, 42ms) backwards;
 }
 
 /* App-controlled reduced-motion mode (avoids OS desktop settings like Windows Animation effects: Off nuking dashboard charts/odometers) */

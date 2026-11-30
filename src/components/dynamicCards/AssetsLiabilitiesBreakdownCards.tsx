@@ -212,14 +212,13 @@ export const TotalAssetsBreakdownCard: React.FC<CardProps> = ({
               )}
             >
               {cashTotal > 0 && (
-                <div className="flex items-start gap-2 min-w-0">
-                  <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0 mt-1" />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center justify-between gap-1">
+                <div className="flex flex-col items-center text-center min-w-0">
+                  <div className="min-w-0 w-full">
+                    <div className="flex items-center justify-center gap-1.5">
                       <span className="text-[11px] font-medium text-zinc-400 truncate">Cash</span>
                       <span className="text-[10px] text-zinc-500 tabular-nums shrink-0">{((cashTotal / totalAssets) * 100).toFixed(0)}%</span>
                     </div>
-                    <span className="tabular-nums font-semibold text-[#F4F4F5] text-xs sm:text-sm block truncate mt-0.5">
+                    <span className="tabular-nums font-semibold text-[#F4F4F5] text-xs sm:text-sm block truncate mt-0.5 text-center">
                       ${(cashTotal / 1000).toFixed(1)}k
                     </span>
                   </div>
@@ -227,14 +226,13 @@ export const TotalAssetsBreakdownCard: React.FC<CardProps> = ({
               )}
 
               {investmentsTotal > 0 && (
-                <div className="flex items-start gap-2 min-w-0">
-                  <span className="w-2 h-2 rounded-full bg-indigo-500 shrink-0 mt-1" />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center justify-between gap-1">
+                <div className="flex flex-col items-center text-center min-w-0">
+                  <div className="min-w-0 w-full">
+                    <div className="flex items-center justify-center gap-1.5">
                       <span className="text-[11px] font-medium text-zinc-400 truncate">Investments</span>
                       <span className="text-[10px] text-zinc-500 tabular-nums shrink-0">{((investmentsTotal / totalAssets) * 100).toFixed(0)}%</span>
                     </div>
-                    <span className="tabular-nums font-semibold text-[#F4F4F5] text-xs sm:text-sm block truncate mt-0.5">
+                    <span className="tabular-nums font-semibold text-[#F4F4F5] text-xs sm:text-sm block truncate mt-0.5 text-center">
                       ${(investmentsTotal / 1000).toFixed(1)}k
                     </span>
                   </div>
@@ -242,14 +240,13 @@ export const TotalAssetsBreakdownCard: React.FC<CardProps> = ({
               )}
 
               {retirementTotal > 0 && (
-                <div className="flex items-start gap-2 min-w-0">
-                  <span className="w-2 h-2 rounded-full bg-violet-500 shrink-0 mt-1" />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center justify-between gap-1">
+                <div className="flex flex-col items-center text-center min-w-0">
+                  <div className="min-w-0 w-full">
+                    <div className="flex items-center justify-center gap-1.5">
                       <span className="text-[11px] font-medium text-zinc-400 truncate">Retirement</span>
                       <span className="text-[10px] text-zinc-500 tabular-nums shrink-0">{((retirementTotal / totalAssets) * 100).toFixed(0)}%</span>
                     </div>
-                    <span className="tabular-nums font-semibold text-[#F4F4F5] text-xs sm:text-sm block truncate mt-0.5">
+                    <span className="tabular-nums font-semibold text-[#F4F4F5] text-xs sm:text-sm block truncate mt-0.5 text-center">
                       ${(retirementTotal / 1000).toFixed(1)}k
                     </span>
                   </div>
@@ -257,14 +254,13 @@ export const TotalAssetsBreakdownCard: React.FC<CardProps> = ({
               )}
 
               {rentalRealEstateTotal > 0 && (
-                <div className="flex items-start gap-2 min-w-0">
-                  <span className="w-2 h-2 rounded-full bg-sky-500 shrink-0 mt-1" />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center justify-between gap-1">
+                <div className="flex flex-col items-center text-center min-w-0">
+                  <div className="min-w-0 w-full">
+                    <div className="flex items-center justify-center gap-1.5">
                       <span className="text-[11px] font-medium text-zinc-400 truncate">Rentals</span>
                       <span className="text-[10px] text-zinc-500 tabular-nums shrink-0">{((rentalRealEstateTotal / totalAssets) * 100).toFixed(0)}%</span>
                     </div>
-                    <span className="tabular-nums font-semibold text-[#F4F4F5] text-xs sm:text-sm block truncate mt-0.5">
+                    <span className="tabular-nums font-semibold text-[#F4F4F5] text-xs sm:text-sm block truncate mt-0.5 text-center">
                       ${(rentalRealEstateTotal / 1000).toFixed(1)}k
                     </span>
                   </div>
@@ -272,14 +268,13 @@ export const TotalAssetsBreakdownCard: React.FC<CardProps> = ({
               )}
 
               {otherTotal > 0 && (
-                <div className="flex items-start gap-2 min-w-0">
-                  <span className="w-2 h-2 rounded-full bg-teal-500 shrink-0 mt-1" />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center justify-between gap-1">
+                <div className="flex flex-col items-center text-center min-w-0">
+                  <div className="min-w-0 w-full">
+                    <div className="flex items-center justify-center gap-1.5">
                       <span className="text-[11px] font-medium text-zinc-400 truncate">Other</span>
                       <span className="text-[10px] text-zinc-500 tabular-nums shrink-0">{((otherTotal / totalAssets) * 100).toFixed(0)}%</span>
                     </div>
-                    <span className="tabular-nums font-semibold text-[#F4F4F5] text-xs sm:text-sm block truncate mt-0.5">
+                    <span className="tabular-nums font-semibold text-[#F4F4F5] text-xs sm:text-sm block truncate mt-0.5 text-center">
                       ${(otherTotal / 1000).toFixed(1)}k
                     </span>
                   </div>
@@ -663,14 +658,13 @@ export const TotalLiabilitiesBreakdownCard: React.FC<CardProps> = ({
             {/* Category Legend Underneath */}
             <div className="grid grid-cols-2 xl:grid-cols-4 gap-x-3 gap-y-2 pt-1 w-full">
               {creditTotal > 0 && (
-                <div className="flex items-start gap-2 min-w-0">
-                  <span className="w-2 h-2 rounded-full bg-amber-500 shrink-0 mt-1" />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center justify-between gap-1">
+                <div className="flex flex-col items-center text-center min-w-0">
+                  <div className="min-w-0 w-full">
+                    <div className="flex items-center justify-center gap-1.5">
                       <span className="text-[11px] font-medium text-zinc-400 truncate">Credit Cards</span>
                       <span className="text-[10px] text-zinc-500 tabular-nums shrink-0">{((creditTotal / totalLiabilities) * 100).toFixed(0)}%</span>
                     </div>
-                    <span className="tabular-nums font-semibold text-[#F4F4F5] text-xs sm:text-sm block truncate mt-0.5">
+                    <span className="tabular-nums font-semibold text-[#F4F4F5] text-xs sm:text-sm block truncate mt-0.5 text-center">
                       ${creditTotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                     </span>
                   </div>
@@ -678,14 +672,13 @@ export const TotalLiabilitiesBreakdownCard: React.FC<CardProps> = ({
               )}
 
               {rentTotal > 0 && (
-                <div className="flex items-start gap-2 min-w-0">
-                  <span className="w-2 h-2 rounded-full bg-rose-500 shrink-0 mt-1" />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center justify-between gap-1">
+                <div className="flex flex-col items-center text-center min-w-0">
+                  <div className="min-w-0 w-full">
+                    <div className="flex items-center justify-center gap-1.5">
                       <span className="text-[11px] font-medium text-zinc-400 truncate">Rent</span>
                       <span className="text-[10px] text-zinc-500 tabular-nums shrink-0">{((rentTotal / totalLiabilities) * 100).toFixed(0)}%</span>
                     </div>
-                    <span className="tabular-nums font-semibold text-[#F4F4F5] text-xs sm:text-sm block truncate mt-0.5">
+                    <span className="tabular-nums font-semibold text-[#F4F4F5] text-xs sm:text-sm block truncate mt-0.5 text-center">
                       ${rentTotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                     </span>
                   </div>
@@ -693,14 +686,13 @@ export const TotalLiabilitiesBreakdownCard: React.FC<CardProps> = ({
               )}
 
               {rentalLiabilitiesTotal > 0 && (
-                <div className="flex items-start gap-2 min-w-0">
-                  <span className="w-2 h-2 rounded-full bg-violet-500 shrink-0 mt-1" />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center justify-between gap-1">
+                <div className="flex flex-col items-center text-center min-w-0">
+                  <div className="min-w-0 w-full">
+                    <div className="flex items-center justify-center gap-1.5">
                       <span className="text-[11px] font-medium text-zinc-400 truncate">Rental Debt</span>
                       <span className="text-[10px] text-zinc-500 tabular-nums shrink-0">{((rentalLiabilitiesTotal / totalLiabilities) * 100).toFixed(0)}%</span>
                     </div>
-                    <span className="tabular-nums font-semibold text-[#F4F4F5] text-xs sm:text-sm block truncate mt-0.5">
+                    <span className="tabular-nums font-semibold text-[#F4F4F5] text-xs sm:text-sm block truncate mt-0.5 text-center">
                       ${rentalLiabilitiesTotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                     </span>
                   </div>
@@ -708,14 +700,13 @@ export const TotalLiabilitiesBreakdownCard: React.FC<CardProps> = ({
               )}
 
               {otherTotal > 0 && (
-                <div className="flex items-start gap-2 min-w-0">
-                  <span className="w-2 h-2 rounded-full bg-zinc-500 shrink-0 mt-1" />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center justify-between gap-1">
+                <div className="flex flex-col items-center text-center min-w-0">
+                  <div className="min-w-0 w-full">
+                    <div className="flex items-center justify-center gap-1.5">
                       <span className="text-[11px] font-medium text-zinc-400 truncate">Other</span>
                       <span className="text-[10px] text-zinc-500 tabular-nums shrink-0">{((otherTotal / totalLiabilities) * 100).toFixed(0)}%</span>
                     </div>
-                    <span className="tabular-nums font-semibold text-[#F4F4F5] text-xs sm:text-sm block truncate mt-0.5">
+                    <span className="tabular-nums font-semibold text-[#F4F4F5] text-xs sm:text-sm block truncate mt-0.5 text-center">
                       ${otherTotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                     </span>
                   </div>

@@ -6,7 +6,7 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
  */
 export const SPRING_PILL = {
   type: 'spring' as const,
-  stiffness: 340,
+  stiffness: 575,
   damping: 23,
   mass: 0.78,
 };
@@ -19,26 +19,26 @@ export const SPRING_SNAPPY = {
 
 export const SPRING_MODAL = {
   type: 'spring' as const,
-  stiffness: 340,
+  stiffness: 575,
   damping: 23,
   mass: 0.82,
 };
 
 export const SPRING_SHEET = {
   type: 'spring' as const,
-  stiffness: 340,
-  damping: 26,
+  stiffness: 575,
+  damping: 34,
 };
 
 export const EASE_EXPRESSIVE = [0.16, 1, 0.3, 1] as const;
 
 export const EXIT_FAST = {
-  duration: 0.14,
+  duration: 0.1,
   ease: [0.22, 1, 0.36, 1] as const,
 };
 
 export const BACKDROP_ENTER = {
-  duration: 0.16,
+  duration: 0.11,
   ease: [0.16, 1, 0.3, 1] as const,
 };
 

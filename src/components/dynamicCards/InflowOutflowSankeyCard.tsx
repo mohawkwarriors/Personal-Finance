@@ -1226,9 +1226,6 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
                       />
                     ))}
                   </svg>
-                  <div className="px-3 py-1 rounded-full bg-[var(--pf-surface-alt)] border border-[var(--pf-border-strong)] text-[11px] font-semibold text-[var(--pf-ink)] tabular-nums shadow-xs">
-                    Household Pool · {formatCompactMoney(totalFlowVolume)}/mo
-                  </div>
                   <svg viewBox="0 0 340 24" preserveAspectRatio="none" className="w-full h-5 block overflow-visible" aria-hidden="true">
                     {botRibbons.map((r) => (
                       <path
@@ -1387,19 +1384,6 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
                   fill="var(--pf-ink)"
                   fillOpacity={0.92}
                 />
-                <text
-                  x={svgLayout.centerX + svgLayout.nodeW / 2}
-                  y={isH2 ? 15 : 18}
-                  textAnchor="middle"
-                  fill="var(--pf-ink-sec)"
-                  fontSize={12}
-                  fontWeight={500}
-                >
-                  Household Pool ·{' '}
-                  <tspan fill="var(--pf-ink)" fontWeight={700} className="kpi-value">
-                    {formatCompactMoney(totalFlowVolume)}/mo
-                  </tspan>
-                </text>
               </g>
 
               {/* Left Inflow Nodes & Labels */}

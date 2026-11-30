@@ -368,8 +368,8 @@ const MemoizedCardSlot = React.memo<MemoizedCardSlotProps>(
 
       if (isCurrentlyVisible) {
         const stagger = Math.min(indexRef.current, 5);
-        const cardDelayMs = stagger * 36;
-        const contentDelayMs = cardDelayMs + 80;
+        const cardDelayMs = stagger * 25;
+        const contentDelayMs = cardDelayMs + 56;
         setRevealState({
           enterWave: tabWave,
           chartWave: tabWave,
