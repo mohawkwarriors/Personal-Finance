@@ -1,4 +1,4 @@
-import React, { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useContext, useLayoutEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
 import { usePrefersReducedMotion, CardRevealContext } from '../lib/motionConfig';
 
@@ -12,8 +12,6 @@ interface CurrencyDisplayProps {
   animate?: boolean;
   /** When true (e.g. during live pointer chart scrubbing), updates reels immediately without unmounting them */
   instant?: boolean;
-  /** When true (with animate), flashes a compact zero-reflow delta badge when the value updates after mount */
-  showDeltaBadge?: boolean;
   className?: string;
   centsClassName?: string;
 }
@@ -134,7 +132,6 @@ export const CurrencyDisplay: React.FC<CurrencyDisplayProps> = ({
   compactLargeOnMobile = true,
   animate = false,
   instant = false,
-  showDeltaBadge = false,
   className,
   centsClassName,
 }) => {
@@ -180,29 +177,6 @@ export const CurrencyDisplay: React.FC<CurrencyDisplayProps> = ({
 
   const rollWaveAttr: 'a' | 'b' | undefined =
     useOdometer && !instant && activeRollWave > 0 ? (activeRollWave % 2 === 1 ? 'a' : 'b') : undefined;
-
-  const prevValRef = useRef<number>(safeVal);
-  const [deltaFlash, setDeltaFlash] = useState<{ key: number; diff: number } | null>(null);
-
-  useEffect(() => {
-    const prev = prevValRef.current;
-    prevValRef.current = safeVal;
-    if (!animate || !showDeltaBadge || prefersReducedMotion) {
-      setDeltaFlash(null);
-      return;
-    }
-    const diff = safeVal - prev;
-    if (Math.abs(diff) < 0.01) return;
-    const nextKey = Date.now();
-    setDeltaFlash({ key: nextKey, diff });
-    const timer = window.setTimeout(() => {
-      setDeltaFlash((cur) => (cur && cur.key === nextKey ? null : cur));
-    }, 1700);
-    return () => {
-      window.clearTimeout(timer);
-      setDeltaFlash((cur) => (cur && cur.key === nextKey ? null : cur));
-    };
-  }, [safeVal, animate, showDeltaBadge, prefersReducedMotion]);
 
   let prefix = '';
   if (showSign === 'always') {
@@ -266,21 +240,6 @@ export const CurrencyDisplay: React.FC<CurrencyDisplayProps> = ({
             </span>
           )}
         </>
-      )}
-
-      {deltaFlash && (
-        <span
-          key={deltaFlash.key}
-          aria-hidden="true"
-          className={clsx(
-            'pf-delta-pop hidden sm:inline-block pointer-events-none absolute left-full ml-2 top-1/2 -translate-y-1/2 whitespace-nowrap text-[10px] font-semibold tabular-nums px-1.5 py-0.5 rounded-[4px] border shadow-xs',
-            deltaFlash.diff > 0
-              ? 'bg-[var(--pf-pos-bg)] border-[var(--pf-pos)]/30 text-[var(--pf-pos-ink)]'
-              : 'bg-[var(--pf-neg-bg)] border-[var(--pf-neg)]/30 text-[var(--pf-neg-ink)]'
-          )}
-        >
-          {formatCompactBalance(deltaFlash.diff, true)}
-        </span>
       )}
     </span>
   );

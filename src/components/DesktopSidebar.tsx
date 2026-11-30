@@ -250,17 +250,22 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = React.memo(function
             <span className="absolute left-0 top-1.5 bottom-1.5 w-[2.5px] rounded-full bg-[var(--pf-accent)]" />
           </div>
 
-          {NAV_GROUPS.map((group) => {
+          {NAV_GROUPS.map((group, groupIdx) => {
             const items = group.ids.filter((id) => visibleMap.has(id));
             if (items.length === 0) return null;
 
             return (
               <div key={group.label} className="space-y-0.5">
-                {!collapsed && (
-                  <div className="hidden lg:block px-2 pb-1 text-[12px] font-semibold uppercase tracking-[0.06em] text-[var(--pf-ink-muted)]">
-                    {group.label}
-                  </div>
-                )}
+                {/* Fixed-height group header slot so tab icons stay at the exact same Y coordinate when collapsed */}
+                <div className="hidden lg:flex items-center h-[22px] px-[10px] pb-1">
+                  {!collapsed ? (
+                    <span className="text-[12px] font-semibold uppercase tracking-[0.06em] text-[var(--pf-ink-muted)] leading-none">
+                      {group.label}
+                    </span>
+                  ) : groupIdx > 0 ? (
+                    <span aria-hidden="true" className="w-[19px] h-px bg-[var(--pf-border)]" />
+                  ) : null}
+                </div>
 
                 {items.map((id) => {
                   const label = visibleMap.get(id) || id;
@@ -279,8 +284,8 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = React.memo(function
                       onClick={() => onSelectTab(id)}
                       title={balanceText ? `${label} (${balanceText})` : label}
                       className={clsx(
-                        'pf-pressable relative z-10 w-full flex items-center gap-2 rounded-[6px] px-2 py-2.5 text-[14.4px] leading-snug font-medium transition-colors cursor-pointer',
-                        collapsed ? 'justify-center' : 'justify-center lg:justify-between',
+                        'pf-pressable relative z-10 w-full h-10 flex items-center gap-2 rounded-[6px] px-[10px] text-[14.4px] leading-snug font-medium transition-colors cursor-pointer',
+                        'justify-center lg:justify-between',
                         isActive
                           ? 'text-[var(--pf-active-ink)] font-semibold'
                           : 'text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] hover:bg-[var(--pf-surface-alt)]/70'

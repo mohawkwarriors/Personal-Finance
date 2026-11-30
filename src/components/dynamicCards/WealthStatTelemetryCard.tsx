@@ -286,7 +286,6 @@ export const WealthStatTelemetryCard: React.FC<WealthStatTelemetryCardProps> = R
             <CurrencyDisplay
               value={value}
               animate
-              showDeltaBadge
               className={clsx(heroSizeClass, 'font-semibold text-[var(--pf-ink)] leading-none')}
             />
           </div>

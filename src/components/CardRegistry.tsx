@@ -2100,7 +2100,6 @@ export function renderCardComponent(
               value={inflowVal}
               showSign="always"
               animate
-              showDeltaBadge
               className={clsx(heroSizeClass, "font-semibold text-[var(--pf-ink)] leading-none")}
             />
           </div>
@@ -2124,7 +2123,6 @@ export function renderCardComponent(
             <CurrencyDisplay
               value={realSpending > 0 ? -Math.abs(realSpending) : 0}
               animate
-              showDeltaBadge
               className={clsx(heroSizeClass, "font-semibold text-[var(--pf-ink)] leading-none")}
             />
           </div>
