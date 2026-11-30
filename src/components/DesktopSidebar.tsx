@@ -61,7 +61,7 @@ const NAV_GROUPS: NavGroup[] = [
   { label: 'Flow', ids: ['spending', 'income', 'zakat'] },
 ];
 
-export function renderNavTabIcon(id: AppTabId, className = 'w-4 h-4') {
+export function renderNavTabIcon(id: AppTabId, className = 'w-[19px] h-[19px]') {
   switch (id) {
     case 'overview':
       return <LayoutGrid className={className} />;
@@ -199,8 +199,8 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = React.memo(function
       className={clsx(
         'hidden md:flex flex-col justify-between shrink-0 sticky top-0 h-dvh select-none z-30 border-r',
         'bg-[var(--pf-sidebar)] border-[var(--pf-border)]',
-        // Compact 60px rail on md (768–1023px); toggleable 236px ↔ 60px on lg+ (no width CSS transition to prevent chart jank)
-        collapsed ? 'w-[60px]' : 'w-[60px] lg:w-[236px]'
+        // Compact 60px rail on md (768–1023px); toggleable 256px ↔ 60px on lg+ (no width CSS transition to prevent chart jank)
+        collapsed ? 'w-[60px]' : 'w-[60px] lg:w-[256px]'
       )}
     >
       {/* Top: Brand + Grouped Sections */}
@@ -257,7 +257,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = React.memo(function
             return (
               <div key={group.label} className="space-y-0.5">
                 {!collapsed && (
-                  <div className="hidden lg:block px-2 pb-1 text-[10px] font-semibold uppercase tracking-[0.06em] text-[var(--pf-ink-muted)]">
+                  <div className="hidden lg:block px-2 pb-1 text-[12px] font-semibold uppercase tracking-[0.06em] text-[var(--pf-ink-muted)]">
                     {group.label}
                   </div>
                 )}
@@ -279,7 +279,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = React.memo(function
                       onClick={() => onSelectTab(id)}
                       title={balanceText ? `${label} (${balanceText})` : label}
                       className={clsx(
-                        'pf-pressable relative z-10 w-full flex items-center gap-2 rounded-[6px] px-2 py-2 text-xs font-medium transition-colors cursor-pointer',
+                        'pf-pressable relative z-10 w-full flex items-center gap-2 rounded-[6px] px-2 py-2.5 text-[14.4px] leading-snug font-medium transition-colors cursor-pointer',
                         collapsed ? 'justify-center' : 'justify-center lg:justify-between',
                         isActive
                           ? 'text-[var(--pf-active-ink)] font-semibold'
@@ -293,7 +293,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = React.memo(function
                             isActive ? 'text-[var(--pf-accent-ink)]' : 'text-[var(--pf-ink-muted)]'
                           )}
                         >
-                          {renderNavTabIcon(id, 'w-4 h-4')}
+                          {renderNavTabIcon(id, 'w-[19px] h-[19px]')}
                         </span>
                         {!collapsed && <span className="hidden lg:inline truncate">{label}</span>}
                       </span>
@@ -301,7 +301,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = React.memo(function
                       {!collapsed && balanceText && (
                         <span
                           className={clsx(
-                            'relative z-10 hidden lg:inline tabular-nums text-[11px] font-medium shrink-0',
+                            'relative z-10 hidden lg:inline tabular-nums text-[13.2px] font-medium shrink-0',
                             isActive ? 'text-[var(--pf-ink-sec)]' : 'text-[var(--pf-ink-muted)]'
                           )}
                         >

@@ -508,7 +508,7 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
           label: 'Saahir (Me)',
           sublabel: 'Primary Payroll',
           amount: saahirIncome,
-          color: '#10B981', // Emerald
+          color: isLight ? '#1E6B47' : '#64B88E', // Nordic Sage
           kind: 'inflow',
         });
       }
@@ -518,7 +518,7 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
           label: 'Yasmeen (Wife)',
           sublabel: 'Partner Payroll',
           amount: yasmeenIncome,
-          color: '#6366F1', // Indigo
+          color: isLight ? '#5B64B0' : '#7C85C9', // Nordic Periwinkle
           kind: 'inflow',
         });
       }
@@ -528,7 +528,7 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
           label: 'Rental Properties',
           sublabel: 'Gross Rent Inflow',
           amount: effectiveRentalIncome,
-          color: '#06B6D4', // Cyan
+          color: isLight ? '#0E7490' : '#4FA8A6', // Nordic Teal
           kind: 'inflow',
         });
       }
@@ -538,7 +538,7 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
           label: 'Dividends & Yield',
           sublabel: 'Passive Income',
           amount: passiveYieldIncome,
-          color: '#F59E0B', // Amber
+          color: isLight ? '#A36F22' : '#D9A760', // Nordic Ochre
           kind: 'inflow',
         });
       }
@@ -554,7 +554,7 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
           label: 'Portfolio Drawdown',
           sublabel: 'Net Brokerage Withdrawal',
           amount: portfolioDrawdown,
-          color: '#A855F7', // Purple
+          color: isLight ? '#6D4C9E' : '#9B82C9', // Muted Nordic Plum
           kind: 'deficit',
         });
       }
@@ -592,7 +592,7 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
           sublabel: 'Savings / Reserve Used',
           amount: cashDrawdown,
           pct: (cashDrawdown / totalFlowVolume) * 100,
-          color: '#F43F5E',
+          color: isLight ? '#B0352B' : '#E07A70', // Nordic Terracotta
           kind: 'deficit',
         });
       }
@@ -625,7 +625,7 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
         amount: item.amount,
         pct: (item.amount / totalFlowVolume) * 100,
         color: item.category.startsWith('Other (')
-          ? '#64748B'
+          ? (isLight ? '#64748B' : '#7E8B9A') // Lifted Nordic Steel Slate
           : getCategoryPieColor(item.category, idx),
         kind: 'expense',
       }));
@@ -638,7 +638,7 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
           sublabel: 'Brokerage & Retirement',
           amount: totalInvested,
           pct: (totalInvested / totalFlowVolume) * 100,
-          color: '#38BDF8', // Crisp Sky Blue
+          color: isLight ? '#2563EB' : '#5C9CE6', // Nordic Cobalt
           kind: 'investment',
         });
       }
@@ -651,7 +651,7 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
           sublabel: 'Liquid Cash Surplus',
           amount: uninvestedCashRetained,
           pct: (uninvestedCashRetained / totalFlowVolume) * 100,
-          color: '#10B981', // Emerald
+          color: isLight ? '#1E6B47' : '#64B88E', // Nordic Sage
           kind: 'surplus',
         });
       }
@@ -674,6 +674,7 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
       configuredRentalMonthlyIncome,
       isH3,
       isH4,
+      isLight,
       isSimpleFinConnected,
       ownership,
       periodMode,
@@ -697,15 +698,15 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
     // Precompute deterministic SVG Sankey node positions and cubic Bezier ribbon paths
     const svgLayout = useMemo(() => {
       const W = 1040;
-      const H = isH2 ? 210 : isH4 ? 390 : 285;
-      const padTop = 26;
-      const padBottom = 14;
+      const H = isH2 ? 222 : isH4 ? 404 : 298;
+      const padTop = isH2 ? 38 : 44;
+      const padBottom = isH2 ? 12 : 16;
       const usableH = H - padTop - padBottom;
       const nodeW = 14;
 
-      const leftX = isSmall ? 185 : 230;
-      const centerX = Math.round(W * 0.475) - nodeW / 2;
-      const rightX = W - (isSmall ? 225 : 290) - nodeW;
+      const leftX = isSmall ? 200 : 252;
+      const centerX = Math.round(W * 0.49) - nodeW / 2;
+      const rightX = W - (isSmall ? 225 : 288) - nodeW;
 
       const layoutColumn = (items: FlowItem[], gap: number) => {
         if (items.length === 0) return { nodes: [], totalH: 0, startY: padTop };
@@ -744,11 +745,8 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
       const hubH = Math.max(
         70,
         Math.min(
-          usableH - 8,
-          Math.max(
-            leftCol.nodes.reduce((s, n) => s + n.h, 0),
-            rightCol.nodes.reduce((s, n) => s + n.h, 0)
-          ) * 0.92
+          usableH - 4,
+          Math.max(leftCol.totalH, rightCol.totalH) * 0.96
         )
       );
       const hubY = padTop + (usableH - hubH) / 2;
@@ -770,7 +768,7 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
         leftCol.nodes.reduce((s, n) => s + n.h, 0)
       );
       let hubLeftOffset = hubY;
-      const leftLinks = leftCol.nodes.map((node) => {
+      const leftLinks = leftCol.nodes.map((node, idx) => {
         const targetH = (node.h / leftTotalH) * hubH;
         const path = makeRibbonPath(
           leftX + nodeW,
@@ -783,6 +781,7 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
         hubLeftOffset += targetH;
         return {
           id: `link_${node.id}`,
+          gradId: `grad_${sankeyUid}_l_${idx}`,
           nodeId: node.id,
           color: node.color,
           path,
@@ -794,7 +793,7 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
         rightCol.nodes.reduce((s, n) => s + n.h, 0)
       );
       let hubRightOffset = hubY;
-      const rightLinks = rightCol.nodes.map((node) => {
+      const rightLinks = rightCol.nodes.map((node, idx) => {
         const sourceH = (node.h / rightTotalH) * hubH;
         const path = makeRibbonPath(
           centerX + nodeW,
@@ -807,6 +806,7 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
         hubRightOffset += sourceH;
         return {
           id: `link_${node.id}`,
+          gradId: `grad_${sankeyUid}_r_${idx}`,
           nodeId: node.id,
           color: node.color,
           path,
@@ -827,7 +827,7 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
         leftLinks,
         rightLinks,
       };
-    }, [inflowItems, outflowItems, isH2, isH4, isSmall, totalFlowVolume]);
+    }, [inflowItems, outflowItems, isH2, isH4, isSmall, sankeyUid, totalFlowVolume]);
 
     const title = customTitle || 'Household Cashflow Sankey';
 
@@ -1313,7 +1313,7 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
           })()
         ) : (
           /* Desktop Heights 2, 3, 4: Full-Bleed Hero SVG Sankey Flow Diagram */
-          <div data-chart-wave={sankeyReplayWave} className="w-full flex-1 min-h-0 relative flex items-center justify-center overflow-hidden">
+          <div data-chart-wave={sankeyReplayWave} className="w-full flex-1 min-h-0 mt-1.5 relative flex items-center justify-center overflow-hidden">
             <svg
               viewBox={`0 0 ${svgLayout.W} ${svgLayout.H}`}
               preserveAspectRatio="xMidYMid meet"
@@ -1321,15 +1321,15 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
             >
               <defs>
                 {svgLayout.leftLinks.map((link) => (
-                  <linearGradient key={`grad_${sankeyUid}_${link.id}`} id={`grad_${sankeyUid}_${link.id}`} x1="0%" y1="0%" x2="100%" y2="0%">
-                    <stop offset="0%" stopColor={link.color} stopOpacity={0.62} />
-                    <stop offset="100%" stopColor={link.color} stopOpacity={0.28} />
+                  <linearGradient key={link.gradId} id={link.gradId} x1="0%" y1="0%" x2="100%" y2="0%">
+                    <stop offset="0%" stopColor={link.color} stopOpacity={isLight ? 0.48 : 0.62} />
+                    <stop offset="100%" stopColor={link.color} stopOpacity={isLight ? 0.2 : 0.28} />
                   </linearGradient>
                 ))}
                 {svgLayout.rightLinks.map((link) => (
-                  <linearGradient key={`grad_${sankeyUid}_${link.id}`} id={`grad_${sankeyUid}_${link.id}`} x1="0%" y1="0%" x2="100%" y2="0%">
-                    <stop offset="0%" stopColor={link.color} stopOpacity={0.28} />
-                    <stop offset="100%" stopColor={link.color} stopOpacity={0.62} />
+                  <linearGradient key={link.gradId} id={link.gradId} x1="0%" y1="0%" x2="100%" y2="0%">
+                    <stop offset="0%" stopColor={link.color} stopOpacity={isLight ? 0.2 : 0.28} />
+                    <stop offset="100%" stopColor={link.color} stopOpacity={isLight ? 0.48 : 0.62} />
                   </linearGradient>
                 ))}
               </defs>
@@ -1343,10 +1343,10 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
                     <path
                       key={link.id}
                       d={link.path}
-                      fill={`url(#grad_${sankeyUid}_${link.id})`}
-                      fillOpacity={isHovered ? 1 : isDimmed ? 0.18 : 0.85}
+                      fill={`url(#${link.gradId})`}
+                      fillOpacity={isHovered ? 1 : isDimmed ? 0.18 : 0.88}
                       stroke={link.color}
-                      strokeOpacity={isHovered ? 0.95 : isDimmed ? 0.12 : 0.25}
+                      strokeOpacity={isHovered ? 0.95 : isDimmed ? 0.12 : 0.26}
                       strokeWidth={isHovered ? 1.75 : 0.5}
                       onMouseEnter={() => setHoveredNodeId(link.nodeId)}
                       onMouseLeave={() => setHoveredNodeId(null)}
@@ -1363,10 +1363,10 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
                     <path
                       key={link.id}
                       d={link.path}
-                      fill={`url(#grad_${sankeyUid}_${link.id})`}
-                      fillOpacity={isHovered ? 1 : isDimmed ? 0.18 : 0.85}
+                      fill={`url(#${link.gradId})`}
+                      fillOpacity={isHovered ? 1 : isDimmed ? 0.18 : 0.88}
                       stroke={link.color}
-                      strokeOpacity={isHovered ? 0.95 : isDimmed ? 0.12 : 0.25}
+                      strokeOpacity={isHovered ? 0.95 : isDimmed ? 0.12 : 0.26}
                       strokeWidth={isHovered ? 1.75 : 0.5}
                       onMouseEnter={() => setHoveredNodeId(link.nodeId)}
                       onMouseLeave={() => setHoveredNodeId(null)}
@@ -1389,14 +1389,16 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
                 />
                 <text
                   x={svgLayout.centerX + svgLayout.nodeW / 2}
-                  y={Math.max(14, svgLayout.hubY - 8)}
+                  y={isH2 ? 15 : 18}
                   textAnchor="middle"
-                  fill="var(--pf-ink)"
+                  fill="var(--pf-ink-sec)"
                   fontSize={12}
-                  fontWeight={700}
+                  fontWeight={500}
                 >
                   Household Pool ·{' '}
-                  <tspan className="kpi-value">{formatCompactMoney(totalFlowVolume)}/mo</tspan>
+                  <tspan fill="var(--pf-ink)" fontWeight={700} className="kpi-value">
+                    {formatCompactMoney(totalFlowVolume)}/mo
+                  </tspan>
                 </text>
               </g>
 
@@ -1405,15 +1407,13 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
                 const isHovered = hoveredNodeId === node.id;
                 const isDimmed = hoveredNodeId !== null && !isHovered;
                 const useSingleLine = node.h < 27;
-                const shortLabel = truncateLabel(node.label, isSmall ? 14 : 18);
+                const shortLabel = truncateLabel(node.label, useSingleLine ? (isSmall ? 12 : 17) : (isSmall ? 14 : 18));
                 const textColor =
                   node.id === 'in_saahir'
-                    ? 'var(--pf-sankey-emerald)'
-                    : node.id === 'in_rental'
-                      ? 'var(--pf-sankey-cyan)'
-                      : node.id === 'in_yield'
-                        ? 'var(--pf-sankey-amber)'
-                        : node.color;
+                    ? 'var(--pf-pos-ink)'
+                    : node.id === 'in_yield'
+                      ? 'var(--pf-ochre-ink)'
+                      : node.color;
                 return (
                   <g
                     key={node.id}
@@ -1485,15 +1485,15 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
                 const shortLabel = truncateLabel(node.label, isSmall ? 15 : 20);
                 const labelFill =
                   node.kind === 'surplus'
-                    ? 'var(--pf-sankey-surplus)'
+                    ? 'var(--pf-pos-ink)'
                     : node.kind === 'investment'
-                    ? 'var(--pf-sankey-cyan)'
+                    ? 'var(--pf-accent-ink)'
                     : 'var(--pf-ink)';
                 const amountFill =
                   node.kind === 'surplus'
-                    ? 'var(--pf-sankey-surplus)'
+                    ? 'var(--pf-pos-ink)'
                     : node.kind === 'investment'
-                    ? 'var(--pf-sankey-cyan)'
+                    ? 'var(--pf-accent-ink)'
                     : 'var(--pf-ink-sec)';
 
                 return (

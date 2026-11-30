@@ -146,7 +146,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = React.memo(functi
                   aria-current={active ? 'page' : undefined}
                   onClick={() => onSelectTab(tab.id)}
                   className={clsx(
-                    'pf-pressable relative shrink-0 snap-center flex flex-col items-center justify-center gap-0.5 py-1.5 px-2.5 rounded-[8px] min-w-[68px] min-h-[48px] transition-colors cursor-pointer',
+                    'pf-pressable relative shrink-0 snap-center flex flex-col items-center justify-center gap-1 py-1.5 px-2.5 rounded-[8px] min-w-[76px] min-h-[52px] transition-colors cursor-pointer',
                     active ? 'text-[var(--pf-accent-ink)] font-semibold' : 'text-[var(--pf-ink-muted)]'
                   )}
                 >
@@ -157,8 +157,8 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = React.memo(functi
                       className="absolute inset-0 rounded-[8px] -z-10 bg-[var(--pf-accent-bg)]"
                     />
                   )}
-                  {getTabIcon(tab.id, 'w-[18px] h-[18px] shrink-0')}
-                  <span className="text-[10px] leading-tight whitespace-nowrap">{shortLabel}</span>
+                  {getTabIcon(tab.id, 'w-[22px] h-[22px] shrink-0')}
+                  <span className="text-[12px] leading-tight whitespace-nowrap">{shortLabel}</span>
                 </button>
               );
             })}
