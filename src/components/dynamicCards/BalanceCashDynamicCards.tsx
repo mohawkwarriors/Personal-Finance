@@ -7,7 +7,7 @@ import {
 } from 'lucide-react';
 import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, BarChart, Bar, Cell } from 'recharts';
 import clsx from 'clsx';
-import { CardHeight, CardSize, getCardPadding, getKpiAmountOffsetClass, getKpiHeroSizeClass } from '../../layoutConfig';
+import { CardHeight, CardSize, getCardPadding, getKpiAmountOffsetClass, getKpiHeroSizeClass, normalizeDensity } from '../../layoutConfig';
 import {
   isTransferTransaction,
   isTrueIncomeTransaction,
@@ -781,6 +781,8 @@ export const CashBurnBreakdownDetailCard: React.FC<CardProps & { setActiveTab?: 
   isSimpleFinConnected = false,
   setActiveTab,
 }) => {
+  const density = normalizeDensity(layoutDensity);
+  const isCompact = density === 'compact';
   const padding = getCardPadding(cardHeight, layoutDensity);
   const isH1 = cardHeight === 1;
   const isH2 = cardHeight === 2;
@@ -792,7 +794,6 @@ export const CashBurnBreakdownDetailCard: React.FC<CardProps & { setActiveTab?: 
     avgMonthlyBurn,
     fixedOutflow,
     variableOutflow,
-    monthsCount,
     categories: sortedCategories,
   } = useMemo(
     () => calculateTrailingYearMonthlyBurn(transactions, accounts, {}, isSimpleFinConnected),
@@ -800,6 +801,8 @@ export const CashBurnBreakdownDetailCard: React.FC<CardProps & { setActiveTab?: 
   );
 
   const totalExpensesSum = avgMonthlyBurn;
+  const fixedSharePct = totalExpensesSum > 0 ? (fixedOutflow / totalExpensesSum) * 100 : 0;
+  const variableSharePct = totalExpensesSum > 0 ? (variableOutflow / totalExpensesSum) * 100 : 0;
   const FIXED_CATEGORY_SET = new Set([
     'Rent',
     'Mortgage',
@@ -812,14 +815,15 @@ export const CashBurnBreakdownDetailCard: React.FC<CardProps & { setActiveTab?: 
     'Loans',
     'Debt',
   ]);
+  const h34MaxRows = isH4 ? (isCompact ? 6 : 7) : isCompact ? 3 : 4;
 
   return (
-    <div className={clsx("w-full h-full flex flex-col select-text", padding)}>
+    <div className={clsx("w-full h-full flex flex-col select-text overflow-hidden", padding)}>
       {/* Band 1: Single-line Header */}
       <div className="h-5 sm:h-6 flex items-center justify-between gap-1.5 sm:gap-2 shrink-0">
         <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
-          <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-[6px] bg-amber-500/10 flex items-center justify-center shrink-0">
-            <Flame className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-amber-400" />
+          <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-[6px] bg-[var(--pf-ochre-bg)] flex items-center justify-center shrink-0">
+            <Flame className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[var(--pf-ochre-ink)]" />
           </div>
           <h2 className="text-[11px] sm:text-xs md:text-sm font-medium text-[var(--pf-ink-sec)] truncate whitespace-nowrap">
             Burn Rate Breakdown
@@ -841,7 +845,7 @@ export const CashBurnBreakdownDetailCard: React.FC<CardProps & { setActiveTab?: 
             showCents={false}
             animate
             compactLargeOnMobile={false}
-            className={clsx(getKpiHeroSizeClass(cardHeight), "font-semibold text-rose-400")}
+            className={clsx(getKpiHeroSizeClass(cardHeight), "font-semibold text-[var(--pf-neg-ink)]")}
           />
           <span className="text-[11px] sm:text-xs font-medium text-[var(--pf-ink-muted)] ml-1">/mo</span>
         </div>
@@ -857,87 +861,87 @@ export const CashBurnBreakdownDetailCard: React.FC<CardProps & { setActiveTab?: 
       {isH1 ? (
         <div className="mt-auto pt-0.5 flex items-center justify-between text-[10.5px] sm:text-[11px] leading-tight tabular-nums shrink-0">
           <span className="text-[var(--pf-ink-muted)] truncate">Fixed: <strong className="text-[var(--pf-ink)] font-medium">${fixedOutflow.toLocaleString(undefined, { maximumFractionDigits: 0 })}/mo</strong></span>
-          <span className="text-[var(--pf-ink-muted)] truncate">Variable: <strong className="text-amber-400 font-medium">${variableOutflow.toLocaleString(undefined, { maximumFractionDigits: 0 })}/mo</strong></span>
+          <span className="text-[var(--pf-ink-muted)] truncate">Variable: <strong className="text-[var(--pf-ochre-ink)] font-medium">${variableOutflow.toLocaleString(undefined, { maximumFractionDigits: 0 })}/mo</strong></span>
         </div>
       ) : isH2 ? (
-        /* Height 2: Macro breakdown with zero subcategories to eliminate scrolling */
-        <div className="flex-1 flex flex-col justify-between gap-1.5 sm:gap-2">
-          {/* Summary Stats Pill Row */}
-          <div className="grid grid-cols-3 gap-1.5 shrink-0">
-            <div className="py-1 px-1.5 sm:py-1.5 sm:px-2 rounded-xl bg-[#18181B] border border-[#27272A] text-center">
-              <span className="text-[10px] text-zinc-400 block font-medium truncate">Fixed / Essential</span>
-              <span className="text-xs sm:text-sm font-bold text-rose-400 tabular-nums">
-                ${fixedOutflow.toLocaleString(undefined, { maximumFractionDigits: 0 })}/mo
-              </span>
+        /* Height 2: Unified Macro Summary + Proportion Bar + Single-Line Primary Driver (Zero Clipping) */
+        <div className="flex-1 min-h-0 flex flex-col justify-between gap-1.5 overflow-hidden">
+          {/* Unified Fixed / Variable Summary + Proportion Bar */}
+          <div className={clsx("rounded-[8px] bg-[var(--pf-surface-alt)]/75 border border-[var(--pf-border)] shrink-0", isCompact ? "px-2 py-1.5 space-y-1.5" : "px-2.5 py-2 space-y-2")}>
+            <div className="grid grid-cols-3 divide-x divide-[var(--pf-border)] text-center tabular-nums">
+              <div className="px-1 min-w-0">
+                <span className="inline-flex items-center justify-center gap-1 text-[10px] text-[var(--pf-ink-muted)] font-medium max-w-full">
+                  <span className="w-1.5 h-1.5 rounded-full bg-[var(--pf-neg)] shrink-0" />
+                  <span className="truncate">Fixed / Essential</span>
+                </span>
+                <span className="block text-xs sm:text-[13px] font-semibold text-[var(--pf-neg-ink)] leading-tight mt-0.5 truncate">
+                  ${fixedOutflow.toLocaleString(undefined, { maximumFractionDigits: 0 })}/mo
+                </span>
+              </div>
+              <div className="px-1 min-w-0">
+                <span className="inline-flex items-center justify-center gap-1 text-[10px] text-[var(--pf-ink-muted)] font-medium max-w-full">
+                  <span className="w-1.5 h-1.5 rounded-full bg-[var(--pf-ochre)] shrink-0" />
+                  <span className="truncate">Variable Spend</span>
+                </span>
+                <span className="block text-xs sm:text-[13px] font-semibold text-[var(--pf-ochre-ink)] leading-tight mt-0.5 truncate">
+                  ${variableOutflow.toLocaleString(undefined, { maximumFractionDigits: 0 })}/mo
+                </span>
+              </div>
+              <div className="px-1 min-w-0">
+                <span className="block text-[10px] text-[var(--pf-ink-muted)] font-medium truncate">
+                  Fixed Share
+                </span>
+                <span className="block text-xs sm:text-[13px] font-semibold text-[var(--pf-pos-ink)] leading-tight mt-0.5">
+                  {fixedSharePct.toFixed(0)}%
+                </span>
+              </div>
             </div>
-            <div className="py-1 px-1.5 sm:py-1.5 sm:px-2 rounded-xl bg-[#18181B] border border-[#27272A] text-center">
-              <span className="text-[10px] text-amber-400/90 block font-medium truncate">Variable Spend</span>
-              <span className="text-xs sm:text-sm font-bold text-amber-400 tabular-nums">
-                ${variableOutflow.toLocaleString(undefined, { maximumFractionDigits: 0 })}/mo
-              </span>
-            </div>
-            <div className="py-1 px-1.5 sm:py-1.5 sm:px-2 rounded-xl bg-[#18181B] border border-[#27272A] text-center">
-              <span className="text-[10px] text-emerald-400/90 block font-medium truncate">Fixed Share</span>
-              <span className="text-xs sm:text-sm font-bold text-emerald-400 tabular-nums">
-                {totalExpensesSum > 0 ? ((fixedOutflow / totalExpensesSum) * 100).toFixed(0) : 0}%
-              </span>
-            </div>
-          </div>
 
-          {/* Visual Outflow Proportion Bar */}
-          <div className="py-1 px-2 sm:py-1.5 sm:px-2.5 rounded-xl bg-[#18181B]/70 border border-[#27272A] space-y-1">
-            <div className="flex items-center justify-between text-[10px] sm:text-[11px] text-zinc-400">
-              <span className="flex items-center gap-1.5 min-w-0">
-                <span className="w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full bg-rose-500 shrink-0" />
-                <span className="truncate">Fixed: ${fixedOutflow.toLocaleString(undefined, { maximumFractionDigits: 0 })}/mo</span>
-              </span>
-              <span className="flex items-center gap-1.5 min-w-0">
-                <span className="w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full bg-amber-400 shrink-0" />
-                <span className="truncate">Variable: ${variableOutflow.toLocaleString(undefined, { maximumFractionDigits: 0 })}/mo</span>
-              </span>
-            </div>
-            <div className="w-full h-1.5 sm:h-2 rounded-full bg-[#27272A] overflow-hidden">
+            <div className="w-full h-1.5 rounded-full bg-[var(--pf-surface)] overflow-hidden">
               <div className="pf-meter-bar w-full h-full flex gap-0.5">
                 <div
-                  style={{ width: `${totalExpensesSum > 0 ? Math.max(5, (fixedOutflow / totalExpensesSum) * 100) : 50}%` }}
-                  className="h-full bg-rose-500 rounded-l-full transition-all"
+                  style={{ width: `${totalExpensesSum > 0 ? Math.max(5, fixedSharePct) : 50}%` }}
+                  className="h-full bg-[var(--pf-neg)] rounded-l-full transition-all"
                 />
                 <div
-                  style={{ width: `${totalExpensesSum > 0 ? Math.max(5, (variableOutflow / totalExpensesSum) * 100) : 50}%` }}
-                  className="h-full bg-amber-400 rounded-r-full transition-all"
+                  style={{ width: `${totalExpensesSum > 0 ? Math.max(5, variableSharePct) : 50}%` }}
+                  className="h-full bg-[var(--pf-ochre)] rounded-r-full transition-all"
                 />
               </div>
             </div>
           </div>
 
-          {/* Primary Outflow Driver Highlight */}
+          {/* Primary Outflow Driver Highlight (Single-Row, Never Clips) */}
           {sortedCategories.length > 0 && (
-            <div className="py-1 px-2 sm:py-1.5 sm:px-2.5 rounded-xl bg-[#18181B]/70 border border-[#27272A] flex items-center justify-between text-xs">
-              <div className="min-w-0 pr-2">
-                <span className="text-[9px] sm:text-[10px] text-zinc-400 uppercase tracking-wider block font-semibold leading-tight">Primary Outflow Driver</span>
-                <span className="font-semibold text-zinc-100 truncate block text-xs mt-0.5 leading-tight">
+            <div className={clsx("rounded-[8px] bg-[var(--pf-surface-alt)]/55 border border-[var(--pf-border)] flex items-center justify-between gap-2 text-xs shrink-0 min-w-0", isCompact ? "px-2 py-1" : "px-2.5 py-1.5")}>
+              <div className="flex items-center gap-1.5 min-w-0">
+                <span className="text-[9.5px] text-[var(--pf-ink-muted)] uppercase tracking-wider font-semibold shrink-0">
+                  Top Driver
+                </span>
+                <span className="text-[var(--pf-border-strong)] shrink-0">·</span>
+                <span className="font-semibold text-[var(--pf-ink)] truncate">
                   {sortedCategories[0].category}
                 </span>
               </div>
-              <div className="text-right shrink-0 tabular-nums">
-                <span className="font-bold text-amber-400 block text-xs leading-tight">
+              <div className="flex items-baseline gap-1.5 shrink-0 tabular-nums">
+                <span className="font-semibold text-[var(--pf-ochre-ink)]">
                   ${sortedCategories[0].monthlyAvg.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}/mo
                 </span>
-                <span className="text-[10px] text-zinc-500 leading-tight">
-                  {sortedCategories[0].pct.toFixed(0)}% of 1-yr burn
+                <span className="text-[10px] text-[var(--pf-ink-muted)] hidden sm:inline">
+                  ({sortedCategories[0].pct.toFixed(0)}% of 1-yr burn)
                 </span>
               </div>
             </div>
           )}
 
           {/* Footer note */}
-          <div className="pt-1 sm:pt-1.5 border-t border-[#27272A]/80 flex items-center justify-between text-[10px] sm:text-[11px] text-zinc-400 shrink-0">
-            <span className="truncate pr-2">Zero double-counting · Trailing 1-year monthly avg</span>
+          <div className="pt-1 border-t border-[var(--pf-border)] flex items-center justify-between gap-2 text-[10px] sm:text-[11px] text-[var(--pf-ink-muted)] shrink-0">
+            <span className="truncate">Zero double-counting · Trailing 1-year monthly avg</span>
             {setActiveTab && (
               <button
                 type="button"
                 onClick={() => setActiveTab("spending")}
-                className="text-amber-400 hover:text-amber-300 font-medium cursor-pointer transition-colors flex items-center gap-1 shrink-0"
+                className="text-[var(--pf-ochre-ink)] hover:underline font-medium cursor-pointer transition-colors flex items-center gap-0.5 shrink-0"
               >
                 <span>Full Analysis</span>
                 <ArrowUpRight className="w-3 h-3" />
@@ -946,56 +950,56 @@ export const CashBurnBreakdownDetailCard: React.FC<CardProps & { setActiveTab?: 
           </div>
         </div>
       ) : (
-        /* Height 3 & 4: Dynamically sized categories without internal scrolling (H3: top 4, H4: top 7) */
-        <div className="flex-1 min-h-0 flex flex-col justify-between gap-2">
+        /* Height 3 & 4: Dynamically sized categories without internal scrolling */
+        <div className="flex-1 min-h-0 flex flex-col justify-between gap-2 overflow-hidden">
           {/* Summary Stats Pill Row */}
           <div className="grid grid-cols-3 gap-1.5 shrink-0">
-            <div className="p-1.5 sm:p-2 rounded-xl bg-[#18181B] border border-[#27272A] text-center">
-              <span className="text-[10px] text-zinc-400 block font-medium truncate">Fixed / Essential</span>
-              <span className="text-xs sm:text-sm font-bold text-rose-400 tabular-nums">
+            <div className="p-1.5 sm:p-2 rounded-[8px] bg-[var(--pf-surface-alt)]/75 border border-[var(--pf-border)] text-center">
+              <span className="text-[10px] text-[var(--pf-ink-muted)] block font-medium truncate">Fixed / Essential</span>
+              <span className="text-xs sm:text-sm font-semibold text-[var(--pf-neg-ink)] tabular-nums">
                 ${fixedOutflow.toLocaleString(undefined, { maximumFractionDigits: 0 })}/mo
               </span>
             </div>
-            <div className="p-1.5 sm:p-2 rounded-xl bg-[#18181B] border border-[#27272A] text-center">
-              <span className="text-[10px] text-amber-400/90 block font-medium truncate">Variable Spend</span>
-              <span className="text-xs sm:text-sm font-bold text-amber-400 tabular-nums">
+            <div className="p-1.5 sm:p-2 rounded-[8px] bg-[var(--pf-surface-alt)]/75 border border-[var(--pf-border)] text-center">
+              <span className="text-[10px] text-[var(--pf-ink-muted)] block font-medium truncate">Variable Spend</span>
+              <span className="text-xs sm:text-sm font-semibold text-[var(--pf-ochre-ink)] tabular-nums">
                 ${variableOutflow.toLocaleString(undefined, { maximumFractionDigits: 0 })}/mo
               </span>
             </div>
-            <div className="p-1.5 sm:p-2 rounded-xl bg-[#18181B] border border-[#27272A] text-center">
-              <span className="text-[10px] text-emerald-400/90 block font-medium truncate">Fixed Share</span>
-              <span className="text-xs sm:text-sm font-bold text-emerald-400 tabular-nums">
-                {totalExpensesSum > 0 ? ((fixedOutflow / totalExpensesSum) * 100).toFixed(0) : 0}%
+            <div className="p-1.5 sm:p-2 rounded-[8px] bg-[var(--pf-surface-alt)]/75 border border-[var(--pf-border)] text-center">
+              <span className="text-[10px] text-[var(--pf-ink-muted)] block font-medium truncate">Fixed Share</span>
+              <span className="text-xs sm:text-sm font-semibold text-[var(--pf-pos-ink)] tabular-nums">
+                {fixedSharePct.toFixed(0)}%
               </span>
             </div>
           </div>
 
           {/* Clamped Category Breakdown Bars (No scroll, perfectly sized) */}
           <div className="flex-1 min-h-0 overflow-hidden space-y-1.5 py-0.5">
-            {sortedCategories.slice(0, isH4 ? 7 : 4).map((item) => {
+            {sortedCategories.slice(0, h34MaxRows).map((item) => {
               const isFixed = FIXED_CATEGORY_SET.has(item.category);
               return (
                 <div
                   key={item.category}
-                  className="p-1.5 px-2.5 rounded-xl bg-[#18181B]/80 border border-[#27272A]/70 flex items-center justify-between text-xs gap-2 min-w-0"
+                  className="p-1.5 px-2.5 rounded-[8px] bg-[var(--pf-surface-alt)]/60 border border-[var(--pf-border)] flex items-center justify-between text-xs gap-2 min-w-0"
                 >
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center justify-between gap-2 mb-1">
-                      <span className="font-medium text-[#F4F4F5] truncate text-[11px] sm:text-xs">
+                      <span className="font-medium text-[var(--pf-ink)] truncate text-[11px] sm:text-xs">
                         {item.category}
                       </span>
                       <div className="flex items-center gap-1.5 tabular-nums text-[11px] shrink-0">
-                        <span className="font-bold text-zinc-100">
+                        <span className="font-semibold text-[var(--pf-ink)]">
                           ${item.monthlyAvg.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}/mo
                         </span>
-                        <span className="text-zinc-500 text-[10px]">({item.pct.toFixed(0)}%)</span>
+                        <span className="text-[var(--pf-ink-muted)] text-[10px]">({item.pct.toFixed(0)}%)</span>
                       </div>
                     </div>
 
-                    <div className="w-full h-1.5 rounded-full bg-[#27272A] overflow-hidden flex">
+                    <div className="w-full h-1.5 rounded-full bg-[var(--pf-surface)] overflow-hidden flex">
                       <div
                         style={{ width: `${Math.min(100, Math.max(4, item.pct))}%` }}
-                        className={clsx("h-full rounded-full transition-all", isFixed ? "bg-rose-500/90" : "bg-amber-500/80")}
+                        className={clsx("h-full rounded-full transition-all", isFixed ? "bg-[var(--pf-neg)]" : "bg-[var(--pf-ochre)]")}
                       />
                     </div>
                   </div>
@@ -1005,15 +1009,15 @@ export const CashBurnBreakdownDetailCard: React.FC<CardProps & { setActiveTab?: 
           </div>
 
           {/* Footer note */}
-          <div className="pt-1.5 border-t border-[#27272A]/80 flex items-center justify-between text-[11px] text-zinc-400 shrink-0">
+          <div className="pt-1.5 border-t border-[var(--pf-border)] flex items-center justify-between text-[11px] text-[var(--pf-ink-muted)] shrink-0">
             <span className="truncate">
-              Top {Math.min(sortedCategories.length, isH4 ? 7 : 4)} of {sortedCategories.length} categories · 1-year monthly avg
+              Top {Math.min(sortedCategories.length, h34MaxRows)} of {sortedCategories.length} categories · 1-year monthly avg
             </span>
             {setActiveTab && (
               <button
                 type="button"
                 onClick={() => setActiveTab("spending")}
-                className="text-amber-400 hover:text-amber-300 font-medium cursor-pointer transition-colors flex items-center gap-1 shrink-0"
+                className="text-[var(--pf-ochre-ink)] hover:underline font-medium cursor-pointer transition-colors flex items-center gap-1 shrink-0"
               >
                 <span>Full Analysis</span>
                 <ArrowUpRight className="w-3 h-3" />

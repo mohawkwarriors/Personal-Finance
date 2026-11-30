@@ -457,6 +457,222 @@ export function generateAccountTrajectory(
   });
 }
 
+export interface RealSparklinePoint {
+  date: string;
+  label: string;
+  value: number;
+}
+
+export interface RealSparklineResult {
+  points: RealSparklinePoint[];
+  isRealData: boolean;
+  spanLabel: string;
+}
+
+/**
+ * Builds a strictly data-backed historical balance curve for KPI sparklines using:
+ *  1) Real stored daily balance snapshots (`account_balance_snapshots`), and
+ *  2) Exact transaction back-calculation (for cash / credit-card accounts only).
+ * Never fabricates synthetic compound growth drift for unbacked dates.
+ */
+export function buildRealBalanceSparklineSeries({
+  currentBalance,
+  timeframe,
+  snapshots = [],
+  transactions = [],
+  reconstructFromTransactions = false,
+  baselineOffset = 0,
+}: {
+  currentBalance: number;
+  timeframe: 'YTD' | '1Y' | 'ALL';
+  snapshots?: AccountSnapshotPoint[];
+  transactions?: any[];
+  reconstructFromTransactions?: boolean;
+  baselineOffset?: number;
+}): RealSparklineResult {
+  const now = new Date();
+  const todayKey = toDayKeyFast(now);
+
+  const parseDayKey = (key: string) => new Date(`${key}T12:00:00`);
+  const formatPointLabel = (key: string, includeYear: boolean) => {
+    if (key === todayKey) return 'Today';
+    const d = parseDayKey(key);
+    if (isNaN(d.getTime())) return key;
+    return format(d, includeYear ? 'MMM d, yy' : 'MMM d');
+  };
+
+  // 1. Normalize real stored snapshots (shifted by optional baselineOffset e.g. rental equity)
+  const snapMap = new Map<string, number>();
+  for (const s of snapshots) {
+    if (!s?.date) continue;
+    const key = String(s.date).slice(0, 10);
+    const val = Number(s.balance);
+    if (key.length === 10 && Number.isFinite(val)) {
+      snapMap.set(key, val + baselineOffset);
+    }
+  }
+  const sortedSnaps = Array.from(snapMap.entries())
+    .map(([date, balance]) => ({ date, balance }))
+    .sort((a, b) => a.date.localeCompare(b.date));
+
+  const earliestSnap = sortedSnaps.length > 0 ? sortedSnaps[0] : null;
+
+  // 2. Parse transactions for exact backward balance reconstruction (cash / credit only)
+  const parsedTx: Array<{ dayKey: string; amount: number }> = [];
+  if (reconstructFromTransactions && Array.isArray(transactions) && transactions.length > 0) {
+    for (let i = 0; i < transactions.length; i++) {
+      const tx = transactions[i];
+      if (!tx?.date) continue;
+      const raw = String(tx.date);
+      let dayKey: string;
+      if (raw.length >= 10 && raw[4] === '-' && raw[7] === '-' && !raw.includes('T')) {
+        dayKey = raw.slice(0, 10);
+      } else {
+        const d = new Date(raw.includes('T') ? raw : `${raw}T12:00:00`);
+        if (isNaN(d.getTime())) continue;
+        dayKey = toDayKeyFast(d);
+      }
+      const amt = Number(tx.amount);
+      if (Number.isFinite(amt)) {
+        parsedTx.push({ dayKey, amount: amt });
+      }
+    }
+    parsedTx.sort((a, b) => (a.dayKey < b.dayKey ? -1 : a.dayKey > b.dayKey ? 1 : 0));
+  }
+
+  const prefixSums = new Float64Array(parsedTx.length + 1);
+  for (let i = 0; i < parsedTx.length; i++) {
+    prefixSums[i + 1] = prefixSums[i] + parsedTx[i].amount;
+  }
+  const upperBound = (targetKey: string): number => {
+    let lo = 0;
+    let hi = parsedTx.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (parsedTx[mid].dayKey <= targetKey) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo;
+  };
+
+  const earliestTxKey = parsedTx.length > 0 ? parsedTx[0].dayKey : null;
+  const txAnchorKey = earliestSnap && earliestSnap.date < todayKey ? earliestSnap.date : todayKey;
+  const txAnchorBalance = earliestSnap && earliestSnap.date < todayKey ? earliestSnap.balance : currentBalance;
+  const anchorUpperIdx = parsedTx.length > 0 ? upperBound(txAnchorKey) : 0;
+
+  // Determine earliest truly data-backed date
+  const candidateStarts: string[] = [];
+  if (earliestSnap) candidateStarts.push(earliestSnap.date);
+  if (reconstructFromTransactions && earliestTxKey && earliestTxKey <= txAnchorKey) {
+    candidateStarts.push(earliestTxKey);
+  }
+  candidateStarts.sort();
+  const earliestRealDate = candidateStarts[0] ?? todayKey;
+
+  if (earliestRealDate >= todayKey) {
+    return {
+      points: [{ date: todayKey, label: 'Today', value: currentBalance }],
+      isRealData: false,
+      spanLabel: timeframe,
+    };
+  }
+
+  // Target window start date based on user-selected timeframe
+  let targetStartKey = earliestRealDate;
+  if (timeframe === 'YTD') {
+    targetStartKey = toDayKeyFast(startOfYear(now));
+  } else if (timeframe === '1Y') {
+    targetStartKey = toDayKeyFast(subMonths(now, 12));
+  }
+
+  const effectiveStartKey = targetStartKey > earliestRealDate ? targetStartKey : earliestRealDate;
+  const startDateObj = parseDayKey(effectiveStartKey);
+  const totalDays = Math.max(1, differenceInDays(now, startDateObj));
+
+  // Sample 24..56 crisp real calendar dates across [effectiveStartKey, todayKey]
+  const sampleCount = Math.min(52, Math.max(12, totalDays));
+  const stepMs = (now.getTime() - startDateObj.getTime()) / sampleCount;
+
+  const sampleKeysSet = new Set<string>();
+  sampleKeysSet.add(effectiveStartKey);
+  for (let i = 1; i < sampleCount; i++) {
+    sampleKeysSet.add(toDayKeyFast(new Date(startDateObj.getTime() + stepMs * i)));
+  }
+  // Always include every real snapshot date inside the window so exact daily balances appear
+  for (const s of sortedSnaps) {
+    if (s.date >= effectiveStartKey && s.date <= todayKey) {
+      sampleKeysSet.add(s.date);
+    }
+  }
+  sampleKeysSet.add(todayKey);
+
+  const sortedSampleKeys = Array.from(sampleKeysSet).sort();
+  const includeYear = totalDays > 330 || effectiveStartKey.slice(0, 4) !== todayKey.slice(0, 4);
+
+  const points: RealSparklinePoint[] = [];
+  let snapPtr = 0;
+
+  for (const key of sortedSampleKeys) {
+    if (key >= todayKey) {
+      points.push({ date: todayKey, label: 'Today', value: currentBalance });
+      continue;
+    }
+
+    if (earliestSnap && key >= earliestSnap.date) {
+      while (snapPtr + 1 < sortedSnaps.length && sortedSnaps[snapPtr + 1].date <= key) {
+        snapPtr++;
+      }
+      points.push({
+        date: key,
+        label: formatPointLabel(key, includeYear),
+        value: Number(sortedSnaps[snapPtr].balance.toFixed(2)),
+      });
+      continue;
+    }
+
+    if (reconstructFromTransactions && parsedTx.length > 0 && earliestTxKey && key >= earliestTxKey) {
+      const afterIdx = upperBound(key);
+      const sumBetween = anchorUpperIdx > afterIdx ? prefixSums[anchorUpperIdx] - prefixSums[afterIdx] : 0;
+      points.push({
+        date: key,
+        label: formatPointLabel(key, includeYear),
+        value: Number((txAnchorBalance - sumBetween).toFixed(2)),
+      });
+    }
+  }
+
+  if (points.length < 2) {
+    return {
+      points: [{ date: todayKey, label: 'Today', value: currentBalance }],
+      isRealData: false,
+      spanLabel: timeframe,
+    };
+  }
+
+  // Truthful span label: if actual data spans materially less than the selected window, show real span
+  const expectedDays =
+    timeframe === '1Y'
+      ? 365
+      : timeframe === 'YTD'
+        ? Math.max(1, differenceInDays(now, startOfYear(now)))
+        : totalDays;
+
+  let spanLabel: string = timeframe;
+  if (timeframe !== 'ALL' && totalDays < expectedDays * 0.78) {
+    if (totalDays >= 45) {
+      spanLabel = `${Math.max(2, Math.round(totalDays / 30.44))}M`;
+    } else {
+      spanLabel = `${totalDays}D`;
+    }
+  }
+
+  return {
+    points,
+    isRealData: true,
+    spanLabel,
+  };
+}
+
 export interface PlotGranularityBarProps {
   granularity: PlotGranularity;
   onChange: (opt: PlotGranularity) => void;

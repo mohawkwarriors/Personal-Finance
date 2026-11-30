@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import clsx from 'clsx';
 import { ArrowDownRight, ArrowUpRight } from 'lucide-react';
 import {
@@ -10,7 +10,11 @@ import {
   normalizeDensity,
 } from '../../layoutConfig';
 import { CurrencyDisplay } from '../CurrencyDisplay';
-import { useStableGradientId } from '../../lib/chartPlottingUtils';
+import {
+  AccountSnapshotPoint,
+  buildRealBalanceSparklineSeries,
+  useStableGradientId,
+} from '../../lib/chartPlottingUtils';
 import { useChartReplayWave } from '../../lib/motionConfig';
 
 export interface TelemetrySplitBucket {
@@ -39,8 +43,14 @@ export interface WealthStatTelemetryCardProps {
   cardHeight: CardHeight;
   cardWidth: CardSize;
   layoutDensity?: string;
-  /** Ordered chronological numeric series (oldest -> newest) for the sparkline */
-  seriesPoints: number[];
+  /** Real aggregated daily snapshots for the card's accounts */
+  snapshots?: AccountSnapshotPoint[];
+  /** Filtered real bank ledger transactions (used when reconstructFromTransactions is true) */
+  transactions?: any[];
+  /** Enable exact backward balance reconstruction from real transactions (cash & credit cards only) */
+  reconstructFromTransactions?: boolean;
+  /** Optional constant equity offset added to bank snapshots (e.g. rental real estate equity) */
+  baselineOffset?: number;
   /** Two-bucket Option A hairline split bar + footer legend */
   splitPair: [TelemetrySplitBucket, TelemetrySplitBucket];
   /** Top accounts or breakdown rows shown at H3 and H4 */
@@ -61,20 +71,64 @@ function formatCompactMoney(val: number): string {
   return `${sign}$${Math.round(abs).toLocaleString('en-US')}`;
 }
 
-function buildSmoothPath(points: { x: number; y: number }[]): string {
-  if (points.length === 0) return '';
-  if (points.length === 1) return `M${points[0].x.toFixed(1)},${points[0].y.toFixed(1)}`;
+/**
+ * Fritsch-Carlson monotone cubic spline so the SVG curve faithfully passes through
+ * every real data point without overshooting peaks or dipping below real minimums.
+ */
+function buildMonotonePath(points: { x: number; y: number }[]): string {
+  const n = points.length;
+  if (n === 0) return '';
+  if (n === 1) return `M${points[0].x.toFixed(1)},${points[0].y.toFixed(1)}`;
+  if (n === 2) {
+    return `M${points[0].x.toFixed(1)},${points[0].y.toFixed(1)} L${points[1].x.toFixed(1)},${points[1].y.toFixed(1)}`;
+  }
+
+  const dx: number[] = [];
+  const dy: number[] = [];
+  const slopes: number[] = [];
+  for (let i = 0; i < n - 1; i++) {
+    const dxi = points[i + 1].x - points[i].x || 1;
+    const dyi = points[i + 1].y - points[i].y;
+    dx.push(dxi);
+    dy.push(dyi);
+    slopes.push(dyi / dxi);
+  }
+
+  const m: number[] = new Array(n).fill(0);
+  m[0] = slopes[0];
+  m[n - 1] = slopes[n - 2];
+  for (let i = 1; i < n - 1; i++) {
+    if (slopes[i - 1] * slopes[i] <= 0) {
+      m[i] = 0;
+    } else {
+      m[i] = (slopes[i - 1] + slopes[i]) / 2;
+    }
+  }
+
+  for (let i = 0; i < n - 1; i++) {
+    if (Math.abs(slopes[i]) < 1e-6) {
+      m[i] = 0;
+      m[i + 1] = 0;
+    } else {
+      const a = m[i] / slopes[i];
+      const b = m[i + 1] / slopes[i];
+      const h = Math.hypot(a, b);
+      if (h > 3) {
+        const t = 3 / h;
+        m[i] = t * a * slopes[i];
+        m[i + 1] = t * b * slopes[i];
+      }
+    }
+  }
+
   let d = `M${points[0].x.toFixed(1)},${points[0].y.toFixed(1)}`;
-  for (let i = 0; i < points.length - 1; i++) {
-    const p0 = points[Math.max(0, i - 1)];
-    const p1 = points[i];
-    const p2 = points[i + 1];
-    const p3 = points[Math.min(points.length - 1, i + 2)];
-    const cp1x = p1.x + (p2.x - p0.x) / 6;
-    const cp1y = p1.y + (p2.y - p0.y) / 6;
-    const cp2x = p2.x - (p3.x - p1.x) / 6;
-    const cp2y = p2.y - (p3.y - p1.y) / 6;
-    d += ` C${cp1x.toFixed(1)},${cp1y.toFixed(1)} ${cp2x.toFixed(1)},${cp2y.toFixed(1)} ${p2.x.toFixed(1)},${p2.y.toFixed(1)}`;
+  for (let i = 0; i < n - 1; i++) {
+    const step = dx[i] / 3;
+    const cp1x = points[i].x + step;
+    const cp1y = points[i].y + m[i] * step;
+    const cp2x = points[i + 1].x - step;
+    const cp2y = points[i + 1].y - m[i + 1] * step;
+    d += ` C${cp1x.toFixed(1)},${cp1y.toFixed(1)} ${cp2x.toFixed(1)},${cp2y.toFixed(1)} ${points[i + 1].x.toFixed(1)},${points[i + 1].y.toFixed(1)}`;
   }
   return d;
 }
@@ -88,12 +142,16 @@ export const WealthStatTelemetryCard: React.FC<WealthStatTelemetryCardProps> = R
     cardHeight,
     cardWidth,
     layoutDensity,
-    seriesPoints,
+    snapshots,
+    transactions,
+    reconstructFromTransactions = false,
+    baselineOffset = 0,
     splitPair,
     ledgerRows,
     accentColorToken = 'var(--pf-pos)',
   }) {
     const [tf, setTf] = useState<SparkTimeframe>('YTD');
+    const [hoverIdx, setHoverIdx] = useState<number | null>(null);
     const density = normalizeDensity(layoutDensity);
     const isCompact = density === 'compact';
     const padding = getCardPadding(cardHeight, layoutDensity);
@@ -107,70 +165,109 @@ export const WealthStatTelemetryCard: React.FC<WealthStatTelemetryCardProps> = R
     const gradId = useStableGradientId(`wealthStatSpark_${cardId}`);
     const chartReplayWave = useChartReplayWave(tf);
 
-    // Slice & anchor chronological points to exact current live value
-    const { linePath, areaPath, lastPoint, deltaVal, deltaPct, hasTrend } = useMemo(() => {
-      const clean = seriesPoints.filter((n) => Number.isFinite(n));
-      const nowMonthCount = Math.max(3, new Date().getMonth() + 1);
-      let sliced: number[] = [];
+    // Build strictly real, zero-fabrication historical curve from snapshots + transactions
+    const {
+      linePath,
+      areaPath,
+      coords,
+      rawPoints,
+      lastPoint,
+      deltaVal,
+      deltaPct,
+      hasTrend,
+      isRealData,
+      spanLabel,
+    } = useMemo(() => {
+      const realSeries = buildRealBalanceSparklineSeries({
+        currentBalance: value,
+        timeframe: tf,
+        snapshots,
+        transactions,
+        reconstructFromTransactions,
+        baselineOffset,
+      });
 
-      if (clean.length >= 2) {
-        if (tf === 'YTD') {
-          sliced = clean.slice(-Math.min(clean.length, nowMonthCount));
-        } else if (tf === '1Y') {
-          sliced = clean.slice(-Math.min(clean.length, 12));
-        } else {
-          sliced = clean;
-        }
-        // Anchor final point to exact live value so sparkline matches Band 2 currency readout
-        const lastRaw = sliced[sliced.length - 1];
-        if (Math.abs(lastRaw) > 0.01 && Number.isFinite(value)) {
-          const ratio = value / lastRaw;
-          if (Number.isFinite(ratio) && ratio > 0.25 && ratio < 4) {
-            sliced = sliced.map((v, idx) => (idx === sliced.length - 1 ? value : v * ratio));
-          } else {
-            sliced = [...sliced.slice(0, -1), value];
-          }
-        } else {
-          sliced = [...sliced.slice(0, -1), value];
-        }
-      } else {
-        sliced = [value, value];
-      }
-
-      const first = sliced[0] ?? value;
-      const last = sliced[sliced.length - 1] ?? value;
-      const diff = last - first;
-      const pct = Math.abs(first) > 0.01 ? (diff / Math.abs(first)) * 100 : 0;
-      const hasRealMovement = clean.length >= 2 && Math.abs(diff) >= 0.5;
-
+      const pts = realSeries.points;
       const W = 420;
       const H = 56;
       const padTop = 7;
       const padBottom = 7;
-      const minVal = Math.min(...sliced);
-      const maxVal = Math.max(...sliced);
+
+      if (!realSeries.isRealData || pts.length < 2) {
+        const midY = H * 0.55;
+        const flatCoords = [
+          { x: 0, y: midY },
+          { x: W, y: midY },
+        ];
+        const flatLine = `M0,${midY.toFixed(1)} L${W},${midY.toFixed(1)}`;
+        return {
+          linePath: flatLine,
+          areaPath: `${flatLine} L${W},${H} L0,${H} Z`,
+          coords: flatCoords,
+          rawPoints: pts,
+          lastPoint: { x: W, y: midY },
+          deltaVal: 0,
+          deltaPct: 0,
+          hasTrend: false,
+          isRealData: false,
+          spanLabel: realSeries.spanLabel,
+        };
+      }
+
+      const firstVal = pts[0].value;
+      const lastVal = pts[pts.length - 1].value;
+      const diff = lastVal - firstVal;
+      const pct = Math.abs(firstVal) > 0.01 ? (diff / Math.abs(firstVal)) * 100 : 0;
+      const hasRealMovement = Math.abs(diff) >= 0.5;
+
+      let minVal = Infinity;
+      let maxVal = -Infinity;
+      for (const p of pts) {
+        if (p.value < minVal) minVal = p.value;
+        if (p.value > maxVal) maxVal = p.value;
+      }
       const span = maxVal - minVal;
 
-      const coords = sliced.map((v, idx) => {
-        const x = sliced.length === 1 ? W : (idx / (sliced.length - 1)) * W;
-        const norm = span > 0.0001 ? (v - minVal) / span : 0.5;
+      const mappedCoords = pts.map((p, idx) => {
+        const x = (idx / (pts.length - 1)) * W;
+        const norm = span > 0.01 ? (p.value - minVal) / span : 0.5;
         const y = H - padBottom - norm * (H - padTop - padBottom);
         return { x, y };
       });
 
-      const line = buildSmoothPath(coords);
-      const area = coords.length > 0 ? `${line} L${W},${H} L0,${H} Z` : '';
-      const lastPt = coords[coords.length - 1] || { x: W, y: H / 2 };
+      const line = buildMonotonePath(mappedCoords);
+      const area = `${line} L${W},${H} L0,${H} Z`;
+      const lastPt = mappedCoords[mappedCoords.length - 1] || { x: W, y: H / 2 };
 
       return {
         linePath: line,
         areaPath: area,
+        coords: mappedCoords,
+        rawPoints: pts,
         lastPoint: lastPt,
         deltaVal: diff,
         deltaPct: pct,
         hasTrend: hasRealMovement,
+        isRealData: true,
+        spanLabel: realSeries.spanLabel,
       };
-    }, [seriesPoints, tf, value]);
+    }, [baselineOffset, reconstructFromTransactions, snapshots, tf, transactions, value]);
+
+    const handleSparkMove = useCallback(
+      (e: React.MouseEvent<SVGSVGElement>) => {
+        if (!isRealData || rawPoints.length < 2) return;
+        const rect = e.currentTarget.getBoundingClientRect();
+        if (rect.width <= 0) return;
+        const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+        const idx = Math.round(ratio * (rawPoints.length - 1));
+        setHoverIdx(idx);
+      },
+      [isRealData, rawPoints.length]
+    );
+
+    const handleSparkLeave = useCallback(() => {
+      setHoverIdx(null);
+    }, []);
 
     // Height 1: Preserve exact canonical ultra-compact Band 1 + Band 2 KPI tile
     if (isH1) {
@@ -202,6 +299,11 @@ export const WealthStatTelemetryCard: React.FC<WealthStatTelemetryCardProps> = R
     const visibleRows = maxLedgerRows > 0 ? ledgerRows.slice(0, maxLedgerRows) : [];
     const showTightH2 = isH2 && isCompact;
 
+    const hoveredPoint =
+      hoverIdx !== null && isRealData && rawPoints[hoverIdx] ? rawPoints[hoverIdx] : null;
+    const hoveredCoord =
+      hoverIdx !== null && isRealData && coords[hoverIdx] ? coords[hoverIdx] : null;
+
     // Exact deterministic proportions for Option A hairline split bar
     const [leftBucket, rightBucket] = splitPair;
     const absLeft = Math.max(0, Math.abs(Number(leftBucket.amount) || 0));
@@ -217,7 +319,7 @@ export const WealthStatTelemetryCard: React.FC<WealthStatTelemetryCardProps> = R
         key={cardId}
         className={clsx('w-full h-full flex flex-col justify-between select-text min-w-0', padding)}
       >
-        {/* Band 1 & Band 2: Canonical Top-Left Header + Hero & Period Gain */}
+        {/* Band 1 & Band 2: Canonical Top-Left Header + Hero & Real Period Gain / Hover Readout */}
         <div className="shrink-0 min-w-0">
           <div className="h-5 sm:h-6 flex items-center justify-between gap-2 min-w-0">
             <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
@@ -245,7 +347,10 @@ export const WealthStatTelemetryCard: React.FC<WealthStatTelemetryCardProps> = R
                     key={opt}
                     type="button"
                     aria-pressed={active}
-                    onClick={() => setTf(opt)}
+                    onClick={() => {
+                      setTf(opt);
+                      setHoverIdx(null);
+                    }}
                     className={clsx(
                       'pf-pressable px-1.5 sm:px-2 py-0.5 rounded-[4px] text-[10px] sm:text-[11px] font-medium leading-none cursor-pointer transition-colors tabular-nums border',
                       active
@@ -264,10 +369,17 @@ export const WealthStatTelemetryCard: React.FC<WealthStatTelemetryCardProps> = R
             <CurrencyDisplay
               value={value}
               animate
-              showDeltaBadge
               className={clsx(heroSizeClass, 'font-semibold text-[var(--pf-ink)]')}
             />
-            {hasTrend && (
+            {hoveredPoint ? (
+              <span className="inline-flex items-center gap-1 text-[11px] font-medium tabular-nums shrink-0 whitespace-nowrap text-[var(--pf-ink-sec)]">
+                <span>{hoveredPoint.label}</span>
+                <span className="text-[var(--pf-ink-muted)]">·</span>
+                <span className="font-semibold text-[var(--pf-ink)]">
+                  ${hoveredPoint.value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                </span>
+              </span>
+            ) : hasTrend ? (
               <span
                 className={clsx(
                   'inline-flex items-center gap-0.5 text-[11px] font-medium tabular-nums shrink-0 whitespace-nowrap',
@@ -282,14 +394,22 @@ export const WealthStatTelemetryCard: React.FC<WealthStatTelemetryCardProps> = R
                 <span>
                   {deltaVal >= 0 ? '+' : ''}
                   {formatCompactMoney(deltaVal)} ({deltaVal >= 0 ? '+' : ''}
-                  {deltaPct.toFixed(1)}% {tf})
+                  {deltaPct.toFixed(1)}% {spanLabel})
                 </span>
+              </span>
+            ) : !isRealData ? (
+              <span className="text-[10.5px] font-medium text-[var(--pf-ink-muted)] shrink-0 whitespace-nowrap">
+                Tracking daily snapshots
+              </span>
+            ) : (
+              <span className="text-[11px] font-medium tabular-nums text-[var(--pf-ink-muted)] shrink-0 whitespace-nowrap">
+                $0 (0.0% {spanLabel})
               </span>
             )}
           </div>
         </div>
 
-        {/* Band 3: Option A Whisper-Clean Trajectory Sparkline (Nordic Theme Tokens) */}
+        {/* Band 3: Option A Trajectory Sparkline (Strictly Real Data + Interactive Hover Scrubbing) */}
         <div
           data-chart-wave={chartReplayWave}
           className={clsx(
@@ -306,12 +426,14 @@ export const WealthStatTelemetryCard: React.FC<WealthStatTelemetryCardProps> = R
           <svg
             viewBox="0 0 420 56"
             preserveAspectRatio="none"
-            className="w-full h-full overflow-visible"
+            className={clsx('w-full h-full overflow-visible', isRealData && 'cursor-crosshair')}
+            onMouseMove={handleSparkMove}
+            onMouseLeave={handleSparkLeave}
             aria-hidden="true"
           >
             <defs>
               <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" style={{ stopColor: strokeToken, stopOpacity: 0.22 }} />
+                <stop offset="0%" style={{ stopColor: strokeToken, stopOpacity: isRealData ? 0.22 : 0.08 }} />
                 <stop offset="100%" style={{ stopColor: strokeToken, stopOpacity: 0 }} />
               </linearGradient>
             </defs>
@@ -322,12 +444,30 @@ export const WealthStatTelemetryCard: React.FC<WealthStatTelemetryCardProps> = R
                   d={linePath}
                   fill="none"
                   style={{ stroke: strokeToken }}
-                  strokeWidth={2}
+                  strokeWidth={isRealData ? 2 : 1.5}
+                  strokeDasharray={isRealData ? undefined : '4 4'}
+                  strokeOpacity={isRealData ? 1 : 0.55}
                   strokeLinecap="round"
                   vectorEffect="non-scaling-stroke"
                 />
               )}
-              <circle cx={lastPoint.x} cy={lastPoint.y} r={3} style={{ fill: strokeToken }} />
+              {hoveredCoord ? (
+                <>
+                  <line
+                    x1={hoveredCoord.x}
+                    y1={4}
+                    x2={hoveredCoord.x}
+                    y2={54}
+                    style={{ stroke: 'var(--pf-border-strong)' }}
+                    strokeWidth={1}
+                    strokeDasharray="2 2"
+                    vectorEffect="non-scaling-stroke"
+                  />
+                  <circle cx={hoveredCoord.x} cy={hoveredCoord.y} r={3.5} style={{ fill: strokeToken }} />
+                </>
+              ) : (
+                <circle cx={lastPoint.x} cy={lastPoint.y} r={3} style={{ fill: strokeToken }} />
+              )}
             </g>
           </svg>
         </div>

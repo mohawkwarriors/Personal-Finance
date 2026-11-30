@@ -39,7 +39,7 @@ const MonthlyExpenseTaggingModal = React.lazy(() =>
 );
 import { CardHeight, CardSize, getCardPadding as getGlobalCardPadding, getKpiAmountOffsetClass, getKpiHeroSizeClass, DisplayDensity } from '../layoutConfig';
 import { getAccountCategory, getAccountOwnership, isAssetAccount, isLiabilityAccount, AccountClassificationMap, AccountOwnershipMap } from '../lib/accountClassification';
-import { makeCurrencyAxisFormatter } from '../lib/chartPlottingUtils';
+import { aggregateAccountSnapshots, makeCurrencyAxisFormatter } from '../lib/chartPlottingUtils';
 import { SegmentedPillControl } from './SegmentedPillControl';
 import { useChartReplayWave } from '../lib/motionConfig';
 const lazyNamed = <T extends React.ComponentType<any>>(
@@ -1815,6 +1815,25 @@ export function renderCardComponent(
   const amountOffset = getKpiAmountOffsetClass(props.layoutDensity);
   const heroSizeClass = getKpiHeroSizeClass(cardHeight);
 
+  const getSnapshotsWithOffset = (targetAccounts: any[], extraOffset = 0) => {
+    const snaps = props.accountSnapshots || [];
+    const snapIdSet = new Set(snaps.map((s: any) => String(s.accountId)));
+    const snapshottedIds: string[] = [];
+    let unsnapshottedSum = 0;
+    for (const a of targetAccounts) {
+      const idStr = String(a.id);
+      if (snapIdSet.has(idStr)) {
+        snapshottedIds.push(idStr);
+      } else {
+        unsnapshottedSum += Number(a.balance) || 0;
+      }
+    }
+    return {
+      snapshots: aggregateAccountSnapshots(snapshottedIds, snaps),
+      baselineOffset: extraOffset + unsnapshottedSum,
+    };
+  };
+
   switch (cardId) {
     // ----------------------------------------------------
     // OVERVIEW TAB CARDS
@@ -1824,12 +1843,33 @@ export function renderCardComponent(
       const assetsVal = computedTotalAssets;
       const liabVal = computedTotalLiabilities;
       const rentalTotal = rentalPropsList.reduce((sum, p) => sum + (Number(p.estimatedMarketValue) || 0), 0);
-      const nwSeries =
-        Array.isArray(props.netWorthData) && props.netWorthData.length >= 2
-          ? props.netWorthData.map((d: any) => Number(d.netWorth ?? d.value ?? d.amount ?? 0))
-          : Array.isArray(props.assetsLiabilitiesMonthlyData)
-            ? props.assetsLiabilitiesMonthlyData.map((d: any) => (Number(d.assets) || 0) - Math.abs(Number(d.liabilities) || 0))
-            : [];
+      const rentalLiabTotal = rentalPropsList.reduce((sum, p) => sum + (Number(p.mortgageBalance) || 0), 0);
+      const rentalEquityOffset = rentalTotal - rentalLiabTotal;
+
+      const nwBankAccounts = accountsList.filter((a: any) => {
+        if (isAssetAccount(a, classifications)) return true;
+        if (!isLiabilityAccount(a, classifications)) return false;
+        const t = (a.type || '').toLowerCase();
+        const n = (a.name || '').toLowerCase();
+        return !(t.includes('loan') || t.includes('mortgage') || n.includes('loan') || n.includes('mortgage'));
+      });
+      const { snapshots: nwSnapshots, baselineOffset: nwBaselineOffset } = getSnapshotsWithOffset(
+        nwBankAccounts,
+        rentalEquityOffset
+      );
+      const nwCashCreditAccs = nwBankAccounts.filter((a: any) => {
+        const cat = getAccountCategory(a, classifications);
+        return cat === 'cash' || cat === 'credit_card';
+      });
+      const nwCashCreditIds = new Set(nwCashCreditAccs.map((a: any) => String(a.id)));
+      const nwCashCreditNames = new Set(
+        nwCashCreditAccs.map((a: any) => String(a.name || '').toLowerCase()).filter(Boolean)
+      );
+      const nwCashCreditTxs = (props.transactions || []).filter((tx: any) => {
+        if (tx.accountId != null && tx.accountId !== '') return nwCashCreditIds.has(String(tx.accountId));
+        if (tx.accountName) return nwCashCreditNames.has(String(tx.accountName).toLowerCase());
+        return false;
+      });
 
       const fmtShort = (v: number) => {
         const s = v < 0 ? '-' : '';
@@ -1862,7 +1902,10 @@ export function renderCardComponent(
           cardHeight={cardHeight}
           cardWidth={cardWidth}
           layoutDensity={props.layoutDensity}
-          seriesPoints={nwSeries}
+          snapshots={nwSnapshots}
+          transactions={nwCashCreditTxs}
+          reconstructFromTransactions={true}
+          baselineOffset={nwBaselineOffset}
           accentColorToken="var(--pf-pos)"
           splitPair={[
             { label: 'Assets', amount: assetsVal, displayValue: fmtShort(assetsVal), colorToken: 'var(--pf-pos)' },
@@ -1879,9 +1922,19 @@ export function renderCardComponent(
         .filter((a: any) => (a.type || '').toLowerCase().includes('checking') || (a.name || '').toLowerCase().includes('checking'))
         .reduce((s: number, a: any) => s + Math.max(0, Number(a.balance) || 0), 0);
       const savingsTotal = Math.max(0, cashVal - checkingTotal);
-      const cashSeries = Array.isArray(props.cashMonthlyData)
-        ? props.cashMonthlyData.map((d: any) => Number(d.amount ?? d.balance ?? d.total ?? 0))
-        : [];
+
+      const liquidIds = new Set(liquidAccounts.map((a: any) => String(a.id)));
+      const liquidNames = new Set(
+        liquidAccounts.map((a: any) => String(a.name || '').toLowerCase()).filter(Boolean)
+      );
+      const { snapshots: cashSnapshots, baselineOffset: cashBaselineOffset } =
+        getSnapshotsWithOffset(liquidAccounts);
+      const cashTxs = (props.transactions || []).filter((tx: any) => {
+        if (tx.accountId != null && tx.accountId !== '') return liquidIds.has(String(tx.accountId));
+        if (tx.accountName) return liquidNames.has(String(tx.accountName).toLowerCase());
+        return false;
+      });
+
       const fmtShort = (v: number) =>
         Math.abs(v) >= 1_000_000
           ? `$${(v / 1_000_000).toFixed(2)}M`
@@ -1910,7 +1963,10 @@ export function renderCardComponent(
           cardHeight={cardHeight}
           cardWidth={cardWidth}
           layoutDensity={props.layoutDensity}
-          seriesPoints={cashSeries}
+          snapshots={cashSnapshots}
+          transactions={cashTxs}
+          reconstructFromTransactions={true}
+          baselineOffset={cashBaselineOffset}
           accentColorToken="var(--pf-pos)"
           splitPair={[
             { label: 'Savings', amount: savingsTotal, displayValue: fmtShort(savingsTotal), colorToken: 'var(--pf-pos)' },
@@ -1923,9 +1979,8 @@ export function renderCardComponent(
 
     case 'ov_stat_investments': {
       const displayTotal = investTotal;
-      const invSeries = Array.isArray(props.nonRetirementInvestmentsMonthlyData)
-        ? props.nonRetirementInvestmentsMonthlyData.map((d: any) => Number(d.total ?? d.amount ?? d.balance ?? 0))
-        : [];
+      const { snapshots: invSnapshots, baselineOffset: invBaselineOffset } =
+        getSnapshotsWithOffset(investAccounts);
       const sortedInv = [...investAccounts]
         .filter((a: any) => (Number(a.balance) || 0) > 0)
         .sort((a: any, b: any) => (Number(b.balance) || 0) - (Number(a.balance) || 0));
@@ -1949,7 +2004,9 @@ export function renderCardComponent(
           cardHeight={cardHeight}
           cardWidth={cardWidth}
           layoutDensity={props.layoutDensity}
-          seriesPoints={invSeries}
+          snapshots={invSnapshots}
+          reconstructFromTransactions={false}
+          baselineOffset={invBaselineOffset}
           accentColorToken="var(--pf-accent)"
           splitPair={[
             { label: 'Top Acct', amount: topInvVal, displayValue: fmtShort(topInvVal), colorToken: 'var(--pf-accent)' },
@@ -1973,6 +2030,8 @@ export function renderCardComponent(
         Array.isArray(props.retirementAccountsList) && props.retirementAccountsList.length > 0
           ? props.retirementAccountsList
           : retirementAccounts;
+      const { snapshots: retSnapshots, baselineOffset: retBaselineOffset } =
+        getSnapshotsWithOffset(retAccts);
       const isRothAccount = (a: any) => {
         const t = `${a.type || ''} ${a.name || ''}`.toLowerCase();
         return t.includes('roth');
@@ -1981,11 +2040,6 @@ export function renderCardComponent(
         .filter(isRothAccount)
         .reduce((s: number, a: any) => s + Math.max(0, Number(a.balance) || 0), 0);
       const employerTotal = Math.max(0, displayTotal - rothTotal);
-      const retSeries = Array.isArray(props.retirementMonthlyData)
-        ? props.retirementMonthlyData.map((d: any) =>
-            Number(d.total ?? (Number(d.employerPlans) || 0) + (Number(d.rothIRAs) || 0))
-          )
-        : [];
       const fmtShort = (v: number) =>
         Math.abs(v) >= 1_000_000
           ? `$${(v / 1_000_000).toFixed(2)}M`
@@ -2014,7 +2068,9 @@ export function renderCardComponent(
           cardHeight={cardHeight}
           cardWidth={cardWidth}
           layoutDensity={props.layoutDensity}
-          seriesPoints={retSeries}
+          snapshots={retSnapshots}
+          reconstructFromTransactions={false}
+          baselineOffset={retBaselineOffset}
           accentColorToken="var(--pf-pos)"
           splitPair={[
             { label: '401(k)', amount: employerTotal, displayValue: fmtShort(employerTotal), colorToken: 'var(--pf-pos)' },
