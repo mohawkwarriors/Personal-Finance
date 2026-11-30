@@ -170,12 +170,18 @@ export const DynamicAccountCard: React.FC<DynamicAccountCardProps> = React.memo(
         </div>
       </div>
 
-      {/* Band 2: Hero Balance (Fixed Top Offset) */}
-      <div className={clsx(amountOffset, "flex items-baseline shrink-0 min-w-0")}>
+      {/* Band 2: Hero Balance (Vertically centered in empty H1 space when no footer metadata) */}
+      <div
+        className={clsx(
+          isH1 && !hasFooterMeta
+            ? "flex-1 flex items-center min-w-0"
+            : clsx(amountOffset, "flex items-baseline shrink-0 min-w-0")
+        )}
+      >
         <CurrencyDisplay
           value={displayBalance}
           animate
-          className={clsx(heroSizeClass, "font-semibold text-[var(--pf-ink)]")}
+          className={clsx(heroSizeClass, "font-semibold text-[var(--pf-ink)] leading-none")}
         />
       </div>
 

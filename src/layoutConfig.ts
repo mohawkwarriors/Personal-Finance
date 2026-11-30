@@ -72,7 +72,7 @@ export function getKpiAmountOffsetClass(densityInput?: string): string {
  * so every card renders monetary figures in the exact same font size and weight.
  */
 export function getKpiHeroSizeClass(_height?: CardHeight): string {
-  return 'text-[16px] sm:text-xl md:text-2xl';
+  return 'text-[18.5px] sm:text-[23px] md:text-[27.6px]';
 }
 
 export interface TabCardsConfig {

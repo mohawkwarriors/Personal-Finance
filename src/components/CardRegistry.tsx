@@ -2095,13 +2095,13 @@ export function renderCardComponent(
             </span>
           </div>
 
-          <div className={clsx(amountOffset, "flex items-baseline shrink-0 min-w-0")}>
+          <div className="flex-1 flex items-center min-w-0">
             <CurrencyDisplay
               value={inflowVal}
               showSign="always"
               animate
               showDeltaBadge
-              className={clsx(heroSizeClass, "font-semibold text-[var(--pf-ink)]")}
+              className={clsx(heroSizeClass, "font-semibold text-[var(--pf-ink)] leading-none")}
             />
           </div>
         </div>
@@ -2120,12 +2120,12 @@ export function renderCardComponent(
             </span>
           </div>
 
-          <div className={clsx(amountOffset, "flex items-baseline shrink-0 min-w-0")}>
+          <div className="flex-1 flex items-center min-w-0">
             <CurrencyDisplay
               value={realSpending > 0 ? -Math.abs(realSpending) : 0}
               animate
               showDeltaBadge
-              className={clsx(heroSizeClass, "font-semibold text-[var(--pf-ink)]")}
+              className={clsx(heroSizeClass, "font-semibold text-[var(--pf-ink)] leading-none")}
             />
           </div>
         </div>
