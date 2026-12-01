@@ -59,17 +59,17 @@
   --pf-owner-saahir-bg: rgba(100, 184, 142, 0.14);
   --pf-owner-saahir-border: rgba(100, 184, 142, 0.34);
 
-  --pf-owner-yasmeen: #8B5CF6;
-  --pf-owner-yasmeen-on: #FFFFFF;
-  --pf-owner-yasmeen-ink: #A78BFA;
-  --pf-owner-yasmeen-bg: rgba(139, 92, 246, 0.15);
-  --pf-owner-yasmeen-border: rgba(139, 92, 246, 0.36);
+  --pf-owner-yasmeen: #9B82C9;
+  --pf-owner-yasmeen-on: #0B0E11;
+  --pf-owner-yasmeen-ink: #B59EE0;
+  --pf-owner-yasmeen-bg: rgba(155, 130, 201, 0.16);
+  --pf-owner-yasmeen-border: rgba(155, 130, 201, 0.36);
 
-  --pf-owner-joint: #6366F1;
-  --pf-owner-joint-on: #FFFFFF;
-  --pf-owner-joint-ink: #818CF8;
-  --pf-owner-joint-bg: rgba(99, 102, 241, 0.15);
-  --pf-owner-joint-border: rgba(99, 102, 241, 0.36);
+  --pf-owner-joint: #7C85C9;
+  --pf-owner-joint-on: #0B0E11;
+  --pf-owner-joint-ink: #9BA3E0;
+  --pf-owner-joint-bg: rgba(124, 133, 201, 0.16);
+  --pf-owner-joint-border: rgba(124, 133, 201, 0.36);
 
   --pf-active-bg: #292E33;
   --pf-active-ink: #FFFFFF;
@@ -137,17 +137,17 @@
   --pf-owner-saahir-bg: rgba(30, 107, 71, 0.10);
   --pf-owner-saahir-border: rgba(30, 107, 71, 0.28);
 
-  --pf-owner-yasmeen: #7C3AED;
+  --pf-owner-yasmeen: #6D4C9E;
   --pf-owner-yasmeen-on: #FFFFFF;
-  --pf-owner-yasmeen-ink: #6D28D9;
-  --pf-owner-yasmeen-bg: rgba(124, 58, 237, 0.10);
-  --pf-owner-yasmeen-border: rgba(124, 58, 237, 0.28);
+  --pf-owner-yasmeen-ink: #5C3D8A;
+  --pf-owner-yasmeen-bg: rgba(109, 76, 158, 0.11);
+  --pf-owner-yasmeen-border: rgba(109, 76, 158, 0.30);
 
-  --pf-owner-joint: #4F46E5;
+  --pf-owner-joint: #5B64B0;
   --pf-owner-joint-on: #FFFFFF;
-  --pf-owner-joint-ink: #4338CA;
-  --pf-owner-joint-bg: rgba(79, 70, 229, 0.10);
-  --pf-owner-joint-border: rgba(79, 70, 229, 0.28);
+  --pf-owner-joint-ink: #4A529B;
+  --pf-owner-joint-bg: rgba(91, 100, 176, 0.11);
+  --pf-owner-joint-border: rgba(91, 100, 176, 0.30);
 
   --pf-active-bg: rgba(15, 23, 42, 0.06);
   --pf-active-ink: #0F172A;

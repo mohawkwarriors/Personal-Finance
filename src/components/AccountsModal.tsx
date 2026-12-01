@@ -189,8 +189,8 @@ export const AccountsModal: React.FC<AccountsModalProps> = ({
       return;
     }
     const rect = e.currentTarget.getBoundingClientRect();
-    const popW = 220;
-    const popH = 160;
+    const popW = 252;
+    const popH = 168;
     const left = Math.max(12, Math.min(window.innerWidth - popW - 12, rect.left - 8));
     const top = Math.max(12, Math.min(window.innerHeight - popH - 12, rect.bottom + 8));
     setColorPopover({ owner, left, top });
@@ -780,7 +780,7 @@ export const AccountsModal: React.FC<AccountsModalProps> = ({
           <div
             ref={popoverRef}
             style={{ left: colorPopover.left, top: colorPopover.top }}
-            className="fixed z-[60] w-[220px] bg-[var(--pf-surface)] border border-[var(--pf-border-strong)] rounded-[10px] shadow-2xl p-3 space-y-2.5 text-[var(--pf-ink)]"
+            className="fixed z-[60] w-[252px] bg-[var(--pf-surface)] border border-[var(--pf-border-strong)] rounded-[10px] shadow-2xl p-3 space-y-2.5 text-[var(--pf-ink)]"
             role="dialog"
             aria-label={`${OWNERSHIP_CONFIG[colorPopover.owner].label} color picker`}
           >
@@ -808,7 +808,7 @@ export const AccountsModal: React.FC<AccountsModalProps> = ({
             </div>
 
             <div
-              className="grid grid-cols-4 gap-2"
+              className="grid grid-cols-4 gap-1.5"
               role="radiogroup"
               aria-label={`Color for ${OWNERSHIP_CONFIG[colorPopover.owner].label}`}
             >
@@ -829,7 +829,7 @@ export const AccountsModal: React.FC<AccountsModalProps> = ({
                       onUpdateOwnershipColor(colorPopover.owner, token.id);
                       setColorPopover(null);
                     }}
-                    className="flex flex-col items-center gap-1 p-1 rounded-[6px] hover:bg-[var(--pf-surface-alt)] transition-colors cursor-pointer"
+                    className="flex flex-col items-center gap-1 py-1.5 px-1 rounded-[6px] hover:bg-[var(--pf-surface-alt)] transition-colors cursor-pointer"
                   >
                     <span
                       style={{ backgroundColor: swatchHex }}
@@ -840,8 +840,8 @@ export const AccountsModal: React.FC<AccountsModalProps> = ({
                     >
                       {isChosen && <Check className="w-3.5 h-3.5" style={{ color: checkColor }} />}
                     </span>
-                    <span className="text-[9.5px] text-[var(--pf-ink-muted)] leading-none truncate max-w-full">
-                      {token.label.split(' ')[0]}
+                    <span className="text-[10px] text-[var(--pf-ink-muted)] leading-snug whitespace-nowrap">
+                      {token.label}
                     </span>
                   </button>
                 );
