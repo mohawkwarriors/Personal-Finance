@@ -209,10 +209,6 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
     return Number(selectedAccount.balance) || 0;
   }, [isAllAccounts, filteredCandidateAccounts, selectedAccount]);
 
-  const availableBalance = !isAllAccounts && selectedAccount?.availableBalance !== undefined && selectedAccount?.availableBalance !== null
-    ? Number(selectedAccount.availableBalance)
-    : null;
-
   // Account categorization & visual styling
   const accCat = selectedAccount ? getAccountCategory(selectedAccount, classifications) : 'cash';
   const isRetirement = selectedAccount
@@ -477,11 +473,6 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
                     <span className="flex items-center gap-1 truncate">
                       <Building2 className="w-3 h-3 text-[var(--pf-ink-muted)] shrink-0" />
                       <span className="truncate">{selectedAccount.orgName}</span>
-                    </span>
-                  )}
-                  {availableBalance !== null && Math.abs(availableBalance - currentBalance) > 0.005 && availableBalance > 0 && (
-                    <span className="tabular-nums kpi-value truncate hidden @card-std:inline">
-                      · Avail: ${availableBalance.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                     </span>
                   )}
                   {isAllAccounts && (

@@ -7,7 +7,7 @@ import {
 import clsx from 'clsx';
 import { CardHeight, CardSize, getCardPadding, getKpiAmountOffsetClass, getKpiHeroSizeClass } from '../../layoutConfig';
 import { cleanTransactionName, formatSmartDate, isTransactionMatchForAccount } from '../../lib/transactionUtils';
-import { AccountClassificationMap, getAccountCategory } from '../../lib/accountClassification';
+import { AccountClassificationMap, AccountOwnership, OWNERSHIP_CONFIG, getAccountCategory } from '../../lib/accountClassification';
 import { ContainerIcon } from '../ContainerIcon';
 import { CurrencyDisplay } from '../CurrencyDisplay';
 
@@ -104,14 +104,10 @@ export const DynamicAccountCard: React.FC<DynamicAccountCardProps> = React.memo(
   const accCategory = getAccountCategory(account, classifications);
   const orgName = account.orgName || null;
   const balance = Number(account.balance) || 0;
-  const availBalance = account.availableBalance !== undefined && account.availableBalance !== null
-    ? Number(account.availableBalance)
-    : null;
 
   const isLiability = accCategory === 'credit_card' || accCategory === 'loan_debt' || balance < 0;
   const isRetirement = accCategory === 'investment_retirement';
   const isInvestment = accCategory === 'investment_taxable';
-  const isCash = accCategory === 'cash';
 
   // Pick Icon
   let Icon = Banknote;
@@ -125,15 +121,10 @@ export const DynamicAccountCard: React.FC<DynamicAccountCardProps> = React.memo(
 
   const showOrgSubtitle = Boolean(orgName) && !isInstitutionRedundantInTitle(customTitle, orgName);
 
-  const showAvailableSubtitle =
-    availBalance !== null &&
-    Math.abs(availBalance - balance) > 0.005 &&
-    (isCash || isLiability || availBalance > 0);
-
   const displayBalance = isLiability && balance > 0 ? -balance : balance;
   const amountOffset = getKpiAmountOffsetClass(layoutDensity);
   const heroSizeClass = getKpiHeroSizeClass(effectiveHeight);
-  const hasFooterMeta = showAvailableSubtitle || showOrgSubtitle;
+  const hasFooterMeta = showOrgSubtitle;
 
   return (
     <div
@@ -157,14 +148,14 @@ export const DynamicAccountCard: React.FC<DynamicAccountCardProps> = React.memo(
           </span>
         </div>
         <div className="flex items-center gap-1.5 shrink-0">
-          {account.ownership && account.ownership !== 'joint' && (
-            <span className="text-[10px] sm:text-[11px] font-medium px-1.5 sm:px-2 py-0.5 rounded-full border shrink-0 text-[var(--pf-ink-sec)] bg-[var(--pf-surface-alt)] border-[var(--pf-border)]">
-              {account.ownership === 'saahir' ? 'Saahir' : 'Yasmeen'}
-            </span>
-          )}
-          {account.ownership === 'joint' && (
-            <span className="text-[10px] sm:text-[11px] font-medium px-1.5 sm:px-2 py-0.5 rounded-full border shrink-0 text-[var(--pf-ink-sec)] bg-[var(--pf-surface-alt)] border-[var(--pf-border)]">
-              Joint
+          {(account.ownership === 'saahir' || account.ownership === 'yasmeen' || account.ownership === 'joint') && (
+            <span
+              className={clsx(
+                "text-[10px] sm:text-[11px] font-medium px-1.5 sm:px-2 py-0.5 rounded-full border shrink-0 transition-colors",
+                OWNERSHIP_CONFIG[account.ownership as AccountOwnership].badge
+              )}
+            >
+              {OWNERSHIP_CONFIG[account.ownership as AccountOwnership].label}
             </span>
           )}
         </div>
@@ -185,7 +176,7 @@ export const DynamicAccountCard: React.FC<DynamicAccountCardProps> = React.memo(
         />
       </div>
 
-      {/* Band 3: Flush-left Metadata (Avail + Institution) */}
+      {/* Band 3: Flush-left Institution Metadata */}
       {hasFooterMeta && (
         <div
           className={clsx(
@@ -193,14 +184,6 @@ export const DynamicAccountCard: React.FC<DynamicAccountCardProps> = React.memo(
             isH1 ? "mt-auto pt-0.5" : "mt-1"
           )}
         >
-          {showAvailableSubtitle && (
-            <span className="shrink-0 whitespace-nowrap">
-              Avail: ${Math.max(0, availBalance!).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-            </span>
-          )}
-          {showAvailableSubtitle && showOrgSubtitle && (
-            <span className="mx-1.5 opacity-50 shrink-0" aria-hidden="true">·</span>
-          )}
           {showOrgSubtitle && (
             <span className="truncate whitespace-nowrap">
               {orgName}

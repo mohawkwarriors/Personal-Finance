@@ -21,6 +21,7 @@ const zeroNestedScroll = /zeroNestedVerticalScroll:\s*true/.test(rulesSrc);
 const statStripShowDots = /showDots:\s*true/.test(rulesSrc);
 const mobileSingleColumn = /singleColumnStack:\s*true/.test(rulesSrc);
 const categoryPieMinHeight = Number(rulesSrc.match(/pieChartMinHeight:\s*(\d+)/)?.[1] || 3);
+const showAccountAvailableBalance = /showAvailableBalance:\s*true/.test(rulesSrc);
 
 const CARD_BREAKDOWN_FILE = path.join(ROOT, 'src', 'components', 'cards', 'CardCategoryBreakdown.tsx');
 
@@ -153,6 +154,19 @@ for (const file of files) {
         );
       }
     }
+    // Rule H: When CARD_DESIGN_RULES.accountCard.showAvailableBalance === false, forbid Avail: labels on bank account cards
+    if (
+      !showAccountAvailableBalance &&
+      /\bAvail:\s*\$/.test(line) &&
+      !line.includes('availableCredit')
+    ) {
+      addViolation(
+        file,
+        ln,
+        'ACCOUNT_CARD_NO_AVAILABLE_BALANCE',
+        `CARD_DESIGN_RULES.accountCard.showAvailableBalance is false; bank account cards must not render "Avail: $..." labels.`
+      );
+    }
   }
 }
 
@@ -181,7 +195,7 @@ if (mobileSingleColumn) {
   }
 }
 
-console.log(`\nCard Rules Check (${files.length} files scanned | showDots=${statStripShowDots} | mobileSingleColumn=${mobileSingleColumn} | categoryPieMinH=${categoryPieMinHeight})`);
+console.log(`\nCard Rules Check (${files.length} files scanned | showDots=${statStripShowDots} | mobileSingleColumn=${mobileSingleColumn} | categoryPieMinH=${categoryPieMinHeight} | accountAvail=${showAccountAvailableBalance})`);
 console.log(`  Violations: ${violations.length}`);
 if (warnings.length > 0) {
   console.log(`  Warnings:   ${warnings.length}`);

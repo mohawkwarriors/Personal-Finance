@@ -98,6 +98,16 @@ export const CARD_DESIGN_RULES = {
   },
 
   /**
+   * Individual bank account card rules (`DynamicAccountCard`, `AccountHistoryDeepDiveCard`,
+   * and any future account balance cards).
+   * - `showAvailableBalance: false`: Bank account cards must NEVER show `Avail: $...`
+   *   subtitles below the balance; show only the institution name when non-redundant.
+   */
+  accountCard: {
+    showAvailableBalance: false,
+  },
+
+  /**
    * Hard invariants enforced by automated checks (`check:cards` & `audit:cards`).
    */
   invariants: {

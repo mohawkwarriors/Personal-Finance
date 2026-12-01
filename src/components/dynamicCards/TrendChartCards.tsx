@@ -982,16 +982,16 @@ export const InvestPortfolioTrendCard: React.FC<InvestPortfolioTrendCardProps> =
                   <stop offset="95%" stopColor="#10B981" stopOpacity={0.02} />
                 </linearGradient>
                 <linearGradient id={invSaahirGradId} x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#10B981" stopOpacity={0.35} />
-                  <stop offset="95%" stopColor="#10B981" stopOpacity={0.02} />
+                  <stop offset="5%" stopColor="var(--pf-owner-saahir)" stopOpacity={0.35} />
+                  <stop offset="95%" stopColor="var(--pf-owner-saahir)" stopOpacity={0.02} />
                 </linearGradient>
                 <linearGradient id={invYasmeenGradId} x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#A855F7" stopOpacity={0.35} />
-                  <stop offset="95%" stopColor="#A855F7" stopOpacity={0.02} />
+                  <stop offset="5%" stopColor="var(--pf-owner-yasmeen)" stopOpacity={0.35} />
+                  <stop offset="95%" stopColor="var(--pf-owner-yasmeen)" stopOpacity={0.02} />
                 </linearGradient>
                 <linearGradient id={invJointGradId} x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#6366F1" stopOpacity={0.35} />
-                  <stop offset="95%" stopColor="#6366F1" stopOpacity={0.02} />
+                  <stop offset="5%" stopColor="var(--pf-owner-joint)" stopOpacity={0.35} />
+                  <stop offset="95%" stopColor="var(--pf-owner-joint)" stopOpacity={0.02} />
                 </linearGradient>
               </defs>
               <XAxis dataKey={granularity === 'monthly' ? 'month' : 'label'} stroke="#27272A" tick={{ fill: '#A1A1AA', fontSize: 11 }} axisLine={false} tickLine={false} minTickGap={20} />
@@ -1026,35 +1026,35 @@ export const InvestPortfolioTrendCard: React.FC<InvestPortfolioTrendCardProps> =
                     type="linear"
                     dataKey="saahir"
                     name={`Saahir's Investments ($${(currentSaahir/1000).toFixed(1)}k)`}
-                    stroke="#10B981"
+                    stroke="var(--pf-owner-saahir)"
                     strokeWidth={2}
                     fill={`url(#${invSaahirGradId})`}
                     isAnimationActive={false}
                     dot={false}
-                    activeDot={{ r: 4, stroke: '#10B981', strokeWidth: 2, fill: '#18181B' }}
+                    activeDot={{ r: 4, stroke: 'var(--pf-owner-saahir)', strokeWidth: 2, fill: 'var(--pf-surface)' }}
                   />
                   <Area
                     type="linear"
                     dataKey="yasmeen"
                     name={`Yasmeen's Investments ($${(currentYasmeen/1000).toFixed(1)}k)`}
-                    stroke="#A855F7"
+                    stroke="var(--pf-owner-yasmeen)"
                     strokeWidth={2}
                     fill={`url(#${invYasmeenGradId})`}
                     isAnimationActive={false}
                     dot={false}
-                    activeDot={{ r: 4, stroke: '#A855F7', strokeWidth: 2, fill: '#18181B' }}
+                    activeDot={{ r: 4, stroke: 'var(--pf-owner-yasmeen)', strokeWidth: 2, fill: 'var(--pf-surface)' }}
                   />
                   {currentJoint > 0 && (
                     <Area
                       type="linear"
                       dataKey="joint"
                       name={`Joint Investments ($${(currentJoint/1000).toFixed(1)}k)`}
-                      stroke="#6366F1"
+                      stroke="var(--pf-owner-joint)"
                       strokeWidth={2}
                       fill={`url(#${invJointGradId})`}
                       isAnimationActive={false}
                       dot={false}
-                      activeDot={{ r: 4, stroke: '#6366F1', strokeWidth: 2, fill: '#18181B' }}
+                      activeDot={{ r: 4, stroke: 'var(--pf-owner-joint)', strokeWidth: 2, fill: 'var(--pf-surface)' }}
                     />
                   )}
                 </>

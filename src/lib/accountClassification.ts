@@ -52,23 +52,156 @@ export const CATEGORY_LABELS: Record<AccountCategory, { label: string; tab: stri
   },
 };
 
+export type OwnershipColorId =
+  | 'emerald'
+  | 'blue'
+  | 'indigo'
+  | 'purple'
+  | 'cyan'
+  | 'teal'
+  | 'ochre'
+  | 'coral';
+
+export type OwnershipColorMap = Record<AccountOwnership, OwnershipColorId>;
+
+export interface OwnershipColorToken {
+  id: OwnershipColorId;
+  label: string;
+  dark: {
+    solid: string;
+    onSolid: string;
+    ink: string;
+    bg: string;
+    border: string;
+  };
+  light: {
+    solid: string;
+    onSolid: string;
+    ink: string;
+    bg: string;
+    border: string;
+  };
+}
+
+/**
+ * Curated Ownership Color Palette built directly from the webapp's semantic Nordic
+ * & chart tokens so person/joint badges and chart series stay cohesive in Dark & Light modes.
+ */
+export const OWNERSHIP_COLOR_PALETTE: readonly OwnershipColorToken[] = [
+  {
+    id: 'emerald',
+    label: 'Sage Green',
+    dark: { solid: '#64B88E', onSolid: '#0B0E11', ink: '#64B88E', bg: 'rgba(100, 184, 142, 0.14)', border: 'rgba(100, 184, 142, 0.34)' },
+    light: { solid: '#1E6B47', onSolid: '#FFFFFF', ink: '#1A6241', bg: 'rgba(30, 107, 71, 0.10)', border: 'rgba(30, 107, 71, 0.28)' },
+  },
+  {
+    id: 'blue',
+    label: 'Nordic Blue',
+    dark: { solid: '#5C9CE6', onSolid: '#0B0E11', ink: '#7FB5F2', bg: 'rgba(92, 156, 230, 0.15)', border: 'rgba(92, 156, 230, 0.35)' },
+    light: { solid: '#2563EB', onSolid: '#FFFFFF', ink: '#1D4ED8', bg: 'rgba(37, 99, 235, 0.10)', border: 'rgba(37, 99, 235, 0.28)' },
+  },
+  {
+    id: 'indigo',
+    label: 'Indigo',
+    dark: { solid: '#6366F1', onSolid: '#FFFFFF', ink: '#818CF8', bg: 'rgba(99, 102, 241, 0.15)', border: 'rgba(99, 102, 241, 0.36)' },
+    light: { solid: '#4F46E5', onSolid: '#FFFFFF', ink: '#4338CA', bg: 'rgba(79, 70, 229, 0.10)', border: 'rgba(79, 70, 229, 0.28)' },
+  },
+  {
+    id: 'purple',
+    label: 'Violet',
+    dark: { solid: '#8B5CF6', onSolid: '#FFFFFF', ink: '#A78BFA', bg: 'rgba(139, 92, 246, 0.15)', border: 'rgba(139, 92, 246, 0.36)' },
+    light: { solid: '#7C3AED', onSolid: '#FFFFFF', ink: '#6D28D9', bg: 'rgba(124, 58, 237, 0.10)', border: 'rgba(124, 58, 237, 0.28)' },
+  },
+  {
+    id: 'cyan',
+    label: 'Sky Cyan',
+    dark: { solid: '#0EA5E9', onSolid: '#06131A', ink: '#38BDF8', bg: 'rgba(14, 165, 233, 0.15)', border: 'rgba(14, 165, 233, 0.35)' },
+    light: { solid: '#0284C7', onSolid: '#FFFFFF', ink: '#0369A1', bg: 'rgba(2, 132, 199, 0.10)', border: 'rgba(2, 132, 199, 0.28)' },
+  },
+  {
+    id: 'teal',
+    label: 'Teal',
+    dark: { solid: '#14B8A6', onSolid: '#061513', ink: '#2DD4BF', bg: 'rgba(20, 184, 166, 0.15)', border: 'rgba(20, 184, 166, 0.35)' },
+    light: { solid: '#0F766E', onSolid: '#FFFFFF', ink: '#0F766E', bg: 'rgba(15, 118, 110, 0.10)', border: 'rgba(15, 118, 110, 0.28)' },
+  },
+  {
+    id: 'ochre',
+    label: 'Amber Ochre',
+    dark: { solid: '#D9A760', onSolid: '#0B0E11', ink: '#D9A760', bg: 'rgba(217, 167, 96, 0.15)', border: 'rgba(217, 167, 96, 0.36)' },
+    light: { solid: '#A36F22', onSolid: '#FFFFFF', ink: '#8C5B15', bg: 'rgba(163, 111, 34, 0.10)', border: 'rgba(163, 111, 34, 0.28)' },
+  },
+  {
+    id: 'coral',
+    label: 'Coral Rose',
+    dark: { solid: '#E07A70', onSolid: '#0B0E11', ink: '#EA8B82', bg: 'rgba(224, 122, 112, 0.15)', border: 'rgba(224, 122, 112, 0.36)' },
+    light: { solid: '#B0352B', onSolid: '#FFFFFF', ink: '#A8342A', bg: 'rgba(176, 53, 43, 0.10)', border: 'rgba(176, 53, 43, 0.28)' },
+  },
+] as const;
+
+export const DEFAULT_OWNERSHIP_COLORS: OwnershipColorMap = {
+  saahir: 'emerald',
+  yasmeen: 'purple',
+  joint: 'indigo',
+};
+
+const VALID_OWNERSHIP_COLOR_IDS = new Set<string>(OWNERSHIP_COLOR_PALETTE.map((c) => c.id));
+
+export function getOwnershipColorToken(colorId: OwnershipColorId | string | undefined, fallback: OwnershipColorId): OwnershipColorToken {
+  const match = OWNERSHIP_COLOR_PALETTE.find((c) => c.id === colorId);
+  if (match) return match;
+  return OWNERSHIP_COLOR_PALETTE.find((c) => c.id === fallback) || OWNERSHIP_COLOR_PALETTE[0];
+}
+
+export function normalizeOwnershipColors(raw: any): OwnershipColorMap {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return { ...DEFAULT_OWNERSHIP_COLORS };
+  }
+  return {
+    saahir: VALID_OWNERSHIP_COLOR_IDS.has(raw.saahir) ? (raw.saahir as OwnershipColorId) : DEFAULT_OWNERSHIP_COLORS.saahir,
+    yasmeen: VALID_OWNERSHIP_COLOR_IDS.has(raw.yasmeen) ? (raw.yasmeen as OwnershipColorId) : DEFAULT_OWNERSHIP_COLORS.yasmeen,
+    joint: VALID_OWNERSHIP_COLOR_IDS.has(raw.joint) ? (raw.joint as OwnershipColorId) : DEFAULT_OWNERSHIP_COLORS.joint,
+  };
+}
+
+/**
+ * Applies `--pf-owner-{saahir|yasmeen|joint}` CSS custom properties onto `<html>`
+ * so every badge, toggle, and chart across the app reflects the user's chosen colors live.
+ */
+export function applyOwnershipColorCssVars(
+  colorMap: OwnershipColorMap,
+  colorMode: 'dark' | 'light' = 'dark'
+): void {
+  if (typeof document === 'undefined') return;
+  const root = document.documentElement;
+  const normalized = normalizeOwnershipColors(colorMap);
+  (['saahir', 'yasmeen', 'joint'] as AccountOwnership[]).forEach((owner) => {
+    const token = getOwnershipColorToken(normalized[owner], DEFAULT_OWNERSHIP_COLORS[owner]);
+    const palette = colorMode === 'light' ? token.light : token.dark;
+    root.style.setProperty(`--pf-owner-${owner}`, palette.solid);
+    root.style.setProperty(`--pf-owner-${owner}-on`, palette.onSolid);
+    root.style.setProperty(`--pf-owner-${owner}-ink`, palette.ink);
+    root.style.setProperty(`--pf-owner-${owner}-bg`, palette.bg);
+    root.style.setProperty(`--pf-owner-${owner}-border`, palette.border);
+  });
+}
+
 export const OWNERSHIP_CONFIG: Record<AccountOwnership, { label: string; badge: string; activeClass: string; icon: string }> = {
   joint: {
     label: 'Joint',
-    badge: 'bg-indigo-500/10 text-indigo-400 border-indigo-500/30',
-    activeClass: 'bg-indigo-600 text-white border-indigo-500 shadow-sm shadow-indigo-500/30 font-semibold',
+    badge: 'bg-[var(--pf-owner-joint-bg)] text-[var(--pf-owner-joint-ink)] border-[var(--pf-owner-joint-border)]',
+    activeClass: 'bg-[var(--pf-owner-joint)] text-[var(--pf-owner-joint-on)] border-[var(--pf-owner-joint)] shadow-sm font-semibold',
     icon: 'Users',
   },
   saahir: {
     label: 'Saahir',
-    badge: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30',
-    activeClass: 'bg-emerald-600 text-white border-emerald-500 shadow-sm shadow-emerald-500/30 font-semibold',
+    badge: 'bg-[var(--pf-owner-saahir-bg)] text-[var(--pf-owner-saahir-ink)] border-[var(--pf-owner-saahir-border)]',
+    activeClass: 'bg-[var(--pf-owner-saahir)] text-[var(--pf-owner-saahir-on)] border-[var(--pf-owner-saahir)] shadow-sm font-semibold',
     icon: 'User',
   },
   yasmeen: {
     label: 'Yasmeen',
-    badge: 'bg-purple-500/10 text-purple-400 border-purple-500/30',
-    activeClass: 'bg-purple-600 text-white border-purple-500 shadow-sm shadow-purple-500/30 font-semibold',
+    badge: 'bg-[var(--pf-owner-yasmeen-bg)] text-[var(--pf-owner-yasmeen-ink)] border-[var(--pf-owner-yasmeen-border)]',
+    activeClass: 'bg-[var(--pf-owner-yasmeen)] text-[var(--pf-owner-yasmeen-on)] border-[var(--pf-owner-yasmeen)] shadow-sm font-semibold',
     icon: 'User',
   },
 };
@@ -77,6 +210,7 @@ const STORAGE_KEY = 'finance_account_classifications';
 const CUSTOM_NAMES_STORAGE_KEY = 'finance_account_custom_names';
 const VISIBILITY_STORAGE_KEY = 'finance_account_visibility';
 const OWNERSHIP_STORAGE_KEY = 'finance_account_ownership';
+const OWNERSHIP_COLORS_STORAGE_KEY = 'finance_account_ownership_colors';
 
 export interface AccountCustomNamesMap {
   [accountId: string]: string;
@@ -162,6 +296,34 @@ export function saveAccountOwnership(map: AccountOwnershipMap, syncServer: boole
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ ownership: map }),
+    }).catch(() => {});
+  }
+}
+
+export function loadAccountOwnershipColors(): OwnershipColorMap {
+  try {
+    const raw = localStorage.getItem(OWNERSHIP_COLORS_STORAGE_KEY);
+    if (raw) {
+      return normalizeOwnershipColors(JSON.parse(raw));
+    }
+  } catch {
+    try { localStorage.removeItem(OWNERSHIP_COLORS_STORAGE_KEY); } catch {}
+  }
+  return { ...DEFAULT_OWNERSHIP_COLORS };
+}
+
+export function saveAccountOwnershipColors(map: OwnershipColorMap, syncServer: boolean = true) {
+  const normalized = normalizeOwnershipColors(map);
+  try {
+    localStorage.setItem(OWNERSHIP_COLORS_STORAGE_KEY, JSON.stringify(normalized));
+  } catch (e) {
+    console.warn('Failed to save account ownership colors', e);
+  }
+  if (syncServer) {
+    fetch('/api/account-settings', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ownershipColors: normalized }),
     }).catch(() => {});
   }
 }

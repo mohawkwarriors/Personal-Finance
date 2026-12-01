@@ -470,7 +470,7 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
           label: 'Saahir (Me)',
           sublabel: 'Primary Payroll',
           amount: saahirIncome,
-          color: isLight ? '#1E6B47' : '#64B88E', // Nordic Sage
+          color: 'var(--pf-owner-saahir)',
           kind: 'inflow',
         });
       }
@@ -480,7 +480,7 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
           label: 'Yasmeen (Wife)',
           sublabel: 'Partner Payroll',
           amount: yasmeenIncome,
-          color: isLight ? '#5B64B0' : '#7C85C9', // Nordic Periwinkle
+          color: 'var(--pf-owner-yasmeen)',
           kind: 'inflow',
         });
       }
@@ -661,8 +661,9 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
     const svgLayout = useMemo(() => {
       const W = 1040;
       const H = isH2 ? 222 : isH4 ? 404 : 298;
-      const padTop = isH2 ? 38 : 44;
-      const padBottom = isH2 ? 12 : 16;
+      const padY = isH2 ? 12 : 14;
+      const padTop = padY;
+      const padBottom = padY;
       const usableH = H - padTop - padBottom;
       const nodeW = 14;
 
@@ -1285,7 +1286,7 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
           })()
         ) : (
           /* Desktop Heights 2, 3, 4: Full-Bleed Hero SVG Sankey Flow Diagram */
-          <div data-chart-wave={sankeyReplayWave} className="w-full flex-1 min-h-0 mt-1.5 relative flex items-center justify-center overflow-hidden">
+          <div data-chart-wave={sankeyReplayWave} className="w-full flex-1 min-h-0 relative flex items-center justify-center overflow-hidden">
             <svg
               viewBox={`0 0 ${svgLayout.W} ${svgLayout.H}`}
               preserveAspectRatio="xMidYMid meet"
@@ -1369,10 +1370,12 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
                 const shortLabel = truncateLabel(node.label, useSingleLine ? (isSmall ? 12 : 17) : (isSmall ? 14 : 18));
                 const textColor =
                   node.id === 'in_saahir'
-                    ? 'var(--pf-pos-ink)'
-                    : node.id === 'in_yield'
-                      ? 'var(--pf-ochre-ink)'
-                      : node.color;
+                    ? 'var(--pf-owner-saahir-ink)'
+                    : node.id === 'in_yasmeen'
+                      ? 'var(--pf-owner-yasmeen-ink)'
+                      : node.id === 'in_yield'
+                        ? 'var(--pf-ochre-ink)'
+                        : node.color;
                 return (
                   <g
                     key={node.id}

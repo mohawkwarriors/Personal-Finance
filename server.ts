@@ -1936,6 +1936,7 @@ async function loadAccountSettingsPayload() {
           ['account_classifications', backupData.classifications],
           ['account_visibility', backupData.visibility],
           ['account_ownership', backupData.ownership],
+          ['account_ownership_colors', backupData.ownershipColors],
           ['show_zakat_tab', backupData.showZakatTab !== undefined && backupData.showZakatTab !== null ? String(backupData.showZakatTab) : null],
           ['zakat_settings', backupData.zakatSettings],
           ['rental_properties', backupData.rentalProperties],
@@ -1972,6 +1973,7 @@ async function loadAccountSettingsPayload() {
     classifications: safeJsonParse(settingsMap['account_classifications'], {}),
     visibility: safeJsonParse(settingsMap['account_visibility'], {}),
     ownership: safeJsonParse(settingsMap['account_ownership'], {}),
+    ownershipColors: safeJsonParse(settingsMap['account_ownership_colors'], null),
     showZakatTab: settingsMap['show_zakat_tab'] ? settingsMap['show_zakat_tab'] === 'true' : null,
     zakatSettings: safeJsonParse(settingsMap['zakat_settings'], null),
     rentalProperties: safeJsonParse(settingsMap['rental_properties'], null),
@@ -2123,6 +2125,7 @@ app.post('/api/account-settings', async (req, res) => {
       classifications,
       visibility,
       ownership,
+      ownershipColors,
       showZakatTab,
       zakatSettings,
       rentalProperties,
@@ -2167,6 +2170,13 @@ app.post('/api/account-settings', async (req, res) => {
           key: 'account_ownership',
           value: JSON.stringify(ownership),
         }).onConflictDoUpdate({ target: appSettings.key, set: { value: JSON.stringify(ownership) } });
+      }
+
+      if (ownershipColors && typeof ownershipColors === 'object') {
+        await txDb.insert(appSettings).values({
+          key: 'account_ownership_colors',
+          value: JSON.stringify(ownershipColors),
+        }).onConflictDoUpdate({ target: appSettings.key, set: { value: JSON.stringify(ownershipColors) } });
       }
 
       if (typeof showZakatTab === 'boolean') {
@@ -2272,6 +2282,7 @@ app.post('/api/account-settings', async (req, res) => {
         classifications: classifications !== undefined ? classifications : existingBackup.classifications,
         visibility: visibility !== undefined ? visibility : existingBackup.visibility,
         ownership: ownership !== undefined ? ownership : existingBackup.ownership,
+        ownershipColors: ownershipColors !== undefined ? ownershipColors : existingBackup.ownershipColors,
         showZakatTab: showZakatTab !== undefined ? showZakatTab : existingBackup.showZakatTab,
         zakatSettings: zakatSettings !== undefined ? zakatSettings : existingBackup.zakatSettings,
         rentalProperties: rentalProperties !== undefined ? rentalProperties : existingBackup.rentalProperties,

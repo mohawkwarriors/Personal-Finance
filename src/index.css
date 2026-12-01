@@ -52,6 +52,25 @@
   --pf-sankey-amber: #FBBF24;
   --pf-sankey-surplus: #6EE7B7;
 
+  /* Default Ownership Palette (overridden dynamically by user selection via applyOwnershipColorCssVars) */
+  --pf-owner-saahir: #64B88E;
+  --pf-owner-saahir-on: #0B0E11;
+  --pf-owner-saahir-ink: #64B88E;
+  --pf-owner-saahir-bg: rgba(100, 184, 142, 0.14);
+  --pf-owner-saahir-border: rgba(100, 184, 142, 0.34);
+
+  --pf-owner-yasmeen: #8B5CF6;
+  --pf-owner-yasmeen-on: #FFFFFF;
+  --pf-owner-yasmeen-ink: #A78BFA;
+  --pf-owner-yasmeen-bg: rgba(139, 92, 246, 0.15);
+  --pf-owner-yasmeen-border: rgba(139, 92, 246, 0.36);
+
+  --pf-owner-joint: #6366F1;
+  --pf-owner-joint-on: #FFFFFF;
+  --pf-owner-joint-ink: #818CF8;
+  --pf-owner-joint-bg: rgba(99, 102, 241, 0.15);
+  --pf-owner-joint-border: rgba(99, 102, 241, 0.36);
+
   --pf-active-bg: #292E33;
   --pf-active-ink: #FFFFFF;
   --pf-chart-benchmark: #636D7A;
@@ -110,6 +129,25 @@
   --pf-sankey-cyan: #0E7490;
   --pf-sankey-amber: #B45309;
   --pf-sankey-surplus: #065F46;
+
+  /* Default Ownership Palette (Light Mode) */
+  --pf-owner-saahir: #1E6B47;
+  --pf-owner-saahir-on: #FFFFFF;
+  --pf-owner-saahir-ink: #1A6241;
+  --pf-owner-saahir-bg: rgba(30, 107, 71, 0.10);
+  --pf-owner-saahir-border: rgba(30, 107, 71, 0.28);
+
+  --pf-owner-yasmeen: #7C3AED;
+  --pf-owner-yasmeen-on: #FFFFFF;
+  --pf-owner-yasmeen-ink: #6D28D9;
+  --pf-owner-yasmeen-bg: rgba(124, 58, 237, 0.10);
+  --pf-owner-yasmeen-border: rgba(124, 58, 237, 0.28);
+
+  --pf-owner-joint: #4F46E5;
+  --pf-owner-joint-on: #FFFFFF;
+  --pf-owner-joint-ink: #4338CA;
+  --pf-owner-joint-bg: rgba(79, 70, 229, 0.10);
+  --pf-owner-joint-border: rgba(79, 70, 229, 0.28);
 
   --pf-active-bg: rgba(15, 23, 42, 0.06);
   --pf-active-ink: #0F172A;

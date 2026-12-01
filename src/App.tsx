@@ -1,9 +1,9 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef, useTransition, startTransition, Suspense, lazy } from 'react';
-import { motion, AnimatePresence, MotionConfig } from 'framer-motion';
-import { RefreshCw, AlertTriangle, Wallet, CheckCircle2, ExternalLink, X, ShieldCheck, Layers, Sliders, Settings, Sun, Moon, Users, User, ChevronDown } from 'lucide-react';
+import { MotionConfig } from 'framer-motion';
+import { ShieldCheck, Layers, Sliders, Settings, Sun, Moon } from 'lucide-react';
 import clsx from 'clsx';
 import { format, formatDistanceToNow } from 'date-fns';
-import { SPRING_MODAL, BACKDROP_ENTER, EXIT_FAST, TabActivationContext, usePrefersReducedMotion } from './lib/motionConfig';
+import { TabActivationContext, usePrefersReducedMotion } from './lib/motionConfig';
 import { LayoutConfig, loadLayoutConfig, saveLayoutConfig, flushPendingLayoutSave, parseLayoutConfigObject, hasPersistedLayoutConfig, DisplayDensity, normalizeDensity, DEFAULT_LAYOUT, getCardDefinitionsWithDynamicAccounts } from './layoutConfig';
 import { CardRenderProps } from './components/CardRegistry';
 import type { LearnedCategoryRule } from './components/modals/MonthlyExpenseTaggingModal';
@@ -18,10 +18,9 @@ import { AccountDetailDrawer } from './components/AccountDetailDrawer';
 import { DesktopSidebar, SidebarTabBalanceMap } from './components/DesktopSidebar';
 import { EditModeDock } from './components/EditModeDock';
 import { formatCompactBalance } from './components/CurrencyDisplay';
-import { useModalBehavior } from './hooks/useModalBehavior';
 
-const AccountCategorizationModal = lazy(() =>
-  import('./components/AccountCategorizationModal').then((m) => ({ default: m.AccountCategorizationModal }))
+const AccountsModal = lazy(() =>
+  import('./components/AccountsModal').then((m) => ({ default: m.AccountsModal }))
 );
 const SmartCategorizationRulesModal = lazy(() =>
   import('./components/SmartCategorizationRulesModal').then((m) => ({ default: m.SmartCategorizationRulesModal }))
@@ -34,8 +33,9 @@ import {
   AccountCustomNamesMap,
   AccountVisibilityMap,
   AccountOwnershipMap,
-  OWNERSHIP_CONFIG,
-  CATEGORY_LABELS,
+  OwnershipColorId,
+  OwnershipColorMap,
+  DEFAULT_OWNERSHIP_COLORS,
   loadAccountClassifications,
   saveAccountClassifications,
   loadAccountCustomNames,
@@ -44,6 +44,10 @@ import {
   saveAccountVisibility,
   loadAccountOwnership,
   saveAccountOwnership,
+  loadAccountOwnershipColors,
+  saveAccountOwnershipColors,
+  normalizeOwnershipColors,
+  applyOwnershipColorCssVars,
   isAccountHidden,
   getAccountOwnership,
   getAccountCategory,
@@ -474,19 +478,19 @@ export default function App() {
     endY: number | null;
   }>({ startX: null, startY: null, endX: null, endY: null });
 
-  // Linked Account Custom Classifications, Visibility & Ownership (Dynamic tab routing)
+  // Linked Account Custom Classifications, Visibility, Ownership & Person Colors
   const [classifications, setClassifications] = useState<AccountClassificationMap>(() => loadAccountClassifications());
   const [customNames, setCustomNames] = useState<AccountCustomNamesMap>(() => loadAccountCustomNames());
   const [visibility, setVisibility] = useState<AccountVisibilityMap>(() => loadAccountVisibility());
   const [ownership, setOwnership] = useState<AccountOwnershipMap>(() => loadAccountOwnership());
-  const [isCategorizationModalOpen, setIsCategorizationModalOpen] = useState(false);
-  const [hasOpenedCategorizationModal, setHasOpenedCategorizationModal] = useState(false);
+  const [ownershipColors, setOwnershipColors] = useState<OwnershipColorMap>(() => loadAccountOwnershipColors());
+  const [hasOpenedAccountsModal, setHasOpenedAccountsModal] = useState(false);
   const [isSmartRulesModalOpen, setIsSmartRulesModalOpen] = useState(false);
   const [hasOpenedSmartRulesModal, setHasOpenedSmartRulesModal] = useState(false);
 
   useEffect(() => {
-    if (isCategorizationModalOpen) setHasOpenedCategorizationModal(true);
-  }, [isCategorizationModalOpen]);
+    applyOwnershipColorCssVars(ownershipColors, colorMode);
+  }, [ownershipColors, colorMode]);
 
   useEffect(() => {
     if (isSmartRulesModalOpen) setHasOpenedSmartRulesModal(true);
@@ -508,6 +512,18 @@ export default function App() {
     const updated = { ...ownership, [accountId]: accountOwnership };
     setOwnership(updated);
     saveAccountOwnership(updated);
+  };
+
+  const handleUpdateOwnershipColor = (owner: AccountOwnership, colorId: OwnershipColorId) => {
+    const updated = { ...ownershipColors, [owner]: colorId };
+    setOwnershipColors(updated);
+    saveAccountOwnershipColors(updated);
+  };
+
+  const handleResetOwnershipColors = () => {
+    const defaults = { ...DEFAULT_OWNERSHIP_COLORS };
+    setOwnershipColors(defaults);
+    saveAccountOwnershipColors(defaults);
   };
 
   const handleResetClassifications = () => {
@@ -971,8 +987,9 @@ export default function App() {
     lastSyncedAt?: number | null;
   } | null>(null);
   const [isConfigModalOpen, setIsConfigModalOpen] = useState(false);
-  const [accountsModalOwnerFilter, setAccountsModalOwnerFilter] = useState<'all' | AccountOwnership>('all');
-  const configModalRef = useModalBehavior(isConfigModalOpen, () => setIsConfigModalOpen(false));
+  useEffect(() => {
+    if (isConfigModalOpen) setHasOpenedAccountsModal(true);
+  }, [isConfigModalOpen]);
   const [tokenInput, setTokenInput] = useState('');
   const [isSubmittingToken, setIsSubmittingToken] = useState(false);
   const [configError, setConfigError] = useState<string | null>(null);
@@ -1084,6 +1101,16 @@ export default function App() {
         needsServerPush = true;
         pushPayload.ownership = localOwn;
       }
+    }
+
+    // Sync Ownership Colors
+    if (data.ownershipColors && typeof data.ownershipColors === 'object') {
+      const normalized = normalizeOwnershipColors(data.ownershipColors);
+      setOwnershipColors(normalized);
+      saveAccountOwnershipColors(normalized, false);
+    } else if (localStorage.getItem('finance_account_ownership_colors') !== null) {
+      needsServerPush = true;
+      pushPayload.ownershipColors = loadAccountOwnershipColors();
     }
 
     // Sync showZakatTab
@@ -2501,10 +2528,7 @@ export default function App() {
         onCycleDensity={handleCycleDensity}
         onApplyDensityAllTabs={handleApplyDensityAllTabs}
         accountsCount={enrichedAccounts.length}
-        onOpenAccountsModal={() => {
-          setHasOpenedCategorizationModal(true);
-          setIsCategorizationModalOpen(true);
-        }}
+        onOpenAccountsModal={handleOpenSimpleFinModal}
         onOpenSmartRulesModal={() => {
           setHasOpenedSmartRulesModal(true);
           setIsSmartRulesModalOpen(true);
@@ -2516,400 +2540,36 @@ export default function App() {
         sidebarCollapsed={sidebarCollapsed}
       />
 
-      {/* Accounts Modal (Semantic tokens for both Dark & Light modes) */}
-      <AnimatePresence>
-        {isConfigModalOpen && (
-          <motion.div
-            ref={configModalRef}
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1, transition: BACKDROP_ENTER }}
-            exit={{ opacity: 0, transition: EXIT_FAST }}
-            className="fixed inset-0 bg-black/65 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-4 overflow-y-auto"
-            onClick={() => setIsConfigModalOpen(false)}
-            role="dialog"
-            aria-modal="true"
-            aria-label="Accounts"
-          >
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95, y: 10 }}
-              animate={{ opacity: 1, scale: 1, y: 0, transition: SPRING_MODAL }}
-              exit={{ opacity: 0, scale: 0.96, y: 6, transition: EXIT_FAST }}
-              onClick={(e) => e.stopPropagation()}
-              className="bg-[var(--pf-surface)] border border-[var(--pf-border-strong)] rounded-[10px] w-full max-w-lg md:max-w-3xl lg:max-w-4xl p-5 sm:p-6 shadow-2xl relative text-[var(--pf-ink)] max-h-[90vh] overflow-y-auto card-scroll-container"
-            >
-              <button
-                type="button"
-                onClick={() => setIsConfigModalOpen(false)}
-                className="absolute top-4 right-4 sm:top-5 sm:right-5 text-[var(--pf-ink-muted)] hover:text-[var(--pf-ink)] min-h-[44px] min-w-[44px] sm:min-h-[40px] sm:min-w-[40px] rounded-[6px] hover:bg-[var(--pf-surface-alt)] flex items-center justify-center transition-colors cursor-pointer"
-                aria-label="Close modal"
-              >
-                <X className="w-5 h-5" />
-              </button>
-
-              <div className="flex items-center gap-3 mb-5 pb-3 border-b border-[var(--pf-border)] pr-10">
-                <div className="w-10 h-10 rounded-[8px] bg-[var(--pf-pos-bg)] border border-[var(--pf-pos)]/25 flex items-center justify-center shrink-0">
-                  <Wallet className="w-5 h-5 text-[var(--pf-pos-ink)]" />
-                </div>
-                <div className="min-w-0">
-                  <h2 className="text-base sm:text-lg font-semibold tracking-tight text-[var(--pf-ink)]">Accounts</h2>
-                  <p className="text-xs text-[var(--pf-ink-sec)]">Manage connected bank accounts, ownership (Saahir, Yasmeen, Joint), and synchronization</p>
-                </div>
-              </div>
-
-              {/* Sync & Data Management Action Panel */}
-              {(() => {
-                const syncInfo = getSyncTimestampInfo(simpleFinStatus?.lastSyncedAt);
-                return (
-                  <div className="bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] rounded-[8px] p-4 mb-5 space-y-3">
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                      <div className="min-w-0">
-                        <div className="text-xs font-semibold text-[var(--pf-ink)] flex items-center gap-1.5 mb-1">
-                          <RefreshCw className="w-3.5 h-3.5 text-[var(--pf-pos-ink)]" />
-                          <span>Synchronize Transactions</span>
-                        </div>
-
-                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-1 text-[10px] sm:text-[11px] text-[var(--pf-ink-sec)] font-mono">
-                          <span>Last Synced: <strong className="text-[var(--pf-ink)] font-medium">{syncInfo.formatted}</strong></span>
-                          <span>•</span>
-                          <span className="text-[var(--pf-pos-ink)] font-semibold bg-[var(--pf-pos-bg)] px-1.5 py-0.5 rounded-[4px] border border-[var(--pf-pos)]/25">{syncInfo.relative}</span>
-                          <span>•</span>
-                          <span>Auto-syncs hourly</span>
-                        </div>
-                      </div>
-                      <div className="flex flex-wrap items-center gap-2 shrink-0">
-                        {enrichedAccounts.length > 0 && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setIsConfigModalOpen(false);
-                              setHasOpenedCategorizationModal(true);
-                              setIsCategorizationModalOpen(true);
-                            }}
-                            className="px-3 py-2 rounded-[6px] text-xs font-medium border border-[var(--pf-border-strong)] text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] bg-[var(--pf-surface)] hover:bg-[var(--pf-active-bg)] shrink-0 flex items-center gap-1.5 transition-colors cursor-pointer"
-                            title="Rename accounts, toggle visibility, or change dashboard tab categories"
-                          >
-                            <Sliders className="w-3.5 h-3.5 text-[var(--pf-accent-ink)]" />
-                            <span>Categories &amp; Names</span>
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          id="modal-sync-btn"
-                          onClick={handleSync}
-                          disabled={isSyncing}
-                          className={clsx(
-                            "px-3.5 py-2 rounded-[6px] text-xs font-medium border shrink-0 flex items-center gap-2 transition-colors cursor-pointer",
-                            isSyncing
-                              ? "border-[var(--pf-pos)]/40 bg-[var(--pf-pos-bg)] text-[var(--pf-pos-ink)] cursor-wait"
-                              : "border-[var(--pf-border-strong)] text-[var(--pf-ink)] bg-[var(--pf-surface)] hover:bg-[var(--pf-active-bg)]"
-                          )}
-                        >
-                          <RefreshCw className={clsx("w-3.5 h-3.5", isSyncing && "animate-spin text-[var(--pf-pos-ink)]")} />
-                          <span>{isSyncing ? "Syncing..." : "Sync Now"}</span>
-                        </button>
-                      </div>
-                    </div>
-
-                    {syncFeedback && (
-                      <motion.div
-                        initial={{ opacity: 0, y: 2 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        className={clsx(
-                          "text-xs inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[6px] border mt-2",
-                          syncFeedback.isError
-                            ? "border-[var(--pf-neg)]/35 text-[var(--pf-neg-ink)] bg-[var(--pf-neg-bg)]"
-                            : "border-[var(--pf-pos)]/35 text-[var(--pf-pos-ink)] bg-[var(--pf-pos-bg)]"
-                        )}
-                      >
-                        {!syncFeedback.isError && <CheckCircle2 className="w-3.5 h-3.5" />}
-                        <span>{syncFeedback.message}</span>
-                      </motion.div>
-                    )}
-                  </div>
-                );
-              })()}
-
-              {/* Connected Accounts List with Inline Ownership (Saahir / Yasmeen / Joint) */}
-              {enrichedAccounts.length > 0 && (() => {
-                const ownerCounts = {
-                  all: enrichedAccounts.length,
-                  saahir: enrichedAccounts.filter((a) => getAccountOwnership(a, ownership) === 'saahir').length,
-                  yasmeen: enrichedAccounts.filter((a) => getAccountOwnership(a, ownership) === 'yasmeen').length,
-                  joint: enrichedAccounts.filter((a) => getAccountOwnership(a, ownership) === 'joint').length,
-                };
-                const filteredModalAccounts =
-                  accountsModalOwnerFilter === 'all'
-                    ? enrichedAccounts
-                    : enrichedAccounts.filter((a) => getAccountOwnership(a, ownership) === accountsModalOwnerFilter);
-
-                return (
-                  <div className="bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] rounded-[8px] p-4 mb-5 space-y-3">
-                    <div className="flex flex-col md:flex-row md:items-center justify-between gap-2.5">
-                      <div className="flex items-center gap-2">
-                        <Wallet className="w-3.5 h-3.5 text-[var(--pf-pos-ink)] shrink-0" />
-                        <span className="text-xs font-semibold text-[var(--pf-ink)]">
-                          Connected Accounts ({enrichedAccounts.length})
-                        </span>
-                        <span className="text-[10px] text-[var(--pf-pos-ink)] font-mono bg-[var(--pf-pos-bg)] border border-[var(--pf-pos)]/30 px-2 py-0.5 rounded-[4px]">
-                          Active
-                        </span>
-                      </div>
-
-                      {/* Ownership Filter Pills */}
-                      <div className="grid grid-cols-4 sm:flex items-center gap-0.5 sm:gap-1 bg-[var(--pf-surface)] p-1 rounded-[6px] border border-[var(--pf-border)] max-w-full">
-                        {([
-                          { key: 'all', label: 'All', count: ownerCounts.all },
-                          { key: 'saahir', label: 'Saahir', count: ownerCounts.saahir },
-                          { key: 'yasmeen', label: 'Yasmeen', count: ownerCounts.yasmeen },
-                          { key: 'joint', label: 'Joint', count: ownerCounts.joint },
-                        ] as const).map((tab) => {
-                          const isActive = accountsModalOwnerFilter === tab.key;
-                          return (
-                            <button
-                              key={tab.key}
-                              type="button"
-                              onClick={() => setAccountsModalOwnerFilter(tab.key)}
-                              className={clsx(
-                                "px-1 sm:px-2.5 py-1 rounded-[5px] text-[10.5px] sm:text-[11px] font-medium whitespace-nowrap text-center transition-colors cursor-pointer",
-                                isActive
-                                  ? tab.key === 'saahir'
-                                    ? "bg-emerald-600 text-white"
-                                    : tab.key === 'yasmeen'
-                                      ? "bg-purple-600 text-white"
-                                      : tab.key === 'joint'
-                                        ? "bg-indigo-600 text-white"
-                                        : "bg-[var(--pf-active-bg)] text-[var(--pf-ink)] font-semibold"
-                                  : "text-[var(--pf-ink-muted)] hover:text-[var(--pf-ink)]"
-                              )}
-                            >
-                              <span>{tab.label}</span>
-                              <span className="hidden sm:inline opacity-80"> ({tab.count})</span>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-
-                    <div className="space-y-1.5 max-h-[44vh] min-h-[140px] overflow-y-auto pr-1 card-scroll-container">
-                      {filteredModalAccounts.length === 0 ? (
-                        <div className="py-6 text-center text-xs text-[var(--pf-ink-muted)]">
-                          No accounts assigned to this owner yet. Switch to <strong className="text-[var(--pf-ink)]">All</strong> to assign accounts.
-                        </div>
-                      ) : (
-                        filteredModalAccounts.map((acc) => {
-                          const currentOwner = getAccountOwnership(acc, ownership);
-                          const accCategory = getAccountCategory(acc, classifications);
-                          const catMeta = CATEGORY_LABELS[accCategory];
-                          const hidden = isAccountHidden(acc.id, visibility);
-                          const formattedBal = `${acc.balance < 0 ? '-' : ''}$${Math.abs(acc.balance).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-
-                          return (
-                            <div
-                              key={acc.id}
-                              className={clsx(
-                                "flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-2.5 px-3 py-2.5 rounded-[7px] bg-[var(--pf-surface)] border border-[var(--pf-border)] text-xs transition-colors",
-                                hidden && "opacity-60"
-                              )}
-                            >
-                              {/* Account Name + Institution + Category (+ inline mobile balance) */}
-                              <div className="min-w-0 flex-1">
-                                <div className="flex items-center justify-between gap-2 min-w-0">
-                                  <div className="flex items-center gap-2 min-w-0">
-                                    <span className="font-medium text-[var(--pf-ink)] truncate">
-                                      {acc.name}
-                                    </span>
-                                    {hidden && (
-                                      <span className="text-[9.5px] font-medium px-1.5 py-0.5 rounded bg-rose-500/10 text-rose-400 border border-rose-500/25 shrink-0">
-                                        Hidden
-                                      </span>
-                                    )}
-                                  </div>
-                                  <span className={clsx("sm:hidden font-mono font-semibold tabular-nums shrink-0", acc.balance >= 0 ? "text-[var(--pf-pos-ink)]" : "text-[var(--pf-neg-ink)]")}>
-                                    {formattedBal}
-                                  </span>
-                                </div>
-                                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5 text-[10.5px] text-[var(--pf-ink-muted)]">
-                                  <span className="truncate">{acc.orgName || 'Bank / Institution'}</span>
-                                  <span>•</span>
-                                  <span className="truncate text-[var(--pf-ink-sec)]">{catMeta.tab}</span>
-                                </div>
-                              </div>
-
-                              {/* Inline Ownership Toggle + Desktop Balance */}
-                              <div className="flex items-center justify-end gap-3 shrink-0">
-                                <div
-                                  className="grid grid-cols-3 sm:inline-flex w-full sm:w-auto items-center gap-0.5 bg-[var(--pf-surface-alt)] p-0.5 rounded-[6px] border border-[var(--pf-border)]"
-                                  role="group"
-                                  aria-label={`Ownership for ${acc.name}`}
-                                >
-                                  {(['saahir', 'yasmeen', 'joint'] as AccountOwnership[]).map((opt) => {
-                                    const isSelected = currentOwner === opt;
-                                    const cfg = OWNERSHIP_CONFIG[opt];
-                                    return (
-                                      <button
-                                        key={opt}
-                                        type="button"
-                                        onClick={() => handleUpdateOwnership(acc.id, opt)}
-                                        className={clsx(
-                                          "px-2 py-1 rounded-[5px] text-[10.5px] font-medium inline-flex items-center justify-center gap-1 transition-all cursor-pointer whitespace-nowrap",
-                                          isSelected
-                                            ? cfg.activeClass
-                                            : "text-[var(--pf-ink-muted)] hover:text-[var(--pf-ink)] hover:bg-[var(--pf-surface)]"
-                                        )}
-                                        title={`Assign ${acc.name} to ${cfg.label}`}
-                                      >
-                                        {opt === 'joint' ? (
-                                          <Users className="w-2.5 h-2.5 shrink-0" />
-                                        ) : (
-                                          <User className="w-2.5 h-2.5 shrink-0" />
-                                        )}
-                                        <span>{cfg.label}</span>
-                                      </button>
-                                    );
-                                  })}
-                                </div>
-
-                                <div className="hidden sm:block text-right min-w-[104px]">
-                                  <span className={clsx("font-mono font-semibold tabular-nums", acc.balance >= 0 ? "text-[var(--pf-pos-ink)]" : "text-[var(--pf-neg-ink)]")}>
-                                    {formattedBal}
-                                  </span>
-                                </div>
-                              </div>
-                            </div>
-                          );
-                        })
-                      )}
-                    </div>
-                  </div>
-                );
-              })()}
-
-              {/* Bank Connection Setup (SimpleFIN Bridge) — auto-collapsed when already connected */}
-              <details
-                open={!(simpleFinStatus?.connected || enrichedAccounts.length > 0)}
-                className="group bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] rounded-[8px] overflow-hidden"
-              >
-                <summary className="list-none cursor-pointer px-4 py-3 flex items-center justify-between gap-2 text-xs font-medium text-[var(--pf-ink)] hover:bg-[var(--pf-surface)]/50 transition-colors select-none">
-                  <span className="flex items-center gap-2">
-                    <ShieldCheck className="w-3.5 h-3.5 text-[var(--pf-pos-ink)]" />
-                    <span>Bank Connection Settings (SimpleFIN Bridge)</span>
-                  </span>
-                  <ChevronDown className="w-4 h-4 text-[var(--pf-ink-muted)] transition-transform duration-150 group-open:rotate-180" />
-                </summary>
-
-                <div className="px-4 pb-4 pt-2 border-t border-[var(--pf-border)] space-y-4">
-                  {/* Step by Step Guide */}
-                  <div className="space-y-2 text-xs text-[var(--pf-ink-sec)]">
-                    <div className="font-medium text-[var(--pf-ink)] flex items-center justify-between">
-                      <span>How to connect your bank accounts:</span>
-                      <a
-                        href="https://beta-bridge.simplefin.org"
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex items-center gap-1 text-[var(--pf-accent-ink)] hover:underline"
-                      >
-                        <span>SimpleFIN Bridge</span>
-                        <ExternalLink className="w-3 h-3" />
-                      </a>
-                    </div>
-                    <ol className="list-decimal list-inside space-y-1 text-[var(--pf-ink-sec)] pl-1">
-                      <li>Log in to your <strong className="text-[var(--pf-ink)]">SimpleFIN Bridge</strong> account.</li>
-                      <li>Link your bank, credit, or investment accounts.</li>
-                      <li>Generate a <strong className="text-[var(--pf-ink)]">Setup Token</strong> (or copy your Access URL).</li>
-                      <li>Paste the token below to initiate automatic transaction sync.</li>
-                    </ol>
-                  </div>
-
-                  {/* Form Input */}
-                  <form onSubmit={handleSaveSimpleFin} className="space-y-3">
-                    <div>
-                      <label htmlFor="simplefin-token-input" className="block text-xs font-medium text-[var(--pf-ink-sec)] mb-1.5">
-                        SimpleFIN Setup Token or Access URL
-                      </label>
-                      <input
-                        id="simplefin-token-input"
-                        type="text"
-                        value={tokenInput}
-                        onChange={(e) => setTokenInput(e.target.value)}
-                        placeholder="Paste setup token (base64) or access URL..."
-                        className="w-full px-3.5 py-2.5 bg-[var(--pf-surface)] border border-[var(--pf-border-strong)] rounded-[6px] text-xs font-mono text-[var(--pf-ink)] placeholder:text-[var(--pf-ink-muted)] focus:outline-none focus:border-[var(--pf-accent)] transition-colors"
-                      />
-                    </div>
-
-                    {configError && (
-                      <div className="p-3 rounded-[8px] bg-[var(--pf-neg-bg)] border border-[var(--pf-neg)]/35 text-[var(--pf-neg-ink)] text-xs flex items-center gap-2">
-                        <AlertTriangle className="w-4 h-4 shrink-0" />
-                        <span>{configError}</span>
-                      </div>
-                    )}
-
-                    {configSuccess && (
-                      <div className="p-3 rounded-[8px] bg-[var(--pf-pos-bg)] border border-[var(--pf-pos)]/35 text-[var(--pf-pos-ink)] text-xs flex items-center gap-2">
-                        <CheckCircle2 className="w-4 h-4 shrink-0" />
-                        <span>{configSuccess}</span>
-                      </div>
-                    )}
-
-                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                      <span className="text-[11px] text-[var(--pf-ink-muted)]">
-                        Keys are stored locally in your database.
-                      </span>
-                      <button
-                        type="submit"
-                        disabled={isSubmittingToken || !tokenInput.trim()}
-                        className={clsx(
-                          "px-4 py-2 rounded-[6px] text-xs font-semibold transition-all flex items-center gap-1.5",
-                          isSubmittingToken || !tokenInput.trim()
-                            ? "bg-[var(--pf-accent)]/30 text-[var(--pf-ink-muted)] cursor-not-allowed"
-                            : "bg-[var(--pf-accent)] hover:opacity-90 text-white cursor-pointer"
-                        )}
-                      >
-                        {isSubmittingToken ? (
-                          <>
-                            <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                            <span>Connecting...</span>
-                          </>
-                        ) : (
-                          <span>Save &amp; Connect</span>
-                        )}
-                      </button>
-                    </div>
-                  </form>
-                </div>
-              </details>
-
-              <div className="flex items-center justify-between pt-4 mt-4 border-t border-[var(--pf-border)]">
-                <span className="text-[11px] text-[var(--pf-ink-muted)]">
-                  Ownership changes save automatically and update all dashboard tabs.
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setIsConfigModalOpen(false)}
-                  className="px-4 py-2 rounded-[6px] border border-[var(--pf-border-strong)] text-xs font-medium text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] hover:bg-[var(--pf-surface-alt)] transition-colors cursor-pointer"
-                >
-                  Done
-                </button>
-              </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* Linked Accounts & Tab Categorization Modal (deferred until first open, then kept mounted for exit animation) */}
-      {hasOpenedCategorizationModal && (
+      {/* Unified Accounts Modal (Connected Accounts, Ownership, Person Colors, Names, Visibility, Tab Categories & Bank Sync) */}
+      {hasOpenedAccountsModal && (
         <Suspense fallback={null}>
-          <AccountCategorizationModal
-            isOpen={isCategorizationModalOpen}
-            onClose={() => setIsCategorizationModalOpen(false)}
+          <AccountsModal
+            isOpen={isConfigModalOpen}
+            onClose={() => setIsConfigModalOpen(false)}
             accounts={enrichedAccounts}
             classifications={classifications}
             visibility={visibility}
             ownership={ownership}
+            ownershipColors={ownershipColors}
+            colorMode={colorMode}
             onUpdateClassification={handleUpdateClassification}
             onUpdateVisibility={handleUpdateVisibility}
             onUpdateOwnership={handleUpdateOwnership}
+            onUpdateOwnershipColor={handleUpdateOwnershipColor}
+            onResetOwnershipColors={handleResetOwnershipColors}
             onResetClassifications={handleResetClassifications}
             onUpdateAccountName={handleUpdateAccountName}
+            isSimpleFinConnected={Boolean(simpleFinStatus?.connected)}
+            syncInfo={getSyncTimestampInfo(simpleFinStatus?.lastSyncedAt)}
+            isSyncing={isSyncing}
+            onSync={handleSync}
+            syncFeedback={syncFeedback}
+            tokenInput={tokenInput}
+            onTokenInputChange={setTokenInput}
+            onSaveSimpleFin={handleSaveSimpleFin}
+            isSubmittingToken={isSubmittingToken}
+            configError={configError}
+            configSuccess={configSuccess}
           />
         </Suspense>
       )}
