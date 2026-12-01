@@ -109,16 +109,22 @@ export const CARD_DESIGN_RULES = {
 
   /**
    * Inline zero-popup transaction tagging rules (`InlineCategoryPillRail` & `SpendRecentExpensesCard`).
-   * - `mode: 'inline-pill-rail'`: Clicking a transaction row or category badge morphs that row's
-   *   metadata sub-line in place into a horizontal quick-chip rail (no blocking popup modal).
+   * - `mode: 'inline-wrapping-grid'`: Clicking a transaction row or category badge morphs that row's
+   *   metadata sub-line in place into a responsive wrapping grid (zero horizontal scrolling, zero popups):
+   *   - Mobile (<768px): 2-column 42px thumb-friendly grid (`grid-cols-2`) with 14px labels + 1-tap `All 15 tags`.
+   *   - Desktop (>=768px): 3–4 column compact wrapping grid (`md:grid-cols-3 @card-wide:grid-cols-4`)
+   *     with instant type-to-filter input (`Enter` picks first match) + `All 15` toggle.
    * - `forbidRowDetailPopup: true`: Never open a blocking `Transaction Detail` popup modal to tag a row.
-   * - `quickRailCount: 6`: Smart-ordered category chips shown inline before the `More…` live filter pill.
+   * - `mobileQuickGridCount: 6`: Smart-ordered top categories shown on mobile before `All 15 tags`.
+   * - `desktopQuickGridCount: 8`: Smart-ordered top categories shown on desktop before `All 15`.
    * - `inlineUndoDurationMs: 5500`: Duration of the inline rule-learned + Undo subtitle confirmation.
    */
   transactionTagging: {
-    mode: 'inline-pill-rail' as const,
+    mode: 'inline-wrapping-grid' as const,
     forbidRowDetailPopup: true,
-    quickRailCount: 6,
+    zeroHorizontalScroll: true,
+    mobileQuickGridCount: 6,
+    desktopQuickGridCount: 8,
     inlineUndoDurationMs: 5500,
   },
 

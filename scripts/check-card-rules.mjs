@@ -183,6 +183,20 @@ for (const file of files) {
         `CARD_DESIGN_RULES.transactionTagging.forbidRowDetailPopup is true; use <InlineCategoryPillRail> inline morph instead of a blocking Transaction Detail popup.`
       );
     }
+
+    // Rule J: When CARD_DESIGN_RULES.transactionTagging.zeroHorizontalScroll === true, forbid overflow-x-auto in InlineCategoryPillRail
+    if (
+      file === INLINE_PILL_RAIL_FILE &&
+      /zeroHorizontalScroll:\s*true/.test(rulesSrc) &&
+      /\boverflow-x-auto\b/.test(line)
+    ) {
+      addViolation(
+        file,
+        ln,
+        'INLINE_TAGGING_NO_HSCROLL',
+        `CARD_DESIGN_RULES.transactionTagging.zeroHorizontalScroll is true; InlineCategoryPillRail must use a responsive wrapping grid instead of overflow-x-auto.`
+      );
+    }
   }
 }
 

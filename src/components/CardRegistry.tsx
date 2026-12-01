@@ -448,6 +448,7 @@ const SpendRecentExpensesCard: React.FC<{
 
   const [selectedMonthIdx, setSelectedMonthIdx] = React.useState<number | null>(null);
   const [editingTxId, setEditingTxId] = React.useState<string | null>(null);
+  const [isGridExpandedAll, setIsGridExpandedAll] = React.useState(false);
   const [filterNeedsReview, setFilterNeedsReview] = React.useState(false);
   const [pageIndex, setPageIndex] = React.useState(0);
   const [updatingTxId, setUpdatingTxId] = React.useState<string | null>(null);
@@ -768,7 +769,16 @@ const SpendRecentExpensesCard: React.FC<{
   const totalPages = Math.max(1, Math.ceil(activeTransactions.length / visibleItemLimit));
   const safePageIndex = Math.min(pageIndex, totalPages - 1);
   const pageStart = safePageIndex * visibleItemLimit;
-  const visibleTransactions = activeTransactions.slice(pageStart, pageStart + visibleItemLimit);
+  const pagedTransactions = activeTransactions.slice(pageStart, pageStart + visibleItemLimit);
+  // On desktop fixed-height cards, focus to the active editing row on compact heights or when All 15 tags are expanded so zero rows/footers ever clip.
+  const shouldFocusEditingRowOnDesktop =
+    !props.isMobile &&
+    Boolean(editingTxId) &&
+    (isH1 || isH2 || isGridExpandedAll) &&
+    pagedTransactions.some((t: any, i: number) => String(t.id || i) === editingTxId);
+  const visibleTransactions = shouldFocusEditingRowOnDesktop
+    ? pagedTransactions.filter((t: any, i: number) => String(t.id || i) === editingTxId)
+    : pagedTransactions;
 
   return (
     <div
@@ -840,9 +850,10 @@ const SpendRecentExpensesCard: React.FC<{
                 setFilterNeedsReview((prev) => !prev);
                 setPageIndex(0);
                 setEditingTxId(null);
+                setIsGridExpandedAll(false);
               }}
               className={clsx(
-                'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] sm:text-[11px] font-semibold tabular-nums border transition-colors shrink-0 cursor-pointer',
+                'inline-flex items-center gap-1 px-2.5 py-1 md:px-2 md:py-0.5 rounded-full text-xs md:text-[11px] font-semibold tabular-nums border transition-colors shrink-0 cursor-pointer',
                 filterNeedsReview
                   ? 'bg-[var(--pf-ochre)] text-[#16181A] border-[var(--pf-ochre)]'
                   : 'bg-[var(--pf-ochre-bg)] text-[var(--pf-ochre-ink)] border-[var(--pf-ochre)]/30 hover:border-[var(--pf-ochre)]/60'
@@ -895,7 +906,7 @@ const SpendRecentExpensesCard: React.FC<{
         </div>
       </div>
 
-      {/* Transaction List with Inline Pill-Rail Morph (zero popups, zero nested vertical scrolling) */}
+      {/* Transaction List with Responsive Wrapping Tag Grid (zero popups, zero horizontal/vertical scroll) */}
       <div className="flex-1 min-h-0 overflow-hidden flex flex-col justify-between min-w-0">
         {activeTransactions.length === 0 ? (
           <div className={clsx('text-center text-xs text-[var(--pf-ink-muted)] my-auto', isH1 ? 'py-1' : 'py-6')}>
@@ -920,20 +931,23 @@ const SpendRecentExpensesCard: React.FC<{
                 return (
                   <div
                     key={txId}
-                    onClick={() => setEditingTxId((curr) => (curr === txId ? null : txId))}
+                    onClick={() => {
+                      setIsGridExpandedAll(false);
+                      setEditingTxId((curr) => (curr === txId ? null : txId));
+                    }}
                     className={clsx(
                       'px-1.5 rounded-lg transition-colors cursor-pointer group min-w-0',
-                      isH1 ? 'py-0.5' : isH2 ? 'py-1' : 'py-1.5',
+                      isH1 ? 'py-1' : isH2 ? 'py-2 md:py-1' : 'py-2.5 md:py-1.5',
                       isEditing
                         ? 'bg-[var(--pf-surface-alt)]/70'
                         : 'hover:bg-[var(--pf-active-bg)]/55',
                       isFlashing && 'pf-row-just-tagged'
                     )}
                   >
-                    {/* Top Row: Merchant + Amount (never shifts when inline pill-rail opens) */}
+                    {/* Top Row: Merchant + Amount (never shifts when inline grid opens) */}
                     <div className="flex items-center justify-between gap-2 min-w-0">
                       <div className="flex items-center gap-1.5 min-w-0 flex-1">
-                        <span className="font-medium text-xs sm:text-sm text-[var(--pf-ink)] truncate block leading-tight">
+                        <span className="font-medium text-[15px] md:text-sm text-[var(--pf-ink)] truncate block leading-snug md:leading-tight">
                           {merchantName}
                         </span>
                         {!isH1 && taxInfo.isTaxDeductible && !needsRev && (
@@ -945,7 +959,7 @@ const SpendRecentExpensesCard: React.FC<{
 
                       <span
                         className={clsx(
-                          'tabular-nums font-semibold text-xs sm:text-sm shrink-0 whitespace-nowrap',
+                          'tabular-nums font-semibold text-[15px] md:text-sm shrink-0 whitespace-nowrap',
                           isPositive ? 'text-[var(--pf-pos-ink)]' : 'text-[var(--pf-ink)]'
                         )}
                       >
@@ -957,19 +971,26 @@ const SpendRecentExpensesCard: React.FC<{
                       </span>
                     </div>
 
-                    {/* Sub-line: Morphs in-place into InlineCategoryPillRail on click (2 clicks, 0 popups) */}
+                    {/* Sub-line: Morphs in-place into InlineCategoryPillRail wrapping grid (0 popups, 0 H-scroll) */}
                     {isEditing ? (
                       <InlineCategoryPillRail
                         tx={tx}
                         currentCategory={displayCat}
                         compact={isH1 || isH2}
                         disabled={isUpdating}
-                        onSelect={(selectedCategory) => handleInlineCategorySelect(tx, selectedCategory)}
-                        onCancel={() => setEditingTxId(null)}
+                        onShowAllChange={setIsGridExpandedAll}
+                        onSelect={(selectedCategory) => {
+                          setIsGridExpandedAll(false);
+                          handleInlineCategorySelect(tx, selectedCategory);
+                        }}
+                        onCancel={() => {
+                          setIsGridExpandedAll(false);
+                          setEditingTxId(null);
+                        }}
                       />
                     ) : (
-                      <div className="flex items-center gap-1.5 mt-0.5 min-w-0 overflow-hidden">
-                        <span className="text-[10px] sm:text-[11px] text-[var(--pf-ink-muted)] tabular-nums truncate min-w-0">
+                      <div className="flex items-center justify-between md:justify-start gap-2 md:gap-1.5 mt-1 md:mt-0.5 min-w-0 overflow-hidden">
+                        <span className="text-xs md:text-[11px] text-[var(--pf-ink-muted)] tabular-nums truncate min-w-0">
                           {tx.date}
                           {tx.accountName ? ` · ${tx.accountName}` : ''}
                         </span>
@@ -980,17 +1001,18 @@ const SpendRecentExpensesCard: React.FC<{
                           title="Click to re-tag inline"
                           onClick={(e) => {
                             e.stopPropagation();
+                            setIsGridExpandedAll(false);
                             setEditingTxId(txId);
                           }}
                           className={clsx(
-                            'inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium border shrink-0 whitespace-nowrap transition-all cursor-pointer hover:border-[var(--pf-border-strong)] hover:brightness-110 active:scale-[0.97]',
+                            'inline-flex items-center gap-1.5 md:gap-1 min-h-[30px] px-2.5 py-1 rounded-md text-xs font-medium md:min-h-0 md:px-1.5 md:py-0.5 md:rounded md:text-[10px] border shrink-0 whitespace-nowrap transition-all cursor-pointer hover:border-[var(--pf-border-strong)] hover:brightness-110 active:scale-[0.97]',
                             catStyle.bg,
                             catStyle.text,
                             catStyle.border
                           )}
                         >
                           <span
-                            className="w-1.5 h-1.5 rounded-full shrink-0"
+                            className="w-2 h-2 md:w-1.5 md:h-1.5 rounded-full shrink-0"
                             style={{ backgroundColor: catStyle.dot }}
                           />
                           <span>{getShortCategoryLabel(displayCat)}</span>
@@ -1005,7 +1027,7 @@ const SpendRecentExpensesCard: React.FC<{
             {!isH1 && activeTransactions.length > visibleItemLimit && (
               <div className="mt-1 pt-1 border-t border-[var(--pf-border)] w-full flex items-center justify-between gap-2 text-[11px] text-[var(--pf-ink-muted)] shrink-0 tabular-nums min-w-0">
                 <span className="truncate min-w-0">
-                  Showing {pageStart + 1}–{pageStart + visibleTransactions.length} of {activeTransactions.length}{' '}
+                  Showing {pageStart + 1}–{pageStart + pagedTransactions.length} of {activeTransactions.length}{' '}
                   {filterNeedsReview ? 'to review' : 'expenses'}
                 </span>
                 <div className="flex items-center gap-1.5 shrink-0">

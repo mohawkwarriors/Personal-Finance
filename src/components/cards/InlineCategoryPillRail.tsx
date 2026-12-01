@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import clsx from 'clsx';
-import { Check, X } from 'lucide-react';
+import { Check, Search, X } from 'lucide-react';
 import {
   APP_CATEGORIES,
   AppCategory,
@@ -54,12 +54,12 @@ export function getShortCategoryLabel(category: string | null | undefined): stri
 
 /**
  * Returns smart-ordered quick category suggestions for a transaction so the most
- * likely replacement sits within the first 2–3 horizontal chips (zero popup needed).
+ * likely replacement sits at the top of the inline wrapping grid (zero popup needed).
  */
 export function getSmartQuickCategories(
   tx: { description?: string; name?: string; category?: string } | null | undefined,
   currentCategory: AppCategory,
-  limit: number = CARD_DESIGN_RULES.transactionTagging.quickRailCount
+  limit: number = CARD_DESIGN_RULES.transactionTagging.desktopQuickGridCount
 ): AppCategory[] {
   const text = `${tx?.description || ''} ${tx?.name || ''}`.toLowerCase();
   const ordered: AppCategory[] = [];
@@ -68,15 +68,19 @@ export function getSmartQuickCategories(
     if (!ordered.includes(cat)) ordered.push(cat);
   };
 
-  // 1. Merchant keyword hints (e.g. hardware/plumbing -> Rental, markets -> Groceries)
-  if (/(home depot|lowe'?s|ace hardware|plumb|electric|hvac|roof|handyman|hoa|property|repair|landscap|paint)/i.test(text)) {
+  // 1. Merchant keyword hints (e.g. hardware/plumbing -> Rental, markets -> Groceries, restaurants -> Dining)
+  if (/(home depot|lowe'?s|ace hardware|hardware|plumb|electric|hvac|roof|handyman|hoa|property|repair|landscap|paint)/i.test(text)) {
     pushUnique('Rental Property Expenses');
     pushUnique('Shopping');
     pushUnique('Utilities');
-  } else if (/(trader joe|whole\s?foods|costco|safeway|kroger|sprouts|h-e-b|market|grocer|supermarket|rose international|india cash|apna bazar|patel)/i.test(text)) {
+  } else if (/(trader joe|whole\s?foods|costco|safeway|kroger|sprouts|h-e-b|mini\s?mart|mart\b|market|grocer|supermarket|rose international|india cash|apna bazar|patel)/i.test(text)) {
     pushUnique('Groceries');
     pushUnique('Shopping');
     pushUnique('Dining');
+  } else if (/(olive\s?garden|restaurant|italian|sushi|poke|pizza|burger|taco|cafe|coffee|bistro|grill|kitchen|diner|ramen|thai|pho|chipotle|panera|starbucks|philz)/i.test(text)) {
+    pushUnique('Dining');
+    pushUnique('Entertainment');
+    pushUnique('Groceries');
   } else if (/(uber|lyft|shell|chevron|exxon|arco|fuel|gas|parking|fastrak|bart|caltrain|toll|auto|smog)/i.test(text)) {
     pushUnique('Transportation');
     pushUnique('Travel');
@@ -126,51 +130,90 @@ export interface InlineCategoryPillRailProps {
   currentCategory: AppCategory;
   onSelect: (category: AppCategory) => void;
   onCancel: () => void;
+  onShowAllChange?: (showAll: boolean) => void;
   compact?: boolean;
   disabled?: boolean;
   className?: string;
 }
 
 /**
- * Option A — Inline Pill-Rail Morph (Zero-Popup Transaction Tagging)
+ * Responsive Zero-Popup Wrapping Category Grid (`CARD_DESIGN_RULES.transactionTagging`)
  *
- * Replaces a transaction row's metadata sub-line in place with a horizontally
- * scrollable quick-chip rail plus an inline `More…` type-to-filter input that
- * reaches all 16 `APP_CATEGORIES` without opening any modal or floating popover.
+ * - Mobile (<768px): Option A 2-column wrapping thumb grid (`min-h-[42px]`, 14px labels,
+ *   zero horizontal scroll) + 1-tap `All 15 tags` toggle so users never have to hunt or type.
+ * - Desktop (>=768px): Compact 3–4 column wrapping pill grid (`md:grid-cols-3 @card-wide:grid-cols-4`)
+ *   showing top 8 smart suggestions immediately alongside an auto-focused inline filter (`Enter` picks
+ *   first match) + `All 15` toggle — zero horizontal scroll, zero popups.
  */
 export const InlineCategoryPillRail: React.FC<InlineCategoryPillRailProps> = ({
   tx,
   currentCategory,
   onSelect,
   onCancel,
+  onShowAllChange,
   compact = false,
   disabled = false,
   className,
 }) => {
-  const [showSearch, setShowSearch] = useState(false);
+  const [showAll, setShowAll] = useState(false);
   const [query, setQuery] = useState('');
+  const [isDesktop, setIsDesktop] = useState<boolean>(() =>
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(min-width: 768px)').matches
+      : true
+  );
   const inputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
-    if (showSearch) {
-      inputRef.current?.focus();
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(min-width: 768px)');
+    const handleChange = (e: MediaQueryListEvent) => setIsDesktop(e.matches);
+    setIsDesktop(mq.matches);
+    mq.addEventListener('change', handleChange);
+    return () => mq.removeEventListener('change', handleChange);
+  }, []);
+
+  // Auto-focus desktop type-to-filter input without triggering virtual keyboard on mobile
+  useEffect(() => {
+    if (isDesktop) {
+      const raf = window.requestAnimationFrame(() => {
+        inputRef.current?.focus({ preventScroll: true });
+      });
+      return () => window.cancelAnimationFrame(raf);
     }
-  }, [showSearch]);
+  }, [isDesktop]);
+
+  useEffect(() => {
+    onShowAllChange?.(showAll || query.trim().length > 0);
+  }, [showAll, query, onShowAllChange]);
+
+  const orderedAllCategories = useMemo(
+    () => getSmartQuickCategories(tx, currentCategory, EVERYDAY_CATEGORY_ORDER.length),
+    [tx, currentCategory]
+  );
+
+  const quickLimit = isDesktop
+    ? CARD_DESIGN_RULES.transactionTagging.desktopQuickGridCount
+    : CARD_DESIGN_RULES.transactionTagging.mobileQuickGridCount;
 
   const visibleCategories = useMemo(() => {
     const trimmed = query.trim().toLowerCase();
     if (trimmed) {
-      return APP_CATEGORIES.filter((cat) => {
+      return orderedAllCategories.filter((cat) => {
         const short = getShortCategoryLabel(cat).toLowerCase();
         return cat.toLowerCase().includes(trimmed) || short.includes(trimmed);
       });
     }
-    return getSmartQuickCategories(
-      tx,
-      currentCategory,
-      CARD_DESIGN_RULES.transactionTagging.quickRailCount
-    );
-  }, [tx, currentCategory, query]);
+    if (showAll) {
+      return orderedAllCategories;
+    }
+    return orderedAllCategories.slice(0, quickLimit);
+  }, [orderedAllCategories, quickLimit, showAll, query]);
+
+  const toggleShowAll = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    setShowAll((prev) => !prev);
+  };
 
   return (
     <div
@@ -183,109 +226,132 @@ export const InlineCategoryPillRail: React.FC<InlineCategoryPillRailProps> = ({
           onCancel();
         }
       }}
-      className={clsx(
-        'pf-rail-enter flex items-center gap-1.5 overflow-x-auto overflow-y-hidden no-scrollbar max-w-full min-w-0',
-        compact ? 'mt-0.5' : 'mt-1',
-        className
-      )}
+      className={clsx('pf-rail-enter mt-2 md:mt-1.5 space-y-2 md:space-y-1.5 min-w-0', className)}
     >
-      {visibleCategories.map((cat) => {
-        const catStyle = getCategoryStyle(cat);
-        const isCurrent = cat === currentCategory;
-        const shortLabel = getShortCategoryLabel(cat);
+      {/* Responsive Wrapping Grid: Mobile (<768px) strictly 2-col 42px thumb tiles; Desktop (>=768px) 3–5 col compact pills */}
+      <div
+        className={clsx(
+          'grid gap-2 md:gap-1.5 min-w-0',
+          !isDesktop
+            ? 'grid-cols-2'
+            : showAll && !query.trim()
+              ? 'grid-cols-3 @card-std:grid-cols-4 @card-wide:grid-cols-5'
+              : 'grid-cols-3 @card-std:grid-cols-4'
+        )}
+      >
+        {visibleCategories.map((cat) => {
+          const catStyle = getCategoryStyle(cat);
+          const isCurrent = cat === currentCategory;
+          const shortLabel = getShortCategoryLabel(cat);
 
-        return (
+          return (
+            <button
+              key={cat}
+              type="button"
+              role="option"
+              aria-selected={isCurrent}
+              disabled={disabled}
+              title={`Tag as ${cat}`}
+              onClick={(e) => {
+                e.stopPropagation();
+                onSelect(cat);
+              }}
+              className={clsx(
+                'inline-flex items-center justify-between gap-2 text-left font-medium min-w-0 transition-all cursor-pointer active:scale-[0.97] disabled:opacity-50',
+                // Mobile: spacious 42px thumb target with crisp 14px text; Desktop: compact wrapping pill
+                'min-h-[42px] px-3 py-2 rounded-xl text-[14px] leading-tight',
+                compact
+                  ? 'md:min-h-[26px] md:px-2 md:py-0.5 md:rounded-md md:text-[11px]'
+                  : 'md:min-h-[30px] md:px-2.5 md:py-1 md:rounded-md md:text-xs',
+                isCurrent
+                  ? 'bg-[var(--pf-accent-bg)] text-[var(--pf-accent-ink)] border border-[var(--pf-accent)]/45'
+                  : 'bg-[var(--pf-surface-alt)] text-[var(--pf-ink)] border border-[var(--pf-border-strong)] hover:border-[var(--pf-accent)]/50 hover:bg-[var(--pf-active-bg)]'
+              )}
+            >
+              <span className="inline-flex items-center gap-2 md:gap-1.5 min-w-0">
+                <span
+                  className="w-2.5 h-2.5 md:w-2 md:h-2 rounded-full shrink-0"
+                  style={{ backgroundColor: catStyle.dot }}
+                />
+                <span className="truncate">{shortLabel}</span>
+              </span>
+              {isCurrent && <Check className="w-3.5 h-3.5 md:w-3 md:h-3 shrink-0 opacity-85" />}
+            </button>
+          );
+        })}
+
+        {visibleCategories.length === 0 && (
+          <div className="col-span-2 md:col-span-3 @card-wide:col-span-4 py-2 text-xs text-[var(--pf-ink-muted)]">
+            No matching categories for “{query}”
+          </div>
+        )}
+      </div>
+
+      {/* Bottom Action Bar: Mobile 1-tap All 15 + Cancel; Desktop instant filter + All 15 + Esc */}
+      <div className="flex items-center justify-between gap-2 pt-0.5 min-w-0">
+        {/* Desktop-only instant filter input (mobile uses 1-tap All 15 grid with zero keyboard popup) */}
+        <div className="hidden md:flex items-center relative flex-1 max-w-[210px] min-w-0">
+          <Search className="w-3 h-3 text-[var(--pf-ink-muted)] absolute left-2 pointer-events-none" />
+          <input
+            ref={inputRef}
+            type="text"
+            value={query}
+            aria-label="Filter categories"
+            placeholder="Filter tags + Enter…"
+            onClick={(e) => e.stopPropagation()}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              e.stopPropagation();
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                if (visibleCategories.length > 0) {
+                  onSelect(visibleCategories[0]);
+                }
+              } else if (e.key === 'Escape') {
+                e.preventDefault();
+                onCancel();
+              }
+            }}
+            className="w-full pl-6 pr-2 py-1 rounded-md text-[11px] outline-none bg-[var(--pf-canvas)] text-[var(--pf-ink)] placeholder:text-[var(--pf-ink-muted)] border border-[var(--pf-border-strong)] focus:border-[var(--pf-accent)]"
+          />
+        </div>
+
+        <div className="flex items-center justify-between md:justify-end gap-2 w-full md:w-auto shrink-0">
+          {!query.trim() && (
+            <button
+              type="button"
+              disabled={disabled}
+              onClick={toggleShowAll}
+              className={clsx(
+                'font-semibold whitespace-nowrap transition-colors cursor-pointer border',
+                'min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs',
+                'md:min-h-[28px] md:px-2.5 md:py-1 md:rounded-md md:text-[11px]',
+                showAll
+                  ? 'bg-[var(--pf-surface-alt)] text-[var(--pf-ink-sec)] border-[var(--pf-border-strong)] hover:text-[var(--pf-ink)]'
+                  : 'bg-[var(--pf-accent-bg)] text-[var(--pf-accent-ink)] border-[var(--pf-accent)]/35 hover:border-[var(--pf-accent)]/60'
+              )}
+            >
+              {showAll
+                ? `Show top ${quickLimit}`
+                : `All ${orderedAllCategories.length} tags`}
+            </button>
+          )}
+
           <button
-            key={cat}
             type="button"
-            role="option"
-            aria-selected={isCurrent}
-            disabled={disabled}
-            title={`Tag as ${cat}`}
+            aria-label="Cancel inline tagging"
+            title="Cancel (Esc)"
             onClick={(e) => {
               e.stopPropagation();
-              onSelect(cat);
-            }}
-            className={clsx(
-              'inline-flex items-center gap-1.5 rounded-md font-medium shrink-0 whitespace-nowrap transition-all cursor-pointer active:scale-[0.97] disabled:opacity-50',
-              compact ? 'px-2 py-0.5 text-[10px]' : 'px-2.5 py-0.5 text-[11px]',
-              isCurrent
-                ? 'bg-[var(--pf-accent-bg)] text-[var(--pf-accent-ink)] border border-[var(--pf-accent)]/40'
-                : 'bg-[var(--pf-surface-alt)] text-[var(--pf-ink)] border border-[var(--pf-border-strong)] hover:border-[var(--pf-accent)]/50 hover:bg-[var(--pf-active-bg)]'
-            )}
-          >
-            <span
-              className="w-1.5 h-1.5 rounded-full shrink-0"
-              style={{ backgroundColor: catStyle.dot }}
-            />
-            <span>{shortLabel}</span>
-            {isCurrent && <Check className="w-2.5 h-2.5 shrink-0 opacity-85" />}
-          </button>
-        );
-      })}
-
-      {visibleCategories.length === 0 && (
-        <span className="text-[11px] text-[var(--pf-ink-muted)] px-1 shrink-0 whitespace-nowrap">
-          No match
-        </span>
-      )}
-
-      {showSearch ? (
-        <input
-          ref={inputRef}
-          type="text"
-          value={query}
-          aria-label="Filter categories"
-          placeholder="Type tag…"
-          onClick={(e) => e.stopPropagation()}
-          onChange={(e) => setQuery(e.target.value)}
-          onKeyDown={(e) => {
-            e.stopPropagation();
-            if (e.key === 'Enter') {
-              e.preventDefault();
-              if (visibleCategories.length > 0) {
-                onSelect(visibleCategories[0]);
-              }
-            } else if (e.key === 'Escape') {
-              e.preventDefault();
               onCancel();
-            }
-          }}
-          className={clsx(
-            'rounded-md outline-none shrink-0 bg-[var(--pf-canvas)] text-[var(--pf-ink)] placeholder:text-[var(--pf-ink-muted)] border border-[var(--pf-accent)]/50 focus:border-[var(--pf-accent)]',
-            compact ? 'px-1.5 py-0.5 text-[10px] w-24' : 'px-2 py-0.5 text-[11px] w-28'
-          )}
-        />
-      ) : (
-        <button
-          type="button"
-          disabled={disabled}
-          onClick={(e) => {
-            e.stopPropagation();
-            setShowSearch(true);
-          }}
-          title="Search all 16 categories"
-          className={clsx(
-            'rounded-md font-medium shrink-0 whitespace-nowrap transition-colors cursor-pointer border border-dashed border-[var(--pf-border-strong)] text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] hover:border-[var(--pf-ink-muted)]',
-            compact ? 'px-1.5 py-0.5 text-[10px]' : 'px-2 py-0.5 text-[11px]'
-          )}
-        >
-          More…
-        </button>
-      )}
-
-      <button
-        type="button"
-        aria-label="Cancel inline tagging"
-        title="Cancel (Esc)"
-        onClick={(e) => {
-          e.stopPropagation();
-          onCancel();
-        }}
-        className="p-1 rounded-md text-[var(--pf-ink-muted)] hover:text-[var(--pf-ink)] hover:bg-[var(--pf-surface-alt)] transition-colors shrink-0 cursor-pointer"
-      >
-        <X className="w-3 h-3" />
-      </button>
+            }}
+            className="inline-flex items-center gap-1 min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-medium md:min-h-[28px] md:px-2 md:py-1 md:rounded-md md:text-[11px] text-[var(--pf-ink-muted)] hover:text-[var(--pf-ink)] border border-[var(--pf-border)] hover:bg-[var(--pf-surface-alt)] transition-colors shrink-0 cursor-pointer"
+          >
+            <X className="w-3.5 h-3.5 md:w-3 md:h-3" />
+            <span>Cancel</span>
+          </button>
+        </div>
+      </div>
     </div>
   );
 };
