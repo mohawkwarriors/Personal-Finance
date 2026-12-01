@@ -6,7 +6,8 @@ import {
 import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip, BarChart, Bar } from 'recharts';
 import clsx from 'clsx';
 import { getAccountCategory, getAccountOwnership, AccountClassificationMap, AccountOwnershipMap } from '../../lib/accountClassification';
-import { CardHeight, CardSize } from '../../layoutConfig';
+import { CardHeight, CardSize, getCardPadding } from '../../layoutConfig';
+import { CardMetricStrip } from '../cards/CardPrimitives';
 import {
   PlotGranularity,
   PlotGranularityBar,
@@ -420,11 +421,11 @@ export const AssetsLiabilitiesHistoryCard: React.FC<AssetsLiabilitiesHistoryCard
   }, [scaledData]);
 
   return (
-    <div key="nw_assets_liabilities_history" className={clsx("w-full h-full flex flex-col justify-between select-text relative", padding)}>
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-2 shrink-0">
-        <div>
-          <h2 className="font-medium text-sm sm:text-base flex items-center gap-1.5">
-            <span>{getTitle('nw_assets_liabilities_history', 'Assets & Liabilities History')}</span>
+    <div key="nw_assets_liabilities_history" className={clsx("w-full h-full flex flex-col justify-between min-h-0 overflow-hidden select-text relative", padding || getCardPadding(cardHeight))}>
+      <div className={clsx("flex flex-col @card-std:flex-row @card-std:items-center justify-between gap-1.5 shrink-0 min-w-0", !isH1 && "mb-2")}>
+        <div className="min-w-0 flex-1">
+          <h2 className={clsx("font-medium flex items-center gap-1.5 min-w-0", isH1 ? "text-xs sm:text-sm" : "text-sm sm:text-base")}>
+            <span className="truncate">{getTitle('nw_assets_liabilities_history', 'Assets & Liabilities History')}</span>
             
             {/* Account Settings Overlay Dropdown Select Box (Only visible when Settings is on) */}
             {props.isEditMode && !isH1 && (
@@ -440,51 +441,46 @@ export const AssetsLiabilitiesHistoryCard: React.FC<AssetsLiabilitiesHistoryCard
               />
             )}
           </h2>
-          <div className="flex items-center gap-3 mt-0.5 text-xs">
-            <span className="flex items-center gap-1">
-              <span className="w-2 h-2 rounded-full bg-[#10B981]" /> Assets (${(activeAssetsTotal / 1000).toFixed(1)}k)
-            </span>
-            <span className="flex items-center gap-1">
-              <span className="w-2 h-2 rounded-full bg-[#F43F5E]" /> Liabilities (${(activeLiabilitiesTotal / 1000).toFixed(1)}k)
-            </span>
-          </div>
+          {!isH1 && (
+            <div className="flex items-center gap-3 mt-0.5 text-xs min-w-0 overflow-hidden">
+              <span className="flex items-center gap-1 truncate">
+                <span className="w-2 h-2 rounded-full bg-[#10B981] shrink-0" />
+                <span className="truncate">Assets (${(activeAssetsTotal / 1000).toFixed(1)}k)</span>
+              </span>
+              <span className="flex items-center gap-1 truncate">
+                <span className="w-2 h-2 rounded-full bg-[#F43F5E] shrink-0" />
+                <span className="truncate">Liab (${(activeLiabilitiesTotal / 1000).toFixed(1)}k)</span>
+              </span>
+            </div>
+          )}
         </div>
 
-        <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
-          <SegmentedPillControl
-            options={TF_OPTIONS}
-            value={props.netWorthTimeframe}
-            onChange={props.setNetWorthTimeframe}
-            size="sm"
-            variant="dark"
-            ariaLabel="Net worth timeframe"
-          />
-        </div>
+        {!isH1 && (
+          <div className="flex items-center gap-1.5 shrink-0 max-w-full overflow-x-auto no-scrollbar self-start @card-std:self-center">
+            <SegmentedPillControl
+              options={TF_OPTIONS}
+              value={props.netWorthTimeframe}
+              onChange={props.setNetWorthTimeframe}
+              size="sm"
+              variant="dark"
+              ariaLabel="Net worth timeframe"
+            />
+          </div>
+        )}
       </div>
 
       {isH1 ? (
-        <div className="grid grid-cols-3 divide-x divide-white/[0.06] my-auto text-center py-1">
-          <div className="px-2">
-            <span className="text-[11px] text-[#A1A1AA] block">Assets</span>
-            <span className="text-xs sm:text-sm font-semibold tabular-nums text-[#F4F4F5]">
-              ${(activeAssetsTotal / 1000).toFixed(1)}k
-            </span>
-          </div>
-          <div className="px-2">
-            <span className="text-[11px] text-[#A1A1AA] block">Liabilities</span>
-            <span className="text-xs sm:text-sm font-semibold tabular-nums text-rose-400">
-              -${(activeLiabilitiesTotal / 1000).toFixed(1)}k
-            </span>
-          </div>
-          <div className="px-2">
-            <span className="text-[11px] text-[#A1A1AA] block">Net Worth</span>
-            <span className="text-xs sm:text-sm font-semibold tabular-nums text-[#F4F4F5]">
-              ${(activeNetWorth / 1000).toFixed(1)}k
-            </span>
-          </div>
-        </div>
+        <CardMetricStrip
+          className="my-auto"
+          divided
+          items={[
+            { id: 'assets', label: 'Assets', value: `$${(activeAssetsTotal / 1000).toFixed(1)}k`, valueClassName: 'text-[var(--pf-ink)]' },
+            { id: 'liab', label: 'Liabilities', value: `-$${(activeLiabilitiesTotal / 1000).toFixed(1)}k`, valueClassName: 'text-rose-400' },
+            { id: 'nw', label: 'Net Worth', value: `$${(activeNetWorth / 1000).toFixed(1)}k`, valueClassName: 'text-[var(--pf-ink)]' },
+          ]}
+        />
       ) : (
-        <div data-chart-wave={chartReplayWave} className="w-full h-[185px] md:h-auto md:flex-1 md:min-h-0 relative">
+        <div data-chart-wave={chartReplayWave} className="w-full flex-1 min-h-[100px] relative">
           <ResponsiveContainer width="100%" height="100%" debounce={60}>
             <BarChart data={scaledData} margin={{ top: 5, right: 10, left: 0, bottom: 0 }}>
               <XAxis dataKey="month" stroke="#27272A" tick={{ fill: '#A1A1AA', fontSize: 11 }} axisLine={false} tickLine={false} minTickGap={22} />
@@ -650,11 +646,11 @@ export const CashMonthlyTrendCard: React.FC<CashMonthlyTrendCardProps> = React.m
   }, [scaledData]);
 
   return (
-    <div key="cash_monthly_trend" className={clsx("w-full h-full flex flex-col justify-between select-text relative", padding)}>
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-2 shrink-0">
-        <div>
-          <h2 className="font-medium text-sm sm:text-base flex items-center gap-1.5">
-            <span>{getTitle('cash_monthly_trend', 'Monthly Cash Balance')}</span>
+    <div key="cash_monthly_trend" className={clsx("w-full h-full flex flex-col justify-between min-h-0 overflow-hidden select-text relative", padding || getCardPadding(cardHeight))}>
+      <div className={clsx("flex flex-col @card-std:flex-row @card-std:items-center justify-between gap-1.5 shrink-0 min-w-0", !isH1 && "mb-2")}>
+        <div className="min-w-0 flex-1">
+          <h2 className={clsx("font-medium flex items-center gap-1.5 min-w-0", isH1 ? "text-xs sm:text-sm" : "text-sm sm:text-base")}>
+            <span className="truncate">{getTitle('cash_monthly_trend', 'Monthly Cash Balance')}</span>
             
             {/* Account Settings Overlay Dropdown Select Box (Only visible when Settings is on) */}
             {props.isEditMode && !isH1 && (
@@ -669,47 +665,57 @@ export const CashMonthlyTrendCard: React.FC<CashMonthlyTrendCardProps> = React.m
               />
             )}
           </h2>
-          <p className={clsx("text-xs mt-0.5 tabular-nums", THEME.textSecondary)}>
-            Liquidity total: ${activeTotal.toLocaleString()}
-          </p>
+          {!isH1 && (
+            <p className={clsx("text-xs mt-0.5 tabular-nums truncate", THEME.textSecondary)}>
+              Liquidity total: ${activeTotal.toLocaleString()}
+            </p>
+          )}
         </div>
 
-        <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
-          <SegmentedPillControl
-            options={TF_OPTIONS}
-            value={props.cashTimeframe}
-            onChange={props.setCashTimeframe}
-            size="sm"
-            variant="dark"
-            ariaLabel="Cash timeframe"
-          />
-        </div>
+        {!isH1 && (
+          <div className="flex items-center gap-1.5 shrink-0 max-w-full overflow-x-auto no-scrollbar self-start @card-std:self-center">
+            <SegmentedPillControl
+              options={TF_OPTIONS}
+              value={props.cashTimeframe}
+              onChange={props.setCashTimeframe}
+              size="sm"
+              variant="dark"
+              ariaLabel="Cash timeframe"
+            />
+          </div>
+        )}
       </div>
 
       {/* Plotting Resolution Granularity Selector when Settings is ON */}
-      {props.isEditMode && (
+      {props.isEditMode && !isH1 && (
         <PlotGranularityBar
           granularity={granularity}
           onChange={handleSelectGranularity}
-          className="mb-2"
+          className="mb-2 shrink-0"
         />
       )}
 
       {isH1 ? (
-        <div className="grid grid-cols-2 divide-x divide-white/[0.06] my-auto text-center py-1">
-          <div className="px-2">
-            <span className="text-[11px] text-[#A1A1AA] block">Total Liquid</span>
-            <span className="text-sm font-semibold tabular-nums text-[#F4F4F5]">
-              ${activeTotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-            </span>
-          </div>
-          <div className="px-2">
-            <span className="text-[11px] text-[#A1A1AA] block">Status</span>
-            <span className="text-sm font-semibold text-emerald-400">Connected</span>
-          </div>
-        </div>
+        <CardMetricStrip
+          className="my-auto"
+          divided
+          items={[
+            {
+              id: 'liquid',
+              label: 'Total Liquid',
+              value: `$${activeTotal.toLocaleString(undefined, { maximumFractionDigits: 0 })}`,
+              valueClassName: 'text-[var(--pf-ink)]',
+            },
+            {
+              id: 'status',
+              label: 'Status',
+              value: 'Connected',
+              valueClassName: 'text-emerald-400',
+            },
+          ]}
+        />
       ) : (
-        <div data-chart-wave={cashChartWave} className="w-full h-[185px] md:h-auto md:flex-1 md:min-h-0 relative">
+        <div data-chart-wave={cashChartWave} className="w-full flex-1 min-h-[100px] relative">
           <ResponsiveContainer width="100%" height="100%" debounce={60}>
             <AreaChart data={scaledData} margin={{ top: 5, right: 10, left: 0, bottom: 0 }}>
               <defs>
@@ -903,11 +909,11 @@ export const InvestPortfolioTrendCard: React.FC<InvestPortfolioTrendCardProps> =
     : `Total: $${displayTrendTotal.toLocaleString(undefined, { minimumFractionDigits: 0 })} across Saahir ($${(currentSaahir/1000).toFixed(1)}k) & Yasmeen ($${(currentYasmeen/1000).toFixed(1)}k)${jointPart}`;
 
   return (
-    <div key="inv_portfolio_trend" className={clsx("w-full h-full flex flex-col justify-between select-text relative", padding)}>
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-2 shrink-0">
-        <div>
-          <h2 className="font-medium text-sm sm:text-base flex items-center gap-1.5">
-            <span>{getTitle('inv_portfolio_trend', 'Investments')}</span>
+    <div key="inv_portfolio_trend" className={clsx("w-full h-full flex flex-col justify-between min-h-0 overflow-hidden select-text relative", padding || getCardPadding(cardHeight))}>
+      <div className={clsx("flex flex-col @card-std:flex-row @card-std:items-center justify-between gap-1.5 shrink-0 min-w-0", !isH1 && "mb-2")}>
+        <div className="min-w-0 flex-1">
+          <h2 className={clsx("font-medium flex items-center gap-1.5 min-w-0", isH1 ? "text-xs sm:text-sm" : "text-sm sm:text-base")}>
+            <span className="truncate">{getTitle('inv_portfolio_trend', 'Investments')}</span>
             
             {/* Account Settings Overlay Dropdown Select Box (Only visible when Settings is on) */}
             {props.isEditMode && !isH1 && (
@@ -922,58 +928,72 @@ export const InvestPortfolioTrendCard: React.FC<InvestPortfolioTrendCardProps> =
               />
             )}
           </h2>
-          <p className={clsx("text-xs mt-0.5 tabular-nums", THEME.textSecondary)}>
-            {trendSubtitle}
-          </p>
+          {!isH1 && (
+            <p className={clsx("text-xs mt-0.5 tabular-nums truncate", THEME.textSecondary)}>
+              {trendSubtitle}
+            </p>
+          )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5 shrink-0 self-end sm:self-center">
-          <SegmentedPillControl
-            options={VIEW_MODE_OPTIONS}
-            value={props.investmentsViewMode === 'total' ? 'total' : 'breakout'}
-            onChange={props.setInvestmentsViewMode}
-            size="sm"
-            variant="dark"
-            ariaLabel="Investments view mode"
-          />
+        {!isH1 && (
+          <div className="flex items-center gap-1.5 shrink-0 max-w-full overflow-x-auto no-scrollbar self-start @card-std:self-center">
+            <SegmentedPillControl
+              options={VIEW_MODE_OPTIONS}
+              value={props.investmentsViewMode === 'total' ? 'total' : 'breakout'}
+              onChange={props.setInvestmentsViewMode}
+              size="sm"
+              variant="dark"
+              ariaLabel="Investments view mode"
+            />
 
-          <SegmentedPillControl
-            options={TF_OPTIONS}
-            value={props.investmentsTimeframe}
-            onChange={props.setInvestmentsTimeframe}
-            size="sm"
-            variant="dark"
-            ariaLabel="Investments timeframe"
-          />
-        </div>
+            <SegmentedPillControl
+              options={TF_OPTIONS}
+              value={props.investmentsTimeframe}
+              onChange={props.setInvestmentsTimeframe}
+              size="sm"
+              variant="dark"
+              ariaLabel="Investments timeframe"
+            />
+          </div>
+        )}
       </div>
 
       {/* Plotting Resolution Granularity Selector when Settings is ON */}
-      {props.isEditMode && (
+      {props.isEditMode && !isH1 && (
         <PlotGranularityBar
           granularity={granularity}
           onChange={handleSelectGranularity}
-          className="mb-2"
+          className="mb-2 shrink-0"
         />
       )}
 
       {isH1 ? (
-        <div className="grid grid-cols-3 divide-x divide-white/[0.06] my-auto text-center py-1">
-          <div className="px-2">
-            <span className="text-[11px] text-[#A1A1AA] block">Portfolio Total</span>
-            <span className="text-sm font-semibold tabular-nums text-[#F4F4F5]">${displayTrendTotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
-          </div>
-          <div className="px-2">
-            <span className="text-[11px] text-[#A1A1AA] block">Status</span>
-            <span className="text-sm font-semibold tabular-nums text-emerald-400">{isSimpleFinConnected ? `${candidateAccounts.filter(a => selectedIds.includes(a.id)).length} Active` : '+$10,750'}</span>
-          </div>
-          <div className="px-2">
-            <span className="text-[11px] text-[#A1A1AA] block">S&P Benchmark</span>
-            <span className="text-sm font-semibold tabular-nums text-zinc-300">+13.2%</span>
-          </div>
-        </div>
+        <CardMetricStrip
+          className="my-auto"
+          divided
+          items={[
+            {
+              id: 'total',
+              label: 'Portfolio',
+              value: `$${(displayTrendTotal / 1000).toFixed(1)}k`,
+              valueClassName: 'text-[var(--pf-ink)]',
+            },
+            {
+              id: 'status',
+              label: 'Status',
+              value: isSimpleFinConnected ? `${candidateAccounts.filter(a => selectedIds.includes(a.id)).length} Active` : '+$10.8k',
+              valueClassName: 'text-emerald-400',
+            },
+            {
+              id: 'bench',
+              label: 'S&P 500',
+              value: '+13.2%',
+              valueClassName: 'text-[var(--pf-ink-sec)]',
+            },
+          ]}
+        />
       ) : (
-        <div data-chart-wave={invChartWave} className="w-full h-[185px] md:h-auto md:flex-1 md:min-h-0 relative">
+        <div data-chart-wave={invChartWave} className="w-full flex-1 min-h-[100px] relative">
           <ResponsiveContainer width="100%" height="100%" debounce={60}>
             <AreaChart data={scaledData} margin={{ top: 5, right: 10, left: 0, bottom: 0 }}>
               <defs>
@@ -1263,11 +1283,11 @@ export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProp
   }, [scaledData, props.retirementViewMode]);
 
   return (
-    <div key="inv_retirement_bento" className={clsx("w-full h-full flex flex-col justify-between select-text relative", padding)}>
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-2 shrink-0">
-        <div>
-          <h2 className="font-medium text-sm sm:text-base flex items-center gap-1.5">
-            <span>Retirement</span>
+    <div key="inv_retirement_bento" className={clsx("w-full h-full flex flex-col justify-between min-h-0 overflow-hidden select-text relative", padding || getCardPadding(cardHeight))}>
+      <div className={clsx("flex flex-col @card-std:flex-row @card-std:items-center justify-between gap-1.5 shrink-0 min-w-0", !isH1 && "mb-2")}>
+        <div className="min-w-0 flex-1">
+          <h2 className={clsx("font-medium flex items-center gap-1.5 min-w-0", isH1 ? "text-xs sm:text-sm" : "text-sm sm:text-base")}>
+            <span className="truncate">Retirement</span>
             
             {/* Account Settings Overlay Dropdown Select Box (Only visible when Settings is on) */}
             {props.isEditMode && !isH1 && (
@@ -1283,47 +1303,51 @@ export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProp
               />
             )}
 
-            <span className="text-[10px] font-medium px-2 py-0.5 rounded-full border border-white/[0.06] bg-zinc-800/70 text-zinc-300">
+            <span className="hidden @card-narrow:inline-flex text-[10px] font-medium px-2 py-0.5 rounded-full border border-white/[0.06] bg-zinc-800/70 text-zinc-300 shrink-0">
               Tax-Advantaged
             </span>
           </h2>
-          <p className={clsx("text-xs mt-0.5 tabular-nums", THEME.textSecondary)}>
-            Total: ${activeTotal.toLocaleString()} · Monthly: +${cardMonthlyContribution}/mo
-          </p>
+          {!isH1 && (
+            <p className={clsx("text-xs mt-0.5 tabular-nums truncate", THEME.textSecondary)}>
+              Total: ${activeTotal.toLocaleString()} · Monthly: +${cardMonthlyContribution}/mo
+            </p>
+          )}
         </div>
 
-        <div className="flex items-center gap-1.5 shrink-0 self-end sm:self-center">
-          {/* Timeframe Presets (Year / Horizon Buttons) */}
-          <SegmentedPillControl
-            options={TF_OPTIONS}
-            value={props.retirementTimeframe}
-            onChange={props.setRetirementTimeframe}
-            size="sm"
-            variant="dark"
-            ariaLabel="Retirement timeframe"
-          />
+        {!isH1 && (
+          <div className="flex items-center gap-1.5 shrink-0 max-w-full overflow-x-auto no-scrollbar self-start @card-std:self-center">
+            {/* Timeframe Presets (Year / Horizon Buttons) */}
+            <SegmentedPillControl
+              options={TF_OPTIONS}
+              value={props.retirementTimeframe}
+              onChange={props.setRetirementTimeframe}
+              size="sm"
+              variant="dark"
+              ariaLabel="Retirement timeframe"
+            />
 
-          {/* Options Dropdown Toggle Button */}
-          <button
-            type="button"
-            onClick={() => setIsOptionsOpen(!isOptionsOpen)}
-            aria-label="Toggle chart options"
-            aria-expanded={isOptionsOpen}
-            className={clsx(
-              "pf-pressable p-1.5 text-xs font-medium rounded-lg border transition-all flex items-center justify-center cursor-pointer",
-              isOptionsOpen
-                ? "bg-zinc-800 border-white/[0.12] text-[#F4F4F5]"
-                : "bg-[#18181B] border-white/[0.07] text-[#A1A1AA] hover:text-[#F4F4F5]"
-            )}
-            title="Toggle Options"
-          >
-            <ChevronDown className={clsx("w-3.5 h-3.5 transition-transform duration-200", isOptionsOpen && "rotate-180")} />
-          </button>
-        </div>
+            {/* Options Dropdown Toggle Button */}
+            <button
+              type="button"
+              onClick={() => setIsOptionsOpen(!isOptionsOpen)}
+              aria-label="Toggle chart options"
+              aria-expanded={isOptionsOpen}
+              className={clsx(
+                "pf-pressable p-1.5 text-xs font-medium rounded-lg border transition-all flex items-center justify-center cursor-pointer shrink-0",
+                isOptionsOpen
+                  ? "bg-zinc-800 border-white/[0.12] text-[#F4F4F5]"
+                  : "bg-[#18181B] border-white/[0.07] text-[#A1A1AA] hover:text-[#F4F4F5]"
+              )}
+              title="Toggle Options"
+            >
+              <ChevronDown className={clsx("w-3.5 h-3.5 transition-transform duration-200", isOptionsOpen && "rotate-180")} />
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Dynamic Collapsible Options Panel (Shifts the graph) */}
-      {isOptionsOpen && (
+      {isOptionsOpen && !isH1 && (
         <div className="mb-2 p-2 bg-[#18181B]/95 border border-white/[0.07] rounded-xl flex flex-wrap items-center justify-between gap-2.5 text-xs shrink-0">
           {/* Ownership Filter */}
           <div className="flex items-center gap-1.5">
@@ -1356,31 +1380,26 @@ export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProp
       )}
 
       {/* Plotting Resolution Granularity Selector when Settings is ON */}
-      {props.isEditMode && (
+      {props.isEditMode && !isH1 && (
         <PlotGranularityBar
           granularity={granularity}
           onChange={handleSelectGranularity}
-          className="mb-2"
+          className="mb-2 shrink-0"
         />
       )}
 
       {isH1 ? (
-        <div className="grid grid-cols-3 divide-x divide-white/[0.06] my-auto text-center py-1">
-          <div className="px-2">
-            <span className="text-[11px] text-[#A1A1AA] block">Retirement Total</span>
-            <span className="text-sm font-semibold tabular-nums text-[#F4F4F5]">${activeTotal.toLocaleString()}</span>
-          </div>
-          <div className="px-2">
-            <span className="text-[11px] text-[#A1A1AA] block">Monthly Savings</span>
-            <span className="text-sm font-semibold tabular-nums text-emerald-400">+${props.retirementTotalMonthlyContribution}/mo</span>
-          </div>
-          <div className="px-2">
-            <span className="text-[11px] text-[#A1A1AA] block">YTD Gain</span>
-            <span className="text-sm font-semibold tabular-nums text-emerald-400">+$13,100</span>
-          </div>
-        </div>
+        <CardMetricStrip
+          className="my-auto"
+          divided
+          items={[
+            { id: 'total', label: 'Retirement', value: `$${(activeTotal / 1000).toFixed(1)}k`, valueClassName: 'text-[var(--pf-ink)]' },
+            { id: 'monthly', label: 'Monthly', value: `+$${props.retirementTotalMonthlyContribution}/mo`, valueClassName: 'text-emerald-400' },
+            { id: 'ytd', label: 'YTD Gain', value: '+$13.1k', valueClassName: 'text-emerald-400' },
+          ]}
+        />
       ) : (
-        <div data-chart-wave={retChartWave} className="w-full h-[185px] md:h-auto md:flex-1 md:min-h-0 relative">
+        <div data-chart-wave={retChartWave} className="w-full flex-1 min-h-[100px] relative">
           <ResponsiveContainer width="100%" height="100%" debounce={60}>
             <AreaChart data={scaledData} margin={{ top: 5, right: 10, left: 0, bottom: 0 }}>
               <defs>
@@ -1490,53 +1509,58 @@ export const RetirementProjectionCard: React.FC<RetirementProjectionCardProps> =
   const monthlySafeWithdrawal = annualSafeWithdrawal / 12;
 
   return (
-    <div key="inv_retirement_projection" className={clsx("w-full h-full flex flex-col justify-between select-text relative", padding)}>
+    <div key="inv_retirement_projection" className={clsx("w-full h-full flex flex-col justify-between min-h-0 overflow-hidden select-text relative", padding || getCardPadding(cardHeight))}>
       {/* Header */}
-      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-2 mb-2 shrink-0">
-        <div>
-          <div className="flex items-center gap-2">
-            <h2 className="font-medium text-sm sm:text-base">Retirement Projection</h2>
-            <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-zinc-800/70 text-zinc-300 border border-white/[0.06] tabular-nums">
+      <div className={clsx("flex flex-col @card-wide:flex-row @card-wide:items-center justify-between gap-1.5 shrink-0 min-w-0", !isH1 && "mb-2")}>
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-2 min-w-0">
+            <h2 className={clsx("font-medium truncate", isH1 ? "text-xs sm:text-sm" : "text-sm sm:text-base")}>Retirement Projection</h2>
+            <span className="hidden @card-narrow:inline-flex text-[10px] font-medium px-2 py-0.5 rounded-full bg-zinc-800/70 text-zinc-300 border border-white/[0.06] tabular-nums shrink-0">
               {yearsRemaining} yrs left
             </span>
           </div>
-          <p className={clsx("text-xs mt-0.5 tabular-nums", THEME.textSecondary)}>
-            Projected Target Balance: <span className="text-[#F4F4F5] font-semibold">${terminalBalance.toLocaleString()}</span> · Safe Paycheck: <span className="text-emerald-400 font-semibold">+${Math.round(monthlySafeWithdrawal).toLocaleString()}/mo</span>
-          </p>
+          {!isH1 && (
+            <p className={clsx("text-xs mt-0.5 tabular-nums truncate", THEME.textSecondary)}>
+              Target: <span className="text-[#F4F4F5] font-semibold">${(terminalBalance / 1000000).toFixed(2)}M</span>
+              <span className="hidden @card-std:inline"> · 4%: <span className="text-emerald-400 font-semibold">+${Math.round(monthlySafeWithdrawal).toLocaleString()}/mo</span></span>
+            </p>
+          )}
         </div>
 
-        <div className="flex items-center gap-1.5 shrink-0 self-end sm:self-center">
-          {/* Year Buttons (Only Year shown as buttons as requested) */}
-          <SegmentedPillControl
-            options={TARGET_YEAR_OPTIONS}
-            value={String(targetYear)}
-            onChange={(yr) => props.setRetirementTargetYear(Number(yr))}
-            size="sm"
-            variant="dark"
-            ariaLabel="Target retirement year"
-          />
+        {!isH1 && (
+          <div className="flex items-center gap-1.5 shrink-0 max-w-full overflow-x-auto no-scrollbar self-start @card-wide:self-center">
+            {/* Year Buttons (Only Year shown as buttons as requested) */}
+            <SegmentedPillControl
+              options={TARGET_YEAR_OPTIONS}
+              value={String(targetYear)}
+              onChange={(yr) => props.setRetirementTargetYear(Number(yr))}
+              size="sm"
+              variant="dark"
+              ariaLabel="Target retirement year"
+            />
 
-          {/* Options Dropdown Toggle Button */}
-          <button
-            type="button"
-            onClick={() => setIsOptionsOpen(!isOptionsOpen)}
-            aria-label="Toggle chart options"
-            aria-expanded={isOptionsOpen}
-            className={clsx(
-              "pf-pressable p-1.5 text-xs font-medium rounded-lg border transition-all flex items-center justify-center cursor-pointer",
-              isOptionsOpen
-                ? "bg-zinc-800 border-white/[0.12] text-[#F4F4F5]"
-                : "bg-[#18181B] border-white/[0.07] text-[#A1A1AA] hover:text-[#F4F4F5]"
-            )}
-            title="Toggle Options"
-          >
-            <ChevronDown className={clsx("w-3.5 h-3.5 transition-transform duration-200", isOptionsOpen && "rotate-180")} />
-          </button>
-        </div>
+            {/* Options Dropdown Toggle Button */}
+            <button
+              type="button"
+              onClick={() => setIsOptionsOpen(!isOptionsOpen)}
+              aria-label="Toggle chart options"
+              aria-expanded={isOptionsOpen}
+              className={clsx(
+                "pf-pressable p-1.5 text-xs font-medium rounded-lg border transition-all flex items-center justify-center cursor-pointer shrink-0",
+                isOptionsOpen
+                  ? "bg-zinc-800 border-white/[0.12] text-[#F4F4F5]"
+                  : "bg-[#18181B] border-white/[0.07] text-[#A1A1AA] hover:text-[#F4F4F5]"
+              )}
+              title="Toggle Options"
+            >
+              <ChevronDown className={clsx("w-3.5 h-3.5 transition-transform duration-200", isOptionsOpen && "rotate-180")} />
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Dynamic Collapsible Options Panel (Shifts the graph down dynamically) */}
-      {isOptionsOpen && (
+      {isOptionsOpen && !isH1 && (
         <div className="mb-2 p-2 bg-[#18181B]/95 border border-white/[0.07] rounded-xl flex flex-wrap items-center justify-between gap-3 text-xs shrink-0">
           {/* Fine Tuning Exact Year */}
           <div className="flex items-center gap-2">
@@ -1582,26 +1606,17 @@ export const RetirementProjectionCard: React.FC<RetirementProjectionCardProps> =
 
       {/* Content Chart / Metrics */}
       {isH1 ? (
-        <div className="grid grid-cols-2 sm:grid-cols-4 divide-x divide-white/[0.06] my-auto text-center py-1">
-          <div className="px-2">
-            <span className="text-[11px] text-[#A1A1AA] block">Target Year</span>
-            <span className="text-sm font-semibold tabular-nums text-[#F4F4F5]">{targetYear} ({yearsRemaining} yrs)</span>
-          </div>
-          <div className="px-2">
-            <span className="text-[11px] text-[#A1A1AA] block">Projected Nest Egg</span>
-            <span className="text-sm font-semibold tabular-nums text-[#F4F4F5]">${terminalBalance.toLocaleString()}</span>
-          </div>
-          <div className="px-2">
-            <span className="text-[11px] text-[#A1A1AA] block">Compound Growth</span>
-            <span className="text-sm font-semibold tabular-nums text-emerald-400">+${compoundGrowth.toLocaleString()}</span>
-          </div>
-          <div className="px-2">
-            <span className="text-[11px] text-[#A1A1AA] block">Monthly 4% Paycheck</span>
-            <span className="text-sm font-semibold tabular-nums text-emerald-400">+${Math.round(monthlySafeWithdrawal).toLocaleString()}/mo</span>
-          </div>
-        </div>
+        <CardMetricStrip
+          className="my-auto"
+          divided
+          items={[
+            { id: 'year', label: 'Target', value: `${targetYear}`, valueClassName: 'text-[var(--pf-ink)]' },
+            { id: 'nest', label: 'Projected', value: `$${(terminalBalance / 1000000).toFixed(2)}M`, valueClassName: 'text-[var(--pf-ink)]' },
+            { id: 'pay', label: '4% / mo', value: `+$${Math.round(monthlySafeWithdrawal).toLocaleString()}`, valueClassName: 'text-emerald-400' },
+          ]}
+        />
       ) : (
-        <div data-chart-wave={retProjChartWave} className="w-full h-[185px] md:h-auto md:flex-1 md:min-h-0 relative">
+        <div data-chart-wave={retProjChartWave} className="w-full flex-1 min-h-[100px] relative">
           <ResponsiveContainer width="100%" height="100%" debounce={60}>
             <AreaChart data={props.retirementProjectionData} margin={{ top: 5, right: 10, left: 0, bottom: 0 }}>
               <defs>

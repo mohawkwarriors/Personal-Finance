@@ -32,6 +32,7 @@ import {
 } from 'lucide-react';
 import clsx from 'clsx';
 import { CardHeight, CardSize, getCardPadding, getKpiAmountOffsetClass, getKpiHeroSizeClass } from '../../layoutConfig';
+import { CardMetricStrip } from '../cards/CardPrimitives';
 import { PropertyUpgrade, RentalProperty, UpgradeCategory, TaxTreatmentType } from '../../types/rental';
 import { calculateTaxUpgradeSummary } from '../../lib/rentalStorage';
 import { useModalBehavior } from '../../hooks/useModalBehavior';
@@ -181,32 +182,34 @@ ${upgrades
 
   if (isH1) {
     return (
-      <div className={clsx("w-full h-full flex items-center justify-between select-text gap-2", padding)}>
-        <div className="flex items-center gap-2.5 min-w-0">
-          <div className="w-8 h-8 rounded-xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-400 shrink-0">
-            <Hammer className="w-4 h-4" />
+      <div className={clsx("w-full h-full flex items-center justify-between min-h-0 overflow-hidden select-text gap-2", padding)}>
+        <div className="flex items-center gap-2 min-w-0 flex-1">
+          <div className="w-7 h-7 rounded-lg bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-400 shrink-0">
+            <Hammer className="w-3.5 h-3.5" />
           </div>
-          <div className="min-w-0">
-            <span className="text-[10px] text-[#A1A1AA] uppercase tracking-wider block font-medium">CapEx Upgrades</span>
-            <span className="text-sm sm:text-lg font-bold text-emerald-400 tabular-nums">
-              +${summary.basisAdditions.toLocaleString()} Basis
+          <div className="min-w-0 flex-1">
+            <span className="text-[10px] text-[#A1A1AA] uppercase tracking-wider block font-medium truncate">CapEx Upgrades</span>
+            <span className="text-sm sm:text-base font-bold text-emerald-400 tabular-nums block truncate">
+              +${summary.basisAdditions.toLocaleString()}
             </span>
           </div>
         </div>
         <div className="flex items-center gap-2 shrink-0">
-          <div className="text-right hidden sm:block">
+          <div className="text-right hidden @card-std:block">
             <span className="text-[10px] text-[#A1A1AA] block">${summary.totalSpent.toLocaleString()} spent</span>
             <span className="text-[10px] text-purple-400 block">{summary.receiptsCount}/{summary.upgradesCount} receipts</span>
           </div>
           <button
+            type="button"
             onClick={() => {
               setEditingUpgrade(null);
               setIsAddModalOpen(true);
             }}
-            className="px-2.5 py-1 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white transition flex items-center gap-1 shadow-sm"
+            aria-label="Add upgrade"
+            className="px-2 py-1 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white transition flex items-center gap-1 shadow-sm shrink-0 cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Add</span>
+            <span className="hidden @card-narrow:inline">Add</span>
           </button>
         </div>
       </div>
@@ -214,42 +217,44 @@ ${upgrades
   }
 
   return (
-    <div className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
+    <div className={clsx("w-full h-full flex flex-col justify-between min-h-0 overflow-hidden select-text", padding)}>
       {/* Streamlined Header */}
-      <div className="flex flex-wrap items-center justify-between gap-1.5 sm:gap-2 shrink-0 mb-2 sm:mb-3 pb-2 border-b border-[#27272A]">
-        <div className="flex items-center gap-2 sm:gap-2.5 min-w-0 flex-1">
-          <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-400 shrink-0">
-            <Hammer className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+      <div className={clsx("flex items-center justify-between gap-1.5 sm:gap-2 shrink-0 min-w-0 border-b border-[#27272A]", isH2 ? "mb-1.5 pb-1.5" : "mb-2 pb-2")}>
+        <div className="flex items-center gap-2 min-w-0 flex-1">
+          <div className={clsx("rounded-lg bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-400 shrink-0", isH2 ? "w-6 h-6" : "w-7 h-7")}>
+            <Hammer className="w-3.5 h-3.5" />
           </div>
           <div className="min-w-0 flex-1">
-            <h2 className="font-bold text-xs sm:text-base text-[#F4F4F5] truncate">Rental Expenses</h2>
-            <p className="text-[11px] sm:text-xs text-[#A1A1AA] truncate">
-              {summary.upgradesCount} items · ${summary.totalSpent.toLocaleString()} spent
-            </p>
+            <h2 className="font-bold text-xs sm:text-sm text-[#F4F4F5] truncate leading-tight">Rental Expenses</h2>
+            {!isH2 && (
+              <p className="text-[11px] text-[#A1A1AA] truncate">
+                {summary.upgradesCount} items · ${summary.totalSpent.toLocaleString()} spent
+              </p>
+            )}
           </div>
         </div>
 
-        <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+        <div className="flex items-center gap-1 shrink-0">
           <button
             type="button"
             onClick={() => setIsTaxSummaryOpen(true)}
             aria-label="View Schedule E Tax Packet"
-            className="px-1.5 py-1 sm:px-2.5 sm:py-1 rounded-lg text-xs font-medium bg-[#27272A] hover:bg-[#3F3F46] text-[#A1A1AA] hover:text-[#F4F4F5] border border-[#3F3F46] transition flex items-center gap-1.5 cursor-pointer"
+            className="px-1.5 py-1 @card-std:px-2 rounded-lg text-xs font-medium bg-[#27272A] hover:bg-[#3F3F46] text-[#A1A1AA] hover:text-[#F4F4F5] border border-[#3F3F46] transition flex items-center gap-1 cursor-pointer shrink-0"
             title="View Schedule E Tax Packet"
           >
-            <FileText className="w-3.5 h-3.5 text-amber-400" />
-            <span className="hidden sm:inline text-[11px]">Tax Packet</span>
+            <FileText className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+            <span className="hidden @card-wide:inline text-[11px]">Tax Packet</span>
           </button>
 
           <button
             type="button"
             onClick={handleExportCSV}
             aria-label="Export CSV for Tax Filing"
-            className="px-1.5 py-1 sm:px-2.5 sm:py-1 rounded-lg text-xs font-medium bg-[#27272A] hover:bg-[#3F3F46] text-[#A1A1AA] hover:text-[#F4F4F5] border border-[#3F3F46] transition flex items-center gap-1.5 cursor-pointer"
+            className="px-1.5 py-1 @card-std:px-2 rounded-lg text-xs font-medium bg-[#27272A] hover:bg-[#3F3F46] text-[#A1A1AA] hover:text-[#F4F4F5] border border-[#3F3F46] transition flex items-center gap-1 cursor-pointer shrink-0"
             title="Export CSV for Tax Filing"
           >
-            <Download className="w-3.5 h-3.5 text-emerald-400" />
-            <span className="hidden sm:inline text-[11px]">CSV</span>
+            <Download className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+            <span className="hidden @card-wide:inline text-[11px]">CSV</span>
           </button>
 
           <button
@@ -258,53 +263,52 @@ ${upgrades
               setEditingUpgrade(null);
               setIsAddModalOpen(true);
             }}
-            className="px-2 py-1 sm:px-2.5 sm:py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white transition flex items-center gap-1 shadow-sm cursor-pointer whitespace-nowrap"
+            className="px-2 py-1 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white transition flex items-center gap-1 shadow-sm cursor-pointer whitespace-nowrap shrink-0"
           >
-            <Plus className="w-3.5 h-3.5" />
-            <span className="text-[11px]">Add</span>
-            <span className="hidden sm:inline text-[11px]">Upgrade</span>
+            <Plus className="w-3.5 h-3.5 shrink-0" />
+            <span className="text-[11px] hidden @card-narrow:inline">Add</span>
+            <span className="hidden @card-wide:inline text-[11px]">Upgrade</span>
           </button>
         </div>
       </div>
 
-      {/* Simplified 3-Metric Summary Strip */}
-      <div className={clsx("grid grid-cols-3 gap-2 shrink-0", (isH2 || height === 3) ? "mb-1.5" : "mb-2 sm:mb-3")}>
-        <div className={clsx("rounded-xl bg-[#18181B] border border-[#27272A]", (isH2 || height === 3) ? "p-1.5 sm:p-2" : "p-2 sm:p-2.5")}>
-          <span className="text-[10px] text-[#A1A1AA] uppercase font-medium tracking-wider block">Total Spent</span>
-          <span className="text-sm sm:text-base font-bold text-[#F4F4F5] tabular-nums mt-0.5 block">
-            ${summary.totalSpent.toLocaleString()}
-          </span>
-        </div>
-
-        <div className={clsx("rounded-xl bg-[#18181B] border border-emerald-500/20", (isH2 || height === 3) ? "p-1.5 sm:p-2" : "p-2 sm:p-2.5")}>
-          <span className="text-[10px] text-emerald-400 uppercase font-medium tracking-wider block">Basis Increase</span>
-          <span className="text-sm sm:text-base font-bold text-emerald-400 tabular-nums mt-0.5 block">
-            +${summary.basisAdditions.toLocaleString()}
-          </span>
-        </div>
-
-        <div className={clsx("rounded-xl bg-[#18181B] border border-purple-500/20", (isH2 || height === 3) ? "p-1.5 sm:p-2" : "p-2 sm:p-2.5")}>
-          <span className="text-[10px] text-purple-400 uppercase font-medium tracking-wider block">Receipts</span>
-          <div className="flex items-center gap-1 mt-0.5">
-            <span className="text-sm sm:text-base font-bold text-[#F4F4F5] tabular-nums">
-              {summary.receiptsCount}/{summary.upgradesCount}
-            </span>
-            {summary.receiptsCount === summary.upgradesCount && summary.upgradesCount > 0 && (
-              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-            )}
-          </div>
-        </div>
+      {/* Unified 3-Metric Summary Strip via CardMetricStrip (zero baseline drift) */}
+      <div className={clsx("rounded-[8px] bg-[var(--pf-surface-alt)]/75 border border-[var(--pf-border)] shrink-0", isH2 ? "py-1 px-1 mb-1.5" : "py-1.5 px-1.5 mb-2")}>
+        <CardMetricStrip
+          divided
+          items={[
+            {
+              id: 'spent',
+              label: 'Total Spent',
+              value: `$${summary.totalSpent.toLocaleString()}`,
+              valueClassName: 'text-[var(--pf-ink)]',
+            },
+            {
+              id: 'basis',
+              label: 'Basis Add',
+              value: `+$${summary.basisAdditions.toLocaleString()}`,
+              valueClassName: 'text-emerald-400',
+            },
+            {
+              id: 'receipts',
+              label: 'Receipts',
+              value: `${summary.receiptsCount}/${summary.upgradesCount}`,
+              valueClassName: 'text-purple-400',
+            },
+          ]}
+        />
       </div>
 
-      {/* Year Filter (shown unobtrusively when multiple years exist) */}
-      {availableYears.length > 1 && (
-        <div className="flex items-center justify-between gap-2 mb-1.5 shrink-0 text-xs">
-          <div className="flex items-center gap-1.5">
-            <span className="text-[10px] text-[#71717A] uppercase font-medium">Year:</span>
+      {/* Year Filter (shown at H3-H4 when multiple years exist) */}
+      {availableYears.length > 1 && !isH2 && (
+        <div className="flex items-center justify-between gap-2 mb-1.5 shrink-0 text-xs min-w-0">
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar min-w-0">
+            <span className="text-[10px] text-[#71717A] uppercase font-medium shrink-0">Year:</span>
             <button
+              type="button"
               onClick={() => setSelectedYear('all')}
               className={clsx(
-                'px-2 py-0.5 rounded-md text-[11px] font-medium transition',
+                'px-2 py-0.5 rounded-md text-[11px] font-medium transition shrink-0 cursor-pointer',
                 selectedYear === 'all'
                   ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
                   : 'text-[#A1A1AA] hover:text-[#F4F4F5]'
@@ -314,10 +318,11 @@ ${upgrades
             </button>
             {availableYears.map((yr) => (
               <button
+                type="button"
                 key={yr}
                 onClick={() => setSelectedYear(yr)}
                 className={clsx(
-                  'px-2 py-0.5 rounded-md text-[11px] font-medium transition',
+                  'px-2 py-0.5 rounded-md text-[11px] font-medium transition shrink-0 cursor-pointer',
                   selectedYear === yr
                     ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
                     : 'text-[#A1A1AA] hover:text-[#F4F4F5]'
@@ -327,59 +332,58 @@ ${upgrades
               </button>
             ))}
           </div>
-          <span className="text-[10px] text-[#71717A]">{filteredUpgrades.length} items</span>
+          <span className="text-[10px] text-[#71717A] shrink-0">{filteredUpgrades.length} items</span>
         </div>
       )}
 
       {/* Upgrades & Receipts Feed List */}
-      <div className="space-y-1.5 flex-1 overflow-hidden no-scrollbar pr-1">
+      <div className="space-y-1.5 flex-1 min-h-0 overflow-hidden no-scrollbar pr-0.5">
         {filteredUpgrades.length === 0 ? (
-          <div className="p-4 text-center rounded-xl bg-[#18181B] border border-[#27272A]">
-            <Hammer className="w-6 h-6 text-[#52525B] mx-auto mb-1 opacity-50" />
-            <p className="text-xs sm:text-sm font-semibold text-[#A1A1AA]">No upgrades recorded</p>
-            <p className="text-[11px] text-[#71717A] mt-0.5">Click "Add Upgrade" to track improvements and receipts.</p>
+          <div className="p-3 text-center rounded-xl bg-[#18181B] border border-[#27272A]">
+            <Hammer className="w-5 h-5 text-[#52525B] mx-auto mb-1 opacity-50" />
+            <p className="text-xs font-semibold text-[#A1A1AA]">No upgrades recorded</p>
           </div>
         ) : (
-          filteredUpgrades.slice(0, isH2 ? 1 : height === 3 ? 2 : 5).map((upgrade) => {
+          filteredUpgrades.slice(0, isH2 ? 1 : height === 3 ? 2 : 3).map((upgrade) => {
             const hasReceipt = Boolean(upgrade.receiptAttachment);
             const isCapex = upgrade.adjustedBasisImpact;
 
             return (
               <div
                 key={upgrade.id}
-                className={clsx("rounded-xl bg-[#18181B] border border-[#27272A] hover:border-[#3F3F46] transition group", (isH2 || height === 3) ? "p-1.5 sm:p-2" : "p-2 sm:p-2.5")}
+                className={clsx("rounded-xl bg-[#18181B] border border-[#27272A] hover:border-[#3F3F46] transition group min-w-0", "p-1.5 sm:p-2")}
               >
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center justify-between gap-2 min-w-0">
                   {/* Left: Category icon & Details */}
-                  <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="flex items-center gap-2 min-w-0 flex-1">
                     <div
                       className={clsx(
-                        'w-8 h-8 rounded-lg flex items-center justify-center shrink-0 border',
+                        'w-7 h-7 rounded-lg flex items-center justify-center shrink-0 border',
                         getCategoryIconStyle(upgrade.category)
                       )}
                     >
                       {getCategoryIcon(upgrade.category)}
                     </div>
 
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5 flex-wrap">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5 min-w-0">
                         <h3 className="font-semibold text-xs sm:text-sm text-[#F4F4F5] truncate">{upgrade.title}</h3>
                         {isCapex ? (
-                          <span className="text-[9px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 font-medium shrink-0">
+                          <span className="hidden @card-std:inline text-[9px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 font-medium shrink-0">
                             +Basis
                           </span>
                         ) : (
-                          <span className="text-[9px] px-1.5 py-0.5 rounded bg-blue-500/15 text-blue-400 font-medium shrink-0">
+                          <span className="hidden @card-std:inline text-[9px] px-1.5 py-0.5 rounded bg-blue-500/15 text-blue-400 font-medium shrink-0">
                             Deductible
                           </span>
                         )}
                       </div>
-                      <div className="flex items-center gap-1.5 text-[10px] sm:text-[11px] text-[#71717A] truncate mt-0.5">
-                        <span>{upgrade.completionDate}</span>
+                      <div className="flex items-center gap-1.5 text-[10px] sm:text-[11px] text-[#71717A] truncate mt-0.5 min-w-0">
+                        <span className="shrink-0">{upgrade.completionDate}</span>
                         {upgrade.contractorOrVendor && (
                           <>
-                            <span>•</span>
-                            <span className="text-[#A1A1AA] truncate">{upgrade.contractorOrVendor}</span>
+                            <span className="shrink-0">•</span>
+                            <span className="text-[#A1A1AA] truncate min-w-0">{upgrade.contractorOrVendor}</span>
                           </>
                         )}
                       </div>
@@ -387,7 +391,7 @@ ${upgrades
                   </div>
 
                   {/* Right: Cost & Receipt / Actions */}
-                  <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+                  <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
                     <div className="text-right">
                       <span className="tabular-nums font-bold text-xs sm:text-sm text-[#F4F4F5] block">
                         ${upgrade.totalCost.toLocaleString()}
@@ -401,11 +405,11 @@ ${upgrades
                         type="button"
                         aria-label={`View stored receipt for ${upgrade.title || 'upgrade'}`}
                         onClick={() => setViewingReceipt(upgrade)}
-                        className="px-2 py-1 rounded-lg text-xs font-medium bg-purple-500/15 hover:bg-purple-500/25 text-purple-300 border border-purple-500/30 transition flex items-center gap-1 cursor-pointer"
+                        className="px-1.5 @card-std:px-2 py-1 rounded-lg text-xs font-medium bg-purple-500/15 hover:bg-purple-500/25 text-purple-300 border border-purple-500/30 transition flex items-center gap-1 cursor-pointer"
                         title="View Stored Receipt"
                       >
                         <Paperclip className="w-3 h-3 text-purple-400" />
-                        <span className="hidden sm:inline text-[10px]">Receipt</span>
+                        <span className="hidden @card-std:inline text-[10px]">Receipt</span>
                       </button>
                     ) : (
                       <button
@@ -415,11 +419,11 @@ ${upgrades
                           setEditingUpgrade(upgrade);
                           setIsAddModalOpen(true);
                         }}
-                        className="px-2 py-1 rounded-lg text-xs font-medium bg-[#27272A] hover:bg-[#3F3F46] text-[#71717A] hover:text-[#A1A1AA] border border-[#3F3F46] transition flex items-center gap-1 cursor-pointer"
+                        className="px-1.5 @card-std:px-2 py-1 rounded-lg text-xs font-medium bg-[#27272A] hover:bg-[#3F3F46] text-[#71717A] hover:text-[#A1A1AA] border border-[#3F3F46] transition flex items-center gap-1 cursor-pointer"
                         title="Attach Receipt"
                       >
                         <Plus className="w-3 h-3" />
-                        <span className="hidden sm:inline text-[10px]">Receipt</span>
+                        <span className="hidden @card-std:inline text-[10px]">Receipt</span>
                       </button>
                     )}
 

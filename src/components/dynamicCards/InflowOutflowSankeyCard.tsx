@@ -8,6 +8,7 @@ import {
   getCardPadding,
   normalizeDensity,
 } from '../../layoutConfig';
+import { CardMetricStrip } from '../cards/CardPrimitives';
 import {
   calculateCategorySpendingInWindow,
   calculateInvestmentCashflow,
@@ -834,65 +835,66 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
     return (
       <div
         className={clsx(
-          'w-full h-full flex flex-col justify-between select-text overflow-hidden',
+          'w-full h-full flex flex-col justify-between min-h-0 select-text overflow-hidden',
           padding
         )}
       >
         {/* Streamlined Single-Row Header: Title + Inline KPI Summary + Live/12M Toggle */}
-        <div className="flex flex-wrap items-center justify-between gap-2 shrink-0 mb-1">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-7 h-7 rounded-lg bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center shrink-0">
-              <GitFork className="w-4 h-4 text-emerald-400 rotate-90" />
+        <div className={clsx("flex items-center justify-between gap-2 shrink-0 min-w-0", !isH1 && "mb-1")}>
+          <div className="flex items-center gap-2 min-w-0 flex-1">
+            <div className={clsx("rounded-lg bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center shrink-0", isH1 ? "w-6 h-6" : "w-7 h-7")}>
+              <GitFork className="w-3.5 h-3.5 text-emerald-400 rotate-90" />
             </div>
-            <div className="min-w-0">
-              <div className="flex items-center gap-2 flex-wrap">
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-1.5 min-w-0">
                 <h2 className="font-semibold text-xs sm:text-sm text-[#F4F4F5] truncate leading-tight">
                   {title}
                 </h2>
-                <span aria-hidden="true" className="text-[11px] text-[#71717A] hidden sm:inline">·</span>
-                <span className={clsx('text-[11px] truncate', THEME.textSecondary)}>
+                <span aria-hidden="true" className="text-[11px] text-[#71717A] hidden @card-wide:inline shrink-0">·</span>
+                <span className={clsx('text-[11px] truncate hidden @card-wide:inline', THEME.textSecondary)}>
                   {activeMonthsLabel}
                 </span>
               </div>
               {!isH1 && (
-                <div className="flex items-center gap-2 sm:gap-2.5 text-xs tabular-nums mt-0.5 flex-wrap">
-                  <span className="text-[#A1A1AA]">
-                    Inflow{' '}
+                <div className="hidden @card-std:flex items-center gap-2 text-[11px] sm:text-xs tabular-nums mt-0.5 min-w-0 overflow-hidden whitespace-nowrap">
+                  <span className="text-[#A1A1AA] truncate">
+                    In{' '}
                     <strong className="text-emerald-400 font-semibold kpi-value">
                       +${Math.round(totalInflow).toLocaleString()}/mo
                     </strong>
                   </span>
-                  <span aria-hidden="true" className="text-zinc-700">·</span>
-                  <span className="text-[#A1A1AA]">
+                  <span aria-hidden="true" className="text-zinc-700 shrink-0">·</span>
+                  <span className="text-[#A1A1AA] truncate">
                     Spend{' '}
                     <strong className="text-rose-400 font-semibold kpi-value">
                       -${Math.round(totalExpenses).toLocaleString()}/mo
                     </strong>
                   </span>
                   {totalInvested > 1 && (
-                    <>
+                    <span className="hidden @card-wide:inline-flex items-center gap-2 text-[#A1A1AA] shrink-0">
                       <span aria-hidden="true" className="text-zinc-700">·</span>
-                      <span className="text-[#A1A1AA]">
-                        Invested{' '}
+                      <span>
+                        Inv{' '}
                         <strong className="text-sky-400 font-semibold kpi-value">
                           ${Math.round(totalInvested).toLocaleString()}/mo
                         </strong>
                       </span>
-                    </>
+                    </span>
                   )}
-                  <span aria-hidden="true" className="text-zinc-700">·</span>
-                  <span className="text-[#A1A1AA]">
-                    Saved{' '}
-                    <strong
-                      className={clsx(
-                        'font-semibold kpi-value',
-                        totalWealthSaved >= 0 ? 'text-emerald-400' : 'text-rose-400'
-                      )}
-                    >
-                      {totalWealthSaved >= 0 ? '+' : '-'}$
-                      {Math.abs(Math.round(totalWealthSaved)).toLocaleString()}/mo (
-                      {savingsRatePct.toFixed(0)}%)
-                    </strong>
+                  <span className="hidden @card-wide:inline-flex items-center gap-2 text-[#A1A1AA] shrink-0">
+                    <span aria-hidden="true" className="text-zinc-700">·</span>
+                    <span>
+                      Saved{' '}
+                      <strong
+                        className={clsx(
+                          'font-semibold kpi-value',
+                          totalWealthSaved >= 0 ? 'text-emerald-400' : 'text-rose-400'
+                        )}
+                      >
+                        {totalWealthSaved >= 0 ? '+' : '-'}$
+                        {Math.abs(Math.round(totalWealthSaved)).toLocaleString()}/mo ({savingsRatePct.toFixed(0)}%)
+                      </strong>
+                    </span>
                   </span>
                 </div>
               )}
@@ -900,64 +902,78 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
           </div>
 
           {/* Segmented Toggle: Live (Rolling 1M) vs 12M Average */}
-          <div className="inline-flex items-center p-0.5 rounded-xl bg-[#18181B] border border-[#27272A] shrink-0">
-            <button
-              type="button"
-              aria-pressed={periodMode === 'live'}
-              onClick={() => {
-                setPeriodMode('live');
-                setHoveredNodeId(null);
-              }}
-              className={clsx(
-                'px-2.5 py-1 rounded-lg text-[10px] sm:text-[11px] font-medium transition-colors flex items-center gap-1 cursor-pointer',
-                periodMode === 'live'
-                  ? 'bg-emerald-500 text-black font-semibold shadow-xs'
-                  : 'text-[#A1A1AA] hover:text-[#F4F4F5]'
-              )}
-              title="Show rolling 1-month live inflows, spending, and investment contributions"
-            >
-              <Clock className="w-3 h-3" />
-              <span>Live (1M)</span>
-            </button>
-            <button
-              type="button"
-              aria-pressed={periodMode === '12m'}
-              onClick={() => {
-                setPeriodMode('12m');
-                setHoveredNodeId(null);
-              }}
-              className={clsx(
-                'px-2.5 py-1 rounded-lg text-[10px] sm:text-[11px] font-medium transition-colors flex items-center gap-1 cursor-pointer',
-                periodMode === '12m'
-                  ? 'bg-emerald-500 text-black font-semibold shadow-xs'
-                  : 'text-[#A1A1AA] hover:text-[#F4F4F5]'
-              )}
-              title="Show trailing 12-month monthly average inflows, spending, and investment contributions"
-            >
-              <Calendar className="w-3 h-3" />
-              <span>12M Avg</span>
-            </button>
-          </div>
+          {isH1 ? (
+            <span className="hidden @card-narrow:inline-flex text-[10px] font-medium px-1.5 py-0.5 rounded-[4px] bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] text-[var(--pf-ink-muted)] shrink-0">
+              {periodMode === 'live' ? '1M' : '12M'}
+            </span>
+          ) : (
+            <div className="inline-flex items-center p-0.5 rounded-xl bg-[#18181B] border border-[#27272A] shrink-0 max-w-full overflow-x-auto no-scrollbar">
+              <button
+                type="button"
+                aria-pressed={periodMode === 'live'}
+                onClick={() => {
+                  setPeriodMode('live');
+                  setHoveredNodeId(null);
+                }}
+                className={clsx(
+                  'px-2 py-0.5 sm:py-1 rounded-lg text-[10px] sm:text-[11px] font-medium transition-colors flex items-center gap-1 cursor-pointer whitespace-nowrap',
+                  periodMode === 'live'
+                    ? 'bg-emerald-500 text-black font-semibold shadow-xs'
+                    : 'text-[#A1A1AA] hover:text-[#F4F4F5]'
+                )}
+                title="Show rolling 1-month live inflows, spending, and investment contributions"
+              >
+                <Clock className="w-3 h-3 hidden @card-std:inline shrink-0" />
+                <span>{isH2 ? '1M' : 'Live (1M)'}</span>
+              </button>
+              <button
+                type="button"
+                aria-pressed={periodMode === '12m'}
+                onClick={() => {
+                  setPeriodMode('12m');
+                  setHoveredNodeId(null);
+                }}
+                className={clsx(
+                  'px-2 py-0.5 sm:py-1 rounded-lg text-[10px] sm:text-[11px] font-medium transition-colors flex items-center gap-1 cursor-pointer whitespace-nowrap',
+                  periodMode === '12m'
+                    ? 'bg-emerald-500 text-black font-semibold shadow-xs'
+                    : 'text-[#A1A1AA] hover:text-[#F4F4F5]'
+                )}
+                title="Show trailing 12-month monthly average inflows, spending, and investment contributions"
+              >
+                <Calendar className="w-3 h-3 hidden @card-std:inline shrink-0" />
+                <span>12M Avg</span>
+              </button>
+            </div>
+          )}
         </div>
 
         {/* Height 1 Compact KPI View */}
         {isH1 ? (
-          <div className="flex items-center justify-between gap-2 my-auto text-xs tabular-nums">
-            <span className="text-[#A1A1AA] truncate">
-              In: <strong className="text-emerald-400 kpi-value">+${Math.round(totalInflow).toLocaleString()}</strong>
-            </span>
-            <span className="text-[#A1A1AA] truncate">
-              Spend: <strong className="text-rose-400 kpi-value">-${Math.round(totalExpenses).toLocaleString()}</strong>
-            </span>
-            {totalInvested > 1 && (
-              <span className="text-[#A1A1AA] truncate hidden sm:inline">
-                Inv: <strong className="text-sky-400 kpi-value">${Math.round(totalInvested).toLocaleString()}</strong>
-              </span>
-            )}
-            <span className={clsx('font-semibold shrink-0 kpi-value', totalWealthSaved >= 0 ? 'text-emerald-400' : 'text-rose-400')}>
-              {totalWealthSaved >= 0 ? '+' : '-'}${Math.abs(Math.round(totalWealthSaved)).toLocaleString()} ({savingsRatePct.toFixed(0)}%)
-            </span>
-          </div>
+          <CardMetricStrip
+            className="my-auto"
+            divided
+            items={[
+              {
+                id: 'in',
+                label: 'Inflow',
+                value: `+$${Math.round(totalInflow).toLocaleString()}`,
+                valueClassName: 'text-emerald-400',
+              },
+              {
+                id: 'out',
+                label: 'Spend',
+                value: `-$${Math.round(totalExpenses).toLocaleString()}`,
+                valueClassName: 'text-rose-400',
+              },
+              {
+                id: 'saved',
+                label: 'Saved',
+                value: `${savingsRatePct.toFixed(0)}%`,
+                valueClassName: totalWealthSaved >= 0 ? 'text-emerald-400' : 'text-rose-400',
+              },
+            ]}
+          />
         ) : useCompactFlow ? (
           /* Mobile & Tablet (<1024px) Vertical Cashflow Flow Diagram: Crisp readable labels + proportional SVG ribbons */
           (() => {
@@ -1028,13 +1044,16 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
             const isTabletCompact = !isMobile && useCompactFlow;
 
             if (isTabletCompact) {
-              const tabletOutflows = outflowItems.slice(0, isH2 ? 3 : isH4 ? 7 : 5);
+              const isCompactDensity = density === 'compact';
+              const tabletMaxIn = isH2 ? 2 : isH4 ? (isCompactDensity ? 4 : 5) : (isCompactDensity ? 3 : 4);
+              const tabletMaxOut = isH2 ? 2 : isH4 ? (isCompactDensity ? 4 : 5) : (isCompactDensity ? 3 : 4);
+              const tabletOutflows = outflowItems.slice(0, tabletMaxOut);
               const tabletHiddenCount = Math.max(0, outflowItems.length - tabletOutflows.length);
               return (
-                <div className="w-full flex-1 min-h-0 flex flex-col justify-between gap-2 pt-1">
+                <div className="w-full flex-1 min-h-0 overflow-hidden flex flex-col justify-between gap-1.5 pt-0.5">
                   {/* Compact Flow Summary Strip */}
                   <div className="flex items-center gap-2 shrink-0">
-                    <div className="flex-1 h-2 rounded-full overflow-hidden flex gap-0.5 bg-[var(--pf-surface-alt)]">
+                    <div className="flex-1 h-1.5 rounded-full overflow-hidden flex gap-0.5 bg-[var(--pf-surface-alt)]">
                       {inflowItems.map((item) => (
                         <div
                           key={`tab_inbar_${item.id}`}
@@ -1046,10 +1065,7 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
                         />
                       ))}
                     </div>
-                    <div className="px-2.5 py-0.5 rounded-full bg-[var(--pf-surface-alt)] border border-[var(--pf-border-strong)] text-[11px] font-semibold text-[var(--pf-ink)] tabular-nums shrink-0">
-                      Pool · {formatCompactMoney(totalFlowVolume)}/mo
-                    </div>
-                    <div className="flex-1 h-2 rounded-full overflow-hidden flex gap-0.5 bg-[var(--pf-surface-alt)]">
+                    <div className="flex-1 h-1.5 rounded-full overflow-hidden flex gap-0.5 bg-[var(--pf-surface-alt)]">
                       {outflowItems.map((item) => (
                         <div
                           key={`tab_outbar_${item.id}`}
@@ -1064,14 +1080,14 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
                   </div>
 
                   {/* 2-Column Side-by-Side Inflows & Outflows (fits cleanly inside fixed H2-H4 tablet card heights) */}
-                  <div className="grid grid-cols-2 gap-3 flex-1 min-h-0 items-start">
+                  <div className="grid grid-cols-2 gap-2.5 flex-1 min-h-0 overflow-hidden items-start">
                     <div className="space-y-1 min-w-0">
-                      <div className="flex items-center justify-between text-[10px] uppercase tracking-wider font-semibold text-[var(--pf-ink-muted)]">
-                        <span>Inflows</span>
-                        <span className="text-[var(--pf-pos-ink)] tabular-nums">+${Math.round(totalInflow).toLocaleString()}/mo</span>
+                      <div className="flex items-center justify-between gap-1 text-[10px] uppercase tracking-wider font-semibold text-[var(--pf-ink-muted)] min-w-0">
+                        <span className="truncate">Inflows</span>
+                        <span className="text-[var(--pf-pos-ink)] tabular-nums shrink-0">+${Math.round(totalInflow).toLocaleString()}</span>
                       </div>
                       <div className="space-y-1">
-                        {inflowItems.slice(0, isH2 ? 3 : 5).map((item) => {
+                        {inflowItems.slice(0, tabletMaxIn).map((item) => {
                           const isActive = hoveredNodeId === item.id;
                           const isDimmed = hoveredNodeId !== null && !isActive;
                           return (
@@ -1081,7 +1097,7 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
                               aria-pressed={isActive}
                               onClick={() => setHoveredNodeId((prev) => (prev === item.id ? null : item.id))}
                               className={clsx(
-                                'w-full flex items-center justify-between gap-2 px-2 py-1 rounded-[6px] border text-left transition-opacity cursor-pointer',
+                                'w-full flex items-center justify-between gap-1.5 px-2 py-0.5 rounded-[6px] border text-left transition-opacity cursor-pointer min-w-0',
                                 isActive
                                   ? 'bg-[var(--pf-surface-alt)] border-[var(--pf-border-strong)]'
                                   : 'bg-[var(--pf-surface-alt)]/55 border-[var(--pf-border)]',
@@ -1089,12 +1105,11 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
                               )}
                             >
                               <span className="flex items-center gap-1.5 min-w-0">
-                                <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: item.color }} />
-                                <span className="text-xs font-medium text-[var(--pf-ink)] truncate">{item.label}</span>
+                                <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ backgroundColor: item.color }} />
+                                <span className="text-[11px] font-medium text-[var(--pf-ink)] truncate">{item.label}</span>
                               </span>
-                              <span className="text-xs font-semibold tabular-nums text-[var(--pf-ink)] shrink-0">
-                                ${Math.round(item.amount).toLocaleString()}{' '}
-                                <span className="text-[10.5px] font-normal text-[var(--pf-ink-muted)]">({item.pct.toFixed(0)}%)</span>
+                              <span className="text-[11px] font-semibold tabular-nums text-[var(--pf-ink)] shrink-0">
+                                ${Math.round(item.amount).toLocaleString()}
                               </span>
                             </button>
                           );
@@ -1103,9 +1118,9 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
                     </div>
 
                     <div className="space-y-1 min-w-0">
-                      <div className="flex items-center justify-between text-[10px] uppercase tracking-wider font-semibold text-[var(--pf-ink-muted)]">
-                        <span>Outflows &amp; Savings</span>
-                        <span className={clsx('tabular-nums', totalWealthSaved >= 0 ? 'text-[var(--pf-pos-ink)]' : 'text-[var(--pf-neg-ink)]')}>
+                      <div className="flex items-center justify-between gap-1 text-[10px] uppercase tracking-wider font-semibold text-[var(--pf-ink-muted)] min-w-0">
+                        <span className="truncate">Outflows</span>
+                        <span className={clsx('tabular-nums shrink-0', totalWealthSaved >= 0 ? 'text-[var(--pf-pos-ink)]' : 'text-[var(--pf-neg-ink)]')}>
                           {savingsRatePct.toFixed(0)}% saved
                         </span>
                       </div>
@@ -1120,7 +1135,7 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
                               aria-pressed={isActive}
                               onClick={() => setHoveredNodeId((prev) => (prev === item.id ? null : item.id))}
                               className={clsx(
-                                'w-full flex items-center justify-between gap-2 px-2 py-1 rounded-[6px] border text-left transition-opacity cursor-pointer',
+                                'w-full flex items-center justify-between gap-1.5 px-2 py-0.5 rounded-[6px] border text-left transition-opacity cursor-pointer min-w-0',
                                 isActive
                                   ? 'bg-[var(--pf-surface-alt)] border-[var(--pf-border-strong)]'
                                   : 'bg-[var(--pf-surface-alt)]/55 border-[var(--pf-border)]',
@@ -1128,10 +1143,10 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
                               )}
                             >
                               <span className="flex items-center gap-1.5 min-w-0">
-                                <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: item.color }} />
+                                <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ backgroundColor: item.color }} />
                                 <span
                                   className={clsx(
-                                    'text-xs truncate',
+                                    'text-[11px] truncate',
                                     item.kind === 'surplus'
                                       ? 'font-semibold text-[var(--pf-pos-ink)]'
                                       : item.kind === 'investment'
@@ -1142,16 +1157,15 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
                                   {item.label}
                                 </span>
                               </span>
-                              <span className="text-xs font-semibold tabular-nums text-[var(--pf-ink)] shrink-0">
-                                ${Math.round(item.amount).toLocaleString()}{' '}
-                                <span className="text-[10.5px] font-normal text-[var(--pf-ink-muted)]">({item.pct.toFixed(0)}%)</span>
+                              <span className="text-[11px] font-semibold tabular-nums text-[var(--pf-ink)] shrink-0">
+                                ${Math.round(item.amount).toLocaleString()}
                               </span>
                             </button>
                           );
                         })}
-                        {tabletHiddenCount > 0 && (
-                          <div className="text-[10.5px] text-[var(--pf-ink-muted)] text-right pr-1">
-                            +{tabletHiddenCount} more {tabletHiddenCount === 1 ? 'category' : 'categories'}
+                        {tabletHiddenCount > 0 && !isH2 && (
+                          <div className="text-[10px] text-[var(--pf-ink-muted)] text-right pr-1 truncate">
+                            +{tabletHiddenCount} more
                           </div>
                         )}
                       </div>

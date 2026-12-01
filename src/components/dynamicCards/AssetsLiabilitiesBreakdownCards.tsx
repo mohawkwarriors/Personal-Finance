@@ -9,7 +9,8 @@ import {
   Settings2, RefreshCw
 } from 'lucide-react';
 import clsx from 'clsx';
-import { CardHeight, CardSize, getCardPadding, getKpiAmountOffsetClass, getKpiHeroSizeClass } from '../../layoutConfig';
+import { CardHeight, CardSize, getCardPadding, getKpiAmountOffsetClass, getKpiHeroSizeClass, normalizeDensity } from '../../layoutConfig';
+import { CardMetricStrip } from '../cards/CardPrimitives';
 import { CurrencyDisplay } from '../CurrencyDisplay';
 import { getAccountCategory, isAssetAccount, isLiabilityAccount, CATEGORY_LABELS, OWNERSHIP_CONFIG, AccountOwnership, AccountClassificationMap } from '../../lib/accountClassification';
 import { loadRentalProperties, loadMaintenanceExpenses } from '../../lib/rentalStorage';
@@ -163,7 +164,7 @@ export const TotalAssetsBreakdownCard: React.FC<CardProps> = ({
 
         {/* Category Breakdown Progress Bar */}
         {!isH1 && totalAssets > 0 && (
-          <div className={clsx("my-2 shrink-0 flex-1 flex flex-col justify-center", isH2 ? "space-y-3" : "space-y-2.5")}>
+          <div className={clsx("shrink-0 flex flex-col", isH2 ? "my-2 flex-1 justify-center space-y-3" : "my-1.5 space-y-2")}>
             <div className="w-full h-2.5 rounded-full bg-zinc-800 overflow-hidden">
               <div className="pf-meter-bar w-full h-full flex gap-0.5">
               {cashTotal > 0 && (
@@ -208,7 +209,7 @@ export const TotalAssetsBreakdownCard: React.FC<CardProps> = ({
             <div
               className={clsx(
                 "grid pt-1 w-full",
-                otherTotal > 0 && isH2 ? "grid-cols-3 xl:grid-cols-5 gap-x-2 gap-y-1.5" : "grid-cols-2 xl:grid-cols-4 gap-x-3 gap-y-2"
+                otherTotal > 0 && isH2 ? "grid-cols-3 @card-wide:grid-cols-5 gap-x-2 gap-y-1.5" : "grid-cols-2 @card-std:grid-cols-4 gap-x-2.5 gap-y-1.5"
               )}
             >
               {cashTotal > 0 && (
@@ -286,49 +287,51 @@ export const TotalAssetsBreakdownCard: React.FC<CardProps> = ({
 
         {/* Itemized Accounts List */}
         {isH1 ? (
-          <div className="text-[11px] text-[#A1A1AA] truncate flex items-center justify-between mt-auto">
-            <span>{totalItemCount} Asset Items (incl. Real Estate)</span>
+          <div className="text-[10.5px] sm:text-[11px] text-[#A1A1AA] flex items-center justify-between gap-2 min-w-0 mt-auto">
+            <span className="truncate">{totalItemCount} Assets</span>
             <button
+              type="button"
               onClick={() => setIsModalOpen(true)}
-              className="text-zinc-300 hover:text-[#F4F4F5] cursor-pointer font-medium"
+              className="text-zinc-300 hover:text-[#F4F4F5] cursor-pointer font-medium shrink-0"
             >
-              View Breakdown
+              <span className="hidden @card-narrow:inline">View Breakdown</span>
+              <span className="@card-narrow:hidden">Details</span>
             </button>
           </div>
         ) : isH2 ? null : (
-          <div className="pt-2 border-t border-white/[0.06] flex-1 min-h-0 overflow-hidden divide-y divide-white/[0.05] pr-0.5">
+          <div className="pt-1.5 border-t border-white/[0.06] flex-1 min-h-0 overflow-hidden divide-y divide-white/[0.05] pr-0.5">
             {rentalPropsList.slice(0, 1).map((p) => {
               const val = Number(p.estimatedMarketValue);
               const pct = totalAssets > 0 ? (val / totalAssets) * 100 : 0;
               return (
                 <div
                   key={p.id}
-                  className="flex items-center justify-between py-2 px-1 hover:bg-white/[0.02] transition-all text-xs"
+                  className="flex items-center justify-between py-1.5 px-1 hover:bg-white/[0.02] transition-all text-xs min-w-0 gap-2"
                 >
-                  <div className="min-w-0 pr-2">
-                    <div className="flex items-center gap-1.5">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5 min-w-0">
                       <Home className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
                       <span className="font-medium text-[#F4F4F5] truncate">{p.name}</span>
-                      <span className="text-[9px] px-1.5 py-0.5 rounded border font-medium shrink-0 bg-zinc-800/70 text-zinc-300 border-white/[0.06]">
+                      <span className="hidden @card-std:inline text-[9px] px-1.5 py-0.5 rounded border font-medium shrink-0 bg-zinc-800/70 text-zinc-300 border-white/[0.06]">
                         Real Estate
                       </span>
                     </div>
                     <div className="text-[11px] text-zinc-400 truncate flex items-center gap-1.5 mt-0.5">
-                      <span>{p.address}</span>
-                      <span>·</span>
-                      <span className="tabular-nums">{pct.toFixed(1)}% of assets</span>
+                      <span className="truncate">{p.address}</span>
+                      <span className="shrink-0">·</span>
+                      <span className="tabular-nums shrink-0">{pct.toFixed(1)}%</span>
                     </div>
                   </div>
                   <div className="text-right shrink-0">
                     <span className="tabular-nums font-semibold text-[#F4F4F5] block">
-                      ${val.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      ${val.toLocaleString(undefined, { maximumFractionDigits: 0 })}
                     </span>
                   </div>
                 </div>
               );
             })}
 
-            {assetAccounts.slice(0, cardHeight === 3 ? 2 : 5).map((acc) => {
+            {assetAccounts.slice(0, cardHeight === 3 ? (rentalPropsList.length > 0 ? 1 : 2) : (rentalPropsList.length > 0 ? 2 : 3)).map((acc) => {
               const bal = Number(acc.balance);
               const pct = totalAssets > 0 ? (bal / totalAssets) * 100 : 0;
               const own = (acc.ownership || 'joint') as AccountOwnership;
@@ -337,19 +340,19 @@ export const TotalAssetsBreakdownCard: React.FC<CardProps> = ({
               return (
                 <div
                   key={acc.id}
-                  className="flex items-center justify-between py-2 px-1 hover:bg-white/[0.02] transition-all text-xs"
+                  className="flex items-center justify-between py-1 px-1 hover:bg-white/[0.02] transition-all text-xs min-w-0 gap-2"
                 >
-                  <div className="min-w-0 pr-2">
-                    <div className="flex items-center gap-1.5">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5 min-w-0">
                       <span className="font-medium text-[#F4F4F5] truncate">{acc.name}</span>
                       {acc.ownership && (
-                        <span className="text-[9px] px-1.5 py-0.5 rounded border font-medium shrink-0 bg-zinc-800/70 text-zinc-300 border-white/[0.06]">
+                        <span className="hidden @card-std:inline text-[9px] px-1.5 py-0.5 rounded border font-medium shrink-0 bg-zinc-800/70 text-zinc-300 border-white/[0.06]">
                           {ownConfig.label}
                         </span>
                       )}
                     </div>
-                    <div className="text-[11px] text-zinc-400 truncate flex items-center gap-1.5 mt-0.5">
-                      {acc.orgName && <span>{acc.orgName}</span>}
+                    <div className="text-[10.5px] text-zinc-400 truncate flex items-center gap-1.5 mt-0.5">
+                      {acc.orgName && <span className="truncate">{acc.orgName}</span>}
                       <span>·</span>
                       <span className="tabular-nums">{pct.toFixed(1)}% of total</span>
                     </div>
@@ -621,7 +624,7 @@ export const TotalLiabilitiesBreakdownCard: React.FC<CardProps> = ({
 
         {/* Subcategories progress bar */}
         {!isH1 && totalLiabilities > 0 && (
-          <div className={clsx("my-2 shrink-0 flex-1 flex flex-col justify-center", isH2 ? "space-y-3" : "space-y-2.5")}>
+          <div className={clsx("shrink-0 flex flex-col", isH2 ? "my-2 flex-1 justify-center space-y-3" : "my-1.5 space-y-2")}>
             <div className="w-full h-2.5 rounded-full bg-zinc-800 overflow-hidden">
               <div className="pf-meter-bar w-full h-full flex gap-0.5">
               {creditTotal > 0 && (
@@ -656,7 +659,7 @@ export const TotalLiabilitiesBreakdownCard: React.FC<CardProps> = ({
             </div>
 
             {/* Category Legend Underneath */}
-            <div className="grid grid-cols-2 xl:grid-cols-4 gap-x-3 gap-y-2 pt-1 w-full">
+            <div className="grid grid-cols-2 @card-std:grid-cols-4 gap-x-2.5 gap-y-1.5 pt-1 w-full">
               {creditTotal > 0 && (
                 <div className="flex flex-col items-center text-center min-w-0">
                   <div className="min-w-0 w-full">
@@ -718,49 +721,51 @@ export const TotalLiabilitiesBreakdownCard: React.FC<CardProps> = ({
 
         {/* Itemized Accounts List */}
         {isH1 ? (
-          <div className="text-[11px] text-[#A1A1AA] truncate flex items-center justify-between mt-auto">
-            <span>{totalDebtsCount} Liabilities</span>
+          <div className="text-[10.5px] sm:text-[11px] text-[#A1A1AA] flex items-center justify-between gap-2 min-w-0 mt-auto">
+            <span className="truncate">{totalDebtsCount} Liabilities</span>
             <button
+              type="button"
               onClick={() => setIsModalOpen(true)}
-              className="text-zinc-300 hover:text-[#F4F4F5] cursor-pointer font-medium"
+              className="text-zinc-300 hover:text-[#F4F4F5] cursor-pointer font-medium shrink-0"
             >
-              View Breakdown
+              <span className="hidden @card-narrow:inline">View Breakdown</span>
+              <span className="@card-narrow:hidden">Details</span>
             </button>
           </div>
         ) : isH2 ? null : (
-          <div className="pt-2 border-t border-white/[0.06] flex-1 min-h-0 overflow-hidden divide-y divide-white/[0.05] pr-0.5">
+          <div className="pt-1.5 border-t border-white/[0.06] flex-1 min-h-0 overflow-hidden divide-y divide-white/[0.05] pr-0.5">
             {rentalPropsWithDebt.slice(0, 1).map((p) => {
               const debtAmt = Number(p.mortgageBalance) || 0;
               const pct = totalLiabilities > 0 ? (debtAmt / totalLiabilities) * 100 : 0;
               return (
                 <div
                   key={`rental-debt-${p.id}`}
-                  className="flex items-center justify-between py-2 px-1 hover:bg-white/[0.02] transition-all text-xs"
+                  className="flex items-center justify-between py-1.5 px-1 hover:bg-white/[0.02] transition-all text-xs min-w-0 gap-2"
                 >
-                  <div className="min-w-0 pr-2">
-                    <div className="flex items-center gap-1.5">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5 min-w-0">
                       <Building2 className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
                       <span className="font-medium text-[#F4F4F5] truncate">{p.name}</span>
-                      <span className="text-[9px] px-1.5 py-0.5 rounded border font-medium shrink-0 bg-zinc-800/70 text-zinc-300 border-white/[0.06]">
+                      <span className="hidden @card-std:inline text-[9px] px-1.5 py-0.5 rounded border font-medium shrink-0 bg-zinc-800/70 text-zinc-300 border-white/[0.06]">
                         Rental Mortgage
                       </span>
                     </div>
                     <div className="text-[11px] text-zinc-400 truncate flex items-center gap-1.5 mt-0.5">
-                      <span>{p.city}, {p.state}</span>
-                      <span>·</span>
-                      <span className="tabular-nums">{pct.toFixed(1)}% of liabilities</span>
+                      <span className="truncate">{p.city}, {p.state}</span>
+                      <span className="shrink-0">·</span>
+                      <span className="tabular-nums shrink-0">{pct.toFixed(1)}%</span>
                     </div>
                   </div>
                   <div className="text-right shrink-0">
                     <span className="tabular-nums font-semibold text-[#F4F4F5] block">
-                      -${debtAmt.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      -${debtAmt.toLocaleString(undefined, { maximumFractionDigits: 0 })}
                     </span>
                   </div>
                 </div>
               );
             })}
 
-            {liabilityAccounts.slice(0, cardHeight === 3 ? 2 : 5).map((acc) => {
+            {liabilityAccounts.slice(0, cardHeight === 3 ? (rentalPropsWithDebt.length > 0 ? 1 : 2) : (rentalPropsWithDebt.length > 0 ? 2 : 3)).map((acc) => {
               const bal = Math.abs(Number(acc.balance));
               const pct = totalLiabilities > 0 ? (bal / totalLiabilities) * 100 : 0;
               const own = (acc.ownership || 'joint') as AccountOwnership;
@@ -769,19 +774,19 @@ export const TotalLiabilitiesBreakdownCard: React.FC<CardProps> = ({
               return (
                 <div
                   key={acc.id}
-                  className="flex items-center justify-between py-2 px-1 hover:bg-white/[0.02] transition-all text-xs"
+                  className="flex items-center justify-between py-1 px-1 hover:bg-white/[0.02] transition-all text-xs min-w-0 gap-2"
                 >
-                  <div className="min-w-0 pr-2">
-                    <div className="flex items-center gap-1.5">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5 min-w-0">
                       <span className="font-medium text-[#F4F4F5] truncate">{acc.name}</span>
                       {acc.ownership && (
-                        <span className="text-[9px] px-1.5 py-0.5 rounded border font-medium shrink-0 bg-zinc-800/70 text-zinc-300 border-white/[0.06]">
+                        <span className="hidden @card-std:inline text-[9px] px-1.5 py-0.5 rounded border font-medium shrink-0 bg-zinc-800/70 text-zinc-300 border-white/[0.06]">
                           {ownConfig.label}
                         </span>
                       )}
                     </div>
-                    <div className="text-[11px] text-zinc-400 truncate flex items-center gap-1.5 mt-0.5">
-                      {acc.orgName && <span>{acc.orgName}</span>}
+                    <div className="text-[10.5px] text-zinc-400 truncate flex items-center gap-1.5 mt-0.5">
+                      {acc.orgName && <span className="truncate">{acc.orgName}</span>}
                       <span>·</span>
                       <span className="tabular-nums">{pct.toFixed(1)}% of total</span>
                     </div>
@@ -1051,16 +1056,16 @@ export const NetWorthProjectionCard: React.FC<NetWorthProjectionCardProps> = ({
       <div className={clsx("flex flex-col shrink-0 min-w-0", isH1 ? "gap-0 mb-1" : "gap-1.5 mb-1.5")}>
         {/* Row 1: Title + Current NW pill | Projected Gain pill */}
         <div className={clsx("flex items-center justify-between gap-2 min-w-0", isH1 && "h-5 sm:h-6")}>
-          <div className="flex items-center gap-2 min-w-0">
-            <h2 className="font-semibold text-sm sm:text-base text-[#F4F4F5] truncate">
+          <div className="flex items-center gap-2 min-w-0 flex-1">
+            <h2 className="font-semibold text-xs sm:text-sm text-[#F4F4F5] truncate">
               {customTitles['nw_projection_10yr'] || `${horizonYears}-Year Net Worth Projection`}
             </h2>
-            <span className="hidden xl:inline-flex text-[10px] tabular-nums px-2 py-0.5 rounded-full bg-zinc-800/70 text-zinc-300 border border-white/[0.06] font-medium shrink-0 whitespace-nowrap">
+            <span className="hidden @card-wide:inline-flex text-[10px] tabular-nums px-2 py-0.5 rounded-full bg-zinc-800/70 text-zinc-300 border border-white/[0.06] font-medium shrink-0 whitespace-nowrap">
               Now: {formatCompactSignedCurrency(exactNetWorth)}
             </span>
           </div>
           <span className="text-[11px] px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 tabular-nums font-medium border border-emerald-500/20 shrink-0 whitespace-nowrap">
-            +{totalGainPct}%<span className="hidden sm:inline"> (+${(totalGainDollar / 1000).toFixed(0)}k in {horizonYears}y)</span>
+            +{totalGainPct}%<span className="hidden @card-std:inline"> (+${(totalGainDollar / 1000).toFixed(0)}k in {horizonYears}y)</span>
           </span>
         </div>
 
@@ -1068,10 +1073,10 @@ export const NetWorthProjectionCard: React.FC<NetWorthProjectionCardProps> = ({
         {!isH1 && (
           <div className="flex items-center justify-between gap-2 min-w-0">
             <p className={clsx("text-xs tabular-nums truncate min-w-0", THEME.textSecondary)}>
-              {(cagrRate * 100).toFixed(0)}% <span className="hidden sm:inline">annual </span>CAGR<span className="hidden sm:inline"> + ${monthlyContribution.toLocaleString()}/mo additions</span>
+              {(cagrRate * 100).toFixed(0)}% <span className="hidden @card-std:inline">annual </span>CAGR<span className="hidden @card-std:inline"> + ${monthlyContribution.toLocaleString()}/mo</span>
             </p>
 
-            <div className="flex items-center gap-1.5 shrink-0">
+            <div className="flex items-center gap-1.5 shrink-0 max-w-full overflow-x-auto no-scrollbar">
               {/* Horizon Presets */}
               <div className="flex items-center bg-[#18181B] p-0.5 rounded-lg border border-white/[0.07]">
                 {[5, 10, 15, 20].map((yrs) => (
@@ -1096,7 +1101,7 @@ export const NetWorthProjectionCard: React.FC<NetWorthProjectionCardProps> = ({
                 onClick={() => setShowConfig(!showConfig)}
                 aria-label="Adjust Growth Rate and Monthly Savings"
                 className={clsx(
-                  "p-1.5 rounded-lg border text-xs transition-colors cursor-pointer flex items-center gap-1",
+                  "p-1.5 rounded-lg border text-xs transition-colors cursor-pointer flex items-center gap-1 shrink-0",
                   showConfig
                     ? "bg-zinc-800 border-white/[0.12] text-[#F4F4F5]"
                     : "bg-[#18181B] border-white/[0.07] text-zinc-400 hover:text-[#F4F4F5]"
@@ -1165,29 +1170,18 @@ export const NetWorthProjectionCard: React.FC<NetWorthProjectionCardProps> = ({
 
       {isH1 ? (
         /* Height 1 Summary */
-        <div className="grid grid-cols-3 divide-x divide-white/[0.06] my-auto text-center py-0.5">
-          <div className="px-1.5 min-w-0">
-            <span className="text-[10px] leading-tight text-[#A1A1AA] block truncate">Current ({currentYear})</span>
-            <span className="text-xs sm:text-sm leading-tight font-semibold text-[#F4F4F5] tabular-nums block mt-0.5">
-              {formatCompactSignedCurrency(exactNetWorth)}
-            </span>
-          </div>
-          <div className="px-1.5 min-w-0">
-            <span className="text-[10px] leading-tight text-[#A1A1AA] block truncate">Year {midpointIndex} ({currentYear + midpointIndex})</span>
-            <span className="text-xs sm:text-sm leading-tight font-semibold text-[#F4F4F5] tabular-nums block mt-0.5">
-              {formatCompactSignedCurrency(midpointVal)}
-            </span>
-          </div>
-          <div className="px-1.5 min-w-0">
-            <span className="text-[10px] leading-tight text-[#A1A1AA] block truncate">Year {horizonYears} ({currentYear + horizonYears})</span>
-            <span className="text-xs sm:text-sm leading-tight font-semibold text-emerald-400 tabular-nums block mt-0.5">
-              {formatCompactSignedCurrency(terminalVal)}
-            </span>
-          </div>
-        </div>
+        <CardMetricStrip
+          className="my-auto"
+          divided
+          items={[
+            { id: 'now', label: `Now (${currentYear})`, value: formatCompactSignedCurrency(exactNetWorth), valueClassName: 'text-[var(--pf-ink)]' },
+            { id: 'mid', label: `Yr ${midpointIndex}`, value: formatCompactSignedCurrency(midpointVal), valueClassName: 'text-[var(--pf-ink)]' },
+            { id: 'end', label: `Yr ${horizonYears}`, value: formatCompactSignedCurrency(terminalVal), valueClassName: 'text-emerald-400' },
+          ]}
+        />
       ) : (
         <div className="w-full flex-1 min-h-0 flex flex-col justify-between gap-1">
-          <div data-chart-wave={chartReplayWave} className="w-full h-[175px] md:h-auto md:flex-1 md:min-h-0 relative">
+          <div data-chart-wave={chartReplayWave} className="w-full flex-1 min-h-[80px] relative">
             <ResponsiveContainer width="100%" height="100%" debounce={60}>
               <AreaChart data={dynamicProjectionData} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
                 <defs>
@@ -1238,25 +1232,15 @@ export const NetWorthProjectionCard: React.FC<NetWorthProjectionCardProps> = ({
           </div>
 
           {/* Milestone Footer */}
-          <div className="grid grid-cols-3 divide-x divide-white/[0.06] pt-2 border-t border-white/[0.06] text-center shrink-0 mt-0.5">
-            <div className="px-2">
-              <span className="text-[10px] text-zinc-400 block font-medium">Current Net Worth</span>
-              <span className="text-xs sm:text-sm font-semibold text-[#F4F4F5] tabular-nums">
-                {formatCompactSignedCurrency(exactNetWorth)}
-              </span>
-            </div>
-            <div className="px-2">
-              <span className="text-[10px] text-zinc-400 block font-medium">{midpointIndex}-Year Milestone</span>
-              <span className="text-xs sm:text-sm font-semibold text-[#F4F4F5] tabular-nums">
-                {formatCompactSignedCurrency(midpointVal)}
-              </span>
-            </div>
-            <div className="px-2">
-              <span className="text-[10px] text-zinc-400 block font-medium">{horizonYears}-Year Target</span>
-              <span className="text-xs sm:text-sm font-semibold text-emerald-400 tabular-nums">
-                {formatCompactSignedCurrency(terminalVal)}
-              </span>
-            </div>
+          <div className="pt-1.5 border-t border-[var(--pf-border)] shrink-0 mt-0.5">
+            <CardMetricStrip
+              divided
+              items={[
+                { id: 'now', label: 'Current', value: formatCompactSignedCurrency(exactNetWorth), valueClassName: 'text-[var(--pf-ink)]' },
+                { id: 'mid', label: `${midpointIndex}Y Milestone`, value: formatCompactSignedCurrency(midpointVal), valueClassName: 'text-[var(--pf-ink)]' },
+                { id: 'end', label: `${horizonYears}Y Target`, value: formatCompactSignedCurrency(terminalVal), valueClassName: 'text-emerald-400' },
+              ]}
+            />
           </div>
         </div>
       )}

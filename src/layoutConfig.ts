@@ -1,4 +1,5 @@
 import { AccountClassificationMap, getAccountCategory, isAccountHidden } from './lib/accountClassification';
+import { CARD_DESIGN_RULES } from './cardDesignRules';
 
 export type CardId = string;
 
@@ -25,34 +26,34 @@ export function getCardPadding(height: CardHeight, densityInput?: string): strin
   if (density === 'compact') {
     switch (height) {
       case 1:
-        return 'px-2.5 pt-2 pb-2 sm:px-4 sm:pt-2.5 sm:pb-2.5';
+        return 'px-3.5 pt-2.5 pb-2.5 sm:px-4 sm:pt-2.5 sm:pb-2.5';
       case 2:
       case 3:
       case 4:
       default:
-        return 'px-2.5 pt-2 pb-3 sm:px-4 sm:pt-2.5 sm:pb-3.5';
+        return 'px-3.5 pt-2.5 pb-3.5 sm:px-4 sm:pt-2.5 sm:pb-3.5';
     }
   }
   if (density === 'spacious') {
     switch (height) {
       case 1:
-        return 'px-3.5 pt-2.5 pb-2.5 sm:px-6 sm:pt-3.5 sm:pb-3.5';
+        return 'px-4.5 pt-3.5 pb-3.5 sm:px-6 sm:pt-3.5 sm:pb-3.5';
       case 2:
       case 3:
       case 4:
       default:
-        return 'px-3.5 pt-2.5 pb-4 sm:px-6 sm:pt-3.5 sm:pb-5.5';
+        return 'px-4.5 pt-3.5 pb-4.5 sm:px-6 sm:pt-3.5 sm:pb-5.5';
     }
   }
   // 'comfortable' (default)
   switch (height) {
     case 1:
-      return 'px-3 pt-2.5 pb-2.5 sm:px-5 sm:pt-3.5 sm:pb-3.5';
+      return 'px-4 pt-3 pb-3 sm:px-5 sm:pt-3.5 sm:pb-3.5';
     case 2:
     case 3:
     case 4:
     default:
-      return 'px-3 pt-2.5 pb-3.5 sm:px-5 sm:pt-3.5 sm:pb-4.5';
+      return 'px-4 pt-3 pb-4 sm:px-5 sm:pt-3.5 sm:pb-4.5';
   }
 }
 
@@ -62,9 +63,9 @@ export function getCardPadding(height: CardHeight, densityInput?: string): strin
  */
 export function getKpiAmountOffsetClass(densityInput?: string): string {
   const density = normalizeDensity(densityInput);
-  if (density === 'compact') return 'mt-1 sm:mt-1.5';
-  if (density === 'spacious') return 'mt-2 sm:mt-3';
-  return 'mt-1.5 sm:mt-2.5';
+  if (density === 'compact') return 'mt-1.5 sm:mt-1.5';
+  if (density === 'spacious') return 'mt-2.5 sm:mt-3';
+  return 'mt-2 sm:mt-2.5';
 }
 
 /**
@@ -72,8 +73,15 @@ export function getKpiAmountOffsetClass(densityInput?: string): string {
  * so every card renders monetary figures in the exact same font size and weight.
  */
 export function getKpiHeroSizeClass(_height?: CardHeight): string {
-  return 'text-[18.5px] sm:text-[23px] md:text-[27.6px]';
+  return CARD_DESIGN_RULES.mobile.heroSizeClass;
 }
+
+export {
+  CARD_DESIGN_RULES,
+  getCardHeaderTitleClass,
+  getCardIconBadgeClass,
+  getCardRowBudget,
+} from './cardDesignRules';
 
 export interface TabCardsConfig {
   cardOrder: CardId[];
@@ -429,9 +437,9 @@ export function getCardColSpanClass(
 ): string {
   switch (size) {
     case 'small':
-      return options?.mobileTwoUp
+      return !CARD_DESIGN_RULES.mobile.singleColumnStack && options?.mobileTwoUp
         ? 'col-span-6 md:col-span-6 lg:col-span-4'
-        : 'col-span-12 md:col-span-6 lg:col-span-4'; // 2-up on mobile when paired, 1/2 on tablet, 1/3 on desktop
+        : 'col-span-12 md:col-span-6 lg:col-span-4'; // Option A full-width stack on mobile, 1/2 on tablet, 1/3 on desktop
     case 'medium':
       return 'col-span-12 lg:col-span-6'; // full width on mobile & narrow tablet (with sidebar), half width on desktop
     case 'large':

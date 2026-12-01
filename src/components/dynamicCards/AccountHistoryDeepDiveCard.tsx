@@ -349,124 +349,154 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
   const ownerLabel = owner === 'saahir' ? 'Saahir' : owner === 'yasmeen' ? 'Yasmeen' : owner === 'joint' ? 'Joint' : null;
   const chartReplayWave = useChartReplayWave(`${timeframe}|${selectedAccountId}|${granularity}`);
 
+  const isH2 = effectiveHeight === 2;
+
   return (
-    <div className={clsx("w-full h-full flex flex-col justify-between select-text relative", padding)}>
-      {/* Top Header: Account Dropdown & Timeframe Buttons */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 shrink-0">
-        <div className="flex items-center gap-2.5 min-w-0 flex-1">
-          <div className="w-7 h-7 rounded-lg flex items-center justify-center shrink-0 bg-zinc-800/60 border border-white/[0.05] text-zinc-400">
-            <Icon className="w-3.5 h-3.5" />
+    <div className={clsx("w-full h-full flex flex-col justify-between min-h-0 overflow-hidden select-text relative", padding)}>
+      {/* Top Header: Compact Band 1 at H1; Account Dropdown & Timeframe Controls at H2-H4 */}
+      {isH1 ? (
+        <div className="flex items-center justify-between gap-2 shrink-0 min-w-0">
+          <div className="flex items-center gap-2 min-w-0 flex-1">
+            <div className="w-6 h-6 rounded-[6px] flex items-center justify-center shrink-0 bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] text-[var(--pf-ink-muted)]">
+              <Icon className="w-3.5 h-3.5" />
+            </div>
+            <span className="text-[11px] sm:text-xs font-medium text-[var(--pf-ink-sec)] truncate">
+              {selectedAccount ? selectedAccount.name : cardTitle}
+            </span>
           </div>
-
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2">
-              <span className="text-[11px] font-medium text-zinc-400">
-                {cardTitle}
-              </span>
+          <span className="hidden @card-narrow:inline-flex text-[10px] font-medium px-1.5 py-0.5 rounded-[4px] bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] text-[var(--pf-ink-muted)] shrink-0">
+            {timeframe}
+          </span>
+        </div>
+      ) : (
+        <div className={clsx("flex flex-col @card-wide:flex-row @card-wide:items-center justify-between shrink-0 min-w-0", isH2 ? "gap-1.5" : "gap-2")}>
+          <div className="flex items-center gap-2 min-w-0 flex-1">
+            <div className={clsx("rounded-[7px] flex items-center justify-center shrink-0 bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] text-[var(--pf-ink-muted)]", isH2 ? "w-6 h-6" : "w-7 h-7")}>
+              <Icon className="w-3.5 h-3.5" />
             </div>
 
-            {/* Account Selector Dropdown */}
-            <div className="relative inline-block mt-0.5 max-w-full">
-              <select
-                value={selectedAccountId}
-                aria-label="Select account to inspect"
-                onChange={(e) => handleSelectAccount(e.target.value)}
-                className="w-full appearance-none bg-[#18181B] hover:bg-[#27272A] text-[#F4F4F5] text-xs sm:text-sm font-medium rounded-lg pl-2.5 pr-7 py-1 min-h-[44px] sm:min-h-0 border border-white/[0.07] hover:border-white/[0.14] focus:outline-none transition-colors cursor-pointer truncate"
-              >
-                <option value="all">
-                  All {categoryLabel} Accounts Combined ({filteredCandidateAccounts.length})
-                </option>
-                {filteredCandidateAccounts.map((a) => {
-                  const o = getAccountOwnership(a, ownership);
-                  const oTag = o === 'saahir' ? ' (Saahir)' : o === 'yasmeen' ? ' (Yasmeen)' : o === 'joint' ? ' (Joint)' : '';
-                  const balNum = Number(a.balance || 0);
-                  const formattedBal =
-                    balNum < 0
-                      ? `-$${Math.abs(balNum).toLocaleString(undefined, { maximumFractionDigits: 0 })}`
-                      : `$${balNum.toLocaleString(undefined, { maximumFractionDigits: 0 })}`;
-                  return (
-                    <option key={a.id} value={a.id}>
-                      {a.name}{oTag} · {formattedBal}
-                    </option>
-                  );
-                })}
-              </select>
-              <ChevronDown className="w-3.5 h-3.5 text-zinc-400 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <div className="min-w-0 flex-1">
+              {!isH2 && (
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="text-[11px] font-medium text-[var(--pf-ink-muted)] truncate">
+                    {cardTitle}
+                  </span>
+                </div>
+              )}
+
+              {/* Account Selector Dropdown */}
+              <div className={clsx("relative inline-block max-w-full", !isH2 && "mt-0.5")}>
+                <select
+                  value={selectedAccountId}
+                  aria-label="Select account to inspect"
+                  onChange={(e) => handleSelectAccount(e.target.value)}
+                  className={clsx(
+                    "w-full max-w-full appearance-none bg-[var(--pf-surface-alt)] hover:bg-[var(--pf-surface-alt)]/80 text-[var(--pf-ink)] font-medium rounded-[6px] pl-2 pr-6 border border-[var(--pf-border)] hover:border-[var(--pf-border-strong)] focus:outline-none transition-colors cursor-pointer truncate",
+                    isH2 ? "text-[11px] py-0.5" : "text-xs sm:text-sm py-1"
+                  )}
+                >
+                  <option value="all">
+                    All {categoryLabel} ({filteredCandidateAccounts.length})
+                  </option>
+                  {filteredCandidateAccounts.map((a) => {
+                    const o = getAccountOwnership(a, ownership);
+                    const oTag = o === 'saahir' ? ' (Saahir)' : o === 'yasmeen' ? ' (Yasmeen)' : o === 'joint' ? ' (Joint)' : '';
+                    const balNum = Number(a.balance || 0);
+                    const formattedBal =
+                      balNum < 0
+                        ? `-$${Math.abs(balNum).toLocaleString(undefined, { maximumFractionDigits: 0 })}`
+                        : `$${balNum.toLocaleString(undefined, { maximumFractionDigits: 0 })}`;
+                    return (
+                      <option key={a.id} value={a.id}>
+                        {a.name}{oTag} · {formattedBal}
+                      </option>
+                    );
+                  })}
+                </select>
+                <ChevronDown className="w-3 h-3 text-[var(--pf-ink-muted)] absolute right-1.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              </div>
             </div>
           </div>
-        </div>
 
-        {/* Standard YTD, 3M, 6M, 1Y Timeframe Buttons */}
-        <div className="flex items-center gap-1.5 shrink-0 self-start sm:self-center">
-          <SegmentedPillControl
-            options={DEEP_DIVE_TF_OPTIONS}
-            value={timeframe}
-            onChange={handleSelectTimeframe}
-            variant="dark"
-            ariaLabel="Account history timeframe"
-          />
+          {/* Standard YTD, 3M, 6M, 1Y Timeframe Buttons (horizontally scrollable on very narrow containers) */}
+          <div className="flex items-center gap-1 shrink-0 max-w-full overflow-x-auto no-scrollbar self-start @card-wide:self-center">
+            <SegmentedPillControl
+              options={DEEP_DIVE_TF_OPTIONS}
+              value={timeframe}
+              onChange={handleSelectTimeframe}
+              variant="dark"
+              size={isH2 ? 'xs' : 'sm'}
+              ariaLabel="Account history timeframe"
+            />
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Plotting Resolution Granularity Control (Appears when settings is toggled on) */}
-      {isEditMode && (
+      {isEditMode && !isH1 && (
         <PlotGranularityBar
-          className="mt-2 animate-fadeIn"
+          className="mt-1.5 animate-fadeIn shrink-0"
           granularity={granularity}
           onChange={handleSelectGranularity}
         />
       )}
 
       {/* Account Balance KPI & Metadata row */}
-      <div className={clsx("flex flex-wrap items-baseline justify-between gap-1.5 sm:gap-2 shrink-0", getKpiAmountOffsetClass(layoutDensity), !isH1 && "mb-1.5 sm:mb-2")}>
-        <div className="min-w-0">
-          <div className="flex items-baseline gap-2 sm:gap-2.5 flex-wrap">
+      <div className={clsx(
+        "flex items-baseline justify-between gap-1.5 sm:gap-2 shrink-0 min-w-0",
+        isH1 ? "mt-1" : isH2 ? "mt-1 mb-1" : getKpiAmountOffsetClass(layoutDensity),
+        !isH1 && !isH2 && "mb-1.5 sm:mb-2"
+      )}>
+        <div className="min-w-0 flex-1">
+          <div className={clsx("flex items-baseline gap-1.5 sm:gap-2 min-w-0", isH1 ? "flex-nowrap" : "flex-wrap")}>
             <CurrencyDisplay
               value={displayBalance}
               animate
               instant={Boolean(scrubPoint)}
-              compactLargeOnMobile={false}
+              compactLargeOnMobile={isH1}
               className={clsx(
-                getKpiHeroSizeClass(effectiveHeight),
-                "font-semibold text-[var(--pf-ink)]"
+                isH1 ? "text-base @card-std:text-xl" : isH2 ? "text-lg sm:text-xl md:text-2xl" : getKpiHeroSizeClass(effectiveHeight),
+                "font-semibold text-[var(--pf-ink)] shrink-0"
               )}
             />
 
             <span className={clsx(
-              "text-xs font-medium tabular-nums flex items-center gap-0.5",
+              "text-[11px] sm:text-xs font-medium tabular-nums inline-flex items-center gap-0.5 truncate min-w-0",
               isPositiveChange ? "text-emerald-400" : "text-rose-400"
             )}>
-              {isPositiveChange ? <ArrowUpRight className="w-3.5 h-3.5 inline" /> : <ArrowDownRight className="w-3.5 h-3.5 inline" />}
-              <span className="kpi-value">
+              {isPositiveChange ? <ArrowUpRight className="w-3 h-3 shrink-0" /> : <ArrowDownRight className="w-3 h-3 shrink-0" />}
+              <span className="kpi-value truncate">
                 {isPositiveChange ? '+' : ''}${Math.abs(changeDiff).toLocaleString(undefined, { maximumFractionDigits: 0 })}
+                <span className="hidden @card-std:inline">
+                  {' '}({isPositiveChange ? '+' : ''}{changePct.toFixed(1)}% {scrubPoint ? `· ${scrubPoint.label}` : timeframe})
+                </span>
               </span>
-              {' '}({isPositiveChange ? '+' : ''}{changePct.toFixed(1)}% {scrubPoint ? `· ${scrubPoint.label}` : timeframe})
             </span>
           </div>
 
-          {!isH1 && (
-            <div className="flex items-center gap-2 mt-0.5 text-xs text-zinc-400">
+          {!isH1 && !isH2 && (
+            <div className="flex items-center gap-2 mt-0.5 text-xs text-[var(--pf-ink-muted)] min-w-0 truncate">
               {scrubPoint ? (
-                <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-emerald-400">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                  <span>Viewing {scrubPoint.label}</span>
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-emerald-400 truncate">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse shrink-0" />
+                  <span className="truncate">Viewing {scrubPoint.label}</span>
                 </span>
               ) : (
                 <>
                   {selectedAccount?.orgName && (
-                    <span className="flex items-center gap-1">
-                      <Building2 className="w-3 h-3 text-zinc-500" />
-                      {selectedAccount.orgName}
+                    <span className="flex items-center gap-1 truncate">
+                      <Building2 className="w-3 h-3 text-[var(--pf-ink-muted)] shrink-0" />
+                      <span className="truncate">{selectedAccount.orgName}</span>
                     </span>
                   )}
                   {availableBalance !== null && Math.abs(availableBalance - currentBalance) > 0.005 && availableBalance > 0 && (
-                    <span className="tabular-nums kpi-value">
-                      · Available: ${availableBalance.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    <span className="tabular-nums kpi-value truncate hidden @card-std:inline">
+                      · Avail: ${availableBalance.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                     </span>
                   )}
                   {isAllAccounts && (
-                    <span>
-                      Combined portfolio across {filteredCandidateAccounts.length} accounts
+                    <span className="truncate">
+                      Combined across {filteredCandidateAccounts.length} accounts
                     </span>
                   )}
                 </>
@@ -476,38 +506,43 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
         </div>
 
         {/* Badges & Inspect Action */}
-        <div className="flex items-center gap-1.5 shrink-0">
-          {selectedAccount && (
-            <button
-              type="button"
-              onClick={() =>
-                window.dispatchEvent(new CustomEvent('open-account-drawer', { detail: selectedAccount }))
-              }
-              className="text-[10px] font-medium px-2.5 py-0.5 rounded-full border border-white/[0.08] bg-zinc-800/80 hover:bg-zinc-700/80 text-zinc-200 transition-colors cursor-pointer inline-flex items-center gap-1"
-              title="Inspect account transactions and activity"
-            >
-              <span>Inspect</span>
-              <ArrowUpRight className="w-3 h-3 opacity-70" />
-            </button>
-          )}
-          {ownerLabel && (
-            <span className="text-[10px] font-medium px-2 py-0.5 rounded-full border border-white/[0.06] bg-zinc-800/70 text-zinc-300">
-              {ownerLabel}
-            </span>
-          )}
-          {!isH1 && (
-            <span className="hidden sm:inline-block text-[10px] font-medium px-2 py-0.5 rounded-full border border-white/[0.06] bg-zinc-800/70 text-zinc-400">
-              {granularity.charAt(0).toUpperCase() + granularity.slice(1)} Plot
-            </span>
-          )}
-        </div>
+        {!isH1 && (
+          <div className="hidden @card-std:flex items-center gap-1.5 shrink-0">
+            {selectedAccount && (
+              <button
+                type="button"
+                onClick={() =>
+                  window.dispatchEvent(new CustomEvent('open-account-drawer', { detail: selectedAccount }))
+                }
+                className="text-[10px] font-medium px-2 py-0.5 rounded-full border border-[var(--pf-border)] bg-[var(--pf-surface-alt)] hover:border-[var(--pf-border-strong)] text-[var(--pf-ink)] transition-colors cursor-pointer inline-flex items-center gap-1"
+                title="Inspect account transactions and activity"
+              >
+                <span>Inspect</span>
+                <ArrowUpRight className="w-3 h-3 opacity-70" />
+              </button>
+            )}
+            {ownerLabel && !isH2 && (
+              <span className="text-[10px] font-medium px-2 py-0.5 rounded-full border border-[var(--pf-border)] bg-[var(--pf-surface-alt)] text-[var(--pf-ink-sec)]">
+                {ownerLabel}
+              </span>
+            )}
+            {!isH2 && (
+              <span className="hidden @card-wide:inline-block text-[10px] font-medium px-2 py-0.5 rounded-full border border-[var(--pf-border)] bg-[var(--pf-surface-alt)] text-[var(--pf-ink-muted)]">
+                {granularity.charAt(0).toUpperCase() + granularity.slice(1)} Plot
+              </span>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Chart Canvas: CLEAN AREA CHART with live scrubbing */}
       {!isH1 && (
         <div
           data-chart-wave={chartReplayWave}
-          className="w-full h-[180px] md:h-auto md:flex-1 md:min-h-0 relative"
+          className={clsx(
+            "w-full flex-1 min-h-0 relative",
+            isH2 ? "min-h-[72px]" : "min-h-[120px]"
+          )}
         >
           <ResponsiveContainer width="100%" height="100%" debounce={60}>
             <AreaChart

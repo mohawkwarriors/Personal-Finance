@@ -131,16 +131,16 @@ export const MonthlyBurnRateCard: React.FC<MonthlyBurnRateCardProps> = React.mem
     const maxVisibleCategories = useMemo(() => {
       if (isH1) return 1;
       if (isH2) {
-        if (useTwoColumns) return density === 'spacious' ? 4 : 6;
-        return density === 'compact' ? 3 : 2;
+        if (useTwoColumns) return density === 'spacious' ? 2 : 4;
+        return 2;
       }
       if (isH3) {
-        if (useTwoColumns) return density === 'spacious' ? 6 : 8;
-        return density === 'compact' ? 5 : 4;
+        if (useTwoColumns) return density === 'spacious' ? 6 : 6;
+        return density === 'compact' ? 3 : 3;
       }
       // H4
-      if (useTwoColumns) return density === 'spacious' ? 10 : 12;
-      return density === 'compact' ? 8 : 7;
+      if (useTwoColumns) return density === 'spacious' ? 8 : 10;
+      return density === 'compact' ? 5 : 5;
     }, [isH1, isH2, isH3, useTwoColumns, density]);
 
     const visibleSlice = useMemo(
@@ -175,35 +175,32 @@ export const MonthlyBurnRateCard: React.FC<MonthlyBurnRateCardProps> = React.mem
     const hasData = categories.length > 0;
 
     return (
-      <div className={clsx('w-full h-full flex flex-col justify-between select-text overflow-hidden', padding)}>
-        {/* Header Row */}
+      <div className={clsx('w-full h-full flex flex-col justify-between select-text overflow-hidden min-w-0', padding)}>
         {/* Band 1: Single-line Header */}
-        <div className="h-5 sm:h-6 flex items-center justify-between gap-1.5 sm:gap-2 shrink-0">
-          <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+        <div className="h-5 sm:h-6 flex items-center justify-between gap-1.5 sm:gap-2 shrink-0 min-w-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1">
             <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-[6px] bg-rose-500/10 border border-rose-500/20 flex items-center justify-center shrink-0">
               <Flame className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-rose-400" />
             </div>
             <h2 className="text-[11px] sm:text-xs md:text-sm font-medium text-[var(--pf-ink-sec)] leading-tight truncate whitespace-nowrap">
-              <span className="sm:hidden">Burn Rate</span>
-              <span className="hidden sm:inline">{title}</span>
+              <span className="@card-std:hidden">Burn Rate</span>
+              <span className="hidden @card-std:inline">{title}</span>
             </h2>
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
-            {!isSmall && (
-              <span title={windowLabel} className="hidden sm:inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-white/[0.04] border border-white/[0.06] text-[10px] font-medium text-[#A1A1AA] shrink-0">
-                <Calendar className="w-2.5 h-2.5 text-rose-400" />
-                <span>12M Avg</span>
-              </span>
-            )}
-            <span className={clsx('text-[10px] truncate hidden md:inline', THEME.textSecondary)}>
+            <span title={windowLabel} className="hidden @card-std:inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-white/[0.04] border border-white/[0.06] text-[10px] font-medium text-[#A1A1AA] shrink-0 whitespace-nowrap">
+              <Calendar className="w-2.5 h-2.5 text-rose-400" />
+              <span>12M Avg</span>
+            </span>
+            <span className={clsx('text-[10px] truncate hidden @card-wide:inline', THEME.textSecondary)}>
               {categories.length} {categories.length === 1 ? 'category' : 'categories'}
             </span>
           </div>
         </div>
 
         {/* Band 2: Canonical Top-Left Hero Burn Rate */}
-        <div className={clsx(getKpiAmountOffsetClass(layoutDensity), 'flex items-baseline justify-between gap-2 shrink-0 min-w-0', !isH1 && 'mb-1.5')}>
+        <div className={clsx(getKpiAmountOffsetClass(layoutDensity), 'flex items-baseline justify-between gap-1.5 shrink-0 min-w-0', !isH1 && (isH2 ? 'mb-1' : 'mb-1.5'))}>
           <div className="inline-flex items-baseline min-w-0">
             <CurrencyDisplay
               value={hasData ? Math.round(avgMonthlyBurn) : 0}
@@ -212,10 +209,10 @@ export const MonthlyBurnRateCard: React.FC<MonthlyBurnRateCardProps> = React.mem
               compactLargeOnMobile={false}
               className={clsx(getKpiHeroSizeClass(cardHeight), 'font-semibold', hasData ? 'text-rose-400' : 'text-[var(--pf-ink)]')}
             />
-            <span className="text-[11px] sm:text-xs font-medium text-[var(--pf-ink-muted)] ml-1">/mo</span>
+            <span className="text-[11px] sm:text-xs font-medium text-[var(--pf-ink-muted)] ml-1 shrink-0">/mo</span>
           </div>
           {!isH1 && hasData && (
-            <span className="text-[10.5px] text-[var(--pf-ink-muted)] tabular-nums truncate shrink-0">
+            <span className="hidden @card-std:inline text-[10.5px] text-[var(--pf-ink-muted)] tabular-nums truncate shrink-0">
               ${Math.round(dailyBurn).toLocaleString()}/day · {formatCurrencyCompact(totalTrailingSpend)}/12m
             </span>
           )}
@@ -238,38 +235,40 @@ export const MonthlyBurnRateCard: React.FC<MonthlyBurnRateCardProps> = React.mem
           )
         ) : isH1 ? (
           /* Height 1: Ultra-compact KPI strip */
-          <div className="flex items-center justify-between gap-2 my-auto text-xs tabular-nums">
-            <span className="text-[#A1A1AA] truncate">
-              Fixed: <strong className="text-[#F4F4F5]">${Math.round(fixedOutflow).toLocaleString()}/mo</strong> ({fixedSharePct.toFixed(0)}%)
+          <div className="flex items-center justify-between gap-1.5 mt-auto text-[10.5px] @card-std:text-xs tabular-nums min-w-0">
+            <span className="text-[#A1A1AA] truncate min-w-0">
+              Fixed: <strong className="text-[#F4F4F5]">${Math.round(fixedOutflow).toLocaleString()}</strong>
+              <span className="hidden @card-std:inline"> ({fixedSharePct.toFixed(0)}%)</span>
             </span>
-            <span className="text-[#A1A1AA] truncate">
-              Variable: <strong className="text-amber-400">${Math.round(variableOutflow).toLocaleString()}/mo</strong> ({variableSharePct.toFixed(0)}%)
+            <span className="text-[#A1A1AA] truncate min-w-0 text-right">
+              Var: <strong className="text-amber-400">${Math.round(variableOutflow).toLocaleString()}</strong>
+              <span className="hidden @card-std:inline"> ({variableSharePct.toFixed(0)}%)</span>
             </span>
           </div>
         ) : (
           /* Heights 2, 3, 4: Segmented Proportion Bar + Filter Pills + Category Breakdown */
-          <div className="flex-1 min-h-0 flex flex-col justify-between gap-2 overflow-hidden">
+          <div className={clsx('flex-1 min-h-0 flex flex-col justify-between overflow-hidden min-w-0', isH2 ? 'gap-1' : 'gap-1.5')}>
             {/* Top Summary Strip + Segmented Category Share Bar */}
-            <div className="space-y-1.5 shrink-0">
+            <div className={clsx(isH2 ? 'space-y-1' : 'space-y-1.5', 'shrink-0 min-w-0')}>
               {/* Summary Metrics + Filter Toggle (H3/H4) */}
-              <div className="flex flex-wrap items-center justify-between gap-1.5">
-                <div className="flex items-center gap-1.5 flex-wrap text-[10px] sm:text-[11px] tabular-nums">
-                  <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg bg-[#18181B] border border-[#27272A]">
+              <div className="flex items-center justify-between gap-1.5 min-w-0">
+                <div className="flex items-center gap-1.5 text-[10px] @card-std:text-[11px] tabular-nums min-w-0 flex-1 overflow-hidden">
+                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-lg bg-[#18181B] border border-[#27272A] min-w-0 truncate">
                     <span className="w-1.5 h-1.5 rounded-full bg-rose-500 shrink-0" />
-                    <span className="text-[#A1A1AA]">Fixed:</span>
-                    <span className="font-semibold text-[#F4F4F5]">${Math.round(fixedOutflow).toLocaleString()}/mo</span>
-                    <span className="text-[#71717A]">({fixedSharePct.toFixed(0)}%)</span>
+                    <span className="text-[#A1A1AA] hidden @card-std:inline">Fixed:</span>
+                    <span className="font-semibold text-[#F4F4F5] truncate">${Math.round(fixedOutflow).toLocaleString()}/mo</span>
+                    <span className="text-[#71717A] hidden @card-wide:inline">({fixedSharePct.toFixed(0)}%)</span>
                   </span>
-                  <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg bg-[#18181B] border border-[#27272A]">
+                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-lg bg-[#18181B] border border-[#27272A] min-w-0 truncate">
                     <span className="w-1.5 h-1.5 rounded-full bg-amber-400 shrink-0" />
-                    <span className="text-[#A1A1AA]">Variable:</span>
-                    <span className="font-semibold text-amber-400">${Math.round(variableOutflow).toLocaleString()}/mo</span>
-                    <span className="text-[#71717A]">({variableSharePct.toFixed(0)}%)</span>
+                    <span className="text-[#A1A1AA] hidden @card-std:inline">Var:</span>
+                    <span className="font-semibold text-amber-400 truncate">${Math.round(variableOutflow).toLocaleString()}/mo</span>
+                    <span className="text-[#71717A] hidden @card-wide:inline">({variableSharePct.toFixed(0)}%)</span>
                   </span>
                 </div>
 
-                {(isH3 || isH4) && !isSmall && (
-                  <div className="inline-flex items-center p-0.5 rounded-lg bg-[#18181B] border border-[#27272A] shrink-0">
+                {(isH3 || isH4) && (
+                  <div className="hidden @card-std:inline-flex items-center p-0.5 rounded-lg bg-[#18181B] border border-[#27272A] shrink-0">
                     {(['all', 'fixed', 'variable'] as const).map((tab) => (
                       <button
                         key={tab}
@@ -291,7 +290,7 @@ export const MonthlyBurnRateCard: React.FC<MonthlyBurnRateCardProps> = React.mem
 
               {/* Segmented 12-Month Category Distribution Bar */}
               <div className="space-y-1">
-                <div className="w-full h-2.5 sm:h-3 rounded-full bg-[#18181B] border border-[#27272A] overflow-hidden flex gap-0.5 p-0.5">
+                <div className={clsx('w-full rounded-full bg-[#18181B] border border-[#27272A] overflow-hidden flex gap-0.5 p-0.5', isH2 ? 'h-2' : 'h-2.5 sm:h-3')}>
                   {categories.map((item, idx) => {
                     const color = getCategoryPieColor(item.category, idx);
                     const isHovered = hoveredCategory === item.category;
@@ -311,22 +310,22 @@ export const MonthlyBurnRateCard: React.FC<MonthlyBurnRateCardProps> = React.mem
                     );
                   })}
                 </div>
-                {hoveredItem && (
-                  <div className="flex items-center justify-between text-[10px] px-0.5 tabular-nums">
+                {hoveredItem && !isH2 && (
+                  <div className="flex items-center justify-between gap-2 text-[10px] px-0.5 tabular-nums min-w-0">
                     <span className="font-semibold text-[#F4F4F5] truncate">{hoveredItem.category}</span>
-                    <span className="text-[#A1A1AA] shrink-0">
-                      ${hoveredItem.monthlyAvg.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}/mo · {hoveredItem.pct.toFixed(1)}% · ${Math.round(hoveredItem.total).toLocaleString()} (12m)
+                    <span className="text-[#A1A1AA] shrink-0 truncate">
+                      ${hoveredItem.monthlyAvg.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}/mo · {hoveredItem.pct.toFixed(1)}%
                     </span>
                   </div>
                 )}
               </div>
             </div>
 
-            {/* Category Breakdown List (Adaptive 1 or 2 Columns on sm+, 1 Column on Mobile; Zero Nested Scrolling) */}
+            {/* Category Breakdown List (Adaptive 1 or 2 Columns on @card-wide; Zero Nested Scrolling) */}
             <div
               className={clsx(
                 'flex-1 min-h-0 overflow-hidden grid content-start',
-                useTwoColumns ? 'grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-1.5' : 'grid-cols-1 gap-1.5'
+                useTwoColumns ? 'grid-cols-1 @card-wide:grid-cols-2 gap-x-2.5 gap-y-1' : 'grid-cols-1 gap-1'
               )}
             >
               {visibleSlice.length === 0 ? (
@@ -353,7 +352,7 @@ export const MonthlyBurnRateCard: React.FC<MonthlyBurnRateCardProps> = React.mem
                           : 'bg-[#18181B]/80 border-[#27272A]/70 hover:bg-white/[0.03]'
                       )}
                     >
-                      <div className="flex items-center justify-between gap-2 mb-1 min-w-0">
+                      <div className="flex items-center justify-between gap-1.5 mb-0.5 min-w-0">
                         <div className="flex items-center gap-1.5 min-w-0 flex-1">
                           <span
                             className="w-2 h-2 rounded-full shrink-0"
@@ -362,10 +361,10 @@ export const MonthlyBurnRateCard: React.FC<MonthlyBurnRateCardProps> = React.mem
                           <span className="text-[11px] sm:text-xs font-medium text-[#F4F4F5] truncate">
                             {item.category}
                           </span>
-                          {!isH2 && !isSmall && (
+                          {!isH2 && (
                             <span
                               className={clsx(
-                                'text-[9px] px-1.5 py-0.5 rounded font-medium shrink-0 hidden sm:inline',
+                                'text-[9px] px-1.5 py-0.5 rounded font-medium shrink-0 hidden @card-wide:inline',
                                 isFixed
                                   ? 'bg-rose-500/10 text-rose-300 border border-rose-500/20'
                                   : 'bg-amber-500/10 text-amber-300 border border-amber-500/20'
@@ -376,22 +375,22 @@ export const MonthlyBurnRateCard: React.FC<MonthlyBurnRateCardProps> = React.mem
                           )}
                         </div>
 
-                        <div className="flex items-center gap-1.5 shrink-0 tabular-nums text-[11px]">
-                          <span className="font-semibold text-[#F4F4F5]">
+                        <div className="flex items-center gap-1 shrink-0 tabular-nums text-[10.5px] @card-std:text-[11px]">
+                          <span className="font-semibold text-[#F4F4F5] whitespace-nowrap">
                             ${item.monthlyAvg.toLocaleString(undefined, { maximumFractionDigits: 0 })}/mo
                           </span>
-                          {!isH2 && !isSmall && (
-                            <span className="text-[10px] text-[#71717A] hidden md:inline">
+                          {!isH2 && (
+                            <span className="text-[10px] text-[#71717A] hidden @card-wide:inline">
                               ({formatCurrencyCompact(item.total)})
                             </span>
                           )}
-                          <span className="text-[10px] text-[#A1A1AA] w-8 text-right">
+                          <span className="text-[10px] text-[#A1A1AA] w-7 text-right">
                             {item.pct.toFixed(0)}%
                           </span>
                         </div>
                       </div>
 
-                      <div className="w-full h-1.5 rounded-full bg-[#27272A] overflow-hidden">
+                      <div className="w-full h-1 rounded-full bg-[#27272A] overflow-hidden">
                         <div
                           style={{
                             width: `${Math.min(100, Math.max(3, item.pct))}%`,
@@ -407,24 +406,24 @@ export const MonthlyBurnRateCard: React.FC<MonthlyBurnRateCardProps> = React.mem
             </div>
 
             {/* Footer Summary Row */}
-            <div className="pt-1.5 border-t border-white/[0.06] flex items-center justify-between gap-2 text-[10px] sm:text-[11px] text-[#A1A1AA] shrink-0 tabular-nums">
+            <div className="pt-1 border-t border-white/[0.06] flex items-center justify-between gap-2 text-[10px] sm:text-[11px] text-[#A1A1AA] shrink-0 tabular-nums min-w-0">
               {remainingCategories ? (
-                <span className="truncate">
-                  +{remainingCategories.count} other {remainingCategories.count === 1 ? 'category' : 'categories'}:{' '}
+                <span className="truncate min-w-0">
+                  +{remainingCategories.count} more:{' '}
                   <strong className="text-[#F4F4F5] font-semibold">
                     ${Math.round(remainingCategories.monthlyAvg).toLocaleString()}/mo
                   </strong>{' '}
                   ({remainingCategories.pct.toFixed(0)}%)
                 </span>
               ) : (
-                <span className="truncate">
+                <span className="truncate min-w-0">
                   Showing all {filteredCategories.length} {filterType === 'all' ? '' : `${filterType} `}
                   {filteredCategories.length === 1 ? 'category' : 'categories'}
                   {filterType !== 'all' && ` · $${Math.round(filteredMonthlySum).toLocaleString()}/mo`}
                 </span>
               )}
-              <span className="text-[#71717A] shrink-0">
-                {monthsCount}m trailing basis
+              <span className="hidden @card-std:inline text-[#71717A] shrink-0 whitespace-nowrap">
+                {monthsCount}m trailing
               </span>
             </div>
           </div>

@@ -8,6 +8,7 @@ import {
 import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, BarChart, Bar, Cell } from 'recharts';
 import clsx from 'clsx';
 import { CardHeight, CardSize, getCardPadding, getKpiAmountOffsetClass, getKpiHeroSizeClass, normalizeDensity } from '../../layoutConfig';
+import { CardMetricStrip, CardFooter } from '../cards/CardPrimitives';
 import {
   isTransferTransaction,
   isTrueIncomeTransaction,
@@ -162,10 +163,12 @@ export const LiquidVsIlliquidRatioCard: React.FC<CardProps> = ({ cardHeight, lay
   const cashPct = totalAssets > 0 ? Math.round((cashTotal / totalAssets) * 100) : 0;
   const investPct = totalAssets > 0 ? Math.round((investTotal / totalAssets) * 100) : 0;
 
+  const isCompact = normalizeDensity(layoutDensity) === 'compact';
+
   return (
-    <div className={clsx("w-full h-full flex flex-col select-text", padding)}>
+    <div className={clsx("w-full h-full flex flex-col min-h-0 overflow-hidden select-text", padding)}>
       {/* Band 1: Single-line Header */}
-      <div className="h-5 sm:h-6 flex items-center justify-between gap-1.5 sm:gap-2 shrink-0">
+      <div className="h-5 sm:h-6 flex items-center justify-between gap-1.5 sm:gap-2 shrink-0 min-w-0">
         <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
           <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-[6px] bg-cyan-500/10 flex items-center justify-center shrink-0">
             <Layers className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-cyan-400" />
@@ -186,27 +189,27 @@ export const LiquidVsIlliquidRatioCard: React.FC<CardProps> = ({ cardHeight, lay
         />
       </div>
 
-      <div className={clsx("space-y-1.5 shrink-0", isH1 ? "mt-auto pt-1" : "my-auto")}>
+      <div className={clsx("shrink-0 min-w-0", isH1 ? "mt-auto pt-1 space-y-1" : (isCompact ? "my-auto space-y-1" : "my-auto space-y-1.5"))}>
         <div className="w-full h-1.5 rounded-full flex overflow-hidden bg-[#27272A]">
           <div className="bg-blue-500 h-full" style={{ width: `${cashPct}%` }} />
           <div className="bg-emerald-500 h-full" style={{ width: `${investPct}%` }} />
         </div>
         {!isH1 && (
-          <div className="flex justify-between text-[11px]">
-            <span className="text-blue-400">● Liquid Cash ({cashPct}%)</span>
-            <span className="text-emerald-400">● Investments ({investPct}%)</span>
+          <div className="flex justify-between gap-2 text-[10.5px] sm:text-[11px] min-w-0">
+            <span className="text-blue-400 truncate">Liquid Cash ({cashPct}%)</span>
+            <span className="text-emerald-400 truncate">Investments ({investPct}%)</span>
           </div>
         )}
         {!isH1 && (
-          <div className="p-2 rounded-lg bg-[#18181B] border border-[#27272A] space-y-1 text-xs">
-            <div className="flex justify-between text-[#A1A1AA]">
-              <span>Instant Liquid ({cashAccs.length} accounts):</span>
-              <span className="text-[#F4F4F5] font-semibold tabular-nums">${cashTotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+          <div className={clsx("rounded-lg bg-[#18181B] border border-[#27272A] space-y-0.5 text-xs", isCompact ? "px-2 py-1" : "p-2")}>
+            <div className="flex justify-between gap-2 text-[#A1A1AA] min-w-0">
+              <span className="truncate">Liquid ({cashAccs.length} accts)</span>
+              <span className="text-[#F4F4F5] font-semibold tabular-nums shrink-0">${cashTotal.toLocaleString(undefined, { maximumFractionDigits: 0 })}</span>
             </div>
             {investTotal > 0 && (
-              <div className="flex justify-between text-[#A1A1AA]">
-                <span>Investments ({investAccs.length} accounts):</span>
-                <span className="text-[#F4F4F5] font-semibold tabular-nums">${investTotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+              <div className="flex justify-between gap-2 text-[#A1A1AA] min-w-0">
+                <span className="truncate">Invested ({investAccs.length} accts)</span>
+                <span className="text-[#F4F4F5] font-semibold tabular-nums shrink-0">${investTotal.toLocaleString(undefined, { maximumFractionDigits: 0 })}</span>
               </div>
             )}
           </div>
@@ -214,10 +217,12 @@ export const LiquidVsIlliquidRatioCard: React.FC<CardProps> = ({ cardHeight, lay
       </div>
 
       {!isH1 && (
-        <div className="mt-auto pt-2 border-t border-[#27272A]/80 text-xs text-[#A1A1AA] flex items-center justify-between">
-          <span>Synced Bank Accounts: <strong>{accounts.length}</strong></span>
-          <span className="text-cyan-400 font-medium">Live Ratio</span>
-        </div>
+        <CardFooter
+          density={layoutDensity}
+          className="mt-auto"
+          left={<span>Synced Accounts: <strong>{accounts.length}</strong></span>}
+          right={<span className="text-cyan-400 font-medium">Live Ratio</span>}
+        />
       )}
     </div>
   );
@@ -399,8 +404,8 @@ export const EmergencyRunwayCard: React.FC<CardProps> = ({ cardHeight, layoutDen
             <ShieldCheck className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-emerald-400" />
           </div>
           <span className="text-[11px] sm:text-xs md:text-sm font-medium truncate whitespace-nowrap text-[var(--pf-ink-sec)]">
-            <span className="sm:hidden">Emergency Runway</span>
-            <span className="hidden sm:inline">Emergency Fund &amp; Runway</span>
+            <span className="@card-std:hidden">Emergency Runway</span>
+            <span className="hidden @card-std:inline">Emergency Fund &amp; Runway</span>
           </span>
         </div>
 
@@ -409,13 +414,13 @@ export const EmergencyRunwayCard: React.FC<CardProps> = ({ cardHeight, layoutDen
             type="button"
             onClick={() => setIsConfigOpen(true)}
             aria-label="Configure emergency savings account"
-            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium bg-[#27272A] hover:bg-[#3F3F46] text-emerald-400 border border-[#3F3F46] transition-all cursor-pointer max-w-[140px]"
+            className="inline-flex items-center gap-1 px-1.5 @card-narrow:px-2 py-0.5 rounded-full text-[10px] font-medium bg-[#27272A] hover:bg-[#3F3F46] text-emerald-400 border border-[#3F3F46] transition-all cursor-pointer max-w-[130px]"
             title="Configure dedicated single bank account or goal"
           >
             <SlidersHorizontal className="w-2.5 h-2.5 shrink-0" />
-            <span className="truncate">{isSingleAccountMode ? selectedAccount!.name : 'All Cash Combined'}</span>
+            <span className="hidden @card-narrow:inline truncate">{isSingleAccountMode ? selectedAccount!.name : 'All Cash'}</span>
           </button>
-          <span className="hidden xl:inline text-[10px] text-[var(--pf-ink-muted)] shrink-0">
+          <span className="hidden @card-wide:inline text-[10px] text-[var(--pf-ink-muted)] shrink-0">
             {isSingleAccountMode ? `(${selectedAccount?.orgName || 'Bank'})` : `${effectiveAccounts.length} accts`}
           </span>
         </div>
@@ -584,16 +589,16 @@ export const EmergencyRunwayCard: React.FC<CardProps> = ({ cardHeight, layoutDen
       )}
 
       {/* Progress Bar and Goal Visual */}
-      <div className={clsx(isH1 ? "mt-auto pt-0.5 shrink-0 space-y-1" : "space-y-1.5 my-auto")}>
-        <div className={clsx("flex items-center justify-between gap-2 min-w-0 text-[#A1A1AA]", isH1 ? "text-[10px] leading-none" : "text-[11px]")}>
+      <div className={clsx(isH1 ? "mt-auto shrink-0 space-y-0.5" : "space-y-1.5 my-auto")}>
+        <div className={clsx("flex items-center justify-between gap-2 min-w-0 text-[#A1A1AA]", isH1 ? "text-[10px] leading-tight" : "text-[11px]")}>
           <span className="font-medium text-zinc-300 truncate">
-            ${emergencyFundBalance.toLocaleString(undefined, { maximumFractionDigits: 0 })} {isSingleAccountMode ? `in ${selectedAccount!.name}` : 'Emergency Cash'}
+            ${(emergencyFundBalance / 1000).toFixed(1)}k<span className="hidden @card-std:inline"> {isSingleAccountMode ? `in ${selectedAccount!.name}` : 'Emergency Cash'}</span>
           </span>
           <span className="shrink-0 text-zinc-400 tabular-nums">
-            Goal: ${targetCushionRequired.toLocaleString(undefined, { maximumFractionDigits: 0 })} ({targetMonths} Mo)
+            Goal ${(targetCushionRequired / 1000).toFixed(0)}k<span className="hidden @card-std:inline"> ({targetMonths} Mo)</span>
           </span>
         </div>
-        <div className={clsx("w-full rounded-full bg-[#27272A] overflow-hidden relative", isH1 ? "h-1.5" : "h-2.5")}>
+        <div className={clsx("w-full rounded-full bg-[#27272A] overflow-hidden relative", isH1 ? "h-1" : "h-2")}>
           <div
             className="h-full bg-gradient-to-r from-emerald-500 via-teal-400 to-emerald-400 rounded-full transition-all duration-500"
             style={{ width: `${Math.min(100, Math.max(3, (runwayMonthsExact / targetMonths) * 100))}%` }}
@@ -610,17 +615,15 @@ export const EmergencyRunwayCard: React.FC<CardProps> = ({ cardHeight, layoutDen
       </div>
 
       {!isH1 && (
-        <div className="pt-2 border-t border-[#27272A]/80 text-xs text-[#A1A1AA] flex items-center justify-between gap-2 min-w-0 pb-1">
-          <div className="flex items-center gap-1.5 min-w-0">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0" />
-            <span className="truncate">
-              ${actualMonthlyBurn.toLocaleString(undefined, { maximumFractionDigits: 0 })}/mo 1-yr avg burn
+        <CardFooter
+          density={layoutDensity}
+          left={`$${actualMonthlyBurn.toLocaleString(undefined, { maximumFractionDigits: 0 })}/mo 1-yr avg burn`}
+          right={
+            <span className="text-emerald-400 font-medium tabular-nums">
+              {goalFundedPct}% Funded
             </span>
-          </div>
-          <span className="text-emerald-400 font-medium shrink-0 tabular-nums text-[11px]">
-            {goalFundedPct}% Funded {remainingToGoal > 0 ? `($${remainingToGoal.toLocaleString()} to goal)` : '✓ Complete'}
-          </span>
-        </div>
+          }
+        />
       )}
     </div>
   );
@@ -640,44 +643,56 @@ export const NetCashVelocityCard: React.FC<CardProps> = ({ cardHeight, layoutDen
   const net = totalIn - totalOut;
 
   return (
-    <div className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2 min-w-0">
-          <div className="w-7 h-7 rounded-lg bg-blue-500/10 flex items-center justify-center shrink-0">
-            <ArrowRightLeft className="w-4 h-4 text-blue-400" />
+    <div className={clsx("w-full h-full flex flex-col justify-between min-h-0 overflow-hidden select-text", padding)}>
+      <div className="flex items-center justify-between gap-2 shrink-0 min-w-0">
+        <div className="flex items-center gap-2 min-w-0 flex-1">
+          <div className={clsx("rounded-lg bg-blue-500/10 flex items-center justify-center shrink-0", isH1 ? "w-6 h-6" : "w-7 h-7")}>
+            <ArrowRightLeft className="w-3.5 h-3.5 text-blue-400" />
           </div>
           <span className={clsx("text-xs md:text-sm font-medium truncate", THEME.textSecondary)}>Net Cash Velocity</span>
         </div>
-        <span className={clsx("text-[10px] font-semibold px-2 py-0.5 rounded-full border shrink-0", net >= 0 ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/20" : "bg-rose-500/10 text-rose-400 border-rose-500/20")}>
-          {net >= 0 ? '+' : '-'}${Math.abs(net).toLocaleString(undefined, { maximumFractionDigits: 2 })} Net
+        <span className={clsx("text-[10px] font-semibold px-2 py-0.5 rounded-full border shrink-0 tabular-nums", net >= 0 ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/20" : "bg-rose-500/10 text-rose-400 border-rose-500/20")}>
+          {net >= 0 ? '+' : '-'}${Math.abs(net).toLocaleString(undefined, { maximumFractionDigits: 0 })}
         </span>
       </div>
 
       {isH1 ? (
-        <div className="flex items-center justify-between text-xs my-auto tabular-nums">
-          <span className="text-[#A1A1AA]">Inflows: <strong className="text-emerald-400">+${totalIn.toLocaleString(undefined, { maximumFractionDigits: 0 })}</strong></span>
-          <span className="text-[#A1A1AA]">Outflows: <strong className="text-rose-400">-${totalOut.toLocaleString(undefined, { maximumFractionDigits: 0 })}</strong></span>
+        <div className="flex items-center justify-between gap-2 text-xs my-auto tabular-nums min-w-0">
+          <span className="text-[#A1A1AA] truncate">In: <strong className="text-emerald-400">+${totalIn.toLocaleString(undefined, { maximumFractionDigits: 0 })}</strong></span>
+          <span className="text-[#A1A1AA] truncate">Out: <strong className="text-rose-400">-${totalOut.toLocaleString(undefined, { maximumFractionDigits: 0 })}</strong></span>
         </div>
       ) : (
-        <div className="grid grid-cols-2 gap-2 my-auto">
-          <div className="p-2 rounded-xl bg-[#18181B] border border-[#27272A]">
-            <span className="text-[10px] text-[#71717A] uppercase font-semibold block">Total Inflows</span>
-            <span className="text-base sm:text-lg font-bold text-emerald-400">+${totalIn.toLocaleString(undefined, { maximumFractionDigits: 2 })}</span>
-          </div>
-          <div className="p-2 rounded-xl bg-[#18181B] border border-[#27272A]">
-            <span className="text-[10px] text-[#71717A] uppercase font-semibold block">Total Outflows</span>
-            <span className="text-base sm:text-lg font-bold text-rose-400">-${totalOut.toLocaleString(undefined, { maximumFractionDigits: 2 })}</span>
-          </div>
+        <div className="my-auto rounded-xl bg-[var(--pf-surface-alt)]/75 border border-[var(--pf-border)] py-2 px-1">
+          <CardMetricStrip
+            divided
+            items={[
+              {
+                id: 'in',
+                label: 'Total Inflows',
+                value: `+$${totalIn.toLocaleString(undefined, { maximumFractionDigits: 0 })}`,
+                valueClassName: 'text-emerald-400',
+              },
+              {
+                id: 'out',
+                label: 'Total Outflows',
+                value: `-$${totalOut.toLocaleString(undefined, { maximumFractionDigits: 0 })}`,
+                valueClassName: 'text-rose-400',
+              },
+            ]}
+          />
         </div>
       )}
 
       {!isH1 && (
-        <div className="pt-2 border-t border-[#27272A]/80 text-xs text-[#A1A1AA] flex items-center justify-between">
-          <span>Transactions analyzed: {transactions.length}</span>
-          <span className={net >= 0 ? "text-emerald-400 font-medium" : "text-rose-400 font-medium"}>
-            {net >= 0 ? "Positive Net Flow" : "Negative Flow"}
-          </span>
-        </div>
+        <CardFooter
+          density={layoutDensity}
+          left={`Transactions analyzed: ${transactions.length}`}
+          right={
+            <span className={net >= 0 ? "text-emerald-400 font-medium" : "text-rose-400 font-medium"}>
+              {net >= 0 ? "Positive Flow" : "Negative Flow"}
+            </span>
+          }
+        />
       )}
     </div>
   );
@@ -703,45 +718,60 @@ export const HysaYieldCalculatorCard: React.FC<CardProps> = ({ cardHeight, layou
   const estMonthlyYield = totalSavings * (Math.pow(1 + apy / 100, 1 / 12) - 1);
 
   return (
-    <div className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2 min-w-0">
-          <div className="w-7 h-7 rounded-lg bg-teal-500/10 flex items-center justify-center shrink-0">
-            <Banknote className="w-4 h-4 text-teal-400" />
+    <div className={clsx("w-full h-full flex flex-col justify-between min-h-0 overflow-hidden select-text", padding)}>
+      <div className="flex items-center justify-between gap-2 shrink-0 min-w-0">
+        <div className="flex items-center gap-2 min-w-0 flex-1">
+          <div className={clsx("rounded-lg bg-teal-500/10 flex items-center justify-center shrink-0", isH1 ? "w-6 h-6" : "w-7 h-7")}>
+            <Banknote className="w-3.5 h-3.5 text-teal-400" />
           </div>
-          <div>
+          <div className="min-w-0 flex-1">
             <span className={clsx("text-xs md:text-sm font-medium truncate block", THEME.textSecondary)}>HYSA Yield Accrual</span>
             {!isH1 && (
-              <span className="text-[10px] text-teal-400 font-medium">
+              <span className="text-[10px] text-teal-400 font-medium truncate block">
                 {hasSavings ? `${primaryAccount.name} · ~${apy}% APY` : 'No Savings Account Synced'}
               </span>
             )}
           </div>
         </div>
         <div className="text-right shrink-0">
-          <span className={clsx(isH1 ? "text-base sm:text-lg" : "text-lg sm:text-xl", "font-bold text-teal-400")}>
-            {hasSavings ? `+$${estMonthlyYield.toFixed(2)}/mo` : '$0.00'}
+          <span className={clsx(isH1 ? "text-sm sm:text-base" : "text-base sm:text-lg", "font-bold text-teal-400 tabular-nums")}>
+            {hasSavings ? `+$${estMonthlyYield.toFixed(0)}/mo` : '$0'}
           </span>
-          {!isH1 && <span className="text-[10px] text-[#71717A] block">{hasSavings ? "estimated interest" : "no balance"}</span>}
+          {!isH1 && <span className="text-[10px] text-[#71717A] block">{hasSavings ? "est. interest" : "no balance"}</span>}
         </div>
       </div>
 
       {hasSavings ? (
         isH1 ? (
-          <div className="flex items-center justify-between text-xs my-auto tabular-nums">
-            <span className="text-[#A1A1AA]">Savings: <strong className="text-teal-400">${totalSavings.toLocaleString(undefined, { maximumFractionDigits: 0 })}</strong></span>
-            <span className="text-[#A1A1AA]">12-Mo Est: <strong className="text-[#F4F4F5]">+${estAnnualYield.toFixed(2)}</strong></span>
+          <div className="flex items-center justify-between gap-1.5 text-[10.5px] @card-std:text-xs my-auto tabular-nums min-w-0">
+            <span className="inline-flex items-center gap-0.5 min-w-0 truncate text-[#A1A1AA]">
+              <span className="shrink-0">Sav:</span>
+              <strong className="text-teal-400 truncate">${totalSavings.toLocaleString(undefined, { maximumFractionDigits: 0 })}</strong>
+            </span>
+            <span className="inline-flex items-center gap-0.5 shrink-0 text-[#A1A1AA] whitespace-nowrap">
+              <span>12M:</span>
+              <strong className="text-[#F4F4F5]">+${estAnnualYield.toFixed(0)}</strong>
+            </span>
           </div>
         ) : (
-          <div className="grid grid-cols-2 gap-2 text-xs my-auto">
-            <div className="p-2 rounded-lg bg-[#18181B] border border-[#27272A] w-full">
-              <span className="text-[10px] text-[#71717A] uppercase font-semibold block">Savings Balance</span>
-              <span className="text-sm sm:text-base font-bold text-teal-400 tabular-nums">${totalSavings.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
-            </div>
-            <div className="p-2 rounded-lg bg-[#18181B] border border-[#27272A] w-full">
-              <span className="text-[10px] text-[#71717A] uppercase font-semibold block">12-Mo Projected Yield</span>
-              <span className="text-sm sm:text-base font-bold text-[#F4F4F5] tabular-nums">+${estAnnualYield.toFixed(2)}</span>
-            </div>
+          <div className="my-auto rounded-xl bg-[var(--pf-surface-alt)]/75 border border-[var(--pf-border)] py-2 px-1">
+            <CardMetricStrip
+              divided
+              items={[
+                {
+                  id: 'bal',
+                  label: 'Savings Balance',
+                  value: `$${totalSavings.toLocaleString(undefined, { maximumFractionDigits: 0 })}`,
+                  valueClassName: 'text-teal-400',
+                },
+                {
+                  id: 'yield',
+                  label: '12-Mo Est. Yield',
+                  value: `+$${estAnnualYield.toLocaleString(undefined, { maximumFractionDigits: 0 })}`,
+                  valueClassName: 'text-[var(--pf-ink)]',
+                },
+              ]}
+            />
           </div>
         )
       ) : (
@@ -750,22 +780,23 @@ export const HysaYieldCalculatorCard: React.FC<CardProps> = ({ cardHeight, layou
             No High-Yield Savings account linked
           </div>
         ) : (
-          <div className="p-3 rounded-xl bg-[#18181B] border border-[#27272A] my-auto text-xs text-[#A1A1AA] space-y-1">
-            <span className="text-white font-medium block">No High-Yield Savings Account Linked</span>
-            <span className="text-[11px] block">
+          <div className="p-2.5 rounded-xl bg-[#18181B] border border-[#27272A] my-auto text-xs text-[#A1A1AA] space-y-1">
+            <span className="text-white font-medium block truncate">No High-Yield Savings Account Linked</span>
+            <span className="text-[11px] block truncate">
               {accounts.length > 0
-                ? `Connected banks (${accounts.length} accounts) do not include a designated savings account.`
-                : 'Link your bank via Configure to calculate interest and yield automatically.'}
+                ? `Connected banks (${accounts.length} accounts) do not include a savings account.`
+                : 'Link your bank via Configure to calculate yield automatically.'}
             </span>
           </div>
         )
       )}
 
       {!isH1 && (
-        <div className="pt-2 border-t border-[#27272A]/80 text-xs text-[#A1A1AA] flex items-center justify-between pb-1">
-          <span>{hasSavings ? `Accruing interest on $${totalSavings.toLocaleString(undefined, { maximumFractionDigits: 0 })}` : 'No yield calculation'}</span>
-          <span className="text-teal-400 font-semibold">{hasSavings ? `~${apy}% APY` : '0 accounts'}</span>
-        </div>
+        <CardFooter
+          density={layoutDensity}
+          left={hasSavings ? `Accruing on $${totalSavings.toLocaleString(undefined, { maximumFractionDigits: 0 })}` : 'No yield calculation'}
+          right={<span className="text-teal-400 font-semibold">{hasSavings ? `~${apy}% APY` : '0 accts'}</span>}
+        />
       )}
     </div>
   );
@@ -838,7 +869,7 @@ export const CashBurnBreakdownDetailCard: React.FC<CardProps & { setActiveTab?: 
       </div>
 
       {/* Band 2: Canonical Top-Left Hero Burn Rate */}
-      <div className={clsx(getKpiAmountOffsetClass(layoutDensity), "flex items-baseline justify-between gap-2 shrink-0 min-w-0", !isH1 && "mb-1.5")}>
+      <div className={clsx(getKpiAmountOffsetClass(layoutDensity), "flex items-baseline justify-between gap-2 shrink-0 min-w-0", !isH1 && (isH2 ? "mb-1" : "mb-1.5"))}>
         <div className="inline-flex items-baseline min-w-0">
           <CurrencyDisplay
             value={avgMonthlyBurn}
@@ -851,51 +882,48 @@ export const CashBurnBreakdownDetailCard: React.FC<CardProps & { setActiveTab?: 
         </div>
         {!isH1 && (
           <span className="text-[10px] text-[var(--pf-ink-muted)] shrink-0">
-            <span className="hidden sm:inline">1-Year Monthly Avg</span>
-            <span className="sm:hidden">Monthly Avg</span>
+            <span className="hidden @card-std:inline">1-Year Monthly Avg</span>
+            <span className="@card-std:hidden">Monthly Avg</span>
           </span>
         )}
       </div>
 
       {/* Main Content Area */}
       {isH1 ? (
-        <div className="mt-auto pt-0.5 flex items-center justify-between text-[10.5px] sm:text-[11px] leading-tight tabular-nums shrink-0">
-          <span className="text-[var(--pf-ink-muted)] truncate">Fixed: <strong className="text-[var(--pf-ink)] font-medium">${fixedOutflow.toLocaleString(undefined, { maximumFractionDigits: 0 })}/mo</strong></span>
-          <span className="text-[var(--pf-ink-muted)] truncate">Variable: <strong className="text-[var(--pf-ochre-ink)] font-medium">${variableOutflow.toLocaleString(undefined, { maximumFractionDigits: 0 })}/mo</strong></span>
+        <div className="mt-auto pt-0.5 flex items-center justify-between gap-1.5 text-[10.5px] sm:text-[11px] leading-tight tabular-nums shrink-0 min-w-0">
+          <span className="text-[var(--pf-ink-muted)] truncate">Fix: <strong className="text-[var(--pf-ink)] font-medium">${fixedOutflow.toLocaleString(undefined, { maximumFractionDigits: 0 })}</strong><span className="hidden @card-narrow:inline">/mo</span></span>
+          <span className="text-[var(--pf-ink-muted)] truncate">Var: <strong className="text-[var(--pf-ochre-ink)] font-medium">${variableOutflow.toLocaleString(undefined, { maximumFractionDigits: 0 })}</strong><span className="hidden @card-narrow:inline">/mo</span></span>
         </div>
       ) : isH2 ? (
         /* Height 2: Unified Macro Summary + Proportion Bar + Single-Line Primary Driver (Zero Clipping) */
-        <div className="flex-1 min-h-0 flex flex-col justify-between gap-1.5 overflow-hidden">
+        <div className="flex-1 min-h-0 flex flex-col justify-between gap-1 overflow-hidden">
           {/* Unified Fixed / Variable Summary + Proportion Bar */}
-          <div className={clsx("rounded-[8px] bg-[var(--pf-surface-alt)]/75 border border-[var(--pf-border)] shrink-0", isCompact ? "px-2 py-1.5 space-y-1.5" : "px-2.5 py-2 space-y-2")}>
-            <div className="grid grid-cols-3 divide-x divide-[var(--pf-border)] text-center tabular-nums">
-              <div className="px-1 min-w-0">
-                <span className="inline-flex items-center justify-center gap-1 text-[10px] text-[var(--pf-ink-muted)] font-medium max-w-full">
-                  <span className="w-1.5 h-1.5 rounded-full bg-[var(--pf-neg)] shrink-0" />
-                  <span className="truncate">Fixed / Essential</span>
-                </span>
-                <span className="block text-xs sm:text-[13px] font-semibold text-[var(--pf-neg-ink)] leading-tight mt-0.5 truncate">
-                  ${fixedOutflow.toLocaleString(undefined, { maximumFractionDigits: 0 })}/mo
-                </span>
-              </div>
-              <div className="px-1 min-w-0">
-                <span className="inline-flex items-center justify-center gap-1 text-[10px] text-[var(--pf-ink-muted)] font-medium max-w-full">
-                  <span className="w-1.5 h-1.5 rounded-full bg-[var(--pf-ochre)] shrink-0" />
-                  <span className="truncate">Variable Spend</span>
-                </span>
-                <span className="block text-xs sm:text-[13px] font-semibold text-[var(--pf-ochre-ink)] leading-tight mt-0.5 truncate">
-                  ${variableOutflow.toLocaleString(undefined, { maximumFractionDigits: 0 })}/mo
-                </span>
-              </div>
-              <div className="px-1 min-w-0">
-                <span className="block text-[10px] text-[var(--pf-ink-muted)] font-medium truncate">
-                  Fixed Share
-                </span>
-                <span className="block text-xs sm:text-[13px] font-semibold text-[var(--pf-pos-ink)] leading-tight mt-0.5">
-                  {fixedSharePct.toFixed(0)}%
-                </span>
-              </div>
-            </div>
+          <div className={clsx("rounded-[8px] bg-[var(--pf-surface-alt)]/75 border border-[var(--pf-border)] shrink-0", isCompact ? "px-2 py-1 space-y-1" : "px-2.5 py-1.5 space-y-1.5")}>
+            <CardMetricStrip
+              divided
+              items={[
+                {
+                  id: 'fixed',
+                  label: 'Fixed / Essential',
+                  dotColor: 'var(--pf-neg)',
+                  value: `$${fixedOutflow.toLocaleString(undefined, { maximumFractionDigits: 0 })}/mo`,
+                  valueClassName: 'text-[var(--pf-neg-ink)]',
+                },
+                {
+                  id: 'variable',
+                  label: 'Variable Spend',
+                  dotColor: 'var(--pf-ochre)',
+                  value: `$${variableOutflow.toLocaleString(undefined, { maximumFractionDigits: 0 })}/mo`,
+                  valueClassName: 'text-[var(--pf-ochre-ink)]',
+                },
+                {
+                  id: 'share',
+                  label: 'Fixed Share',
+                  value: `${fixedSharePct.toFixed(0)}%`,
+                  valueClassName: 'text-[var(--pf-pos-ink)]',
+                },
+              ]}
+            />
 
             <div className="w-full h-1.5 rounded-full bg-[var(--pf-surface)] overflow-hidden">
               <div className="pf-meter-bar w-full h-full flex gap-0.5">
@@ -913,7 +941,7 @@ export const CashBurnBreakdownDetailCard: React.FC<CardProps & { setActiveTab?: 
 
           {/* Primary Outflow Driver Highlight (Single-Row, Never Clips) */}
           {sortedCategories.length > 0 && (
-            <div className={clsx("rounded-[8px] bg-[var(--pf-surface-alt)]/55 border border-[var(--pf-border)] flex items-center justify-between gap-2 text-xs shrink-0 min-w-0", isCompact ? "px-2 py-1" : "px-2.5 py-1.5")}>
+            <div className={clsx("rounded-[8px] bg-[var(--pf-surface-alt)]/55 border border-[var(--pf-border)] flex items-center justify-between gap-2 text-xs shrink-0 min-w-0", isCompact ? "px-2 py-0.5" : "px-2.5 py-1")}>
               <div className="flex items-center gap-1.5 min-w-0">
                 <span className="text-[9.5px] text-[var(--pf-ink-muted)] uppercase tracking-wider font-semibold shrink-0">
                   Top Driver
@@ -927,7 +955,7 @@ export const CashBurnBreakdownDetailCard: React.FC<CardProps & { setActiveTab?: 
                 <span className="font-semibold text-[var(--pf-ochre-ink)]">
                   ${sortedCategories[0].monthlyAvg.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}/mo
                 </span>
-                <span className="text-[10px] text-[var(--pf-ink-muted)] hidden sm:inline">
+                <span className="text-[10px] text-[var(--pf-ink-muted)] hidden @card-std:inline">
                   ({sortedCategories[0].pct.toFixed(0)}% of 1-yr burn)
                 </span>
               </div>
@@ -935,19 +963,22 @@ export const CashBurnBreakdownDetailCard: React.FC<CardProps & { setActiveTab?: 
           )}
 
           {/* Footer note */}
-          <div className="pt-1 border-t border-[var(--pf-border)] flex items-center justify-between gap-2 text-[10px] sm:text-[11px] text-[var(--pf-ink-muted)] shrink-0">
-            <span className="truncate">Zero double-counting · Trailing 1-year monthly avg</span>
-            {setActiveTab && (
-              <button
-                type="button"
-                onClick={() => setActiveTab("spending")}
-                className="text-[var(--pf-ochre-ink)] hover:underline font-medium cursor-pointer transition-colors flex items-center gap-0.5 shrink-0"
-              >
-                <span>Full Analysis</span>
-                <ArrowUpRight className="w-3 h-3" />
-              </button>
-            )}
-          </div>
+          <CardFooter
+            density={layoutDensity}
+            left="Zero double-counting · Trailing 1-year monthly avg"
+            right={
+              setActiveTab ? (
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("spending")}
+                  className="text-[var(--pf-ochre-ink)] hover:underline font-medium cursor-pointer transition-colors flex items-center gap-0.5 shrink-0"
+                >
+                  <span>Full Analysis</span>
+                  <ArrowUpRight className="w-3 h-3" />
+                </button>
+              ) : undefined
+            }
+          />
         </div>
       ) : (
         /* Height 3 & 4: Dynamically sized categories without internal scrolling */

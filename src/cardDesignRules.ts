@@ -1,0 +1,141 @@
+/**
+ * Single Source of Truth for ALL Current and Future Dashboard Cards.
+ *
+ * LIVING RULES PROTOCOL:
+ * Any visual, spacing, alignment, typography, dot/icon, height-budget, or width-tier
+ * preference change MUST be made here (and/or in CardPrimitives.tsx / src/index.css)
+ * first so that every existing card updates automatically and every future card inherits
+ * the exact same contract. Both `scripts/check-card-rules.mjs` and `scripts/audit-cards.mjs`
+ * enforce the rules defined here.
+ */
+
+export type CardHeightUnit = 1 | 2 | 3 | 4;
+export type CardWidthTier = 'micro' | 'narrow' | 'standard' | 'wide';
+export type NormalizedDensity = 'compact' | 'comfortable' | 'spacious';
+
+export const CARD_DESIGN_RULES = {
+  /**
+   * Real rendered card width breakpoints (px) for `@container/card`:
+   * - micro    (< 220px): Mobile 2-up H1 tiles (~168px on 375px iPhone)
+   * - narrow   (220–339px): 1024px 1/3 (~226px), 1280px 1/3 (~312px), 768px 1/2 (~328px)
+   * - standard (340–519px): 1440px 1/3 (~365px), 1024px/1280px 1/2 (~350–478px), mobile 1-up
+   * - wide     (>= 520px): 1440px 1/2 (~558px), all `large` desktop/tablet cards
+   */
+  containerTiers: {
+    narrowPx: 220,
+    standardPx: 340,
+    widePx: 520,
+  },
+
+  /**
+   * Stat-strip / legend sub-section rules (applied globally across Breakdown & Summary cards).
+   * - `showDots: false` matches the clean centered stat strip aesthetic (no category dots).
+   * - `align: 'center'` centers labels, percentages, and values inside each grid cell.
+   * - Even when `showDots` is toggled true in the future, labels always render inside a
+   *   uniform `flex items-center justify-center min-h-[1.125rem]` container so sibling cells
+   *   never suffer inline-flex vs. block baseline drift.
+   */
+  statStrip: {
+    showDots: false,
+    align: 'center' as 'center' | 'start',
+    labelClass: 'text-[10px] leading-[1.3] font-medium text-[var(--pf-ink-muted)]',
+    valueClass: 'text-sm md:text-[13px] font-semibold leading-tight tabular-nums',
+  },
+
+  /**
+   * Mobile-only (< 768px) Option A Readability & Uniformity Rules.
+   * Desktop (>= 768px) layouts remain completely untouched.
+   * - `singleColumnStack: true`: Every card (`small`, `medium`, `large`) spans full width
+   *   (`col-span-12`) below `md:` so mobile never squeezes cards into ~170px 2-up tiles.
+   * - `compactLargeCurrency: false`: Preserves full decimal precision (e.g. `.70`) on
+   *   single-column mobile cards so balances match desktop formatting uniformly.
+   * - `heroSizeClass`: Lifts mobile hero balances to `24px` while preserving `27.6px` on desktop.
+   */
+  mobile: {
+    singleColumnStack: true,
+    compactLargeCurrency: false,
+    heroSizeClass: 'text-[24px] sm:text-[25px] md:text-[27.6px]',
+    h1MinHeightPx: {
+      compact: 96,
+      comfortable: 108,
+      spacious: 124,
+    },
+  },
+
+  /**
+   * Canonical Band 1 (Card Header) typography & icon badge sizing.
+   */
+  header: {
+    titleClassH1: 'text-[14.5px] md:text-xs font-medium text-[var(--pf-ink-sec)] leading-tight truncate',
+    titleClassDefault: 'text-[15px] md:text-[13px] font-semibold text-[var(--pf-ink)] leading-tight truncate',
+    iconBadgeH1: 'w-6 h-6 rounded-[6px]',
+    iconBadgeDefault: 'w-7 h-7 rounded-[7px]',
+  },
+
+  /**
+   * Canonical Band 4 (Card Footer) typography & hairline divider.
+   */
+  footer: {
+    containerClass:
+      'pt-1 border-t border-[var(--pf-border)] flex items-center justify-between gap-2 text-[10px] sm:text-[11px] leading-tight text-[var(--pf-ink-muted)] shrink-0 min-w-0',
+  },
+
+  /**
+   * Hard invariants enforced by automated checks (`check:cards` & `audit:cards`).
+   */
+  invariants: {
+    zeroNestedVerticalScroll: true,
+    requirePortalForFixedOverlays: true,
+    maxSiblingStatDriftPx: 1.5,
+    maxCrossCardBaselineDriftPx: 2.0,
+    maxOverflowTolerancePx: 2.0,
+  },
+} as const;
+
+export function getCardHeaderTitleClass(height: CardHeightUnit): string {
+  return height === 1
+    ? CARD_DESIGN_RULES.header.titleClassH1
+    : CARD_DESIGN_RULES.header.titleClassDefault;
+}
+
+export function getCardIconBadgeClass(height: CardHeightUnit): string {
+  return height === 1
+    ? CARD_DESIGN_RULES.header.iconBadgeH1
+    : CARD_DESIGN_RULES.header.iconBadgeDefault;
+}
+
+/**
+ * Deterministic row-clamping budget for list, breakdown, and ledger cards across
+ * all heights (H1–H4) and densities (`compact | comfortable | spacious`) so rows
+ * never clip at the bottom edge of a card or require internal vertical scrolling.
+ */
+export function getCardRowBudget(
+  height: CardHeightUnit,
+  density: NormalizedDensity,
+  options?: {
+    hasHero?: boolean;
+    hasSummaryStrip?: boolean;
+    hasFooter?: boolean;
+    rowHeightPx?: number;
+  }
+): number {
+  if (height === 1) return 0;
+
+  // Approximate desktop card heights per (height, density) matching getCardHeightPx
+  const totalHeight =
+    density === 'compact'
+      ? [100, 214, 328, 442][height - 1]
+      : density === 'spacious'
+        ? [130, 284, 438, 592][height - 1]
+        : [115, 250, 385, 520][height - 1];
+
+  const verticalPadding = density === 'compact' ? 24 : density === 'spacious' ? 36 : 32;
+  const headerReserve = 32;
+  const heroReserve = options?.hasHero ? (density === 'compact' ? 36 : 44) : 0;
+  const stripReserve = options?.hasSummaryStrip ? (density === 'compact' ? 54 : 62) : 0;
+  const footerReserve = options?.hasFooter ? 24 : 0;
+  const rowStep = options?.rowHeightPx ?? (density === 'compact' ? 36 : 42);
+
+  const available = totalHeight - verticalPadding - headerReserve - heroReserve - stripReserve - footerReserve;
+  return Math.max(1, Math.floor(available / rowStep));
+}

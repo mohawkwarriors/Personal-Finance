@@ -20,6 +20,7 @@ import {
   usePrefersReducedMotion,
 } from '../lib/motionConfig';
 import {
+  CARD_DESIGN_RULES,
   CardId,
   CardSize,
   CardHeight,
@@ -415,34 +416,40 @@ const MemoizedCardSlot = React.memo<MemoizedCardSlotProps>(
     const cardWaveAttr =
       revealState.chartWave > 0 ? (revealState.chartWave % 2 === 1 ? 'a' : 'b') : undefined;
 
-    // In Mobile, scale base heights by card category (2-up KPI, compact non-chart flow, or chart/graphic)
+    // In Mobile, scale base heights by card category (Option A full-width H1, non-chart flow, or chart/graphic)
     // and active density so sparse cards hug content cleanly while chart cards keep balanced proportions.
     let baseHeightPx = heightPx;
     if (isMobile) {
       const hasChart = isGraphicOrChartCard(cardId, height);
       if (height === 1) {
-        if (activeDensity === 'compact') baseHeightPx = mobileTwoUp ? 86 : 92;
-        else if (activeDensity === 'spacious') baseHeightPx = mobileTwoUp ? 110 : 120;
-        else baseHeightPx = mobileTwoUp ? 96 : 104;
+        if (CARD_DESIGN_RULES.mobile.singleColumnStack) {
+          baseHeightPx = CARD_DESIGN_RULES.mobile.h1MinHeightPx[activeDensity];
+        } else if (activeDensity === 'compact') {
+          baseHeightPx = mobileTwoUp ? 86 : 92;
+        } else if (activeDensity === 'spacious') {
+          baseHeightPx = mobileTwoUp ? 110 : 120;
+        } else {
+          baseHeightPx = mobileTwoUp ? 96 : 104;
+        }
       } else if (hasChart) {
         if (activeDensity === 'compact') {
-          baseHeightPx = height === 2 ? 216 : height === 3 ? 296 : 368;
+          baseHeightPx = height === 2 ? 224 : height === 3 ? 304 : 376;
         } else if (activeDensity === 'spacious') {
-          baseHeightPx = height === 2 ? 268 : height === 3 ? 366 : 452;
+          baseHeightPx = height === 2 ? 276 : height === 3 ? 374 : 460;
         } else {
-          baseHeightPx = height === 2 ? 236 : height === 3 ? 326 : 404;
+          baseHeightPx = height === 2 ? 248 : height === 3 ? 338 : 416;
         }
       } else if (cardId === 'nw_card_total_assets') {
         // Reserve accurate mobile height for lazy-loaded Total Assets breakdown to keep mobile CLS < 0.02
-        baseHeightPx = activeDensity === 'compact' ? 184 : activeDensity === 'spacious' ? 224 : 200;
+        baseHeightPx = activeDensity === 'compact' ? 192 : activeDensity === 'spacious' ? 232 : 208;
       } else if (cardId === 'nw_card_total_liabilities') {
         // Reserve accurate mobile height for lazy-loaded Total Liabilities breakdown to keep mobile CLS < 0.02
-        baseHeightPx = activeDensity === 'compact' ? 138 : activeDensity === 'spacious' ? 168 : 150;
+        baseHeightPx = activeDensity === 'compact' ? 144 : activeDensity === 'spacious' ? 174 : 156;
       } else {
         // Non-chart stacked H2-H4 cards size naturally to content with clean density floors
-        if (activeDensity === 'compact') baseHeightPx = 100;
-        else if (activeDensity === 'spacious') baseHeightPx = 128;
-        else baseHeightPx = 112;
+        if (activeDensity === 'compact') baseHeightPx = 104;
+        else if (activeDensity === 'spacious') baseHeightPx = 132;
+        else baseHeightPx = 116;
       }
     }
 
@@ -454,6 +461,9 @@ const MemoizedCardSlot = React.memo<MemoizedCardSlotProps>(
     return (
       <div
         ref={cardRef}
+        data-card-id={cardId}
+        data-card-height={height}
+        data-card-size={size}
         data-card-index={index}
         data-card-enter={cardEnterAttr}
         data-card-wave={cardWaveAttr}
@@ -466,7 +476,7 @@ const MemoizedCardSlot = React.memo<MemoizedCardSlotProps>(
         onDragEnd={isEditMode ? onDragEnd : undefined}
         className={clsx(
           colSpan,
-          "bento-card group relative rounded-[10px] border flex flex-col overflow-hidden bg-[var(--pf-surface)]",
+          "bento-card @container/card group relative rounded-[10px] border flex flex-col overflow-hidden bg-[var(--pf-surface)]",
           isEditMode
             ? "border-[var(--pf-accent)]/60 select-none ring-1 ring-[var(--pf-accent)]/30"
             : "border-[var(--pf-border)] hover:border-[var(--pf-border-strong)]",
@@ -1401,14 +1411,11 @@ export const TabCardRenderer = React.memo(function TabCardRenderer({
     [onChangeLayout]
   );
 
-  // Compute orphan-safe mobile 2-up pairing for contiguous runs of small H1 cards when Edit Mode is OFF:
-  // - Single lone small H1 card -> stays col-span-12 (no 50% empty gap on Cash / Investments)
-  // - Even run (2, 4, 6...) -> all cards pair neatly into col-span-6 rows
-  // - Odd run >= 3 (e.g. 3 on Retirement) -> first card is col-span-12 hero, remaining pairs are col-span-6
-  // - Edit Mode ON -> empty set (all cards expand to col-span-12 on mobile for full-width edit controls)
+  // Option A Mobile Single-Column Stack: when CARD_DESIGN_RULES.mobile.singleColumnStack is true,
+  // all cards span col-span-12 below md (768px) across every tab so titles & balances stay readable.
   const mobileTwoUpIndices = useMemo(() => {
     const paired = new Set<number>();
-    if (isEditMode) return paired;
+    if (CARD_DESIGN_RULES.mobile.singleColumnStack || isEditMode) return paired;
 
     let runStart = -1;
     const flushRun = (endExclusive: number) => {
@@ -1494,10 +1501,10 @@ export const TabCardRenderer = React.memo(function TabCardRenderer({
             className={clsx(
               "grid grid-cols-12 items-stretch",
               activeDensity === 'compact'
-                ? "gap-2 sm:gap-3.5"
+                ? "gap-2.5 sm:gap-3.5"
                 : activeDensity === 'spacious'
-                ? "gap-3.5 sm:gap-6"
-                : "gap-2.5 sm:gap-5",
+                ? "gap-4 sm:gap-6"
+                : "gap-3 sm:gap-5",
               "grid-flow-dense",
               isMobile
                 ? "auto-rows-auto"

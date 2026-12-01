@@ -5,6 +5,7 @@ import {
 } from 'lucide-react';
 import clsx from 'clsx';
 import { CardHeight, CardSize, getCardPadding } from '../../layoutConfig';
+import { CardMetricStrip } from '../cards/CardPrimitives';
 import { calculateCategorySpending, calculateTrailingYearMonthlyBurn, cleanTransactionName, isTrueIncomeTransaction, isEligibleSpendTransaction } from '../../lib/transactionUtils';
 
 interface CardProps {
@@ -137,29 +138,31 @@ export const CategoryBudgetGuardCard: React.FC<CardProps> = ({
   });
 
   return (
-    <div className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
+    <div className={clsx("w-full h-full flex flex-col justify-between select-text min-w-0", padding)}>
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 shrink-0">
-        <div className="flex items-center gap-2 min-w-0">
+      <div className="flex items-center justify-between gap-1.5 shrink-0 min-w-0">
+        <div className="flex items-center gap-2 min-w-0 flex-1">
           <div className="w-7 h-7 rounded-lg bg-orange-500/10 flex items-center justify-center shrink-0">
             <Gauge className="w-4 h-4 text-orange-400" />
           </div>
-          <div>
-            <div className="flex items-center gap-1.5">
-              <span className="text-xs md:text-sm font-semibold text-[#F4F4F5]">Budget Caps & Pacing</span>
-              <span className="text-[10px] px-1.5 py-0.5 rounded font-medium bg-amber-500/10 text-amber-400 border border-amber-500/30">
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <span className="text-xs md:text-sm font-semibold text-[#F4F4F5] truncate">Budget Caps &amp; Pacing</span>
+              <span className="hidden @card-std:inline-block text-[10px] px-1.5 py-0.5 rounded font-medium bg-amber-500/10 text-amber-400 border border-amber-500/30 shrink-0 whitespace-nowrap">
                 Day {dayOfMonth}/{daysInMonth}
               </span>
             </div>
-            <p className={clsx("text-[11px] truncate", THEME.textSecondary)}>
-              ${totalSpent.toLocaleString()} of ${totalCap.toLocaleString()} cap ({totalPct.toFixed(0)}% used)
-            </p>
+            {!isH1 && (
+              <p className={clsx("text-[11px] truncate", THEME.textSecondary)}>
+                ${totalSpent.toLocaleString()} of ${totalCap.toLocaleString()} ({totalPct.toFixed(0)}%)
+              </p>
+            )}
           </div>
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
           {!isH1 && categories.length > 0 && (
-            <div className="flex items-center bg-[#27272A] p-0.5 rounded-lg border border-[#3F3F46]/60 text-xs">
+            <div className="hidden @card-wide:flex items-center bg-[#27272A] p-0.5 rounded-lg border border-[#3F3F46]/60 text-xs">
               {(['all', 'alert', 'safe'] as const).map((mode) => (
                 <button
                   type="button"
@@ -176,45 +179,47 @@ export const CategoryBudgetGuardCard: React.FC<CardProps> = ({
               ))}
             </div>
           )}
-          <div className="text-right shrink-0 hidden sm:block">
-            <span className={clsx(totalRemaining >= 0 ? "text-emerald-400" : "text-rose-400", "font-bold text-sm")}>
+          <div className="text-right shrink-0">
+            <span className={clsx(totalRemaining >= 0 ? "text-emerald-400" : "text-rose-400", "font-bold text-xs @card-std:text-sm tabular-nums whitespace-nowrap")}>
               ${Math.abs(totalRemaining).toLocaleString()}
             </span>
-            <span className="text-[10px] text-[#A1A1AA] block">{totalRemaining >= 0 ? 'buffer left' : 'over cap'}</span>
+            {!isH1 && (
+              <span className="hidden @card-std:block text-[10px] text-[#A1A1AA]">{totalRemaining >= 0 ? 'buffer' : 'over'}</span>
+            )}
           </div>
         </div>
       </div>
 
       {/* Content */}
       {categories.length === 0 ? (
-        <div className="p-3 rounded-xl bg-[#18181B] border border-[#27272A] my-auto text-xs text-[#A1A1AA] space-y-1">
+        <div className="p-2.5 rounded-xl bg-[#18181B] border border-[#27272A] my-auto text-xs text-[#A1A1AA] space-y-0.5">
           <span className="text-white font-medium block">No Outflows Tracked</span>
-          <span className="text-[11px] block">No category expenses recorded yet in connected accounts.</span>
+          <span className="text-[11px] block truncate">No category expenses recorded yet.</span>
         </div>
       ) : isH1 ? (
-        <div className="my-auto flex items-center justify-between text-xs gap-3">
-          <div className="flex-1">
-            <div className="flex justify-between text-[11px] mb-1">
-              <span className="text-[#A1A1AA]">Velocity:</span>
-              <span className="text-emerald-400 font-semibold">${Math.max(0, totalRemaining / Math.max(1, daysInMonth - dayOfMonth)).toFixed(0)}/day buffer</span>
+        <div className="my-auto flex items-center justify-between text-[11px] gap-2 min-w-0">
+          <div className="flex-1 min-w-0">
+            <div className="flex justify-between gap-1 text-[10px] mb-1 min-w-0">
+              <span className="text-[#A1A1AA] truncate">Buffer:</span>
+              <span className="text-emerald-400 font-semibold shrink-0 tabular-nums">${Math.max(0, totalRemaining / Math.max(1, daysInMonth - dayOfMonth)).toFixed(0)}/day</span>
             </div>
-            <div className="w-full bg-[#27272A] h-2 rounded-full overflow-hidden">
+            <div className="w-full bg-[#27272A] h-1.5 rounded-full overflow-hidden">
               <div className="bg-gradient-to-r from-emerald-500 via-amber-500 to-rose-500 h-full rounded-full" style={{ width: `${Math.min(100, totalPct)}%` }} />
             </div>
           </div>
-          <span className="text-xs font-semibold text-emerald-400 shrink-0">{categories.length} tracked</span>
+          <span className="hidden @card-std:inline text-xs font-semibold text-emerald-400 shrink-0">{categories.length} tracked</span>
         </div>
       ) : (
-        <div className="my-auto space-y-2 py-1 overflow-hidden flex-1 min-h-0">
-          {filteredCategories.slice(0, isH4 ? 7 : isH3 ? 4 : 2).map((cat) => (
-            <div key={cat.id} className="space-y-1">
-              <div className="flex justify-between items-center text-xs">
-                <span className="text-[#F4F4F5] font-medium flex items-center gap-1.5">
-                  <span className="w-2 h-2 rounded-full" style={{ backgroundColor: cat.color }} />
-                  {cat.name}
+        <div className="my-auto space-y-1.5 py-1 overflow-hidden flex-1 min-h-0 min-w-0">
+          {filteredCategories.slice(0, isH4 ? 6 : isH3 ? 4 : 2).map((cat) => (
+            <div key={cat.id} className="space-y-1 min-w-0">
+              <div className="flex justify-between items-center gap-2 text-xs min-w-0">
+                <span className="text-[#F4F4F5] font-medium flex items-center gap-1.5 min-w-0 truncate">
+                  <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: cat.color }} />
+                  <span className="truncate">{cat.name}</span>
                 </span>
-                <span className={clsx(cat.overPaced ? "text-rose-400 font-semibold" : "text-[#A1A1AA]")}>
-                  ${Math.round(cat.spent).toLocaleString()} / ${cat.cap.toLocaleString()} ({cat.pacing.toFixed(0)}%)
+                <span className={clsx("shrink-0 tabular-nums whitespace-nowrap text-[11px]", cat.overPaced ? "text-rose-400 font-semibold" : "text-[#A1A1AA]")}>
+                  ${Math.round(cat.spent).toLocaleString()} / ${cat.cap.toLocaleString()}
                 </span>
               </div>
               <div className="w-full bg-[#27272A] h-1.5 rounded-full overflow-hidden">
@@ -232,9 +237,9 @@ export const CategoryBudgetGuardCard: React.FC<CardProps> = ({
       )}
 
       {!isH1 && (
-        <div className="pt-2 border-t border-[#27272A]/80 flex items-center justify-between text-[11px] text-[#A1A1AA] shrink-0">
-          <span>Safe Daily Burn for Remaining Days:</span>
-          <span className="text-emerald-400 font-bold">${Math.max(0, totalRemaining / Math.max(1, daysInMonth - dayOfMonth)).toFixed(2)}/day</span>
+        <div className="pt-1.5 border-t border-[#27272A]/80 flex items-center justify-between gap-2 text-[11px] text-[#A1A1AA] shrink-0 min-w-0">
+          <span className="truncate">Safe Daily Burn:</span>
+          <span className="text-emerald-400 font-bold shrink-0 tabular-nums whitespace-nowrap">${Math.max(0, totalRemaining / Math.max(1, daysInMonth - dayOfMonth)).toFixed(2)}/day</span>
         </div>
       )}
     </div>
@@ -292,28 +297,30 @@ export const BudgetRule503020Card: React.FC<CardProps> = ({
   const savePct = denom > 0 ? Math.round((saveExact / denom) * 100) : (isSimpleFinConnected ? 0 : 27.0);
 
   const metrics = [
-    { label: 'Needs (50%)', targetPct: 50, actualPct: needsPct, actualAmt: needsAmt, color: 'var(--pf-accent-ink)' },
-    { label: 'Wants (30%)', targetPct: 30, actualPct: wantsPct, actualAmt: wantsAmt, color: 'var(--pf-ochre-ink)' },
-    { label: 'Savings (20%)', targetPct: 20, actualPct: savePct, actualAmt: saveAmt, color: 'var(--pf-pos-ink)' },
+    { label: 'Needs', targetPct: 50, actualPct: needsPct, actualAmt: needsAmt, color: 'var(--pf-accent-ink)' },
+    { label: 'Wants', targetPct: 30, actualPct: wantsPct, actualAmt: wantsAmt, color: 'var(--pf-ochre-ink)' },
+    { label: 'Savings', targetPct: 20, actualPct: savePct, actualAmt: saveAmt, color: 'var(--pf-pos-ink)' },
   ];
 
   return (
-    <div className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
-      <div className="flex items-center justify-between gap-1.5 shrink-0">
-        <div className="flex items-center gap-2 min-w-0">
+    <div className={clsx("w-full h-full flex flex-col justify-between select-text min-w-0", padding)}>
+      <div className="flex items-center justify-between gap-1.5 shrink-0 min-w-0">
+        <div className="flex items-center gap-2 min-w-0 flex-1">
           <div className="w-7 h-7 rounded-lg bg-blue-500/10 flex items-center justify-center shrink-0">
             <PieChart className="w-4 h-4 text-blue-400" />
           </div>
-          <div>
-            <div className="flex items-center gap-1.5">
-              <span className="text-xs md:text-sm font-semibold text-[#F4F4F5]">50 / 30 / 20 Diagnostic</span>
-              <span className="text-[10px] px-1.5 py-0.5 rounded font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <span className="text-xs md:text-sm font-semibold text-[#F4F4F5] truncate">50 / 30 / 20 Diagnostic</span>
+              <span className="hidden @card-std:inline-block text-[10px] px-1.5 py-0.5 rounded font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 shrink-0 whitespace-nowrap">
                 {savePct >= 20 ? 'Grade: A' : 'Balanced'}
               </span>
             </div>
-            <p className={clsx("text-[11px] truncate", THEME.textSecondary)}>
-              Net Income Analyzed: ${income.toLocaleString()}
-            </p>
+            {!isH1 && (
+              <p className={clsx("text-[11px] truncate", THEME.textSecondary)}>
+                Net Income: ${income.toLocaleString()}
+              </p>
+            )}
           </div>
         </div>
 
@@ -323,7 +330,7 @@ export const BudgetRule503020Card: React.FC<CardProps> = ({
               type="button"
               onClick={() => setUnitMode('percent')}
               className={clsx(
-                "px-2 py-0.5 rounded text-[11px] font-medium transition-all",
+                "px-1.5 @card-std:px-2 py-0.5 rounded text-[11px] font-medium transition-all cursor-pointer",
                 unitMode === 'percent' ? "bg-white text-[#0A0A0A] font-semibold" : "text-[#A1A1AA] hover:text-[#F4F4F5]"
               )}
             >
@@ -333,7 +340,7 @@ export const BudgetRule503020Card: React.FC<CardProps> = ({
               type="button"
               onClick={() => setUnitMode('dollar')}
               className={clsx(
-                "px-2 py-0.5 rounded text-[11px] font-medium transition-all",
+                "px-1.5 @card-std:px-2 py-0.5 rounded text-[11px] font-medium transition-all cursor-pointer",
                 unitMode === 'dollar' ? "bg-white text-[#0A0A0A] font-semibold" : "text-[#A1A1AA] hover:text-[#F4F4F5]"
               )}
             >
@@ -344,48 +351,45 @@ export const BudgetRule503020Card: React.FC<CardProps> = ({
       </div>
 
       {isH1 ? (
-        <div className="my-auto space-y-1">
-          <div className="w-full bg-[#27272A] h-2 rounded-full overflow-hidden flex">
+        <div className="my-auto space-y-1 min-w-0">
+          <div className="w-full bg-[#27272A] h-1.5 rounded-full overflow-hidden flex">
             <div style={{ width: `${needsPct}%` }} className="bg-blue-500 h-full transition-all" />
             <div style={{ width: `${wantsPct}%` }} className="bg-orange-500 h-full transition-all" />
             <div style={{ width: `${savePct}%` }} className="bg-emerald-500 h-full transition-all" />
           </div>
-          <div className="flex justify-between text-[10px] tabular-nums">
-            <span className="text-blue-400">Needs {needsPct}%</span>
-            <span className="text-orange-400">Wants {wantsPct}%</span>
-            <span className="text-emerald-400">Savings {savePct}%</span>
+          <div className="flex justify-between gap-1 text-[10px] tabular-nums min-w-0">
+            <span className="text-blue-400 truncate">Needs {needsPct}%</span>
+            <span className="text-orange-400 truncate">Wants {wantsPct}%</span>
+            <span className="text-emerald-400 truncate">Save {savePct}%</span>
           </div>
         </div>
       ) : (
-        <div className="my-auto space-y-2">
-          <div className="w-full bg-[#27272A] h-3.5 rounded-full overflow-hidden flex">
+        <div className={clsx("my-auto min-w-0", isH2 ? "space-y-1.5" : "space-y-2")}>
+          <div className={clsx("w-full bg-[#27272A] rounded-full overflow-hidden flex", isH2 ? "h-2.5" : "h-3.5")}>
             <div style={{ width: `${needsPct}%` }} className="bg-blue-500 h-full transition-all" />
             <div style={{ width: `${wantsPct}%` }} className="bg-orange-500 h-full transition-all" />
             <div style={{ width: `${savePct}%` }} className="bg-emerald-500 h-full transition-all" />
           </div>
 
-          <div className="grid grid-cols-3 gap-2 text-center">
-            {metrics.map((m) => (
-              <div key={m.label} className="p-2 rounded-xl bg-[#18181B] border border-[#27272A]">
-                <span className="text-[10px] text-[#A1A1AA] block truncate">{m.label.split(' ')[0]}</span>
-                <span className="text-sm font-bold text-[#F4F4F5] block">
-                  {unitMode === 'percent' ? `${m.actualPct}%` : `$${m.actualAmt.toLocaleString()}`}
-                </span>
-                <span className="text-[9px] font-medium" style={{ color: m.color }}>
-                  Target: {m.targetPct}%
-                </span>
-              </div>
-            ))}
-          </div>
+          <CardMetricStrip
+            columns={3}
+            compact={isH2}
+            items={metrics.map((m) => ({
+              label: m.label,
+              value: unitMode === 'percent' ? `${m.actualPct}%` : `$${m.actualAmt.toLocaleString()}`,
+              valueClassName: 'text-[#F4F4F5]',
+              subLabel: `Tgt ${m.targetPct}%`,
+            }))}
+          />
         </div>
       )}
 
       {!isH1 && (
-        <div className="pt-2 border-t border-[#27272A]/80 flex items-center justify-between text-[11px] text-[#A1A1AA] shrink-0">
-          <span className="flex items-center gap-1.5 text-emerald-400 font-medium">
-            <CheckCircle2 className="w-3.5 h-3.5" /> Savings: {savePct}% of total income
+        <div className="pt-1.5 border-t border-[#27272A]/80 flex items-center justify-between gap-2 text-[11px] text-[#A1A1AA] shrink-0 min-w-0">
+          <span className="flex items-center gap-1 text-emerald-400 font-medium truncate">
+            <CheckCircle2 className="w-3.5 h-3.5 shrink-0" /> Savings: {savePct}% of income
           </span>
-          <span className="text-[#71717A] hidden sm:block">Verified via transactions</span>
+          <span className="text-[#71717A] hidden @card-std:block shrink-0 whitespace-nowrap">Verified via transactions</span>
         </div>
       )}
     </div>
@@ -421,40 +425,42 @@ export const MicroTransactionsRadarCard: React.FC<CardProps> = ({
   const displayCount = isSimpleFinConnected ? totalCount : 37;
 
   return (
-    <div className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
-      <div className="flex items-center justify-between gap-1.5 shrink-0">
-        <div className="flex items-center gap-2 min-w-0">
+    <div className={clsx("w-full h-full flex flex-col justify-between select-text min-w-0", padding)}>
+      <div className="flex items-center justify-between gap-1.5 shrink-0 min-w-0">
+        <div className="flex items-center gap-2 min-w-0 flex-1">
           <div className="w-7 h-7 rounded-lg bg-rose-500/10 flex items-center justify-center shrink-0">
             <ShieldAlert className="w-4 h-4 text-rose-400" />
           </div>
           <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-1.5 flex-wrap">
+            <div className="flex items-center gap-1.5 min-w-0">
               <span className="text-xs md:text-sm font-semibold text-[#F4F4F5] truncate">Micro-Transaction Radar</span>
-              <span className="text-[10px] px-1.5 py-0.5 rounded font-medium bg-rose-500/10 text-rose-400 border border-rose-500/30 whitespace-nowrap shrink-0">
+              <span className="hidden @card-std:inline-block text-[10px] px-1.5 py-0.5 rounded font-medium bg-rose-500/10 text-rose-400 border border-rose-500/30 whitespace-nowrap shrink-0">
                 &lt;$30
               </span>
             </div>
-            <p className={clsx("text-[11px] truncate", THEME.textSecondary)}>
-              {displayCount} purchases · Avg: ${avgTx > 0 ? avgTx.toFixed(2) : '0.00'}/swipe
-            </p>
+            {!isH1 && (
+              <p className={clsx("text-[11px] truncate", THEME.textSecondary)}>
+                {displayCount} purchases · Avg: ${avgTx > 0 ? avgTx.toFixed(2) : '0.00'}/swipe
+              </p>
+            )}
           </div>
         </div>
 
         <div className="text-right shrink-0">
-          <span className="text-base sm:text-lg font-bold text-rose-400">${displayTotal.toFixed(2)}</span>
-          <span className="text-[10px] text-[#A1A1AA] block">this period</span>
+          <span className="text-sm @card-std:text-base font-bold text-rose-400 tabular-nums whitespace-nowrap">${displayTotal.toFixed(2)}</span>
+          {!isH1 && <span className="text-[10px] text-[#A1A1AA] block">this period</span>}
         </div>
       </div>
 
       {isH1 && (
-        <div className="my-auto flex items-center justify-between text-xs">
-          <span className="text-[#A1A1AA]">Annualized micro-drain: <strong className="text-rose-400">${(displayTotal * 12).toFixed(0)}/yr</strong></span>
-          <span className="text-emerald-400 font-medium">{displayCount} small swipes</span>
+        <div className="my-auto flex items-center justify-between gap-2 text-[11px] @card-std:text-xs min-w-0">
+          <span className="text-[#A1A1AA] truncate">Annual: <strong className="text-rose-400">${(displayTotal * 12).toFixed(0)}/yr</strong></span>
+          <span className="text-emerald-400 font-medium shrink-0 whitespace-nowrap">{displayCount} swipes</span>
         </div>
       )}
 
       {isH2 && (
-        <div className="md:my-auto space-y-1.5 py-1 text-xs overflow-hidden">
+        <div className="md:my-auto space-y-1.5 py-1 text-xs overflow-hidden min-w-0">
           {isSimpleFinConnected && microTxs.length === 0 ? (
             <div className="text-zinc-400 italic">No micro-transactions under $30 detected.</div>
           ) : (
@@ -463,9 +469,9 @@ export const MicroTransactionsRadarCard: React.FC<CardProps> = ({
               { description: 'Food Delivery Delivery Fees', amount: -94.50 },
               { description: 'Quick Parking & City Meters', amount: -118.00 },
             ]).map((t, idx) => (
-              <div key={idx} className="flex justify-between items-center gap-2">
-                <span className="text-[#A1A1AA] truncate">{cleanTransactionName(t.description)}</span>
-                <span className="text-[#F4F4F5] font-semibold shrink-0">${Math.abs(Number(t.amount)).toFixed(2)}</span>
+              <div key={idx} className="flex justify-between items-center gap-2 min-w-0">
+                <span className="text-[#A1A1AA] truncate min-w-0">{cleanTransactionName(t.description)}</span>
+                <span className="text-[#F4F4F5] font-semibold shrink-0 tabular-nums">${Math.abs(Number(t.amount)).toFixed(2)}</span>
               </div>
             ))
           )}
@@ -473,7 +479,7 @@ export const MicroTransactionsRadarCard: React.FC<CardProps> = ({
       )}
 
       {(isH3 || isH4) && (
-        <div className="md:my-auto space-y-1.5 py-1 text-xs overflow-hidden flex-1 min-h-0">
+        <div className="md:my-auto space-y-1.5 py-1 text-xs overflow-hidden flex-1 min-h-0 min-w-0">
           {isSimpleFinConnected && microTxs.length === 0 ? (
             <div className="p-3 rounded-xl bg-[#18181B] border border-[#27272A] text-zinc-400">
               No small transactions under $30 recorded in synced ledger.
@@ -487,9 +493,9 @@ export const MicroTransactionsRadarCard: React.FC<CardProps> = ({
               { description: 'Quick Convenience Sundries', amount: -42.50 },
               { description: 'Vending & Small Bites', amount: -18.25 },
             ].slice(0, isH4 ? 6 : 4)).map((t, idx) => (
-              <div key={idx} className="p-2 rounded-xl bg-[#18181B] border border-[#27272A] flex justify-between items-center gap-2">
-                <span className="text-[#F4F4F5] font-medium truncate">{cleanTransactionName(t.description)}</span>
-                <span className="text-rose-400 font-bold shrink-0">-${Math.abs(Number(t.amount)).toFixed(2)}</span>
+              <div key={idx} className="p-2 rounded-xl bg-[#18181B] border border-[#27272A] flex justify-between items-center gap-2 min-w-0">
+                <span className="text-[#F4F4F5] font-medium truncate min-w-0">{cleanTransactionName(t.description)}</span>
+                <span className="text-rose-400 font-bold shrink-0 tabular-nums">-${Math.abs(Number(t.amount)).toFixed(2)}</span>
               </div>
             ))
           )}
@@ -497,8 +503,8 @@ export const MicroTransactionsRadarCard: React.FC<CardProps> = ({
       )}
 
       {!isH1 && (
-        <div className="pt-2 border-t border-[#27272A]/80 flex items-center justify-between gap-2 text-[11px] text-[#A1A1AA] shrink-0">
-          <span>Annualized Drain: <strong className="text-rose-400 font-semibold">${(displayTotal * 12).toFixed(2)}/yr</strong></span>
+        <div className="pt-1.5 border-t border-[#27272A]/80 flex items-center justify-between gap-2 text-[11px] text-[#A1A1AA] shrink-0 min-w-0">
+          <span className="truncate">Annual Drain: <strong className="text-rose-400 font-semibold">${(displayTotal * 12).toFixed(0)}/yr</strong></span>
           <span className="text-emerald-400 font-medium shrink-0">Small swipes</span>
         </div>
       )}
@@ -518,9 +524,6 @@ export const SinkingFundsPlannerCard: React.FC<CardProps> = ({
 }) => {
   const padding = getCardPadding(cardHeight, layoutDensity);
   const isH1 = cardHeight === 1;
-  const isH2 = cardHeight === 2;
-  const isH3 = cardHeight === 3;
-  const isH4 = cardHeight === 4;
 
   const savingsAccounts = accounts.filter(a => (a.type || '').includes('sav') || (a.name || '').toLowerCase().includes('sav'));
   const totalSavings = savingsAccounts.reduce((sum, a) => sum + Math.max(0, Number(a.balance)), 0);
@@ -530,43 +533,45 @@ export const SinkingFundsPlannerCard: React.FC<CardProps> = ({
   const fundedPct = targetTotal > 0 ? (displaySaved / targetTotal) * 100 : 0;
 
   return (
-    <div className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
-      <div className="flex items-center justify-between gap-2 shrink-0">
+    <div className={clsx("w-full h-full flex flex-col justify-between select-text min-w-0", padding)}>
+      <div className="flex items-center justify-between gap-2 shrink-0 min-w-0">
         <div className="flex items-center gap-2 min-w-0 flex-1">
           <div className="w-7 h-7 rounded-lg bg-emerald-500/10 flex items-center justify-center shrink-0">
             <PiggyBank className="w-4 h-4 text-emerald-400" />
           </div>
           <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-1.5 flex-wrap">
+            <div className="flex items-center gap-1.5 min-w-0">
               <span className="text-xs md:text-sm font-semibold text-[#F4F4F5] truncate">Sinking Funds Planner</span>
-              <span className="text-[10px] px-1.5 py-0.5 rounded font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 whitespace-nowrap shrink-0">
+              <span className="hidden @card-std:inline-block text-[10px] px-1.5 py-0.5 rounded font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 whitespace-nowrap shrink-0">
                 {savingsAccounts.length} Envelopes
               </span>
             </div>
-            <p className={clsx("text-[11px] truncate", THEME.textSecondary)}>
-              ${displaySaved.toLocaleString()} / ${targetTotal.toLocaleString()} funded ({fundedPct.toFixed(0)}%)
-            </p>
+            {!isH1 && (
+              <p className={clsx("text-[11px] truncate", THEME.textSecondary)}>
+                ${displaySaved.toLocaleString()} / ${targetTotal.toLocaleString()} funded ({fundedPct.toFixed(0)}%)
+              </p>
+            )}
           </div>
         </div>
 
         <div className="text-right shrink-0">
-          <span className="text-base sm:text-lg font-bold text-emerald-400">${displaySaved.toLocaleString()}</span>
-          <span className="text-[10px] text-[#A1A1AA] block">saved cushion</span>
+          <span className="text-sm @card-std:text-base font-bold text-emerald-400 tabular-nums whitespace-nowrap">${displaySaved.toLocaleString()}</span>
+          {!isH1 && <span className="text-[10px] text-[#A1A1AA] block">saved cushion</span>}
         </div>
       </div>
 
-      <div className={clsx("md:my-auto py-2", isH1 ? "space-y-1" : "space-y-2")}>
-        <div className={clsx("w-full bg-[#27272A] rounded-full overflow-hidden", isH1 ? "h-2" : "h-2.5")}>
+      <div className={clsx("md:my-auto min-w-0", isH1 ? "space-y-1 py-0.5" : "space-y-2 py-2")}>
+        <div className={clsx("w-full bg-[#27272A] rounded-full overflow-hidden", isH1 ? "h-1.5" : "h-2.5")}>
           <div className="bg-emerald-500 h-full rounded-full transition-all" style={{ width: `${Math.min(100, fundedPct)}%` }} />
         </div>
-        <div className="flex justify-between gap-2 text-[11px] text-[#A1A1AA]">
-          <span>${displaySaved.toLocaleString()} saved</span>
-          <span>${Math.max(0, targetTotal - displaySaved).toLocaleString()} target buffer</span>
+        <div className="flex justify-between gap-2 text-[10px] @card-std:text-[11px] text-[#A1A1AA] min-w-0 tabular-nums">
+          <span className="truncate">${displaySaved.toLocaleString()} saved</span>
+          <span className="shrink-0 whitespace-nowrap">${Math.max(0, targetTotal - displaySaved).toLocaleString()} target</span>
         </div>
       </div>
 
       {!isH1 && (
-        <div className="pt-2 border-t border-[#27272A]/80 flex items-center justify-between gap-2 text-[11px] text-[#A1A1AA] shrink-0">
+        <div className="pt-1.5 border-t border-[#27272A]/80 flex items-center justify-between gap-2 text-[11px] text-[#A1A1AA] shrink-0 min-w-0">
           <span className="truncate">Prevents surprise credit card spikes</span>
           <span className="text-emerald-400 font-semibold shrink-0">{fundedPct.toFixed(0)}% ready</span>
         </div>
@@ -618,57 +623,64 @@ export const WeekendVelocityMeterCard: React.FC<CardProps> = ({
   const multiplier = weekdayDaily > 0 ? (weekendDaily / weekdayDaily).toFixed(1) : '1.0';
 
   return (
-    <div className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
-      <div className="flex items-start justify-between gap-2 shrink-0">
-        <div className="flex items-start gap-2 min-w-0 flex-1">
-          <div className="w-7 h-7 rounded-lg bg-indigo-500/10 flex items-center justify-center shrink-0 mt-0.5">
+    <div className={clsx("w-full h-full flex flex-col justify-between select-text min-w-0", padding)}>
+      <div className="flex items-center justify-between gap-2 shrink-0 min-w-0">
+        <div className="flex items-center gap-2 min-w-0 flex-1">
+          <div className="w-7 h-7 rounded-lg bg-indigo-500/10 flex items-center justify-center shrink-0">
             <CalendarClock className="w-4 h-4 text-indigo-400" />
           </div>
           <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-1.5 flex-wrap">
+            <div className="flex items-center gap-1.5 min-w-0">
               <span className="text-xs md:text-sm font-semibold text-[#F4F4F5] truncate">Weekend Velocity</span>
-              <span className="text-[10px] px-1.5 py-0.5 rounded font-medium bg-amber-500/10 text-amber-400 border border-amber-500/30 whitespace-nowrap shrink-0">
+              <span className="hidden @card-std:inline-block text-[10px] px-1.5 py-0.5 rounded font-medium bg-amber-500/10 text-amber-400 border border-amber-500/30 whitespace-nowrap shrink-0">
                 {multiplier}x Surge
               </span>
             </div>
-            <p className={clsx("text-[11px] truncate mt-0.5", THEME.textSecondary)}>
-              Wkday ${weekdayDaily.toFixed(0)}/d vs Wkend ${weekendDaily.toFixed(0)}/d
-            </p>
+            {!isH1 && (
+              <p className={clsx("text-[11px] truncate", THEME.textSecondary)}>
+                Wkday ${weekdayDaily.toFixed(0)}/d vs Wkend ${weekendDaily.toFixed(0)}/d
+              </p>
+            )}
           </div>
         </div>
 
         <div className="text-right shrink-0">
-          <span className="text-base sm:text-lg font-bold text-amber-400 leading-tight block">{multiplier}x</span>
-          <span className="text-[10px] text-[#A1A1AA] block whitespace-nowrap">wkend pace</span>
+          <span className="text-sm @card-std:text-base font-bold text-amber-400 leading-tight block tabular-nums">{multiplier}x</span>
+          {!isH1 && <span className="text-[10px] text-[#A1A1AA] block whitespace-nowrap">wkend pace</span>}
         </div>
       </div>
 
       {isH1 ? (
-        <div className="flex items-center justify-between text-xs my-auto tabular-nums">
-          <span className="text-[#A1A1AA]">Mon–Thu: <strong className="text-cyan-400">${weekdayDaily.toFixed(2)}/day</strong></span>
-          <span className="text-[#A1A1AA]">Fri–Sun: <strong className="text-amber-400">${weekendDaily.toFixed(2)}/day</strong></span>
+        <div className="flex items-center justify-between gap-2 text-[11px] @card-std:text-xs my-auto tabular-nums min-w-0">
+          <span className="text-[#A1A1AA] truncate">Mon–Thu: <strong className="text-cyan-400">${weekdayDaily.toFixed(0)}/d</strong></span>
+          <span className="text-[#A1A1AA] shrink-0 whitespace-nowrap">Fri–Sun: <strong className="text-amber-400">${weekendDaily.toFixed(0)}/d</strong></span>
         </div>
       ) : (
-        <div className="my-auto space-y-2.5">
-          <div className="grid grid-cols-2 gap-2 text-center text-xs">
-            <div className="p-2 rounded-xl bg-[#18181B] border border-[#27272A]">
-              <span className="text-[10px] text-[#A1A1AA] block">Mon–Thu Avg</span>
-              <span className="text-sm font-bold text-cyan-400">${weekdayDaily.toFixed(2)}/day</span>
-              <span className="text-[10px] text-[#71717A] block">Structured Routine</span>
-            </div>
-            <div className="p-2 rounded-xl bg-[#18181B] border border-[#27272A]">
-              <span className="text-[10px] text-[#A1A1AA] block">Fri–Sun Avg</span>
-              <span className="text-sm font-bold text-amber-400">${weekendDaily.toFixed(2)}/day</span>
-              <span className="text-[10px] text-rose-400 block font-medium">+{multiplier}x Acceleration</span>
-            </div>
-          </div>
-        </div>
+        <CardMetricStrip
+          className="my-auto"
+          columns={2}
+          items={[
+            {
+              label: 'Mon–Thu Avg',
+              value: `$${weekdayDaily.toFixed(2)}/d`,
+              valueClassName: 'text-cyan-400',
+              subLabel: 'Routine',
+            },
+            {
+              label: 'Fri–Sun Avg',
+              value: `$${weekendDaily.toFixed(2)}/d`,
+              valueClassName: 'text-amber-400',
+              subLabel: `+${multiplier}x Pace`,
+              subLabelClassName: 'text-rose-400 font-medium',
+            },
+          ]}
+        />
       )}
 
       {!isH1 && (
-        <div className="pt-2 border-t border-[#27272A]/80 flex items-center justify-between text-[11px] text-[#A1A1AA] shrink-0">
-          <span>Awareness Tip:</span>
-          <span className="text-amber-400 font-medium">Weekday spend is structured</span>
+        <div className="pt-1.5 border-t border-[#27272A]/80 flex items-center justify-between gap-2 text-[11px] text-[#A1A1AA] shrink-0 min-w-0">
+          <span className="truncate">Awareness Tip:</span>
+          <span className="text-amber-400 font-medium shrink-0 truncate">Weekday spend is structured</span>
         </div>
       )}
     </div>

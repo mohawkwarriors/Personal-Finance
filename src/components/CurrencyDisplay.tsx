@@ -1,6 +1,7 @@
 import React, { useContext, useLayoutEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
 import { usePrefersReducedMotion, CardRevealContext } from '../lib/motionConfig';
+import { CARD_DESIGN_RULES } from '../cardDesignRules';
 
 interface CurrencyDisplayProps {
   value: number;
@@ -129,7 +130,7 @@ export const CurrencyDisplay: React.FC<CurrencyDisplayProps> = ({
   value,
   showSign = 'auto',
   showCents = true,
-  compactLargeOnMobile = true,
+  compactLargeOnMobile = CARD_DESIGN_RULES.mobile.compactLargeCurrency,
   animate = false,
   instant = false,
   className,

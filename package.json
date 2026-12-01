@@ -9,7 +9,9 @@
     "start": "NODE_ENV=production node dist/server.cjs",
     "preview": "vite preview",
     "clean": "node -e \"const fs = require('fs'); fs.rmSync('dist', { recursive: true, force: true });\"",
-    "lint": "tsc --noEmit"
+    "lint": "tsc --noEmit",
+    "check:cards": "node scripts/check-card-rules.mjs",
+    "audit:cards": "python3 scripts/audit-cards.py"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

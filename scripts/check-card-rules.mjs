@@ -1,0 +1,196 @@
+#!/usr/bin/env node
+/**
+ * Static Card Consistency & Living Rules Checker (`npm run check:cards`)
+ *
+ * Reads the living rules from `src/cardDesignRules.ts` and audits every card file
+ * under `src/components/dynamicCards/*.tsx` plus `src/components/CardRegistry.tsx`.
+ */
+
+import fs from 'node:fs';
+import path from 'node:path';
+import process from 'node:process';
+
+const ROOT = process.cwd();
+const RULES_FILE = path.join(ROOT, 'src', 'cardDesignRules.ts');
+const DYNAMIC_DIR = path.join(ROOT, 'src', 'components', 'dynamicCards');
+const CARD_REGISTRY = path.join(ROOT, 'src', 'components', 'CardRegistry.tsx');
+
+const rulesSrc = fs.readFileSync(RULES_FILE, 'utf8');
+const requirePortal = /requirePortalForFixedOverlays:\s*true/.test(rulesSrc);
+const zeroNestedScroll = /zeroNestedVerticalScroll:\s*true/.test(rulesSrc);
+const statStripShowDots = /showDots:\s*true/.test(rulesSrc);
+const mobileSingleColumn = /singleColumnStack:\s*true/.test(rulesSrc);
+
+const files = [
+  ...fs
+    .readdirSync(DYNAMIC_DIR)
+    .filter((f) => f.endsWith('.tsx'))
+    .sort()
+    .map((f) => path.join(DYNAMIC_DIR, f)),
+  CARD_REGISTRY,
+];
+
+const violations = [];
+const warnings = [];
+
+function addViolation(file, line, rule, message) {
+  violations.push({
+    file: path.relative(ROOT, file),
+    line,
+    rule,
+    message,
+  });
+}
+
+function addWarning(file, line, rule, message) {
+  warnings.push({
+    file: path.relative(ROOT, file),
+    line,
+    rule,
+    message,
+  });
+}
+
+/**
+ * Heuristic to check if a line index sits inside a createPortal(...) modal/popover block.
+ */
+function isInsidePortalOrModal(lines, idx) {
+  const lookbackStart = Math.max(0, idx - 120);
+  const ctx = lines.slice(lookbackStart, idx + 1).join('\n');
+  if (
+    ctx.includes('createPortal(') ||
+    ctx.includes('fixed inset-0') ||
+    ctx.includes('max-h-[90vh]') ||
+    ctx.includes('max-h-[calc(85vh') ||
+    ctx.includes('role="dialog"') ||
+    ctx.includes('aria-modal')
+  ) {
+    return true;
+  }
+  return false;
+}
+
+for (const file of files) {
+  const content = fs.readFileSync(file, 'utf8');
+  const lines = content.split('\n');
+  const rel = path.relative(ROOT, file);
+  const isDynamicFile = file.startsWith(DYNAMIC_DIR);
+
+  // Rule E: Every dynamic card file must use getCardPadding or CardFrame
+  if (isDynamicFile && !content.includes('getCardPadding') && !content.includes('CardFrame')) {
+    addViolation(file, 1, 'PADDING_HELPER', 'Dynamic card file must use getCardPadding() or <CardFrame> for density harmonization.');
+  }
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    const ln = i + 1;
+
+    // Rule A: Zero Nested Vertical Scroll in card bodies (outside portals/modals)
+    if (zeroNestedScroll && /\b(overflow-y-(?:auto|scroll)|overflow-auto|overflow-scroll)\b/.test(line)) {
+      if (!isInsidePortalOrModal(lines, i)) {
+        addViolation(
+          file,
+          ln,
+          'ZERO_NESTED_SCROLL',
+          `Vertical scrolling inside a card body is forbidden: ${line.trim().slice(0, 100)}`
+        );
+      }
+    }
+
+    // Rule B: Mandatory createPortal for `fixed` overlays (required because .bento-card uses @container/card)
+    if (requirePortal && /\bfixed\b/.test(line) && (/\binset-0\b/.test(line) || /\bz-50\b/.test(line))) {
+      const lookback = lines.slice(Math.max(0, i - 18), i + 1).join('\n');
+      if (!lookback.includes('createPortal')) {
+        addViolation(
+          file,
+          ln,
+          'PORTAL_REQUIRED',
+          `position: fixed overlay inside a card file must be wrapped in createPortal(..., document.body) so @container/card does not trap it.`
+        );
+      }
+    }
+
+    // Rule C: No viewport multi-column grids inside card bodies (use @card-narrow / @card-std / @card-wide container queries instead)
+    if (/\b(?:lg|xl|2xl):grid-cols-[23456]\b/.test(line)) {
+      if (!isInsidePortalOrModal(lines, i)) {
+        addViolation(
+          file,
+          ln,
+          'CONTAINER_QUERY_GRID',
+          `Use @card-narrow/@card-std/@card-wide container queries instead of viewport lg:/xl: multi-column grids inside cards: ${line.trim().slice(0, 100)}`
+        );
+      }
+    }
+
+    // Rule D: No mixed inline-flex + block label spans inside the same multi-column stat grid (Fixed Share bug)
+    if (/\bgrid-cols-[2345]\b/.test(line)) {
+      const block = lines.slice(i, Math.min(lines.length, i + 40)).join('\n');
+      const hasInlineFlexLabel = /inline-flex[^"\n]*text-\[10px\]|text-\[10px\][^"\n]*inline-flex/.test(block);
+      const hasBlockLabel = /<span[^>]*className="[^"]*\bblock\b[^"]*text-\[10px\]/.test(block);
+      if (hasInlineFlexLabel && hasBlockLabel) {
+        addViolation(
+          file,
+          ln,
+          'UNIFORM_STAT_CELL_BOX',
+          `Grid mixes inline-flex and block 10px labels (causes vertical baseline misalignment like the Fixed Share bug). Use <CardMetricStrip> or uniform flex-col cells.`
+        );
+      }
+    }
+
+    // Rule F: When CARD_DESIGN_RULES.statStrip.showDots === false, warn/flag raw divided stat strips with inline dots
+    if (!statStripShowDots && /\bdivide-x\b/.test(line) && /\bgrid-cols-[2345]\b/.test(line)) {
+      const block = lines.slice(i, Math.min(lines.length, i + 35)).join('\n');
+      if (/w-(?:1\.5|2) h-(?:1\.5|2) rounded-full/.test(block) && !block.includes('CardMetricStrip')) {
+        addViolation(
+          file,
+          ln,
+          'STAT_STRIP_DOTS_RULE',
+          `CARD_DESIGN_RULES.statStrip.showDots is false; migrate divided stat strip to <CardMetricStrip> instead of hardcoded dot indicators.`
+        );
+      }
+    }
+  }
+}
+
+// Rule G: Verify mobile single-column stack contract is wired in layoutConfig.ts & TabCardRenderer.tsx
+if (mobileSingleColumn) {
+  const layoutCfgPath = path.join(ROOT, 'src', 'layoutConfig.ts');
+  const rendererPath = path.join(ROOT, 'src', 'components', 'TabCardRenderer.tsx');
+  const layoutCfgSrc = fs.readFileSync(layoutCfgPath, 'utf8');
+  const rendererSrc = fs.readFileSync(rendererPath, 'utf8');
+
+  if (!layoutCfgSrc.includes('CARD_DESIGN_RULES.mobile.singleColumnStack')) {
+    addViolation(
+      layoutCfgPath,
+      1,
+      'MOBILE_SINGLE_COLUMN_CONTRACT',
+      'getCardColSpanClass must guard mobile col-span-6 behind CARD_DESIGN_RULES.mobile.singleColumnStack.'
+    );
+  }
+  if (!rendererSrc.includes('CARD_DESIGN_RULES.mobile.singleColumnStack')) {
+    addViolation(
+      rendererPath,
+      1,
+      'MOBILE_SINGLE_COLUMN_CONTRACT',
+      'TabCardRenderer mobileTwoUpIndices must respect CARD_DESIGN_RULES.mobile.singleColumnStack.'
+    );
+  }
+}
+
+console.log(`\nCard Rules Check (${files.length} files scanned | showDots=${statStripShowDots} | mobileSingleColumn=${mobileSingleColumn})`);
+console.log(`  Violations: ${violations.length}`);
+if (warnings.length > 0) {
+  console.log(`  Warnings:   ${warnings.length}`);
+}
+
+for (const v of violations) {
+  console.error(`  [FAIL] ${v.file}:${v.line} [${v.rule}] ${v.message}`);
+}
+for (const w of warnings) {
+  console.warn(`  [WARN] ${w.file}:${w.line} [${w.rule}] ${w.message}`);
+}
+
+if (violations.length > 0) {
+  process.exit(1);
+}
+console.log('  All static card rules passed.\n');

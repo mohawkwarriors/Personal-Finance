@@ -8,6 +8,7 @@ import {
 import { ResponsiveContainer, PieChart, Pie, Cell, Sector } from 'recharts';
 import clsx from 'clsx';
 import { CardHeight, CardSize, getCardPadding, getKpiAmountOffsetClass, getKpiHeroSizeClass, normalizeDensity } from '../../layoutConfig';
+import { CardMetricStrip } from '../cards/CardPrimitives';
 import { CurrencyDisplay } from '../CurrencyDisplay';
 
 interface CardProps {
@@ -501,136 +502,133 @@ export const ZakatCalculatorCard: React.FC<CardProps> = ({
   };
 
   return (
-    <div key="zakat_calculator_card" className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
+    <div key="zakat_calculator_card" className={clsx("w-full h-full flex flex-col justify-between select-text min-w-0", padding)}>
       {/* Top Header */}
       <div className={clsx(
-        "flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-[#27272A]/80 shrink-0",
-        isH3 && isCompact ? "pb-1.5" : isH3 ? "pb-2" : "pb-2.5"
+        "flex items-center justify-between gap-2 shrink-0 min-w-0",
+        isH1 ? "pb-0.5" : clsx("border-b border-[#27272A]/80", (isH2 || (isH3 && isCompact)) ? "pb-1.5" : isH3 ? "pb-2" : "pb-2.5")
       )}>
-        <div className="flex items-center gap-2.5 min-w-0">
+        <div className="flex items-center gap-2 min-w-0 flex-1">
           <div className={clsx(
             "rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center shrink-0",
-            isH3 && isCompact ? "w-7 h-7" : "w-8 h-8"
+            (isH1 || (isH3 && isCompact)) ? "w-6 h-6" : "w-8 h-8"
           )}>
-            <Calculator className="w-4 h-4 text-emerald-400" />
+            <Calculator className={clsx("text-emerald-400", isH1 ? "w-3.5 h-3.5" : "w-4 h-4")} />
           </div>
-          <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <h2 className="font-semibold text-sm sm:text-base text-[#F4F4F5] truncate">Zakat Obligation Calculator</h2>
-              <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 shrink-0">
-                {settings.rateType === 'solar' ? '2.577% Annual' : '2.5% Annual'}
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-2 min-w-0">
+              <h2 className={clsx("font-semibold text-[#F4F4F5] truncate", isH1 ? "text-xs sm:text-sm" : "text-xs @card-std:text-sm sm:text-base")}>Zakat Obligation Calculator</h2>
+              <span className="hidden @card-std:inline-flex text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 shrink-0">
+                {settings.rateType === 'solar' ? '2.577%' : '2.5%'}
               </span>
             </div>
-            {!(isH3 && isCompact) && (
-              <p className={clsx("text-xs mt-0.5 truncate", THEME.textSecondary)}>
+            {!isH1 && !(isH3 && isCompact) && !isH2 && (
+              <p className={clsx("hidden @card-wide:block text-xs mt-0.5 truncate", THEME.textSecondary)}>
                 Calculated automatically from tracked Net Worth: Cash (${(cashVal / 1000).toFixed(1)}k) + Investments (${(invVal / 1000).toFixed(1)}k){settings.includeRetirement ? ` + Retirement ($${(retVal / 1000).toFixed(1)}k)` : ''} - Liabilities (${(liabVal / 1000).toFixed(1)}k)
               </p>
             )}
           </div>
         </div>
 
-        {/* Quick controls */}
-        <div className="flex items-center gap-2 shrink-0">
-          {/* Rate toggle: Lunar vs Solar */}
-          <div className="flex items-center bg-[#18181B] rounded-lg border border-[#27272A] p-0.5 text-xs">
+        {/* Quick controls (hidden at H1 to prevent overflow on narrow cards) */}
+        {!isH1 && (
+          <div className="flex items-center gap-1 shrink-0 max-w-full overflow-x-auto no-scrollbar">
+            {/* Rate toggle: Lunar vs Solar */}
+            <div className="flex items-center bg-[#18181B] rounded-lg border border-[#27272A] p-0.5 text-[10.5px] shrink-0">
+              <button
+                type="button"
+                onClick={() => updateSetting('rateType', 'lunar')}
+                className={clsx(
+                  "px-1.5 @card-std:px-2 py-0.5 rounded-md font-medium transition-colors whitespace-nowrap cursor-pointer",
+                  settings.rateType === 'lunar'
+                    ? "bg-emerald-500/20 text-emerald-300 font-semibold"
+                    : "text-[#A1A1AA] hover:text-white"
+                )}
+                title="Hijri/Lunar calendar rate (2.50%)"
+              >
+                Hijri<span className="hidden @card-wide:inline"> (2.50%)</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => updateSetting('rateType', 'solar')}
+                className={clsx(
+                  "px-1.5 @card-std:px-2 py-0.5 rounded-md font-medium transition-colors whitespace-nowrap cursor-pointer",
+                  settings.rateType === 'solar'
+                    ? "bg-emerald-500/20 text-emerald-300 font-semibold"
+                    : "text-[#A1A1AA] hover:text-white"
+                )}
+                title="Gregorian/Solar calendar rate (2.577% adjusted)"
+              >
+                Solar<span className="hidden @card-wide:inline"> (2.577%)</span>
+              </button>
+            </div>
+
+            {/* Reset button */}
             <button
-              onClick={() => updateSetting('rateType', 'lunar')}
-              className={clsx(
-                "px-2.5 py-1 rounded-md font-medium transition-colors",
-                settings.rateType === 'lunar'
-                  ? "bg-emerald-500/20 text-emerald-300 font-semibold"
-                  : "text-[#A1A1AA] hover:text-white"
-              )}
-              title="Hijri/Lunar calendar rate (2.50%)"
+              type="button"
+              onClick={handleResetToSynced}
+              className="hidden @card-std:inline-flex p-1.5 rounded-lg border border-[#27272A] text-[#A1A1AA] hover:text-white hover:bg-[#27272A] transition-colors cursor-pointer shrink-0"
+              title="Reset to tracked portfolio values"
+              aria-label="Reset to tracked portfolio values"
             >
-              Hijri (2.50%)
+              <RefreshCw className="w-3.5 h-3.5" />
             </button>
+
+            {/* Copy summary */}
             <button
-              onClick={() => updateSetting('rateType', 'solar')}
-              className={clsx(
-                "px-2.5 py-1 rounded-md font-medium transition-colors",
-                settings.rateType === 'solar'
-                  ? "bg-emerald-500/20 text-emerald-300 font-semibold"
-                  : "text-[#A1A1AA] hover:text-white"
-              )}
-              title="Gregorian/Solar calendar rate (2.577% adjusted)"
+              type="button"
+              onClick={handleCopySummary}
+              className="hidden @card-std:flex items-center gap-1 px-2 py-1 rounded-lg border border-[#27272A] text-xs font-medium text-[#A1A1AA] hover:text-white hover:bg-[#27272A] transition-colors cursor-pointer shrink-0"
+              title="Copy Zakat summary to clipboard"
+              aria-label="Copy Zakat summary to clipboard"
             >
-              Solar (2.577%)
+              {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+              <span className="hidden @card-wide:inline">{copied ? 'Copied' : 'Export'}</span>
             </button>
           </div>
-
-          {/* Reset button */}
-          <button
-            type="button"
-            onClick={handleResetToSynced}
-            className="p-1.5 rounded-lg border border-[#27272A] text-[#A1A1AA] hover:text-white hover:bg-[#27272A] transition-colors cursor-pointer"
-            title="Reset to tracked portfolio values"
-            aria-label="Reset to tracked portfolio values"
-          >
-            <RefreshCw className="w-3.5 h-3.5" />
-          </button>
-
-          {/* Copy summary */}
-          <button
-            type="button"
-            onClick={handleCopySummary}
-            className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-[#27272A] text-xs font-medium text-[#A1A1AA] hover:text-white hover:bg-[#27272A] transition-colors cursor-pointer"
-            title="Copy Zakat summary to clipboard"
-            aria-label="Copy Zakat summary to clipboard"
-          >
-            {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-            <span className="hidden sm:inline">{copied ? 'Copied' : 'Export'}</span>
-          </button>
-        </div>
+        )}
       </div>
 
       {isH1 ? (
         /* Height 1 compact mode */
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 my-auto">
-          <div className="bg-[#18181B] p-2.5 rounded-xl border border-[#27272A]">
-            <span className="text-[10px] text-[#A1A1AA] block">Net Zakatable</span>
-            <span className="text-base font-semibold text-white">${netZakatableWealth.toLocaleString()}</span>
-          </div>
-          <div className="bg-[#18181B] p-2.5 rounded-xl border border-[#27272A]">
-            <span className="text-[10px] text-[#A1A1AA] block">Annual Obligation ({settings.rateType === 'solar' ? '2.577%' : '2.5%'})</span>
-            <span className="text-base font-semibold text-emerald-400">${annualZakatDue.toFixed(2)}</span>
-          </div>
-          <div className="bg-[#18181B] p-2.5 rounded-xl border border-[#27272A]">
-            <span className="text-[10px] text-[#A1A1AA] block">Monthly Pacing</span>
-            <span className="text-base font-semibold text-white">${monthlyPacing.toFixed(2)}/mo</span>
-          </div>
-          <div className="bg-[#18181B] p-2.5 rounded-xl border border-[#27272A]">
-            <span className="text-[10px] text-[#A1A1AA] block">Status</span>
-            <span className="text-base font-semibold text-emerald-400">{meetsNisab ? 'Nisab Exceeded' : 'Below Nisab'}</span>
-          </div>
-        </div>
+        <CardMetricStrip
+          className="my-auto"
+          divided
+          compact
+          items={[
+            { id: 'base', label: 'Zakatable', value: `$${(netZakatableWealth / 1000).toFixed(1)}k`, valueClassName: 'text-[var(--pf-ink)]' },
+            { id: 'due', label: 'Zakat Due', value: `$${annualZakatDue.toFixed(0)}`, valueClassName: 'text-emerald-400' },
+            { id: 'mo', label: 'Monthly', value: `$${monthlyPacing.toFixed(0)}/mo`, valueClassName: 'text-[var(--pf-ink)]' },
+          ]}
+        />
       ) : isH2 ? (
         /* Compact H2 Height Layout */
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-3 py-2 flex-1 min-h-0 items-center">
-          <div className="md:col-span-7 grid grid-cols-2 gap-2">
-            <div className="flex items-center justify-between p-2 rounded-xl bg-[#18181B] border border-[#27272A]">
+        <div className="grid grid-cols-1 @card-wide:grid-cols-12 gap-2.5 py-1.5 flex-1 min-h-0 items-center min-w-0">
+          <div className="hidden @card-wide:grid @card-wide:col-span-7 grid-cols-2 gap-2 min-w-0">
+            <div className="flex items-center justify-between p-2 rounded-xl bg-[#18181B] border border-[#27272A] min-w-0 gap-1">
               <div className="flex items-center gap-1.5 min-w-0">
                 <span className="w-2 h-2 rounded-full bg-blue-400 shrink-0" />
                 <span className="text-xs font-medium text-[#F4F4F5] truncate">Cash Balances</span>
               </div>
-              <span className="text-xs font-semibold text-white shrink-0">${(cashVal / 1000).toFixed(1)}k</span>
+              <span className="text-xs font-semibold text-white shrink-0 tabular-nums">${(cashVal / 1000).toFixed(1)}k</span>
             </div>
-            <div className="flex items-center justify-between p-2 rounded-xl bg-[#18181B] border border-[#27272A]">
+            <div className="flex items-center justify-between p-2 rounded-xl bg-[#18181B] border border-[#27272A] min-w-0 gap-1">
               <div className="flex items-center gap-1.5 min-w-0">
                 <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" />
                 <span className="text-xs font-medium text-[#F4F4F5] truncate">Investments</span>
               </div>
-              <span className="text-xs font-semibold text-white shrink-0">${(invVal / 1000).toFixed(1)}k</span>
+              <span className="text-xs font-semibold text-white shrink-0 tabular-nums">${(invVal / 1000).toFixed(1)}k</span>
             </div>
-            <div className="flex items-center justify-between p-2 rounded-xl bg-[#18181B] border border-[#27272A]">
+            <div className="flex items-center justify-between p-2 rounded-xl bg-[#18181B] border border-[#27272A] min-w-0 gap-1">
               <div className="flex items-center gap-1.5 min-w-0">
                 <span className={clsx("w-2 h-2 rounded-full shrink-0", settings.includeRetirement ? "bg-purple-400" : "bg-zinc-600")} />
                 <span className="text-xs font-medium text-[#F4F4F5] truncate">Retirement</span>
               </div>
               <button
+                type="button"
                 onClick={() => updateSetting('includeRetirement', !settings.includeRetirement)}
                 className={clsx(
-                  "text-[10px] px-1.5 py-0.5 rounded font-medium border transition-colors shrink-0",
+                  "text-[10px] px-1.5 py-0.5 rounded font-medium border transition-colors shrink-0 cursor-pointer",
                   settings.includeRetirement
                     ? "bg-purple-500/20 text-purple-300 border-purple-500/30"
                     : "bg-zinc-800 text-zinc-400 border-zinc-700 hover:text-white"
@@ -639,117 +637,114 @@ export const ZakatCalculatorCard: React.FC<CardProps> = ({
                 {settings.includeRetirement ? `$${(retVal / 1000).toFixed(0)}k` : 'Exempt'}
               </button>
             </div>
-            <div className="flex items-center justify-between p-2 rounded-xl bg-rose-500/5 border border-rose-500/20">
+            <div className="flex items-center justify-between p-2 rounded-xl bg-rose-500/5 border border-rose-500/20 min-w-0 gap-1">
               <div className="flex items-center gap-1.5 min-w-0">
                 <span className="w-2 h-2 rounded-full bg-rose-400 shrink-0" />
                 <span className="text-xs font-medium text-rose-300 truncate">Liabilities</span>
               </div>
-              <span className="text-xs font-semibold text-rose-400 shrink-0">-${(liabVal / 1000).toFixed(1)}k</span>
+              <span className="text-xs font-semibold text-rose-400 shrink-0 tabular-nums">-${(liabVal / 1000).toFixed(1)}k</span>
             </div>
           </div>
-          <div className="md:col-span-5 bg-[#18181B] rounded-xl border border-[#27272A] p-3 flex items-center justify-between">
-            <div>
-              <span className="text-[10px] text-[#A1A1AA] block uppercase font-medium">Annual Zakat Due</span>
+          <div className="col-span-1 @card-wide:col-span-5 bg-[#18181B] rounded-xl border border-[#27272A] p-2.5 flex items-center justify-between gap-2 min-w-0">
+            <div className="min-w-0">
+              <span className="text-[10px] text-[#A1A1AA] block uppercase font-medium truncate">Annual Zakat Due</span>
               <div className={clsx(getKpiHeroSizeClass(cardHeight), "font-semibold text-emerald-400")}>
                 <CurrencyDisplay value={annualZakatDue} animate compactLargeOnMobile={false} centsClassName="opacity-90" />
               </div>
-              <span className="text-[10px] text-[#A1A1AA] block mt-0.5">
-                Net Base: ${netZakatableWealth.toLocaleString()}
+              <span className="text-[10px] text-[#A1A1AA] block mt-0.5 truncate tabular-nums">
+                Base: ${(netZakatableWealth / 1000).toFixed(1)}k
               </span>
             </div>
-            <div className="text-right">
-              <span className="text-[10px] text-[#A1A1AA] block">Monthly Pacing</span>
-              <span className="text-sm font-bold text-white">${monthlyPacing.toFixed(2)}/mo</span>
+            <div className="text-right shrink-0 min-w-0">
+              <span className="text-[10px] text-[#A1A1AA] block truncate">Monthly</span>
+              <span className="text-xs @card-std:text-sm font-bold text-white tabular-nums whitespace-nowrap">${monthlyPacing.toFixed(0)}/mo</span>
             </div>
           </div>
         </div>
       ) : (
         /* Standard Height (H3, H4) */
         <div className={clsx(
-          "grid grid-cols-1 md:grid-cols-12 flex-1 min-h-0 overflow-hidden",
-          isH3 && isCompact ? "gap-2 py-1" : isH3 ? "gap-2.5 py-1" : "gap-4 py-2"
+          "grid grid-cols-1 @card-wide:grid-cols-12 flex-1 min-h-0 overflow-hidden min-w-0",
+          isH3 && isCompact ? "gap-2 py-1" : isH3 ? "gap-2.5 py-1" : "gap-3 py-1.5"
         )}>
-          {/* Left Column: Interactive Asset & Liability Line Items */}
-          <div className={clsx("md:col-span-7 flex flex-col justify-between min-h-0", isH3 ? "space-y-1" : "space-y-3")}>
-            <div>
-              <div className={clsx("flex items-center justify-between", isH3 ? "mb-1" : "mb-2")}>
-                <span className="text-xs font-semibold uppercase tracking-wider text-[#A1A1AA]">
-                  Tracked Assets & Deductible Liabilities
+          {/* Left Column: Interactive Asset & Liability Line Items (shown at @card-wide; narrow uses unified Right Panel) */}
+          <div className={clsx("hidden @card-wide:flex @card-wide:col-span-7 flex-col justify-between min-h-0 min-w-0", isH3 ? "space-y-1" : "space-y-2.5")}>
+            <div className="min-w-0">
+              <div className={clsx("flex items-center justify-between gap-2 min-w-0", isH3 ? "mb-1" : "mb-1.5")}>
+                <span className="text-xs font-semibold uppercase tracking-wider text-[#A1A1AA] truncate">
+                  Tracked Assets &amp; Deductible Liabilities
                 </span>
-                <span className="text-[11px] text-emerald-400">
-                  Live Synced with Financial Accounts
+                <span className="text-[11px] text-emerald-400 shrink-0 whitespace-nowrap">
+                  Live Synced
                 </span>
               </div>
 
               {/* Line items table / stack */}
               <div className={clsx(isH3 && isCompact ? "space-y-1" : isH3 ? "space-y-1.5" : "space-y-2")}>
                 {/* 1. Cash & Checking/Savings */}
-                <div className={clsx("flex items-center justify-between rounded-xl bg-[#18181B] border border-[#27272A]", isH3 ? "px-2 py-1.5" : "p-2.5")}>
-                  <div className="flex items-center gap-2.5">
-                    <span className="w-2 h-2 rounded-full bg-blue-400" />
-                    <div>
-                      <div className="text-xs font-medium text-[#F4F4F5]">Cash & Bank Balances</div>
-                      {!isH3 && <div className="text-[10px] text-[#A1A1AA]">Liquid depository & cash balances</div>}
+                <div className={clsx("flex items-center justify-between gap-2 rounded-xl bg-[#18181B] border border-[#27272A] min-w-0", isH3 ? "px-2 py-1.5" : "p-2")}>
+                  <div className="flex items-center gap-2 min-w-0 flex-1">
+                    <span className="w-2 h-2 rounded-full bg-blue-400 shrink-0" />
+                    <div className="min-w-0">
+                      <div className="text-xs font-medium text-[#F4F4F5] truncate">Cash &amp; Bank Balances</div>
+                      {!isH3 && <div className="text-[10px] text-[#A1A1AA] truncate">Liquid depository &amp; cash balances</div>}
                     </div>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs font-semibold text-white">
-                      ${cashVal.toLocaleString(undefined, { minimumFractionDigits: 2 })}
-                    </span>
-                  </div>
+                  <span className="text-xs font-semibold text-white shrink-0 tabular-nums">
+                    ${cashVal.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                  </span>
                 </div>
 
                 {/* 2. Taxable Brokerage Investments */}
-                <div className={clsx("flex items-center justify-between rounded-xl bg-[#18181B] border border-[#27272A]", isH3 ? "px-2 py-1.5" : "p-2.5")}>
-                  <div className="flex items-center gap-2.5">
-                    <span className="w-2 h-2 rounded-full bg-emerald-400" />
-                    <div>
-                      <div className="text-xs font-medium text-[#F4F4F5]">Taxable Investments (Brokerage)</div>
-                      {!isH3 && <div className="text-[10px] text-[#A1A1AA]">Connected taxable brokerage & equity portfolios</div>}
+                <div className={clsx("flex items-center justify-between gap-2 rounded-xl bg-[#18181B] border border-[#27272A] min-w-0", isH3 ? "px-2 py-1.5" : "p-2")}>
+                  <div className="flex items-center gap-2 min-w-0 flex-1">
+                    <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" />
+                    <div className="min-w-0">
+                      <div className="text-xs font-medium text-[#F4F4F5] truncate">Taxable Investments (Brokerage)</div>
+                      {!isH3 && <div className="text-[10px] text-[#A1A1AA] truncate">Connected taxable brokerage &amp; equity portfolios</div>}
                     </div>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs font-semibold text-white">
-                      ${invVal.toLocaleString(undefined, { minimumFractionDigits: 2 })}
-                    </span>
-                  </div>
+                  <span className="text-xs font-semibold text-white shrink-0 tabular-nums">
+                    ${invVal.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                  </span>
                 </div>
 
                 {/* 3. Retirement Accounts (Optional Toggle) */}
                 <div className={clsx(
-                  "flex items-center justify-between rounded-xl border transition-all",
-                  isH3 ? "px-2 py-1.5" : "p-2.5",
+                  "flex items-center justify-between gap-2 rounded-xl border transition-all min-w-0",
+                  isH3 ? "px-2 py-1.5" : "p-2",
                   settings.includeRetirement
                     ? "bg-[#18181B] border-purple-500/40"
                     : "bg-[#18181B]/60 border-[#27272A]"
                 )}>
-                  <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="flex items-center gap-2 min-w-0 flex-1">
                     <span className={clsx("w-2 h-2 rounded-full shrink-0", settings.includeRetirement ? "bg-purple-400" : "bg-zinc-600")} />
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2 flex-wrap">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5 min-w-0">
                         <span className={clsx("text-xs font-medium truncate", settings.includeRetirement ? "text-[#F4F4F5]" : "text-[#A1A1AA]")}>
-                          Retirement Accounts (401k / Roth IRA)
+                          Retirement Accounts (401k / IRA)
                         </span>
-                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-400">
-                          {settings.includeRetirement ? 'Included' : 'Exempt / Vested Only'}
+                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-400 shrink-0">
+                          {settings.includeRetirement ? 'Included' : 'Exempt'}
                         </span>
                       </div>
                       {!isH3 && (
-                        <div className="text-[10px] text-[#71717A]">
+                        <div className="text-[10px] text-[#71717A] truncate">
                           Traditional 401(k) + Roth IRAs (${retVal.toLocaleString()})
                         </div>
                       )}
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2 shrink-0">
-                    <span className={clsx("text-xs font-semibold", settings.includeRetirement ? "text-purple-300" : "text-zinc-500 line-through")}>
-                      ${retVal.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <span className={clsx("text-xs font-semibold tabular-nums", settings.includeRetirement ? "text-purple-300" : "text-zinc-500 line-through")}>
+                      ${retVal.toLocaleString(undefined, { maximumFractionDigits: 0 })}
                     </span>
                     <button
+                      type="button"
                       onClick={() => updateSetting('includeRetirement', !settings.includeRetirement)}
                       className={clsx(
-                        "text-[10px] px-2 py-0.5 rounded font-medium border transition-colors",
+                        "text-[10px] px-2 py-0.5 rounded font-medium border transition-colors cursor-pointer",
                         settings.includeRetirement
                           ? "bg-purple-500/20 text-purple-300 border-purple-500/30"
                           : "bg-zinc-800 text-zinc-400 border-zinc-700 hover:text-white"
@@ -761,96 +756,84 @@ export const ZakatCalculatorCard: React.FC<CardProps> = ({
                 </div>
 
                 {/* 4. Deductible Current Liabilities */}
-                <div className={clsx("flex items-center justify-between rounded-xl bg-rose-500/5 border border-rose-500/20", isH3 ? "px-2 py-1.5" : "p-2.5")}>
-                  <div className="flex items-center gap-2.5">
-                    <span className="w-2 h-2 rounded-full bg-rose-400" />
-                    <div>
-                      <div className="text-xs font-medium text-rose-300">Deductible Liabilities & Immediate Debts</div>
-                      {!isH3 && <div className="text-[10px] text-[#A1A1AA]">Credit Card Balances (Immediate Due Debts)</div>}
+                <div className={clsx("flex items-center justify-between gap-2 rounded-xl bg-rose-500/5 border border-rose-500/20 min-w-0", isH3 ? "px-2 py-1.5" : "p-2")}>
+                  <div className="flex items-center gap-2 min-w-0 flex-1">
+                    <span className="w-2 h-2 rounded-full bg-rose-400 shrink-0" />
+                    <div className="min-w-0">
+                      <div className="text-xs font-medium text-rose-300 truncate">Deductible Liabilities</div>
+                      {!isH3 && <div className="text-[10px] text-[#A1A1AA] truncate">Credit Card Balances (Immediate Due Debts)</div>}
                     </div>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs font-semibold text-rose-400">
-                      -${liabVal.toLocaleString(undefined, { minimumFractionDigits: 2 })}
-                    </span>
-                  </div>
+                  <span className="text-xs font-semibold text-rose-400 shrink-0 tabular-nums">
+                    -${liabVal.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                  </span>
                 </div>
               </div>
             </div>
 
-            {/* Quick Fiqh Exemption Guideline Note (Full detail at H4, clean single-line at H3) */}
-            {isH3 ? (
-              <div className="text-[10.5px] text-[#A1A1AA] flex items-center gap-1.5 leading-snug min-w-0">
-                <Info className="w-3 h-3 text-emerald-400 shrink-0" />
-                <span className="truncate"><strong className="text-white">Jurisprudence Standard:</strong> Primary residence, rental real estate &amp; personal vehicles are exempt.</span>
-              </div>
-            ) : (
-              <div className="bg-[#18181B] p-2.5 rounded-xl border border-[#27272A] text-[11px] text-[#A1A1AA] flex items-start gap-2">
-                <Info className="w-3.5 h-3.5 text-emerald-400 shrink-0 mt-0.5" />
-                <div>
-                  <span className="font-semibold text-white">Jurisprudence Standard: </span>
-                  Primary residential equity ($0), rental real estate property value, and personal vehicles are exempt from Zakat. Zakat is solely assessed on qualifying liquid assets (cash + non-retirement investments) minus due liabilities.
-                </div>
-              </div>
-            )}
+            {/* Quick Fiqh Exemption Guideline Note */}
+            <div className="text-[10.5px] text-[#A1A1AA] flex items-center gap-1.5 leading-snug min-w-0">
+              <Info className="w-3 h-3 text-emerald-400 shrink-0" />
+              <span className="truncate">Jurisprudence Standard: Primary residence, rental real estate &amp; vehicles are exempt.</span>
+            </div>
           </div>
 
           {/* Right Column: Calculation Summary & Obligation Breakdown */}
           <div className={clsx(
-            "md:col-span-5 bg-[#18181B] rounded-2xl border border-[#27272A] flex flex-col justify-between min-h-0",
-            isH3 && isCompact ? "p-2" : isH3 ? "p-2.5" : "p-4"
+            "col-span-1 @card-wide:col-span-5 bg-[#18181B] rounded-2xl border border-[#27272A] flex flex-col justify-between min-h-0 min-w-0",
+            isH3 && isCompact ? "p-2" : isH3 ? "p-2.5" : "p-3"
           )}>
-            <div>
-              <div className={clsx("flex items-center justify-between border-b border-[#27272A]", isH3 && isCompact ? "pb-1" : isH3 ? "pb-1.5" : "pb-3")}>
-                <div>
-                  <span className="text-[10px] text-[#A1A1AA] block uppercase font-medium">Estimated Annual Zakat</span>
+            <div className="min-w-0">
+              <div className={clsx("flex items-center justify-between gap-2 border-b border-[#27272A] min-w-0", isH3 && isCompact ? "pb-1" : isH3 ? "pb-1.5" : "pb-2.5")}>
+                <div className="min-w-0">
+                  <span className="text-[10px] text-[#A1A1AA] block uppercase font-medium truncate">Annual Zakat Due</span>
                   <div className={clsx(getKpiHeroSizeClass(cardHeight), "font-semibold text-emerald-400", !isH3 && "mt-0.5")}>
                     <CurrencyDisplay value={annualZakatDue} animate compactLargeOnMobile={false} centsClassName="opacity-90" />
                   </div>
                 </div>
-                <div className="text-right">
-                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 block">
-                    {meetsNisab ? 'Obligation Due' : 'Below Nisab'}
+                <div className="text-right shrink-0">
+                  <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 block whitespace-nowrap">
+                    {meetsNisab ? 'Due' : 'Exempt'}
                   </span>
-                  <span className="text-[10px] text-[#A1A1AA] mt-0.5 block">
-                    Rate: {(zakatRate * 100).toFixed(3)}%
+                  <span className="text-[10px] text-[#A1A1AA] mt-0.5 block tabular-nums">
+                    {(zakatRate * 100).toFixed(2)}%
                   </span>
                 </div>
               </div>
 
               {/* Formula Step-by-Step Breakdown */}
               <div className={clsx(
-                "text-xs border-b border-[#27272A]",
-                isH3 && isCompact ? "py-1 space-y-0.5 text-[11px]" : isH3 ? "py-1.5 space-y-1" : "py-3 space-y-2"
+                "text-xs border-b border-[#27272A] min-w-0",
+                isH3 && isCompact ? "py-1 space-y-0.5 text-[11px]" : isH3 ? "py-1.5 space-y-1" : "py-2 space-y-1.5"
               )}>
-                <div className="flex justify-between items-center text-[#A1A1AA]">
-                  <span>Total Liquid Cash:</span>
-                  <span className="font-medium text-white">${cashVal.toLocaleString()}</span>
+                <div className="flex justify-between items-center gap-2 text-[#A1A1AA] min-w-0">
+                  <span className="truncate">Liquid Cash:</span>
+                  <span className="font-medium text-white shrink-0 tabular-nums">${cashVal.toLocaleString()}</span>
                 </div>
-                <div className="flex justify-between items-center text-[#A1A1AA]">
-                  <span>Taxable Investments:</span>
-                  <span className="font-medium text-white">+${invVal.toLocaleString()}</span>
+                <div className="flex justify-between items-center gap-2 text-[#A1A1AA] min-w-0">
+                  <span className="truncate">Investments:</span>
+                  <span className="font-medium text-white shrink-0 tabular-nums">+${invVal.toLocaleString()}</span>
                 </div>
                 {settings.includeRetirement && (
-                  <div className="flex justify-between items-center text-[#A1A1AA]">
-                    <span>Retirement Portfolio:</span>
-                    <span className="font-medium text-purple-400">+${retVal.toLocaleString()}</span>
+                  <div className="flex justify-between items-center gap-2 text-[#A1A1AA] min-w-0">
+                    <span className="truncate">Retirement:</span>
+                    <span className="font-medium text-purple-400 shrink-0 tabular-nums">+${retVal.toLocaleString()}</span>
                   </div>
                 )}
-                <div className="flex justify-between items-center text-[#A1A1AA]">
-                  <span>Deductible Liabilities:</span>
-                  <span className="font-medium text-rose-400">-${liabVal.toLocaleString()}</span>
+                <div className="flex justify-between items-center gap-2 text-[#A1A1AA] min-w-0">
+                  <span className="truncate">Liabilities:</span>
+                  <span className="font-medium text-rose-400 shrink-0 tabular-nums">-${liabVal.toLocaleString()}</span>
                 </div>
-                <div className={clsx("border-t border-[#27272A] flex justify-between items-center font-semibold text-white", isH3 ? "pt-0.5" : "pt-1.5")}>
-                  <span>Net Zakatable Base:</span>
-                  <span className="text-emerald-400">${netZakatableWealth.toLocaleString()}</span>
+                <div className={clsx("border-t border-[#27272A] flex justify-between items-center gap-2 font-semibold text-white min-w-0", isH3 ? "pt-0.5" : "pt-1")}>
+                  <span className="truncate">Net Base:</span>
+                  <span className="text-emerald-400 shrink-0 tabular-nums">${netZakatableWealth.toLocaleString()}</span>
                 </div>
               </div>
 
               {/* Nisab Comparison */}
-              <div className={clsx(isH3 && isCompact ? "py-1" : isH3 ? "py-1.5 space-y-1.5" : "py-3 space-y-2")}>
-                <div className="flex items-center justify-between text-xs gap-1.5 whitespace-nowrap">
-                  <span className="text-[#A1A1AA] truncate">Nisab Benchmark:</span>
+              <div className={clsx("min-w-0", isH3 && isCompact ? "py-1" : isH3 ? "py-1.5 space-y-1" : "py-2 space-y-1.5")}>
+                <div className="flex items-center justify-between text-xs gap-1.5 min-w-0">
+                  <span className="text-[#A1A1AA] truncate">Nisab:</span>
                   <div className="flex items-center gap-1 shrink-0">
                     <button
                       type="button"
@@ -862,7 +845,7 @@ export const ZakatCalculatorCard: React.FC<CardProps> = ({
                           : "text-[#A1A1AA] border-[#27272A]"
                       )}
                     >
-                      Gold ($7,140)
+                      Gold<span className="hidden @card-std:inline"> ($7.1k)</span>
                     </button>
                     <button
                       type="button"
@@ -874,17 +857,17 @@ export const ZakatCalculatorCard: React.FC<CardProps> = ({
                           : "text-[#A1A1AA] border-[#27272A]"
                       )}
                     >
-                      Silver ($625)
+                      Silver<span className="hidden @card-std:inline"> ($625)</span>
                     </button>
                   </div>
                 </div>
 
                 {!isH3 && (
-                  <div className="bg-[#0A0A0A] p-2.5 rounded-xl border border-[#27272A] text-xs space-y-1">
-                    <div className="flex justify-between text-[11px]">
-                      <span className="text-[#A1A1AA]">Coverage vs. Nisab:</span>
-                      <span className="font-semibold text-emerald-400">
-                        {nisabThreshold > 0 ? (netZakatableWealth / nisabThreshold).toFixed(1) : '0.0'}x threshold
+                  <div className="bg-[#0A0A0A] p-2 rounded-xl border border-[#27272A] text-xs space-y-1">
+                    <div className="flex justify-between gap-2 text-[11px] min-w-0">
+                      <span className="text-[#A1A1AA] truncate">vs. Nisab:</span>
+                      <span className="font-semibold text-emerald-400 shrink-0 tabular-nums">
+                        {nisabThreshold > 0 ? (netZakatableWealth / nisabThreshold).toFixed(1) : '0.0'}x
                       </span>
                     </div>
                     <div className="w-full h-1.5 bg-[#27272A] rounded-full overflow-hidden">
@@ -899,31 +882,34 @@ export const ZakatCalculatorCard: React.FC<CardProps> = ({
             </div>
 
             {/* Pacing recommendation */}
-            <div className={clsx("border-t border-[#27272A] flex items-center justify-between text-xs", isH3 && isCompact ? "pt-1" : isH3 ? "pt-1.5" : "pt-2")}>
-              <span className="text-[#A1A1AA]">Monthly Recurring Pacing:</span>
-              <span className="font-bold text-white text-sm">
-                ${monthlyPacing.toFixed(2)}<span className="text-xs text-[#A1A1AA] font-normal"> / mo</span>
+            <div className={clsx("border-t border-[#27272A] flex items-center justify-between gap-2 text-xs min-w-0", isH3 && isCompact ? "pt-1" : "pt-1.5")}>
+              <span className="text-[#A1A1AA] truncate">Monthly Pacing:</span>
+              <span className="font-bold text-white text-xs @card-std:text-sm shrink-0 tabular-nums whitespace-nowrap">
+                ${monthlyPacing.toFixed(0)}<span className="text-[11px] text-[#A1A1AA] font-normal">/mo</span>
               </span>
             </div>
           </div>
         </div>
       )}
 
-      {/* Footer information */}
-      <div className={clsx(
-        "border-t border-[#27272A]/80 flex flex-col sm:flex-row items-start sm:items-center justify-between text-[11px] text-[#A1A1AA] gap-2 shrink-0",
-        isH3 && isCompact ? "pt-1" : isH3 ? "pt-1.5" : "pt-2.5"
-      )}>
-        <div className="flex items-start sm:items-center gap-1.5 min-w-0 w-full">
-          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0 mt-0.5 sm:mt-0" />
-          <span className="whitespace-normal break-words leading-relaxed sm:truncate">
-            Formula: <strong>{settings.rateType === 'solar' ? '2.577%' : '2.5%'} × (Cash ${(cashVal / 1000).toFixed(1)}k + Inv ${(invVal / 1000).toFixed(1)}k{settings.includeRetirement ? ` + Ret $${(retVal / 1000).toFixed(1)}k` : ''} − Debt ${(liabVal / 1000).toFixed(1)}k) = ${annualZakatDue.toFixed(2)}</strong>
-          </span>
+      {/* Footer information (hidden at H1) */}
+      {!isH1 && (
+        <div className={clsx(
+          "border-t border-[#27272A]/80 flex items-center justify-between text-[11px] text-[#A1A1AA] gap-2 shrink-0 min-w-0",
+          (isH2 || (isH3 && isCompact)) ? "pt-1" : "pt-2"
+        )}>
+          <div className="flex items-center gap-1.5 min-w-0 flex-1 overflow-hidden">
+            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+            <span className="shrink-0 hidden @card-std:inline">Formula:</span>
+            <strong className="truncate min-w-0 text-zinc-300 font-medium tabular-nums">
+              {settings.rateType === 'solar' ? '2.577%' : '2.5%'} × ${(netZakatableWealth / 1000).toFixed(1)}k = ${annualZakatDue.toFixed(0)}
+            </strong>
+          </div>
+          <div className="text-[#71717A] hidden @card-wide:block shrink-0 whitespace-nowrap">
+            Auto-updated
+          </div>
         </div>
-        <div className="text-[#71717A] hidden xl:block shrink-0">
-          Updated automatically as your portfolio grows
-        </div>
-      </div>
+      )}
     </div>
   );
 };
@@ -1002,13 +988,13 @@ export const ZakatDistributionPlannerCard: React.FC<CardProps> = ({
     <div key="zakat_distribution_planner" className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
       {/* Header */}
       <div className={clsx(
-        "flex items-center justify-between gap-2 border-b border-[#27272A]/80 shrink-0 min-w-0",
-        isH2 || isCompact ? "pb-1.5" : "pb-2"
+        "flex items-center justify-between gap-2 shrink-0 min-w-0",
+        isH1 ? "pb-0.5" : clsx("border-b border-[#27272A]/80", isH2 || isCompact ? "pb-1.5" : "pb-2")
       )}>
         <div className="flex items-center gap-2 min-w-0">
           <div className={clsx(
             "rounded-lg bg-emerald-500/10 flex items-center justify-center shrink-0",
-            isH2 || isCompact ? "w-6 h-6" : "w-7 h-7"
+            isH1 || isH2 || isCompact ? "w-6 h-6" : "w-7 h-7"
           )}>
             <HeartHandshake className="w-3.5 h-3.5 text-emerald-400" />
           </div>
@@ -1024,24 +1010,23 @@ export const ZakatDistributionPlannerCard: React.FC<CardProps> = ({
           </div>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
-          <span className="text-[10.5px] sm:text-[11px] px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 font-medium border border-emerald-500/20 shrink-0 whitespace-nowrap tabular-nums">
-            ${paid.toLocaleString()} Paid / ${annualObligation.toFixed(0)} Total
+        <div className="flex items-center gap-1.5 shrink-0">
+          <span className="hidden @card-narrow:inline-flex text-[10px] sm:text-[11px] px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 font-medium border border-emerald-500/20 shrink-0 whitespace-nowrap tabular-nums">
+            ${paid.toLocaleString()}<span className="hidden @card-std:inline"> Paid</span> / ${annualObligation.toFixed(0)}
           </span>
         </div>
       </div>
 
       {isH1 ? (
-        <div className="grid grid-cols-2 gap-2 my-auto">
-          <div className="bg-[#18181B] p-2 rounded-xl border border-[#27272A]">
-            <span className="text-[10px] text-[#A1A1AA] block">Remaining Obligation</span>
-            <span className="text-sm font-semibold text-amber-400 tabular-nums">${remaining.toFixed(2)}</span>
-          </div>
-          <div className="bg-[#18181B] p-2 rounded-xl border border-[#27272A]">
-            <span className="text-[10px] text-[#A1A1AA] block">Monthly Goal</span>
-            <span className="text-sm font-semibold text-emerald-400 tabular-nums">${(annualObligation / 12).toFixed(2)}/mo</span>
-          </div>
-        </div>
+        <CardMetricStrip
+          className="my-auto"
+          divided
+          compact
+          items={[
+            { id: 'rem', label: 'Remaining', value: `$${remaining.toFixed(0)}`, valueClassName: 'text-amber-400' },
+            { id: 'mo', label: 'Monthly Goal', value: `$${(annualObligation / 12).toFixed(0)}/mo`, valueClassName: 'text-emerald-400' },
+          ]}
+        />
       ) : isH2 ? (
         /* Compact H2 layout: 2x2 category pills + single-line inline payment logger */
         <div className="flex-1 min-h-0 flex flex-col justify-between gap-1.5 py-1.5 overflow-hidden">
@@ -1085,16 +1070,9 @@ export const ZakatDistributionPlannerCard: React.FC<CardProps> = ({
           </div>
         </div>
       ) : (
-        <div className={clsx(
-          "grid gap-2 xl:gap-3 py-1.5 flex-1 min-h-0 overflow-hidden",
-          isWide ? "grid-cols-1 md:grid-cols-2" : "grid-cols-1 xl:grid-cols-2"
-        )}>
-          {/* Category List: 2x2 when stacked below breakpoint so Payment Logger always fits */}
-          <div className={clsx(
-            isWide
-              ? "grid grid-cols-2 md:grid-cols-1 gap-1.5 md:gap-2 content-center min-w-0"
-              : "grid grid-cols-2 xl:grid-cols-1 gap-1.5 xl:gap-2 content-center min-w-0"
-          )}>
+        <div className="grid gap-2 @card-wide:gap-3 py-1.5 flex-1 min-h-0 overflow-hidden grid-cols-1 @card-wide:grid-cols-2">
+          {/* Category List: 2x2 when stacked below @card-wide so Payment Logger always fits */}
+          <div className="grid grid-cols-2 @card-wide:grid-cols-1 gap-1.5 @card-wide:gap-2 content-center min-w-0">
             {categories.map((cat) => (
               <div
                 key={cat.id}
@@ -1164,20 +1142,22 @@ export const ZakatDistributionPlannerCard: React.FC<CardProps> = ({
         </div>
       )}
 
-      {/* Footer */}
-      <div className={clsx(
-        "border-t border-[#27272A]/80 flex items-center justify-between gap-2 text-[11px] text-[#A1A1AA] shrink-0 min-w-0",
-        isH2 || isCompact ? "pt-1.5" : "pt-2"
-      )}>
-        <span className="truncate">8 Beneficiary categories defined in Surah At-Tawbah 9:60</span>
-        <button
-          type="button"
-          onClick={handleResetPaid}
-          className="text-[#71717A] hover:text-[#A1A1AA] text-[10px] transition-colors shrink-0 whitespace-nowrap cursor-pointer"
-        >
-          Reset log
-        </button>
-      </div>
+      {/* Footer (hidden at H1) */}
+      {!isH1 && (
+        <div className={clsx(
+          "border-t border-[#27272A]/80 flex items-center justify-between gap-2 text-[11px] text-[#A1A1AA] shrink-0 min-w-0",
+          isH2 || isCompact ? "pt-1.5" : "pt-2"
+        )}>
+          <span className="truncate">8 Beneficiary categories defined in Surah At-Tawbah 9:60</span>
+          <button
+            type="button"
+            onClick={handleResetPaid}
+            className="text-[#71717A] hover:text-[#A1A1AA] text-[10px] transition-colors shrink-0 whitespace-nowrap cursor-pointer"
+          >
+            Reset log
+          </button>
+        </div>
+      )}
     </div>
   );
 };
@@ -1232,42 +1212,35 @@ export const ZakatAssetBreakdownChartCard: React.FC<CardProps> = ({
   const annualObligation = totalZakatable >= nisabValue ? totalZakatable * zakatRate : 0;
 
   return (
-    <div key="zakat_asset_breakdown_chart" className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
+    <div key="zakat_asset_breakdown_chart" className={clsx("w-full h-full flex flex-col justify-between min-h-0 overflow-hidden select-text", padding)}>
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2.5 border-b border-[#27272A]/80 shrink-0">
-        <div>
-            <h2 className="font-medium text-sm sm:text-base text-[#F4F4F5]">Zakatable Asset Composition</h2>
-          <p className={clsx("text-xs", THEME.textSecondary)}>
-            Proportion of liquid wealth subject to annual {settings.rateType === 'solar' ? '2.577%' : '2.5%'} obligation
-          </p>
+      <div className={clsx("flex items-center justify-between gap-2 shrink-0 min-w-0", !isH1 && "pb-1.5 border-b border-[#27272A]/80")}>
+        <div className="min-w-0 flex-1">
+          <h2 className={clsx("font-medium text-[#F4F4F5] truncate", isH1 ? "text-xs sm:text-sm" : "text-sm sm:text-base")}>Zakatable Asset Composition</h2>
+          {!isH1 && !isH2 && (
+            <p className={clsx("text-xs truncate", THEME.textSecondary)}>
+              Proportion of liquid wealth subject to {settings.rateType === 'solar' ? '2.577%' : '2.5%'} Zakat
+            </p>
+          )}
         </div>
-        <span className="text-xs px-2.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 font-medium border border-emerald-500/20 shrink-0">
-          ${totalZakatable.toLocaleString()} Net Base
+        <span className="hidden @card-narrow:inline-flex text-[10px] sm:text-xs px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 font-medium border border-emerald-500/20 shrink-0 tabular-nums whitespace-nowrap">
+          ${(totalZakatable / 1000).toFixed(1)}k<span className="hidden @card-std:inline"> Base</span>
         </span>
       </div>
 
       {isH1 ? (
-        <div className="w-full flex flex-col justify-between my-auto gap-2">
-          <div className="w-full grid grid-cols-2 gap-1.5 text-xs">
-            <div className="flex items-center justify-between bg-[#18181B] px-2 py-1 rounded-md border border-[#27272A]">
-              <span className="text-[#A1A1AA]">Cash</span>
-              <span className="font-semibold text-white">${(cashVal/1000).toFixed(1)}k</span>
-            </div>
-            <div className="flex items-center justify-between bg-[#18181B] px-2 py-1 rounded-md border border-[#27272A]">
-              <span className="text-[#A1A1AA]">Brokerage</span>
-              <span className="font-semibold text-white">${(invVal/1000).toFixed(1)}k</span>
-            </div>
-            <div className="flex items-center justify-between bg-[#18181B] px-2 py-1 rounded-md border border-[#27272A]">
-              <span className="text-[#A1A1AA]">Retire</span>
-              <span className="font-semibold text-white">${(retVal/1000).toFixed(1)}k</span>
-            </div>
-            <div className="flex items-center justify-between bg-[#18181B] px-2 py-1 rounded-md border border-[#27272A]">
-              <span className="text-rose-400">Liab</span>
-              <span className="font-semibold text-rose-400">-${(liabVal/1000).toFixed(1)}k</span>
-            </div>
-          </div>
+        <div className="w-full flex flex-col justify-between my-auto gap-1 min-w-0">
+          <CardMetricStrip
+            divided
+            compact
+            items={[
+              { id: 'cash', label: 'Cash', value: `$${(cashVal / 1000).toFixed(1)}k`, valueClassName: 'text-[var(--pf-ink)]' },
+              { id: 'inv', label: 'Brokerage', value: `$${(invVal / 1000).toFixed(1)}k`, valueClassName: 'text-[var(--pf-ink)]' },
+              { id: 'liab', label: 'Liab', value: `-$${(liabVal / 1000).toFixed(1)}k`, valueClassName: 'text-rose-400' },
+            ]}
+          />
           {/* Horizontal segmented bar */}
-          <div className="w-full h-2.5 rounded-full overflow-hidden flex bg-[#27272A] gap-0.5">
+          <div className="w-full h-1.5 rounded-full overflow-hidden flex bg-[#27272A] gap-0.5 shrink-0">
             {pieData.map((entry) => {
               const total = pieData.reduce((acc, curr) => acc + curr.value, 0);
               const pct = total > 0 ? (entry.value / total) * 100 : 0;
@@ -1467,11 +1440,13 @@ export const ZakatAssetBreakdownChartCard: React.FC<CardProps> = ({
         })()
       )}
 
-      {/* Footer */}
-      <div className="pt-2 border-t border-[#27272A]/80 flex items-center justify-between gap-3 text-[11px] text-[#A1A1AA] shrink-0">
-        <span className="min-w-0">Home equity &amp; vehicles are 100% exempt</span>
-        <span className="text-emerald-400 font-medium shrink-0 whitespace-nowrap">Zakatable Portfolio</span>
-      </div>
+      {/* Footer (hidden at H1) */}
+      {!isH1 && (
+        <div className="pt-1.5 border-t border-[#27272A]/80 flex items-center justify-between gap-2 text-[11px] text-[#A1A1AA] shrink-0 min-w-0">
+          <span className="truncate min-w-0">Home equity &amp; vehicles are 100% exempt</span>
+          <span className="text-emerald-400 font-medium shrink-0 whitespace-nowrap">Zakatable Portfolio</span>
+        </div>
+      )}
     </div>
   );
 };

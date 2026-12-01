@@ -113,63 +113,65 @@ export const FinancialHealthScoreCard: React.FC<CardProps> = ({
   ];
 
   return (
-    <div className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
+    <div className={clsx("w-full h-full flex flex-col justify-between select-text min-w-0", padding)}>
       {/* Header */}
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2 min-w-0">
+      <div className="flex items-center justify-between gap-2 shrink-0 min-w-0">
+        <div className="flex items-center gap-2 min-w-0 flex-1">
           <div className="w-7 h-7 rounded-lg bg-emerald-500/10 flex items-center justify-center shrink-0">
             <HeartPulse className="w-4 h-4 text-emerald-400" />
           </div>
-          <div>
+          <div className="min-w-0 flex-1">
             <span className={clsx("text-xs md:text-sm font-medium truncate block", THEME.textSecondary)}>Financial Health Score</span>
-            <span className="text-[10px] text-emerald-400 font-medium">
-              {overallScore >= 80 ? 'Tier: Excellent' : overallScore >= 65 ? 'Tier: Good' : 'Tier: Fair'} · {isSimpleFinConnected ? 'Live Metrics' : 'Top 12%'}
-            </span>
+            {!isH1 && (
+              <span className="text-[10px] text-emerald-400 font-medium truncate block">
+                {overallScore >= 80 ? 'Tier: Excellent' : overallScore >= 65 ? 'Tier: Good' : 'Tier: Fair'} · {isSimpleFinConnected ? 'Live Metrics' : 'Top 12%'}
+              </span>
+            )}
           </div>
         </div>
-        <div className="flex items-baseline gap-1 shrink-0">
-          <span className={clsx(isH1 ? "text-xl sm:text-2xl" : "text-2xl sm:text-3xl", "font-bold text-emerald-400")}>{overallScore}</span>
-          <span className="text-xs text-[#71717A]">/100</span>
+        <div className="flex items-baseline gap-0.5 shrink-0">
+          <span className={clsx(isH1 ? "text-lg sm:text-xl" : "text-xl sm:text-2xl", "font-bold text-emerald-400 tabular-nums")}>{overallScore}</span>
+          <span className="text-[11px] text-[#71717A]">/100</span>
         </div>
       </div>
 
       {/* H1 View */}
       {isH1 && (
-        <div className="space-y-1 my-auto">
+        <div className="space-y-1 my-auto min-w-0">
           <div className="w-full h-1.5 rounded-full bg-[#27272A] overflow-hidden">
             <div className="h-full bg-gradient-to-r from-emerald-500 to-teal-400 rounded-full" style={{ width: `${overallScore}%` }} />
           </div>
-          <div className="flex justify-between text-[10px] text-[#A1A1AA]">
-            <span>Emerg {emergencyScore}</span>
-            <span>Debt {debtScore}</span>
-            <span>Save {savingsScore}</span>
-            <span className="text-emerald-400 font-medium">{isSimpleFinConnected ? 'Active' : '+4 pts'}</span>
+          <div className="flex justify-between gap-1 text-[10px] text-[#A1A1AA] min-w-0">
+            <span className="truncate">Emerg {emergencyScore}</span>
+            <span className="truncate">Debt {debtScore}</span>
+            <span className="hidden @card-std:inline truncate">Save {savingsScore}</span>
+            <span className="text-emerald-400 font-medium shrink-0">{isSimpleFinConnected ? 'Active' : '+4 pts'}</span>
           </div>
         </div>
       )}
 
       {/* H2 View */}
       {isH2 && (
-        <div className="space-y-2 my-auto">
-          <div className="w-full h-2 rounded-full bg-[#27272A] overflow-hidden">
+        <div className="space-y-1.5 my-auto min-w-0">
+          <div className="w-full h-1.5 rounded-full bg-[#27272A] overflow-hidden">
             <div className="h-full bg-gradient-to-r from-emerald-500 to-teal-400 rounded-full" style={{ width: `${overallScore}%` }} />
           </div>
-          <div className="grid grid-cols-2 gap-2 text-xs">
-            <div className="p-1.5 rounded-lg bg-[#18181B] border border-[#27272A] flex justify-between items-center">
-              <span className="text-[#A1A1AA]">Emergency:</span>
-              <span className="text-emerald-400 font-semibold">{emergencyScore}/100</span>
+          <div className="grid grid-cols-2 gap-1.5 text-[11px] @card-std:text-xs">
+            <div className="px-1.5 py-1 rounded-lg bg-[#18181B] border border-[#27272A] flex justify-between items-center gap-1 min-w-0">
+              <span className="text-[#A1A1AA] truncate">Emergency</span>
+              <span className="text-emerald-400 font-semibold shrink-0 tabular-nums">{emergencyScore}</span>
             </div>
-            <div className="p-1.5 rounded-lg bg-[#18181B] border border-[#27272A] flex justify-between items-center">
-              <span className="text-[#A1A1AA]">Debt Ratio:</span>
-              <span className="text-emerald-400 font-semibold">{debtScore}/100</span>
+            <div className="px-1.5 py-1 rounded-lg bg-[#18181B] border border-[#27272A] flex justify-between items-center gap-1 min-w-0">
+              <span className="text-[#A1A1AA] truncate">Debt Ratio</span>
+              <span className="text-emerald-400 font-semibold shrink-0 tabular-nums">{debtScore}</span>
             </div>
-            <div className="p-1.5 rounded-lg bg-[#18181B] border border-[#27272A] flex justify-between items-center">
-              <span className="text-[#A1A1AA]">Savings Rate:</span>
-              <span className="text-teal-400 font-semibold">{savingsScore}/100</span>
+            <div className="px-1.5 py-1 rounded-lg bg-[#18181B] border border-[#27272A] flex justify-between items-center gap-1 min-w-0">
+              <span className="text-[#A1A1AA] truncate">Savings</span>
+              <span className="text-teal-400 font-semibold shrink-0 tabular-nums">{savingsScore}</span>
             </div>
-            <div className="p-1.5 rounded-lg bg-[#18181B] border border-[#27272A] flex justify-between items-center">
-              <span className="text-[#A1A1AA]">Investing:</span>
-              <span className="text-blue-400 font-semibold">{investingScore}/100</span>
+            <div className="px-1.5 py-1 rounded-lg bg-[#18181B] border border-[#27272A] flex justify-between items-center gap-1 min-w-0">
+              <span className="text-[#A1A1AA] truncate">Investing</span>
+              <span className="text-blue-400 font-semibold shrink-0 tabular-nums">{investingScore}</span>
             </div>
           </div>
         </div>
@@ -178,9 +180,9 @@ export const FinancialHealthScoreCard: React.FC<CardProps> = ({
       {/* H3 / H4 Chart View */}
       {(isH3 || isH4) && (
         <div className="my-auto flex flex-col justify-center flex-1 py-1 min-h-0">
-          <div className="flex items-center justify-between text-xs text-[#A1A1AA] mb-1 shrink-0">
-            <span>Score vs Top 10% Benchmark</span>
-            <span className="text-emerald-400 font-medium">{overallScore} vs 80 target</span>
+          <div className="flex items-center justify-between gap-2 text-xs text-[#A1A1AA] mb-1 shrink-0 min-w-0">
+            <span className="truncate">Score vs Top 10% Benchmark</span>
+            <span className="text-emerald-400 font-medium shrink-0">{overallScore} vs 80 target</span>
           </div>
           <div className="w-full h-[155px] md:h-auto md:flex-1 md:min-h-[100px] relative">
             <ResponsiveContainer width="100%" height="100%" debounce={60}>
@@ -195,17 +197,17 @@ export const FinancialHealthScoreCard: React.FC<CardProps> = ({
           </div>
           {isH4 && (
             <div className="mt-2 pt-2 border-t border-[#27272A] space-y-1.5 text-xs text-[#A1A1AA]">
-              <div className="flex items-center justify-between">
-                <span className="flex items-center gap-1.5"><CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" /> Active liquidity buffer</span>
-                <span className="text-emerald-400 font-semibold">Score {emergencyScore}</span>
+              <div className="flex items-center justify-between gap-2">
+                <span className="flex items-center gap-1.5 truncate"><CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" /> Active liquidity buffer</span>
+                <span className="text-emerald-400 font-semibold shrink-0">Score {emergencyScore}</span>
               </div>
-              <div className="flex items-center justify-between">
-                <span className="flex items-center gap-1.5"><CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" /> Liabilities under control</span>
-                <span className="text-emerald-400 font-semibold">Score {debtScore}</span>
+              <div className="flex items-center justify-between gap-2">
+                <span className="flex items-center gap-1.5 truncate"><CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" /> Liabilities under control</span>
+                <span className="text-emerald-400 font-semibold shrink-0">Score {debtScore}</span>
               </div>
-              <div className="flex items-center justify-between">
-                <span className="flex items-center gap-1.5"><ArrowUpRight className="w-3.5 h-3.5 text-blue-400" /> Verified via Synced Bank Data</span>
-                <span className="text-blue-400 font-semibold">Real-Time</span>
+              <div className="flex items-center justify-between gap-2">
+                <span className="flex items-center gap-1.5 truncate"><ArrowUpRight className="w-3.5 h-3.5 text-blue-400 shrink-0" /> Verified via Synced Bank Data</span>
+                <span className="text-blue-400 font-semibold shrink-0">Real-Time</span>
               </div>
             </div>
           )}
@@ -213,9 +215,9 @@ export const FinancialHealthScoreCard: React.FC<CardProps> = ({
       )}
 
       {!isH1 && (
-        <div className="pt-2 border-t border-[#27272A]/80 text-xs text-[#A1A1AA] flex items-center justify-between">
-          <span>{isSimpleFinConnected ? 'Calculated from connected accounts' : 'Next milestone: 90+'}</span>
-          <span className="text-emerald-400 font-semibold">Overall: {overallScore}/100</span>
+        <div className="pt-1.5 border-t border-[#27272A]/80 text-[11px] text-[#A1A1AA] flex items-center justify-between gap-2 shrink-0 min-w-0">
+          <span className="truncate">{isSimpleFinConnected ? 'From connected accounts' : 'Next milestone: 90+'}</span>
+          <span className="text-emerald-400 font-semibold shrink-0">Overall: {overallScore}/100</span>
         </div>
       )}
     </div>
@@ -296,57 +298,59 @@ export const BudgetPacingMeterCard: React.FC<CardProps> = ({
   );
 
   return (
-    <div className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2 min-w-0">
+    <div className={clsx("w-full h-full flex flex-col justify-between select-text min-w-0", padding)}>
+      <div className="flex items-center justify-between gap-2 shrink-0 min-w-0">
+        <div className="flex items-center gap-2 min-w-0 flex-1">
           <div className="w-7 h-7 rounded-lg bg-indigo-500/10 flex items-center justify-center shrink-0">
             <Gauge className="w-4 h-4 text-indigo-400" />
           </div>
-          <div>
+          <div className="min-w-0 flex-1">
             <span className={clsx("text-xs md:text-sm font-medium truncate block", THEME.textSecondary)}>Budget Pacing</span>
-            <span className="text-[10px] text-emerald-400 font-medium">Day {dayOfMonth}/{daysInMonth} ({monthProgress}% elapsed)</span>
+            {!isH1 && (
+              <span className="text-[10px] text-emerald-400 font-medium truncate block">Day {dayOfMonth}/{daysInMonth} ({monthProgress}% elapsed)</span>
+            )}
           </div>
         </div>
-        <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 shrink-0">
-          {spendProgress <= monthProgress ? 'Safe Pace' : 'Pacing Alert'}
+        <span className="text-[10px] @card-std:text-xs font-semibold px-1.5 @card-std:px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 shrink-0 whitespace-nowrap">
+          {spendProgress <= monthProgress ? 'Safe Pace' : 'Alert'}
         </span>
       </div>
 
       {isH1 && (
-        <div className="space-y-1.5 my-auto">
-          <div className="relative w-full h-2 rounded-full bg-[#27272A] overflow-hidden">
+        <div className="space-y-1 my-auto min-w-0">
+          <div className="relative w-full h-1.5 rounded-full bg-[#27272A] overflow-hidden">
             <div className="h-full bg-indigo-500 rounded-full" style={{ width: `${spendProgress}%` }} />
             <div className="absolute top-0 bottom-0 w-0.5 bg-amber-400 z-10" style={{ left: `${monthProgress}%` }} />
           </div>
-          <div className="flex justify-between text-[10px] text-[#A1A1AA]">
-            <span>${currentSpend.toLocaleString(undefined, { maximumFractionDigits: 0 })} spent ({spendProgress}%)</span>
-            <span className="text-[#F4F4F5]">${remainingAllowance.toLocaleString(undefined, { maximumFractionDigits: 0 })} left (${dailyLeft.toFixed(0)}/day)</span>
+          <div className="flex justify-between gap-1.5 text-[10px] text-[#A1A1AA] min-w-0 tabular-nums">
+            <span className="truncate">${currentSpend.toLocaleString(undefined, { maximumFractionDigits: 0 })} ({spendProgress}%)</span>
+            <span className="text-[#F4F4F5] shrink-0 whitespace-nowrap">${remainingAllowance.toLocaleString(undefined, { maximumFractionDigits: 0 })} left</span>
           </div>
         </div>
       )}
 
       {isH2 && (
-        <div className="space-y-2 my-auto">
-          <div className="flex justify-between text-xs">
-            <span className="text-[#A1A1AA]">Spent: <strong className="text-[#F4F4F5]">${currentSpend.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong></span>
-            <span className="text-[#A1A1AA]">Target: <strong className="text-[#F4F4F5]">${targetBudget.toLocaleString(undefined, { maximumFractionDigits: 0 })}</strong></span>
+        <div className="space-y-1.5 my-auto min-w-0">
+          <div className="flex justify-between gap-2 text-xs min-w-0 tabular-nums">
+            <span className="text-[#A1A1AA] truncate">Spent: <strong className="text-[#F4F4F5]">${currentSpend.toLocaleString(undefined, { maximumFractionDigits: 0 })}</strong></span>
+            <span className="text-[#A1A1AA] shrink-0 whitespace-nowrap">Target: <strong className="text-[#F4F4F5]">${targetBudget.toLocaleString(undefined, { maximumFractionDigits: 0 })}</strong></span>
           </div>
-          <div className="relative w-full h-3 rounded-full bg-[#27272A] overflow-hidden">
+          <div className="relative w-full h-2.5 rounded-full bg-[#27272A] overflow-hidden">
             <div className="h-full bg-indigo-500 rounded-full" style={{ width: `${spendProgress}%` }} />
             <div className="absolute top-0 bottom-0 w-0.5 bg-amber-400 z-10" style={{ left: `${monthProgress}%` }} />
           </div>
-          <div className="flex justify-between text-[10px] text-[#71717A]">
-            <span>{spendProgress}% consumed</span>
-            <span className="text-amber-400/90">{monthProgress}% of month elapsed</span>
+          <div className="flex justify-between gap-2 text-[10px] text-[#71717A] min-w-0">
+            <span className="truncate">{spendProgress}% consumed</span>
+            <span className="text-amber-400/90 shrink-0 whitespace-nowrap">{monthProgress}% elapsed</span>
           </div>
         </div>
       )}
 
       {(isH3 || isH4) && (
         <div className="my-auto flex flex-col justify-center flex-1 py-1 min-h-0">
-          <div className="flex justify-between text-xs text-[#A1A1AA] mb-1 shrink-0">
-            <span>Spend Pacing vs Linear Timeline</span>
-            <span className="text-emerald-400 font-semibold">${remainingAllowance.toLocaleString(undefined, { maximumFractionDigits: 0 })} left</span>
+          <div className="flex justify-between gap-2 text-xs text-[#A1A1AA] mb-1 shrink-0 min-w-0">
+            <span className="truncate">Spend Pacing vs Linear Timeline</span>
+            <span className="text-emerald-400 font-semibold shrink-0">${remainingAllowance.toLocaleString(undefined, { maximumFractionDigits: 0 })} left</span>
           </div>
           <div className="w-full h-[155px] md:h-auto md:flex-1 md:min-h-[100px] relative">
             <ResponsiveContainer width="100%" height="100%" debounce={60}>
@@ -363,9 +367,9 @@ export const BudgetPacingMeterCard: React.FC<CardProps> = ({
       )}
 
       {!isH1 && (
-        <div className="pt-2 border-t border-[#27272A]/80 text-xs text-[#A1A1AA] flex items-center justify-between">
-          <span>Safe Daily Allowance:</span>
-          <span className="text-[#F4F4F5] font-semibold">${dailyLeft.toFixed(2)}/day ({daysLeft} days left)</span>
+        <div className="pt-1.5 border-t border-[#27272A]/80 text-[11px] text-[#A1A1AA] flex items-center justify-between gap-2 shrink-0 min-w-0">
+          <span className="truncate">Safe Daily Allowance:</span>
+          <span className="text-[#F4F4F5] font-semibold shrink-0 whitespace-nowrap tabular-nums">${dailyLeft.toFixed(0)}/day ({daysLeft}d)</span>
         </div>
       )}
     </div>
@@ -495,73 +499,75 @@ export const CreditScoreMonitorCard: React.FC<CardProps> = ({
     : 785;
 
   return (
-    <div className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2 min-w-0">
+    <div className={clsx("w-full h-full flex flex-col justify-between select-text min-w-0", padding)}>
+      <div className="flex items-center justify-between gap-2 shrink-0 min-w-0">
+        <div className="flex items-center gap-2 min-w-0 flex-1">
           <div className="w-7 h-7 rounded-lg bg-blue-500/10 flex items-center justify-center shrink-0">
             <ShieldCheck className="w-4 h-4 text-blue-400" />
           </div>
-          <div>
+          <div className="min-w-0 flex-1">
             <span className={clsx("text-xs md:text-sm font-medium truncate block", THEME.textSecondary)}>Credit Score (FICO 8)</span>
-            <span className="text-[10px] text-blue-400 font-medium">{displayScore >= 750 ? 'Experian · Excellent' : 'Experian · Good'}</span>
+            {!isH1 && (
+              <span className="text-[10px] text-blue-400 font-medium truncate block">{displayScore >= 750 ? 'Experian · Excellent' : 'Experian · Good'}</span>
+            )}
           </div>
         </div>
-        <div className="flex items-baseline gap-1 shrink-0">
-          <span className={clsx(isH1 ? "text-xl sm:text-2xl" : "text-2xl sm:text-3xl", "font-bold text-blue-400")}>{displayScore}</span>
-          <span className="text-xs text-[#71717A]">/850</span>
+        <div className="flex items-baseline gap-0.5 shrink-0">
+          <span className={clsx(isH1 ? "text-lg sm:text-xl" : "text-xl sm:text-2xl", "font-bold text-blue-400 tabular-nums")}>{displayScore}</span>
+          <span className="text-[11px] text-[#71717A]">/850</span>
         </div>
       </div>
 
       {isH1 && (
-        <div className="flex items-center justify-between text-xs my-auto">
-          <span className="text-[#A1A1AA]">Utilization: <strong className="text-emerald-400">{utilPct}%</strong></span>
-          <span className="text-[#A1A1AA]">Cards: <strong className="text-[#F4F4F5]">{creditAccounts.length}</strong></span>
-          <span className="text-blue-400 font-semibold">{isSimpleFinConnected ? 'Synced' : '+8 pts'}</span>
+        <div className="flex items-center justify-between gap-1.5 text-[11px] @card-std:text-xs my-auto min-w-0">
+          <span className="text-[#A1A1AA] truncate">Util: <strong className="text-emerald-400">{utilPct}%</strong></span>
+          <span className="text-[#A1A1AA] truncate">Cards: <strong className="text-[#F4F4F5]">{creditAccounts.length}</strong></span>
+          <span className="text-blue-400 font-semibold shrink-0">{isSimpleFinConnected ? 'Synced' : '+8 pts'}</span>
         </div>
       )}
 
       {isH2 && (
-        <div className="grid grid-cols-2 gap-2 my-auto text-xs">
-          <div className="p-1.5 rounded-lg bg-[#18181B] border border-[#27272A] flex justify-between items-center">
-            <span className="text-[#A1A1AA]">Payment History</span>
-            <span className="text-emerald-400 font-semibold">100%</span>
+        <div className="grid grid-cols-2 gap-1.5 my-auto text-[11px] @card-std:text-xs">
+          <div className="px-1.5 py-1 rounded-lg bg-[#18181B] border border-[#27272A] flex justify-between items-center gap-1 min-w-0">
+            <span className="text-[#A1A1AA] truncate">Payment</span>
+            <span className="text-emerald-400 font-semibold shrink-0">100%</span>
           </div>
-          <div className="p-1.5 rounded-lg bg-[#18181B] border border-[#27272A] flex justify-between items-center">
-            <span className="text-[#A1A1AA]">Credit Utilization</span>
-            <span className="text-emerald-400 font-semibold">{utilPct}%</span>
+          <div className="px-1.5 py-1 rounded-lg bg-[#18181B] border border-[#27272A] flex justify-between items-center gap-1 min-w-0">
+            <span className="text-[#A1A1AA] truncate">Utilization</span>
+            <span className="text-emerald-400 font-semibold shrink-0">{utilPct}%</span>
           </div>
-          <div className="p-1.5 rounded-lg bg-[#18181B] border border-[#27272A] flex justify-between items-center">
-            <span className="text-[#A1A1AA]">Active Cards</span>
-            <span className="text-[#F4F4F5] font-semibold">{creditAccounts.length} Synced</span>
+          <div className="px-1.5 py-1 rounded-lg bg-[#18181B] border border-[#27272A] flex justify-between items-center gap-1 min-w-0">
+            <span className="text-[#A1A1AA] truncate">Active Cards</span>
+            <span className="text-[#F4F4F5] font-semibold shrink-0">{creditAccounts.length}</span>
           </div>
-          <div className="p-1.5 rounded-lg bg-[#18181B] border border-[#27272A] flex justify-between items-center">
-            <span className="text-[#A1A1AA]">Total Inquiries</span>
-            <span className="text-emerald-400 font-semibold">0 Recent</span>
+          <div className="px-1.5 py-1 rounded-lg bg-[#18181B] border border-[#27272A] flex justify-between items-center gap-1 min-w-0">
+            <span className="text-[#A1A1AA] truncate">Inquiries</span>
+            <span className="text-emerald-400 font-semibold shrink-0">0</span>
           </div>
         </div>
       )}
 
       {(isH3 || isH4) && (
-        <div className="my-auto space-y-2 py-1 text-xs">
-          <div className="p-2 rounded bg-[#18181B] border border-[#27272A] flex justify-between items-center">
-            <span className="text-[#A1A1AA]">Credit Card Balance:</span>
-            <span className="text-[#F43F5E] font-semibold">${totalCreditBal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+        <div className="my-auto space-y-2 py-1 text-xs min-w-0">
+          <div className="p-2 rounded bg-[#18181B] border border-[#27272A] flex justify-between items-center gap-2 min-w-0">
+            <span className="text-[#A1A1AA] truncate">Credit Card Balance:</span>
+            <span className="text-[#F43F5E] font-semibold shrink-0 tabular-nums">${totalCreditBal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
           </div>
-          <div className="p-2 rounded bg-[#18181B] border border-[#27272A] flex justify-between items-center">
-            <span className="text-[#A1A1AA]">Total Credit Line:</span>
-            <span className="text-[#F4F4F5] font-semibold">${estLimit.toLocaleString()}</span>
+          <div className="p-2 rounded bg-[#18181B] border border-[#27272A] flex justify-between items-center gap-2 min-w-0">
+            <span className="text-[#A1A1AA] truncate">Total Credit Line:</span>
+            <span className="text-[#F4F4F5] font-semibold shrink-0 tabular-nums">${estLimit.toLocaleString()}</span>
           </div>
-          <div className="p-2 rounded bg-[#18181B] border border-[#27272A] flex justify-between items-center">
-            <span className="text-[#A1A1AA]">Aggregate Utilization:</span>
-            <span className="text-emerald-400 font-semibold">{utilPct}% (Target &lt;10%)</span>
+          <div className="p-2 rounded bg-[#18181B] border border-[#27272A] flex justify-between items-center gap-2 min-w-0">
+            <span className="text-[#A1A1AA] truncate">Aggregate Utilization:</span>
+            <span className="text-emerald-400 font-semibold shrink-0 tabular-nums">{utilPct}% (&lt;10%)</span>
           </div>
         </div>
       )}
 
       {!isH1 && (
-        <div className="pt-2 border-t border-[#27272A]/80 text-xs text-[#A1A1AA] flex items-center justify-between">
-          <span>Credit Tier: {displayScore >= 750 ? 'Exceptional (750–850)' : 'Good (700–749)'}</span>
-          <span className="text-emerald-400 font-medium">Prime Rates</span>
+        <div className="pt-1.5 border-t border-[#27272A]/80 text-[11px] text-[#A1A1AA] flex items-center justify-between gap-2 shrink-0 min-w-0">
+          <span className="truncate">Tier: {displayScore >= 750 ? 'Exceptional' : 'Good'}</span>
+          <span className="text-emerald-400 font-medium shrink-0">Prime Rates</span>
         </div>
       )}
     </div>
@@ -606,20 +612,20 @@ export const FireMilestoneTrackerCard: React.FC<CardProps> = ({
   const percent = Number(((current / fireTarget) * 100).toFixed(1));
 
   return (
-    <div className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2 min-w-0">
+    <div className={clsx("w-full h-full flex flex-col justify-between select-text min-w-0", padding)}>
+      <div className="flex items-center justify-between gap-2 shrink-0 min-w-0">
+        <div className="flex items-center gap-2 min-w-0 flex-1">
           <div className="w-7 h-7 rounded-lg bg-amber-500/10 flex items-center justify-center shrink-0">
             <Flame className="w-4 h-4 text-amber-400" />
           </div>
-          <div>
+          <div className="min-w-0 flex-1">
             <span className={clsx("text-xs md:text-sm font-medium truncate block", THEME.textSecondary)}>FIRE Freedom Meter</span>
-            <span className="text-[10px] text-amber-400 font-medium">Goal: $1.20M (4% Rule)</span>
+            {!isH1 && <span className="text-[10px] text-amber-400 font-medium truncate block">Goal: $1.20M (4% Rule)</span>}
           </div>
         </div>
         <div className="text-right shrink-0">
-          <span className={clsx(isH1 ? "text-xl sm:text-2xl" : "text-2xl sm:text-3xl", "font-bold text-amber-400")}>{Math.max(0, percent)}%</span>
-          <span className="text-[10px] text-[#71717A] block">achieved</span>
+          <span className={clsx(isH1 ? "text-lg sm:text-xl" : "text-xl sm:text-2xl", "font-bold text-amber-400 tabular-nums")}>{Math.max(0, percent)}%</span>
+          {!isH1 && <span className="text-[10px] text-[#71717A] block">achieved</span>}
         </div>
       </div>
 

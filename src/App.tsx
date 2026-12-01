@@ -894,6 +894,23 @@ export default function App() {
     });
   }, []);
 
+  // Dev-only in-memory audit hook (tree-shaken from production builds) for Playwright full-matrix card inspection
+  useEffect(() => {
+    if (!import.meta.env.DEV || typeof window === 'undefined') return;
+    (window as any).__PF_AUDIT__ = {
+      setLayout: (next: LayoutConfig) => setLayoutConfig(next),
+      setTab: (tab: ValidTabId) => {
+        if (tab === 'zakat') setShowZakatTab(true);
+        handleSelectTab(tab);
+      },
+      setTheme: (mode: ColorMode) => setColorMode(mode),
+      setEditMode: (val: boolean) => setIsEditLayoutMode(val),
+    };
+    return () => {
+      delete (window as any).__PF_AUDIT__;
+    };
+  }, [handleSelectTab]);
+
   // Retirement Projection Settings & Filter
   const [retirementPersonFilter, setRetirementPersonFilter] = useState<'joint' | 'saahir' | 'yasmeen'>('joint');
   const [retirementAnnualReturn, setRetirementAnnualReturn] = useState<number>(7); // 7% annualized
