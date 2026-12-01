@@ -62,16 +62,6 @@ export function isHomeExpenseMatch(item: { name?: string; category?: string; des
   return homeKeywords.some(kw => text.includes(kw));
 }
 
-const PRESET_DEMO_HOME_EXPENSES: HomeExpenseItem[] = [
-  { id: 'home_demo_1', name: 'Primary Residence Mortgage / Rent', category: 'Mortgage & Rent', amount: 2450.00, frequency: 'Monthly', dueDay: 1, paidFrom: 'Chase Checking', isActive: true, notes: 'Primary housing escrow & payment' },
-  { id: 'home_demo_2', name: 'Oakridge HOA Monthly Assessment', category: 'HOA & Condo', amount: 350.00, frequency: 'Monthly', dueDay: 1, paidFrom: 'Chase Checking', isActive: true, notes: 'Includes pool & common area maintenance' },
-  { id: 'home_demo_3', name: 'State Farm Homeowners Insurance', category: 'Home Insurance', amount: 145.00, frequency: 'Monthly', dueDay: 15, paidFrom: 'High Yield Savings', isActive: true, notes: 'Comprehensive structure & hazard policy' },
-  { id: 'home_demo_4', name: 'GreenThumb Landscaping & Lawn Guy', category: 'Lawn & Care', amount: 120.00, frequency: 'Monthly', dueDay: 10, paidFrom: 'Venmo / Checking', isActive: true, notes: 'Bi-weekly lawn mowing & hedge trimming' },
-  { id: 'home_demo:5', name: 'City Power, Water & Trash Utility', category: 'Utilities & Repairs', amount: 210.00, frequency: 'Monthly', dueDay: 20, paidFrom: 'Chase Checking', isActive: true, notes: 'Municipal utility services' },
-  { id: 'home_demo_6', name: 'Sparkle Maid Housekeeping Service', category: 'Utilities & Repairs', amount: 160.00, frequency: 'Monthly', dueDay: 18, paidFrom: 'Checking', isActive: true, notes: 'Bi-weekly home cleaning' },
-  { id: 'home_demo_7', name: 'Terminix Home Pest Prevention', category: 'Lawn & Care', amount: 45.00, frequency: 'Monthly', dueDay: 28, paidFrom: 'Amex Gold', isActive: true, notes: 'Quarterly barrier inspection' },
-];
-
 export const HomeResidenceSpendingCard: React.FC<CardProps> = ({
   cardHeight,
   cardWidth,
@@ -252,18 +242,7 @@ export const HomeResidenceSpendingCard: React.FC<CardProps> = ({
       }
     });
 
-    // 3. If no live home items detected, use standard demo presets
-    if (list.length === 0 && !isSimpleFinConnected) {
-      PRESET_DEMO_HOME_EXPENSES.forEach(item => {
-        const normName = item.name.trim().toLowerCase();
-        if (!seenNames.has(normName)) {
-          seenNames.add(normName);
-          list.push({ ...item });
-        }
-      });
-    }
-
-    // 4. Merge custom items
+    // 3. Merge custom items
     customHomeItems.forEach(item => {
       const normName = (item.name || '').trim().toLowerCase();
       if (normName && !seenNames.has(normName)) {

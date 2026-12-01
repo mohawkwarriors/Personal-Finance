@@ -56,16 +56,6 @@ export interface AccountHistoryDeepDiveCardProps {
   getTitle?: (id: string, fallback: string) => string;
 }
 
-// Demo fallback accounts if no live accounts connected
-const DEMO_ACCOUNTS_FALLBACK = [
-  { id: 'demo_chase_checking', name: 'Chase Checking', balance: 8450, availableBalance: 8120, category: 'cash', orgName: 'Chase', ownership: 'joint', type: 'checking' },
-  { id: 'demo_ally_savings', name: 'Ally High-Yield Savings', balance: 3950, availableBalance: 3950, category: 'cash', orgName: 'Ally Bank', ownership: 'joint', type: 'savings' },
-  { id: 'demo_vanguard_brokerage', name: 'Vanguard Brokerage', balance: 62500, category: 'investment_taxable', orgName: 'Vanguard', ownership: 'saahir', type: 'brokerage' },
-  { id: 'demo_fidelity_individual', name: 'Fidelity Individual', balance: 22600, category: 'investment_taxable', orgName: 'Fidelity', ownership: 'saahir', type: 'investment' },
-  { id: 'demo_fidelity_401k', name: 'Fidelity 401(k)', balance: 83200, category: 'investment_retirement', orgName: 'Fidelity', ownership: 'saahir', type: '401k' },
-  { id: 'demo_vanguard_roth', name: 'Vanguard Roth IRA', balance: 26600, category: 'investment_retirement', orgName: 'Vanguard', ownership: 'yasmeen', type: 'roth_ira' },
-];
-
 export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProps> = React.memo(function AccountHistoryDeepDiveCard({
   cardId,
   tabKey = 'overview',
@@ -123,8 +113,8 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
     savePlotGranularity(cardId, opt);
   };
 
-  // Determine candidate accounts based on the current tab
-  const rawAccounts = accountsList && accountsList.length > 0 ? accountsList : (isSimpleFinConnected ? [] : DEMO_ACCOUNTS_FALLBACK);
+  // Use connected real accounts directly
+  const rawAccounts = accountsList || [];
 
   const filteredCandidateAccounts = useMemo(() => {
     const matched = rawAccounts.filter((a) => {

@@ -20,6 +20,9 @@ const requirePortal = /requirePortalForFixedOverlays:\s*true/.test(rulesSrc);
 const zeroNestedScroll = /zeroNestedVerticalScroll:\s*true/.test(rulesSrc);
 const statStripShowDots = /showDots:\s*true/.test(rulesSrc);
 const mobileSingleColumn = /singleColumnStack:\s*true/.test(rulesSrc);
+const categoryPieMinHeight = Number(rulesSrc.match(/pieChartMinHeight:\s*(\d+)/)?.[1] || 3);
+
+const CARD_BREAKDOWN_FILE = path.join(ROOT, 'src', 'components', 'cards', 'CardCategoryBreakdown.tsx');
 
 const files = [
   ...fs
@@ -28,6 +31,7 @@ const files = [
     .sort()
     .map((f) => path.join(DYNAMIC_DIR, f)),
   CARD_REGISTRY,
+  ...(fs.existsSync(CARD_BREAKDOWN_FILE) ? [CARD_BREAKDOWN_FILE] : []),
 ];
 
 const violations = [];
@@ -177,7 +181,7 @@ if (mobileSingleColumn) {
   }
 }
 
-console.log(`\nCard Rules Check (${files.length} files scanned | showDots=${statStripShowDots} | mobileSingleColumn=${mobileSingleColumn})`);
+console.log(`\nCard Rules Check (${files.length} files scanned | showDots=${statStripShowDots} | mobileSingleColumn=${mobileSingleColumn} | categoryPieMinH=${categoryPieMinHeight})`);
 console.log(`  Violations: ${violations.length}`);
 if (warnings.length > 0) {
   console.log(`  Warnings:   ${warnings.length}`);

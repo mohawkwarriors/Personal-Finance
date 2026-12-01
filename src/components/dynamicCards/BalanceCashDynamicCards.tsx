@@ -9,6 +9,7 @@ import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, BarChart, 
 import clsx from 'clsx';
 import { CardHeight, CardSize, getCardPadding, getKpiAmountOffsetClass, getKpiHeroSizeClass, normalizeDensity } from '../../layoutConfig';
 import { CardMetricStrip, CardFooter } from '../cards/CardPrimitives';
+import { CardCategoryBreakdown, CategoryBreakdownItem } from '../cards/CardCategoryBreakdown';
 import {
   isTransferTransaction,
   isTrueIncomeTransaction,
@@ -146,7 +147,7 @@ export const DebtPayoffSnowballCard: React.FC<CardProps> = ({ cardHeight, layout
 };
 
 // 2. Liquidity Distribution Ratio
-export const LiquidVsIlliquidRatioCard: React.FC<CardProps> = ({ cardHeight, layoutDensity, accounts = [] }) => {
+export const LiquidVsIlliquidRatioCard: React.FC<CardProps> = ({ cardHeight, cardWidth, layoutDensity, accounts = [] }) => {
   const padding = getCardPadding(cardHeight, layoutDensity);
   const isH1 = cardHeight === 1;
 
@@ -189,32 +190,43 @@ export const LiquidVsIlliquidRatioCard: React.FC<CardProps> = ({ cardHeight, lay
         />
       </div>
 
-      <div className={clsx("shrink-0 min-w-0", isH1 ? "mt-auto pt-1 space-y-1" : (isCompact ? "my-auto space-y-1" : "my-auto space-y-1.5"))}>
-        <div className="w-full h-1.5 rounded-full flex overflow-hidden bg-[#27272A]">
-          <div className="bg-blue-500 h-full" style={{ width: `${cashPct}%` }} />
-          <div className="bg-emerald-500 h-full" style={{ width: `${investPct}%` }} />
+      {isH1 ? (
+        <div className="shrink-0 min-w-0 mt-auto pt-1 space-y-1">
+          <div className="w-full h-1.5 rounded-full flex overflow-hidden bg-[#27272A]">
+            <div className="bg-blue-500 h-full" style={{ width: `${cashPct}%` }} />
+            <div className="bg-emerald-500 h-full" style={{ width: `${investPct}%` }} />
+          </div>
         </div>
-        {!isH1 && (
-          <div className="flex justify-between gap-2 text-[10.5px] sm:text-[11px] min-w-0">
-            <span className="text-blue-400 truncate">Liquid Cash ({cashPct}%)</span>
-            <span className="text-emerald-400 truncate">Investments ({investPct}%)</span>
-          </div>
-        )}
-        {!isH1 && (
-          <div className={clsx("rounded-lg bg-[#18181B] border border-[#27272A] space-y-0.5 text-xs", isCompact ? "px-2 py-1" : "p-2")}>
-            <div className="flex justify-between gap-2 text-[#A1A1AA] min-w-0">
-              <span className="truncate">Liquid ({cashAccs.length} accts)</span>
-              <span className="text-[#F4F4F5] font-semibold tabular-nums shrink-0">${cashTotal.toLocaleString(undefined, { maximumFractionDigits: 0 })}</span>
-            </div>
-            {investTotal > 0 && (
-              <div className="flex justify-between gap-2 text-[#A1A1AA] min-w-0">
-                <span className="truncate">Invested ({investAccs.length} accts)</span>
-                <span className="text-[#F4F4F5] font-semibold tabular-nums shrink-0">${investTotal.toLocaleString(undefined, { maximumFractionDigits: 0 })}</span>
-              </div>
-            )}
-          </div>
-        )}
-      </div>
+      ) : (() => {
+        const liquidityItems: CategoryBreakdownItem[] = [
+          {
+            id: 'liquid',
+            label: 'Liquid Cash',
+            value: cashTotal,
+            color: '#3b82f6',
+            formattedValue: `$${Math.round(cashTotal).toLocaleString()}`,
+          },
+          {
+            id: 'invested',
+            label: 'Investments',
+            value: investTotal,
+            color: '#10b981',
+            formattedValue: `$${Math.round(investTotal).toLocaleString()}`,
+          },
+        ].filter((c) => c.value > 0);
+        return (
+          <CardCategoryBreakdown
+            items={liquidityItems}
+            total={totalAssets}
+            height={cardHeight}
+            width={cardWidth}
+            density={layoutDensity}
+            centerLabel="Liquidity"
+            centerSublabel={`${accounts.length} Accounts`}
+            className={cardHeight >= 3 && liquidityItems.length > 1 ? "mt-1.5" : "my-auto"}
+          />
+        );
+      })()}
 
       {!isH1 && (
         <CardFooter
@@ -327,14 +339,7 @@ export const EmergencyRunwayCard: React.FC<CardProps> = ({ cardHeight, layoutDen
     [accounts]
   );
 
-  const effectiveAccounts = useMemo(() => {
-    if (cashAccounts.length > 0 || isSimpleFinConnected) return cashAccounts;
-    return [
-      { id: 'demo-ally-savings', name: 'Ally High Yield Savings', orgName: 'Ally Bank', balance: 18500, type: 'savings' },
-      { id: 'demo-chase-checking', name: 'Chase Total Checking', orgName: 'Chase', balance: 4250, type: 'checking' },
-      { id: 'demo-sofi-vault', name: 'SoFi Emergency Vault', orgName: 'SoFi', balance: 12000, type: 'savings' },
-    ];
-  }, [cashAccounts, isSimpleFinConnected]);
+  const effectiveAccounts = cashAccounts;
 
   const totalAllCash = effectiveAccounts.reduce((sum, a: any) => sum + Math.max(0, Number(a.balance) || 0), 0);
 

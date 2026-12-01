@@ -59,7 +59,7 @@ function useZakatSettings(): [ZakatSettings, React.Dispatch<React.SetStateAction
   return [settings, setSettings];
 }
 
-// Current live financial benchmarks tracked in app (used as demo fallback when no accounts synced)
+// Default zeroed financial baselines and Nisab benchmarks when accounts are not yet synced
 const APP_DATA = {
   cash: 0,
   investments: 0,

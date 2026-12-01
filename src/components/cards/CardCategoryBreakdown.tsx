@@ -1,0 +1,481 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import clsx from 'clsx';
+import { Cell, Pie, PieChart, ResponsiveContainer, Sector } from 'recharts';
+import {
+  CARD_DESIGN_RULES,
+  CardHeightUnit,
+  shouldRenderCategoryPieChart,
+} from '../../cardDesignRules';
+import { CardSize, normalizeDensity } from '../../layoutConfig';
+
+export interface CategoryBreakdownItem {
+  id: string;
+  label: string;
+  /** Numeric positive amount used for proportional bar widths and donut pie slices */
+  value: number;
+  /** Hex or CSS color token for both bar segment and pie slice */
+  color: string;
+  /** Optional formatted display value (defaults to smart compact currency) */
+  formattedValue?: string;
+  /** Optional secondary line below value in bar mode (e.g. "Tgt 50%") */
+  subLabel?: string;
+  /** Optional value text color class */
+  valueClassName?: string;
+}
+
+export interface CardCategoryBreakdownProps {
+  items: CategoryBreakdownItem[];
+  height: CardHeightUnit;
+  width?: CardSize;
+  density?: string;
+  /** Optional explicit total override (defaults to sum of active item values) */
+  total?: number;
+  /** Center donut caption when not hovering a slice (e.g. "Total Assets") */
+  centerLabel?: string;
+  /** Center donut sub-caption when not hovering (defaults to `${n} categories`) */
+  centerSublabel?: string;
+  /** Optional formatter for donut center / legend values */
+  formatValue?: (val: number) => string;
+  /** Optional negative sign prefix for liabilities display in donut center */
+  valuePrefix?: string;
+  className?: string;
+}
+
+function defaultCompactCurrency(val: number): string {
+  const safe = Number.isFinite(val) ? Math.abs(val) : 0;
+  if (safe >= 1_000_000) return `$${(safe / 1_000_000).toFixed(2)}M`;
+  if (safe >= 10_000) return `$${(safe / 1_000).toFixed(1)}k`;
+  if (safe >= 1_000) return `$${(safe / 1_000).toFixed(1)}k`;
+  return `$${Math.round(safe).toLocaleString('en-US')}`;
+}
+
+/**
+ * Computes water-filling proportional column track percentages (summing to 100%)
+ * so every category label aligns directly beneath the center of its respective
+ * bar segment, while guaranteeing per-item minimum readable width so labels
+ * like "Retirement 17%" do not clip unnecessarily when neighbors have room.
+ */
+function computeAlignedTrackPcts(rawPcts: number[], minTrackPcts: number[]): number[] {
+  const n = rawPcts.length;
+  if (n === 0) return [];
+  if (n === 1) return [100];
+
+  const rawMinSum = minTrackPcts.reduce((s, v) => s + Math.max(0, v), 0);
+  const minScale = rawMinSum > 100 ? 100 / rawMinSum : 1;
+  const effectiveMins = minTrackPcts.map((v) => Math.max(0, v) * minScale);
+
+  const tracks = rawPcts.map((p) => Math.max(0, p));
+  const fixed = new Array<boolean>(n).fill(false);
+
+  for (let pass = 0; pass < n; pass++) {
+    let lockedSum = 0;
+    let freeSum = 0;
+    let changed = false;
+
+    for (let i = 0; i < n; i++) {
+      if (fixed[i]) {
+        lockedSum += tracks[i];
+      } else {
+        freeSum += tracks[i];
+      }
+    }
+
+    const remaining = Math.max(0, 100 - lockedSum);
+    for (let i = 0; i < n; i++) {
+      if (!fixed[i]) {
+        const scaled = freeSum > 0 ? (tracks[i] / freeSum) * remaining : remaining / Math.max(1, n - pass);
+        if (scaled < effectiveMins[i]) {
+          tracks[i] = effectiveMins[i];
+          fixed[i] = true;
+          changed = true;
+        } else {
+          tracks[i] = scaled;
+        }
+      }
+    }
+    if (!changed) break;
+  }
+
+  return tracks;
+}
+
+/**
+ * Shared Dynamic Multi-Category Breakdown Visualization (`CARD_DESIGN_RULES.categoryBreakdown`):
+ * - When `height > 2` (H3/H4) AND `activeItems.length > 1`: renders an interactive Spending-style
+ *   donut pie chart with left hairline category list, hover slice pop-out, and dynamic center readout.
+ * - When `height <= 2` (or `activeItems.length <= 1`): renders a crisp horizontal stacked bar with
+ *   category titles & amounts aligned directly to the horizontal center of each proportional bar segment.
+ */
+export const CardCategoryBreakdown: React.FC<CardCategoryBreakdownProps> = ({
+  items,
+  height,
+  width = 'medium',
+  density,
+  total: totalOverride,
+  centerLabel = 'Total',
+  centerSublabel,
+  formatValue = defaultCompactCurrency,
+  valuePrefix = '',
+  className,
+}) => {
+  const [hoveredId, setHoveredId] = useState<string | null>(null);
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const [containerWidth, setContainerWidth] = useState<number>(0);
+
+  const normalizedDensity = normalizeDensity(density);
+  const isCompact = normalizedDensity === 'compact';
+  const isH4 = height === 4;
+  const isWide = width === 'large';
+
+  const activeItems = useMemo(
+    () => items.filter((item) => Number.isFinite(item.value) && item.value > 0),
+    [items]
+  );
+
+  const computedTotal = useMemo(() => {
+    if (totalOverride !== undefined && Number.isFinite(totalOverride) && totalOverride > 0) {
+      return totalOverride;
+    }
+    return activeItems.reduce((sum, item) => sum + item.value, 0);
+  }, [activeItems, totalOverride]);
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const measure = () => {
+      const next = Math.round(el.getBoundingClientRect().width);
+      setContainerWidth((prev) => (Math.abs(prev - next) >= 2 ? next : prev));
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  if (activeItems.length === 0 || computedTotal <= 0) {
+    return null;
+  }
+
+  const usePieChart = shouldRenderCategoryPieChart(height, activeItems.length);
+  const hoveredItem = hoveredId ? activeItems.find((item) => item.id === hoveredId) ?? null : null;
+
+  // =========================================================================
+  // MODE A: INTERACTIVE DONUT PIE CHART (Height > 2 & > 1 active category)
+  // Matches the Spending by Category card layout, hover physics, & aesthetics
+  // =========================================================================
+  if (usePieChart) {
+    const pieData = activeItems.map((item) => ({
+      id: item.id,
+      name: item.label,
+      value: item.value,
+      color: item.color,
+      formattedValue: item.formattedValue ?? formatValue(item.value),
+      pct: (item.value / computedTotal) * 100,
+    }));
+
+    const isNarrowContainer = containerWidth > 0 && containerWidth < 360;
+    const maxLegendRows = isNarrowContainer
+      ? (isH4 ? (isCompact ? 4 : 5) : (isCompact ? 3 : 4))
+      : (isH4 ? (isCompact ? 6 : 7) : (isCompact ? 4 : 5));
+
+    const renderPieSlice = (popPx: number) => (sectorProps: any) => {
+      const sliceId = sectorProps?.payload?.id ?? sectorProps?.id;
+      const isSliceActive = Boolean(hoveredId && sliceId === hoveredId);
+      const isDimmed = Boolean(hoveredId && !isSliceActive);
+      const baseOuter = Number(sectorProps?.outerRadius) || 0;
+      const baseInner = Number(sectorProps?.innerRadius) || 0;
+      return (
+        <Sector
+          cx={sectorProps.cx}
+          cy={sectorProps.cy}
+          innerRadius={baseInner}
+          outerRadius={isSliceActive ? baseOuter + popPx : baseOuter}
+          startAngle={sectorProps.startAngle}
+          endAngle={sectorProps.endAngle}
+          fill={sectorProps.fill}
+          opacity={isDimmed ? 0.35 : 1}
+          cornerRadius={isSliceActive ? 3 : 0}
+          stroke={isSliceActive ? 'rgba(255,255,255,0.72)' : 'none'}
+          strokeWidth={isSliceActive ? 1.5 : 0}
+          style={{ transition: 'opacity 160ms ease, filter 160ms ease', cursor: 'pointer' }}
+        />
+      );
+    };
+
+    const centerDisplayValue = hoveredItem
+      ? `${valuePrefix}${hoveredItem.formattedValue ?? formatValue(hoveredItem.value)}`
+      : `${valuePrefix}${formatValue(computedTotal)}`;
+
+    const centerDisplaySub = hoveredItem
+      ? `${((hoveredItem.value / computedTotal) * 100).toFixed(1)}%`
+      : (centerSublabel ?? `${activeItems.length} categories`);
+
+    return (
+      <div
+        ref={containerRef}
+        data-category-breakdown="pie"
+        className={clsx(
+          'w-full flex-1 min-h-0 min-w-0 flex overflow-hidden',
+          isNarrowContainer
+            ? 'flex-col justify-between gap-1.5 py-0.5'
+            : 'flex-row items-center justify-between gap-3 @card-wide:gap-4 py-1',
+          className
+        )}
+      >
+        {/* Category Legend List */}
+        <div
+          className={clsx(
+            'min-w-0 overflow-hidden flex flex-col justify-center divide-y divide-[var(--pf-border)]',
+            isNarrowContainer ? 'w-full order-2 shrink-0' : 'w-1/2 h-full min-h-0 pr-1'
+          )}
+        >
+          {pieData.slice(0, maxLegendRows).map((entry) => {
+            const isHovered = hoveredId === entry.id;
+            return (
+              <div
+                key={entry.id}
+                onMouseEnter={() => setHoveredId(entry.id)}
+                onMouseLeave={() => setHoveredId(null)}
+                onClick={() => setHoveredId(isHovered ? null : entry.id)}
+                className={clsx(
+                  'flex items-center justify-between rounded-lg transition-colors cursor-pointer min-w-0 gap-1.5 @card-std:gap-2',
+                  isNarrowContainer
+                    ? (isCompact ? 'py-0.5 px-1 text-[11px]' : 'py-1 px-1.5 text-xs')
+                    : isCompact
+                      ? 'py-1.5 px-1.5 text-xs'
+                      : 'py-2 px-2 text-xs',
+                  isHovered ? 'bg-[var(--pf-active-bg)]' : 'hover:bg-[var(--pf-surface-alt)]/60'
+                )}
+              >
+                <div className="flex items-center gap-1.5 @card-std:gap-2 min-w-0 flex-1">
+                  <span
+                    className={clsx('rounded-full shrink-0', isNarrowContainer ? 'w-2 h-2' : 'w-2.5 h-2.5')}
+                    style={{ backgroundColor: entry.color }}
+                  />
+                  <span className="font-medium text-[var(--pf-ink)] leading-snug truncate">
+                    {entry.name}
+                  </span>
+                </div>
+                <div className="flex items-center gap-1.5 @card-wide:gap-2 shrink-0 tabular-nums">
+                  <span className="font-semibold text-[var(--pf-ink)] whitespace-nowrap">
+                    {entry.formattedValue}
+                  </span>
+                  <span className="text-[11px] text-[var(--pf-ink-muted)] w-9 @card-wide:w-10 text-right shrink-0">
+                    {entry.pct.toFixed(0)}%
+                  </span>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Interactive Donut Pie Chart */}
+        <div
+          className={clsx(
+            'relative flex items-center justify-center min-w-0 overflow-hidden',
+            isNarrowContainer
+              ? (isH4
+                  ? (isCompact ? 'w-full flex-1 min-h-[104px] max-h-[144px] order-1' : 'w-full flex-1 min-h-[156px] max-h-[184px] order-1')
+                  : (isCompact ? 'w-full flex-1 min-h-[84px] max-h-[116px] order-1' : 'w-full flex-1 min-h-[138px] max-h-[156px] order-1'))
+              : (isH4 ? 'w-1/2 h-full min-h-[112px] shrink-0' : 'w-1/2 h-full min-h-[96px] shrink-0')
+          )}
+        >
+          <div className="absolute inset-0">
+            <ResponsiveContainer width="100%" height="100%" debounce={60}>
+              <PieChart
+                margin={
+                  isNarrowContainer
+                    ? { top: 4, right: 4, bottom: 4, left: 4 }
+                    : { top: 6, right: 6, bottom: 6, left: 6 }
+                }
+              >
+                <Pie
+                  data={pieData}
+                  cx="50%"
+                  cy="50%"
+                  innerRadius={isNarrowContainer ? '64%' : '58%'}
+                  outerRadius={isNarrowContainer ? '86%' : '78%'}
+                  paddingAngle={2.5}
+                  dataKey="value"
+                  nameKey="name"
+                  stroke="none"
+                  isAnimationActive={false}
+                  shape={renderPieSlice(isNarrowContainer ? 4 : 6)}
+                  onMouseEnter={(data: any) => {
+                    const id = data?.id ?? data?.payload?.id;
+                    if (id != null) setHoveredId(String(id));
+                  }}
+                  onMouseLeave={() => setHoveredId(null)}
+                  onClick={(data: any) => {
+                    const id = data?.id ?? data?.payload?.id;
+                    if (id != null) setHoveredId((prev) => (prev === String(id) ? null : String(id)));
+                  }}
+                >
+                  {pieData.map((entry) => (
+                    <Cell key={entry.id} fill={entry.color} />
+                  ))}
+                </Pie>
+              </PieChart>
+            </ResponsiveContainer>
+          </div>
+
+          {/* Center Donut Readout — strictly bounded inside the donut hole */}
+          <div className="absolute inset-0 flex items-center justify-center pointer-events-none text-center">
+            <div
+              className={clsx(
+                'flex flex-col items-center justify-center min-w-0',
+                isNarrowContainer
+                  ? (isH4
+                      ? (isCompact ? 'max-w-[70px]' : 'max-w-[92px]')
+                      : (isCompact ? 'max-w-[56px]' : 'max-w-[76px]'))
+                  : 'max-w-[46%] px-1'
+              )}
+            >
+              {!(isNarrowContainer && isCompact && !isH4 && !hoveredItem) && (
+                <span
+                  className={clsx(
+                    'uppercase font-semibold leading-tight max-w-full truncate',
+                    isNarrowContainer ? 'text-[7.5px] tracking-wide' : isH4 ? 'text-[10.5px] @card-wide:text-xs tracking-wider' : 'text-[10px] tracking-wider'
+                  )}
+                  style={{ color: hoveredItem ? hoveredItem.color : 'var(--pf-ink-muted)' }}
+                >
+                  {hoveredItem ? hoveredItem.label : centerLabel}
+                </span>
+              )}
+              <span
+                className={clsx(
+                  'font-bold text-[var(--pf-ink)] tracking-tight tabular-nums leading-tight my-0.5 max-w-full truncate',
+                  isNarrowContainer
+                    ? (isCompact && !isH4 ? 'text-xs' : 'text-sm')
+                    : isH4
+                      ? (isWide ? 'text-xl @card-wide:text-2xl' : 'text-base @card-wide:text-xl')
+                      : (isWide ? 'text-lg @card-wide:text-xl' : 'text-sm @card-wide:text-lg')
+                )}
+              >
+                {centerDisplayValue}
+              </span>
+              <span
+                className={clsx(
+                  'text-[var(--pf-ink-muted)] tabular-nums leading-none max-w-full truncate',
+                  isNarrowContainer ? 'text-[9px]' : 'text-[10px]'
+                )}
+              >
+                {centerDisplaySub}
+              </span>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // =========================================================================
+  // MODE B: PROPORTIONAL SEGMENTED BAR + SEGMENT-CENTERED LABELS (H2 or <=1 cat)
+  // =========================================================================
+  const rawPcts = activeItems.map((item) => (item.value / computedTotal) * 100);
+  const minPx = CARD_DESIGN_RULES.categoryBreakdown.minSingleRowLabelPx;
+  const canFitSingleRow =
+    activeItems.length <= 2 ||
+    containerWidth === 0 ||
+    containerWidth >= activeItems.length * minPx;
+
+  const minTrackPcts = activeItems.map((item) => {
+    // Estimate readable single-line label width (`Label 17%`) so longer names like
+    // "Retirement 17%" stay untruncated while keeping segment centers aligned.
+    const estimatedPx = Math.min(110, Math.max(58, (item.label.length + 5) * 6.4));
+    if (containerWidth > 0) {
+      return Math.min(100 / activeItems.length, (estimatedPx / containerWidth) * 100);
+    }
+    return Math.min(100 / activeItems.length, 16);
+  });
+
+  const alignedTracks =
+    CARD_DESIGN_RULES.categoryBreakdown.alignLabelsToBarSegments && canFitSingleRow
+      ? computeAlignedTrackPcts(rawPcts, minTrackPcts)
+      : null;
+
+  return (
+    <div
+      ref={containerRef}
+      data-category-breakdown="bar"
+      className={clsx('w-full shrink-0 flex flex-col min-w-0', isCompact ? 'space-y-2' : 'space-y-3', className)}
+    >
+      {/* Proportional Stacked Bar */}
+      <div className="w-full h-2.5 rounded-full bg-[var(--pf-surface-alt)] overflow-hidden">
+        <div className="pf-meter-bar w-full h-full flex gap-0.5">
+          {activeItems.map((item, idx) => {
+            const pct = rawPcts[idx];
+            const isHovered = hoveredId === item.id;
+            const isDimmed = Boolean(hoveredId && !isHovered);
+            return (
+              <div
+                key={item.id}
+                onMouseEnter={() => setHoveredId(item.id)}
+                onMouseLeave={() => setHoveredId(null)}
+                style={{
+                  width: `${pct}%`,
+                  minWidth: '4px',
+                  backgroundColor: item.color,
+                  opacity: isDimmed ? 0.4 : 1,
+                }}
+                className="h-full transition-all duration-150 cursor-pointer"
+                title={`${item.label}: ${item.formattedValue ?? formatValue(item.value)} (${pct.toFixed(1)}%)`}
+              />
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Category Labels Aligned Directly Beneath the Center of Each Bar Segment */}
+      <div
+        className={clsx(
+          'grid w-full pt-0.5 tabular-nums',
+          alignedTracks ? 'gap-x-0.5' : 'grid-cols-2 gap-x-2.5 gap-y-1.5'
+        )}
+        style={
+          alignedTracks
+            ? { gridTemplateColumns: alignedTracks.map((w) => `minmax(0, ${w.toFixed(3)}fr)`).join(' ') }
+            : undefined
+        }
+      >
+        {activeItems.map((item, idx) => {
+          const pct = rawPcts[idx];
+          const isHovered = hoveredId === item.id;
+          const isDimmed = Boolean(hoveredId && !isHovered);
+          return (
+            <div
+              key={item.id}
+              data-metric-cell="true"
+              onMouseEnter={() => setHoveredId(item.id)}
+              onMouseLeave={() => setHoveredId(null)}
+              style={{ opacity: isDimmed ? 0.5 : 1 }}
+              className="flex flex-col items-center justify-center text-center min-w-0 px-0.5 transition-opacity duration-150 cursor-default"
+            >
+              <div className="flex items-center justify-center gap-1 min-h-[1.125rem] max-w-full">
+                <span className="text-[11px] font-medium text-[var(--pf-ink-muted)] truncate leading-tight">
+                  {item.label}
+                </span>
+                <span className="text-[10px] text-[var(--pf-ink-muted)] opacity-80 tabular-nums shrink-0 leading-tight">
+                  {Math.round(pct)}%
+                </span>
+              </div>
+              <span
+                className={clsx(
+                  'tabular-nums font-semibold text-xs sm:text-sm leading-tight truncate max-w-full mt-0.5',
+                  item.valueClassName || 'text-[var(--pf-ink)]'
+                )}
+              >
+                {item.formattedValue ?? formatValue(item.value)}
+              </span>
+              {item.subLabel && (
+                <span className="text-[10px] text-[var(--pf-ink-muted)] leading-tight truncate max-w-full mt-0.5">
+                  {item.subLabel}
+                </span>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+};

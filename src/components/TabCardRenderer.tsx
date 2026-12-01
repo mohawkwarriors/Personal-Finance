@@ -126,7 +126,13 @@ function isGraphicOrChartCard(cardId: string, height: CardHeight): boolean {
     (cardId === 'ov_financial_health_score' ||
       cardId === 'ov_budget_pacing_meter' ||
       cardId === 'inv_asset_allocation_targets' ||
-      cardId === 'inv_dividend_calendar')
+      cardId === 'inv_dividend_calendar' ||
+      cardId === 'nw_card_total_assets' ||
+      cardId === 'nw_card_total_liabilities' ||
+      cardId === 'nw_liquid_vs_illiquid_ratio' ||
+      cardId === 'spend_50_30_20_diagnostic' ||
+      cardId === 'income_streams_diversification' ||
+      cardId === 'income_paycheck_splitter')
   ) {
     return true;
   }

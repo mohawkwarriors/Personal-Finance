@@ -306,7 +306,6 @@ function isAccountObjectCreditCard(acc: any, classifications: Record<string, str
     return false;
   }
   return (
-    (acc.id && String(acc.id).startsWith('demo_liab_')) ||
     accName.includes('gold') ||
     accName.includes('platinum') ||
     accName.includes('apple card') ||
@@ -350,7 +349,6 @@ function isAccountObjectInvestment(acc: any, classifications: Record<string, str
     return false;
   }
   return Boolean(
-    (acc.id && (String(acc.id).startsWith('demo_inv_') || String(acc.id).startsWith('demo_ret_'))) ||
     accName.includes('e*trade') ||
     accName.includes('etrade') ||
     accName.includes('webull') ||
@@ -628,7 +626,6 @@ export function isTransactionOnCreditCardAccount(
   }
 
   return (
-    (tx.accountId && String(tx.accountId).startsWith('demo_liab_')) ||
     rawAcc.includes('credit') ||
     rawAcc.includes('card') ||
     rawAcc.includes('amex') ||
@@ -698,7 +695,6 @@ export function isTransactionOnInvestmentAccount(
   }
 
   return (
-    (tx.accountId && (String(tx.accountId).startsWith('demo_inv_') || String(tx.accountId).startsWith('demo_ret_'))) ||
     rawAcc.includes('brokerage') ||
     rawAcc.includes('vanguard') ||
     rawAcc.includes('fidelity') ||

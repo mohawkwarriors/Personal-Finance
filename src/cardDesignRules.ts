@@ -81,6 +81,23 @@ export const CARD_DESIGN_RULES = {
   },
 
   /**
+   * Multi-category breakdown visualization rules (Total Assets, Total Liabilities,
+   * Liquidity Distribution, 50/30/20 Budget, Income Diversification, Paycheck Flow, etc.).
+   * - `pieChartMinHeight: 3` (height > 2 -> H3 & H4) + `pieChartMinCategories: 2` (> 1 category):
+   *   automatically promotes any multi-category breakdown card to an interactive Spending-style
+   *   donut pie chart with left hairline legend and center hover readout.
+   * - `alignLabelsToBarSegments: true`: at H2 (or when <= 1 category is active), aligns each
+   *   category title + value directly to the horizontal center of its respective bar segment using
+   *   proportional column tracks (with minimum readable pixel floor so narrow slices never collide).
+   */
+  categoryBreakdown: {
+    pieChartMinHeight: 3 as CardHeightUnit,
+    pieChartMinCategories: 2,
+    alignLabelsToBarSegments: true,
+    minSingleRowLabelPx: 76,
+  },
+
+  /**
    * Hard invariants enforced by automated checks (`check:cards` & `audit:cards`).
    */
   invariants: {
@@ -91,6 +108,16 @@ export const CARD_DESIGN_RULES = {
     maxOverflowTolerancePx: 2.0,
   },
 } as const;
+
+export function shouldRenderCategoryPieChart(
+  height: CardHeightUnit,
+  activeCategoryCount: number
+): boolean {
+  return (
+    height >= CARD_DESIGN_RULES.categoryBreakdown.pieChartMinHeight &&
+    activeCategoryCount >= CARD_DESIGN_RULES.categoryBreakdown.pieChartMinCategories
+  );
+}
 
 export function getCardHeaderTitleClass(height: CardHeightUnit): string {
   return height === 1

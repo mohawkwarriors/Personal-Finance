@@ -10,7 +10,9 @@ import {
 } from 'lucide-react';
 import clsx from 'clsx';
 import { CardHeight, CardSize, getCardPadding, getKpiAmountOffsetClass, getKpiHeroSizeClass, normalizeDensity } from '../../layoutConfig';
+import { shouldRenderCategoryPieChart } from '../../cardDesignRules';
 import { CardMetricStrip } from '../cards/CardPrimitives';
+import { CardCategoryBreakdown, CategoryBreakdownItem } from '../cards/CardCategoryBreakdown';
 import { CurrencyDisplay } from '../CurrencyDisplay';
 import { getAccountCategory, isAssetAccount, isLiabilityAccount, CATEGORY_LABELS, OWNERSHIP_CONFIG, AccountOwnership, AccountClassificationMap } from '../../lib/accountClassification';
 import { loadRentalProperties, loadMaintenanceExpenses } from '../../lib/rentalStorage';
@@ -47,21 +49,6 @@ interface CardProps {
   classifications?: AccountClassificationMap;
 }
 
-// Demo fallback data when no live bank accounts are connected
-const DEMO_ASSET_ACCOUNTS = [
-  { id: 'demo_a1', name: 'Chase Premier Checking', orgName: 'Chase', balance: 12400, type: 'checking', category: 'cash', ownership: 'joint' },
-  { id: 'demo_a2', name: 'Ally High-Yield Savings', orgName: 'Ally Bank', balance: 28500, type: 'savings', category: 'cash', ownership: 'joint' },
-  { id: 'demo_a3', name: 'Vanguard Taxable Brokerage', orgName: 'Vanguard', balance: 62500, type: 'brokerage', category: 'investment_taxable', ownership: 'saahir' },
-  { id: 'demo_a4', name: 'Fidelity Employer 401(k)', orgName: 'Fidelity', balance: 30000, type: '401k', category: 'investment_retirement', ownership: 'saahir' },
-  { id: 'demo_a5', name: 'Vanguard Roth IRA', orgName: 'Vanguard', balance: 14100, type: 'roth_ira', category: 'investment_retirement', ownership: 'yasmeen' },
-];
-
-const DEMO_LIABILITY_ACCOUNTS = [
-  { id: 'demo_l1', name: 'Chase Sapphire Reserve', orgName: 'Chase', balance: -1850, type: 'credit', category: 'credit_card', ownership: 'joint' },
-  { id: 'demo_l2', name: 'Amex Gold Preferred', orgName: 'American Express', balance: -1150, type: 'credit', category: 'credit_card', ownership: 'saahir' },
-  { id: 'demo_l3', name: 'Apartment Monthly Rent', orgName: 'Property Management', balance: -1800, type: 'rent', category: 'rent', ownership: 'joint' },
-];
-
 // =========================================================================
 // 1. TOTAL ASSETS BREAKDOWN CARD (nw_card_total_assets)
 // =========================================================================
@@ -71,7 +58,6 @@ export const TotalAssetsBreakdownCard: React.FC<CardProps> = ({
   layoutDensity,
   THEME,
   accounts = [],
-  isSimpleFinConnected = false,
   customTitles = {},
   rentalProperties,
   classifications = {},
@@ -83,10 +69,7 @@ export const TotalAssetsBreakdownCard: React.FC<CardProps> = ({
   const isH1 = cardHeight === 1;
   const isH2 = cardHeight === 2;
 
-  const hasLiveAccounts = accounts.length > 0 || isSimpleFinConnected;
-  const assetAccounts = hasLiveAccounts
-    ? accounts.filter((a) => isAssetAccount(a, classifications))
-    : DEMO_ASSET_ACCOUNTS;
+  const assetAccounts = accounts.filter((a) => isAssetAccount(a, classifications));
 
   // Rental real estate properties
   const rentalPropsList = useMemo(
@@ -162,144 +145,48 @@ export const TotalAssetsBreakdownCard: React.FC<CardProps> = ({
           </div>
         </div>
 
-        {/* Category Breakdown Progress Bar */}
-        {!isH1 && totalAssets > 0 && (
-          <div className={clsx("shrink-0 flex flex-col", isH2 ? "my-2 flex-1 justify-center space-y-3" : "my-1.5 space-y-2")}>
-            <div className="w-full h-2.5 rounded-full bg-zinc-800 overflow-hidden">
-              <div className="pf-meter-bar w-full h-full flex gap-0.5">
-              {cashTotal > 0 && (
-                <div
-                  style={{ width: `${(cashTotal / totalAssets) * 100}%` }}
-                  className="h-full bg-emerald-500 transition-all"
-                  title={`Cash: $${cashTotal.toLocaleString()} (${((cashTotal / totalAssets) * 100).toFixed(1)}%)`}
+        {/* Dynamic Category Breakdown: Segment-Aligned Bar (H2 or <=1 cat) -> Donut Pie Chart (H3/H4 & >1 cat) */}
+        {(() => {
+          const assetCategories: CategoryBreakdownItem[] = [
+            { id: 'cash', label: 'Cash', value: cashTotal, color: '#10b981', formattedValue: `$${(cashTotal / 1000).toFixed(1)}k` },
+            { id: 'investments', label: 'Investments', value: investmentsTotal, color: '#6366f1', formattedValue: `$${(investmentsTotal / 1000).toFixed(1)}k` },
+            { id: 'retirement', label: 'Retirement', value: retirementTotal, color: '#8b5cf6', formattedValue: `$${(retirementTotal / 1000).toFixed(1)}k` },
+            { id: 'rentals', label: 'Rentals', value: rentalRealEstateTotal, color: '#0ea5e9', formattedValue: `$${(rentalRealEstateTotal / 1000).toFixed(1)}k` },
+            { id: 'other', label: 'Other', value: otherTotal, color: '#14b8a6', formattedValue: `$${(otherTotal / 1000).toFixed(1)}k` },
+          ].filter((c) => c.value > 0);
+
+          const isPieMode = !isH1 && totalAssets > 0 && shouldRenderCategoryPieChart(cardHeight, assetCategories.length);
+
+          return (
+            <>
+              {!isH1 && totalAssets > 0 && (
+                <CardCategoryBreakdown
+                  items={assetCategories}
+                  total={totalAssets}
+                  height={cardHeight}
+                  width={cardWidth}
+                  density={layoutDensity}
+                  centerLabel="Total Assets"
+                  centerSublabel={`${totalItemCount} Assets`}
+                  className={isPieMode ? "mt-1.5" : isH2 ? "my-2 flex-1 justify-center" : "my-1.5"}
                 />
               )}
-              {investmentsTotal > 0 && (
-                <div
-                  style={{ width: `${(investmentsTotal / totalAssets) * 100}%` }}
-                  className="h-full bg-indigo-500 transition-all"
-                  title={`Investments: $${investmentsTotal.toLocaleString()} (${((investmentsTotal / totalAssets) * 100).toFixed(1)}%)`}
-                />
-              )}
-              {retirementTotal > 0 && (
-                <div
-                  style={{ width: `${(retirementTotal / totalAssets) * 100}%` }}
-                  className="h-full bg-violet-500 transition-all"
-                  title={`Retirement: $${retirementTotal.toLocaleString()} (${((retirementTotal / totalAssets) * 100).toFixed(1)}%)`}
-                />
-              )}
-              {rentalRealEstateTotal > 0 && (
-                <div
-                  style={{ width: `${(rentalRealEstateTotal / totalAssets) * 100}%` }}
-                  className="h-full bg-sky-500 transition-all"
-                  title={`Rentals / Real Estate: $${rentalRealEstateTotal.toLocaleString()} (${((rentalRealEstateTotal / totalAssets) * 100).toFixed(1)}%)`}
-                />
-              )}
-              {otherTotal > 0 && (
-                <div
-                  style={{ width: `${(otherTotal / totalAssets) * 100}%` }}
-                  className="h-full bg-teal-500 transition-all"
-                  title={`Other: $${otherTotal.toLocaleString()} (${((otherTotal / totalAssets) * 100).toFixed(1)}%)`}
-                />
-              )}
-              </div>
-            </div>
 
-            {/* Category Legend Underneath - Clean hairline-separated columns instead of nested boxes */}
-            <div
-              className={clsx(
-                "grid pt-1 w-full",
-                otherTotal > 0 && isH2 ? "grid-cols-3 @card-wide:grid-cols-5 gap-x-2 gap-y-1.5" : "grid-cols-2 @card-std:grid-cols-4 gap-x-2.5 gap-y-1.5"
-              )}
-            >
-              {cashTotal > 0 && (
-                <div className="flex flex-col items-center text-center min-w-0">
-                  <div className="min-w-0 w-full">
-                    <div className="flex items-center justify-center gap-1.5">
-                      <span className="text-[11px] font-medium text-zinc-400 truncate">Cash</span>
-                      <span className="text-[10px] text-zinc-500 tabular-nums shrink-0">{((cashTotal / totalAssets) * 100).toFixed(0)}%</span>
-                    </div>
-                    <span className="tabular-nums font-semibold text-[#F4F4F5] text-xs sm:text-sm block truncate mt-0.5 text-center">
-                      ${(cashTotal / 1000).toFixed(1)}k
-                    </span>
-                  </div>
+              {/* Itemized Accounts List (H1 compact footer, or H3/H4 when <=1 category stays in bar mode) */}
+              {isH1 ? (
+                <div className="text-[10.5px] sm:text-[11px] text-[#A1A1AA] flex items-center justify-between gap-2 min-w-0 mt-auto">
+                  <span className="truncate">{totalItemCount} Assets</span>
+                  <button
+                    type="button"
+                    onClick={() => setIsModalOpen(true)}
+                    className="text-zinc-300 hover:text-[#F4F4F5] cursor-pointer font-medium shrink-0"
+                  >
+                    <span className="hidden @card-narrow:inline">View Breakdown</span>
+                    <span className="@card-narrow:hidden">Details</span>
+                  </button>
                 </div>
-              )}
-
-              {investmentsTotal > 0 && (
-                <div className="flex flex-col items-center text-center min-w-0">
-                  <div className="min-w-0 w-full">
-                    <div className="flex items-center justify-center gap-1.5">
-                      <span className="text-[11px] font-medium text-zinc-400 truncate">Investments</span>
-                      <span className="text-[10px] text-zinc-500 tabular-nums shrink-0">{((investmentsTotal / totalAssets) * 100).toFixed(0)}%</span>
-                    </div>
-                    <span className="tabular-nums font-semibold text-[#F4F4F5] text-xs sm:text-sm block truncate mt-0.5 text-center">
-                      ${(investmentsTotal / 1000).toFixed(1)}k
-                    </span>
-                  </div>
-                </div>
-              )}
-
-              {retirementTotal > 0 && (
-                <div className="flex flex-col items-center text-center min-w-0">
-                  <div className="min-w-0 w-full">
-                    <div className="flex items-center justify-center gap-1.5">
-                      <span className="text-[11px] font-medium text-zinc-400 truncate">Retirement</span>
-                      <span className="text-[10px] text-zinc-500 tabular-nums shrink-0">{((retirementTotal / totalAssets) * 100).toFixed(0)}%</span>
-                    </div>
-                    <span className="tabular-nums font-semibold text-[#F4F4F5] text-xs sm:text-sm block truncate mt-0.5 text-center">
-                      ${(retirementTotal / 1000).toFixed(1)}k
-                    </span>
-                  </div>
-                </div>
-              )}
-
-              {rentalRealEstateTotal > 0 && (
-                <div className="flex flex-col items-center text-center min-w-0">
-                  <div className="min-w-0 w-full">
-                    <div className="flex items-center justify-center gap-1.5">
-                      <span className="text-[11px] font-medium text-zinc-400 truncate">Rentals</span>
-                      <span className="text-[10px] text-zinc-500 tabular-nums shrink-0">{((rentalRealEstateTotal / totalAssets) * 100).toFixed(0)}%</span>
-                    </div>
-                    <span className="tabular-nums font-semibold text-[#F4F4F5] text-xs sm:text-sm block truncate mt-0.5 text-center">
-                      ${(rentalRealEstateTotal / 1000).toFixed(1)}k
-                    </span>
-                  </div>
-                </div>
-              )}
-
-              {otherTotal > 0 && (
-                <div className="flex flex-col items-center text-center min-w-0">
-                  <div className="min-w-0 w-full">
-                    <div className="flex items-center justify-center gap-1.5">
-                      <span className="text-[11px] font-medium text-zinc-400 truncate">Other</span>
-                      <span className="text-[10px] text-zinc-500 tabular-nums shrink-0">{((otherTotal / totalAssets) * 100).toFixed(0)}%</span>
-                    </div>
-                    <span className="tabular-nums font-semibold text-[#F4F4F5] text-xs sm:text-sm block truncate mt-0.5 text-center">
-                      ${(otherTotal / 1000).toFixed(1)}k
-                    </span>
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>
-        )}
-
-        {/* Itemized Accounts List */}
-        {isH1 ? (
-          <div className="text-[10.5px] sm:text-[11px] text-[#A1A1AA] flex items-center justify-between gap-2 min-w-0 mt-auto">
-            <span className="truncate">{totalItemCount} Assets</span>
-            <button
-              type="button"
-              onClick={() => setIsModalOpen(true)}
-              className="text-zinc-300 hover:text-[#F4F4F5] cursor-pointer font-medium shrink-0"
-            >
-              <span className="hidden @card-narrow:inline">View Breakdown</span>
-              <span className="@card-narrow:hidden">Details</span>
-            </button>
-          </div>
-        ) : isH2 ? null : (
-          <div className="pt-1.5 border-t border-white/[0.06] flex-1 min-h-0 overflow-hidden divide-y divide-white/[0.05] pr-0.5">
+              ) : (isH2 || isPieMode) ? null : (
+                <div className="pt-1.5 border-t border-white/[0.06] flex-1 min-h-0 overflow-hidden divide-y divide-white/[0.05] pr-0.5">
             {rentalPropsList.slice(0, 1).map((p) => {
               const val = Number(p.estimatedMarketValue);
               const pct = totalAssets > 0 ? (val / totalAssets) * 100 : 0;
@@ -365,8 +252,11 @@ export const TotalAssetsBreakdownCard: React.FC<CardProps> = ({
                 </div>
               );
             })}
-          </div>
-        )}
+                </div>
+              )}
+            </>
+          );
+        })()}
       </div>
 
       {/* Itemized Asset Accounts Modal */}
@@ -542,20 +432,17 @@ export const TotalLiabilitiesBreakdownCard: React.FC<CardProps> = ({
   const isH1 = cardHeight === 1;
   const isH2 = cardHeight === 2;
 
-  const hasLiveAccounts = accounts.length > 0 || isSimpleFinConnected;
-  const liabilityAccounts = hasLiveAccounts
-    ? accounts.filter((a) => {
-        if (!isLiabilityAccount(a, classifications)) return false;
-        const t = (a.type || '').toLowerCase();
-        const n = (a.name || '').toLowerCase();
-        const resolvedCat = getAccountCategory(a, classifications);
-        // Remove loans and personal mortgages per previous customization
-        if (t.includes('loan') || t.includes('mortgage') || n.includes('loan') || n.includes('mortgage') || resolvedCat === 'loan_debt') {
-          return false;
-        }
-        return true;
-      })
-    : DEMO_LIABILITY_ACCOUNTS;
+  const liabilityAccounts = accounts.filter((a) => {
+    if (!isLiabilityAccount(a, classifications)) return false;
+    const t = (a.type || '').toLowerCase();
+    const n = (a.name || '').toLowerCase();
+    const resolvedCat = getAccountCategory(a, classifications);
+    // Remove loans and personal mortgages per previous customization
+    if (t.includes('loan') || t.includes('mortgage') || n.includes('loan') || n.includes('mortgage') || resolvedCat === 'loan_debt') {
+      return false;
+    }
+    return true;
+  });
 
   const rentalPropsList = useMemo(
     () => (rentalProperties !== undefined ? rentalProperties : loadRentalProperties()),
@@ -622,118 +509,53 @@ export const TotalLiabilitiesBreakdownCard: React.FC<CardProps> = ({
           </div>
         </div>
 
-        {/* Subcategories progress bar */}
-        {!isH1 && totalLiabilities > 0 && (
-          <div className={clsx("shrink-0 flex flex-col", isH2 ? "my-2 flex-1 justify-center space-y-3" : "my-1.5 space-y-2")}>
-            <div className="w-full h-2.5 rounded-full bg-zinc-800 overflow-hidden">
-              <div className="pf-meter-bar w-full h-full flex gap-0.5">
-              {creditTotal > 0 && (
-                <div
-                  style={{ width: `${(creditTotal / totalLiabilities) * 100}%` }}
-                  className="h-full bg-amber-500 transition-all"
-                  title={`Credit Cards: $${creditTotal.toLocaleString()} (${((creditTotal / totalLiabilities) * 100).toFixed(1)}%)`}
+        {/* Dynamic Category Breakdown: Segment-Aligned Bar (H2 or <=1 cat) -> Donut Pie Chart (H3/H4 & >1 cat) */}
+        {(() => {
+          const fmtLiab = (v: number) =>
+            v >= 10_000
+              ? `$${(v / 1000).toFixed(1)}k`
+              : `$${v.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+          const liabilityCategories: CategoryBreakdownItem[] = [
+            { id: 'credit', label: 'Credit Cards', value: creditTotal, color: '#f59e0b', formattedValue: fmtLiab(creditTotal) },
+            { id: 'rent', label: 'Rent', value: rentTotal, color: '#f43f5e', formattedValue: fmtLiab(rentTotal) },
+            { id: 'rental_debt', label: 'Rental Debt', value: rentalLiabilitiesTotal, color: '#8b5cf6', formattedValue: fmtLiab(rentalLiabilitiesTotal) },
+            { id: 'other', label: 'Other', value: otherTotal, color: '#71717a', formattedValue: fmtLiab(otherTotal) },
+          ].filter((c) => c.value > 0);
+
+          const isPieMode = !isH1 && totalLiabilities > 0 && shouldRenderCategoryPieChart(cardHeight, liabilityCategories.length);
+
+          return (
+            <>
+              {!isH1 && totalLiabilities > 0 && (
+                <CardCategoryBreakdown
+                  items={liabilityCategories}
+                  total={totalLiabilities}
+                  height={cardHeight}
+                  width={cardWidth}
+                  density={layoutDensity}
+                  centerLabel="Total Debt"
+                  centerSublabel={`${totalDebtsCount} Debts`}
+                  valuePrefix="-"
+                  formatValue={fmtLiab}
+                  className={isPieMode ? "mt-1.5" : isH2 ? "my-2 flex-1 justify-center" : "my-1.5"}
                 />
               )}
-              {rentTotal > 0 && (
-                <div
-                  style={{ width: `${(rentTotal / totalLiabilities) * 100}%` }}
-                  className="h-full bg-rose-500 transition-all"
-                  title={`Personal Rent: $${rentTotal.toLocaleString()} (${((rentTotal / totalLiabilities) * 100).toFixed(1)}%)`}
-                />
-              )}
-              {rentalLiabilitiesTotal > 0 && (
-                <div
-                  style={{ width: `${(rentalLiabilitiesTotal / totalLiabilities) * 100}%` }}
-                  className="h-full bg-violet-500 transition-all"
-                  title={`Rental Property Expenses: $${rentalLiabilitiesTotal.toLocaleString()} (${((rentalLiabilitiesTotal / totalLiabilities) * 100).toFixed(1)}%)`}
-                />
-              )}
-              {otherTotal > 0 && (
-                <div
-                  style={{ width: `${(otherTotal / totalLiabilities) * 100}%` }}
-                  className="h-full bg-zinc-500 transition-all"
-                  title={`Other: $${otherTotal.toLocaleString()} (${((otherTotal / totalLiabilities) * 100).toFixed(1)}%)`}
-                />
-              )}
-              </div>
-            </div>
 
-            {/* Category Legend Underneath */}
-            <div className="grid grid-cols-2 @card-std:grid-cols-4 gap-x-2.5 gap-y-1.5 pt-1 w-full">
-              {creditTotal > 0 && (
-                <div className="flex flex-col items-center text-center min-w-0">
-                  <div className="min-w-0 w-full">
-                    <div className="flex items-center justify-center gap-1.5">
-                      <span className="text-[11px] font-medium text-zinc-400 truncate">Credit Cards</span>
-                      <span className="text-[10px] text-zinc-500 tabular-nums shrink-0">{((creditTotal / totalLiabilities) * 100).toFixed(0)}%</span>
-                    </div>
-                    <span className="tabular-nums font-semibold text-[#F4F4F5] text-xs sm:text-sm block truncate mt-0.5 text-center">
-                      ${creditTotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                    </span>
-                  </div>
+              {/* Itemized Accounts List */}
+              {isH1 ? (
+                <div className="text-[10.5px] sm:text-[11px] text-[#A1A1AA] flex items-center justify-between gap-2 min-w-0 mt-auto">
+                  <span className="truncate">{totalDebtsCount} Liabilities</span>
+                  <button
+                    type="button"
+                    onClick={() => setIsModalOpen(true)}
+                    className="text-zinc-300 hover:text-[#F4F4F5] cursor-pointer font-medium shrink-0"
+                  >
+                    <span className="hidden @card-narrow:inline">View Breakdown</span>
+                    <span className="@card-narrow:hidden">Details</span>
+                  </button>
                 </div>
-              )}
-
-              {rentTotal > 0 && (
-                <div className="flex flex-col items-center text-center min-w-0">
-                  <div className="min-w-0 w-full">
-                    <div className="flex items-center justify-center gap-1.5">
-                      <span className="text-[11px] font-medium text-zinc-400 truncate">Rent</span>
-                      <span className="text-[10px] text-zinc-500 tabular-nums shrink-0">{((rentTotal / totalLiabilities) * 100).toFixed(0)}%</span>
-                    </div>
-                    <span className="tabular-nums font-semibold text-[#F4F4F5] text-xs sm:text-sm block truncate mt-0.5 text-center">
-                      ${rentTotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                    </span>
-                  </div>
-                </div>
-              )}
-
-              {rentalLiabilitiesTotal > 0 && (
-                <div className="flex flex-col items-center text-center min-w-0">
-                  <div className="min-w-0 w-full">
-                    <div className="flex items-center justify-center gap-1.5">
-                      <span className="text-[11px] font-medium text-zinc-400 truncate">Rental Debt</span>
-                      <span className="text-[10px] text-zinc-500 tabular-nums shrink-0">{((rentalLiabilitiesTotal / totalLiabilities) * 100).toFixed(0)}%</span>
-                    </div>
-                    <span className="tabular-nums font-semibold text-[#F4F4F5] text-xs sm:text-sm block truncate mt-0.5 text-center">
-                      ${rentalLiabilitiesTotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                    </span>
-                  </div>
-                </div>
-              )}
-
-              {otherTotal > 0 && (
-                <div className="flex flex-col items-center text-center min-w-0">
-                  <div className="min-w-0 w-full">
-                    <div className="flex items-center justify-center gap-1.5">
-                      <span className="text-[11px] font-medium text-zinc-400 truncate">Other</span>
-                      <span className="text-[10px] text-zinc-500 tabular-nums shrink-0">{((otherTotal / totalLiabilities) * 100).toFixed(0)}%</span>
-                    </div>
-                    <span className="tabular-nums font-semibold text-[#F4F4F5] text-xs sm:text-sm block truncate mt-0.5 text-center">
-                      ${otherTotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                    </span>
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>
-        )}
-
-        {/* Itemized Accounts List */}
-        {isH1 ? (
-          <div className="text-[10.5px] sm:text-[11px] text-[#A1A1AA] flex items-center justify-between gap-2 min-w-0 mt-auto">
-            <span className="truncate">{totalDebtsCount} Liabilities</span>
-            <button
-              type="button"
-              onClick={() => setIsModalOpen(true)}
-              className="text-zinc-300 hover:text-[#F4F4F5] cursor-pointer font-medium shrink-0"
-            >
-              <span className="hidden @card-narrow:inline">View Breakdown</span>
-              <span className="@card-narrow:hidden">Details</span>
-            </button>
-          </div>
-        ) : isH2 ? null : (
-          <div className="pt-1.5 border-t border-white/[0.06] flex-1 min-h-0 overflow-hidden divide-y divide-white/[0.05] pr-0.5">
+              ) : (isH2 || isPieMode) ? null : (
+                <div className="pt-1.5 border-t border-white/[0.06] flex-1 min-h-0 overflow-hidden divide-y divide-white/[0.05] pr-0.5">
             {rentalPropsWithDebt.slice(0, 1).map((p) => {
               const debtAmt = Number(p.mortgageBalance) || 0;
               const pct = totalLiabilities > 0 ? (debtAmt / totalLiabilities) * 100 : 0;
@@ -799,8 +621,11 @@ export const TotalLiabilitiesBreakdownCard: React.FC<CardProps> = ({
                 </div>
               );
             })}
-          </div>
-        )}
+                </div>
+              )}
+            </>
+          );
+        })()}
       </div>
 
       {/* Itemized Liabilities Modal */}
@@ -980,10 +805,7 @@ export const NetWorthProjectionCard: React.FC<NetWorthProjectionCardProps> = ({
   const isH1 = cardHeight === 1;
   const isH2 = cardHeight === 2;
 
-  const hasLiveAccounts = accounts.length > 0 || isSimpleFinConnected;
-  const assetAccounts = hasLiveAccounts
-    ? accounts.filter((a) => isAssetAccount(a, classifications))
-    : DEMO_ASSET_ACCOUNTS;
+  const assetAccounts = accounts.filter((a) => isAssetAccount(a, classifications));
 
   const rentalPropsList = useMemo(
     () => (rentalProperties !== undefined ? rentalProperties : loadRentalProperties()),
@@ -993,18 +815,16 @@ export const NetWorthProjectionCard: React.FC<NetWorthProjectionCardProps> = ({
 
   const liveAssetsTotal = assetAccounts.reduce((sum, a) => sum + Number(a.balance), 0) + rentalRealEstateTotal;
 
-  const liabilityAccounts = hasLiveAccounts
-    ? accounts.filter((a) => {
-        if (!isLiabilityAccount(a, classifications)) return false;
-        const t = (a.type || '').toLowerCase();
-        const n = (a.name || '').toLowerCase();
-        const resolvedCat = getAccountCategory(a, classifications);
-        if (t.includes('loan') || t.includes('mortgage') || n.includes('loan') || n.includes('mortgage') || resolvedCat === 'loan_debt') {
-          return false;
-        }
-        return true;
-      })
-    : DEMO_LIABILITY_ACCOUNTS;
+  const liabilityAccounts = accounts.filter((a) => {
+    if (!isLiabilityAccount(a, classifications)) return false;
+    const t = (a.type || '').toLowerCase();
+    const n = (a.name || '').toLowerCase();
+    const resolvedCat = getAccountCategory(a, classifications);
+    if (t.includes('loan') || t.includes('mortgage') || n.includes('loan') || n.includes('mortgage') || resolvedCat === 'loan_debt') {
+      return false;
+    }
+    return true;
+  });
 
   const rentalLiabilitiesTotal = rentalPropsList.reduce((sum, p) => sum + (Number(p.mortgageBalance) || 0), 0);
 

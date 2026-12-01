@@ -229,7 +229,7 @@ export const MonthlyBurnRateCard: React.FC<MonthlyBurnRateCardProps> = React.mem
               <Layers className="w-5 h-5 text-zinc-500 mb-1.5" />
               <span className="text-xs font-medium text-zinc-300">No 12-month spending data yet</span>
               <span className="text-[11px] text-zinc-500 mt-0.5 max-w-xs">
-                Connect a bank account or switch to Demo Data to calculate your trailing 12-month burn rate and category breakdown.
+                Connect a bank account via SimpleFIN to calculate your trailing 12-month burn rate and category breakdown.
               </span>
             </div>
           )

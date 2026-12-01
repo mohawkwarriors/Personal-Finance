@@ -6,6 +6,7 @@ import {
 import clsx from 'clsx';
 import { CardHeight, CardSize, getCardPadding } from '../../layoutConfig';
 import { CardMetricStrip } from '../cards/CardPrimitives';
+import { CardCategoryBreakdown, CategoryBreakdownItem } from '../cards/CardCategoryBreakdown';
 import { calculateCategorySpending, calculateTrailingYearMonthlyBurn, cleanTransactionName, isTrueIncomeTransaction, isEligibleSpendTransaction } from '../../lib/transactionUtils';
 
 interface CardProps {
@@ -251,6 +252,7 @@ export const CategoryBudgetGuardCard: React.FC<CardProps> = ({
 // ========================================================
 export const BudgetRule503020Card: React.FC<CardProps> = ({
   cardHeight,
+  cardWidth,
   layoutDensity,
   THEME,
   transactions = [],
@@ -363,26 +365,48 @@ export const BudgetRule503020Card: React.FC<CardProps> = ({
             <span className="text-emerald-400 truncate">Save {savePct}%</span>
           </div>
         </div>
-      ) : (
-        <div className={clsx("my-auto min-w-0", isH2 ? "space-y-1.5" : "space-y-2")}>
-          <div className={clsx("w-full bg-[#27272A] rounded-full overflow-hidden flex", isH2 ? "h-2.5" : "h-3.5")}>
-            <div style={{ width: `${needsPct}%` }} className="bg-blue-500 h-full transition-all" />
-            <div style={{ width: `${wantsPct}%` }} className="bg-orange-500 h-full transition-all" />
-            <div style={{ width: `${savePct}%` }} className="bg-emerald-500 h-full transition-all" />
-          </div>
+      ) : (() => {
+        const budgetColors = ['#3b82f6', '#f97316', '#10b981'];
+        const budgetItems: CategoryBreakdownItem[] = metrics
+          .map((m, idx) => ({
+            id: m.label.toLowerCase(),
+            label: m.label,
+            value: unitMode === 'percent' ? m.actualPct : m.actualAmt,
+            color: budgetColors[idx] || '#3b82f6',
+            formattedValue: unitMode === 'percent' ? `${m.actualPct}%` : `$${m.actualAmt.toLocaleString()}`,
+            subLabel: `Tgt ${m.targetPct}%`,
+          }))
+          .filter((item) => item.value > 0);
 
-          <CardMetricStrip
-            columns={3}
-            compact={isH2}
-            items={metrics.map((m) => ({
-              label: m.label,
-              value: unitMode === 'percent' ? `${m.actualPct}%` : `$${m.actualAmt.toLocaleString()}`,
-              valueClassName: 'text-[#F4F4F5]',
-              subLabel: `Tgt ${m.targetPct}%`,
-            }))}
+        if (budgetItems.length === 0) {
+          return (
+            <CardMetricStrip
+              className="my-auto"
+              columns={3}
+              compact={isH2}
+              items={metrics.map((m) => ({
+                label: m.label,
+                value: unitMode === 'percent' ? `${m.actualPct}%` : `$${m.actualAmt.toLocaleString()}`,
+                valueClassName: 'text-[#F4F4F5]',
+                subLabel: `Tgt ${m.targetPct}%`,
+              }))}
+            />
+          );
+        }
+
+        return (
+          <CardCategoryBreakdown
+            items={budgetItems}
+            height={cardHeight}
+            width={cardWidth}
+            density={layoutDensity}
+            centerLabel="50 / 30 / 20"
+            centerSublabel={unitMode === 'percent' ? 'Income Split' : 'Monthly Flow'}
+            formatValue={(v) => (unitMode === 'percent' ? `${Math.round(v)}%` : `$${Math.round(v).toLocaleString()}`)}
+            className={cardHeight >= 3 && budgetItems.length > 1 ? "mt-1" : "my-auto"}
           />
-        </div>
-      )}
+        );
+      })()}
 
       {!isH1 && (
         <div className="pt-1.5 border-t border-[#27272A]/80 flex items-center justify-between gap-2 text-[11px] text-[#A1A1AA] shrink-0 min-w-0">

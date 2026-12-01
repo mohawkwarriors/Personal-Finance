@@ -7,6 +7,7 @@ import { XAxis, YAxis, Tooltip, ResponsiveContainer, BarChart, Bar } from 'recha
 import clsx from 'clsx';
 import { CardHeight, CardSize, getCardPadding } from '../../layoutConfig';
 import { CardMetricStrip } from '../cards/CardPrimitives';
+import { CardCategoryBreakdown, CategoryBreakdownItem } from '../cards/CardCategoryBreakdown';
 import { cleanTransactionName, isTrueIncomeTransaction, isEligibleSpendTransaction, resolveTransactionCategory, calculateTrailingYearMonthlyBurn } from '../../lib/transactionUtils';
 import { getAccountCategory, getRealBankAssets } from '../../lib/accountClassification';
 
@@ -800,6 +801,7 @@ export const TaxWithholdingTrackerCard: React.FC<CardProps> = ({
 // 8. Income Streams Diversification Index
 export const IncomeDiversificationCard: React.FC<CardProps> = ({
   cardHeight,
+  cardWidth,
   layoutDensity,
   THEME,
   accounts = [],
@@ -808,9 +810,6 @@ export const IncomeDiversificationCard: React.FC<CardProps> = ({
 }) => {
   const padding = getCardPadding(cardHeight, layoutDensity);
   const isH1 = cardHeight === 1;
-  const isH2 = cardHeight === 2;
-  const isH3 = cardHeight === 3;
-  const isH4 = cardHeight === 4;
 
   const inflows = transactions.filter(t => isTrueIncomeTransaction(t, accounts));
   const passiveTxs = inflows.filter(t => {
@@ -854,37 +853,44 @@ export const IncomeDiversificationCard: React.FC<CardProps> = ({
         </div>
       )}
 
-      {isH2 && (
-        <div className="space-y-2 my-auto min-w-0">
-          <div className="w-full h-2.5 rounded-full flex overflow-hidden bg-[#27272A]">
-            <div className="bg-emerald-500 h-full" style={{ width: `${salaryPct}%` }} />
-            <div className="bg-blue-500 h-full" style={{ width: `${passivePct}%` }} />
-          </div>
-          <div className="flex justify-between items-center gap-2 text-xs min-w-0">
-            <div className="flex items-center gap-1 text-emerald-400 min-w-0 truncate">
-              <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" />
-              <span className="truncate">Salary: ${activeSalary.toLocaleString(undefined, { maximumFractionDigits: 0 })} ({salaryPct}%)</span>
-            </div>
-            <div className="flex items-center gap-1 text-blue-400 shrink-0">
-              <span className="w-2 h-2 rounded-full bg-blue-400 shrink-0" />
-              <span>Passive: ${passiveTotal.toLocaleString(undefined, { maximumFractionDigits: 0 })}</span>
-            </div>
-          </div>
-        </div>
-      )}
+      {!isH1 && (() => {
+        const incomeItems: CategoryBreakdownItem[] = [
+          {
+            id: 'salary',
+            label: 'Salary',
+            value: activeSalary,
+            color: '#10b981',
+            formattedValue: `$${Math.round(activeSalary).toLocaleString()}`,
+          },
+          {
+            id: 'passive',
+            label: 'Passive',
+            value: passiveTotal,
+            color: '#3b82f6',
+            formattedValue: `$${Math.round(passiveTotal).toLocaleString()}`,
+          },
+        ].filter((c) => c.value > 0);
 
-      {(isH3 || isH4) && (
-        <div className="my-auto space-y-2 py-1 text-xs min-w-0">
-          <div className="p-2 rounded bg-[#18181B] border border-[#27272A] flex justify-between items-center gap-2 min-w-0">
-            <span className="text-[#A1A1AA] truncate">Active Salary / Labor Income:</span>
-            <span className="text-emerald-400 font-bold shrink-0 tabular-nums">${activeSalary.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
-          </div>
-          <div className="p-2 rounded bg-[#18181B] border border-[#27272A] flex justify-between items-center gap-2 min-w-0">
-            <span className="text-[#A1A1AA] truncate">Passive Yield &amp; Capital Income:</span>
-            <span className="text-blue-400 font-bold shrink-0 tabular-nums">${passiveTotal.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
-          </div>
-        </div>
-      )}
+        if (incomeItems.length === 0) {
+          return (
+            <div className="my-auto text-center text-xs text-[var(--pf-ink-muted)] py-2">
+              No income streams recorded yet
+            </div>
+          );
+        }
+
+        return (
+          <CardCategoryBreakdown
+            items={incomeItems}
+            height={cardHeight}
+            width={cardWidth}
+            density={layoutDensity}
+            centerLabel="Income Mix"
+            centerSublabel={`${incomeItems.length} Streams`}
+            className={cardHeight >= 3 && incomeItems.length > 1 ? "mt-1" : "my-auto"}
+          />
+        );
+      })()}
 
       {!isH1 && (
         <div className="pt-1.5 border-t border-[#27272A]/80 text-[11px] text-[#A1A1AA] flex items-center justify-between gap-2 shrink-0 min-w-0">
@@ -905,17 +911,14 @@ const PAYCHECK_NEEDS_CATEGORIES = new Set([
 
 export const PaycheckSplitterCard: React.FC<CardProps> = ({
   cardHeight,
+  cardWidth,
   layoutDensity,
   THEME,
   accounts = [],
   transactions = [],
-  isSimpleFinConnected = false,
 }) => {
   const padding = getCardPadding(cardHeight, layoutDensity);
   const isH1 = cardHeight === 1;
-  const isH2 = cardHeight === 2;
-  const isH3 = cardHeight === 3;
-  const isH4 = cardHeight === 4;
 
   const incomeTxs = transactions.filter(t => isTrueIncomeTransaction(t, accounts));
   const incomeMonths = Math.max(1, new Set(incomeTxs.map(t => String(t.date || '').slice(0, 7)).filter(Boolean)).size);
@@ -923,7 +926,7 @@ export const PaycheckSplitterCard: React.FC<CardProps> = ({
   const spendTxs = transactions.filter(t => Number(t.amount) < 0 && isEligibleSpendTransaction(t, accounts));
   const spendMonths = Math.max(1, new Set(spendTxs.map(t => String(t.date || '').slice(0, 7)).filter(Boolean)).size);
   const totalSpend = spendTxs.reduce((sum, t) => sum + Math.abs(Number(t.amount) || 0), 0) / spendMonths;
-  const income = incomeTxs.length > 0 ? totalInflow : (isSimpleFinConnected ? 0 : 8536);
+  const income = incomeTxs.length > 0 ? totalInflow : 0;
 
   let needsAmt = 0;
   let wantsAmt = 0;
@@ -937,17 +940,14 @@ export const PaycheckSplitterCard: React.FC<CardProps> = ({
         wantsAmt += amt;
       }
     }
-  } else if (!isSimpleFinConnected) {
-    needsAmt = totalSpend * 0.65;
-    wantsAmt = totalSpend * 0.35;
   }
 
   const saveAmt = Math.max(0, income - totalSpend);
   const denom = Math.max(income, totalSpend);
 
-  const needsPct = denom > 0 ? Math.round((needsAmt / denom) * 100) : (isSimpleFinConnected ? 0 : 48);
-  const wantsPct = denom > 0 ? Math.round((wantsAmt / denom) * 100) : (isSimpleFinConnected ? 0 : 25);
-  const savePct = denom > 0 ? Math.round((saveAmt / denom) * 100) : (isSimpleFinConnected ? 0 : 27);
+  const needsPct = denom > 0 ? Math.round((needsAmt / denom) * 100) : 0;
+  const wantsPct = denom > 0 ? Math.round((wantsAmt / denom) * 100) : 0;
+  const savePct = denom > 0 ? Math.round((saveAmt / denom) * 100) : 0;
 
   return (
     <div className={clsx("w-full h-full flex flex-col justify-between select-text min-w-0", padding)}>
@@ -983,53 +983,40 @@ export const PaycheckSplitterCard: React.FC<CardProps> = ({
         </div>
       )}
 
-      {isH2 && (
-        <CardMetricStrip
-          className="my-auto"
-          columns={3}
-          compact
-          items={[
-            {
-              label: 'Needs',
-              value: `$${Math.round(needsAmt).toLocaleString()}`,
-              valueClassName: 'text-blue-400',
-              subLabel: `${needsPct}%`,
-            },
-            {
-              label: 'Wants',
-              value: `$${Math.round(wantsAmt).toLocaleString()}`,
-              valueClassName: 'text-purple-400',
-              subLabel: `${wantsPct}%`,
-            },
-            {
-              label: 'Save',
-              value: `$${Math.round(saveAmt).toLocaleString()}`,
-              labelClassName: 'text-emerald-300',
-              valueClassName: 'text-emerald-400',
-              subLabel: `${savePct}%`,
-              subLabelClassName: 'text-emerald-300',
-              cellClassName: 'bg-emerald-500/10 border-emerald-500/30',
-            },
-          ]}
-        />
-      )}
+      {!isH1 && (() => {
+        const paycheckItems: CategoryBreakdownItem[] = [
+          { id: 'needs', label: 'Needs', value: needsAmt, color: '#3b82f6', formattedValue: `$${Math.round(needsAmt).toLocaleString()}` },
+          { id: 'wants', label: 'Wants', value: wantsAmt, color: '#a855f7', formattedValue: `$${Math.round(wantsAmt).toLocaleString()}` },
+          { id: 'save', label: 'Save', value: saveAmt, color: '#10b981', formattedValue: `$${Math.round(saveAmt).toLocaleString()}` },
+        ].filter((c) => c.value > 0);
 
-      {(isH3 || isH4) && (
-        <div className="my-auto space-y-2 py-1 text-xs min-w-0">
-          <div className="p-2 rounded bg-[#18181B] border border-[#27272A] flex justify-between items-center gap-2 min-w-0">
-            <span className="text-[#A1A1AA] truncate">Needs Allocation:</span>
-            <span className="text-blue-400 font-semibold shrink-0 tabular-nums">${Math.round(needsAmt).toLocaleString()} ({needsPct}%)</span>
-          </div>
-          <div className="p-2 rounded bg-[#18181B] border border-[#27272A] flex justify-between items-center gap-2 min-w-0">
-            <span className="text-[#A1A1AA] truncate">Discretionary &amp; Wants:</span>
-            <span className="text-purple-400 font-semibold shrink-0 tabular-nums">${Math.round(wantsAmt).toLocaleString()} ({wantsPct}%)</span>
-          </div>
-          <div className="p-2 rounded bg-[#18181B] border border-[#27272A] flex justify-between items-center gap-2 min-w-0">
-            <span className="text-[#A1A1AA] truncate">Net Capital Retained:</span>
-            <span className="text-emerald-400 font-semibold shrink-0 tabular-nums">${Math.round(saveAmt).toLocaleString()} ({savePct}%)</span>
-          </div>
-        </div>
-      )}
+        if (paycheckItems.length === 0) {
+          return (
+            <CardMetricStrip
+              className="my-auto"
+              columns={3}
+              compact
+              items={[
+                { label: 'Needs', value: '$0', valueClassName: 'text-blue-400', subLabel: '0%' },
+                { label: 'Wants', value: '$0', valueClassName: 'text-purple-400', subLabel: '0%' },
+                { label: 'Save', value: '$0', valueClassName: 'text-emerald-400', subLabel: '0%' },
+              ]}
+            />
+          );
+        }
+
+        return (
+          <CardCategoryBreakdown
+            items={paycheckItems}
+            height={cardHeight}
+            width={cardWidth}
+            density={layoutDensity}
+            centerLabel="Paycheck"
+            centerSublabel="Monthly Split"
+            className={cardHeight >= 3 && paycheckItems.length > 1 ? "mt-1" : "my-auto"}
+          />
+        );
+      })()}
 
       {!isH1 && (
         <div className="pt-1.5 border-t border-[#27272A]/80 text-[11px] text-[#A1A1AA] flex items-center justify-between gap-2 shrink-0 min-w-0">

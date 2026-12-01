@@ -141,21 +141,6 @@ const GraphAccountFilterPortal: React.FC<{
   );
 };
 
-// Demo datasets
-const DEMO_ASSETS = [
-  { id: 'demo_cash_1', name: 'Chase Checking', balance: 8450, category: 'cash', ownership: 'joint', orgName: 'Chase' },
-  { id: 'demo_cash_2', name: 'Ally Savings', balance: 3950, category: 'cash', ownership: 'joint', orgName: 'Ally Bank' },
-  { id: 'demo_inv_1', name: 'Vanguard Brokerage', balance: 62500, category: 'investment_taxable', ownership: 'saahir', orgName: 'Vanguard' },
-  { id: 'demo_inv_2', name: 'Fidelity Individual', balance: 22600, category: 'investment_taxable', ownership: 'saahir', orgName: 'Fidelity' },
-  { id: 'demo_ret_1', name: 'Fidelity 401(k)', balance: 83200, category: 'investment_retirement', ownership: 'saahir', orgName: 'Fidelity' },
-  { id: 'demo_ret_2', name: 'Vanguard Roth IRA', balance: 26600, category: 'investment_retirement', ownership: 'yasmeen', orgName: 'Vanguard' },
-];
-
-const DEMO_LIABILITIES = [
-  { id: 'demo_liab_1', name: 'Chase Sapphire', balance: -1850, category: 'credit_card', ownership: 'joint', orgName: 'Chase' },
-  { id: 'demo_liab_2', name: 'Amex Gold', balance: -1150, category: 'credit_card', ownership: 'saahir', orgName: 'American Express' },
-];
-
 // Helper to load/save selection
 function getSavedGraphAccounts(cardId: string, defaultIds: string[]): string[] {
   if (typeof window === 'undefined' || !window.localStorage) return defaultIds;
@@ -339,23 +324,20 @@ export const AssetsLiabilitiesHistoryCard: React.FC<AssetsLiabilitiesHistoryCard
       }
     });
 
-    if (hasLiveAccounts || isSimpleFinConnected) {
-      // Remove non-rental loans and mortgages per user request
-      const filteredBank = accountsList.filter((a) => {
-        const bal = Number(a.balance);
-        if (bal < 0) {
-          const t = (a.type || '').toLowerCase();
-          const n = (a.name || '').toLowerCase();
-          if (t.includes('loan') || t.includes('mortgage') || n.includes('loan') || n.includes('mortgage')) {
-            return false;
-          }
+    // Remove non-rental loans and mortgages per user request
+    const filteredBank = accountsList.filter((a) => {
+      const bal = Number(a.balance);
+      if (bal < 0) {
+        const t = (a.type || '').toLowerCase();
+        const n = (a.name || '').toLowerCase();
+        if (t.includes('loan') || t.includes('mortgage') || n.includes('loan') || n.includes('mortgage')) {
+          return false;
         }
-        return true;
-      });
-      return [...filteredBank, ...rentalEntries];
-    }
-    return [...DEMO_ASSETS, ...DEMO_LIABILITIES, ...rentalEntries];
-  }, [hasLiveAccounts, isSimpleFinConnected, accountsList, rentalProperties]);
+      }
+      return true;
+    });
+    return [...filteredBank, ...rentalEntries];
+  }, [accountsList, rentalProperties]);
 
   const { selectedIds, toggleAccount, selectAll, selectNone } = useSyncedGraphAccounts(
     'nw_assets_liabilities_history',
@@ -536,9 +518,8 @@ export const CashMonthlyTrendCard: React.FC<CashMonthlyTrendCardProps> = React.m
 
   const hasLiveAccounts = accountsList.length > 0;
   const candidateAccounts = useMemo(() => {
-    const raw = (hasLiveAccounts || isSimpleFinConnected) ? accountsList : [...DEMO_ASSETS];
-    return raw.filter(a => getAccountCategory(a, classifications) === 'cash');
-  }, [hasLiveAccounts, isSimpleFinConnected, accountsList, classifications]);
+    return accountsList.filter(a => getAccountCategory(a, classifications) === 'cash');
+  }, [accountsList, classifications]);
 
   const { selectedIds, toggleAccount, selectAll, selectNone } = useSyncedGraphAccounts(
     'cash_monthly_trend',
@@ -774,11 +755,10 @@ export const InvestPortfolioTrendCard: React.FC<InvestPortfolioTrendCardProps> =
 
   const hasLiveAccounts = accountsList.length > 0;
   const candidateAccounts = useMemo(() => {
-    const raw = (hasLiveAccounts || isSimpleFinConnected) ? accountsList : [...DEMO_ASSETS];
-    return raw.filter(a =>
+    return accountsList.filter(a =>
       getAccountCategory(a, classifications) === 'investment_taxable'
     );
-  }, [hasLiveAccounts, isSimpleFinConnected, accountsList, classifications]);
+  }, [accountsList, classifications]);
 
   const { selectedIds, toggleAccount, selectAll, selectNone } = useSyncedGraphAccounts(
     'inv_portfolio_trend',
@@ -1130,9 +1110,8 @@ export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProp
   
   // All household retirement accounts
   const allRetirementAccounts = useMemo(() => {
-    const raw = (hasLiveAccounts || isSimpleFinConnected) ? accountsList : [...DEMO_ASSETS];
-    return raw.filter(a => getAccountCategory(a, classifications) === 'investment_retirement');
-  }, [hasLiveAccounts, isSimpleFinConnected, accountsList, classifications]);
+    return accountsList.filter(a => getAccountCategory(a, classifications) === 'investment_retirement');
+  }, [accountsList, classifications]);
 
   // Candidate accounts filtered by THIS card's ownership toggle
   const candidateAccounts = useMemo(() => {
@@ -1219,20 +1198,6 @@ export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProp
         employerPlans: Number((pt.amount * empRatio).toFixed(2)),
         rothIRAs: Number((pt.amount * rothRatio).toFixed(2)),
       }));
-    }
-
-    if (!hasLiveAccounts) {
-      const demoRatio = activeTotal > 0 ? activeTotal / 109800 : 0;
-      return props.retirementMonthlyData.map(d => {
-        const employerPlans = Number((d.employerPlans * (fullEmp > 0 ? currentEmp / fullEmp : demoRatio)).toFixed(2));
-        const rothIRAs = Number((d.rothIRAs * (fullRoth > 0 ? currentRoth / fullRoth : demoRatio)).toFixed(2));
-        return {
-          ...d,
-          employerPlans,
-          rothIRAs,
-          total: Number((employerPlans + rothIRAs).toFixed(2)),
-        };
-      });
     }
 
     const empRatio = fullEmp > 0 ? currentEmp / fullEmp : 0;

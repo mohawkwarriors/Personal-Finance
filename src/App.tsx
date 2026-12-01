@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef, useTransition, startTransition, Suspense, lazy } from 'react';
 import { motion, AnimatePresence, MotionConfig } from 'framer-motion';
-import { RefreshCw, AlertTriangle, Wallet, CheckCircle2, ExternalLink, X, ShieldCheck, Layers, Sliders, Settings, Sparkles, Sun, Moon } from 'lucide-react';
+import { RefreshCw, AlertTriangle, Wallet, CheckCircle2, ExternalLink, X, ShieldCheck, Layers, Sliders, Settings, Sun, Moon, Users, User, ChevronDown } from 'lucide-react';
 import clsx from 'clsx';
 import { format, formatDistanceToNow } from 'date-fns';
 import { SPRING_MODAL, BACKDROP_ENTER, EXIT_FAST, TabActivationContext, usePrefersReducedMotion } from './lib/motionConfig';
@@ -34,6 +34,8 @@ import {
   AccountCustomNamesMap,
   AccountVisibilityMap,
   AccountOwnershipMap,
+  OWNERSHIP_CONFIG,
+  CATEGORY_LABELS,
   loadAccountClassifications,
   saveAccountClassifications,
   loadAccountCustomNames,
@@ -138,17 +140,6 @@ function parseTabFromHash(): ValidTabId | null {
   if (VALID_TAB_IDS.has(rawHash)) return rawHash as ValidTabId;
   return null;
 }
-
-const DEMO_FALLBACK_ACCOUNTS = [
-  { id: 'demo_cash_1', name: 'Chase Checking', balance: 8450, category: 'cash', ownership: 'joint', orgName: 'Chase' },
-  { id: 'demo_cash_2', name: 'High Yield Savings', balance: 24200, category: 'cash', ownership: 'joint', orgName: 'Marcus by Goldman' },
-  { id: 'demo_inv_1', name: 'Vanguard Index Fund', balance: 68500, category: 'investment_taxable', ownership: 'saahir', orgName: 'Vanguard' },
-  { id: 'demo_inv_2', name: 'Fidelity Brokerage', balance: 46350, category: 'investment_taxable', ownership: 'yasmeen', orgName: 'Fidelity' },
-  { id: 'demo_ret_1', name: 'Tech 401(k)', balance: 94800, category: 'investment_retirement', ownership: 'saahir', orgName: 'Empower' },
-  { id: 'demo_ret_2', name: 'Roth IRA', balance: 38200, category: 'investment_retirement', ownership: 'yasmeen', orgName: 'Vanguard' },
-  { id: 'demo_liab_1', name: 'Chase Sapphire Reserve', balance: -2450, category: 'credit_card', ownership: 'joint', orgName: 'Chase' },
-  { id: 'demo_liab_2', name: 'Amex Gold Card', balance: -1850, category: 'credit_card', ownership: 'joint', orgName: 'American Express' },
-];
 
 const PIE_COLORS = [
   '#5C9CE6', '#64B88E', '#D9A760', '#E07A70', '#8E959C', '#4FA8A6',
@@ -645,15 +636,6 @@ export default function App() {
   const [accounts, setAccounts] = useState<any[]>([]);
   const [accountSnapshots, setAccountSnapshots] = useState<{ accountId: string; date: string; balance: number }[]>([]);
 
-  // Real Data vs Demo Data mode toggle state
-  const [dataSourceMode, setDataSourceMode] = useState<'real' | 'demo'>(() => {
-    if (typeof window !== 'undefined') {
-      const saved = localStorage.getItem('personal_finance_data_source_mode');
-      if (saved === 'real' || saved === 'demo') return saved;
-    }
-    return 'demo'; // Default to demo so starter dashboard is rich, but toggleable to real live data anytime
-  });
-
   const [categoryRulesVersion, setCategoryRulesVersion] = useState(0);
   const [learnedRules, setLearnedRules] = useState<LearnedCategoryRule[]>(() => {
     if (typeof window !== 'undefined' && window.localStorage) {
@@ -709,38 +691,14 @@ export default function App() {
     };
   }, []);
 
-  const handleSetDataSourceMode = async (mode: 'real' | 'demo') => {
-    setDataSourceMode(mode);
-    if (typeof window !== 'undefined') {
-      localStorage.setItem('personal_finance_data_source_mode', mode);
-      localStorage.setItem('personal_finance_data_source_mode_explicit', 'true');
-    }
-    if (mode === 'demo') {
-      if (!transactions.some((t) => t.id.startsWith('seed_'))) {
-        try {
-          await fetch('/api/transactions/seed-demo', { method: 'POST' });
-          await fetchTransactions();
-        } catch (err) {
-          console.error('Failed to load demo transactions', err);
-        }
-      }
-    }
-  };
-
   const effectiveAccounts = React.useMemo(() => {
-    if (dataSourceMode === 'real') {
-      return accounts.filter((a) => !a.id.startsWith('demo_'));
-    }
-    return accounts.length > 0 ? accounts : DEMO_FALLBACK_ACCOUNTS;
-  }, [accounts, dataSourceMode]);
+    return accounts.filter((a) => !String(a.id).startsWith('demo_'));
+  }, [accounts]);
 
   const effectiveTransactions = React.useMemo(() => {
-    const raw =
-      dataSourceMode === 'real'
-        ? transactions.filter((t) => !t.id.startsWith('seed_') && !t.id.startsWith('demo_'))
-        : transactions;
+    const raw = transactions.filter((t) => !String(t.id).startsWith('seed_') && !String(t.id).startsWith('demo_'));
     return deduplicateAndSanitizeTransactions(raw, effectiveAccounts, classifications);
-  }, [transactions, dataSourceMode, effectiveAccounts, classifications]);
+  }, [transactions, effectiveAccounts, classifications]);
 
   const enrichedAccounts = React.useMemo(() => {
     return effectiveAccounts.map((acc) => ({
@@ -1008,11 +966,12 @@ export default function App() {
   // SimpleFIN Bridge status & configuration modal
   const [simpleFinStatus, setSimpleFinStatus] = useState<{
     connected: boolean;
-    mode: 'live' | 'demo';
+    mode: 'live' | 'disconnected';
     maskedUrl?: string | null;
     lastSyncedAt?: number | null;
   } | null>(null);
   const [isConfigModalOpen, setIsConfigModalOpen] = useState(false);
+  const [accountsModalOwnerFilter, setAccountsModalOwnerFilter] = useState<'all' | AccountOwnership>('all');
   const configModalRef = useModalBehavior(isConfigModalOpen, () => setIsConfigModalOpen(false));
   const [tokenInput, setTokenInput] = useState('');
   const [isSubmittingToken, setIsSubmittingToken] = useState(false);
@@ -1344,20 +1303,6 @@ export default function App() {
 
           if (Array.isArray(payload.transactions)) {
             setTransactions(payload.transactions);
-            if (
-              payload.transactions.some(
-                (t: any) =>
-                  !String(t.id).startsWith('seed_') &&
-                  !String(t.id).startsWith('demo_') &&
-                  !String(t.id).startsWith('tx_')
-              )
-            ) {
-              const explicitMode = localStorage.getItem('personal_finance_data_source_mode_explicit');
-              if (explicitMode !== 'true') {
-                setDataSourceMode('real');
-                try { localStorage.setItem('personal_finance_data_source_mode', 'real'); } catch {}
-              }
-            }
           }
 
           if (Array.isArray(payload.accountSnapshots)) {
@@ -1374,13 +1319,6 @@ export default function App() {
 
           if (payload.simpleFinStatus && typeof payload.simpleFinStatus === 'object') {
             setSimpleFinStatus(payload.simpleFinStatus);
-            if (payload.simpleFinStatus.connected && typeof window !== 'undefined') {
-              const explicitMode = localStorage.getItem('personal_finance_data_source_mode_explicit');
-              if (explicitMode !== 'true') {
-                setDataSourceMode('real');
-                try { localStorage.setItem('personal_finance_data_source_mode', 'real'); } catch {}
-              }
-            }
           }
 
           syncLocalRulesInBackground();
@@ -1475,13 +1413,6 @@ export default function App() {
       if (res.ok && contentType.includes('application/json')) {
         const data = await res.json();
         setSimpleFinStatus(data);
-        if (data.connected && typeof window !== 'undefined') {
-          const explicitMode = localStorage.getItem('personal_finance_data_source_mode_explicit');
-          if (explicitMode !== 'true') {
-            setDataSourceMode('real');
-            localStorage.setItem('personal_finance_data_source_mode', 'real');
-          }
-        }
       }
     } catch (e) {
       console.warn('Failed to load SimpleFIN status', e);
@@ -1504,10 +1435,6 @@ export default function App() {
       if (res.ok && data.success) {
         setConfigSuccess(data.message);
         setTokenInput('');
-        setDataSourceMode('real');
-        if (typeof window !== 'undefined') {
-          localStorage.setItem('personal_finance_data_source_mode', 'real');
-        }
         await fetchSimpleFinStatus();
         await fetchTransactions();
         await fetchAccounts();
@@ -1535,14 +1462,6 @@ export default function App() {
         if (seq !== txFetchSeqRef.current) return;
         if (Array.isArray(data)) {
           setTransactions(data);
-          // If real SimpleFIN transactions exist and user didn't explicitly pick demo, ensure real mode
-          if (data.some((t: any) => !String(t.id).startsWith('seed_') && !String(t.id).startsWith('demo_') && !String(t.id).startsWith('tx_'))) {
-            const explicitMode = localStorage.getItem('personal_finance_data_source_mode_explicit');
-            if (explicitMode !== 'true') {
-              setDataSourceMode('real');
-              localStorage.setItem('personal_finance_data_source_mode', 'real');
-            }
-          }
         }
       }
     } catch (e) {
@@ -1564,7 +1483,7 @@ export default function App() {
         await fetchAccountSnapshots();
         await fetchSimpleFinStatus();
         setSyncFeedback({
-          message: data.mode === 'live' ? 'Synced with SimpleFIN' : 'Synced (Demo Feed)',
+          message: 'Synced with SimpleFIN',
           isError: false
         });
       } else {
@@ -1685,7 +1604,6 @@ export default function App() {
   };
 
   const isSimpleFinConnected = Boolean(simpleFinStatus?.connected || accounts.length > 0);
-  const isLiveDataMode = dataSourceMode === 'real' || isSimpleFinConnected;
 
   const cashMonthlyData = React.useMemo(() => {
     const months = getMonthsForTimeframe(cashTimeframe);
@@ -1695,15 +1613,9 @@ export default function App() {
     const checkingAccs = cashAccs.filter(isCheckingAcc);
     const savingsAccs = cashAccs.filter(a => !isCheckingAcc(a));
 
-    let currentChecking = checkingAccs.reduce((acc, a) => acc + Math.max(0, Number(a.balance) || 0), 0);
-    let currentSavings = savingsAccs.reduce((acc, a) => acc + Math.max(0, Number(a.balance) || 0), 0);
-
-    const hasLiveAccounts = activeVisibleAccounts.length > 0 || isLiveDataMode;
-    const currentTotal = hasLiveAccounts ? (currentChecking + currentSavings) : 12400;
-    if (!hasLiveAccounts) {
-      currentChecking = 8450;
-      currentSavings = 3950;
-    }
+    const currentChecking = checkingAccs.reduce((acc, a) => acc + Math.max(0, Number(a.balance) || 0), 0);
+    const currentSavings = savingsAccs.reduce((acc, a) => acc + Math.max(0, Number(a.balance) || 0), 0);
+    const currentTotal = currentChecking + currentSavings;
 
     return months.map((m, idx) => {
       const distance = months.length - 1 - idx;
@@ -1719,7 +1631,7 @@ export default function App() {
         savings,
       };
     });
-  }, [cashTimeframe, activeVisibleAccounts, classifications, isLiveDataMode]);
+  }, [cashTimeframe, activeVisibleAccounts, classifications]);
 
   const spendingBarData = React.useMemo(() => {
     const months = getMonthsForTimeframe(spendingTimeframe);
@@ -1743,21 +1655,11 @@ export default function App() {
       }
     });
 
-    const baselineSpending = [3420, 3680, 3510, 3890, 3620, 3750, 3580, 3820, 3690, 3540, 3710, 3650];
-    const baselinePriorYear = [3140, 3350, 3280, 3510, 3320, 3420, 3270, 3490, 3360, 3240, 3390, 3320];
-
     return months.map((m) => {
       const key = `${m.month}-${m.year}`;
       const priorKey = `${m.month}-${m.year - 1}`;
-      let amount = Math.max(0, monthlyTotals[key] || 0);
-      if (amount === 0 && !isLiveDataMode) {
-        const baseIndex = m.fullDate.getMonth() % baselineSpending.length;
-        amount = baselineSpending[baseIndex];
-      }
-
-      const priorYearAmount = !isLiveDataMode
-        ? baselinePriorYear[m.fullDate.getMonth() % baselinePriorYear.length]
-        : Math.max(0, monthlyTotals[priorKey] || 0);
+      const amount = Math.max(0, monthlyTotals[key] || 0);
+      const priorYearAmount = Math.max(0, monthlyTotals[priorKey] || 0);
       const diffVsPrior = amount - priorYearAmount;
       const pctVsPrior = priorYearAmount > 0
         ? Number((((amount - priorYearAmount) / priorYearAmount) * 100).toFixed(1))
@@ -1773,7 +1675,7 @@ export default function App() {
         pctVsPrior,
       };
     });
-  }, [effectiveTransactions, spendingTimeframe, activeVisibleAccounts, classifications, isLiveDataMode]);
+  }, [effectiveTransactions, spendingTimeframe, activeVisibleAccounts, classifications]);
 
   const avgMonthlySpend = React.useMemo(() => {
     if (!spendingBarData.length) return 0;
@@ -1791,93 +1693,34 @@ export default function App() {
     const diff = avgMonthlySpend - avgPriorYearSpend;
     const pct = avgPriorYearSpend > 0 ? (diff / avgPriorYearSpend) * 100 : 0;
     return {
-      diff: Number(diff.toFixed(2)),
+      diff: Number(diff.toFixed(0)),
       pct: Number(pct.toFixed(1)),
       isHigher: diff > 0,
     };
   }, [avgMonthlySpend, avgPriorYearSpend]);
 
-  // Non-retirement vs. Retirement Accounts Data Structure (Saahir & Yasmeen) - Demo fallback
-  const retirementAccounts = React.useMemo(() => [
-    {
-      id: 'ret-1',
-      name: 'Fidelity 401(k)',
-      institution: 'Fidelity Investments',
-      type: 'Traditional 401(k)',
-      owner: 'saahir' as const,
-      ownerLabel: 'Saahir',
-      balance: 45000,
-      monthlyContribution: 950, // ~$11,400/yr
-      employerMatchMonthly: 450,
-      color: '#10B981'
-    },
-    {
-      id: 'ret-2',
-      name: 'Vanguard Roth IRA',
-      institution: 'Vanguard',
-      type: 'Roth IRA',
-      owner: 'saahir' as const,
-      ownerLabel: 'Saahir',
-      balance: 14500,
-      monthlyContribution: 583, // Max $7,000/yr
-      employerMatchMonthly: 0,
-      color: '#34D399'
-    },
-    {
-      id: 'ret-3',
-      name: 'Empower 403(b)',
-      institution: 'Empower Retirement',
-      type: '403(b) Retirement',
-      owner: 'yasmeen' as const,
-      ownerLabel: 'Yasmeen',
-      balance: 38200,
-      monthlyContribution: 850,
-      employerMatchMonthly: 400,
-      color: '#A855F7'
-    },
-    {
-      id: 'ret-4',
-      name: 'Charles Schwab Roth IRA',
-      institution: 'Charles Schwab',
-      type: 'Roth IRA',
-      owner: 'yasmeen' as const,
-      ownerLabel: 'Yasmeen',
-      balance: 12100,
-      monthlyContribution: 583, // Max $7,000/yr
-      employerMatchMonthly: 0,
-      color: '#C084FC'
-    },
-  ], []);
-
-  // Full Household Retirement Accounts (Saahir, Yasmeen, Joint) - other cards remain as is
+  // Full Household Retirement Accounts (Saahir, Yasmeen, Joint)
   const activeRetirementAccounts = React.useMemo(() => {
     const liveRetirementAccs = activeVisibleAccounts.filter(a =>
       getAccountCategory(a, classifications) === 'investment_retirement'
     );
-    if (liveRetirementAccs.length > 0) {
-      return liveRetirementAccs.map((a) => {
-        const own = getAccountOwnership(a, ownership);
-        const ownLabel = own === 'saahir' ? 'Saahir' : own === 'yasmeen' ? 'Yasmeen' : 'Joint';
-        return {
-          id: a.id,
-          name: a.name,
-          institution: a.orgName || 'Institution',
-          type: a.type || 'Retirement Plan',
-          owner: own,
-          ownerLabel: ownLabel,
-          balance: Math.max(0, Number(a.balance) || 0),
-          monthlyContribution: 500,
-          employerMatchMonthly: 0,
-          color: own === 'saahir' ? '#10B981' : own === 'yasmeen' ? '#A855F7' : '#6366F1'
-        };
-      });
-    }
-    // If the user is in Real Data mode or has connected SimpleFIN, do not show fake demo accounts
-    if (isLiveDataMode) {
-      return [];
-    }
-    return retirementAccounts;
-  }, [activeVisibleAccounts, retirementAccounts, isLiveDataMode, classifications, ownership]);
+    return liveRetirementAccs.map((a) => {
+      const own = getAccountOwnership(a, ownership);
+      const ownLabel = own === 'saahir' ? 'Saahir' : own === 'yasmeen' ? 'Yasmeen' : 'Joint';
+      return {
+        id: a.id,
+        name: a.name,
+        institution: a.orgName || 'Institution',
+        type: a.type || 'Retirement Plan',
+        owner: own,
+        ownerLabel: ownLabel,
+        balance: Math.max(0, Number(a.balance) || 0),
+        monthlyContribution: 500,
+        employerMatchMonthly: 0,
+        color: own === 'saahir' ? '#10B981' : own === 'yasmeen' ? '#A855F7' : '#6366F1'
+      };
+    });
+  }, [activeVisibleAccounts, classifications, ownership]);
 
   const retirementTotalBalance = React.useMemo(() => {
     return activeRetirementAccounts.reduce((acc, a) => acc + a.balance, 0);
@@ -1926,19 +1769,18 @@ export default function App() {
     const liveInvestAccs = activeVisibleAccounts.filter(a =>
       getAccountCategory(a, classifications) === 'investment_taxable'
     );
-    const hasLiveInvestments = liveInvestAccs.length > 0;
 
-    const currentSaahir = hasLiveInvestments
-      ? liveInvestAccs.filter(a => getAccountOwnership(a, ownership) === 'saahir').reduce((sum, a) => sum + Math.max(0, a.balance), 0)
-      : (isLiveDataMode ? 0 : 68500);
+    const currentSaahir = liveInvestAccs
+      .filter(a => getAccountOwnership(a, ownership) === 'saahir')
+      .reduce((sum, a) => sum + Math.max(0, a.balance), 0);
 
-    const currentYasmeen = hasLiveInvestments
-      ? liveInvestAccs.filter(a => getAccountOwnership(a, ownership) === 'yasmeen').reduce((sum, a) => sum + Math.max(0, a.balance), 0)
-      : (isLiveDataMode ? 0 : 46350);
+    const currentYasmeen = liveInvestAccs
+      .filter(a => getAccountOwnership(a, ownership) === 'yasmeen')
+      .reduce((sum, a) => sum + Math.max(0, a.balance), 0);
 
-    const currentJoint = hasLiveInvestments
-      ? liveInvestAccs.filter(a => getAccountOwnership(a, ownership) === 'joint').reduce((sum, a) => sum + Math.max(0, a.balance), 0)
-      : 0;
+    const currentJoint = liveInvestAccs
+      .filter(a => getAccountOwnership(a, ownership) === 'joint')
+      .reduce((sum, a) => sum + Math.max(0, a.balance), 0);
 
     return months.map((m, idx) => {
       const distance = months.length - 1 - idx;
@@ -1957,7 +1799,7 @@ export default function App() {
         total,
       };
     });
-  }, [investmentsTimeframe, activeVisibleAccounts, ownership, classifications, isLiveDataMode]);
+  }, [investmentsTimeframe, activeVisibleAccounts, ownership, classifications]);
 
   // Retirement Investments Monthly Historical Data
   const retirementMonthlyData = React.useMemo(() => {
@@ -1972,16 +1814,8 @@ export default function App() {
     const rothPlans = activeRetirementAccounts.filter(isRothAcc);
     const empPlans = activeRetirementAccounts.filter(a => !isRothAcc(a));
 
-    let empBase = 0;
-    let rothBase = 0;
-
-    if (activeRetirementAccounts.length > 0 || isLiveDataMode) {
-      empBase = empPlans.reduce((sum, a) => sum + Math.max(0, Number(a.balance) || 0), 0);
-      rothBase = rothPlans.reduce((sum, a) => sum + Math.max(0, Number(a.balance) || 0), 0);
-    } else {
-      empBase = 83200; // Demo
-      rothBase = 26600; // Demo
-    }
+    const empBase = empPlans.reduce((sum, a) => sum + Math.max(0, Number(a.balance) || 0), 0);
+    const rothBase = rothPlans.reduce((sum, a) => sum + Math.max(0, Number(a.balance) || 0), 0);
 
     return months.map((m, idx) => {
       const distance = months.length - 1 - idx;
@@ -1998,132 +1832,42 @@ export default function App() {
         total,
       };
     });
-  }, [retirementTimeframe, activeRetirementAccounts, isLiveDataMode, retirementTotalBalance]);
+  }, [retirementTimeframe, activeRetirementAccounts, retirementTotalBalance]);
 
   // Recurring Expenses Data (Dynamically detected from verified bank ledger transactions)
   const recurringExpensesList = React.useMemo(() => {
-    const autoDetected = detectRecurringObligations(effectiveTransactions, visibility);
-    if (autoDetected.length > 0) {
-      return autoDetected;
-    }
-    if (isLiveDataMode) {
-      return [];
-    }
-    // Fallback sample data if no live transactions exist yet
-    return [
-      { id: 'rec-1', name: 'Apartment Rent / Lease', category: 'Housing', amount: 1800.00, frequency: 'Monthly', dueDay: '1st', paidFrom: 'Checking Account', logoBg: 'bg-emerald-500/10 text-emerald-400', isUpcoming: true },
-      { id: 'rec-2', name: 'Comcast Fiber Internet', category: 'Utilities', amount: 80.00, frequency: 'Monthly', dueDay: '12th', paidFrom: 'Checking Account', logoBg: 'bg-cyan-500/10 text-cyan-400', isUpcoming: false },
-      { id: 'rec-3', name: 'Electric & Gas (PG&E)', category: 'Utilities', amount: 145.00, frequency: 'Monthly', dueDay: '18th', paidFrom: 'Checking Account', logoBg: 'bg-amber-500/10 text-amber-400', isUpcoming: true },
-      { id: 'rec-4', name: 'Netflix Premium', category: 'Entertainment', amount: 22.99, frequency: 'Monthly', dueDay: '20th', paidFrom: 'Credit Card', logoBg: 'bg-rose-500/10 text-rose-400', isUpcoming: true },
-      { id: 'rec-5', name: 'Spotify Family', category: 'Entertainment', amount: 16.99, frequency: 'Monthly', dueDay: '25th', paidFrom: 'Credit Card', logoBg: 'bg-emerald-500/10 text-emerald-400', isUpcoming: false },
-      { id: 'rec-6', name: 'Auto & Renters Insurance', category: 'Insurance', amount: 185.50, frequency: 'Monthly', dueDay: '28th', paidFrom: 'Checking Account', logoBg: 'bg-blue-500/10 text-blue-400', isUpcoming: false },
-    ];
-  }, [effectiveTransactions, visibility, isLiveDataMode, categoryRulesVersion]);
+    return detectRecurringObligations(effectiveTransactions, visibility);
+  }, [effectiveTransactions, visibility, categoryRulesVersion]);
 
   const totalMonthlyRecurring = React.useMemo(() => {
     return recurringExpensesList.reduce((acc, item) => acc + item.amount, 0);
   }, [recurringExpensesList]);
-
-  // Credit Cards Portfolio (Me & Wife)
-  const creditCardsList = React.useMemo(() => [
-    {
-      id: 'cc-1',
-      name: 'Chase Sapphire Preferred',
-      owner: 'me' as const,
-      ownerLabel: 'Me',
-      last4: '4821',
-      network: 'Visa Signature',
-      balance: 1420.50,
-      limit: 15000,
-      apr: '21.49%',
-      dueDate: 'Oct 14',
-      closingDate: 'Sep 22',
-      cashback: '3x Dining, 2x Travel',
-      gradient: 'from-blue-900 via-indigo-950 to-zinc-950',
-      accentColor: '#3B82F6'
-    },
-    {
-      id: 'cc-2',
-      name: 'Amex Gold',
-      owner: 'wife' as const,
-      ownerLabel: 'Yasmeen',
-      last4: '1005',
-      network: 'American Express',
-      balance: 1150.00,
-      limit: 15000,
-      apr: '19.99%',
-      dueDate: 'Oct 18',
-      closingDate: 'Sep 26',
-      cashback: '4x Dining, 4x Supermarkets',
-      gradient: 'from-amber-950 via-yellow-950 to-zinc-950',
-      accentColor: '#F59E0B'
-    },
-    {
-      id: 'cc-3',
-      name: 'Chase Freedom Unlimited (Joint)',
-      owner: 'joint' as const,
-      ownerLabel: 'Joint',
-      last4: '6338',
-      network: 'Visa Platinum',
-      balance: 620.00,
-      limit: 10000,
-      apr: '20.24%',
-      dueDate: 'Oct 25',
-      closingDate: 'Oct 02',
-      cashback: '1.5% Everything',
-      gradient: 'from-emerald-950 via-teal-950 to-zinc-950',
-      accentColor: '#10B981'
-    },
-    {
-      id: 'cc-4',
-      name: 'Apple Card (Goldman Sachs)',
-      owner: 'me' as const,
-      ownerLabel: 'Me',
-      last4: '2049',
-      network: 'Mastercard',
-      balance: 310.00,
-      limit: 9000,
-      apr: '18.49%',
-      dueDate: 'Oct 31',
-      closingDate: 'Oct 31',
-      cashback: '2% Apple Pay, 3% Apple',
-      gradient: 'from-zinc-800 via-neutral-900 to-black',
-      accentColor: '#A1A1AA'
-    },
-  ], []);
 
   // Credit card accounts formatted for CardRegistry
   const activeCreditCardsList = React.useMemo(() => {
     const liveCreditAccs = activeVisibleAccounts.filter(a =>
       getAccountCategory(a, classifications) === 'credit_card'
     );
-    if (liveCreditAccs.length > 0) {
-      return liveCreditAccs.map((a, idx) => {
-        const bal = Math.abs(a.balance);
-        return {
-          id: a.id,
-          name: a.name,
-          owner: 'joint' as const,
-          ownerLabel: a.orgName || 'Bank',
-          last4: a.name.match(/\d{4}/)?.[0] || String(idx + 1).padStart(4, '0'),
-          network: 'Credit Card',
-          balance: bal,
-          limit: getEffectiveCreditLimit(a, 5000),
-          apr: 'Variable',
-          dueDate: 'Auto-Pay',
-          closingDate: 'Monthly',
-          cashback: 'Synced via SimpleFIN',
-          gradient: idx % 2 === 0 ? 'from-blue-900 via-indigo-950 to-zinc-950' : 'from-cyan-950 via-sky-950 to-zinc-950',
-          accentColor: idx % 2 === 0 ? '#3B82F6' : '#06B6D4'
-        };
-      });
-    }
-    // If user is in Real Data mode or has synced bank accounts, do not show mock credit cards if they have none
-    if (isLiveDataMode) {
-      return [];
-    }
-    return creditCardsList;
-  }, [activeVisibleAccounts, isLiveDataMode, classifications, creditCardsList]);
+    return liveCreditAccs.map((a, idx) => {
+      const bal = Math.abs(a.balance);
+      return {
+        id: a.id,
+        name: a.name,
+        owner: 'joint' as const,
+        ownerLabel: a.orgName || 'Bank',
+        last4: a.name.match(/\d{4}/)?.[0] || String(idx + 1).padStart(4, '0'),
+        network: 'Credit Card',
+        balance: bal,
+        limit: getEffectiveCreditLimit(a, 5000),
+        apr: 'Variable',
+        dueDate: 'Auto-Pay',
+        closingDate: 'Monthly',
+        cashback: 'Synced via SimpleFIN',
+        gradient: idx % 2 === 0 ? 'from-blue-900 via-indigo-950 to-zinc-950' : 'from-cyan-950 via-sky-950 to-zinc-950',
+        accentColor: idx % 2 === 0 ? '#3B82F6' : '#06B6D4'
+      };
+    });
+  }, [activeVisibleAccounts, classifications]);
 
   const creditCardAccounts = React.useMemo(() => {
     return activeCreditCardsList.map((c) => ({
@@ -2286,7 +2030,6 @@ export default function App() {
       accounts: activeVisibleAccounts,
       allAccounts: enrichedAccounts,
       accountSnapshots,
-      dataSourceMode,
       visibility,
       ownership,
       customTitles: EMPTY_STR_RECORD,
@@ -2330,7 +2073,7 @@ export default function App() {
       setRetirementAnnualReturn,
       retirementTargetYear,
       setRetirementTargetYear,
-      retirementAccountsList: retirementAccounts,
+      retirementAccountsList: activeRetirementAccounts,
       filteredRetirementAccounts: activeRetirementAccounts,
       retirementTotalBalance,
       retirementTotalMonthlyContribution,
@@ -2370,7 +2113,7 @@ export default function App() {
       onUpdateRentalUpgrade: handleUpdateRentalUpgrade,
       onDeleteRentalUpgrade: handleDeleteRentalUpgrade,
       isEditMode: false,
-      isSimpleFinConnected: isLiveDataMode,
+      isSimpleFinConnected,
       classifications,
       fetchTransactions,
       fetchAccounts,
@@ -2381,7 +2124,6 @@ export default function App() {
       activeVisibleAccounts,
       enrichedAccounts,
       accountSnapshots,
-      dataSourceMode,
       visibility,
       ownership,
       visibleEffectiveTransactions,
@@ -2409,7 +2151,6 @@ export default function App() {
       retirementPersonFilter,
       retirementAnnualReturn,
       retirementTargetYear,
-      retirementAccounts,
       activeRetirementAccounts,
       retirementTotalBalance,
       retirementTotalMonthlyContribution,
@@ -2441,7 +2182,7 @@ export default function App() {
       handleAddRentalUpgrade,
       handleUpdateRentalUpgrade,
       handleDeleteRentalUpgrade,
-      isLiveDataMode,
+      isSimpleFinConnected,
       classifications,
       fetchTransactions,
       fetchAccounts,
@@ -2629,8 +2370,8 @@ export default function App() {
               type="button"
               onClick={handleOpenSimpleFinModal}
               className="pf-pressable min-h-[44px] min-w-[44px] p-2 rounded-[6px] border border-[var(--pf-border)] bg-[var(--pf-surface)] text-[var(--pf-ink-sec)] transition-colors cursor-pointer flex items-center justify-center relative"
-              title={simpleFinStatus?.connected ? "Configure SimpleFIN Bank Connection (Connected)" : "Configure SimpleFIN Bank Connection"}
-              aria-label={simpleFinStatus?.connected ? "Configure SimpleFIN Bank Connection (Connected)" : "Configure SimpleFIN Bank Connection"}
+              title={simpleFinStatus?.connected ? "Accounts (Connected)" : "Accounts — Connect Bank"}
+              aria-label={simpleFinStatus?.connected ? "Accounts (Connected)" : "Accounts — Connect Bank"}
             >
               <ShieldCheck className="w-4 h-4" />
               <span
@@ -2686,9 +2427,7 @@ export default function App() {
                 <span>
                   {simpleFinStatus?.connected
                     ? `Synced ${headerSyncInfo.relative}`
-                    : dataSourceMode === 'demo'
-                      ? 'Demo workspace'
-                      : 'Not connected'}
+                    : 'Not connected'}
                 </span>
                 <span aria-hidden="true">·</span>
                 <span className="tabular-nums">
@@ -2777,7 +2516,7 @@ export default function App() {
         sidebarCollapsed={sidebarCollapsed}
       />
 
-      {/* SimpleFIN Bridge Modal (Semantic tokens for both Dark & Light modes) */}
+      {/* Accounts Modal (Semantic tokens for both Dark & Light modes) */}
       <AnimatePresence>
         {isConfigModalOpen && (
           <motion.div
@@ -2789,14 +2528,14 @@ export default function App() {
             onClick={() => setIsConfigModalOpen(false)}
             role="dialog"
             aria-modal="true"
-            aria-label="SimpleFIN Bank Integration"
+            aria-label="Accounts"
           >
             <motion.div
               initial={{ opacity: 0, scale: 0.95, y: 10 }}
               animate={{ opacity: 1, scale: 1, y: 0, transition: SPRING_MODAL }}
               exit={{ opacity: 0, scale: 0.96, y: 6, transition: EXIT_FAST }}
               onClick={(e) => e.stopPropagation()}
-              className="bg-[var(--pf-surface)] border border-[var(--pf-border-strong)] rounded-[10px] w-full max-w-lg p-5 sm:p-6 shadow-2xl relative text-[var(--pf-ink)] max-h-[88vh] overflow-y-auto card-scroll-container"
+              className="bg-[var(--pf-surface)] border border-[var(--pf-border-strong)] rounded-[10px] w-full max-w-lg md:max-w-3xl lg:max-w-4xl p-5 sm:p-6 shadow-2xl relative text-[var(--pf-ink)] max-h-[90vh] overflow-y-auto card-scroll-container"
             >
               <button
                 type="button"
@@ -2807,79 +2546,13 @@ export default function App() {
                 <X className="w-5 h-5" />
               </button>
 
-              <div className="flex items-center gap-3 mb-5 pb-3 border-b border-[var(--pf-border)]">
-                <div className="w-10 h-10 rounded-[8px] bg-[var(--pf-pos-bg)] border border-[var(--pf-pos)]/25 flex items-center justify-center">
-                  <ShieldCheck className="w-5 h-5 text-[var(--pf-pos-ink)]" />
+              <div className="flex items-center gap-3 mb-5 pb-3 border-b border-[var(--pf-border)] pr-10">
+                <div className="w-10 h-10 rounded-[8px] bg-[var(--pf-pos-bg)] border border-[var(--pf-pos)]/25 flex items-center justify-center shrink-0">
+                  <Wallet className="w-5 h-5 text-[var(--pf-pos-ink)]" />
                 </div>
-                <div>
-                  <h2 className="text-base sm:text-lg font-semibold tracking-tight text-[var(--pf-ink)]">SimpleFIN Bank Integration</h2>
-                  <p className="text-xs text-[var(--pf-ink-sec)]">Secure, direct read-only bank feeds and synchronization</p>
-                </div>
-              </div>
-
-              {/* Data Source Mode Toggle Under Syncing Setting */}
-              <div className="bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] rounded-[8px] p-3.5 mb-4 space-y-2.5">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div>
-                    <div className="text-xs font-semibold text-[var(--pf-ink)] flex items-center gap-1.5">
-                      <Sliders className="w-3.5 h-3.5 text-[var(--pf-accent-ink)]" />
-                      <span>Data Source Mode</span>
-                    </div>
-                    <p className="text-[11px] text-[var(--pf-ink-sec)] mt-0.5">
-                      Toggle whether the dashboard reflects real live bank feeds or sample demo figures
-                    </p>
-                  </div>
-
-                  <div className="inline-flex items-center p-0.5 bg-[var(--pf-surface)] border border-[var(--pf-border)] rounded-[6px] self-start sm:self-auto shrink-0">
-                    <button
-                      type="button"
-                      id="modal-toggle-real-data-btn"
-                      onClick={() => handleSetDataSourceMode('real')}
-                      className={clsx(
-                        "px-3 py-1.5 min-h-[40px] sm:min-h-0 rounded-[5px] text-xs font-medium transition-all flex items-center gap-1.5 cursor-pointer",
-                        dataSourceMode === 'real'
-                          ? "bg-[var(--pf-pos)] text-white font-semibold"
-                          : "text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)]"
-                      )}
-                    >
-                      <ShieldCheck className="w-3.5 h-3.5" />
-                      <span>Real Data</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      id="modal-toggle-demo-data-btn"
-                      onClick={() => handleSetDataSourceMode('demo')}
-                      className={clsx(
-                        "px-3 py-1.5 min-h-[40px] sm:min-h-0 rounded-[5px] text-xs font-medium transition-all flex items-center gap-1.5 cursor-pointer",
-                        dataSourceMode === 'demo'
-                          ? "bg-[var(--pf-accent)] text-white font-semibold"
-                          : "text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)]"
-                      )}
-                    >
-                      <Sparkles className="w-3.5 h-3.5" />
-                      <span>Demo Data</span>
-                    </button>
-                  </div>
-                </div>
-
-                <div className="pt-2 border-t border-[var(--pf-border)] flex items-center justify-between text-[11px]">
-                  <span className="text-[var(--pf-ink-sec)] flex items-center gap-1.5">
-                    <span>Active mode:</span>
-                    <span className={clsx(
-                      "font-semibold px-2 py-0.5 rounded-[4px] border text-[10px]",
-                      dataSourceMode === 'real'
-                        ? "bg-[var(--pf-pos-bg)] border-[var(--pf-pos)]/30 text-[var(--pf-pos-ink)]"
-                        : "bg-[var(--pf-accent-bg)] border-[var(--pf-accent)]/30 text-[var(--pf-accent-ink)]"
-                    )}>
-                      {dataSourceMode === 'real' ? '● Real Live Data' : '★ Demo Sample Data'}
-                    </span>
-                  </span>
-                  <span className="text-[10px] text-[var(--pf-ink-muted)] hidden sm:inline">
-                    {dataSourceMode === 'real'
-                      ? (simpleFinStatus?.connected ? 'Live synced SimpleFIN transactions & accounts' : 'Showing real empty state (no sample data)')
-                      : 'Sample transactions, accounts & payroll models'}
-                  </span>
+                <div className="min-w-0">
+                  <h2 className="text-base sm:text-lg font-semibold tracking-tight text-[var(--pf-ink)]">Accounts</h2>
+                  <p className="text-xs text-[var(--pf-ink-sec)]">Manage connected bank accounts, ownership (Saahir, Yasmeen, Joint), and synchronization</p>
                 </div>
               </div>
 
@@ -2889,13 +2562,13 @@ export default function App() {
                 return (
                   <div className="bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] rounded-[8px] p-4 mb-5 space-y-3">
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                      <div>
+                      <div className="min-w-0">
                         <div className="text-xs font-semibold text-[var(--pf-ink)] flex items-center gap-1.5 mb-1">
                           <RefreshCw className="w-3.5 h-3.5 text-[var(--pf-pos-ink)]" />
                           <span>Synchronize Transactions</span>
                         </div>
 
-                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-1 text-[10px] text-[var(--pf-ink-sec)] font-mono">
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-1 text-[10px] sm:text-[11px] text-[var(--pf-ink-sec)] font-mono">
                           <span>Last Synced: <strong className="text-[var(--pf-ink)] font-medium">{syncInfo.formatted}</strong></span>
                           <span>•</span>
                           <span className="text-[var(--pf-pos-ink)] font-semibold bg-[var(--pf-pos-bg)] px-1.5 py-0.5 rounded-[4px] border border-[var(--pf-pos)]/25">{syncInfo.relative}</span>
@@ -2903,7 +2576,22 @@ export default function App() {
                           <span>Auto-syncs hourly</span>
                         </div>
                       </div>
-                      <div className="flex items-center gap-2 shrink-0">
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        {enrichedAccounts.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setIsConfigModalOpen(false);
+                              setHasOpenedCategorizationModal(true);
+                              setIsCategorizationModalOpen(true);
+                            }}
+                            className="px-3 py-2 rounded-[6px] text-xs font-medium border border-[var(--pf-border-strong)] text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] bg-[var(--pf-surface)] hover:bg-[var(--pf-active-bg)] shrink-0 flex items-center gap-1.5 transition-colors cursor-pointer"
+                            title="Rename accounts, toggle visibility, or change dashboard tab categories"
+                          >
+                            <Sliders className="w-3.5 h-3.5 text-[var(--pf-accent-ink)]" />
+                            <span>Categories &amp; Names</span>
+                          </button>
+                        )}
                         <button
                           type="button"
                           id="modal-sync-btn"
@@ -2941,122 +2629,267 @@ export default function App() {
                 );
               })()}
 
-              {/* Connected Accounts List (if any synced) */}
-              {accounts.length > 0 && (
-                <div className="bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] rounded-[8px] p-3.5 mb-5 space-y-2">
-                  <div className="text-xs font-semibold text-[var(--pf-ink)] flex items-center justify-between">
-                    <span className="flex items-center gap-1.5">
-                      <Wallet className="w-3.5 h-3.5 text-[var(--pf-pos-ink)]" />
-                      <span>Live Synced Bank Accounts ({accounts.length})</span>
-                    </span>
-                    <span className="text-[10px] text-[var(--pf-pos-ink)] font-mono bg-[var(--pf-pos-bg)] border border-[var(--pf-pos)]/30 px-2 py-0.5 rounded-[4px]">
-                      Active
-                    </span>
-                  </div>
-                  <div className="space-y-1.5 max-h-36 overflow-y-auto pr-1 card-scroll-container">
-                    {accounts.map(acc => (
-                      <div key={acc.id} className="flex items-center justify-between p-2 rounded-[6px] bg-[var(--pf-surface)] border border-[var(--pf-border)] text-xs">
-                        <div>
-                          <span className="font-medium text-[var(--pf-ink)] block">{acc.name}</span>
-                          <span className="text-[10px] text-[var(--pf-ink-muted)]">{acc.orgName || 'Bank / Institution'}</span>
-                        </div>
-                        <div className="text-right">
-                          <span className={clsx("font-mono font-semibold tabular-nums", acc.balance >= 0 ? "text-[var(--pf-pos-ink)]" : "text-[var(--pf-neg-ink)]")}>
-                            {acc.balance < 0 ? '-' : ''}${Math.abs(acc.balance).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                          </span>
-                        </div>
+              {/* Connected Accounts List with Inline Ownership (Saahir / Yasmeen / Joint) */}
+              {enrichedAccounts.length > 0 && (() => {
+                const ownerCounts = {
+                  all: enrichedAccounts.length,
+                  saahir: enrichedAccounts.filter((a) => getAccountOwnership(a, ownership) === 'saahir').length,
+                  yasmeen: enrichedAccounts.filter((a) => getAccountOwnership(a, ownership) === 'yasmeen').length,
+                  joint: enrichedAccounts.filter((a) => getAccountOwnership(a, ownership) === 'joint').length,
+                };
+                const filteredModalAccounts =
+                  accountsModalOwnerFilter === 'all'
+                    ? enrichedAccounts
+                    : enrichedAccounts.filter((a) => getAccountOwnership(a, ownership) === accountsModalOwnerFilter);
+
+                return (
+                  <div className="bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] rounded-[8px] p-4 mb-5 space-y-3">
+                    <div className="flex flex-col md:flex-row md:items-center justify-between gap-2.5">
+                      <div className="flex items-center gap-2">
+                        <Wallet className="w-3.5 h-3.5 text-[var(--pf-pos-ink)] shrink-0" />
+                        <span className="text-xs font-semibold text-[var(--pf-ink)]">
+                          Connected Accounts ({enrichedAccounts.length})
+                        </span>
+                        <span className="text-[10px] text-[var(--pf-pos-ink)] font-mono bg-[var(--pf-pos-bg)] border border-[var(--pf-pos)]/30 px-2 py-0.5 rounded-[4px]">
+                          Active
+                        </span>
                       </div>
-                    ))}
-                  </div>
-                </div>
-              )}
 
-              {/* Step by Step Guide */}
-              <div className="bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] rounded-[8px] p-4 mb-5 space-y-2.5 text-xs text-[var(--pf-ink-sec)]">
-                <div className="font-medium text-[var(--pf-ink)] flex items-center justify-between">
-                  <span>How to connect your bank accounts:</span>
-                  <a
-                    href="https://beta-bridge.simplefin.org"
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-1 text-[var(--pf-accent-ink)] hover:underline"
-                  >
-                    <span>SimpleFIN Bridge</span>
-                    <ExternalLink className="w-3 h-3" />
-                  </a>
-                </div>
-                <ol className="list-decimal list-inside space-y-1 text-[var(--pf-ink-sec)] pl-1">
-                  <li>Log in to your <strong className="text-[var(--pf-ink)]">SimpleFIN Bridge</strong> account.</li>
-                  <li>Link your bank, credit, or investment accounts.</li>
-                  <li>Generate a <strong className="text-[var(--pf-ink)]">Setup Token</strong> (or copy your Access URL).</li>
-                  <li>Paste the token below to initiate automatic transaction sync.</li>
-                </ol>
-              </div>
+                      {/* Ownership Filter Pills */}
+                      <div className="grid grid-cols-4 sm:flex items-center gap-0.5 sm:gap-1 bg-[var(--pf-surface)] p-1 rounded-[6px] border border-[var(--pf-border)] max-w-full">
+                        {([
+                          { key: 'all', label: 'All', count: ownerCounts.all },
+                          { key: 'saahir', label: 'Saahir', count: ownerCounts.saahir },
+                          { key: 'yasmeen', label: 'Yasmeen', count: ownerCounts.yasmeen },
+                          { key: 'joint', label: 'Joint', count: ownerCounts.joint },
+                        ] as const).map((tab) => {
+                          const isActive = accountsModalOwnerFilter === tab.key;
+                          return (
+                            <button
+                              key={tab.key}
+                              type="button"
+                              onClick={() => setAccountsModalOwnerFilter(tab.key)}
+                              className={clsx(
+                                "px-1 sm:px-2.5 py-1 rounded-[5px] text-[10.5px] sm:text-[11px] font-medium whitespace-nowrap text-center transition-colors cursor-pointer",
+                                isActive
+                                  ? tab.key === 'saahir'
+                                    ? "bg-emerald-600 text-white"
+                                    : tab.key === 'yasmeen'
+                                      ? "bg-purple-600 text-white"
+                                      : tab.key === 'joint'
+                                        ? "bg-indigo-600 text-white"
+                                        : "bg-[var(--pf-active-bg)] text-[var(--pf-ink)] font-semibold"
+                                  : "text-[var(--pf-ink-muted)] hover:text-[var(--pf-ink)]"
+                              )}
+                            >
+                              <span>{tab.label}</span>
+                              <span className="hidden sm:inline opacity-80"> ({tab.count})</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
 
-              {/* Form Input */}
-              <form onSubmit={handleSaveSimpleFin} className="space-y-4">
-                <div>
-                  <label htmlFor="simplefin-token-input" className="block text-xs font-medium text-[var(--pf-ink-sec)] mb-1.5">
-                    SimpleFIN Setup Token or Access URL
-                  </label>
-                  <input
-                    id="simplefin-token-input"
-                    type="text"
-                    value={tokenInput}
-                    onChange={(e) => setTokenInput(e.target.value)}
-                    placeholder="Paste setup token (base64) or access URL..."
-                    className="w-full px-3.5 py-2.5 bg-[var(--pf-surface-alt)] border border-[var(--pf-border-strong)] rounded-[6px] text-xs font-mono text-[var(--pf-ink)] placeholder:text-[var(--pf-ink-muted)] focus:outline-none focus:border-[var(--pf-accent)] transition-colors"
-                  />
-                </div>
-
-                {configError && (
-                  <div className="p-3 rounded-[8px] bg-[var(--pf-neg-bg)] border border-[var(--pf-neg)]/35 text-[var(--pf-neg-ink)] text-xs flex items-center gap-2">
-                    <AlertTriangle className="w-4 h-4 shrink-0" />
-                    <span>{configError}</span>
-                  </div>
-                )}
-
-                {configSuccess && (
-                  <div className="p-3 rounded-[8px] bg-[var(--pf-pos-bg)] border border-[var(--pf-pos)]/35 text-[var(--pf-pos-ink)] text-xs flex items-center gap-2">
-                    <CheckCircle2 className="w-4 h-4 shrink-0" />
-                    <span>{configSuccess}</span>
-                  </div>
-                )}
-
-                <div className="flex items-center justify-between pt-2">
-                  <span className="text-[11px] text-[var(--pf-ink-muted)]">
-                    Keys are stored locally in your database.
-                  </span>
-                  <div className="flex gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setIsConfigModalOpen(false)}
-                      className="px-4 py-2 rounded-[6px] border border-[var(--pf-border-strong)] text-xs font-medium text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] hover:bg-[var(--pf-surface-alt)] transition-colors cursor-pointer"
-                    >
-                      Close
-                    </button>
-                    <button
-                      type="submit"
-                      disabled={isSubmittingToken || !tokenInput.trim()}
-                      className={clsx(
-                        "px-4 py-2 rounded-[6px] text-xs font-semibold transition-all flex items-center gap-1.5",
-                        isSubmittingToken || !tokenInput.trim()
-                          ? "bg-[var(--pf-accent)]/30 text-[var(--pf-ink-muted)] cursor-not-allowed"
-                          : "bg-[var(--pf-accent)] hover:opacity-90 text-white cursor-pointer"
-                      )}
-                    >
-                      {isSubmittingToken ? (
-                        <>
-                          <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                          <span>Connecting...</span>
-                        </>
+                    <div className="space-y-1.5 max-h-[44vh] min-h-[140px] overflow-y-auto pr-1 card-scroll-container">
+                      {filteredModalAccounts.length === 0 ? (
+                        <div className="py-6 text-center text-xs text-[var(--pf-ink-muted)]">
+                          No accounts assigned to this owner yet. Switch to <strong className="text-[var(--pf-ink)]">All</strong> to assign accounts.
+                        </div>
                       ) : (
-                        <span>Save &amp; Connect</span>
+                        filteredModalAccounts.map((acc) => {
+                          const currentOwner = getAccountOwnership(acc, ownership);
+                          const accCategory = getAccountCategory(acc, classifications);
+                          const catMeta = CATEGORY_LABELS[accCategory];
+                          const hidden = isAccountHidden(acc.id, visibility);
+                          const formattedBal = `${acc.balance < 0 ? '-' : ''}$${Math.abs(acc.balance).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+                          return (
+                            <div
+                              key={acc.id}
+                              className={clsx(
+                                "flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-2.5 px-3 py-2.5 rounded-[7px] bg-[var(--pf-surface)] border border-[var(--pf-border)] text-xs transition-colors",
+                                hidden && "opacity-60"
+                              )}
+                            >
+                              {/* Account Name + Institution + Category (+ inline mobile balance) */}
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-center justify-between gap-2 min-w-0">
+                                  <div className="flex items-center gap-2 min-w-0">
+                                    <span className="font-medium text-[var(--pf-ink)] truncate">
+                                      {acc.name}
+                                    </span>
+                                    {hidden && (
+                                      <span className="text-[9.5px] font-medium px-1.5 py-0.5 rounded bg-rose-500/10 text-rose-400 border border-rose-500/25 shrink-0">
+                                        Hidden
+                                      </span>
+                                    )}
+                                  </div>
+                                  <span className={clsx("sm:hidden font-mono font-semibold tabular-nums shrink-0", acc.balance >= 0 ? "text-[var(--pf-pos-ink)]" : "text-[var(--pf-neg-ink)]")}>
+                                    {formattedBal}
+                                  </span>
+                                </div>
+                                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5 text-[10.5px] text-[var(--pf-ink-muted)]">
+                                  <span className="truncate">{acc.orgName || 'Bank / Institution'}</span>
+                                  <span>•</span>
+                                  <span className="truncate text-[var(--pf-ink-sec)]">{catMeta.tab}</span>
+                                </div>
+                              </div>
+
+                              {/* Inline Ownership Toggle + Desktop Balance */}
+                              <div className="flex items-center justify-end gap-3 shrink-0">
+                                <div
+                                  className="grid grid-cols-3 sm:inline-flex w-full sm:w-auto items-center gap-0.5 bg-[var(--pf-surface-alt)] p-0.5 rounded-[6px] border border-[var(--pf-border)]"
+                                  role="group"
+                                  aria-label={`Ownership for ${acc.name}`}
+                                >
+                                  {(['saahir', 'yasmeen', 'joint'] as AccountOwnership[]).map((opt) => {
+                                    const isSelected = currentOwner === opt;
+                                    const cfg = OWNERSHIP_CONFIG[opt];
+                                    return (
+                                      <button
+                                        key={opt}
+                                        type="button"
+                                        onClick={() => handleUpdateOwnership(acc.id, opt)}
+                                        className={clsx(
+                                          "px-2 py-1 rounded-[5px] text-[10.5px] font-medium inline-flex items-center justify-center gap-1 transition-all cursor-pointer whitespace-nowrap",
+                                          isSelected
+                                            ? cfg.activeClass
+                                            : "text-[var(--pf-ink-muted)] hover:text-[var(--pf-ink)] hover:bg-[var(--pf-surface)]"
+                                        )}
+                                        title={`Assign ${acc.name} to ${cfg.label}`}
+                                      >
+                                        {opt === 'joint' ? (
+                                          <Users className="w-2.5 h-2.5 shrink-0" />
+                                        ) : (
+                                          <User className="w-2.5 h-2.5 shrink-0" />
+                                        )}
+                                        <span>{cfg.label}</span>
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+
+                                <div className="hidden sm:block text-right min-w-[104px]">
+                                  <span className={clsx("font-mono font-semibold tabular-nums", acc.balance >= 0 ? "text-[var(--pf-pos-ink)]" : "text-[var(--pf-neg-ink)]")}>
+                                    {formattedBal}
+                                  </span>
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        })
                       )}
-                    </button>
+                    </div>
                   </div>
+                );
+              })()}
+
+              {/* Bank Connection Setup (SimpleFIN Bridge) — auto-collapsed when already connected */}
+              <details
+                open={!(simpleFinStatus?.connected || enrichedAccounts.length > 0)}
+                className="group bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] rounded-[8px] overflow-hidden"
+              >
+                <summary className="list-none cursor-pointer px-4 py-3 flex items-center justify-between gap-2 text-xs font-medium text-[var(--pf-ink)] hover:bg-[var(--pf-surface)]/50 transition-colors select-none">
+                  <span className="flex items-center gap-2">
+                    <ShieldCheck className="w-3.5 h-3.5 text-[var(--pf-pos-ink)]" />
+                    <span>Bank Connection Settings (SimpleFIN Bridge)</span>
+                  </span>
+                  <ChevronDown className="w-4 h-4 text-[var(--pf-ink-muted)] transition-transform duration-150 group-open:rotate-180" />
+                </summary>
+
+                <div className="px-4 pb-4 pt-2 border-t border-[var(--pf-border)] space-y-4">
+                  {/* Step by Step Guide */}
+                  <div className="space-y-2 text-xs text-[var(--pf-ink-sec)]">
+                    <div className="font-medium text-[var(--pf-ink)] flex items-center justify-between">
+                      <span>How to connect your bank accounts:</span>
+                      <a
+                        href="https://beta-bridge.simplefin.org"
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 text-[var(--pf-accent-ink)] hover:underline"
+                      >
+                        <span>SimpleFIN Bridge</span>
+                        <ExternalLink className="w-3 h-3" />
+                      </a>
+                    </div>
+                    <ol className="list-decimal list-inside space-y-1 text-[var(--pf-ink-sec)] pl-1">
+                      <li>Log in to your <strong className="text-[var(--pf-ink)]">SimpleFIN Bridge</strong> account.</li>
+                      <li>Link your bank, credit, or investment accounts.</li>
+                      <li>Generate a <strong className="text-[var(--pf-ink)]">Setup Token</strong> (or copy your Access URL).</li>
+                      <li>Paste the token below to initiate automatic transaction sync.</li>
+                    </ol>
+                  </div>
+
+                  {/* Form Input */}
+                  <form onSubmit={handleSaveSimpleFin} className="space-y-3">
+                    <div>
+                      <label htmlFor="simplefin-token-input" className="block text-xs font-medium text-[var(--pf-ink-sec)] mb-1.5">
+                        SimpleFIN Setup Token or Access URL
+                      </label>
+                      <input
+                        id="simplefin-token-input"
+                        type="text"
+                        value={tokenInput}
+                        onChange={(e) => setTokenInput(e.target.value)}
+                        placeholder="Paste setup token (base64) or access URL..."
+                        className="w-full px-3.5 py-2.5 bg-[var(--pf-surface)] border border-[var(--pf-border-strong)] rounded-[6px] text-xs font-mono text-[var(--pf-ink)] placeholder:text-[var(--pf-ink-muted)] focus:outline-none focus:border-[var(--pf-accent)] transition-colors"
+                      />
+                    </div>
+
+                    {configError && (
+                      <div className="p-3 rounded-[8px] bg-[var(--pf-neg-bg)] border border-[var(--pf-neg)]/35 text-[var(--pf-neg-ink)] text-xs flex items-center gap-2">
+                        <AlertTriangle className="w-4 h-4 shrink-0" />
+                        <span>{configError}</span>
+                      </div>
+                    )}
+
+                    {configSuccess && (
+                      <div className="p-3 rounded-[8px] bg-[var(--pf-pos-bg)] border border-[var(--pf-pos)]/35 text-[var(--pf-pos-ink)] text-xs flex items-center gap-2">
+                        <CheckCircle2 className="w-4 h-4 shrink-0" />
+                        <span>{configSuccess}</span>
+                      </div>
+                    )}
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                      <span className="text-[11px] text-[var(--pf-ink-muted)]">
+                        Keys are stored locally in your database.
+                      </span>
+                      <button
+                        type="submit"
+                        disabled={isSubmittingToken || !tokenInput.trim()}
+                        className={clsx(
+                          "px-4 py-2 rounded-[6px] text-xs font-semibold transition-all flex items-center gap-1.5",
+                          isSubmittingToken || !tokenInput.trim()
+                            ? "bg-[var(--pf-accent)]/30 text-[var(--pf-ink-muted)] cursor-not-allowed"
+                            : "bg-[var(--pf-accent)] hover:opacity-90 text-white cursor-pointer"
+                        )}
+                      >
+                        {isSubmittingToken ? (
+                          <>
+                            <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                            <span>Connecting...</span>
+                          </>
+                        ) : (
+                          <span>Save &amp; Connect</span>
+                        )}
+                      </button>
+                    </div>
+                  </form>
                 </div>
-              </form>
+              </details>
+
+              <div className="flex items-center justify-between pt-4 mt-4 border-t border-[var(--pf-border)]">
+                <span className="text-[11px] text-[var(--pf-ink-muted)]">
+                  Ownership changes save automatically and update all dashboard tabs.
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setIsConfigModalOpen(false)}
+                  className="px-4 py-2 rounded-[6px] border border-[var(--pf-border-strong)] text-xs font-medium text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] hover:bg-[var(--pf-surface-alt)] transition-colors cursor-pointer"
+                >
+                  Done
+                </button>
+              </div>
             </motion.div>
           </motion.div>
         )}

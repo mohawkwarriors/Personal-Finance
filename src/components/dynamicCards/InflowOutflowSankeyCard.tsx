@@ -175,17 +175,14 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
       [transactions, visibility, accounts, classifications]
     );
 
-    // Rental Properties gross monthly income (suppress untouched Simpsons demo duplex in live mode)
+    // Rental Properties gross monthly income (suppress untouched default template duplex)
     const rentalPropsList = useMemo(() => {
       const list =
         rentalProperties && rentalProperties.length > 0
           ? rentalProperties
           : loadRentalProperties();
-      if (isSimpleFinConnected) {
-        return list.filter((prop) => prop.address !== DEFAULT_DEMO_RENTAL_ADDRESS);
-      }
-      return list;
-    }, [rentalProperties, isSimpleFinConnected]);
+      return list.filter((prop) => prop.address !== DEFAULT_DEMO_RENTAL_ADDRESS);
+    }, [rentalProperties]);
 
     const configuredRentalMonthlyIncome = useMemo(
       () =>
@@ -349,18 +346,6 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
           classifications
         );
         netInvestedMonthly = invFlow.netInvested;
-
-        // Demo mode fallbacks only when zero real/configured inflows exist (preserves Overview KPI parity)
-        const totalDetectedInflow =
-          saahirIncome + yasmeenIncome + passiveYieldIncome + bankRentalIncome + configuredRentalMonthlyIncome;
-        if (!isSimpleFinConnected && totalDetectedInflow === 0) {
-          saahirIncome = 5800;
-          yasmeenIncome = 5300;
-          passiveYieldIncome = 400;
-          if (netInvestedMonthly === 0 && invFlow.contributionCount === 0) {
-            netInvestedMonthly = 2400;
-          }
-        }
       } else {
         // 12-Month Trailing Average window aligned with MonthlyBurnRateCard
         const oneYearStart = new Date(currentYear, currentMonth - 11, 1, 0, 0, 0, 0);
@@ -460,34 +445,10 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
         }
         netInvestedMonthly = invFlow.netInvested / unifiedMonthsCount;
 
-        const totalDetectedInflow =
-          saahirIncome + yasmeenIncome + passiveYieldIncome + bankRentalIncome + configuredRentalMonthlyIncome;
-        if (!isSimpleFinConnected && totalDetectedInflow === 0) {
-          saahirIncome = 5800;
-          yasmeenIncome = 5300;
-          passiveYieldIncome = 400;
-          if (netInvestedMonthly === 0 && invFlow.contributionCount === 0) {
-            netInvestedMonthly = 2400;
-          }
-        }
-
         activeMonthsLabel =
           unifiedMonthsCount >= 12
             ? '12-Mo Monthly Avg'
             : `${unifiedMonthsCount}-Mo Trailing Avg`;
-      }
-
-      // Demo fallback categories if no transactions are present in Demo mode
-      if (rawCategories.length === 0 && !isSimpleFinConnected) {
-        rawCategories = [
-          { category: 'Rent', amount: 2100 },
-          { category: 'Dining', amount: 680 },
-          { category: 'Shopping', amount: 520 },
-          { category: 'Travel', amount: 340 },
-          { category: 'Car', amount: 290 },
-          { category: 'Subscriptions', amount: 145 },
-          { category: 'Health/Beauty', amount: 125 },
-        ];
       }
 
       // Deduplicate rental income between Rental Tab config and bank feed

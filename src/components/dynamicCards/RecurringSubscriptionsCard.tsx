@@ -61,19 +61,6 @@ export function isHomeOrResidenceExpense(item: { name?: string; category?: strin
   return homeKeywords.some(kw => text.includes(kw));
 }
 
-const PRESET_DEMO_SUBSCRIPTIONS: SubscriptionItem[] = [
-  { id: 'sub_demo_1', name: 'Netflix Premium 4K', category: 'Entertainment', amount: 22.99, frequency: 'Monthly', dueDay: 14, paidFrom: 'Chase Checking', isActive: true },
-  { id: 'sub_demo_2', name: 'Spotify Family Plan', category: 'Entertainment', amount: 19.99, frequency: 'Monthly', dueDay: 8, paidFrom: 'Amex Gold', isActive: true },
-  { id: 'sub_demo_3', name: 'ChatGPT Plus (OpenAI)', category: 'Software & AI', amount: 20.00, frequency: 'Monthly', dueDay: 19, paidFrom: 'Chase Checking', isActive: true },
-  { id: 'sub_demo_4', name: 'Apple One Premier', category: 'Entertainment', amount: 37.95, frequency: 'Monthly', dueDay: 25, paidFrom: 'Apple Card', isActive: true },
-  { id: 'sub_demo_5', name: 'Verizon Unlimited Mobile', category: 'Telecom & Phone', amount: 95.00, frequency: 'Monthly', dueDay: 3, paidFrom: 'Chase Checking', isActive: true },
-  { id: 'sub_demo_6', name: 'Equinox Fitness Club', category: 'Health & Fitness', amount: 240.00, frequency: 'Monthly', dueDay: 1, paidFrom: 'Chase Sapphire', isActive: true },
-  { id: 'sub_demo_7', name: 'Geico Auto Insurance', category: 'Auto & Vehicle', amount: 145.00, frequency: 'Monthly', dueDay: 12, paidFrom: 'High Yield Savings', isActive: true },
-  { id: 'sub_demo_8', name: 'Toyota Financial (Car Payment)', category: 'Auto & Vehicle', amount: 425.00, frequency: 'Monthly', dueDay: 5, paidFrom: 'Chase Checking', isActive: true },
-  { id: 'sub_demo_9', name: 'Lemonade Pet Insurance', category: 'Pets & Insurance', amount: 48.50, frequency: 'Monthly', dueDay: 18, paidFrom: 'Chase Checking', isActive: true },
-  { id: 'sub_demo_10', name: 'Chewy Pet Care Autoship', category: 'Pets & Insurance', amount: 64.00, frequency: 'Monthly', dueDay: 22, paidFrom: 'Chase Checking', isActive: true },
-];
-
 export const RecurringSubscriptionsCard: React.FC<CardProps> = ({
   cardHeight,
   cardWidth,
@@ -235,18 +222,7 @@ export const RecurringSubscriptionsCard: React.FC<CardProps> = ({
       }
     });
 
-    // 3. If no live transactions/props exist yet (demo state), load preset demo list
-    if (list.length === 0 && !isSimpleFinConnected) {
-      PRESET_DEMO_SUBSCRIPTIONS.forEach(item => {
-        const normName = item.name.trim().toLowerCase();
-        if (!seenNames.has(normName)) {
-          seenNames.add(normName);
-          list.push({ ...item });
-        }
-      });
-    }
-
-    // 4. Merge user-added custom subscriptions
+    // 3. Merge user-added custom subscriptions
     customSubs.forEach(item => {
       const normName = (item.name || '').trim().toLowerCase();
       if (normName && !seenNames.has(normName)) {

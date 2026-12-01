@@ -164,7 +164,6 @@ export interface CardRenderProps {
   accounts?: any[];
   allAccounts?: any[];
   accountSnapshots?: { accountId: string; date: string; balance: number }[];
-  dataSourceMode?: 'real' | 'demo';
   customTitles?: Record<string, string>;
   customIcons?: Record<string, string>;
   classifications?: AccountClassificationMap;
@@ -1635,7 +1634,6 @@ const SpendCategoryBreakdownCardComponent: React.FC<{
 
 export interface CardRegistryComputedMetrics {
   accountsList: any[];
-  isDemoMode: boolean;
   hasLiveAccounts: boolean;
   isSimpleFinConnected: boolean;
   classifications: AccountClassificationMap;
@@ -1666,9 +1664,8 @@ export interface CardRegistryComputedMetrics {
 
 export function computeCardRegistryMetrics(props: CardRenderProps): CardRegistryComputedMetrics {
   const accountsList = props.accounts || [];
-  const isDemoMode = props.dataSourceMode === 'demo';
-  const hasLiveAccounts = !isDemoMode && accountsList.length > 0;
-  const isSimpleFinConnected = Boolean(!isDemoMode || props.isSimpleFinConnected || hasLiveAccounts);
+  const hasLiveAccounts = accountsList.length > 0;
+  const isSimpleFinConnected = Boolean(props.isSimpleFinConnected || hasLiveAccounts);
 
   const classifications = props.classifications || {};
   const ownership = props.ownership || {};
@@ -1709,7 +1706,7 @@ export function computeCardRegistryMetrics(props: CardRenderProps): CardRegistry
   const realTotalLiabilities = rollups ? rollups.realTotalLiabilities : (realBankLiabilities + totalRentalLiabilities);
   const realNetWorth = rollups ? rollups.realNetWorth : (realTotalAssets - realTotalLiabilities);
 
-  // Unified computed metrics matching Breakdown cards across Demo and Live modes
+  // Unified computed metrics matching Breakdown cards
   const computedTotalAssets = realTotalAssets;
   const computedTotalLiabilities = realTotalLiabilities;
   const computedNetWorth = realNetWorth;
@@ -1746,7 +1743,6 @@ export function computeCardRegistryMetrics(props: CardRenderProps): CardRegistry
 
   return {
     accountsList,
-    isDemoMode,
     hasLiveAccounts,
     isSimpleFinConnected,
     classifications,

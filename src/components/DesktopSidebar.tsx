@@ -328,8 +328,8 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = React.memo(function
           type="button"
           id="simplefin-config-btn"
           onClick={onOpenSimpleFinModal}
-          title={isSimpleFinConnected ? 'SimpleFIN Bridge: Connected' : 'Configure SimpleFIN Bridge'}
-          aria-label={isSimpleFinConnected ? 'Synced — Configure SimpleFIN Bridge' : 'Connect Bank — Configure SimpleFIN Bridge'}
+          title={isSimpleFinConnected ? 'Accounts — Synced' : 'Accounts — Connect Bank'}
+          aria-label={isSimpleFinConnected ? 'Accounts — Synced' : 'Accounts — Connect Bank'}
           className={clsx(
             'pf-pressable w-full flex items-center gap-2 rounded-[6px] px-2 py-2 text-xs font-medium border border-[var(--pf-border)] bg-[var(--pf-surface)] hover:border-[var(--pf-border-strong)] text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] transition-colors cursor-pointer',
             collapsed ? 'justify-center' : 'justify-center lg:justify-between'
@@ -354,10 +354,15 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = React.memo(function
             </span>
             {!collapsed && (
               <span className="hidden lg:inline truncate">
-                {isSyncing ? 'Syncing…' : isSimpleFinConnected ? 'Synced' : 'Connect Bank'}
+                {isSyncing ? 'Syncing…' : 'Accounts'}
               </span>
             )}
           </span>
+          {!collapsed && isSimpleFinConnected && !isSyncing && (
+            <span className="hidden lg:inline text-[10px] font-mono text-[var(--pf-pos-ink)] shrink-0">
+              Synced
+            </span>
+          )}
         </button>
 
         <div className={clsx('flex gap-1.5', collapsed ? 'flex-col' : 'flex-col lg:flex-row')}>

@@ -9,7 +9,7 @@ import { createServer as createViteServer } from 'vite';
 import bodyParser from 'body-parser';
 import dotenv from 'dotenv';
 import zlib from 'zlib';
-import { db, initDatabase, checkpointDatabase, seedDemoTransactionsIfEmpty, seedDemoTransactions } from './src/db';
+import { db, initDatabase, checkpointDatabase } from './src/db';
 import { transactions, investments, backupLogs, appSettings, accounts, accountBalanceSnapshots } from './src/db/schema';
 import {
   isCreditCardPaymentTransaction,
@@ -461,33 +461,8 @@ async function applyStoredRulesAndOverridesToDatabase() {
 // --- 1. Database Endpoints ---
 app.get('/api/transactions', async (req, res) => {
   try {
-    const existing = await db.select().from(transactions).limit(1);
-    if (existing.length === 0) {
-      await seedDemoTransactionsIfEmpty();
-      await applyStoredRulesAndOverridesToDatabase();
-    }
     const allTxs = await db.select().from(transactions).orderBy(desc(transactions.date));
     res.json(allTxs);
-  } catch (error: any) {
-    res.status(500).json({ error: error.message });
-  }
-});
-
-app.delete('/api/transactions/demo', async (req, res) => {
-  try {
-    await db.delete(transactions).where(like(transactions.id, 'seed_%'));
-    await db.delete(transactions).where(like(transactions.id, 'tx_%'));
-    res.json({ success: true, message: 'Sample and demo transactions cleared.' });
-  } catch (error: any) {
-    res.status(500).json({ error: error.message });
-  }
-});
-
-app.post('/api/transactions/seed-demo', async (req, res) => {
-  try {
-    await seedDemoTransactions(true);
-    const allTxs = await db.select().from(transactions).orderBy(desc(transactions.date));
-    res.json({ success: true, message: 'Demo transactions loaded.', transactions: allTxs });
   } catch (error: any) {
     res.status(500).json({ error: error.message });
   }
@@ -1703,7 +1678,7 @@ app.get('/api/simplefin/status', async (req, res) => {
 
     res.json({
       connected: isLive,
-      mode: isLive ? 'live' : 'demo',
+      mode: isLive ? 'live' : 'disconnected',
       maskedUrl,
       lastSyncedAt,
     });
@@ -1751,10 +1726,6 @@ app.post('/api/simplefin/setup', async (req, res) => {
     process.env.SIMPLEFIN_ACCESS_URL = accessUrl;
 
     // Ingest the fetched accounts & transactions immediately
-    // Unconditionally remove all seed and demo transactions so user only sees real connected data
-    await db.delete(transactions).where(like(transactions.id, 'seed_%'));
-    await db.delete(transactions).where(like(transactions.id, 'tx_%'));
-
     if (testResult.accounts.length > 0) {
       await processAccounts(testResult.accounts);
     }
@@ -1785,9 +1756,6 @@ app.post('/api/sync', async (req, res) => {
       console.log("Connecting to live SimpleFIN Bridge...");
       try {
         const result = await fetchFromSimpleFin(accessUrl);
-        // Unconditionally clear any leftover sample/demo data
-        await db.delete(transactions).where(like(transactions.id, 'seed_%'));
-        await db.delete(transactions).where(like(transactions.id, 'tx_%'));
 
         if (result.accounts.length > 0) {
           await processAccounts(result.accounts);
@@ -1811,16 +1779,13 @@ app.post('/api/sync', async (req, res) => {
           String(bridgeErr.message).includes('403') || String(bridgeErr.message).includes('Forbidden');
 
         if (isAuthError) {
-          console.warn('[SimpleFIN] Connection credentials expired/forbidden (HTTP 403). Clearing invalid access url and resetting to Demo Mode.');
+          console.warn('[SimpleFIN] Connection credentials expired/forbidden (HTTP 403). Clearing invalid access url.');
           await markSimpleFinInvalid();
-          await seedDemoTransactionsIfEmpty();
 
           return res.json({
-            success: true,
-            mode: 'demo',
-            message: "Your SimpleFIN Bridge authorization has expired or is forbidden (HTTP 403). We have reset your connection and reverted to Demo Mode.",
-            warning: "Your SimpleFIN Bridge authorization has expired or is forbidden (HTTP 403). We have reset your connection and reverted to Demo Mode.",
-            lastSyncedAt: Date.now()
+            success: false,
+            mode: 'disconnected',
+            error: "Your SimpleFIN Bridge authorization has expired or is forbidden (HTTP 403). Please reconnect your SimpleFIN Bridge token.",
           });
         }
 
@@ -1833,30 +1798,14 @@ app.post('/api/sync', async (req, res) => {
       }
     }
 
-    // Demo Mode fallback when SimpleFIN is not yet configured or disabled
-    console.log("SimpleFIN Bridge credentials not configured or inactive. Using simulated transaction feed (Demo Mode).");
-    const mockIncomingTxs = [
-      { id: `tx_${Date.now()}_1`, date: new Date().toISOString().split('T')[0], amount: -45.50, description: 'UBER EATS', accountName: 'Chase Checking', accountId: 'acc_cash_1', status: 'POSTED' },
-      { id: `tx_${Date.now()}_2`, date: new Date().toISOString().split('T')[0], amount: -120.00, description: 'Amazon.com', accountName: 'Chase Credit', accountId: 'demo_liab_1', status: 'PENDING' },
-      { id: `tx_${Date.now()}_3`, date: new Date().toISOString().split('T')[0], amount: -60.00, description: 'COMCAST INTERNET', accountName: 'Chase Checking', accountId: 'acc_cash_1', status: 'POSTED' },
-      { id: `tx_${Date.now()}_4`, date: new Date().toISOString().split('T')[0], amount: -82.40, description: "Trader Joe's", accountName: 'Amex Gold', accountId: 'demo_liab_2', status: 'POSTED' },
-      { id: `tx_${Date.now()}_5`, date: new Date().toISOString().split('T')[0], amount: -128.50, description: 'Nobu Restaurant', accountName: 'Amex Gold', accountId: 'demo_liab_2', status: 'POSTED' },
-      { id: `tx_${Date.now()}_6`, date: new Date().toISOString().split('T')[0], amount: -240.00, description: 'Delta Air Lines', accountName: 'Amex Gold', accountId: 'demo_liab_2', status: 'POSTED' },
-    ];
-
-    await processTransactions(mockIncomingTxs);
-    const lastSyncedAt = await recordSyncTimestamp();
-
-    res.json({
-      success: true,
-      message: "Synced sample transactions (Demo Mode). Connect your SimpleFIN Bridge token for live bank sync.",
-      syncedCount: mockIncomingTxs.length,
-      mode: 'demo',
-      lastSyncedAt,
+    return res.json({
+      success: false,
+      error: "SimpleFIN Bridge is not connected. Add your SimpleFIN Setup Token in Settings to sync live bank data.",
+      mode: 'disconnected',
     });
   } catch (error: any) {
     console.warn('Sync handler notice:', error.message);
-    res.json({ success: false, error: error.message, mode: 'demo' });
+    res.json({ success: false, error: error.message, mode: 'disconnected' });
   }
 });
 
@@ -1868,8 +1817,6 @@ setInterval(async () => {
       console.log('[Auto-Sync] Initiating hourly automated bank sync...');
       try {
         const result = await fetchFromSimpleFin(accessUrl);
-        await db.delete(transactions).where(like(transactions.id, 'seed_%'));
-        await db.delete(transactions).where(like(transactions.id, 'tx_%'));
         if (result.accounts.length > 0) await processAccounts(result.accounts);
         if (result.transactions.length > 0) await processTransactions(result.transactions);
         await recordSyncTimestamp();
@@ -1880,7 +1827,6 @@ setInterval(async () => {
         if (isAuthError) {
           console.warn('[Auto-Sync] SimpleFIN Bridge token is forbidden or expired (HTTP 403). Deactivating auto-sync until reconfigured.');
           await markSimpleFinInvalid();
-          await seedDemoTransactionsIfEmpty();
         } else {
           console.warn('[Auto-Sync] Notice during hourly auto-sync:', syncErr.message);
         }
@@ -2044,12 +1990,6 @@ async function loadAccountSettingsPayload() {
 // Single-roundtrip startup hydration endpoint (replaces 7 separate boot API requests)
 app.get('/api/bootstrap', async (req, res) => {
   try {
-    const existingTx = await db.select().from(transactions).limit(1);
-    if (existingTx.length === 0) {
-      await seedDemoTransactionsIfEmpty();
-      await applyStoredRulesAndOverridesToDatabase();
-    }
-
     const [
       layout,
       accountSettings,
@@ -2104,7 +2044,7 @@ app.get('/api/bootstrap', async (req, res) => {
       learnedRules,
       simpleFinStatus: {
         connected: isLive,
-        mode: isLive ? 'live' : 'demo',
+        mode: isLive ? 'live' : 'disconnected',
         maskedUrl,
         lastSyncedAt,
       },
