@@ -108,6 +108,21 @@ export const CARD_DESIGN_RULES = {
   },
 
   /**
+   * Inline zero-popup transaction tagging rules (`InlineCategoryPillRail` & `SpendRecentExpensesCard`).
+   * - `mode: 'inline-pill-rail'`: Clicking a transaction row or category badge morphs that row's
+   *   metadata sub-line in place into a horizontal quick-chip rail (no blocking popup modal).
+   * - `forbidRowDetailPopup: true`: Never open a blocking `Transaction Detail` popup modal to tag a row.
+   * - `quickRailCount: 6`: Smart-ordered category chips shown inline before the `More…` live filter pill.
+   * - `inlineUndoDurationMs: 5500`: Duration of the inline rule-learned + Undo subtitle confirmation.
+   */
+  transactionTagging: {
+    mode: 'inline-pill-rail' as const,
+    forbidRowDetailPopup: true,
+    quickRailCount: 6,
+    inlineUndoDurationMs: 5500,
+  },
+
+  /**
    * Hard invariants enforced by automated checks (`check:cards` & `audit:cards`).
    */
   invariants: {

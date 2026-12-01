@@ -24,7 +24,9 @@ import {
   deduplicateAndSanitizeTransactions,
   computeNetSpendOutflow,
   normalizeCategory,
+  resolveTransactionCategory,
   APP_CATEGORIES,
+  AppCategory,
   getCategoryStyle,
   getCategoryPieColor,
   isTaxDeductibleCategory,
@@ -32,6 +34,7 @@ import {
   getCategoryEmoji,
   getLocalYearMonth,
 } from '../lib/transactionUtils';
+import { CARD_DESIGN_RULES } from '../cardDesignRules';
 import { useModalBehavior } from '../hooks/useModalBehavior';
 import type { LearnedCategoryRule } from './modals/MonthlyExpenseTaggingModal';
 const MonthlyExpenseTaggingModal = React.lazy(() =>
@@ -42,6 +45,7 @@ import { getAccountCategory, getAccountOwnership, isAssetAccount, isLiabilityAcc
 import { aggregateAccountSnapshots, makeCurrencyAxisFormatter } from '../lib/chartPlottingUtils';
 import { SegmentedPillControl } from './SegmentedPillControl';
 import { CardMetricStrip } from './cards/CardPrimitives';
+import { InlineCategoryPillRail, getShortCategoryLabel } from './cards/InlineCategoryPillRail';
 import { useChartReplayWave } from '../lib/motionConfig';
 const lazyNamed = <T extends React.ComponentType<any>>(
   loader: () => Promise<Record<string, any>>,
@@ -429,26 +433,37 @@ const SpendTrendOverlaysCard: React.FC<{
   );
 };
 
-const STANDARD_CATEGORIES = APP_CATEGORIES;
-
 const SpendRecentExpensesCard: React.FC<{
   props: CardRenderProps;
   cardHeight: CardHeight;
   cardWidth: CardSize;
   padding: string;
-}> = ({ props, cardHeight, cardWidth, padding }) => {
+}> = ({ props, cardHeight, padding }) => {
   const isH1 = cardHeight === 1;
   const isH2 = cardHeight === 2;
   const isH3 = cardHeight === 3;
+  const cardRootRef = React.useRef<HTMLDivElement | null>(null);
+  const feedbackTimerRef = React.useRef<number | null>(null);
+  const flashTimerRef = React.useRef<number | null>(null);
+
   const [selectedMonthIdx, setSelectedMonthIdx] = React.useState<number | null>(null);
-  const [selectedTx, setSelectedTx] = React.useState<any | null>(null);
-  const closeTxDetail = React.useCallback(() => setSelectedTx(null), []);
-  const txModalRef = useModalBehavior(Boolean(selectedTx), closeTxDetail);
+  const [editingTxId, setEditingTxId] = React.useState<string | null>(null);
+  const [filterNeedsReview, setFilterNeedsReview] = React.useState(false);
+  const [pageIndex, setPageIndex] = React.useState(0);
   const [updatingTxId, setUpdatingTxId] = React.useState<string | null>(null);
-  const [isBulkCategorizing, setIsBulkCategorizing] = React.useState(false);
-  const [bulkMessage, setBulkMessage] = React.useState<string | null>(null);
+  const [justTaggedTxId, setJustTaggedTxId] = React.useState<string | null>(null);
+  const [optimisticCategories, setOptimisticCategories] = React.useState<Record<string, AppCategory>>({});
+  const [tagFeedback, setTagFeedback] = React.useState<{
+    txId: string;
+    merchantLabel: string;
+    previousCategory: AppCategory;
+    newCategory: AppCategory;
+    updatedMatchingCount: number;
+    isUndo?: boolean;
+  } | null>(null);
   const [isBulkTaggingOpen, setIsBulkTaggingOpen] = React.useState(false);
   const [bulkTaggingInitialMode, setBulkTaggingInitialMode] = React.useState<'table' | 'rapid'>('table');
+
   const [fallbackLearnedRules] = React.useState<LearnedCategoryRule[]>(() => {
     if (props.learnedRules !== undefined) return [];
     if (typeof window !== 'undefined' && window.localStorage) {
@@ -466,30 +481,25 @@ const SpendRecentExpensesCard: React.FC<{
   });
   const learnedRules = props.learnedRules ?? fallbackLearnedRules;
 
-  const handleBulkCategorize = async () => {
-    setIsBulkCategorizing(true);
-    setBulkMessage(null);
-    try {
-      const res = await fetch('/api/categories/apply-rules', {
-        method: 'POST',
-      });
-      if (res.ok) {
-        const data = await res.json();
-        setBulkMessage(data.message);
-        if ((props as any).fetchTransactions) {
-          await (props as any).fetchTransactions();
-        }
-        if ((props as any).fetchAccounts) {
-          await (props as any).fetchAccounts();
-        }
-        setTimeout(() => setBulkMessage(null), 4000);
+  // Cleanup timers on unmount
+  React.useEffect(() => {
+    return () => {
+      if (feedbackTimerRef.current !== null) window.clearTimeout(feedbackTimerRef.current);
+      if (flashTimerRef.current !== null) window.clearTimeout(flashTimerRef.current);
+    };
+  }, []);
+
+  // Collapse active inline pill-rail when clicking outside the card
+  React.useEffect(() => {
+    if (!editingTxId) return;
+    const handleOutsidePointerDown = (e: MouseEvent) => {
+      if (cardRootRef.current && !cardRootRef.current.contains(e.target as Node)) {
+        setEditingTxId(null);
       }
-    } catch (e) {
-      console.error(e);
-    } finally {
-      setIsBulkCategorizing(false);
-    }
-  };
+    };
+    document.addEventListener('mousedown', handleOutsidePointerDown);
+    return () => document.removeEventListener('mousedown', handleOutsidePointerDown);
+  }, [editingTxId]);
 
   // User requirement: For the transactions card, only include zelle / venmo transfers and credit card expenses.
   // Not transfers to buy stocks or dividends (that should go under income tab), nor internal transfers / credit card bill payoffs / self-Zelles.
@@ -530,6 +540,8 @@ const SpendRecentExpensesCard: React.FC<{
       : selectedMonthIdx;
 
   const handlePrevMonth = () => {
+    setEditingTxId(null);
+    setPageIndex(0);
     setSelectedMonthIdx((prev) => {
       const current = prev === null || prev < 0 || prev >= monthsList.length ? monthsList.length - 1 : prev;
       return Math.max(0, current - 1);
@@ -537,6 +549,8 @@ const SpendRecentExpensesCard: React.FC<{
   };
 
   const handleNextMonth = () => {
+    setEditingTxId(null);
+    setPageIndex(0);
     setSelectedMonthIdx((prev) => {
       const current = prev === null || prev < 0 || prev >= monthsList.length ? monthsList.length - 1 : prev;
       return Math.min(monthsList.length - 1, current + 1);
@@ -544,16 +558,16 @@ const SpendRecentExpensesCard: React.FC<{
   };
 
   const currentMonthStr = monthsList[effectiveMonthIdx] || getLocalYearMonth();
-  
+
   const monthlyTransactions = React.useMemo(() => {
     const rawTxs = eligibleTransactions.filter((t: any) => t.date && t.date.startsWith(currentMonthStr));
-    
+
     // Exclude BOTH legs of any matching opposite-sign transfer pairs between accounts
     const toExclude = new Set<string>();
     for (let i = 0; i < rawTxs.length; i++) {
       const tx1 = rawTxs[i];
       if (toExclude.has(tx1.id)) continue;
-      
+
       const isTx1Transfer = isTransferTransaction(tx1, props.accounts, props.classifications) || tx1.category === 'Transfers';
       if (!isTx1Transfer) continue;
 
@@ -576,20 +590,44 @@ const SpendRecentExpensesCard: React.FC<{
     }
 
     return rawTxs
-      .filter(t => !toExclude.has(t.id))
+      .filter((t) => !toExclude.has(t.id))
+      .map((t) => ({
+        ...t,
+        category: optimisticCategories[t.id] ?? resolveTransactionCategory(t, learnedRules),
+      }))
       .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
-  }, [eligibleTransactions, currentMonthStr, props.accounts, props.classifications]);
+  }, [eligibleTransactions, currentMonthStr, props.accounts, props.classifications, learnedRules, optimisticCategories]);
 
-  const unsureCount = React.useMemo(() => {
-    let count = 0;
-    for (let i = 0; i < monthlyTransactions.length; i++) {
-      const t = monthlyTransactions[i];
-      if (isUnsureTransaction(t, learnedRules, monthlyTransactions) || normalizeCategory(t.category) === 'Needs Review') {
-        count++;
+  const isRowNeedsReview = React.useCallback(
+    (t: any): boolean => {
+      const optimistic = optimisticCategories[t.id];
+      if (optimistic) {
+        return optimistic === 'Needs Review';
       }
+      return (
+        isUnsureTransaction(t, learnedRules, monthlyTransactions) ||
+        normalizeCategory(t.category) === 'Needs Review'
+      );
+    },
+    [optimisticCategories, learnedRules, monthlyTransactions]
+  );
+
+  const unsureTransactions = React.useMemo(
+    () => monthlyTransactions.filter((t) => isRowNeedsReview(t)),
+    [monthlyTransactions, isRowNeedsReview]
+  );
+
+  const unsureCount = unsureTransactions.length;
+
+  // Auto-exit review filter once all unsure expenses in this month are resolved
+  React.useEffect(() => {
+    if (filterNeedsReview && unsureCount === 0) {
+      setFilterNeedsReview(false);
+      setPageIndex(0);
     }
-    return count;
-  }, [monthlyTransactions, learnedRules]);
+  }, [filterNeedsReview, unsureCount]);
+
+  const activeTransactions = filterNeedsReview ? unsureTransactions : monthlyTransactions;
 
   const formatMonthNameOnly = (yearMonthStr: string) => {
     if (!yearMonthStr) return '';
@@ -598,84 +636,237 @@ const SpendRecentExpensesCard: React.FC<{
     return date.toLocaleDateString('en-US', { month: 'long' });
   };
 
-  const formatMonthYear = (yearMonthStr: string) => {
-    if (!yearMonthStr) return '';
-    const [year, month] = yearMonthStr.split('-');
-    const date = new Date(Number(year), Number(month) - 1, 1);
-    return date.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+  const scheduleFeedbackClear = () => {
+    if (feedbackTimerRef.current !== null) {
+      window.clearTimeout(feedbackTimerRef.current);
+    }
+    feedbackTimerRef.current = window.setTimeout(() => {
+      setTagFeedback(null);
+      feedbackTimerRef.current = null;
+    }, CARD_DESIGN_RULES.transactionTagging.inlineUndoDurationMs);
   };
 
-  const handleCategoryChange = async (txId: string, newCategory: string) => {
+  const handleInlineCategorySelect = async (
+    tx: any,
+    newCategory: AppCategory,
+    options?: { isUndo?: boolean }
+  ) => {
+    const txId = String(tx.id);
+    const previousCategory = normalizeCategory(tx.category);
+    const isUndo = Boolean(options?.isUndo);
+
+    setEditingTxId(null);
+
+    if (!isUndo && previousCategory === newCategory) {
+      return;
+    }
+
+    const cleanedMerchant = cleanTransactionName(tx.description || tx.name || 'Expense');
+    const merchantLabel = cleanedMerchant.split(' - ')[0] || cleanedMerchant;
+
+    // 1. Instant optimistic UI update + subtle confirmation flash
+    setOptimisticCategories((prev) => ({ ...prev, [txId]: newCategory }));
+    setJustTaggedTxId(txId);
+    if (flashTimerRef.current !== null) window.clearTimeout(flashTimerRef.current);
+    flashTimerRef.current = window.setTimeout(() => {
+      setJustTaggedTxId((curr) => (curr === txId ? null : curr));
+      flashTimerRef.current = null;
+    }, 900);
+
+    setTagFeedback({
+      txId,
+      merchantLabel,
+      previousCategory,
+      newCategory,
+      updatedMatchingCount: 1,
+      isUndo,
+    });
+    scheduleFeedbackClear();
+
+    // Persist localStorage override immediately so cached lookups stay in sync
+    if (typeof window !== 'undefined' && window.localStorage) {
+      try {
+        const overrides = JSON.parse(localStorage.getItem('finance_transaction_category_overrides') || '{}');
+        if (isUndo && newCategory === 'Needs Review') {
+          delete overrides[txId];
+        } else {
+          overrides[txId] = newCategory;
+        }
+        localStorage.setItem('finance_transaction_category_overrides', JSON.stringify(overrides));
+      } catch {}
+    }
+
     setUpdatingTxId(txId);
     try {
       const res = await fetch(`/api/transactions/${txId}/category`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ category: newCategory }),
+        body: JSON.stringify({ category: newCategory, isUndo }),
       });
+
       if (res.ok) {
+        const data = await res.json().catch(() => ({}));
+        const updatedMatchingCount = Number(data?.updatedMatchingCount) || 1;
+
+        setTagFeedback((prev) =>
+          prev && prev.txId === txId
+            ? { ...prev, updatedMatchingCount }
+            : prev
+        );
+        scheduleFeedbackClear();
+
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('category-rules-updated'));
+        }
         if ((props as any).fetchTransactions) {
           await (props as any).fetchTransactions();
         }
         if ((props as any).fetchAccounts) {
           await (props as any).fetchAccounts();
         }
-        
-        // Dynamically update the selectedTx visual representation in the modal
-        setSelectedTx(prev => prev && prev.id === txId ? { ...prev, category: newCategory } : prev);
+        setOptimisticCategories((prev) => {
+          if (!(txId in prev)) return prev;
+          const next = { ...prev };
+          delete next[txId];
+          return next;
+        });
+      } else {
+        // Roll back optimistic override on server failure
+        setOptimisticCategories((prev) => {
+          const next = { ...prev };
+          delete next[txId];
+          return next;
+        });
+        setTagFeedback(null);
       }
     } catch (e) {
       console.error(e);
+      setOptimisticCategories((prev) => {
+        const next = { ...prev };
+        delete next[txId];
+        return next;
+      });
+      setTagFeedback(null);
     } finally {
-      setUpdatingTxId(null);
+      setUpdatingTxId((curr) => (curr === txId ? null : curr));
     }
   };
 
-  const headerTitle = `${formatMonthNameOnly(currentMonthStr)} Transactions`;
+  const handleUndoLastTag = async () => {
+    if (!tagFeedback) return;
+    const { txId, previousCategory } = tagFeedback;
+    const targetTx = monthlyTransactions.find((t) => String(t.id) === txId) || {
+      id: txId,
+      description: tagFeedback.merchantLabel,
+      category: tagFeedback.newCategory,
+    };
+    await handleInlineCategorySelect(targetTx, previousCategory, { isUndo: true });
+  };
 
+  const headerTitle = `${formatMonthNameOnly(currentMonthStr)} Transactions`;
   const visibleItemLimit = isH1 ? 1 : isH2 ? 2 : isH3 ? 3 : 5;
+  const totalPages = Math.max(1, Math.ceil(activeTransactions.length / visibleItemLimit));
+  const safePageIndex = Math.min(pageIndex, totalPages - 1);
+  const pageStart = safePageIndex * visibleItemLimit;
+  const visibleTransactions = activeTransactions.slice(pageStart, pageStart + visibleItemLimit);
 
   return (
-    <div className={clsx("w-full h-full flex flex-col justify-between select-text min-w-0", padding)}>
+    <div
+      ref={cardRootRef}
+      className={clsx('w-full h-full flex flex-col justify-between select-text min-w-0', padding)}
+    >
       {/* Header */}
-      <div className={clsx("flex items-center justify-between gap-2 shrink-0 min-w-0", isH1 ? "mb-1" : isH2 ? "mb-1 border-b border-white/[0.06] pb-1.5" : "mb-2 border-b border-white/[0.06] pb-2")}>
+      <div
+        className={clsx(
+          'flex items-center justify-between gap-2 shrink-0 min-w-0',
+          isH1
+            ? 'mb-1'
+            : isH2
+              ? 'mb-1 border-b border-[var(--pf-border)] pb-1.5'
+              : 'mb-2 border-b border-[var(--pf-border)] pb-2'
+        )}
+      >
         <div className="min-w-0 flex-1">
-          <h2 className="font-semibold text-xs sm:text-sm text-[#F4F4F5] leading-tight truncate">
+          <h2 className="font-semibold text-xs sm:text-sm text-[var(--pf-ink)] leading-tight truncate">
             {headerTitle}
           </h2>
           {!isH1 && (
-            bulkMessage ? (
-              <p className="text-xs text-emerald-400 mt-0.5 font-medium truncate" title={bulkMessage}>
-                {bulkMessage}
-              </p>
+            tagFeedback ? (
+              <div
+                className="flex items-center gap-1.5 mt-0.5 text-[11px] @card-std:text-xs text-[var(--pf-pos-ink)] font-medium min-w-0"
+                role="status"
+                aria-live="polite"
+              >
+                <Check className="w-3 h-3 shrink-0" />
+                <span className="truncate min-w-0">
+                  {tagFeedback.isUndo
+                    ? `Reverted ${tagFeedback.merchantLabel} → ${getShortCategoryLabel(tagFeedback.newCategory)}`
+                    : `Rule learned: ${tagFeedback.merchantLabel} → ${getShortCategoryLabel(tagFeedback.newCategory)}${tagFeedback.updatedMatchingCount > 1 ? ` (+${tagFeedback.updatedMatchingCount - 1})` : ''}`}
+                </span>
+                {!tagFeedback.isUndo && (
+                  <button
+                    type="button"
+                    onClick={handleUndoLastTag}
+                    className="underline font-semibold shrink-0 hover:opacity-80 cursor-pointer"
+                  >
+                    Undo
+                  </button>
+                )}
+              </div>
             ) : (
-              <p className="text-[11px] @card-std:text-xs text-[#A1A1AA] mt-0.5 tabular-nums truncate">
+              <p className="text-[11px] @card-std:text-xs text-[var(--pf-ink-muted)] mt-0.5 tabular-nums truncate">
                 {monthlyTransactions.length} items <span aria-hidden="true">·</span> {currentMonthStr}
+                {filterNeedsReview && (
+                  <span className="text-[var(--pf-ochre-ink)] font-medium"> · Needs Review</span>
+                )}
               </p>
             )
           )}
         </div>
 
-        {/* Month & Smart Actions Selector */}
+        {/* Inline Review Filter, Analysis Link & Month Selector */}
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 select-none">
-          {/* Analysis Button matching Spending by Category card */}
+          {/* Zero-popup inline Needs Review toggle pill */}
+          {unsureCount > 0 && (
+            <button
+              type="button"
+              aria-pressed={filterNeedsReview}
+              aria-label={
+                filterNeedsReview
+                  ? 'Show all monthly transactions'
+                  : `Filter ${unsureCount} transactions needing review inline`
+              }
+              onClick={() => {
+                setFilterNeedsReview((prev) => !prev);
+                setPageIndex(0);
+                setEditingTxId(null);
+              }}
+              className={clsx(
+                'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] sm:text-[11px] font-semibold tabular-nums border transition-colors shrink-0 cursor-pointer',
+                filterNeedsReview
+                  ? 'bg-[var(--pf-ochre)] text-[#16181A] border-[var(--pf-ochre)]'
+                  : 'bg-[var(--pf-ochre-bg)] text-[var(--pf-ochre-ink)] border-[var(--pf-ochre)]/30 hover:border-[var(--pf-ochre)]/60'
+              )}
+              title={filterNeedsReview ? 'Show all expenses' : `Review ${unsureCount} uncertain expenses inline`}
+            >
+              <span className="hidden @card-wide:inline">Review</span>
+              <span>{unsureCount}</span>
+            </button>
+          )}
+
+          {/* Analysis Button opening full analytics/bulk workbench */}
           <button
             type="button"
-            aria-label="Open expense analysis and tagging"
+            aria-label="Open full expense analysis and rules"
             onClick={() => {
               setBulkTaggingInitialMode('table');
               setIsBulkTaggingOpen(true);
             }}
-            className="text-xs text-[#A1A1AA] hover:text-[#F4F4F5] transition-colors flex items-center justify-center gap-1 min-h-[28px] min-w-[28px] sm:min-h-0 sm:min-w-0 px-1 sm:px-0 rounded-lg shrink-0 cursor-pointer"
-            title="Open expense analysis & tagging center"
+            className="text-xs text-[var(--pf-ink-muted)] hover:text-[var(--pf-ink)] transition-colors flex items-center justify-center gap-1 min-h-[28px] min-w-[28px] sm:min-h-0 sm:min-w-0 px-1 sm:px-0 rounded-lg shrink-0 cursor-pointer"
+            title="Open full expense analysis & bulk tagging"
           >
-            <span className="hidden @card-std:inline">Analysis</span>
+            <span className="hidden @card-wide:inline">Analysis</span>
             <ExternalLink className="w-3.5 h-3.5 sm:w-3 sm:h-3" />
-            {unsureCount > 0 && (
-              <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-amber-500/15 text-amber-400 font-semibold tabular-nums">
-                {unsureCount}
-              </span>
-            )}
           </button>
 
           {/* Month Selector Buttons */}
@@ -685,7 +876,7 @@ const SpendRecentExpensesCard: React.FC<{
               onClick={handlePrevMonth}
               disabled={effectiveMonthIdx <= 0}
               aria-label="Previous month"
-              className="p-1 min-h-[30px] min-w-[30px] sm:min-h-0 sm:min-w-0 flex items-center justify-center rounded-lg bg-[#18181B] border border-white/[0.06] text-[#A1A1AA] hover:text-[#F4F4F5] disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed transition-colors"
+              className="p-1 min-h-[30px] min-w-[30px] sm:min-h-0 sm:min-w-0 flex items-center justify-center rounded-lg bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed transition-colors"
               title="Previous Month"
             >
               <ChevronLeft className="w-3.5 h-3.5" />
@@ -695,7 +886,7 @@ const SpendRecentExpensesCard: React.FC<{
               onClick={handleNextMonth}
               disabled={effectiveMonthIdx >= monthsList.length - 1}
               aria-label="Next month"
-              className="p-1 min-h-[30px] min-w-[30px] sm:min-h-0 sm:min-w-0 flex items-center justify-center rounded-lg bg-[#18181B] border border-white/[0.06] text-[#A1A1AA] hover:text-[#F4F4F5] disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed transition-colors"
+              className="p-1 min-h-[30px] min-w-[30px] sm:min-h-0 sm:min-w-0 flex items-center justify-center rounded-lg bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed transition-colors"
               title="Next Month"
             >
               <ChevronRight className="w-3.5 h-3.5" />
@@ -704,191 +895,169 @@ const SpendRecentExpensesCard: React.FC<{
         </div>
       </div>
 
-      {/* Transaction List with Clean Hairline Dividers (adaptively sliced, zero nested scrolling) */}
+      {/* Transaction List with Inline Pill-Rail Morph (zero popups, zero nested vertical scrolling) */}
       <div className="flex-1 min-h-0 overflow-hidden flex flex-col justify-between min-w-0">
-        {monthlyTransactions.length === 0 ? (
-          <div className={clsx("text-center text-xs text-[#A1A1AA] my-auto", isH1 ? "py-1" : "py-6")}>
-            No transactions found for this month.
+        {activeTransactions.length === 0 ? (
+          <div className={clsx('text-center text-xs text-[var(--pf-ink-muted)] my-auto', isH1 ? 'py-1' : 'py-6')}>
+            {filterNeedsReview ? 'All transactions reviewed for this month.' : 'No transactions found for this month.'}
           </div>
         ) : (
           <>
-          <div className="divide-y divide-white/[0.06] md:my-auto min-w-0 overflow-hidden">
-          {monthlyTransactions.slice(0, visibleItemLimit).map((tx: any, idx: number) => {
-            const isPositive = Number(tx.amount) > 0;
-            const cat = normalizeCategory(tx.category);
-            const catStyle = getCategoryStyle(cat);
-            const taxInfo = isTaxDeductibleCategory(cat);
-            const needsRev = isUnsureTransaction(tx, learnedRules, monthlyTransactions) || cat === 'Needs Review';
+            <div className="divide-y divide-[var(--pf-border)] md:my-auto min-w-0 overflow-hidden">
+              {visibleTransactions.map((tx: any, idx: number) => {
+                const txId = String(tx.id || idx);
+                const isPositive = Number(tx.amount) > 0;
+                const cat = normalizeCategory(tx.category);
+                const needsRev = isRowNeedsReview(tx);
+                const displayCat: AppCategory = needsRev ? 'Needs Review' : cat;
+                const catStyle = getCategoryStyle(displayCat);
+                const taxInfo = isTaxDeductibleCategory(cat);
+                const isEditing = editingTxId === txId;
+                const isFlashing = justTaggedTxId === txId;
+                const isUpdating = updatingTxId === txId;
+                const merchantName = cleanTransactionName(tx.description || tx.name);
 
-            return (
-              <div
-                key={tx.id || idx}
-                role="button"
-                tabIndex={0}
-                onClick={() => setSelectedTx(tx)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    setSelectedTx(tx);
-                  }
-                }}
-                className={clsx(
-                  "flex items-center justify-between px-1 hover:bg-white/[0.03] rounded-lg transition-colors cursor-pointer group min-w-0 gap-2",
-                  (isH1 || isH2) ? "py-1" : "py-1.5"
-                )}
-              >
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <span className="font-medium text-xs sm:text-sm text-[#F4F4F5] truncate block leading-tight">
-                      {cleanTransactionName(tx.description || tx.name)}
-                    </span>
-                    {!isH1 && taxInfo.isTaxDeductible && (
-                      <span className="hidden @card-std:inline px-1.5 py-0.5 rounded text-[10px] font-medium bg-zinc-800/80 text-zinc-400 border border-white/[0.06] shrink-0">
-                        {taxInfo.schedule}
-                      </span>
-                    )}
-                  </div>
-                  <div className="flex items-center gap-1.5 mt-0.5 min-w-0 overflow-hidden">
-                    <span className="text-[10px] sm:text-[11px] text-[#A1A1AA] tabular-nums truncate min-w-0">
-                      {tx.date}{tx.accountName ? ` · ${tx.accountName}` : ''}
-                    </span>
-                    <span className={clsx("hidden @card-std:inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium border shrink-0 whitespace-nowrap", catStyle.bg, catStyle.text, catStyle.border)}>
-                      <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ backgroundColor: catStyle.dot }} />
-                      <span>{needsRev ? 'Needs Review' : cat}</span>
-                    </span>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <span
+                return (
+                  <div
+                    key={txId}
+                    onClick={() => setEditingTxId((curr) => (curr === txId ? null : txId))}
                     className={clsx(
-                      "tabular-nums font-semibold text-xs sm:text-sm shrink-0 whitespace-nowrap",
-                      isPositive ? "text-emerald-400" : "text-[#F4F4F5]"
+                      'px-1.5 rounded-lg transition-colors cursor-pointer group min-w-0',
+                      isH1 ? 'py-0.5' : isH2 ? 'py-1' : 'py-1.5',
+                      isEditing
+                        ? 'bg-[var(--pf-surface-alt)]/70'
+                        : 'hover:bg-[var(--pf-active-bg)]/55',
+                      isFlashing && 'pf-row-just-tagged'
                     )}
                   >
-                    {isPositive ? '+' : '-'}${Math.abs(Number(tx.amount)).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                  </span>
+                    {/* Top Row: Merchant + Amount (never shifts when inline pill-rail opens) */}
+                    <div className="flex items-center justify-between gap-2 min-w-0">
+                      <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                        <span className="font-medium text-xs sm:text-sm text-[var(--pf-ink)] truncate block leading-tight">
+                          {merchantName}
+                        </span>
+                        {!isH1 && taxInfo.isTaxDeductible && !needsRev && (
+                          <span className="hidden @card-std:inline px-1.5 py-0.5 rounded text-[10px] font-medium bg-[var(--pf-surface-alt)] text-[var(--pf-ink-muted)] border border-[var(--pf-border)] shrink-0">
+                            {taxInfo.schedule}
+                          </span>
+                        )}
+                      </div>
+
+                      <span
+                        className={clsx(
+                          'tabular-nums font-semibold text-xs sm:text-sm shrink-0 whitespace-nowrap',
+                          isPositive ? 'text-[var(--pf-pos-ink)]' : 'text-[var(--pf-ink)]'
+                        )}
+                      >
+                        {isPositive ? '+' : '-'}$
+                        {Math.abs(Number(tx.amount)).toLocaleString('en-US', {
+                          minimumFractionDigits: 2,
+                          maximumFractionDigits: 2,
+                        })}
+                      </span>
+                    </div>
+
+                    {/* Sub-line: Morphs in-place into InlineCategoryPillRail on click (2 clicks, 0 popups) */}
+                    {isEditing ? (
+                      <InlineCategoryPillRail
+                        tx={tx}
+                        currentCategory={displayCat}
+                        compact={isH1 || isH2}
+                        disabled={isUpdating}
+                        onSelect={(selectedCategory) => handleInlineCategorySelect(tx, selectedCategory)}
+                        onCancel={() => setEditingTxId(null)}
+                      />
+                    ) : (
+                      <div className="flex items-center gap-1.5 mt-0.5 min-w-0 overflow-hidden">
+                        <span className="text-[10px] sm:text-[11px] text-[var(--pf-ink-muted)] tabular-nums truncate min-w-0">
+                          {tx.date}
+                          {tx.accountName ? ` · ${tx.accountName}` : ''}
+                        </span>
+                        <button
+                          type="button"
+                          aria-expanded={false}
+                          aria-label={`Change category for ${merchantName}, currently ${displayCat}`}
+                          title="Click to re-tag inline"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setEditingTxId(txId);
+                          }}
+                          className={clsx(
+                            'inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium border shrink-0 whitespace-nowrap transition-all cursor-pointer hover:border-[var(--pf-border-strong)] hover:brightness-110 active:scale-[0.97]',
+                            catStyle.bg,
+                            catStyle.text,
+                            catStyle.border
+                          )}
+                        >
+                          <span
+                            className="w-1.5 h-1.5 rounded-full shrink-0"
+                            style={{ backgroundColor: catStyle.dot }}
+                          />
+                          <span>{getShortCategoryLabel(displayCat)}</span>
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+
+            {!isH1 && activeTransactions.length > visibleItemLimit && (
+              <div className="mt-1 pt-1 border-t border-[var(--pf-border)] w-full flex items-center justify-between gap-2 text-[11px] text-[var(--pf-ink-muted)] shrink-0 tabular-nums min-w-0">
+                <span className="truncate min-w-0">
+                  Showing {pageStart + 1}–{pageStart + visibleTransactions.length} of {activeTransactions.length}{' '}
+                  {filterNeedsReview ? 'to review' : 'expenses'}
+                </span>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {totalPages > 1 && (
+                    <div className="inline-flex items-center gap-0.5">
+                      <button
+                        type="button"
+                        aria-label="Previous expenses page"
+                        disabled={safePageIndex <= 0}
+                        onClick={() => {
+                          setEditingTxId(null);
+                          setPageIndex((p) => Math.max(0, p - 1));
+                        }}
+                        className="p-0.5 rounded text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] hover:bg-[var(--pf-surface-alt)] disabled:opacity-30 cursor-pointer disabled:cursor-not-allowed transition-colors"
+                        title="Previous items"
+                      >
+                        <ChevronLeft className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label="Next expenses page"
+                        disabled={safePageIndex >= totalPages - 1}
+                        onClick={() => {
+                          setEditingTxId(null);
+                          setPageIndex((p) => Math.min(totalPages - 1, p + 1));
+                        }}
+                        className="p-0.5 rounded text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] hover:bg-[var(--pf-surface-alt)] disabled:opacity-30 cursor-pointer disabled:cursor-not-allowed transition-colors"
+                        title="Next items"
+                      >
+                        <ChevronRight className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setBulkTaggingInitialMode('table');
+                      setIsBulkTaggingOpen(true);
+                    }}
+                    className="text-[var(--pf-pos-ink)] hover:opacity-85 font-medium inline-flex items-center gap-1 shrink-0 whitespace-nowrap cursor-pointer transition-opacity"
+                  >
+                    <span>View All</span>
+                    <ExternalLink className="w-3 h-3" />
+                  </button>
                 </div>
               </div>
-            );
-          })}
-          </div>
-          {!isH1 && monthlyTransactions.length > visibleItemLimit && (
-            <button
-              type="button"
-              onClick={() => {
-                setBulkTaggingInitialMode('table');
-                setIsBulkTaggingOpen(true);
-              }}
-              className="mt-1 pt-1 border-t border-white/[0.06] w-full flex items-center justify-between gap-2 text-[11px] text-[#A1A1AA] hover:text-[#F4F4F5] transition-colors cursor-pointer shrink-0 tabular-nums min-w-0"
-            >
-              <span className="truncate min-w-0">Showing {visibleItemLimit} of {monthlyTransactions.length} expenses</span>
-              <span className="text-emerald-400 font-medium inline-flex items-center gap-1 shrink-0 whitespace-nowrap">
-                <span>View All</span>
-                <ExternalLink className="w-3 h-3" />
-              </span>
-            </button>
-          )}
+            )}
           </>
         )}
       </div>
 
-      {/* Detailed View Modal */}
-      {selectedTx && typeof document !== 'undefined' && createPortal(
-        <div
-          ref={txModalRef}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4"
-          onClick={() => setSelectedTx(null)}
-          role="dialog"
-          aria-modal="true"
-          aria-label="Transaction Detail"
-        >
-          <div
-            className="w-full max-w-sm rounded-2xl bg-[#18181B] border border-[#27272A] p-5 shadow-2xl space-y-4"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between border-b border-[#27272A] pb-3">
-              <h3 className="text-sm font-semibold text-white uppercase tracking-wider">
-                Transaction Detail
-              </h3>
-              <button
-                onClick={() => setSelectedTx(null)}
-                aria-label="Close detail"
-                className="text-stone-400 hover:text-white transition-colors cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="space-y-3 text-xs">
-              <div>
-                <span className="text-[#A1A1AA] block uppercase tracking-wider text-[9px]">Merchant</span>
-                <span className="text-[#F4F4F5] text-sm font-medium">{selectedTx.description || selectedTx.name}</span>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <span className="text-[#A1A1AA] block uppercase tracking-wider text-[9px]">Date</span>
-                  <span className="text-[#F4F4F5] tabular-nums">{selectedTx.date}</span>
-                </div>
-                <div>
-                  <span className="text-[#A1A1AA] block uppercase tracking-wider text-[9px]">Account</span>
-                  <span className="text-[#F4F4F5]">{selectedTx.accountName || 'Sync Wallet'}</span>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <span className="text-[#A1A1AA] block uppercase tracking-wider text-[9px]">Amount</span>
-                  <span className={clsx("tabular-nums font-bold text-sm", Number(selectedTx.amount) > 0 ? "text-emerald-400" : "text-[#F43F5E]")}>
-                    {Number(selectedTx.amount) > 0 ? '+' : ''}${Math.abs(Number(selectedTx.amount)).toLocaleString('en-US', { minimumFractionDigits: 2 })}
-                  </span>
-                </div>
-                <div>
-                  <span className="text-[#A1A1AA] block uppercase tracking-wider text-[9px]">Status</span>
-                  <span className="text-[#F4F4F5] tabular-nums">{selectedTx.status || 'POSTED'}</span>
-                </div>
-              </div>
-
-              <div className="border-t border-[#27272A] pt-3">
-                <label className="text-[#A1A1AA] block uppercase tracking-wider text-[9px] mb-1.5">
-                  Category Label
-                </label>
-                <select
-                  value={normalizeCategory(selectedTx.category)}
-                  aria-label="Transaction category"
-                  onChange={(e) => handleCategoryChange(selectedTx.id, e.target.value)}
-                  disabled={updatingTxId === selectedTx.id}
-                  className="w-full text-xs bg-[#1F1F23] border border-[#27272A] rounded-xl px-3 py-2 text-[#F4F4F5] focus:outline-none focus:border-[#10B981] cursor-pointer"
-                >
-                  {STANDARD_CATEGORIES.map((cat) => (
-                    <option key={cat} value={cat}>
-                      {getCategoryEmoji(cat)} {cat}
-                    </option>
-                  ))}
-                </select>
-                {updatingTxId === selectedTx.id && (
-                  <span className="text-[10px] text-amber-400 mt-1 block tabular-nums animate-pulse">
-                    Learning smart rules and re-categorizing related transactions...
-                  </span>
-                )}
-              </div>
-            </div>
-
-            <div className="pt-2">
-              <button
-                onClick={() => setSelectedTx(null)}
-                className="w-full rounded-xl bg-[#27272A] hover:bg-[#3F3F46] py-2 text-xs font-medium text-[#F4F4F5] transition-colors cursor-pointer"
-              >
-                Close Detail
-              </button>
-            </div>
-          </div>
-        </div>,
-        document.body
-      )}
-
-      {/* Robust Monthly Expense Tagging Center Modal */}
+      {/* Full Monthly Expense Analysis & Bulk Workbench (opened via Analysis / View All) */}
       {isBulkTaggingOpen && (
         <React.Suspense fallback={null}>
           <MonthlyExpenseTaggingModal

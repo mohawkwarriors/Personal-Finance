@@ -1017,7 +1017,7 @@ function categorizeTransactionWithRules(description: string, learnedRules: Learn
 app.patch('/api/transactions/:id/category', async (req, res) => {
   try {
     const { id } = req.params;
-    const { category, keywordOverride } = req.body;
+    const { category, keywordOverride, isUndo } = req.body;
 
     if (!category || typeof category !== 'string') {
       return res.status(400).json({ error: 'Category string is required' });
@@ -1035,7 +1035,7 @@ app.patch('/api/transactions/:id/category', async (req, res) => {
     await db.update(transactions).set({ category: newCategory }).where(eq(transactions.id, id));
     await saveCategoryOverrideToDisk(id, newCategory);
 
-    // Extract keyword & learn rule
+    // Extract keyword & update learned rule (never persist 'Needs Review' as a learned category rule)
     const keyword = (keywordOverride || extractMerchantKeyword(tx.description)).toLowerCase().trim();
     let updatedMatchingCount = 1;
 
@@ -1043,34 +1043,41 @@ app.patch('/api/transactions/:id/category', async (req, res) => {
       const existingRules = await getLearnedCategoryRules();
       const existingIndex = existingRules.findIndex((r) => r.keyword === keyword);
 
-      const newRule: LearnedCategoryRule = {
-        id: `rule_${Date.now()}`,
-        keyword,
-        category: newCategory,
-        learnedAt: Date.now(),
-      };
-
-      if (existingIndex >= 0) {
-        existingRules[existingIndex] = newRule;
-      } else {
-        existingRules.unshift(newRule);
-      }
-
-      await saveLearnedCategoryRules(existingRules);
-
-      // Bulk re-categorize matching past transactions that do NOT have an explicit individual override
-      const existingOverrides = getCategoryOverridesFromDisk();
-      const allTxs = await db.select().from(transactions);
-      const matchingIds: string[] = [];
-      for (const item of allTxs) {
-        if (item.id !== id && !existingOverrides[item.id] && matchesMerchantKeyword(item.description, keyword)) {
-          matchingIds.push(item.id);
+      if (newCategory === 'Needs Review') {
+        if (isUndo && existingIndex >= 0) {
+          existingRules.splice(existingIndex, 1);
+          await saveLearnedCategoryRules(existingRules);
         }
-      }
+      } else {
+        const newRule: LearnedCategoryRule = {
+          id: `rule_${Date.now()}`,
+          keyword,
+          category: newCategory,
+          learnedAt: Date.now(),
+        };
 
-      if (matchingIds.length > 0) {
-        await db.update(transactions).set({ category: newCategory }).where(inArray(transactions.id, matchingIds));
-        updatedMatchingCount += matchingIds.length;
+        if (existingIndex >= 0) {
+          existingRules[existingIndex] = newRule;
+        } else {
+          existingRules.unshift(newRule);
+        }
+
+        await saveLearnedCategoryRules(existingRules);
+
+        // Bulk re-categorize matching past transactions that do NOT have an explicit individual override
+        const existingOverrides = getCategoryOverridesFromDisk();
+        const allTxs = await db.select().from(transactions);
+        const matchingIds: string[] = [];
+        for (const item of allTxs) {
+          if (item.id !== id && !existingOverrides[item.id] && matchesMerchantKeyword(item.description, keyword)) {
+            matchingIds.push(item.id);
+          }
+        }
+
+        if (matchingIds.length > 0) {
+          await db.update(transactions).set({ category: newCategory }).where(inArray(transactions.id, matchingIds));
+          updatedMatchingCount += matchingIds.length;
+        }
       }
     }
 
@@ -1080,7 +1087,10 @@ app.patch('/api/transactions/:id/category', async (req, res) => {
       category: newCategory,
       keyword,
       updatedMatchingCount,
-      message: `Updated category to '${newCategory}' and learned rule for "${keyword}" (Applied to ${updatedMatchingCount} matching transaction${updatedMatchingCount > 1 ? 's' : ''}).`,
+      message:
+        newCategory === 'Needs Review'
+          ? `Reverted transaction category to 'Needs Review'.`
+          : `Updated category to '${newCategory}' and learned rule for "${keyword}" (Applied to ${updatedMatchingCount} matching transaction${updatedMatchingCount > 1 ? 's' : ''}).`,
     });
   } catch (error: any) {
     res.status(500).json({ error: error.message });

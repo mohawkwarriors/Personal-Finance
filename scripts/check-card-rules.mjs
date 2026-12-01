@@ -22,8 +22,10 @@ const statStripShowDots = /showDots:\s*true/.test(rulesSrc);
 const mobileSingleColumn = /singleColumnStack:\s*true/.test(rulesSrc);
 const categoryPieMinHeight = Number(rulesSrc.match(/pieChartMinHeight:\s*(\d+)/)?.[1] || 3);
 const showAccountAvailableBalance = /showAvailableBalance:\s*true/.test(rulesSrc);
+const forbidTxRowDetailPopup = /forbidRowDetailPopup:\s*true/.test(rulesSrc);
 
 const CARD_BREAKDOWN_FILE = path.join(ROOT, 'src', 'components', 'cards', 'CardCategoryBreakdown.tsx');
+const INLINE_PILL_RAIL_FILE = path.join(ROOT, 'src', 'components', 'cards', 'InlineCategoryPillRail.tsx');
 
 const files = [
   ...fs
@@ -33,6 +35,7 @@ const files = [
     .map((f) => path.join(DYNAMIC_DIR, f)),
   CARD_REGISTRY,
   ...(fs.existsSync(CARD_BREAKDOWN_FILE) ? [CARD_BREAKDOWN_FILE] : []),
+  ...(fs.existsSync(INLINE_PILL_RAIL_FILE) ? [INLINE_PILL_RAIL_FILE] : []),
 ];
 
 const violations = [];
@@ -167,6 +170,19 @@ for (const file of files) {
         `CARD_DESIGN_RULES.accountCard.showAvailableBalance is false; bank account cards must not render "Avail: $..." labels.`
       );
     }
+
+    // Rule I: When CARD_DESIGN_RULES.transactionTagging.forbidRowDetailPopup === true, forbid blocking Transaction Detail popups
+    if (
+      forbidTxRowDetailPopup &&
+      /aria-label=["']Transaction Detail["']/.test(line)
+    ) {
+      addViolation(
+        file,
+        ln,
+        'ZERO_POPUP_INLINE_TAGGING',
+        `CARD_DESIGN_RULES.transactionTagging.forbidRowDetailPopup is true; use <InlineCategoryPillRail> inline morph instead of a blocking Transaction Detail popup.`
+      );
+    }
   }
 }
 
@@ -195,7 +211,7 @@ if (mobileSingleColumn) {
   }
 }
 
-console.log(`\nCard Rules Check (${files.length} files scanned | showDots=${statStripShowDots} | mobileSingleColumn=${mobileSingleColumn} | categoryPieMinH=${categoryPieMinHeight} | accountAvail=${showAccountAvailableBalance})`);
+console.log(`\nCard Rules Check (${files.length} files scanned | showDots=${statStripShowDots} | mobileSingleColumn=${mobileSingleColumn} | categoryPieMinH=${categoryPieMinHeight} | accountAvail=${showAccountAvailableBalance} | inlineTagging=${forbidTxRowDetailPopup})`);
 console.log(`  Violations: ${violations.length}`);
 if (warnings.length > 0) {
   console.log(`  Warnings:   ${warnings.length}`);
