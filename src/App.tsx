@@ -89,6 +89,7 @@ import {
   isGenuineMerchantRefund,
   isTrueIncomeTransaction,
   computeNetSpendOutflow,
+  resolveTransactionCategory,
 } from './lib/transactionUtils';
 
 type Transaction = { id: string; date: string; amount: number; description: string; category: string; status: string; accountName: string; accountId?: string; };
@@ -1706,6 +1707,7 @@ export default function App() {
     );
 
     const monthlyTotals: Record<string, number> = {};
+    const monthlyCategoryTotals: Record<string, Record<string, number>> = {};
     expenses.forEach(tx => {
       if (!tx.date) return;
       const txDate = new Date(tx.date.includes('T') ? tx.date : `${tx.date}T12:00:00`);
@@ -1713,17 +1715,30 @@ export default function App() {
       const amt = Number(tx.amount);
       if (isNaN(amt)) return;
       const key = `${format(txDate, 'MMM')}-${txDate.getFullYear()}`;
+      const cat = resolveTransactionCategory(tx, learnedRules);
 
       if (amt < 0) {
-        monthlyTotals[key] = (monthlyTotals[key] || 0) + Math.abs(amt);
+        const absAmt = Math.abs(amt);
+        monthlyTotals[key] = (monthlyTotals[key] || 0) + absAmt;
+        if (!monthlyCategoryTotals[key]) monthlyCategoryTotals[key] = {};
+        monthlyCategoryTotals[key][cat] = (monthlyCategoryTotals[key][cat] || 0) + absAmt;
       } else if (isGenuineMerchantRefund(tx, activeVisibleAccounts, classifications)) {
         monthlyTotals[key] = (monthlyTotals[key] || 0) - amt;
+        if (!monthlyCategoryTotals[key]) monthlyCategoryTotals[key] = {};
+        monthlyCategoryTotals[key][cat] = (monthlyCategoryTotals[key][cat] || 0) - amt;
       }
     });
 
     return months.map((m) => {
       const key = `${m.month}-${m.year}`;
       const priorKey = `${m.month}-${m.year - 1}`;
+      const rawCatMap = monthlyCategoryTotals[key] || {};
+      const categories: Record<string, number> = {};
+      for (const [cat, val] of Object.entries(rawCatMap)) {
+        if (val > 0.01) {
+          categories[cat] = val;
+        }
+      }
       const amount = Math.max(0, monthlyTotals[key] || 0);
       const priorYearAmount = Math.max(0, monthlyTotals[priorKey] || 0);
       const diffVsPrior = amount - priorYearAmount;
@@ -1739,9 +1754,10 @@ export default function App() {
         priorYearAmount,
         diffVsPrior,
         pctVsPrior,
+        categories,
       };
     });
-  }, [effectiveTransactions, spendingTimeframe, activeVisibleAccounts, classifications, categoryRulesVersion]);
+  }, [effectiveTransactions, spendingTimeframe, activeVisibleAccounts, classifications, learnedRules, categoryRulesVersion]);
 
   const avgMonthlySpend = React.useMemo(() => {
     if (!spendingBarData.length) return 0;
@@ -1972,6 +1988,7 @@ export default function App() {
       month: d.month,
       current: Number(d.amount.toFixed(2)),
       priorYear: Number(d.priorYearAmount.toFixed(2)),
+      categories: d.categories,
     }));
   }, [spendingBarData]);
 

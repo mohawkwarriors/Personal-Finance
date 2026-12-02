@@ -304,6 +304,71 @@ const SPEND_TF_OPTIONS = [
   { id: '1Y' as const, label: '1Y' },
 ];
 
+type RankedSpendSegment = {
+  category: string;
+  amount: number;
+  color: string;
+  pct: number;
+};
+
+const StackedSpendBarShape: React.FC<{
+  x?: number;
+  y?: number;
+  width?: number;
+  height?: number;
+  payload?: any;
+  rankIndex: number;
+  hoveredCategory: string | null;
+}> = ({ x = 0, y = 0, width = 0, height = 0, payload, rankIndex, hoveredCategory }) => {
+  if (!Number.isFinite(height) || height <= 0.25 || !Number.isFinite(width) || width <= 0) {
+    return null;
+  }
+  const ranked: RankedSpendSegment[] = payload?.rankedCategories || [];
+  const seg = ranked[rankIndex];
+  if (!seg) return null;
+
+  const isTop = rankIndex === ranked.length - 1;
+  const isDimmed = hoveredCategory !== null && seg.category !== hoveredCategory;
+  const fillOpacity = isDimmed ? 0.22 : 0.92;
+
+  if (isTop) {
+    const r = Math.min(4, width / 2, height);
+    const d = [
+      `M ${x} ${y + height}`,
+      `L ${x} ${y + r}`,
+      `Q ${x} ${y} ${x + r} ${y}`,
+      `L ${x + width - r} ${y}`,
+      `Q ${x + width} ${y} ${x + width} ${y + r}`,
+      `L ${x + width} ${y + height}`,
+      'Z',
+    ].join(' ');
+    return (
+      <path
+        d={d}
+        fill={seg.color}
+        fillOpacity={fillOpacity}
+        stroke="var(--pf-surface)"
+        strokeWidth={0.75}
+        strokeOpacity={0.7}
+      />
+    );
+  }
+
+  return (
+    <rect
+      x={x}
+      y={y}
+      width={width}
+      height={height}
+      fill={seg.color}
+      fillOpacity={fillOpacity}
+      stroke="var(--pf-surface)"
+      strokeWidth={0.75}
+      strokeOpacity={0.7}
+    />
+  );
+};
+
 const SpendTrendOverlaysCard: React.FC<{
   props: CardRenderProps;
   cardHeight: CardHeight;
@@ -311,15 +376,89 @@ const SpendTrendOverlaysCard: React.FC<{
   padding: string;
   THEME: any;
   getTitle: (id: string, fallback: string) => string;
-}> = ({ props, cardHeight, cardWidth, padding, THEME, getTitle }) => {
+}> = ({ props, cardHeight, padding, THEME, getTitle }) => {
   const [showAverageLine, setShowAverageLine] = React.useState<boolean>(true);
+  const [hoveredLegendCat, setHoveredLegendCat] = React.useState<string | null>(null);
   const spendChartWave = useChartReplayWave(props.spendingTimeframe);
 
   const isH1 = cardHeight === 1;
+  const showLegend = cardHeight >= 3;
+
+  // Build per-month category stacks sorted largest-at-bottom (rank_0) -> smallest-at-top
+  const { stackedData, maxRanks, legendCategories } = React.useMemo(() => {
+    const totalsByCat: Record<string, number> = {};
+    let highestRankCount = 0;
+
+    const rows = (props.filteredSpendingMonthlyData || []).map((d: any) => {
+      const catMap: Record<string, number> = d.categories || {};
+      const entries = Object.entries(catMap)
+        .filter(([, amt]) => Number(amt) > 0.01)
+        .sort((a, b) => Number(b[1]) - Number(a[1]) || a[0].localeCompare(b[0]));
+
+      // Fallback when mock/legacy data only provides scalar `current` without category map
+      const effectiveEntries: Array<[string, number]> =
+        entries.length > 0
+          ? entries.map(([cat, amt]) => [cat, Number(amt)])
+          : Number(d.current) > 0.01
+            ? [['Other', Number(d.current)]]
+            : [];
+
+      const monthTotal = effectiveEntries.reduce((sum, [, amt]) => sum + amt, 0);
+      const rankedCategories: RankedSpendSegment[] = effectiveEntries.map(([cat, amt], idx) => {
+        totalsByCat[cat] = (totalsByCat[cat] || 0) + amt;
+        return {
+          category: cat,
+          amount: amt,
+          color: getCategoryPieColor(cat, idx),
+          pct: monthTotal > 0 ? (amt / monthTotal) * 100 : 0,
+        };
+      });
+
+      if (rankedCategories.length > highestRankCount) {
+        highestRankCount = rankedCategories.length;
+      }
+
+      const row: Record<string, any> = {
+        ...d,
+        current: monthTotal > 0 ? monthTotal : Number(d.current) || 0,
+        rankedCategories,
+      };
+      rankedCategories.forEach((seg, idx) => {
+        row[`rank_${idx}`] = seg.amount;
+      });
+      return row;
+    });
+
+    const sortedLegend = Object.entries(totalsByCat)
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+      .map(([category, total], idx) => ({
+        category,
+        total,
+        color: getCategoryPieColor(category, idx),
+      }));
+
+    return {
+      stackedData: rows,
+      maxRanks: Math.max(1, highestRankCount),
+      legendCategories: sortedLegend,
+    };
+  }, [props.filteredSpendingMonthlyData]);
+
+  const rankIndices = React.useMemo(
+    () => Array.from({ length: maxRanks }, (_, i) => i),
+    [maxRanks]
+  );
 
   return (
     <div className={clsx("w-full h-full flex flex-col justify-between select-text min-w-0", padding)}>
-      <div className={clsx("flex items-center justify-between gap-2 shrink-0 min-w-0", isH1 ? "mb-1" : "mb-2")}>
+      <div
+        className={clsx(
+          'shrink-0 min-w-0',
+          isH1
+            ? 'flex items-center justify-between gap-2 mb-1'
+            : 'flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 sm:gap-2 mb-1.5'
+        )}
+      >
         <div className="min-w-0 flex-1">
           <h2 className="font-medium text-xs @card-std:text-sm sm:text-base truncate">{getTitle('spend_trend_overlays', 'Monthly Spending Trend')}</h2>
           {!isH1 && (
@@ -329,7 +468,7 @@ const SpendTrendOverlaysCard: React.FC<{
           )}
         </div>
 
-        <div className="flex items-center gap-1.5 shrink-0 min-w-0 max-w-full overflow-x-auto no-scrollbar">
+        <div className="flex items-center justify-between sm:justify-end gap-1.5 shrink-0 min-w-0 max-w-full overflow-x-auto no-scrollbar">
           {/* Average Line Toggle Button */}
           {!isH1 && (
             <button
@@ -384,53 +523,132 @@ const SpendTrendOverlaysCard: React.FC<{
           ]}
         />
       ) : (
-        <div data-chart-wave={spendChartWave} className="w-full h-[185px] md:h-auto md:flex-1 md:min-h-[72px] relative">
-          <ResponsiveContainer width="100%" height="100%" debounce={60}>
-            <BarChart data={props.filteredSpendingMonthlyData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
-              <XAxis dataKey="month" stroke="#27272A" tick={{ fill: '#A1A1AA', fontSize: 11 }} axisLine={false} tickLine={false} minTickGap={18} />
-              <YAxis
-                width={46}
-                domain={[
-                  0,
-                  (dataMax: number) => {
-                    const safeMax = Math.max(
-                      Number.isFinite(dataMax) ? dataMax : 0,
-                      Number.isFinite(props.avgMonthlySpend) ? props.avgMonthlySpend : 0
-                    );
-                    return Math.max(100, Math.ceil((safeMax * 1.2) / 100) * 100);
-                  },
-                ]}
-                stroke="#27272A"
-                tick={{ fill: '#A1A1AA', fontSize: 10 }}
-                tickFormatter={makeCurrencyAxisFormatter(props.filteredSpendingMonthlyData.map((d: any) => Number(d.current) || 0))}
-                axisLine={false}
-                tickLine={false}
-              />
-              <Tooltip
-                cursor={false}
-                contentStyle={{ backgroundColor: '#18181B', border: '1px solid rgba(255,255,255,0.08)', borderRadius: '10px', color: '#F4F4F5' }}
-                formatter={(val: number) => [`$${val.toLocaleString()}`, 'Total Spend']}
-              />
-              <Bar
-                dataKey="current"
-                fill="#F43F5E"
-                fillOpacity={0.85}
-                radius={[4, 4, 0, 0]}
-                activeBar
-                isAnimationActive={false}
-              />
-
-              {showAverageLine && (
-                <ReferenceLine
-                  y={props.avgMonthlySpend}
-                  stroke="#10B981"
-                  strokeDasharray="4 4"
-                  strokeWidth={1.5}
+        <>
+          <div data-chart-wave={spendChartWave} className="w-full h-[185px] md:h-auto md:flex-1 md:min-h-[72px] relative min-w-0">
+            <ResponsiveContainer width="100%" height="100%" debounce={60}>
+              <BarChart data={stackedData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
+                <XAxis dataKey="month" stroke="#27272A" tick={{ fill: '#A1A1AA', fontSize: 11 }} axisLine={false} tickLine={false} minTickGap={18} />
+                <YAxis
+                  width={46}
+                  domain={[
+                    0,
+                    (dataMax: number) => {
+                      const safeMax = Math.max(
+                        Number.isFinite(dataMax) ? dataMax : 0,
+                        Number.isFinite(props.avgMonthlySpend) ? props.avgMonthlySpend : 0
+                      );
+                      return Math.max(100, Math.ceil((safeMax * 1.2) / 100) * 100);
+                    },
+                  ]}
+                  stroke="#27272A"
+                  tick={{ fill: '#A1A1AA', fontSize: 10 }}
+                  tickFormatter={makeCurrencyAxisFormatter(stackedData.map((d: any) => Number(d.current) || 0))}
+                  axisLine={false}
+                  tickLine={false}
                 />
-              )}
-            </BarChart>
-          </ResponsiveContainer>
-        </div>
+                <Tooltip
+                  cursor={{ fill: 'rgba(255,255,255,0.03)' }}
+                  content={({ active, payload, label }) => {
+                    if (!active || !payload || payload.length === 0) return null;
+                    const row = payload[0]?.payload;
+                    const ranked: RankedSpendSegment[] = row?.rankedCategories || [];
+                    const total = Number(row?.current) || 0;
+                    if (total <= 0 || ranked.length === 0) return null;
+                    return (
+                      <div className="bg-[var(--pf-surface)] border border-[var(--pf-border-strong)] rounded-xl px-3 py-2 shadow-xl text-xs min-w-[175px] max-w-[240px]">
+                        <div className="flex items-center justify-between gap-3 pb-1.5 mb-1.5 border-b border-[var(--pf-border)]">
+                          <span className="font-semibold text-[var(--pf-ink)]">{label}</span>
+                          <span className="font-semibold tabular-nums text-[var(--pf-ink)]">
+                            ${Math.round(total).toLocaleString()}
+                          </span>
+                        </div>
+                        <div className="space-y-1">
+                          {ranked.map((seg) => (
+                            <div key={seg.category} className="flex items-center justify-between gap-2.5">
+                              <span className="flex items-center gap-1.5 min-w-0">
+                                <span
+                                  className="w-2 h-2 rounded-full shrink-0"
+                                  style={{ backgroundColor: seg.color }}
+                                />
+                                <span className="text-[var(--pf-ink-sec)] truncate">
+                                  {getShortCategoryLabel(seg.category)}
+                                </span>
+                              </span>
+                              <span className="tabular-nums font-medium text-[var(--pf-ink)] shrink-0">
+                                ${Math.round(seg.amount).toLocaleString()}{' '}
+                                <span className="text-[10px] text-[var(--pf-ink-muted)]">
+                                  ({Math.round(seg.pct)}%)
+                                </span>
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    );
+                  }}
+                />
+                {rankIndices.map((rankIdx) => (
+                  <Bar
+                    key={`spend_rank_${rankIdx}`}
+                    dataKey={`rank_${rankIdx}`}
+                    stackId="spend"
+                    isAnimationActive={false}
+                    shape={(shapeProps: any) => (
+                      <StackedSpendBarShape
+                        {...shapeProps}
+                        rankIndex={rankIdx}
+                        hoveredCategory={hoveredLegendCat}
+                      />
+                    )}
+                  />
+                ))}
+
+                {showAverageLine && (
+                  <ReferenceLine
+                    y={props.avgMonthlySpend}
+                    stroke="#10B981"
+                    strokeDasharray="4 4"
+                    strokeWidth={1.5}
+                  />
+                )}
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+
+          {showLegend && legendCategories.length > 0 && (
+            <div className="mt-1.5 pt-1.5 border-t border-[var(--pf-border)] flex items-center gap-2 overflow-x-auto no-scrollbar max-w-full shrink-0">
+              {legendCategories.map((item) => {
+                const isActive = hoveredLegendCat === item.category;
+                const isDimmed = hoveredLegendCat !== null && !isActive;
+                return (
+                  <button
+                    key={item.category}
+                    type="button"
+                    onMouseEnter={() => setHoveredLegendCat(item.category)}
+                    onMouseLeave={() => setHoveredLegendCat(null)}
+                    onClick={() =>
+                      setHoveredLegendCat((curr) => (curr === item.category ? null : item.category))
+                    }
+                    className={clsx(
+                      'inline-flex items-center gap-1.5 px-1.5 py-0.5 rounded-md text-[10.5px] font-medium whitespace-nowrap shrink-0 transition-opacity cursor-pointer',
+                      isActive
+                        ? 'bg-[var(--pf-surface-alt)] text-[var(--pf-ink)]'
+                        : 'text-[var(--pf-ink-muted)] hover:text-[var(--pf-ink)]',
+                      isDimmed && 'opacity-40'
+                    )}
+                    title={`${item.category}: $${Math.round(item.total).toLocaleString()} total`}
+                  >
+                    <span
+                      className="w-2 h-2 rounded-full shrink-0"
+                      style={{ backgroundColor: item.color }}
+                    />
+                    <span>{getShortCategoryLabel(item.category)}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </>
       )}
     </div>
   );
@@ -446,14 +664,14 @@ const SpendRecentExpensesCard: React.FC<{
   const isH2 = cardHeight === 2;
   const isH3 = cardHeight === 3;
   const cardRootRef = React.useRef<HTMLDivElement | null>(null);
+  const listScrollRef = React.useRef<HTMLDivElement | null>(null);
   const feedbackTimerRef = React.useRef<number | null>(null);
   const flashTimerRef = React.useRef<number | null>(null);
 
   const [selectedMonthIdx, setSelectedMonthIdx] = React.useState<number | null>(null);
   const [editingTxId, setEditingTxId] = React.useState<string | null>(null);
-  const [isGridExpandedAll, setIsGridExpandedAll] = React.useState(false);
+  const [, setIsGridExpandedAll] = React.useState(false);
   const [filterNeedsReview, setFilterNeedsReview] = React.useState(false);
-  const [pageIndex, setPageIndex] = React.useState(0);
   const [updatingTxId, setUpdatingTxId] = React.useState<string | null>(null);
   const [justTaggedTxId, setJustTaggedTxId] = React.useState<string | null>(null);
   const [optimisticCategories, setOptimisticCategories] = React.useState<Record<string, AppCategory>>({});
@@ -545,7 +763,6 @@ const SpendRecentExpensesCard: React.FC<{
 
   const handlePrevMonth = () => {
     setEditingTxId(null);
-    setPageIndex(0);
     setSelectedMonthIdx((prev) => {
       const current = prev === null || prev < 0 || prev >= monthsList.length ? monthsList.length - 1 : prev;
       return Math.max(0, current - 1);
@@ -554,7 +771,6 @@ const SpendRecentExpensesCard: React.FC<{
 
   const handleNextMonth = () => {
     setEditingTxId(null);
-    setPageIndex(0);
     setSelectedMonthIdx((prev) => {
       const current = prev === null || prev < 0 || prev >= monthsList.length ? monthsList.length - 1 : prev;
       return Math.min(monthsList.length - 1, current + 1);
@@ -562,6 +778,13 @@ const SpendRecentExpensesCard: React.FC<{
   };
 
   const currentMonthStr = monthsList[effectiveMonthIdx] || getLocalYearMonth();
+
+  // Reset vertical scroll position to top when switching months or toggling Needs Review filter
+  React.useEffect(() => {
+    if (listScrollRef.current) {
+      listScrollRef.current.scrollTop = 0;
+    }
+  }, [currentMonthStr, filterNeedsReview]);
 
   const monthlyTransactions = React.useMemo(() => {
     const rawTxs = eligibleTransactions.filter((t: any) => t.date && t.date.startsWith(currentMonthStr));
@@ -628,7 +851,6 @@ const SpendRecentExpensesCard: React.FC<{
   React.useEffect(() => {
     if (filterNeedsReview && unsureCount === 0) {
       setFilterNeedsReview(false);
-      setPageIndex(0);
     }
   }, [filterNeedsReview, unsureCount]);
 
@@ -770,20 +992,14 @@ const SpendRecentExpensesCard: React.FC<{
   };
 
   const headerTitle = `${formatMonthNameOnly(currentMonthStr)} Transactions`;
-  const visibleItemLimit = isH1 ? 1 : isH2 ? 2 : isH3 ? 3 : 5;
-  const totalPages = Math.max(1, Math.ceil(activeTransactions.length / visibleItemLimit));
-  const safePageIndex = Math.min(pageIndex, totalPages - 1);
-  const pageStart = safePageIndex * visibleItemLimit;
-  const pagedTransactions = activeTransactions.slice(pageStart, pageStart + visibleItemLimit);
-  // On desktop fixed-height cards, focus to the active editing row on compact heights or when All 15 tags are expanded so zero rows/footers ever clip.
-  const shouldFocusEditingRowOnDesktop =
-    !props.isMobile &&
-    Boolean(editingTxId) &&
-    (isH1 || isH2 || isGridExpandedAll) &&
-    pagedTransactions.some((t: any, i: number) => String(t.id || i) === editingTxId);
-  const visibleTransactions = shouldFocusEditingRowOnDesktop
-    ? pagedTransactions.filter((t: any, i: number) => String(t.id || i) === editingTxId)
-    : pagedTransactions;
+  const visibleTransactions = isH1 ? activeTransactions.slice(0, 1) : activeTransactions;
+
+  const revealRowInScroll = (rowEl: HTMLElement | null) => {
+    if (!rowEl || isH1) return;
+    window.requestAnimationFrame(() => {
+      rowEl.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    });
+  };
 
   return (
     <div
@@ -864,7 +1080,6 @@ const SpendRecentExpensesCard: React.FC<{
               }
               onClick={() => {
                 setFilterNeedsReview((prev) => !prev);
-                setPageIndex(0);
                 setEditingTxId(null);
                 setIsGridExpandedAll(false);
               }}
@@ -922,7 +1137,7 @@ const SpendRecentExpensesCard: React.FC<{
         </div>
       </div>
 
-      {/* Transaction List with Responsive Wrapping Tag Grid (zero popups, zero horizontal/vertical scroll) */}
+      {/* Scrollable Monthly Transaction List with Inline Wrapping Tag Grid (zero popups, zero pagination arrows) */}
       <div className="flex-1 min-h-0 overflow-hidden flex flex-col justify-between min-w-0">
         {activeTransactions.length === 0 ? (
           <div className={clsx('text-center text-xs text-[var(--pf-ink-muted)] my-auto', isH1 ? 'py-1' : 'py-6')}>
@@ -930,7 +1145,23 @@ const SpendRecentExpensesCard: React.FC<{
           </div>
         ) : (
           <>
-            <div className="divide-y divide-[var(--pf-border)] md:my-auto min-w-0 overflow-hidden">
+            <div
+              ref={listScrollRef}
+              data-allow-vertical-scroll={!isH1 ? 'true' : undefined}
+              className={clsx(
+                'divide-y divide-[var(--pf-border)] min-w-0',
+                isH1
+                  ? 'overflow-hidden'
+                  : clsx(
+                      'flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain card-scroll-container pr-1',
+                      isH2
+                        ? 'max-h-[240px] md:max-h-none'
+                        : isH3
+                          ? 'max-h-[340px] md:max-h-none'
+                          : 'max-h-[460px] md:max-h-none'
+                    )
+              )}
+            >
               {visibleTransactions.map((tx: any, idx: number) => {
                 const txId = String(tx.id || idx);
                 const isPositive = Number(tx.amount) > 0;
@@ -947,9 +1178,14 @@ const SpendRecentExpensesCard: React.FC<{
                 return (
                   <div
                     key={txId}
-                    onClick={() => {
+                    onClick={(e) => {
+                      const rowEl = e.currentTarget;
                       setIsGridExpandedAll(false);
-                      setEditingTxId((curr) => (curr === txId ? null : txId));
+                      setEditingTxId((curr) => {
+                        const next = curr === txId ? null : txId;
+                        if (next) revealRowInScroll(rowEl);
+                        return next;
+                      });
                     }}
                     className={clsx(
                       'px-1.5 rounded-lg transition-colors cursor-pointer group min-w-0',
@@ -1017,8 +1253,10 @@ const SpendRecentExpensesCard: React.FC<{
                           title="Click to re-tag inline"
                           onClick={(e) => {
                             e.stopPropagation();
+                            const rowEl = e.currentTarget.closest('[data-allow-vertical-scroll="true"] > div') as HTMLElement | null;
                             setIsGridExpandedAll(false);
                             setEditingTxId(txId);
+                            revealRowInScroll(rowEl);
                           }}
                           className={clsx(
                             'inline-flex items-center gap-1.5 md:gap-1 min-h-[30px] px-2.5 py-1 rounded-md text-xs font-medium md:min-h-0 md:px-1.5 md:py-0.5 md:rounded md:text-[10px] border shrink-0 whitespace-nowrap transition-all cursor-pointer hover:border-[var(--pf-border-strong)] hover:brightness-110 active:scale-[0.97]',
@@ -1040,55 +1278,27 @@ const SpendRecentExpensesCard: React.FC<{
               })}
             </div>
 
-            {!isH1 && activeTransactions.length > visibleItemLimit && (
+            {!isH1 && (
               <div className="mt-1 pt-1 border-t border-[var(--pf-border)] w-full flex items-center justify-between gap-2 text-[11px] text-[var(--pf-ink-muted)] shrink-0 tabular-nums min-w-0">
                 <span className="truncate min-w-0">
-                  Showing {pageStart + 1}–{pageStart + pagedTransactions.length} of {activeTransactions.length}{' '}
-                  {filterNeedsReview ? 'to review' : 'expenses'}
+                  {activeTransactions.length}{' '}
+                  {filterNeedsReview
+                    ? 'to review'
+                    : activeTransactions.length === 1
+                      ? 'expense'
+                      : 'expenses'}
                 </span>
-                <div className="flex items-center gap-1.5 shrink-0">
-                  {totalPages > 1 && (
-                    <div className="inline-flex items-center gap-0.5">
-                      <button
-                        type="button"
-                        aria-label="Previous expenses page"
-                        disabled={safePageIndex <= 0}
-                        onClick={() => {
-                          setEditingTxId(null);
-                          setPageIndex((p) => Math.max(0, p - 1));
-                        }}
-                        className="p-0.5 rounded text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] hover:bg-[var(--pf-surface-alt)] disabled:opacity-30 cursor-pointer disabled:cursor-not-allowed transition-colors"
-                        title="Previous items"
-                      >
-                        <ChevronLeft className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        aria-label="Next expenses page"
-                        disabled={safePageIndex >= totalPages - 1}
-                        onClick={() => {
-                          setEditingTxId(null);
-                          setPageIndex((p) => Math.min(totalPages - 1, p + 1));
-                        }}
-                        className="p-0.5 rounded text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] hover:bg-[var(--pf-surface-alt)] disabled:opacity-30 cursor-pointer disabled:cursor-not-allowed transition-colors"
-                        title="Next items"
-                      >
-                        <ChevronRight className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setBulkTaggingInitialMode('table');
-                      setIsBulkTaggingOpen(true);
-                    }}
-                    className="text-[var(--pf-pos-ink)] hover:opacity-85 font-medium inline-flex items-center gap-1 shrink-0 whitespace-nowrap cursor-pointer transition-opacity"
-                  >
-                    <span>View All</span>
-                    <ExternalLink className="w-3 h-3" />
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setBulkTaggingInitialMode('table');
+                    setIsBulkTaggingOpen(true);
+                  }}
+                  className="text-[var(--pf-pos-ink)] hover:opacity-85 font-medium inline-flex items-center gap-1 shrink-0 whitespace-nowrap cursor-pointer transition-opacity"
+                >
+                  <span>View All</span>
+                  <ExternalLink className="w-3 h-3" />
+                </button>
               </div>
             )}
           </>

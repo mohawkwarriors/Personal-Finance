@@ -129,6 +129,20 @@ export const CARD_DESIGN_RULES = {
   },
 
   /**
+   * Monthly transaction list card rules (`SpendRecentExpensesCard`, `RentalTaggedExpensesCard`,
+   * and any future transaction ledger cards).
+   * - `allowScrollableMonthList: true`: Transaction list containers explicitly marked with
+   *   `data-allow-vertical-scroll="true"` may vertically scroll (`.card-scroll-container`) so
+   *   users can browse an entire month's transactions naturally without pagination.
+   * - `forbidPaginationArrows: true`: Never render footer page-stepping `<` `>` arrow buttons
+   *   on transaction list cards.
+   */
+  transactionList: {
+    allowScrollableMonthList: true,
+    forbidPaginationArrows: true,
+  },
+
+  /**
    * Hard invariants enforced by automated checks (`check:cards` & `audit:cards`).
    */
   invariants: {

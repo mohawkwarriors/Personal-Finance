@@ -23,6 +23,8 @@ const mobileSingleColumn = /singleColumnStack:\s*true/.test(rulesSrc);
 const categoryPieMinHeight = Number(rulesSrc.match(/pieChartMinHeight:\s*(\d+)/)?.[1] || 3);
 const showAccountAvailableBalance = /showAvailableBalance:\s*true/.test(rulesSrc);
 const forbidTxRowDetailPopup = /forbidRowDetailPopup:\s*true/.test(rulesSrc);
+const allowScrollableTxMonthList = /allowScrollableMonthList:\s*true/.test(rulesSrc);
+const forbidTxPaginationArrows = /forbidPaginationArrows:\s*true/.test(rulesSrc);
 
 const CARD_BREAKDOWN_FILE = path.join(ROOT, 'src', 'components', 'cards', 'CardCategoryBreakdown.tsx');
 const INLINE_PILL_RAIL_FILE = path.join(ROOT, 'src', 'components', 'cards', 'InlineCategoryPillRail.tsx');
@@ -93,9 +95,13 @@ for (const file of files) {
     const line = lines[i];
     const ln = i + 1;
 
-    // Rule A: Zero Nested Vertical Scroll in card bodies (outside portals/modals)
+    // Rule A: Zero Nested Vertical Scroll in card bodies (outside portals/modals or explicit transaction lists)
     if (zeroNestedScroll && /\b(overflow-y-(?:auto|scroll)|overflow-auto|overflow-scroll)\b/.test(line)) {
-      if (!isInsidePortalOrModal(lines, i)) {
+      const tagCtx = lines.slice(Math.max(0, i - 10), Math.min(lines.length, i + 4)).join('\n');
+      const isAllowedTxScroll =
+        allowScrollableTxMonthList &&
+        /data-allow-vertical-scroll=(?:"true"|\{[^}]*['"]true['"])/.test(tagCtx);
+      if (!isInsidePortalOrModal(lines, i) && !isAllowedTxScroll) {
         addViolation(
           file,
           ln,
@@ -197,6 +203,19 @@ for (const file of files) {
         `CARD_DESIGN_RULES.transactionTagging.zeroHorizontalScroll is true; InlineCategoryPillRail must use a responsive wrapping grid instead of overflow-x-auto.`
       );
     }
+
+    // Rule K: When CARD_DESIGN_RULES.transactionList.forbidPaginationArrows === true, forbid page-stepping arrows on transaction lists
+    if (
+      forbidTxPaginationArrows &&
+      /aria-label=["'](?:Previous|Next) (?:rental )?expenses page["']/.test(line)
+    ) {
+      addViolation(
+        file,
+        ln,
+        'TX_LIST_NO_PAGINATION_ARROWS',
+        `CARD_DESIGN_RULES.transactionList.forbidPaginationArrows is true; use a scrollable month container instead of pagination arrow buttons.`
+      );
+    }
   }
 }
 
@@ -225,7 +244,7 @@ if (mobileSingleColumn) {
   }
 }
 
-console.log(`\nCard Rules Check (${files.length} files scanned | showDots=${statStripShowDots} | mobileSingleColumn=${mobileSingleColumn} | categoryPieMinH=${categoryPieMinHeight} | accountAvail=${showAccountAvailableBalance} | inlineTagging=${forbidTxRowDetailPopup})`);
+console.log(`\nCard Rules Check (${files.length} files scanned | showDots=${statStripShowDots} | mobileSingleColumn=${mobileSingleColumn} | categoryPieMinH=${categoryPieMinHeight} | accountAvail=${showAccountAvailableBalance} | inlineTagging=${forbidTxRowDetailPopup} | txScroll=${allowScrollableTxMonthList})`);
 console.log(`  Violations: ${violations.length}`);
 if (warnings.length > 0) {
   console.log(`  Warnings:   ${warnings.length}`);

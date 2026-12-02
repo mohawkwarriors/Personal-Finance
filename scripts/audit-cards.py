@@ -147,8 +147,9 @@ INSPECT_JS = r"""
       const r = el.getBoundingClientRect();
       if (r.width === 0 || r.height === 0) continue;
 
-      // 2a. Nested vertical scrollbar check
-      if ((st.overflowY === 'auto' || st.overflowY === 'scroll') && el.scrollHeight > el.clientHeight + 2) {
+      // 2a. Nested vertical scrollbar check (exempt explicit transaction list scroll containers)
+      const isAllowedVertScroll = el.getAttribute('data-allow-vertical-scroll') === 'true';
+      if (!isAllowedVertScroll && (st.overflowY === 'auto' || st.overflowY === 'scroll') && el.scrollHeight > el.clientHeight + 2) {
         if (!nestedScrollSample) {
           nestedScrollSample = `${el.tagName.toLowerCase()} scrollH=${Math.round(el.scrollHeight)} clientH=${Math.round(el.clientHeight)}`;
         }
@@ -159,10 +160,13 @@ INSPECT_JS = r"""
         n => n.nodeType === 3 && n.textContent && n.textContent.trim().length > 0
       );
       if (hasDirectText || el.tagName === 'BUTTON') {
-        const bottomOver = r.bottom - (cardRect.bottom - 1);
-        if (bottomOver > maxClipPx) {
-          maxClipPx = bottomOver;
-          clipSample = `"${(el.textContent || '').trim().slice(0, 40)}" (+${bottomOver.toFixed(1)}px past bottom)`;
+        const inVertScroll = Boolean(el.closest('[data-allow-vertical-scroll="true"]'));
+        if (!inVertScroll) {
+          const bottomOver = r.bottom - (cardRect.bottom - 1);
+          if (bottomOver > maxClipPx) {
+            maxClipPx = bottomOver;
+            clipSample = `"${(el.textContent || '').trim().slice(0, 40)}" (+${bottomOver.toFixed(1)}px past bottom)`;
+          }
         }
         const inHorizScroll = Boolean(el.closest('.overflow-x-auto, .overflow-x-scroll'));
         if (!inHorizScroll) {

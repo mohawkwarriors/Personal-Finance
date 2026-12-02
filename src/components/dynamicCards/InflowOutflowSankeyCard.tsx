@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useMemo, useState } from 'react';
-import { GitFork, Calendar, Clock } from 'lucide-react';
+import { GitFork, Calendar, Clock, Layers } from 'lucide-react';
 import clsx from 'clsx';
 import {
   CardHeight,
@@ -27,7 +27,7 @@ import { RentalProperty } from '../../types/rental';
 import { useChartReplayWave } from '../../lib/motionConfig';
 import { calculateRentalMetrics, loadRentalProperties } from '../../lib/rentalStorage';
 
-type SankeyPeriodMode = 'live' | '12m';
+type SankeyPeriodMode = 'live' | '12m' | '12m_total';
 
 interface InflowOutflowSankeyCardProps {
   cardHeight: CardHeight;
@@ -285,6 +285,7 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
       let passiveYieldIncome = 0;
       let bankRentalIncome = 0;
       let netInvestedMonthly = 0;
+      let rentalMultiplier = 1;
       let rawCategories: Array<{ category: string; amount: number }> = [];
       let activeMonthsLabel = '';
 
@@ -347,7 +348,8 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
         );
         netInvestedMonthly = invFlow.netInvested;
       } else {
-        // 12-Month Trailing Average window aligned with MonthlyBurnRateCard
+        // Trailing 12-Month window (Monthly Avg or Cumulative Total) aligned with MonthlyBurnRateCard
+        const isCumulativeTotal = periodMode === '12m_total';
         const oneYearStart = new Date(currentYear, currentMonth - 11, 1, 0, 0, 0, 0);
         const endOfCurrentMonth = new Date(currentYear, currentMonth + 1, 0, 23, 59, 59, 999);
 
@@ -361,10 +363,11 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
 
         rawCategories = trailingBurn.categories.map((c) => ({
           category: c.category,
-          amount: c.monthlyAvg,
+          amount: isCumulativeTotal ? c.total : c.monthlyAvg,
         }));
 
         const unifiedMonthsCount = Math.max(1, trailingBurn.monthsCount);
+        rentalMultiplier = isCumulativeTotal ? unifiedMonthsCount : 1;
 
         // 2. Trailing 12M Inflows
         let trailingIncomeTxs = allIncomeTxs.filter((tx: any) => {
@@ -410,21 +413,29 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
           )
         );
 
-        // Divide each earner's regular payroll by their own active payroll months (so a recently linked
-        // spouse account isn't diluted across earlier unlinked months), while dividing passive yield,
-        // bank rental income, expenses, and investments by the shared household window denominator.
-        saahirIncome =
-          saahirSum > 0
-            ? saahirSum / Math.max(1, Math.min(unifiedMonthsCount, saahirMonths.size || allActiveIncomeMonths))
-            : 0;
-        yasmeenIncome =
-          yasmeenSum > 0
-            ? yasmeenSum / Math.max(1, Math.min(unifiedMonthsCount, yasmeenMonths.size || allActiveIncomeMonths))
-            : 0;
-        passiveYieldIncome = passiveSum > 0 ? passiveSum / unifiedMonthsCount : 0;
-        bankRentalIncome = bankRentalSum > 0 ? bankRentalSum / unifiedMonthsCount : 0;
+        if (isCumulativeTotal) {
+          // Exact cumulative dollar totals across the trailing 12-month window
+          saahirIncome = saahirSum;
+          yasmeenIncome = yasmeenSum;
+          passiveYieldIncome = passiveSum;
+          bankRentalIncome = bankRentalSum;
+        } else {
+          // Divide each earner's regular payroll by their own active payroll months (so a recently linked
+          // spouse account isn't diluted across earlier unlinked months), while dividing passive yield,
+          // bank rental income, expenses, and investments by the shared household window denominator.
+          saahirIncome =
+            saahirSum > 0
+              ? saahirSum / Math.max(1, Math.min(unifiedMonthsCount, saahirMonths.size || allActiveIncomeMonths))
+              : 0;
+          yasmeenIncome =
+            yasmeenSum > 0
+              ? yasmeenSum / Math.max(1, Math.min(unifiedMonthsCount, yasmeenMonths.size || allActiveIncomeMonths))
+              : 0;
+          passiveYieldIncome = passiveSum > 0 ? passiveSum / unifiedMonthsCount : 0;
+          bankRentalIncome = bankRentalSum > 0 ? bankRentalSum / unifiedMonthsCount : 0;
+        }
 
-        // 3. Trailing 12M Net Investment Contributions over the exact same window & unified divisor
+        // 3. Trailing 12M Net Investment Contributions over the exact same window
         let invFlow = calculateInvestmentCashflow(
           sanitizedTxs,
           oneYearStart,
@@ -443,16 +454,28 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
             classifications
           );
         }
-        netInvestedMonthly = invFlow.netInvested / unifiedMonthsCount;
+        netInvestedMonthly = isCumulativeTotal
+          ? invFlow.netInvested
+          : invFlow.netInvested / unifiedMonthsCount;
 
-        activeMonthsLabel =
-          unifiedMonthsCount >= 12
-            ? '12-Mo Monthly Avg'
-            : `${unifiedMonthsCount}-Mo Trailing Avg`;
+        if (isCumulativeTotal) {
+          activeMonthsLabel =
+            unifiedMonthsCount >= 12
+              ? 'Past 12 Months Total'
+              : `${unifiedMonthsCount}-Mo Trailing Total`;
+        } else {
+          activeMonthsLabel =
+            unifiedMonthsCount >= 12
+              ? '12-Mo Monthly Avg'
+              : `${unifiedMonthsCount}-Mo Trailing Avg`;
+        }
       }
 
       // Deduplicate rental income between Rental Tab config and bank feed
-      const effectiveRentalIncome = Math.max(configuredRentalMonthlyIncome, bankRentalIncome);
+      const effectiveRentalIncome = Math.max(
+        configuredRentalMonthlyIncome * rentalMultiplier,
+        bankRentalIncome
+      );
 
       // Build Left-Side Inflow Sources
       const rawInflows: Array<{
@@ -793,6 +816,7 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
     }, [inflowItems, outflowItems, isH2, isH4, isSmall, sankeyUid, totalFlowVolume]);
 
     const title = customTitle || 'Household Cashflow Sankey';
+    const unitSuffix = periodMode === '12m_total' ? '' : '/mo';
 
     return (
       <div
@@ -801,8 +825,15 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
           padding
         )}
       >
-        {/* Streamlined Single-Row Header: Title + Inline KPI Summary + Live/12M Toggle */}
-        <div className={clsx("flex items-center justify-between gap-2 shrink-0 min-w-0", !isH1 && "mb-1")}>
+        {/* Streamlined Header: Single-Row at @card-wide+, Stacked with 3-Segment Control on Narrow/Mobile */}
+        <div
+          className={clsx(
+            'shrink-0 min-w-0',
+            isH1
+              ? 'flex items-center justify-between gap-2'
+              : 'flex flex-col @card-wide:flex-row @card-wide:items-center @card-wide:justify-between gap-1.5 @card-wide:gap-2 mb-1'
+          )}
+        >
           <div className="flex items-center gap-2 min-w-0 flex-1">
             <div className={clsx("rounded-lg bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center shrink-0", isH1 ? "w-6 h-6" : "w-7 h-7")}>
               <GitFork className="w-3.5 h-3.5 text-emerald-400 rotate-90" />
@@ -818,18 +849,23 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
                 </span>
               </div>
               {!isH1 && (
-                <div className="hidden @card-std:flex items-center gap-2 text-[11px] sm:text-xs tabular-nums mt-0.5 min-w-0 overflow-hidden whitespace-nowrap">
+                <div
+                  className={clsx(
+                    'items-center gap-2 text-[11px] sm:text-xs tabular-nums mt-0.5 min-w-0 overflow-hidden whitespace-nowrap',
+                    isH2 ? 'hidden @card-wide:flex' : 'hidden @card-std:flex'
+                  )}
+                >
                   <span className="text-[#A1A1AA] truncate">
                     In{' '}
                     <strong className="text-emerald-400 font-semibold kpi-value">
-                      +${Math.round(totalInflow).toLocaleString()}/mo
+                      +${Math.round(totalInflow).toLocaleString()}{unitSuffix}
                     </strong>
                   </span>
                   <span aria-hidden="true" className="text-zinc-700 shrink-0">·</span>
                   <span className="text-[#A1A1AA] truncate">
                     Spend{' '}
                     <strong className="text-rose-400 font-semibold kpi-value">
-                      -${Math.round(totalExpenses).toLocaleString()}/mo
+                      -${Math.round(totalExpenses).toLocaleString()}{unitSuffix}
                     </strong>
                   </span>
                   {totalInvested > 1 && (
@@ -838,7 +874,7 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
                       <span>
                         Inv{' '}
                         <strong className="text-sky-400 font-semibold kpi-value">
-                          ${Math.round(totalInvested).toLocaleString()}/mo
+                          ${Math.round(totalInvested).toLocaleString()}{unitSuffix}
                         </strong>
                       </span>
                     </span>
@@ -854,7 +890,7 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
                         )}
                       >
                         {totalWealthSaved >= 0 ? '+' : '-'}$
-                        {Math.abs(Math.round(totalWealthSaved)).toLocaleString()}/mo ({savingsRatePct.toFixed(0)}%)
+                        {Math.abs(Math.round(totalWealthSaved)).toLocaleString()}{unitSuffix} ({savingsRatePct.toFixed(0)}%)
                       </strong>
                     </span>
                   </span>
@@ -863,13 +899,13 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
             </div>
           </div>
 
-          {/* Segmented Toggle: Live (Rolling 1M) vs 12M Average */}
+          {/* Segmented Toggle: Live (Rolling 1M) vs 12M Average vs 12M Total */}
           {isH1 ? (
             <span className="hidden @card-narrow:inline-flex text-[10px] font-medium px-1.5 py-0.5 rounded-[4px] bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] text-[var(--pf-ink-muted)] shrink-0">
-              {periodMode === 'live' ? '1M' : '12M'}
+              {periodMode === 'live' ? '1M' : periodMode === '12m_total' ? '12M Total' : '12M'}
             </span>
           ) : (
-            <div className="inline-flex items-center p-0.5 rounded-xl bg-[#18181B] border border-[#27272A] shrink-0 max-w-full overflow-x-auto no-scrollbar">
+            <div className="grid grid-cols-3 @card-wide:inline-flex items-center p-0.5 rounded-xl bg-[#18181B] border border-[#27272A] shrink-0 max-w-full overflow-x-auto no-scrollbar">
               <button
                 type="button"
                 aria-pressed={periodMode === 'live'}
@@ -878,14 +914,14 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
                   setHoveredNodeId(null);
                 }}
                 className={clsx(
-                  'px-2 py-0.5 sm:py-1 rounded-lg text-[10px] sm:text-[11px] font-medium transition-colors flex items-center gap-1 cursor-pointer whitespace-nowrap',
+                  'px-2 py-0.5 sm:py-1 rounded-lg text-[10px] sm:text-[11px] font-medium transition-colors flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap',
                   periodMode === 'live'
                     ? 'bg-emerald-500 text-black font-semibold shadow-xs'
                     : 'text-[#A1A1AA] hover:text-[#F4F4F5]'
                 )}
                 title="Show rolling 1-month live inflows, spending, and investment contributions"
               >
-                <Clock className="w-3 h-3 hidden @card-std:inline shrink-0" />
+                <Clock className="w-3 h-3 hidden @card-wide:inline shrink-0" />
                 <span>{isH2 ? '1M' : 'Live (1M)'}</span>
               </button>
               <button
@@ -896,15 +932,33 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
                   setHoveredNodeId(null);
                 }}
                 className={clsx(
-                  'px-2 py-0.5 sm:py-1 rounded-lg text-[10px] sm:text-[11px] font-medium transition-colors flex items-center gap-1 cursor-pointer whitespace-nowrap',
+                  'px-2 py-0.5 sm:py-1 rounded-lg text-[10px] sm:text-[11px] font-medium transition-colors flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap',
                   periodMode === '12m'
                     ? 'bg-emerald-500 text-black font-semibold shadow-xs'
                     : 'text-[#A1A1AA] hover:text-[#F4F4F5]'
                 )}
                 title="Show trailing 12-month monthly average inflows, spending, and investment contributions"
               >
-                <Calendar className="w-3 h-3 hidden @card-std:inline shrink-0" />
+                <Calendar className="w-3 h-3 hidden @card-wide:inline shrink-0" />
                 <span>12M Avg</span>
+              </button>
+              <button
+                type="button"
+                aria-pressed={periodMode === '12m_total'}
+                onClick={() => {
+                  setPeriodMode('12m_total');
+                  setHoveredNodeId(null);
+                }}
+                className={clsx(
+                  'px-2 py-0.5 sm:py-1 rounded-lg text-[10px] sm:text-[11px] font-medium transition-colors flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap',
+                  periodMode === '12m_total'
+                    ? 'bg-emerald-500 text-black font-semibold shadow-xs'
+                    : 'text-[#A1A1AA] hover:text-[#F4F4F5]'
+                )}
+                title="Show cumulative total cashflow across the past 12 months"
+              >
+                <Layers className="w-3 h-3 hidden @card-wide:inline shrink-0" />
+                <span>12M Total</span>
               </button>
             </div>
           )}
@@ -1143,7 +1197,7 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
                 <div className="space-y-1">
                   <div className="flex items-center justify-between text-[10px] uppercase tracking-wider font-semibold text-[var(--pf-ink-muted)]">
                     <span>Inflows</span>
-                    <span className="text-[var(--pf-pos-ink)] tabular-nums">+${Math.round(totalInflow).toLocaleString()}/mo</span>
+                    <span className="text-[var(--pf-pos-ink)] tabular-nums">+${Math.round(totalInflow).toLocaleString()}{unitSuffix}</span>
                   </div>
                   <div className="space-y-1">
                     {inflowItems.map((item) => {
@@ -1432,7 +1486,7 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
                           fontWeight={700}
                           className="kpi-value"
                         >
-                          ${Math.round(node.amount).toLocaleString()}/mo ({node.pct.toFixed(0)}%)
+                          ${Math.round(node.amount).toLocaleString()}{unitSuffix} ({node.pct.toFixed(0)}%)
                         </text>
                       </>
                     )}

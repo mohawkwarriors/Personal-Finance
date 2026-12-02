@@ -62,13 +62,13 @@ export const RentalTaggedExpensesCard: React.FC<RentalTaggedExpensesCardProps> =
   const isH3 = height === 3;
 
   const cardRootRef = useRef<HTMLDivElement | null>(null);
+  const listScrollRef = useRef<HTMLDivElement | null>(null);
   const feedbackTimerRef = useRef<number | null>(null);
 
   const [scope, setScope] = useState<'all' | 'month'>('all');
   const [selectedMonthIdx, setSelectedMonthIdx] = useState<number | null>(null);
-  const [pageIndex, setPageIndex] = useState(0);
   const [editingTxId, setEditingTxId] = useState<string | null>(null);
-  const [isGridExpandedAll, setIsGridExpandedAll] = useState(false);
+  const [, setIsGridExpandedAll] = useState(false);
   const [updatingTxId, setUpdatingTxId] = useState<string | null>(null);
   const [optimisticMovedOut, setOptimisticMovedOut] = useState<Record<string, AppCategory>>({});
   const [rulesTick, setRulesTick] = useState(0);
@@ -282,20 +282,14 @@ export const RentalTaggedExpensesCard: React.FC<RentalTaggedExpensesCardProps> =
     );
   }
 
-  const visibleItemLimit = isH2 ? 2 : isH3 ? 3 : 5;
-  const totalPages = Math.max(1, Math.ceil(scopedTransactions.length / visibleItemLimit));
-  const safePageIndex = Math.min(pageIndex, totalPages - 1);
-  const pageStart = safePageIndex * visibleItemLimit;
-  const pagedTransactions = scopedTransactions.slice(pageStart, pageStart + visibleItemLimit);
+  const visibleTransactions = scopedTransactions;
 
-  const shouldFocusEditingRowOnDesktop =
-    !isMobile &&
-    Boolean(editingTxId) &&
-    (isH2 || isGridExpandedAll) &&
-    pagedTransactions.some((t: any, i: number) => String(t.id || i) === editingTxId);
-  const visibleTransactions = shouldFocusEditingRowOnDesktop
-    ? pagedTransactions.filter((t: any, i: number) => String(t.id || i) === editingTxId)
-    : pagedTransactions;
+  const revealRowInScroll = (rowEl: HTMLElement | null) => {
+    if (!rowEl) return;
+    window.requestAnimationFrame(() => {
+      rowEl.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    });
+  };
 
   const rentalBadgeStyle = getCategoryStyle('Rental Property Expenses');
 
@@ -369,8 +363,8 @@ export const RentalTaggedExpensesCard: React.FC<RentalTaggedExpensesCardProps> =
               type="button"
               onClick={() => {
                 setScope('all');
-                setPageIndex(0);
                 setEditingTxId(null);
+                if (listScrollRef.current) listScrollRef.current.scrollTop = 0;
               }}
               className={clsx(
                 'px-2 py-0.5 rounded-md font-medium transition-colors cursor-pointer',
@@ -386,8 +380,8 @@ export const RentalTaggedExpensesCard: React.FC<RentalTaggedExpensesCardProps> =
               disabled={monthsList.length === 0}
               onClick={() => {
                 setScope('month');
-                setPageIndex(0);
                 setEditingTxId(null);
+                if (listScrollRef.current) listScrollRef.current.scrollTop = 0;
               }}
               className={clsx(
                 'px-2 py-0.5 rounded-md font-medium transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed',
@@ -408,8 +402,8 @@ export const RentalTaggedExpensesCard: React.FC<RentalTaggedExpensesCardProps> =
                 disabled={effectiveMonthIdx <= 0}
                 onClick={() => {
                   setEditingTxId(null);
-                  setPageIndex(0);
                   setSelectedMonthIdx(Math.max(0, effectiveMonthIdx - 1));
+                  if (listScrollRef.current) listScrollRef.current.scrollTop = 0;
                 }}
                 className="p-1 rounded-lg bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed"
               >
@@ -421,8 +415,8 @@ export const RentalTaggedExpensesCard: React.FC<RentalTaggedExpensesCardProps> =
                 disabled={effectiveMonthIdx >= monthsList.length - 1}
                 onClick={() => {
                   setEditingTxId(null);
-                  setPageIndex(0);
                   setSelectedMonthIdx(Math.min(monthsList.length - 1, effectiveMonthIdx + 1));
+                  if (listScrollRef.current) listScrollRef.current.scrollTop = 0;
                 }}
                 className="p-1 rounded-lg bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed"
               >
@@ -433,7 +427,7 @@ export const RentalTaggedExpensesCard: React.FC<RentalTaggedExpensesCardProps> =
         </div>
       </div>
 
-      {/* Band 2: Tagged Rental Property Transactions (zero nested vertical scroll) */}
+      {/* Band 2: Scrollable Tagged Rental Property Transactions (zero pagination arrows) */}
       <div className="flex-1 min-h-0 overflow-hidden flex flex-col justify-between min-w-0">
         {scopedTransactions.length === 0 ? (
           <div className="my-auto py-4 px-2 text-center space-y-2">
@@ -453,7 +447,18 @@ export const RentalTaggedExpensesCard: React.FC<RentalTaggedExpensesCardProps> =
           </div>
         ) : (
           <>
-            <div className="divide-y divide-[var(--pf-border)] md:my-auto min-w-0 overflow-hidden">
+            <div
+              ref={listScrollRef}
+              data-allow-vertical-scroll="true"
+              className={clsx(
+                'divide-y divide-[var(--pf-border)] min-w-0 flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain card-scroll-container pr-1',
+                isH2
+                  ? 'max-h-[240px] md:max-h-none'
+                  : isH3
+                    ? 'max-h-[340px] md:max-h-none'
+                    : 'max-h-[460px] md:max-h-none'
+              )}
+            >
               {visibleTransactions.map((tx: any, idx: number) => {
                 const txId = String(tx.id || idx);
                 const isPositive = Number(tx.amount) > 0;
@@ -464,9 +469,14 @@ export const RentalTaggedExpensesCard: React.FC<RentalTaggedExpensesCardProps> =
                 return (
                   <div
                     key={txId}
-                    onClick={() => {
+                    onClick={(e) => {
+                      const rowEl = e.currentTarget;
                       setIsGridExpandedAll(false);
-                      setEditingTxId((curr) => (curr === txId ? null : txId));
+                      setEditingTxId((curr) => {
+                        const next = curr === txId ? null : txId;
+                        if (next) revealRowInScroll(rowEl);
+                        return next;
+                      });
                     }}
                     className={clsx(
                       'px-1.5 rounded-lg transition-colors cursor-pointer group min-w-0',
@@ -526,8 +536,10 @@ export const RentalTaggedExpensesCard: React.FC<RentalTaggedExpensesCardProps> =
                           title="Click to re-tag (moves back to Spending if changed)"
                           onClick={(e) => {
                             e.stopPropagation();
+                            const rowEl = e.currentTarget.closest('[data-allow-vertical-scroll="true"] > div') as HTMLElement | null;
                             setIsGridExpandedAll(false);
                             setEditingTxId(txId);
+                            revealRowInScroll(rowEl);
                           }}
                           className={clsx(
                             'inline-flex items-center gap-1.5 md:gap-1 min-h-[30px] px-2.5 py-1 rounded-md text-xs font-medium md:min-h-0 md:px-1.5 md:py-0.5 md:rounded md:text-[10px] border shrink-0 whitespace-nowrap transition-all cursor-pointer hover:border-[var(--pf-border-strong)] hover:brightness-110 active:scale-[0.97]',
@@ -549,57 +561,22 @@ export const RentalTaggedExpensesCard: React.FC<RentalTaggedExpensesCardProps> =
               })}
             </div>
 
-            {/* Band 4: Footer */}
+            {/* Band 4: Footer (zero pagination arrows) */}
             <div className="mt-1 pt-1 border-t border-[var(--pf-border)] w-full flex items-center justify-between gap-2 text-[11px] text-[var(--pf-ink-muted)] shrink-0 tabular-nums min-w-0">
               <span className="truncate min-w-0">
-                {scopedTransactions.length > visibleItemLimit
-                  ? `Showing ${pageStart + 1}–${pageStart + pagedTransactions.length} of ${scopedTransactions.length} rental expenses`
-                  : `Tap any row to re-tag back to Spending`}
+                {scopedTransactions.length}{' '}
+                {scopedTransactions.length === 1 ? 'rental expense' : 'rental expenses'} · Tap any row to re-tag
               </span>
-              <div className="flex items-center gap-1.5 shrink-0">
-                {totalPages > 1 && (
-                  <div className="inline-flex items-center gap-0.5">
-                    <button
-                      type="button"
-                      aria-label="Previous rental expenses page"
-                      disabled={safePageIndex <= 0}
-                      onClick={() => {
-                        setEditingTxId(null);
-                        setIsGridExpandedAll(false);
-                        setPageIndex((p) => Math.max(0, p - 1));
-                      }}
-                      className="p-0.5 rounded text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] hover:bg-[var(--pf-surface-alt)] disabled:opacity-30 cursor-pointer disabled:cursor-not-allowed transition-colors"
-                      title="Previous items"
-                    >
-                      <ChevronLeft className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      aria-label="Next rental expenses page"
-                      disabled={safePageIndex >= totalPages - 1}
-                      onClick={() => {
-                        setEditingTxId(null);
-                        setIsGridExpandedAll(false);
-                        setPageIndex((p) => Math.min(totalPages - 1, p + 1));
-                      }}
-                      className="p-0.5 rounded text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] hover:bg-[var(--pf-surface-alt)] disabled:opacity-30 cursor-pointer disabled:cursor-not-allowed transition-colors"
-                      title="Next items"
-                    >
-                      <ChevronRight className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                )}
-                {setActiveTab && (
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab('spending')}
-                    className="text-[var(--pf-pos-ink)] hover:opacity-85 font-medium inline-flex items-center gap-0.5 shrink-0 whitespace-nowrap cursor-pointer transition-opacity"
-                  >
-                    <span>Spending</span>
-                    <ArrowUpRight className="w-3 h-3" />
-                  </button>
-                )}
-              </div>
+              {setActiveTab && (
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('spending')}
+                  className="text-[var(--pf-pos-ink)] hover:opacity-85 font-medium inline-flex items-center gap-0.5 shrink-0 whitespace-nowrap cursor-pointer transition-opacity"
+                >
+                  <span>Spending</span>
+                  <ArrowUpRight className="w-3 h-3" />
+                </button>
+              )}
             </div>
           </>
         )}
