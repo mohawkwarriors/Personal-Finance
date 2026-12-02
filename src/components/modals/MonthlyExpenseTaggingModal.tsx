@@ -240,7 +240,13 @@ export const MonthlyExpenseTaggingModal: React.FC<MonthlyExpenseTaggingModalProp
     return sanitized.filter((tx: any) => {
       const txId = tx.id || tx.transaction_id;
       if (tx._isInternalTransfer || (txId && internalTransferIds.has(String(txId)))) return false;
-      return isEligibleSpendTransaction(tx, accounts, classifications, {}, sanitized);
+      return isEligibleSpendTransaction(
+        tx,
+        accounts,
+        classifications,
+        { includeRentalPropertyExpenses: true },
+        sanitized
+      );
     });
   }, [transactions, accounts, classifications]);
 

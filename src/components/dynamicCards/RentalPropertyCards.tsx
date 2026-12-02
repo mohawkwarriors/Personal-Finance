@@ -1259,17 +1259,27 @@ export function RentalMaintenanceCapexCard({
 
       {/* Recent Repairs List */}
       <div className="space-y-1.5 flex-1 overflow-hidden pr-1 text-xs">
-        {maintenanceExpenses.slice(0, height === 2 ? 1 : (height === 3 ? (layoutDensity === 'compact' ? 2 : 3) : 6)).map((exp) => (
+        {[...maintenanceExpenses]
+          .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')))
+          .slice(0, height === 2 ? 1 : (height === 3 ? (layoutDensity === 'compact' ? 2 : 3) : 6))
+          .map((exp) => (
           <div
             key={exp.id}
             className={clsx("rounded-xl bg-[#18181B] border border-[#27272A] flex items-center justify-between gap-2", (isH2 || height === 3) ? "p-1.5 sm:p-2" : "p-2 sm:p-2.5")}
           >
             <div className="min-w-0">
-              <span className="font-medium text-[#F4F4F5] truncate block text-[11px] sm:text-xs">{exp.title}</span>
+              <div className="flex items-center gap-1.5 min-w-0">
+                <span className="font-medium text-[#F4F4F5] truncate block text-[11px] sm:text-xs">{exp.title}</span>
+                {exp.sourceTransactionId && (
+                  <span className="px-1.5 py-0.5 rounded text-[9px] font-semibold bg-indigo-500/15 text-indigo-300 border border-indigo-400/25 shrink-0">
+                    Synced
+                  </span>
+                )}
+              </div>
               <span className="text-[10px] text-[#A1A1AA] flex items-center gap-1.5 mt-0.5 truncate">
                 <span>{exp.date}</span>
                 <span>•</span>
-                <span className="capitalize">{exp.category}</span>
+                <span className="capitalize">{exp.category.replace('_', ' ')}</span>
                 <span>•</span>
                 <span className="text-emerald-400 tabular-nums truncate">
                   {exp.taxDeductibleType === 'immediate_expense' ? '100% Tax Write-Off' : 'CapEx Depreciable'}

@@ -3165,7 +3165,11 @@ export function isEligibleSpendTransaction(
   tx: any,
   accounts: any[] = [],
   classifications: Record<string, string> = {},
-  options: { includeVanguardInvestments?: boolean; includeCategorizedP2PTransfers?: boolean } = {},
+  options: {
+    includeVanguardInvestments?: boolean;
+    includeCategorizedP2PTransfers?: boolean;
+    includeRentalPropertyExpenses?: boolean;
+  } = {},
   allTransactions?: any[]
 ): boolean {
   if (!tx) return false;
@@ -3218,13 +3222,19 @@ export function isEligibleSpendTransaction(
     return false;
   }
 
+  const resolvedCat = resolveTransactionCategory(tx);
+
+  // 2.5. Route Rental Property Expenses to the Rentals tab (excluded from personal Spending unless explicitly opted in)
+  if (resolvedCat === 'Rental Property Expenses' && !options?.includeRentalPropertyExpenses) {
+    return false;
+  }
+
   // 3. For positive transactions (amt > 0), ONLY include genuine merchant purchase refunds
   if (amt > 0) {
     return isGenuineMerchantRefund(tx, accounts, classifications);
   }
 
   // From here on, amt < 0 (outbound outflow)
-  const resolvedCat = resolveTransactionCategory(tx);
   if ((resolvedCat as string) === 'Income') {
     return false;
   }
@@ -3254,6 +3264,50 @@ export function isEligibleSpendTransaction(
 
   // 7. Include Checking / Cash account expenses (debit card purchases, ACH utility bills, rent, checks, CPA fees, etc.)
   return true;
+}
+
+/**
+ * Extracts all bank/credit card transactions tagged as 'Rental Property Expenses'
+ * so they appear automatically on the Rentals tab (excluded from personal Spending).
+ */
+export function getRentalPropertyTransactions(
+  transactions: any[] = [],
+  accounts: any[] = [],
+  classifications: Record<string, string> = {},
+  learnedRules: { keyword: string; category: string }[] = []
+): any[] {
+  if (!transactions || transactions.length === 0) return [];
+  const sanitized = deduplicateAndSanitizeTransactions(transactions, accounts, classifications);
+  const internalTransferIds = identifyInternalTransfersAndDuplicates(sanitized, accounts, classifications);
+
+  return sanitized
+    .filter((tx: any) => {
+      const txId = tx.id || tx.transaction_id;
+      if (tx._isInternalTransfer || (txId && internalTransferIds.has(String(txId)))) return false;
+      if (!isEligibleSpendTransaction(tx, accounts, classifications, { includeRentalPropertyExpenses: true }, sanitized)) {
+        return false;
+      }
+      return resolveTransactionCategory(tx, learnedRules) === 'Rental Property Expenses';
+    })
+    .map((tx: any) => ({
+      ...tx,
+      category: 'Rental Property Expenses' as AppCategory,
+    }))
+    .sort((a: any, b: any) => String(b.date || '').localeCompare(String(a.date || '')));
+}
+
+export function inferRentalMaintenanceCategory(
+  description: string | null | undefined
+): 'repairs' | 'capital_improvement' | 'appliance' | 'plumbing' | 'electrical' | 'hvac' | 'landscaping' | 'other' {
+  const desc = String(description || '').toLowerCase();
+  if (/(plumb|water heater|pipe|drain|sewer|faucet|toilet|roto-rooter)/.test(desc)) return 'plumbing';
+  if (/(hvac|heat|furnace|air cond|ac repair|mini-split|thermostat|duct)/.test(desc)) return 'hvac';
+  if (/(electri|wiring|breaker|panel|lighting|outlet)/.test(desc)) return 'electrical';
+  if (/(appliance|fridge|refrigerator|washer|dryer|dishwasher|stove|oven|microwave)/.test(desc)) return 'appliance';
+  if (/(landscap|lawn|yard|tree|garden|sprinkler|mow|irrigation)/.test(desc)) return 'landscaping';
+  if (/(roof|remodel|renovat|countertop|flooring|window|siding|deck|fence|gutter)/.test(desc)) return 'capital_improvement';
+  if (/(home depot|lowe'?s|ace hardware|hardware|handyman|repair|paint|locksmith|contractor|maint)/.test(desc)) return 'repairs';
+  return 'other';
 }
 
 export interface AutoTagInfo {

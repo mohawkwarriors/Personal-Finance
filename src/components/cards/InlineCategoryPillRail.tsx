@@ -10,7 +10,7 @@ import {
 import { CARD_DESIGN_RULES } from '../../cardDesignRules';
 
 const SHORT_CATEGORY_LABELS: Partial<Record<AppCategory, string>> = {
-  'Rental Property Expenses': 'Rental',
+  'Rental Property Expenses': 'Rental Prop.',
   'Health / Beauty': 'Health',
   Transportation: 'Transport',
   Subscriptions: 'Subs',
@@ -38,7 +38,7 @@ const CATEGORY_SWAP_HINTS: Partial<Record<AppCategory, AppCategory[]>> = {
   Dining: ['Groceries', 'Shopping', 'Entertainment'],
   Groceries: ['Dining', 'Shopping', 'Health / Beauty'],
   Shopping: ['Groceries', 'Rental Property Expenses', 'Health / Beauty'],
-  'Rental Property Expenses': ['Utilities', 'Shopping', 'Rent'],
+  'Rental Property Expenses': ['Shopping', 'Utilities', 'Other', 'Groceries'],
   Utilities: ['Rental Property Expenses', 'Subscriptions', 'Rent'],
   Subscriptions: ['Entertainment', 'Utilities', 'Shopping'],
   Transportation: ['Travel', 'Dining', 'Shopping'],
@@ -68,8 +68,8 @@ export function getSmartQuickCategories(
     if (!ordered.includes(cat)) ordered.push(cat);
   };
 
-  // 1. Merchant keyword hints (e.g. hardware/plumbing -> Rental, markets -> Groceries, restaurants -> Dining)
-  if (/(home depot|lowe'?s|ace hardware|hardware|plumb|electric|hvac|roof|handyman|hoa|property|repair|landscap|paint)/i.test(text)) {
+  // 1. Merchant keyword hints (e.g. hardware/plumbing -> Rental Prop., markets -> Groceries, restaurants -> Dining)
+  if (/(home depot|lowe'?s|ace hardware|hardware|plumb|electric|hvac|roof|handyman|hoa|property|landlord|tenant|contractor|fence|gutter|flooring|locksmith|repair|landscap|paint)/i.test(text)) {
     pushUnique('Rental Property Expenses');
     pushUnique('Shopping');
     pushUnique('Utilities');

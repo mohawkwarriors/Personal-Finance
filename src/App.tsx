@@ -77,7 +77,10 @@ import {
 } from './hooks/useFinanceData';
 import {
   calculateCategorySpending,
+  cleanTransactionName,
   detectRecurringObligations,
+  getRentalPropertyTransactions,
+  inferRentalMaintenanceCategory,
   isEligibleSpendTransaction,
   invalidateTransactionCategoryCache,
   deduplicateAndSanitizeTransactions,
@@ -968,11 +971,47 @@ export default function App() {
     [rentalProperties, selectedPropertyId]
   );
 
-  // Filter expenses and upgrades for current property
+  // Bank/card transactions tagged as 'Rental Property Expenses' automatically flow into Rentals
+  const syncedRentalTransactions = React.useMemo(() => {
+    return getRentalPropertyTransactions(
+      visibleEffectiveTransactions,
+      activeVisibleAccounts,
+      classifications,
+      learnedRules
+    );
+  }, [visibleEffectiveTransactions, activeVisibleAccounts, classifications, learnedRules, categoryRulesVersion]);
+
+  // Filter manual expenses for current property and merge live synced rental transactions
   const activePropertyExpenses = React.useMemo(() => {
-    if (!currentRentalProperty) return rentalExpenses;
-    return rentalExpenses.filter((e) => !e.propertyId || e.propertyId === currentRentalProperty.id);
-  }, [rentalExpenses, currentRentalProperty]);
+    const manual = !currentRentalProperty
+      ? rentalExpenses
+      : rentalExpenses.filter((e) => !e.propertyId || e.propertyId === currentRentalProperty.id);
+
+    const existingTxIds = new Set(
+      manual.map((e) => e.sourceTransactionId).filter(Boolean)
+    );
+
+    const syncedAsMaintenance: MaintenanceExpense[] = syncedRentalTransactions
+      .filter((tx) => Number(tx.amount) < 0 && !existingTxIds.has(String(tx.id)))
+      .map((tx) => ({
+        id: `tx_rental_${tx.id}`,
+        propertyId: currentRentalProperty?.id || '',
+        date: String(tx.date || ''),
+        title: cleanTransactionName(tx.description || tx.name || 'Rental Expense'),
+        category: inferRentalMaintenanceCategory(tx.description || tx.name),
+        amount: Math.abs(Number(tx.amount) || 0),
+        taxDeductibleType: 'immediate_expense',
+        status: 'completed',
+        vendor: tx.accountName || 'Linked Card / Bank',
+        notes: 'Synced automatically from tagged transaction',
+        sourceTransactionId: String(tx.id),
+        accountName: tx.accountName,
+      }));
+
+    return [...syncedAsMaintenance, ...manual].sort((a, b) =>
+      String(b.date || '').localeCompare(String(a.date || ''))
+    );
+  }, [rentalExpenses, currentRentalProperty, syncedRentalTransactions]);
 
   const activePropertyUpgrades = React.useMemo(() => {
     if (!currentRentalProperty) return rentalUpgrades;
@@ -1702,7 +1741,7 @@ export default function App() {
         pctVsPrior,
       };
     });
-  }, [effectiveTransactions, spendingTimeframe, activeVisibleAccounts, classifications]);
+  }, [effectiveTransactions, spendingTimeframe, activeVisibleAccounts, classifications, categoryRulesVersion]);
 
   const avgMonthlySpend = React.useMemo(() => {
     if (!spendingBarData.length) return 0;

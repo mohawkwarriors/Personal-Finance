@@ -225,6 +225,7 @@ export const DEFAULT_CARD_SIZES: Record<CardId, CardSize> = {
   rental_maintenance_capex: 'medium',
   rental_tax_depreciation: 'medium',
   rental_upgrades_receipts: 'large',
+  rental_tagged_expenses: 'large',
   ov_stat_rental_cashflow: 'small',
 
   // Zakat Tab Cards & Overview Stat
@@ -355,6 +356,7 @@ export const DEFAULT_CARD_HEIGHTS: Record<CardId, CardHeight> = {
   rental_maintenance_capex: 2,
   rental_tax_depreciation: 2,
   rental_upgrades_receipts: 3,
+  rental_tagged_expenses: 3,
   ov_stat_rental_cashflow: 1,
 
   // Zakat Tab Cards
@@ -807,6 +809,7 @@ export const DEFAULT_LAYOUT: LayoutConfig = {
       'rental_stat_equity',
       'rental_stat_upgrades_tax',
       'rental_stat_occupancy',
+      'rental_tagged_expenses',
       'rental_cashflow_trend',
       'rental_equity_over_time',
       'rental_upgrades_receipts',
@@ -829,6 +832,7 @@ export const DEFAULT_LAYOUT: LayoutConfig = {
       rental_stat_upgrades_tax: 'small',
       rental_stat_occupancy: 'small',
       rental_stat_gross_income: 'small',
+      rental_tagged_expenses: 'large',
       rental_cashflow_trend: 'medium',
       rental_equity_over_time: 'medium',
       rental_upgrades_receipts: 'large',
@@ -846,6 +850,7 @@ export const DEFAULT_LAYOUT: LayoutConfig = {
       rental_stat_upgrades_tax: 1,
       rental_stat_occupancy: 1,
       rental_stat_gross_income: 1,
+      rental_tagged_expenses: 3,
       rental_cashflow_trend: 3,
       rental_equity_over_time: 3,
       rental_upgrades_receipts: 3,
@@ -1459,6 +1464,12 @@ export const TAB_CARD_DEFINITIONS: Record<string, CardDefinition[]> = {
       title: 'Gross Rental Income Stat Card',
       category: 'KPIs',
       description: 'Quick top card showing total monthly gross rent inflows ($3,050.00/mo)',
+    },
+    {
+      id: 'rental_tagged_expenses',
+      title: 'Rental Property Expenses (Synced)',
+      category: 'Operating Statement',
+      description: 'Live Schedule E ledger of bank and card transactions tagged as Rental Property Expenses, moved out of personal Spending with inline re-tagging',
     },
     {
       id: 'rental_property_overview',

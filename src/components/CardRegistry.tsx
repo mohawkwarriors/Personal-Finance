@@ -117,6 +117,9 @@ const loadRentalUpgrades = () => import('./dynamicCards/RentalUpgradesReceiptsCa
 const RentalUpgradesReceiptsCard = lazyNamed(loadRentalUpgrades, 'RentalUpgradesReceiptsCard');
 const RentalStatUpgradesTaxCard = lazyNamed(loadRentalUpgrades, 'RentalStatUpgradesTaxCard');
 
+const loadRentalTaggedExpenses = () => import('./dynamicCards/RentalTaggedExpensesCard');
+const RentalTaggedExpensesCard = lazyNamed(loadRentalTaggedExpenses, 'RentalTaggedExpensesCard');
+
 const loadZakatCards = () => import('./dynamicCards/ZakatCalculatorCards');
 const ZakatStatObligationCard = lazyNamed(loadZakatCards, 'ZakatStatObligationCard');
 const ZakatStatNetZakatableCard = lazyNamed(loadZakatCards, 'ZakatStatNetZakatableCard');
@@ -596,6 +599,7 @@ const SpendRecentExpensesCard: React.FC<{
         ...t,
         category: optimisticCategories[t.id] ?? resolveTransactionCategory(t, learnedRules),
       }))
+      .filter((t) => normalizeCategory(t.category) !== 'Rental Property Expenses')
       .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
   }, [eligibleTransactions, currentMonthStr, props.accounts, props.classifications, learnedRules, optimisticCategories]);
 
@@ -684,7 +688,7 @@ const SpendRecentExpensesCard: React.FC<{
     });
     scheduleFeedbackClear();
 
-    // Persist localStorage override immediately so cached lookups stay in sync
+    // Persist localStorage override immediately so cached lookups & Rentals tab stay in sync
     if (typeof window !== 'undefined' && window.localStorage) {
       try {
         const overrides = JSON.parse(localStorage.getItem('finance_transaction_category_overrides') || '{}');
@@ -695,6 +699,7 @@ const SpendRecentExpensesCard: React.FC<{
         }
         localStorage.setItem('finance_transaction_category_overrides', JSON.stringify(overrides));
       } catch {}
+      window.dispatchEvent(new CustomEvent('category-rules-updated'));
     }
 
     setUpdatingTxId(txId);
@@ -811,8 +816,19 @@ const SpendRecentExpensesCard: React.FC<{
                 <span className="truncate min-w-0">
                   {tagFeedback.isUndo
                     ? `Reverted ${tagFeedback.merchantLabel} → ${getShortCategoryLabel(tagFeedback.newCategory)}`
-                    : `Rule learned: ${tagFeedback.merchantLabel} → ${getShortCategoryLabel(tagFeedback.newCategory)}${tagFeedback.updatedMatchingCount > 1 ? ` (+${tagFeedback.updatedMatchingCount - 1})` : ''}`}
+                    : tagFeedback.newCategory === 'Rental Property Expenses'
+                      ? `Moved ${tagFeedback.merchantLabel} → Rentals${tagFeedback.updatedMatchingCount > 1 ? ` (+${tagFeedback.updatedMatchingCount - 1})` : ''}`
+                      : `Rule learned: ${tagFeedback.merchantLabel} → ${getShortCategoryLabel(tagFeedback.newCategory)}${tagFeedback.updatedMatchingCount > 1 ? ` (+${tagFeedback.updatedMatchingCount - 1})` : ''}`}
                 </span>
+                {!tagFeedback.isUndo && tagFeedback.newCategory === 'Rental Property Expenses' && props.setActiveTab && (
+                  <button
+                    type="button"
+                    onClick={() => props.setActiveTab('rentals')}
+                    className="underline font-semibold shrink-0 hover:opacity-80 cursor-pointer"
+                  >
+                    View Rentals
+                  </button>
+                )}
                 {!tagFeedback.isUndo && (
                   <button
                     type="button"
@@ -1111,7 +1127,7 @@ const SpendCategoryBreakdownCardComponent: React.FC<{
   const categoryFilterRef = useModalBehavior(isCategoryFilterOpen, closeCategoryFilter);
   const [hoveredCategory, setHoveredCategory] = React.useState<string | null>(null);
   const allAvailableCategories = React.useMemo(() => {
-    return APP_CATEGORIES.filter((c) => c !== 'Transfers');
+    return APP_CATEGORIES.filter((c) => c !== 'Transfers' && c !== 'Rental Property Expenses');
   }, []);
   const isH1 = cardHeight === 1;
   const isH2 = cardHeight === 2;
@@ -4400,6 +4416,24 @@ export function renderCardComponent(
           THEME={THEME}
         />
       ) : null;
+
+    case 'rental_tagged_expenses':
+      return (
+        <RentalTaggedExpensesCard
+          key="rental_tagged_expenses"
+          transactions={props.transactions || []}
+          accounts={props.accounts || []}
+          classifications={props.classifications || {}}
+          learnedRules={props.learnedRules || []}
+          height={cardHeight}
+          size={cardWidth}
+          layoutDensity={props.layoutDensity}
+          isMobile={props.isMobile}
+          fetchTransactions={props.fetchTransactions}
+          fetchAccounts={props.fetchAccounts}
+          setActiveTab={props.setActiveTab}
+        />
+      );
 
     case 'rental_stat_upgrades_tax':
       return props.rentalProperty ? (

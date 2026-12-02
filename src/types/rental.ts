@@ -24,6 +24,8 @@ export interface MaintenanceExpense {
   status: 'completed' | 'in_progress' | 'scheduled';
   vendor?: string;
   notes?: string;
+  sourceTransactionId?: string;
+  accountName?: string;
 }
 
 export type UpgradeCategory =
