@@ -217,6 +217,27 @@ EOF
           npx tsx server.ts || (echo "Server failed to start, sleeping 30s to prevent fast loop..." && sleep 30)
         fi
 
+  # Optional: Dedicated Tailscale HTTPS Sidecar (Private to your Tailnet, enables Android WebAPK & iOS PWA)
+  # Uncomment below + set TS_AUTHKEY (from https://login.tailscale.com/admin/settings/keys) and enable
+  # MagicDNS + HTTPS Certificates in Tailscale Admin -> DNS.
+  # Then create /DATA/AppData/personal-finance/tailscale-serve.json containing:
+  #   {"TCP":{"443":{"HTTPS":true}},"Web":{"${TS_CERT_DOMAIN}:443":{"Handlers":{"/":{"Proxy":"http://personal-finance:3000"}}}}}
+  # Your private HTTPS URL will be: https://personal-finance.<your-tailnet>.ts.net
+  #
+  # tailscale:
+  #   image: tailscale/tailscale:latest
+  #   container_name: personal-finance-tailscale
+  #   hostname: personal-finance
+  #   restart: unless-stopped
+  #   environment:
+  #     - TS_AUTHKEY=tskey-auth-yourKeyHere
+  #     - TS_STATE_DIR=/var/lib/tailscale
+  #     - TS_SERVE_CONFIG=/config/tailscale-serve.json
+  #     - TS_USERSPACE=true
+  #   volumes:
+  #     - /DATA/AppData/personal-finance/tailscale-state:/var/lib/tailscale
+  #     - /DATA/AppData/personal-finance/tailscale-serve.json:/config/tailscale-serve.json:ro
+
 # Native ZimaOS / CasaOS App Store Metadata & Icon
 x-casaos:
   architectures:

@@ -198,3 +198,37 @@ Once the app is running on your NAS:
 2. Paste your **SimpleFIN Setup Token** (e.g. `aHR0cHM6Ly9...`).
 3. Click **Claim & Connect Bridge**.
 4. Click **Synchronize Transactions** to pull your live bank accounts directly into your NAS SQLite database!
+
+---
+
+## Private HTTPS via Tailscale Serve (Android WebAPK & iOS PWA)
+
+Android Chrome requires a valid **HTTPS** origin to mint a standalone **WebAPK** (over plain `http://100.x.y.z:3080`, Chrome disables **Install** and only offers **Create shortcut**). iOS Safari also requires **HTTPS** for full Service Worker offline caching and standalone PWA storage.
+
+Using **Tailscale Serve** (not `funnel`) gives you a free, auto-renewing Let's Encrypt HTTPS URL that stays **100% private to your Tailnet**:
+
+### Option A: Use Existing Tailscale on ZimaOS / NAS (Simplest)
+1. In the **Tailscale Admin Console** (`https://login.tailscale.com/admin/dns`), enable **MagicDNS** and **HTTPS Certificates**.
+2. On your NAS via SSH, expose port `3080` privately over HTTPS:
+   ```bash
+   # If Tailscale runs directly on the host:
+   tailscale serve --bg --https=8443 http://127.0.0.1:3080
+
+   # If Tailscale runs inside a ZimaOS Docker container (replace <tailscale-container>):
+   docker exec <tailscale-container> tailscale serve --bg --https=8443 http://127.0.0.1:3080
+   ```
+   *(If your Tailscale container does not use `network_mode: host`, replace `127.0.0.1` with your NAS LAN IP. You can also use `--https=443` if nothing else on that Tailscale node uses port 443.)*
+3. Check your private HTTPS URL:
+   ```bash
+   tailscale serve status
+   # Example output: https://zimaos.tail12345.ts.net:8443 -> http://127.0.0.1:3080
+   ```
+
+### Option B: Dedicated Tailscale HTTPS Sidecar in Docker Compose
+If you prefer a self-contained Tailscale node just for Personal Finance (so you get `https://personal-finance.<your-tailnet>.ts.net` on default port `443` with no port number), see the commented-out `tailscale` sidecar block in `docker-compose.yml`.
+
+### Installing the Web App on Android & iOS
+Make sure the **Tailscale** app is connected on your phone, then open your new `https://<nas>.<tailnet>.ts.net:8443` URL:
+* **Android (Chrome — Native WebAPK):** Remove any old `http://100.x.y.z:3080` shortcut, open the `https://` URL in regular Chrome, and tap the **Install** icon in the dashboard header (or `⋮` → **Add to Home screen** → **Install**). Android installs a full-screen WebAPK in your App Drawer with automatic OTA updates.
+* **iOS (Safari — Standalone PWA):** Open the same `https://` URL in **Safari**, tap **Share** (square with up arrow) → **Add to Home Screen** → **Add**. It runs fullscreen without Safari's address bar with full Service Worker support.
+

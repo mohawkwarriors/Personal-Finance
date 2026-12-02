@@ -49,32 +49,72 @@ export const PWAInstallModal: React.FC<PWAInstallModalProps> = ({ isOpen, onClos
   const [hasCopiedSvgUrl, setHasCopiedSvgUrl] = useState(false);
   const [hasCopiedPngUrl, setHasCopiedPngUrl] = useState(false);
   const [hasCopiedOrigin, setHasCopiedOrigin] = useState(false);
+  const [hasCopiedTailscaleCmd, setHasCopiedTailscaleCmd] = useState(false);
   const [installStatus, setInstallStatus] = useState<string | null>(null);
   const [iconError, setIconError] = useState(false);
 
   if (!isOpen || typeof document === 'undefined') return null;
 
   const currentAppUrl = typeof window !== 'undefined' ? window.location.origin : '';
+  const currentHost = typeof window !== 'undefined' ? window.location.hostname : '';
+  const currentPort = typeof window !== 'undefined' ? (window.location.port || '3080') : '3080';
+  const isTailscaleHost = (() => {
+    if (!currentHost) return false;
+    if (currentHost.endsWith('.ts.net')) return true;
+    const match = /^100\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(currentHost);
+    if (!match) return false;
+    const secondOctet = Number(match[1]);
+    return secondOctet >= 64 && secondOctet <= 127;
+  })();
+  const tailscaleServeCmd = `tailscale serve --bg --https=8443 http://127.0.0.1:${currentPort}`;
   const svgIconUrl = `${currentAppUrl}/icon.svg`;
   const pngIconUrl = `${currentAppUrl}/pwa-512x512.png`;
 
+  // Works on both HTTPS (Clipboard API) and plain HTTP LAN/Tailscale origins (textarea fallback)
+  const copyText = (text: string) => {
+    if (!text) return;
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(text).catch(() => {});
+      return;
+    }
+    try {
+      const el = document.createElement('textarea');
+      el.value = text;
+      el.setAttribute('readonly', '');
+      el.style.position = 'fixed';
+      el.style.opacity = '0';
+      document.body.appendChild(el);
+      el.select();
+      document.execCommand('copy');
+      document.body.removeChild(el);
+    } catch {
+      // ignore fallback errors
+    }
+  };
+
   const copySvgUrl = () => {
-    navigator.clipboard.writeText(svgIconUrl);
+    copyText(svgIconUrl);
     setHasCopiedSvgUrl(true);
     setTimeout(() => setHasCopiedSvgUrl(false), 2000);
   };
 
   const copyPngUrl = () => {
-    navigator.clipboard.writeText(pngIconUrl);
+    copyText(pngIconUrl);
     setHasCopiedPngUrl(true);
     setTimeout(() => setHasCopiedPngUrl(false), 2000);
   };
 
   const copyOriginUrl = () => {
     if (!currentAppUrl) return;
-    navigator.clipboard.writeText(currentAppUrl);
+    copyText(currentAppUrl);
     setHasCopiedOrigin(true);
     setTimeout(() => setHasCopiedOrigin(false), 2000);
+  };
+
+  const copyTailscaleCmd = () => {
+    copyText(tailscaleServeCmd);
+    setHasCopiedTailscaleCmd(true);
+    setTimeout(() => setHasCopiedTailscaleCmd(false), 2000);
   };
   const pwaBuilderUrl = `https://www.pwabuilder.com/?url=${encodeURIComponent(currentAppUrl || 'https://ais-pre-lc36to6x5wa35gb2utyeub-393379263483.us-west1.run.app')}`;
 
@@ -89,7 +129,11 @@ export const PWAInstallModal: React.FC<PWAInstallModalProps> = ({ isOpen, onClos
         setInstallStatus('Prompt dismissed. You can tap Chrome menu (⋮) → Install app anytime.');
       }
     } else if (!isSecureContext) {
-      setInstallStatus('Blocked by plain HTTP: Chrome Android requires HTTPS (or the chrome://flags origin override below) to install a real Web App instead of a shortcut.');
+      setInstallStatus(
+        isTailscaleHost
+          ? 'Blocked by plain HTTP over Tailscale IP: run the Tailscale Serve HTTPS command above on your NAS, then open your https://*.ts.net:8443 URL in Chrome to install a real WebAPK.'
+          : 'Blocked by plain HTTP: Android Chrome requires a real HTTPS URL (e.g. Tailscale Serve or Cloudflare Tunnel) to mint a standalone WebAPK instead of a browser shortcut.'
+      );
     } else {
       setInstallStatus('Open Chrome menu (⋮) → "Install app" (wait 2–3 seconds after page load if Chrome is still verifying the service worker).');
     }
@@ -129,7 +173,7 @@ jobs:
           path: '*.apk'`;
 
   const copyWorkflow = () => {
-    navigator.clipboard.writeText(sampleWorkflowCode);
+    copyText(sampleWorkflowCode);
     setHasCopiedWorkflow(true);
     setTimeout(() => setHasCopiedWorkflow(false), 2000);
   };
@@ -285,33 +329,53 @@ jobs:
                 </div>
 
                 {!isSecureContext && (
-                  <div className="p-3 rounded-lg bg-amber-500/10 border border-amber-500/25 text-xs text-amber-200 space-y-2">
+                  <div className="p-3 rounded-lg bg-amber-500/10 border border-amber-500/25 text-xs text-amber-200 space-y-2.5">
                     <strong className="text-amber-300 block font-semibold">
-                      Why Chrome shows &quot;Add shortcut&quot; instead of &quot;Install app&quot;:
+                      {isTailscaleHost
+                        ? 'Tailscale IP over HTTP detected — enable private Tailscale HTTPS:'
+                        : 'Why Chrome shows "This app cannot be installed" / "Create shortcut":'}
                     </strong>
                     <p className="text-amber-100/90 leading-relaxed">
-                      You are viewing this app over plain <code>http://</code>. Android Chrome only mints a standalone Chrome Web App (WebAPK) over <strong>HTTPS</strong>.
+                      You are viewing this app over plain <code>http://</code>. Android Chrome only mints a standalone <strong>WebAPK</strong> (and iOS Safari only enables offline Service Worker caching) over <strong>HTTPS</strong>.
                     </p>
-                    <ul className="list-disc pl-4 space-y-1 text-amber-100/85">
-                      <li><strong>Best (Permanent HTTPS):</strong> Access via <strong>Tailscale Serve (HTTPS)</strong>, <strong>Cloudflare Tunnel</strong>, or a reverse proxy with Let&apos;s Encrypt.</li>
-                      <li>
-                        <strong>Quick LAN Override in Android Chrome:</strong> Open{' '}
-                        <code className="text-amber-200">chrome://flags/#unsafely-treat-insecure-origin-as-secure</code>, enable it, add your origin below, and relaunch Chrome:
-                      </li>
-                    </ul>
-                    {currentAppUrl && (
-                      <div className="flex items-center gap-2 pt-0.5">
-                        <code className="flex-1 px-2.5 py-1.5 rounded bg-black/40 border border-amber-500/20 text-[11px] text-amber-200 truncate">
-                          {currentAppUrl}
-                        </code>
-                        <button
-                          type="button"
-                          onClick={copyOriginUrl}
-                          className="px-2.5 py-1.5 rounded bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-500/30 text-[11px] font-semibold flex items-center gap-1 cursor-pointer shrink-0"
-                        >
-                          {hasCopiedOrigin ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                          <span>{hasCopiedOrigin ? 'Copied' : 'Copy'}</span>
-                        </button>
+                    <ol className="list-decimal pl-4 space-y-1 text-amber-100/85">
+                      <li>In Tailscale Admin (<strong>DNS</strong>), enable <strong>MagicDNS</strong> and <strong>HTTPS Certificates</strong>.</li>
+                      <li>Run this on your NAS / ZimaOS host (private to your Tailnet — not public):</li>
+                    </ol>
+                    <div className="flex items-center gap-2">
+                      <code className="flex-1 min-w-0 px-2.5 py-1.5 rounded bg-black/40 border border-amber-500/20 text-[11px] text-emerald-300 font-mono truncate">
+                        {tailscaleServeCmd}
+                      </code>
+                      <button
+                        type="button"
+                        onClick={copyTailscaleCmd}
+                        className="px-2.5 py-1.5 rounded bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-200 border border-emerald-500/30 text-[11px] font-semibold flex items-center gap-1 cursor-pointer shrink-0"
+                      >
+                        {hasCopiedTailscaleCmd ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                        <span>{hasCopiedTailscaleCmd ? 'Copied' : 'Copy'}</span>
+                      </button>
+                    </div>
+                    <p className="text-[11px] text-amber-100/80 leading-relaxed">
+                      Run <code>tailscale serve status</code> to get your <code>https://&lt;nas&gt;.&lt;tailnet&gt;.ts.net:8443</code> URL, open it in Chrome (Android) or Safari (iOS), and tap <strong>Install</strong>.
+                    </p>
+                    {currentAppUrl && !isTailscaleHost && (
+                      <div className="pt-1 border-t border-amber-500/20 space-y-1.5">
+                        <span className="text-[11px] text-amber-100/75 block">
+                          Current HTTP origin (or use Cloudflare Tunnel / reverse proxy with Let&apos;s Encrypt):
+                        </span>
+                        <div className="flex items-center gap-2">
+                          <code className="flex-1 min-w-0 px-2.5 py-1.5 rounded bg-black/40 border border-amber-500/20 text-[11px] text-amber-200 truncate">
+                            {currentAppUrl}
+                          </code>
+                          <button
+                            type="button"
+                            onClick={copyOriginUrl}
+                            className="px-2.5 py-1.5 rounded bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-500/30 text-[11px] font-semibold flex items-center gap-1 cursor-pointer shrink-0"
+                          >
+                            {hasCopiedOrigin ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                            <span>{hasCopiedOrigin ? 'Copied' : 'Copy'}</span>
+                          </button>
+                        </div>
                       </div>
                     )}
                   </div>
@@ -460,8 +524,19 @@ jobs:
                 <strong className="text-purple-300 block font-semibold mb-1">
                   Apple iOS Safari Installation (iPhone & iPad)
                 </strong>
-                iOS does not support WebAPK file downloads or automated install popups, but allows full PWA standalone installation via Safari toolbar:
+                iOS installs standalone web apps directly from Safari&apos;s Share sheet — with your app icon, fullscreen mode (no URL bar), and automatic updates:
               </div>
+
+              {!isSecureContext && (
+                <div className="p-3 rounded-lg bg-amber-500/10 border border-amber-500/25 text-xs text-amber-200 space-y-2">
+                  <strong className="text-amber-300 block font-semibold">
+                    Recommended: Open over Tailscale HTTPS first
+                  </strong>
+                  <p className="text-amber-100/90 leading-relaxed">
+                    Safari requires <strong>HTTPS</strong> for offline Service Worker caching and reliable standalone PWA storage. Run <code>{tailscaleServeCmd}</code> on your NAS, then open your <code>https://&lt;nas&gt;.&lt;tailnet&gt;.ts.net:8443</code> URL in Safari before adding to Home Screen.
+                  </p>
+                </div>
+              )}
 
               <div className="space-y-3 text-xs sm:text-sm">
                 <div className="p-3.5 rounded-xl bg-[#18181B] border border-[#27272A] flex items-start gap-3">
