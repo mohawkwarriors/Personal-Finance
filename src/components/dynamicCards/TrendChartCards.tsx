@@ -19,7 +19,7 @@ import {
   useStableGradientId
 } from '../../lib/chartPlottingUtils';
 import { useModalBehavior } from '../../hooks/useModalBehavior';
-import { SegmentedPillControl } from '../SegmentedPillControl';
+import { GraphToggleChip, SegmentedPillControl } from '../SegmentedPillControl';
 import { useChartReplayWave } from '../../lib/motionConfig';
 
 const TF_OPTIONS = [
@@ -443,8 +443,7 @@ export const AssetsLiabilitiesHistoryCard: React.FC<AssetsLiabilitiesHistoryCard
               options={TF_OPTIONS}
               value={props.netWorthTimeframe}
               onChange={props.setNetWorthTimeframe}
-              size="sm"
-              variant="dark"
+              tone="emerald"
               ariaLabel="Net worth timeframe"
             />
           </div>
@@ -659,8 +658,7 @@ export const CashMonthlyTrendCard: React.FC<CashMonthlyTrendCardProps> = React.m
               options={TF_OPTIONS}
               value={props.cashTimeframe}
               onChange={props.setCashTimeframe}
-              size="sm"
-              variant="dark"
+              tone="emerald"
               ariaLabel="Cash timeframe"
             />
           </div>
@@ -921,8 +919,7 @@ export const InvestPortfolioTrendCard: React.FC<InvestPortfolioTrendCardProps> =
               options={VIEW_MODE_OPTIONS}
               value={props.investmentsViewMode === 'total' ? 'total' : 'breakout'}
               onChange={props.setInvestmentsViewMode}
-              size="sm"
-              variant="dark"
+              tone="emerald"
               ariaLabel="Investments view mode"
             />
 
@@ -930,8 +927,7 @@ export const InvestPortfolioTrendCard: React.FC<InvestPortfolioTrendCardProps> =
               options={TF_OPTIONS}
               value={props.investmentsTimeframe}
               onChange={props.setInvestmentsTimeframe}
-              size="sm"
-              variant="dark"
+              tone="emerald"
               ariaLabel="Investments timeframe"
             />
           </div>
@@ -1286,58 +1282,47 @@ export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProp
               options={TF_OPTIONS}
               value={props.retirementTimeframe}
               onChange={props.setRetirementTimeframe}
-              size="sm"
-              variant="dark"
+              tone="indigo"
               ariaLabel="Retirement timeframe"
             />
 
             {/* Options Dropdown Toggle Button */}
-            <button
-              type="button"
+            <GraphToggleChip
+              pressed={isOptionsOpen}
               onClick={() => setIsOptionsOpen(!isOptionsOpen)}
-              aria-label="Toggle chart options"
-              aria-expanded={isOptionsOpen}
-              className={clsx(
-                "pf-pressable p-1.5 text-xs font-medium rounded-lg border transition-all flex items-center justify-center cursor-pointer shrink-0",
-                isOptionsOpen
-                  ? "bg-zinc-800 border-white/[0.12] text-[#F4F4F5]"
-                  : "bg-[#18181B] border-white/[0.07] text-[#A1A1AA] hover:text-[#F4F4F5]"
-              )}
+              tone="indigo"
+              ariaLabel="Toggle chart options"
+              ariaExpanded={isOptionsOpen}
               title="Toggle Options"
-            >
-              <ChevronDown className={clsx("w-3.5 h-3.5 transition-transform duration-200", isOptionsOpen && "rotate-180")} />
-            </button>
+              icon={<ChevronDown className={clsx("w-3.5 h-3.5 transition-transform duration-200", isOptionsOpen && "rotate-180")} />}
+            />
           </div>
         )}
       </div>
 
       {/* Dynamic Collapsible Options Panel (Shifts the graph) */}
       {isOptionsOpen && !isH1 && (
-        <div className="mb-2 p-2 bg-[#18181B]/95 border border-white/[0.07] rounded-xl flex flex-wrap items-center justify-between gap-2.5 text-xs shrink-0">
+        <div className="mb-2 p-2 bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] rounded-xl flex flex-wrap items-center justify-between gap-2.5 text-xs shrink-0">
           {/* Ownership Filter */}
           <div className="flex items-center gap-1.5">
-            <span className="text-zinc-400 text-[11px] font-medium">Ownership:</span>
+            <span className="text-[var(--pf-ink-muted)] text-[11px] font-medium">Ownership:</span>
             <SegmentedPillControl
               options={PERSON_FILTER_OPTIONS}
               value={cardPersonFilter}
               onChange={(val) => setCardPersonFilter(val)}
-              size="xs"
-              variant="dark"
-              className="bg-zinc-900"
+              tone="indigo"
               ariaLabel="Retirement ownership filter"
             />
           </div>
 
           {/* View Mode: Breakout vs Total */}
           <div className="flex items-center gap-1.5">
-            <span className="text-zinc-400 text-[11px] font-medium">View Mode:</span>
+            <span className="text-[var(--pf-ink-muted)] text-[11px] font-medium">View Mode:</span>
             <SegmentedPillControl
               options={VIEW_MODE_OPTIONS}
               value={props.retirementViewMode}
               onChange={props.setRetirementViewMode}
-              size="xs"
-              variant="dark"
-              className="bg-zinc-900"
+              tone="indigo"
               ariaLabel="Retirement view mode"
             />
           </div>
@@ -1349,6 +1334,7 @@ export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProp
         <PlotGranularityBar
           granularity={granularity}
           onChange={handleSelectGranularity}
+          themeColor="indigo"
           className="mb-2 shrink-0"
         />
       )}
@@ -1499,53 +1485,46 @@ export const RetirementProjectionCard: React.FC<RetirementProjectionCardProps> =
               options={TARGET_YEAR_OPTIONS}
               value={String(targetYear)}
               onChange={(yr) => props.setRetirementTargetYear(Number(yr))}
-              size="sm"
-              variant="dark"
+              tone="amber"
               ariaLabel="Target retirement year"
             />
 
             {/* Options Dropdown Toggle Button */}
-            <button
-              type="button"
+            <GraphToggleChip
+              pressed={isOptionsOpen}
               onClick={() => setIsOptionsOpen(!isOptionsOpen)}
-              aria-label="Toggle chart options"
-              aria-expanded={isOptionsOpen}
-              className={clsx(
-                "pf-pressable p-1.5 text-xs font-medium rounded-lg border transition-all flex items-center justify-center cursor-pointer shrink-0",
-                isOptionsOpen
-                  ? "bg-zinc-800 border-white/[0.12] text-[#F4F4F5]"
-                  : "bg-[#18181B] border-white/[0.07] text-[#A1A1AA] hover:text-[#F4F4F5]"
-              )}
+              tone="amber"
+              ariaLabel="Toggle chart options"
+              ariaExpanded={isOptionsOpen}
               title="Toggle Options"
-            >
-              <ChevronDown className={clsx("w-3.5 h-3.5 transition-transform duration-200", isOptionsOpen && "rotate-180")} />
-            </button>
+              icon={<ChevronDown className={clsx("w-3.5 h-3.5 transition-transform duration-200", isOptionsOpen && "rotate-180")} />}
+            />
           </div>
         )}
       </div>
 
       {/* Dynamic Collapsible Options Panel (Shifts the graph down dynamically) */}
       {isOptionsOpen && !isH1 && (
-        <div className="mb-2 p-2 bg-[#18181B]/95 border border-white/[0.07] rounded-xl flex flex-wrap items-center justify-between gap-3 text-xs shrink-0">
+        <div className="mb-2 p-2 bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] rounded-xl flex flex-wrap items-center justify-between gap-3 text-xs shrink-0">
           {/* Fine Tuning Exact Year */}
           <div className="flex items-center gap-2">
-            <span className="text-zinc-400 text-[11px] font-medium">Exact Year:</span>
-            <div className="flex items-center bg-zinc-900 rounded-lg border border-white/[0.07] overflow-hidden text-xs">
+            <span className="text-[var(--pf-ink-muted)] text-[11px] font-medium">Exact Year:</span>
+            <div className="flex items-center bg-[var(--pf-control-track)] rounded-[8px] border border-[var(--pf-border)] overflow-hidden text-xs h-8 sm:h-7">
               <button
                 type="button"
                 onClick={() => props.setRetirementTargetYear(Math.max(currentYear + 1, targetYear - 1))}
-                className="pf-pressable px-2.5 py-1 text-[#A1A1AA] hover:text-[#F4F4F5] hover:bg-zinc-800 transition-all font-semibold cursor-pointer"
+                className="pf-pressable px-2.5 h-full text-[var(--pf-ink-muted)] hover:text-[var(--pf-ink)] transition-all font-semibold cursor-pointer"
                 title="Minus 1 Year"
               >
                 -
               </button>
-              <span className="px-2.5 py-1 font-semibold tabular-nums text-[#F4F4F5] bg-[#18181B] border-x border-white/[0.07] min-w-[46px] text-center">
+              <span className="px-2.5 h-full inline-flex items-center font-semibold tabular-nums text-[var(--pf-ink)] border-x border-[var(--pf-border)] min-w-[46px] justify-center">
                 {targetYear}
               </span>
               <button
                 type="button"
                 onClick={() => props.setRetirementTargetYear(Math.min(2075, targetYear + 1))}
-                className="pf-pressable px-2.5 py-1 text-[#A1A1AA] hover:text-[#F4F4F5] hover:bg-zinc-800 transition-all font-semibold cursor-pointer"
+                className="pf-pressable px-2.5 h-full text-[var(--pf-ink-muted)] hover:text-[var(--pf-ink)] transition-all font-semibold cursor-pointer"
                 title="Plus 1 Year"
               >
                 +
@@ -1555,14 +1534,12 @@ export const RetirementProjectionCard: React.FC<RetirementProjectionCardProps> =
 
           {/* Investment Rate of Return */}
           <div className="flex items-center gap-2">
-            <span className="text-zinc-400 text-[11px] font-medium">Expected Return:</span>
+            <span className="text-[var(--pf-ink-muted)] text-[11px] font-medium">Expected Return:</span>
             <SegmentedPillControl
               options={RETURN_RATE_OPTIONS}
               value={String(props.retirementAnnualReturn)}
               onChange={(rate) => props.setRetirementAnnualReturn(Number(rate))}
-              size="xs"
-              variant="dark"
-              className="bg-zinc-900"
+              tone="amber"
               ariaLabel="Expected annual return rate"
             />
           </div>

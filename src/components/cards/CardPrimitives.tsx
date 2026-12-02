@@ -343,3 +343,11 @@ export const CardFooter: React.FC<CardFooterProps> = ({
     </div>
   );
 };
+
+export {
+  SegmentedPillControl,
+  GraphToggleChip,
+  type SegmentedPillOption,
+  type SegmentedPillControlProps,
+  type GraphToggleChipProps,
+} from '../SegmentedPillControl';

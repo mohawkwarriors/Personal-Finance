@@ -78,6 +78,30 @@
   --pf-radius-card: 10px;
   --pf-radius-sm: 6px;
 
+  /* Uniform Graph Controls (Option D — Soft Tonal Tint, matched to graph primary color) */
+  --pf-control-track: rgba(255, 255, 255, 0.04);
+  --pf-tone-blue-bg: rgba(92, 156, 230, 0.17);
+  --pf-tone-blue-border: rgba(92, 156, 230, 0.32);
+  --pf-tone-blue-ink: #7FB5F2;
+  --pf-tone-emerald-bg: rgba(16, 185, 129, 0.16);
+  --pf-tone-emerald-border: rgba(16, 185, 129, 0.32);
+  --pf-tone-emerald-ink: #6EE7B7;
+  --pf-tone-rose-bg: rgba(244, 63, 94, 0.16);
+  --pf-tone-rose-border: rgba(244, 63, 94, 0.32);
+  --pf-tone-rose-ink: #FDA4AF;
+  --pf-tone-indigo-bg: rgba(99, 102, 241, 0.18);
+  --pf-tone-indigo-border: rgba(99, 102, 241, 0.35);
+  --pf-tone-indigo-ink: #A5B4FC;
+  --pf-tone-purple-bg: rgba(168, 85, 247, 0.18);
+  --pf-tone-purple-border: rgba(168, 85, 247, 0.35);
+  --pf-tone-purple-ink: #D8B4FE;
+  --pf-tone-amber-bg: rgba(245, 158, 11, 0.16);
+  --pf-tone-amber-border: rgba(245, 158, 11, 0.33);
+  --pf-tone-amber-ink: #FCD34D;
+  --pf-tone-neutral-bg: rgba(255, 255, 255, 0.09);
+  --pf-tone-neutral-border: rgba(255, 255, 255, 0.16);
+  --pf-tone-neutral-ink: #ECECE8;
+
   /* Backward-compatible legacy token aliases */
   --surface-canvas: var(--pf-canvas);
   --surface-card: var(--pf-surface);
@@ -154,6 +178,30 @@
   --pf-chart-benchmark: #8594A8;
   --pf-bar-active-stroke: rgba(15, 23, 42, 0.24);
 
+  /* Uniform Graph Controls (Option D — Soft Tonal Tint, Light Mode AA+) */
+  --pf-control-track: rgba(15, 23, 42, 0.045);
+  --pf-tone-blue-bg: rgba(37, 99, 235, 0.11);
+  --pf-tone-blue-border: rgba(37, 99, 235, 0.24);
+  --pf-tone-blue-ink: #1D4ED8;
+  --pf-tone-emerald-bg: rgba(16, 185, 129, 0.12);
+  --pf-tone-emerald-border: rgba(16, 185, 129, 0.28);
+  --pf-tone-emerald-ink: #047857;
+  --pf-tone-rose-bg: rgba(225, 29, 72, 0.10);
+  --pf-tone-rose-border: rgba(225, 29, 72, 0.24);
+  --pf-tone-rose-ink: #BE123C;
+  --pf-tone-indigo-bg: rgba(79, 70, 229, 0.11);
+  --pf-tone-indigo-border: rgba(79, 70, 229, 0.24);
+  --pf-tone-indigo-ink: #4338CA;
+  --pf-tone-purple-bg: rgba(147, 51, 234, 0.11);
+  --pf-tone-purple-border: rgba(147, 51, 234, 0.24);
+  --pf-tone-purple-ink: #7E22CE;
+  --pf-tone-amber-bg: rgba(180, 83, 9, 0.11);
+  --pf-tone-amber-border: rgba(180, 83, 9, 0.26);
+  --pf-tone-amber-ink: #92400E;
+  --pf-tone-neutral-bg: rgba(15, 23, 42, 0.08);
+  --pf-tone-neutral-border: rgba(15, 23, 42, 0.15);
+  --pf-tone-neutral-ink: #0F172A;
+
   --surface-canvas: var(--pf-canvas);
   --surface-card: var(--pf-surface);
   --surface-elevated: var(--pf-surface-alt);
@@ -164,6 +212,43 @@
   --text-secondary: var(--pf-ink-sec);
   --text-muted: var(--pf-ink-muted);
   --accent-emerald: var(--pf-pos);
+}
+
+/* Scoped Tone Bindings for Uniform Graph Controls (Option D — Soft Tonal Tint) */
+[data-pf-tone="blue"] {
+  --pf-tone-bg: var(--pf-tone-blue-bg);
+  --pf-tone-border: var(--pf-tone-blue-border);
+  --pf-tone-ink: var(--pf-tone-blue-ink);
+}
+[data-pf-tone="emerald"] {
+  --pf-tone-bg: var(--pf-tone-emerald-bg);
+  --pf-tone-border: var(--pf-tone-emerald-border);
+  --pf-tone-ink: var(--pf-tone-emerald-ink);
+}
+[data-pf-tone="rose"] {
+  --pf-tone-bg: var(--pf-tone-rose-bg);
+  --pf-tone-border: var(--pf-tone-rose-border);
+  --pf-tone-ink: var(--pf-tone-rose-ink);
+}
+[data-pf-tone="indigo"] {
+  --pf-tone-bg: var(--pf-tone-indigo-bg);
+  --pf-tone-border: var(--pf-tone-indigo-border);
+  --pf-tone-ink: var(--pf-tone-indigo-ink);
+}
+[data-pf-tone="purple"] {
+  --pf-tone-bg: var(--pf-tone-purple-bg);
+  --pf-tone-border: var(--pf-tone-purple-border);
+  --pf-tone-ink: var(--pf-tone-purple-ink);
+}
+[data-pf-tone="amber"] {
+  --pf-tone-bg: var(--pf-tone-amber-bg);
+  --pf-tone-border: var(--pf-tone-amber-border);
+  --pf-tone-ink: var(--pf-tone-amber-ink);
+}
+[data-pf-tone="neutral"] {
+  --pf-tone-bg: var(--pf-tone-neutral-bg);
+  --pf-tone-border: var(--pf-tone-neutral-border);
+  --pf-tone-ink: var(--pf-tone-neutral-ink);
 }
 
 html, body {

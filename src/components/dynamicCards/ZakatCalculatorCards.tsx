@@ -8,7 +8,7 @@ import {
 import { ResponsiveContainer, PieChart, Pie, Cell, Sector } from 'recharts';
 import clsx from 'clsx';
 import { CardHeight, CardSize, getCardPadding, getKpiAmountOffsetClass, getKpiHeroSizeClass, normalizeDensity } from '../../layoutConfig';
-import { CardMetricStrip } from '../cards/CardPrimitives';
+import { CardMetricStrip, SegmentedPillControl } from '../cards/CardPrimitives';
 import { CurrencyDisplay } from '../CurrencyDisplay';
 
 interface CardProps {
@@ -534,34 +534,26 @@ export const ZakatCalculatorCard: React.FC<CardProps> = ({
         {!isH1 && (
           <div className="flex items-center gap-1 shrink-0 max-w-full overflow-x-auto no-scrollbar">
             {/* Rate toggle: Lunar vs Solar */}
-            <div className="flex items-center bg-[#18181B] rounded-lg border border-[#27272A] p-0.5 text-[10.5px] shrink-0">
-              <button
-                type="button"
-                onClick={() => updateSetting('rateType', 'lunar')}
-                className={clsx(
-                  "px-1.5 @card-std:px-2 py-0.5 rounded-md font-medium transition-colors whitespace-nowrap cursor-pointer",
-                  settings.rateType === 'lunar'
-                    ? "bg-emerald-500/20 text-emerald-300 font-semibold"
-                    : "text-[#A1A1AA] hover:text-white"
-                )}
-                title="Hijri/Lunar calendar rate (2.50%)"
-              >
-                Hijri<span className="hidden @card-wide:inline"> (2.50%)</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => updateSetting('rateType', 'solar')}
-                className={clsx(
-                  "px-1.5 @card-std:px-2 py-0.5 rounded-md font-medium transition-colors whitespace-nowrap cursor-pointer",
-                  settings.rateType === 'solar'
-                    ? "bg-emerald-500/20 text-emerald-300 font-semibold"
-                    : "text-[#A1A1AA] hover:text-white"
-                )}
-                title="Gregorian/Solar calendar rate (2.577% adjusted)"
-              >
-                Solar<span className="hidden @card-wide:inline"> (2.577%)</span>
-              </button>
-            </div>
+            <SegmentedPillControl
+              options={[
+                {
+                  id: 'lunar' as const,
+                  label: 'Hijri (2.50%)',
+                  shortLabel: 'Hijri',
+                  title: 'Hijri/Lunar calendar rate (2.50%)',
+                },
+                {
+                  id: 'solar' as const,
+                  label: 'Solar (2.577%)',
+                  shortLabel: 'Solar',
+                  title: 'Gregorian/Solar calendar rate (2.577% adjusted)',
+                },
+              ]}
+              value={settings.rateType}
+              onChange={(val) => updateSetting('rateType', val)}
+              tone="emerald"
+              ariaLabel="Zakat calendar rate"
+            />
 
             {/* Reset button */}
             <button

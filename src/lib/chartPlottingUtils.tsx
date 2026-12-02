@@ -711,8 +711,7 @@ export const PlotGranularityBar: React.FC<PlotGranularityBarProps> = ({
         options={GRANULARITY_PILL_OPTIONS}
         value={granularity}
         onChange={onChange}
-        size="xs"
-        variant="surface"
+        accentColor={themeColor}
         ariaLabel="Plot granularity"
       />
     </div>

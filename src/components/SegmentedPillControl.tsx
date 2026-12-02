@@ -1,18 +1,42 @@
-import React, { useLayoutEffect, useRef } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import clsx from 'clsx';
 import { getPrefersReducedMotion } from '../lib/motionConfig';
+import { GraphControlTone, resolveGraphControlTone } from '../cardDesignRules';
 
 export interface SegmentedPillOption<T extends string> {
   id: T;
-  label: string;
+  label: React.ReactNode;
+  /** Optional compact label shown on narrow containers / mobile (e.g. "1M" vs "Live (1M)") */
+  shortLabel?: React.ReactNode;
+  /** Optional leading icon rendered inside the segment */
+  icon?: React.ReactNode;
   title?: string;
+  disabled?: boolean;
 }
 
-interface SegmentedPillControlProps<T extends string> {
+export interface SegmentedPillControlProps<T extends string> {
   options: readonly SegmentedPillOption<T>[];
   value: T;
-  onChange: (value: T) => void;
+  onChange: (value: NoInfer<T>) => void;
+  /**
+   * Semantic tone matching the host graph's primary series color.
+   * Automatically adapts across Dark Mode & Light Mode with AA+ contrast.
+   */
+  tone?: GraphControlTone;
+  /**
+   * Optional raw color token or hex stroke (e.g. `#10B981`, `var(--pf-pos)`, `themeStroke`)
+   * resolved automatically to its matching GraphControlTone.
+   */
+  accentColor?: string;
+  /**
+   * @deprecated All graph controls now share one locked Option D height (`28px` desktop / `32px` mobile).
+   * Retained for backward compatibility.
+   */
   size?: 'xs' | 'sm' | 'md';
+  /**
+   * @deprecated All graph controls now use the canonical Option D Soft Tonal Tint surface.
+   * Retained for backward compatibility.
+   */
   variant?: 'surface' | 'dark' | 'accent';
   className?: string;
   buttonClassName?: string;
@@ -20,76 +44,88 @@ interface SegmentedPillControlProps<T extends string> {
 }
 
 /**
- * Reusable spring-animated segmented control using a purely local GPU-translated
- * pill indicator updated via ref in useLayoutEffect (zero extra React re-renders
- * and zero global Framer Motion ProjectionNodes across keep-alive tabs).
+ * Canonical Uniform Graph Segmented Slider (Option D — Soft Tonal Tint).
+ *
+ * Governed by `CARD_DESIGN_RULES.graphControls`:
+ * - Borderless recessed ghost track (`var(--pf-control-track)`)
+ * - Locked uniform height: `h-8 sm:h-7` (32px mobile touch target / 28px desktop)
+ * - Smooth GPU-translated sliding tonal thumb matched to the graph's primary color
+ * - Zero extra React re-renders; ResizeObserver keeps thumb locked across responsive label swaps
  */
 function SegmentedPillControlInner<T extends string>({
   options,
   value,
   onChange,
-  size = 'sm',
-  variant = 'surface',
+  tone,
+  accentColor,
   className,
   buttonClassName,
   ariaLabel,
 }: SegmentedPillControlProps<T>) {
+  const containerRef = useRef<HTMLDivElement | null>(null);
   const indicatorRef = useRef<HTMLSpanElement | null>(null);
   const buttonRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
   const hasMeasuredRef = useRef(false);
 
+  const resolvedTone: GraphControlTone = tone ?? resolveGraphControlTone(accentColor, 'blue');
+
+  const measureIndicator = useCallback(
+    (animate: boolean) => {
+      const el = indicatorRef.current;
+      const activeBtn = buttonRefs.current.get(value);
+      if (!el || !activeBtn || activeBtn.offsetWidth <= 0) {
+        if (el) el.style.opacity = '0';
+        return;
+      }
+
+      const shouldAnimate = animate && hasMeasuredRef.current && !getPrefersReducedMotion();
+      hasMeasuredRef.current = true;
+      el.style.transition = shouldAnimate
+        ? 'transform 200ms cubic-bezier(0.2, 0.9, 0.2, 1), width 200ms cubic-bezier(0.2, 0.9, 0.2, 1)'
+        : 'none';
+      el.style.width = `${activeBtn.offsetWidth}px`;
+      el.style.transform = `translate3d(${activeBtn.offsetLeft}px, 0, 0)`;
+      el.style.opacity = '1';
+    },
+    [value]
+  );
+
   useLayoutEffect(() => {
-    const el = indicatorRef.current;
-    const activeBtn = buttonRefs.current.get(value);
-    if (!el || !activeBtn || activeBtn.offsetWidth <= 0) {
-      if (el) el.style.opacity = '0';
-      return;
-    }
+    measureIndicator(true);
+  }, [measureIndicator, options]);
 
-    const shouldAnimate = hasMeasuredRef.current && !getPrefersReducedMotion();
-    hasMeasuredRef.current = true;
-    el.style.transition = shouldAnimate
-      ? 'transform 300ms cubic-bezier(0.34, 1.38, 0.64, 1), width 300ms cubic-bezier(0.34, 1.38, 0.64, 1)'
-      : 'none';
-    el.style.width = `${activeBtn.offsetWidth}px`;
-    el.style.transform = `translate3d(${activeBtn.offsetLeft}px, 0, 0)`;
-    el.style.opacity = '1';
-  }, [value, options]);
-
-  const containerStyle =
-    variant === 'dark'
-      ? 'bg-[#18181B] border border-white/[0.07] rounded-lg p-0.5'
-      : 'bg-[var(--pf-surface)] border border-[var(--pf-border)] rounded-[6px] p-0.5';
-
-  const pillStyle =
-    variant === 'accent'
-      ? 'bg-[var(--pf-accent-bg)] border border-[var(--pf-accent)]/35 rounded-[5px]'
-      : variant === 'dark'
-        ? 'bg-zinc-800 rounded-md shadow-xs'
-        : 'bg-[var(--pf-active-bg)] border border-[var(--pf-border-strong)] rounded-[4px]';
-
-  const paddingStyle =
-    size === 'xs'
-      ? 'min-h-[36px] sm:min-h-0 px-2.5 sm:px-2 py-1 sm:py-0.5 text-[11px]'
-      : size === 'md'
-        ? 'min-h-[40px] sm:min-h-0 px-3 sm:px-2.5 py-1.5 sm:py-1 text-xs'
-        : 'min-h-[40px] sm:min-h-0 px-3 sm:px-2.5 py-1.5 sm:py-1 text-xs';
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => {
+      measureIndicator(false);
+    });
+    ro.observe(container);
+    return () => ro.disconnect();
+  }, [measureIndicator]);
 
   return (
     <div
+      ref={containerRef}
       role="group"
       aria-label={ariaLabel}
-      className={clsx('relative inline-flex items-center gap-0.5 select-none', containerStyle, className)}
+      data-pf-graph-control="segmented"
+      data-pf-tone={resolvedTone}
+      className={clsx(
+        'relative inline-flex items-center gap-0.5 p-0.5 h-8 sm:h-7 rounded-[8px] bg-[var(--pf-control-track)] select-none shrink-0',
+        className
+      )}
     >
       <span
         ref={indicatorRef}
         aria-hidden="true"
-        className={clsx('absolute top-0.5 bottom-0.5 left-0 pointer-events-none z-0', pillStyle)}
+        className="absolute top-0.5 bottom-0.5 left-0 pointer-events-none z-0 rounded-[6px] bg-[var(--pf-tone-bg)] border border-[var(--pf-tone-border)]"
         style={{ opacity: 0 }}
       />
 
       {options.map((opt) => {
         const isActive = opt.id === value;
+        const hasShortLabel = opt.shortLabel !== undefined;
         return (
           <button
             key={opt.id}
@@ -98,25 +134,27 @@ function SegmentedPillControlInner<T extends string>({
               else buttonRefs.current.delete(opt.id);
             }}
             type="button"
+            disabled={opt.disabled}
             aria-pressed={isActive}
             title={opt.title}
             onClick={() => onChange(opt.id)}
             className={clsx(
-              'pf-pressable relative z-10 font-medium cursor-pointer tabular-nums transition-colors duration-150 rounded-md',
-              paddingStyle,
+              'pf-pressable relative z-10 h-7 sm:h-6 px-2 sm:px-2.5 inline-flex items-center justify-center gap-1 rounded-[6px] text-[11px] sm:text-[11.5px] leading-none font-medium whitespace-nowrap cursor-pointer tabular-nums transition-colors duration-150 disabled:opacity-40 disabled:cursor-not-allowed',
               isActive
-                ? variant === 'accent'
-                  ? 'text-[var(--pf-accent-ink)] font-semibold'
-                  : variant === 'dark'
-                    ? 'text-[#F4F4F5] font-semibold'
-                    : 'text-[var(--pf-active-ink)] font-semibold'
-                : variant === 'dark'
-                  ? 'text-[#A1A1AA] hover:text-[#F4F4F5]'
-                  : 'text-[var(--pf-ink-muted)] hover:text-[var(--pf-ink)]',
+                ? 'text-[var(--pf-tone-ink)] font-semibold'
+                : 'text-[var(--pf-ink-muted)] hover:text-[var(--pf-ink)]',
               buttonClassName
             )}
           >
-            <span className="relative z-10">{opt.label}</span>
+            {opt.icon && <span className="inline-flex items-center shrink-0">{opt.icon}</span>}
+            {hasShortLabel ? (
+              <>
+                <span className="relative z-10 @card-std:hidden">{opt.shortLabel}</span>
+                <span className="relative z-10 hidden @card-std:inline">{opt.label}</span>
+              </>
+            ) : (
+              <span className="relative z-10">{opt.label}</span>
+            )}
           </button>
         );
       })}
@@ -124,4 +162,64 @@ function SegmentedPillControlInner<T extends string>({
   );
 }
 
-export const SegmentedPillControl = React.memo(SegmentedPillControlInner) as typeof SegmentedPillControlInner;
+export const SegmentedPillControl = React.memo(
+  SegmentedPillControlInner
+) as typeof SegmentedPillControlInner;
+
+export interface GraphToggleChipProps {
+  pressed: boolean;
+  onClick: () => void;
+  tone?: GraphControlTone;
+  accentColor?: string;
+  icon?: React.ReactNode;
+  children?: React.ReactNode;
+  title?: string;
+  ariaLabel?: string;
+  ariaExpanded?: boolean;
+  className?: string;
+}
+
+/**
+ * Companion Boolean Toggle Chip for Graph Headers (e.g. `Average`, `Options`, `Tune`).
+ * Locked to the exact same `h-8 sm:h-7` height, `8px` radius, and Option D Soft Tonal Tint
+ * color system as `SegmentedPillControl` so adjacent controls align seamlessly.
+ */
+export const GraphToggleChip: React.FC<GraphToggleChipProps> = React.memo(function GraphToggleChip({
+  pressed,
+  onClick,
+  tone,
+  accentColor,
+  icon,
+  children,
+  title,
+  ariaLabel,
+  ariaExpanded,
+  className,
+}) {
+  const resolvedTone: GraphControlTone = tone ?? resolveGraphControlTone(accentColor, 'blue');
+  const iconOnly = children === undefined || children === null;
+
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={pressed}
+      aria-expanded={ariaExpanded}
+      aria-label={ariaLabel}
+      title={title}
+      data-pf-graph-control="chip"
+      data-pf-tone={resolvedTone}
+      className={clsx(
+        'pf-pressable h-8 sm:h-7 rounded-[8px] inline-flex items-center justify-center gap-1.5 text-[11px] sm:text-[11.5px] leading-none whitespace-nowrap cursor-pointer select-none shrink-0 border transition-colors duration-150',
+        iconOnly ? 'w-8 sm:w-7 px-0' : 'px-2.5',
+        pressed
+          ? 'bg-[var(--pf-tone-bg)] border-[var(--pf-tone-border)] text-[var(--pf-tone-ink)] font-semibold'
+          : 'bg-[var(--pf-control-track)] border-transparent text-[var(--pf-ink-muted)] hover:text-[var(--pf-ink)] font-medium',
+        className
+      )}
+    >
+      {icon && <span className="inline-flex items-center shrink-0">{icon}</span>}
+      {children}
+    </button>
+  );
+});

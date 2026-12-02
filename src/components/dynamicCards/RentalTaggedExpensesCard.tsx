@@ -24,6 +24,7 @@ import {
   normalizeCategory,
 } from '../../lib/transactionUtils';
 import { CurrencyDisplay } from '../CurrencyDisplay';
+import { SegmentedPillControl } from '../SegmentedPillControl';
 import {
   InlineCategoryPillRail,
   getShortCategoryLabel,
@@ -358,41 +359,24 @@ export const RentalTaggedExpensesCard: React.FC<RentalTaggedExpensesCardProps> =
 
         {/* Scope & Month Switcher */}
         <div className="flex items-center gap-1.5 shrink-0 select-none">
-          <div className="inline-flex items-center rounded-lg bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] p-0.5 text-[10px] sm:text-[11px]">
-            <button
-              type="button"
-              onClick={() => {
-                setScope('all');
-                setEditingTxId(null);
-                if (listScrollRef.current) listScrollRef.current.scrollTop = 0;
-              }}
-              className={clsx(
-                'px-2 py-0.5 rounded-md font-medium transition-colors cursor-pointer',
-                scope === 'all'
-                  ? 'bg-[var(--pf-surface)] text-[var(--pf-ink)] shadow-xs'
-                  : 'text-[var(--pf-ink-muted)] hover:text-[var(--pf-ink)]'
-              )}
-            >
-              All
-            </button>
-            <button
-              type="button"
-              disabled={monthsList.length === 0}
-              onClick={() => {
-                setScope('month');
-                setEditingTxId(null);
-                if (listScrollRef.current) listScrollRef.current.scrollTop = 0;
-              }}
-              className={clsx(
-                'px-2 py-0.5 rounded-md font-medium transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed',
-                scope === 'month'
-                  ? 'bg-[var(--pf-surface)] text-[var(--pf-ink)] shadow-xs'
-                  : 'text-[var(--pf-ink-muted)] hover:text-[var(--pf-ink)]'
-              )}
-            >
-              {scope === 'month' && currentMonthStr ? formatMonthLabel(currentMonthStr) : 'Month'}
-            </button>
-          </div>
+          <SegmentedPillControl
+            options={[
+              { id: 'all' as const, label: 'All' },
+              {
+                id: 'month' as const,
+                label: scope === 'month' && currentMonthStr ? formatMonthLabel(currentMonthStr) : 'Month',
+                disabled: monthsList.length === 0,
+              },
+            ]}
+            value={scope}
+            onChange={(nextScope) => {
+              setScope(nextScope);
+              setEditingTxId(null);
+              if (listScrollRef.current) listScrollRef.current.scrollTop = 0;
+            }}
+            tone="emerald"
+            ariaLabel="Rental expense scope"
+          />
 
           {scope === 'month' && monthsList.length > 1 && (
             <div className="flex items-center gap-0.5">

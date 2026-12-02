@@ -25,6 +25,7 @@ const showAccountAvailableBalance = /showAvailableBalance:\s*true/.test(rulesSrc
 const forbidTxRowDetailPopup = /forbidRowDetailPopup:\s*true/.test(rulesSrc);
 const allowScrollableTxMonthList = /allowScrollableMonthList:\s*true/.test(rulesSrc);
 const forbidTxPaginationArrows = /forbidPaginationArrows:\s*true/.test(rulesSrc);
+const forbidAdHocSolidTogglePill = /forbidAdHocSolidPill:\s*true/.test(rulesSrc);
 
 const CARD_BREAKDOWN_FILE = path.join(ROOT, 'src', 'components', 'cards', 'CardCategoryBreakdown.tsx');
 const INLINE_PILL_RAIL_FILE = path.join(ROOT, 'src', 'components', 'cards', 'InlineCategoryPillRail.tsx');
@@ -216,6 +217,20 @@ for (const file of files) {
         `CARD_DESIGN_RULES.transactionList.forbidPaginationArrows is true; use a scrollable month container instead of pagination arrow buttons.`
       );
     }
+
+    // Rule L: When CARD_DESIGN_RULES.graphControls.forbidAdHocSolidPill === true, forbid high-glare ad-hoc solid toggle pills
+    if (
+      forbidAdHocSolidTogglePill &&
+      /\?\s*['"`][^'"`]*\bbg-emerald-500\s+text-black\b/.test(line) &&
+      !isInsidePortalOrModal(lines, i)
+    ) {
+      addViolation(
+        file,
+        ln,
+        'UNIFORM_GRAPH_CONTROLS',
+        `CARD_DESIGN_RULES.graphControls.forbidAdHocSolidPill is true; use <SegmentedPillControl tone="..."> or <GraphToggleChip tone="..."> instead of ad-hoc solid bg-emerald-500 text-black toggle pills.`
+      );
+    }
   }
 }
 
@@ -244,7 +259,7 @@ if (mobileSingleColumn) {
   }
 }
 
-console.log(`\nCard Rules Check (${files.length} files scanned | showDots=${statStripShowDots} | mobileSingleColumn=${mobileSingleColumn} | categoryPieMinH=${categoryPieMinHeight} | accountAvail=${showAccountAvailableBalance} | inlineTagging=${forbidTxRowDetailPopup} | txScroll=${allowScrollableTxMonthList})`);
+console.log(`\nCard Rules Check (${files.length} files scanned | showDots=${statStripShowDots} | mobileSingleColumn=${mobileSingleColumn} | categoryPieMinH=${categoryPieMinHeight} | accountAvail=${showAccountAvailableBalance} | inlineTagging=${forbidTxRowDetailPopup} | txScroll=${allowScrollableTxMonthList} | uniformGraphControls=${forbidAdHocSolidTogglePill})`);
 console.log(`  Violations: ${violations.length}`);
 if (warnings.length > 0) {
   console.log(`  Warnings:   ${warnings.length}`);

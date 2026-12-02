@@ -10,6 +10,7 @@ import {
   normalizeDensity,
 } from '../../layoutConfig';
 import { CurrencyDisplay } from '../CurrencyDisplay';
+import { SegmentedPillControl } from '../SegmentedPillControl';
 import {
   AccountSnapshotPoint,
   buildRealBalanceSparklineSeries,
@@ -60,6 +61,12 @@ export interface WealthStatTelemetryCardProps {
 }
 
 type SparkTimeframe = 'YTD' | '1Y' | 'ALL';
+
+const SPARK_TF_OPTIONS = [
+  { id: 'YTD' as const, label: 'YTD' },
+  { id: '1Y' as const, label: '1Y' },
+  { id: 'ALL' as const, label: 'ALL' },
+] as const;
 
 function formatCompactMoney(val: number): string {
   const safe = Number.isFinite(val) ? val : 0;
@@ -320,7 +327,7 @@ export const WealthStatTelemetryCard: React.FC<WealthStatTelemetryCardProps> = R
       >
         {/* Band 1 & Band 2: Canonical Top-Left Header + Hero & Real Period Gain / Hover Readout */}
         <div className="shrink-0 min-w-0">
-          <div className="h-5 sm:h-6 flex items-center justify-between gap-2 min-w-0">
+          <div className="min-h-8 sm:min-h-7 flex items-center justify-between gap-2 min-w-0">
             <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
               <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-[6px] bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] flex items-center justify-center shrink-0">
                 {icon}
@@ -330,37 +337,18 @@ export const WealthStatTelemetryCard: React.FC<WealthStatTelemetryCardProps> = R
               </span>
             </div>
 
-            {/* Option A Timeframe Pill Strip (native Matte Slate / Editorial Light tokens) */}
-            <div
-              className={clsx(
-                'items-center p-0.5 rounded-[6px] bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] shrink-0',
-                isSmall ? 'inline-flex md:hidden xl:inline-flex' : 'inline-flex'
-              )}
-              role="group"
-              aria-label={`${title} timeframe`}
-            >
-              {(['YTD', '1Y', 'ALL'] as const).map((opt) => {
-                const active = tf === opt;
-                return (
-                  <button
-                    key={opt}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => {
-                      setTf(opt);
-                      setHoverIdx(null);
-                    }}
-                    className={clsx(
-                      'pf-pressable px-1.5 sm:px-2 py-0.5 rounded-[4px] text-[10px] sm:text-[11px] font-medium leading-none cursor-pointer transition-colors tabular-nums border',
-                      active
-                        ? 'bg-[var(--pf-active-bg)] text-[var(--pf-active-ink)] border-[var(--pf-border-strong)] font-semibold'
-                        : 'border-transparent text-[var(--pf-ink-muted)] hover:text-[var(--pf-ink)]'
-                    )}
-                  >
-                    {opt}
-                  </button>
-                );
-              })}
+            {/* Uniform Option D Timeframe Slider matched to sparkline stroke color */}
+            <div className={clsx('shrink-0', isSmall ? 'inline-flex md:hidden xl:inline-flex' : 'inline-flex')}>
+              <SegmentedPillControl
+                options={SPARK_TF_OPTIONS}
+                value={tf}
+                onChange={(opt) => {
+                  setTf(opt);
+                  setHoverIdx(null);
+                }}
+                accentColor={strokeToken}
+                ariaLabel={`${title} timeframe`}
+              />
             </div>
           </div>
 

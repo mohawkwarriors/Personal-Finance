@@ -11,7 +11,7 @@ import {
 import clsx from 'clsx';
 import { CardHeight, CardSize, getCardPadding, getKpiAmountOffsetClass, getKpiHeroSizeClass, normalizeDensity } from '../../layoutConfig';
 import { shouldRenderCategoryPieChart } from '../../cardDesignRules';
-import { CardMetricStrip } from '../cards/CardPrimitives';
+import { CardMetricStrip, GraphToggleChip, SegmentedPillControl } from '../cards/CardPrimitives';
 import { CardCategoryBreakdown, CategoryBreakdownItem } from '../cards/CardCategoryBreakdown';
 import { CurrencyDisplay } from '../CurrencyDisplay';
 import { getAccountCategory, isAssetAccount, isLiabilityAccount, CATEGORY_LABELS, OWNERSHIP_CONFIG, AccountOwnership, AccountClassificationMap } from '../../lib/accountClassification';
@@ -898,38 +898,28 @@ export const NetWorthProjectionCard: React.FC<NetWorthProjectionCardProps> = ({
 
             <div className="flex items-center gap-1.5 shrink-0 max-w-full overflow-x-auto no-scrollbar">
               {/* Horizon Presets */}
-              <div className="flex items-center bg-[#18181B] p-0.5 rounded-lg border border-white/[0.07]">
-                {[5, 10, 15, 20].map((yrs) => (
-                  <button
-                    type="button"
-                    key={yrs}
-                    onClick={() => setHorizonYears(yrs)}
-                    className={clsx(
-                      "px-2 py-0.5 text-[11px] font-medium rounded-md transition-colors cursor-pointer tabular-nums",
-                      horizonYears === yrs
-                        ? "bg-zinc-800 text-[#F4F4F5] shadow-sm"
-                        : "text-zinc-400 hover:text-[#F4F4F5]"
-                    )}
-                  >
-                    {yrs}Y
-                  </button>
-                ))}
-              </div>
+              <SegmentedPillControl
+                options={[
+                  { id: '5', label: '5Y' },
+                  { id: '10', label: '10Y' },
+                  { id: '15', label: '15Y' },
+                  { id: '20', label: '20Y' },
+                ]}
+                value={String(horizonYears)}
+                onChange={(yr) => setHorizonYears(Number(yr))}
+                tone="emerald"
+                ariaLabel="Net worth projection horizon"
+              />
 
-              <button
-                type="button"
+              <GraphToggleChip
+                pressed={showConfig}
                 onClick={() => setShowConfig(!showConfig)}
-                aria-label="Adjust Growth Rate and Monthly Savings"
-                className={clsx(
-                  "p-1.5 rounded-lg border text-xs transition-colors cursor-pointer flex items-center gap-1 shrink-0",
-                  showConfig
-                    ? "bg-zinc-800 border-white/[0.12] text-[#F4F4F5]"
-                    : "bg-[#18181B] border-white/[0.07] text-zinc-400 hover:text-[#F4F4F5]"
-                )}
+                tone="emerald"
+                ariaLabel="Adjust Growth Rate and Monthly Savings"
+                ariaExpanded={showConfig}
                 title="Adjust Growth Rate & Monthly Savings"
-              >
-                <Sliders className="w-3.5 h-3.5" />
-              </button>
+                icon={<Sliders className="w-3.5 h-3.5" />}
+              />
             </div>
           </div>
         )}

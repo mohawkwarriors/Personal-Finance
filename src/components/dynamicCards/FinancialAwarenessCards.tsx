@@ -5,7 +5,7 @@ import {
 } from 'lucide-react';
 import clsx from 'clsx';
 import { CardHeight, CardSize, getCardPadding } from '../../layoutConfig';
-import { CardMetricStrip } from '../cards/CardPrimitives';
+import { CardMetricStrip, SegmentedPillControl } from '../cards/CardPrimitives';
 import { CardCategoryBreakdown, CategoryBreakdownItem } from '../cards/CardCategoryBreakdown';
 import { calculateCategorySpending, calculateTrailingYearMonthlyBurn, cleanTransactionName, isTrueIncomeTransaction, isEligibleSpendTransaction } from '../../lib/transactionUtils';
 
@@ -163,21 +163,18 @@ export const CategoryBudgetGuardCard: React.FC<CardProps> = ({
 
         <div className="flex items-center gap-1.5 shrink-0">
           {!isH1 && categories.length > 0 && (
-            <div className="hidden @card-wide:flex items-center bg-[#27272A] p-0.5 rounded-lg border border-[#3F3F46]/60 text-xs">
-              {(['all', 'alert', 'safe'] as const).map((mode) => (
-                <button
-                  type="button"
-                  key={mode}
-                  aria-pressed={filter === mode}
-                  onClick={() => setFilter(mode)}
-                  className={clsx(
-                    "px-2 py-0.5 rounded text-[11px] font-medium capitalize transition-all cursor-pointer",
-                    filter === mode ? "bg-orange-700 text-white font-semibold" : "text-[#A1A1AA] hover:text-[#F4F4F5]"
-                  )}
-                >
-                  {mode === 'alert' ? 'Over-Pacing' : mode}
-                </button>
-              ))}
+            <div className="hidden @card-wide:inline-flex shrink-0">
+              <SegmentedPillControl
+                options={[
+                  { id: 'all' as const, label: 'All' },
+                  { id: 'alert' as const, label: 'Over-Pacing' },
+                  { id: 'safe' as const, label: 'Safe' },
+                ]}
+                value={filter}
+                onChange={setFilter}
+                tone="amber"
+                ariaLabel="Budget pacing filter"
+              />
             </div>
           )}
           <div className="text-right shrink-0">
@@ -327,28 +324,16 @@ export const BudgetRule503020Card: React.FC<CardProps> = ({
         </div>
 
         {!isH1 && (
-          <div className="flex items-center bg-[#27272A] p-0.5 rounded-lg border border-[#3F3F46]/60 text-xs shrink-0">
-            <button
-              type="button"
-              onClick={() => setUnitMode('percent')}
-              className={clsx(
-                "px-1.5 @card-std:px-2 py-0.5 rounded text-[11px] font-medium transition-all cursor-pointer",
-                unitMode === 'percent' ? "bg-white text-[#0A0A0A] font-semibold" : "text-[#A1A1AA] hover:text-[#F4F4F5]"
-              )}
-            >
-              %
-            </button>
-            <button
-              type="button"
-              onClick={() => setUnitMode('dollar')}
-              className={clsx(
-                "px-1.5 @card-std:px-2 py-0.5 rounded text-[11px] font-medium transition-all cursor-pointer",
-                unitMode === 'dollar' ? "bg-white text-[#0A0A0A] font-semibold" : "text-[#A1A1AA] hover:text-[#F4F4F5]"
-              )}
-            >
-              $
-            </button>
-          </div>
+          <SegmentedPillControl
+            options={[
+              { id: 'percent' as const, label: '%' },
+              { id: 'dollar' as const, label: '$' },
+            ]}
+            value={unitMode}
+            onChange={setUnitMode}
+            tone="blue"
+            ariaLabel="50/30/20 display unit"
+          />
         )}
       </div>
 

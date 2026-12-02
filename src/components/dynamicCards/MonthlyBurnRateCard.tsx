@@ -9,6 +9,7 @@ import {
 } from '../../lib/transactionUtils';
 import { AccountClassificationMap } from '../../lib/accountClassification';
 import { CurrencyDisplay } from '../CurrencyDisplay';
+import { SegmentedPillControl } from '../SegmentedPillControl';
 
 const FIXED_CATEGORY_SET = new Set([
   'Rent',
@@ -268,22 +269,18 @@ export const MonthlyBurnRateCard: React.FC<MonthlyBurnRateCardProps> = React.mem
                 </div>
 
                 {(isH3 || isH4) && (
-                  <div className="hidden @card-std:inline-flex items-center p-0.5 rounded-lg bg-[#18181B] border border-[#27272A] shrink-0">
-                    {(['all', 'fixed', 'variable'] as const).map((tab) => (
-                      <button
-                        key={tab}
-                        type="button"
-                        onClick={() => setFilterType(tab)}
-                        className={clsx(
-                          'px-2 py-0.5 rounded-md text-[10px] font-medium capitalize transition-colors cursor-pointer',
-                          filterType === tab
-                            ? 'bg-[var(--pf-active-bg)] text-[var(--pf-active-ink)] font-semibold'
-                            : 'text-[#A1A1AA] hover:text-[#F4F4F5]'
-                        )}
-                      >
-                        {tab}
-                      </button>
-                    ))}
+                  <div className="hidden @card-std:inline-flex shrink-0">
+                    <SegmentedPillControl
+                      options={[
+                        { id: 'all' as const, label: 'All' },
+                        { id: 'fixed' as const, label: 'Fixed' },
+                        { id: 'variable' as const, label: 'Variable' },
+                      ]}
+                      value={filterType}
+                      onChange={setFilterType}
+                      tone="rose"
+                      ariaLabel="Burn rate category filter"
+                    />
                   </div>
                 )}
               </div>

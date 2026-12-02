@@ -143,6 +143,29 @@ export const CARD_DESIGN_RULES = {
   },
 
   /**
+   * Uniform graph toggle & segmented slider rules (Option D — Soft Tonal Tint).
+   * Applied globally across all chart cards via `<SegmentedPillControl>` and `<GraphToggleChip>`.
+   * - `style: 'soft-tonal-tint'`: Borderless ghost track (`--pf-control-track`) with a
+   *   color-matched translucent sliding thumb (`--pf-tone-bg` / `--pf-tone-border` / `--pf-tone-ink`).
+   * - `matchGraphPrimaryColor: true`: Every graph control MUST pass `tone` or `accentColor`
+   *   matching its chart's primary series color (emerald, blue, indigo, purple, rose, amber).
+   * - `heightDesktopPx: 28` / `heightMobilePx: 32`: Single locked height across segmented strips
+   *   and adjacent boolean toggle chips (`Average`, `Options`, `Sliders`) so neighboring controls
+   *   always align on the exact same baseline.
+   * - `forbidAdHocSolidPill: true`: Never render high-glare solid pills (e.g. `bg-emerald-500 text-black`)
+   *   or dark-only `bg-[#18181B]` toggle bars inside chart cards.
+   */
+  graphControls: {
+    style: 'soft-tonal-tint' as const,
+    matchGraphPrimaryColor: true,
+    heightDesktopPx: 28,
+    heightMobilePx: 32,
+    trackRadiusPx: 8,
+    thumbRadiusPx: 6,
+    forbidAdHocSolidPill: true,
+  },
+
+  /**
    * Hard invariants enforced by automated checks (`check:cards` & `audit:cards`).
    */
   invariants: {
@@ -153,6 +176,93 @@ export const CARD_DESIGN_RULES = {
     maxOverflowTolerancePx: 2.0,
   },
 } as const;
+
+export type GraphControlTone =
+  | 'blue'
+  | 'emerald'
+  | 'rose'
+  | 'indigo'
+  | 'purple'
+  | 'amber'
+  | 'neutral';
+
+/**
+ * Resolves a chart's primary color token or hex stroke to a theme-aware AA+ GraphControlTone.
+ */
+export function resolveGraphControlTone(
+  colorOrTone?: string | null,
+  fallback: GraphControlTone = 'blue'
+): GraphControlTone {
+  if (!colorOrTone) return fallback;
+  const raw = colorOrTone.trim().toLowerCase();
+  if (
+    raw === 'blue' ||
+    raw === 'emerald' ||
+    raw === 'rose' ||
+    raw === 'indigo' ||
+    raw === 'purple' ||
+    raw === 'amber' ||
+    raw === 'neutral'
+  ) {
+    return raw;
+  }
+  if (
+    raw.includes('--pf-pos') ||
+    raw.includes('emerald') ||
+    raw.includes('green') ||
+    raw.includes('#10b981') ||
+    raw.includes('#34d399') ||
+    raw.includes('#64b88e') ||
+    raw.includes('#1e6b47')
+  ) {
+    return 'emerald';
+  }
+  if (
+    raw.includes('--pf-neg') ||
+    raw.includes('rose') ||
+    raw.includes('red') ||
+    raw.includes('#f43f5e') ||
+    raw.includes('#e07a70') ||
+    raw.includes('#ef4444')
+  ) {
+    return 'rose';
+  }
+  if (
+    raw.includes('indigo') ||
+    raw.includes('#6366f1') ||
+    raw.includes('#818cf8')
+  ) {
+    return 'indigo';
+  }
+  if (
+    raw.includes('purple') ||
+    raw.includes('violet') ||
+    raw.includes('#a855f7') ||
+    raw.includes('#9b82c9')
+  ) {
+    return 'purple';
+  }
+  if (
+    raw.includes('--pf-ochre') ||
+    raw.includes('amber') ||
+    raw.includes('orange') ||
+    raw.includes('#f59e0b') ||
+    raw.includes('#d9a760')
+  ) {
+    return 'amber';
+  }
+  if (
+    raw.includes('--pf-accent') ||
+    raw.includes('blue') ||
+    raw.includes('cyan') ||
+    raw.includes('#3b82f6') ||
+    raw.includes('#5c9ce6') ||
+    raw.includes('#2563eb')
+  ) {
+    return 'blue';
+  }
+  return fallback;
+}
 
 export function shouldRenderCategoryPieChart(
   height: CardHeightUnit,

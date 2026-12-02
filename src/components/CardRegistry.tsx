@@ -43,7 +43,7 @@ const MonthlyExpenseTaggingModal = React.lazy(() =>
 import { CardHeight, CardSize, getCardPadding as getGlobalCardPadding, getKpiAmountOffsetClass, getKpiHeroSizeClass, DisplayDensity } from '../layoutConfig';
 import { getAccountCategory, getAccountOwnership, isAssetAccount, isLiabilityAccount, AccountClassificationMap, AccountOwnershipMap } from '../lib/accountClassification';
 import { aggregateAccountSnapshots, makeCurrencyAxisFormatter } from '../lib/chartPlottingUtils';
-import { SegmentedPillControl } from './SegmentedPillControl';
+import { GraphToggleChip, SegmentedPillControl } from './SegmentedPillControl';
 import { CardMetricStrip } from './cards/CardPrimitives';
 import { InlineCategoryPillRail, getShortCategoryLabel } from './cards/InlineCategoryPillRail';
 import { useChartReplayWave } from '../lib/motionConfig';
@@ -469,21 +469,17 @@ const SpendTrendOverlaysCard: React.FC<{
         </div>
 
         <div className="flex items-center justify-between sm:justify-end gap-1.5 shrink-0 min-w-0 max-w-full overflow-x-auto no-scrollbar">
-          {/* Average Line Toggle Button */}
+          {/* Average Line Toggle Chip (locked to same height & rose primary graph tone) */}
           {!isH1 && (
-            <button
-              type="button"
+            <GraphToggleChip
+              pressed={showAverageLine}
               onClick={() => setShowAverageLine(!showAverageLine)}
-              className={clsx(
-                "hidden @card-std:flex pf-pressable px-2 py-1 text-xs font-medium rounded-lg border transition-all items-center gap-1 cursor-pointer select-none shrink-0",
-                showAverageLine
-                  ? "bg-zinc-800 border-white/[0.1] text-[#F4F4F5]"
-                  : "bg-[#18181B] border-white/[0.06] text-zinc-500 hover:text-zinc-300"
-              )}
+              tone="rose"
+              icon={<TrendingUp className="w-3 h-3" />}
+              title="Toggle monthly spending average line"
             >
-              <TrendingUp className="w-3 h-3 text-emerald-400" />
               <span>Average</span>
-            </button>
+            </GraphToggleChip>
           )}
 
           <div className={clsx(isH1 && "hidden @card-std:block", "shrink-0")}>
@@ -491,8 +487,7 @@ const SpendTrendOverlaysCard: React.FC<{
               options={SPEND_TF_OPTIONS}
               value={props.spendingTimeframe}
               onChange={props.setSpendingTimeframe}
-              size="xs"
-              variant="dark"
+              tone="rose"
               ariaLabel="Spending timeframe"
             />
           </div>

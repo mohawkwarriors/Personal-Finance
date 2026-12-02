@@ -21,7 +21,7 @@ import {
 } from 'recharts';
 import clsx from 'clsx';
 import { CardHeight, CardSize, getCardPadding, getKpiAmountOffsetClass, getKpiHeroSizeClass, normalizeDensity } from '../../layoutConfig';
-import { CardMetricStrip } from '../cards/CardPrimitives';
+import { CardMetricStrip, SegmentedPillControl } from '../cards/CardPrimitives';
 import { CurrencyDisplay } from '../CurrencyDisplay';
 import { RentalProperty, MaintenanceExpense, PropertyUpgrade, RentalCalculations } from '../../types/rental';
 import { calculateRentalMetrics } from '../../lib/rentalStorage';
@@ -670,26 +670,16 @@ export function RentalCashflowPnlCard({
           </div>
         </div>
 
-        <div className="flex items-center gap-1 bg-[#18181B] p-0.5 sm:p-1 rounded-xl border border-[#27272A] text-xs shrink-0">
-          <button
-            onClick={() => setViewMode('monthly')}
-            className={clsx(
-              "px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-lg transition-all text-xs",
-              viewMode === 'monthly' ? "bg-[#27272A] text-[#F4F4F5] font-semibold" : "text-[#A1A1AA] hover:text-[#F4F4F5]"
-            )}
-          >
-            Monthly
-          </button>
-          <button
-            onClick={() => setViewMode('annual')}
-            className={clsx(
-              "px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-lg transition-all text-xs",
-              viewMode === 'annual' ? "bg-[#27272A] text-[#F4F4F5] font-semibold" : "text-[#A1A1AA] hover:text-[#F4F4F5]"
-            )}
-          >
-            Annual
-          </button>
-        </div>
+        <SegmentedPillControl
+          options={[
+            { id: 'monthly' as const, label: 'Monthly' },
+            { id: 'annual' as const, label: 'Annual' },
+          ]}
+          value={viewMode}
+          onChange={setViewMode}
+          tone="emerald"
+          ariaLabel="Rental P&L period"
+        />
       </div>
 
       {/* Top Banner KPI */}
@@ -1786,32 +1776,17 @@ export function RentalCashflowTrendCard({
         </div>
 
         {/* Chart View Toggle */}
-        <div className="flex items-center gap-0.5 bg-[#18181B] p-0.5 rounded-lg border border-[#27272A] text-xs shrink-0 overflow-x-auto no-scrollbar max-w-full">
-          <button
-            type="button"
-            onClick={() => setChartType('area')}
-            className={clsx(
-              'px-1.5 @card-std:px-2 py-0.5 rounded text-[10px] @card-std:text-[11px] font-medium transition cursor-pointer whitespace-nowrap',
-              chartType === 'area'
-                ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
-                : 'text-[#A1A1AA] hover:text-[#F4F4F5]'
-            )}
-          >
-            <span className="@card-std:hidden">Net</span>
-            <span className="hidden @card-std:inline">Net Area</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setChartType('bar')}
-            className={clsx(
-              'px-1.5 @card-std:px-2 py-0.5 rounded text-[10px] @card-std:text-[11px] font-medium transition cursor-pointer whitespace-nowrap',
-              chartType === 'bar'
-                ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
-                : 'text-[#A1A1AA] hover:text-[#F4F4F5]'
-            )}
-          >
-            In vs Out
-          </button>
+        <div className="shrink-0 max-w-full overflow-x-auto no-scrollbar">
+          <SegmentedPillControl
+            options={[
+              { id: 'area' as const, label: 'Net Area', shortLabel: 'Net' },
+              { id: 'bar' as const, label: 'In vs Out' },
+            ]}
+            value={chartType}
+            onChange={setChartType}
+            tone="emerald"
+            ariaLabel="Rental cash flow chart mode"
+          />
         </div>
       </div>
 
@@ -2067,23 +2042,18 @@ export function RentalEquityOverTimeCard({
         </div>
 
         {/* Time Horizon Selector */}
-        <div className="flex items-center gap-0.5 bg-[#18181B] p-0.5 rounded-lg border border-[#27272A] text-xs shrink-0 overflow-x-auto no-scrollbar max-w-full">
-          {(['5yr', '10yr', '30yr'] as const).map((t) => (
-            <button
-              key={t}
-              type="button"
-              onClick={() => setTimeframe(t)}
-              className={clsx(
-                'px-1.5 @card-std:px-2 py-0.5 rounded text-[10px] @card-std:text-[11px] font-medium transition whitespace-nowrap cursor-pointer',
-                timeframe === t
-                  ? 'bg-blue-500/20 text-blue-400 border border-blue-500/30'
-                  : 'text-[#A1A1AA] hover:text-[#F4F4F5]'
-              )}
-            >
-              <span className="@card-wide:hidden">{t.toUpperCase()}</span>
-              <span className="hidden @card-wide:inline">{t === '5yr' ? '5 Years' : t === '10yr' ? '10 Years' : '30 Years'}</span>
-            </button>
-          ))}
+        <div className="shrink-0 max-w-full overflow-x-auto no-scrollbar">
+          <SegmentedPillControl
+            options={[
+              { id: '5yr' as const, label: '5 Years', shortLabel: '5YR' },
+              { id: '10yr' as const, label: '10 Years', shortLabel: '10YR' },
+              { id: '30yr' as const, label: '30 Years', shortLabel: '30YR' },
+            ]}
+            value={timeframe}
+            onChange={setTimeframe}
+            tone="blue"
+            ariaLabel="Equity projection horizon"
+          />
         </div>
       </div>
 

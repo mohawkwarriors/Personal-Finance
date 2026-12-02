@@ -8,7 +8,7 @@ import {
   getCardPadding,
   normalizeDensity,
 } from '../../layoutConfig';
-import { CardMetricStrip } from '../cards/CardPrimitives';
+import { CardMetricStrip, SegmentedPillControl } from '../cards/CardPrimitives';
 import {
   calculateCategorySpendingInWindow,
   calculateInvestmentCashflow,
@@ -905,61 +905,37 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
               {periodMode === 'live' ? '1M' : periodMode === '12m_total' ? '12M Total' : '12M'}
             </span>
           ) : (
-            <div className="grid grid-cols-3 @card-wide:inline-flex items-center p-0.5 rounded-xl bg-[#18181B] border border-[#27272A] shrink-0 max-w-full overflow-x-auto no-scrollbar">
-              <button
-                type="button"
-                aria-pressed={periodMode === 'live'}
-                onClick={() => {
-                  setPeriodMode('live');
+            <div className="shrink-0 max-w-full overflow-x-auto no-scrollbar">
+              <SegmentedPillControl
+                options={[
+                  {
+                    id: 'live' as const,
+                    label: isH2 ? '1M' : 'Live (1M)',
+                    shortLabel: '1M',
+                    icon: <Clock className="w-3 h-3 hidden @card-wide:inline shrink-0" />,
+                    title: 'Show rolling 1-month live inflows, spending, and investment contributions',
+                  },
+                  {
+                    id: '12m' as const,
+                    label: '12M Avg',
+                    icon: <Calendar className="w-3 h-3 hidden @card-wide:inline shrink-0" />,
+                    title: 'Show trailing 12-month monthly average inflows, spending, and investment contributions',
+                  },
+                  {
+                    id: '12m_total' as const,
+                    label: '12M Total',
+                    icon: <Layers className="w-3 h-3 hidden @card-wide:inline shrink-0" />,
+                    title: 'Show cumulative total cashflow across the past 12 months',
+                  },
+                ]}
+                value={periodMode}
+                onChange={(mode) => {
+                  setPeriodMode(mode);
                   setHoveredNodeId(null);
                 }}
-                className={clsx(
-                  'px-2 py-0.5 sm:py-1 rounded-lg text-[10px] sm:text-[11px] font-medium transition-colors flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap',
-                  periodMode === 'live'
-                    ? 'bg-emerald-500 text-black font-semibold shadow-xs'
-                    : 'text-[#A1A1AA] hover:text-[#F4F4F5]'
-                )}
-                title="Show rolling 1-month live inflows, spending, and investment contributions"
-              >
-                <Clock className="w-3 h-3 hidden @card-wide:inline shrink-0" />
-                <span>{isH2 ? '1M' : 'Live (1M)'}</span>
-              </button>
-              <button
-                type="button"
-                aria-pressed={periodMode === '12m'}
-                onClick={() => {
-                  setPeriodMode('12m');
-                  setHoveredNodeId(null);
-                }}
-                className={clsx(
-                  'px-2 py-0.5 sm:py-1 rounded-lg text-[10px] sm:text-[11px] font-medium transition-colors flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap',
-                  periodMode === '12m'
-                    ? 'bg-emerald-500 text-black font-semibold shadow-xs'
-                    : 'text-[#A1A1AA] hover:text-[#F4F4F5]'
-                )}
-                title="Show trailing 12-month monthly average inflows, spending, and investment contributions"
-              >
-                <Calendar className="w-3 h-3 hidden @card-wide:inline shrink-0" />
-                <span>12M Avg</span>
-              </button>
-              <button
-                type="button"
-                aria-pressed={periodMode === '12m_total'}
-                onClick={() => {
-                  setPeriodMode('12m_total');
-                  setHoveredNodeId(null);
-                }}
-                className={clsx(
-                  'px-2 py-0.5 sm:py-1 rounded-lg text-[10px] sm:text-[11px] font-medium transition-colors flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap',
-                  periodMode === '12m_total'
-                    ? 'bg-emerald-500 text-black font-semibold shadow-xs'
-                    : 'text-[#A1A1AA] hover:text-[#F4F4F5]'
-                )}
-                title="Show cumulative total cashflow across the past 12 months"
-              >
-                <Layers className="w-3 h-3 hidden @card-wide:inline shrink-0" />
-                <span>12M Total</span>
-              </button>
+                tone="emerald"
+                ariaLabel="Cash flow time window"
+              />
             </div>
           )}
         </div>

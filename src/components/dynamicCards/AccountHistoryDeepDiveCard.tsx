@@ -410,8 +410,7 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
               options={DEEP_DIVE_TF_OPTIONS}
               value={timeframe}
               onChange={handleSelectTimeframe}
-              variant="dark"
-              size={isH2 ? 'xs' : 'sm'}
+              accentColor={themeStroke}
               ariaLabel="Account history timeframe"
             />
           </div>
@@ -424,6 +423,7 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
           className="mt-1.5 animate-fadeIn shrink-0"
           granularity={granularity}
           onChange={handleSelectGranularity}
+          themeColor={isRetirement ? 'indigo' : isInvestment ? 'blue' : 'emerald'}
         />
       )}
 
