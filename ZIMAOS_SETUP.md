@@ -207,7 +207,35 @@ Android Chrome requires a valid **HTTPS** origin to mint a standalone **WebAPK**
 
 Using **Tailscale Serve** (not `funnel`) gives you a free, auto-renewing Let's Encrypt HTTPS URL that stays **100% private to your Tailnet**:
 
-### Option A: Use Existing Tailscale on ZimaOS / NAS (Simplest)
+### Option A: Zero-Terminal Setup via ZimaOS Web UI (Easiest)
+This repo includes `tailscale-config/serve.json` pre-configured for HTTPS on port `443` (private to your Tailnet, no terminal required):
+1. In the **Tailscale Admin Console** (`https://login.tailscale.com/admin/dns`), enable **MagicDNS** and **HTTPS Certificates**.
+2. In **Tailscale Admin → Settings → Keys** (`https://login.tailscale.com/admin/settings/keys`), click **Generate auth key** and copy your `tskey-auth-...` key.
+3. Restart your **Personal Finance** app in ZimaOS (so it pulls `tailscale-config/serve.json` into `/DATA/AppData/personal-finance/tailscale-config/`).
+4. In **ZimaOS Web UI** → **App Store** → **Custom Install** → click **Import** and paste:
+   ```yaml
+   name: personal-finance-https
+   services:
+     personal-finance-https:
+       image: tailscale/tailscale:latest
+       container_name: personal-finance-https
+       hostname: personal-finance
+       restart: unless-stopped
+       extra_hosts:
+         - "host.docker.internal:host-gateway"
+       environment:
+         - TS_AUTHKEY=tskey-auth-PASTE_YOUR_KEY_HERE
+         - TS_STATE_DIR=/var/lib/tailscale
+         - TS_SERVE_CONFIG=/config/serve.json
+         - TS_USERSPACE=true
+       volumes:
+         - /DATA/AppData/personal-finance/tailscale-state:/var/lib/tailscale
+         - /DATA/AppData/personal-finance/tailscale-config:/config:ro
+   ```
+5. Click **Install**. After ~30 seconds, open **Tailscale Admin → Machines** to see your new `personal-finance` node (click `...` → **Disable key expiry** so it stays connected permanently).
+6. Your private HTTPS URL is `https://personal-finance.<your-tailnet>.ts.net` (no port number needed!).
+
+### Option B: Use Existing Tailscale CLI on ZimaOS / NAS
 1. In the **Tailscale Admin Console** (`https://login.tailscale.com/admin/dns`), enable **MagicDNS** and **HTTPS Certificates**.
 2. On your NAS via SSH, expose port `3080` privately over HTTPS:
    ```bash
@@ -224,11 +252,8 @@ Using **Tailscale Serve** (not `funnel`) gives you a free, auto-renewing Let's E
    # Example output: https://zimaos.tail12345.ts.net:8443 -> http://127.0.0.1:3080
    ```
 
-### Option B: Dedicated Tailscale HTTPS Sidecar in Docker Compose
-If you prefer a self-contained Tailscale node just for Personal Finance (so you get `https://personal-finance.<your-tailnet>.ts.net` on default port `443` with no port number), see the commented-out `tailscale` sidecar block in `docker-compose.yml`.
-
 ### Installing the Web App on Android & iOS
-Make sure the **Tailscale** app is connected on your phone, then open your new `https://<nas>.<tailnet>.ts.net:8443` URL:
+Make sure the **Tailscale** app is connected on your phone, then open your new `https://` URL:
 * **Android (Chrome — Native WebAPK):** Remove any old `http://100.x.y.z:3080` shortcut, open the `https://` URL in regular Chrome, and tap the **Install** icon in the dashboard header (or `⋮` → **Add to Home screen** → **Install**). Android installs a full-screen WebAPK in your App Drawer with automatic OTA updates.
 * **iOS (Safari — Standalone PWA):** Open the same `https://` URL in **Safari**, tap **Share** (square with up arrow) → **Add to Home Screen** → **Add**. It runs fullscreen without Safari's address bar with full Service Worker support.
 
