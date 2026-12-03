@@ -168,6 +168,33 @@ export const CARD_DESIGN_RULES = {
   },
 
   /**
+   * Monthly spending trend stacked-bar rules (`SpendTrendOverlaysCard` and any future
+   * stacked monthly category bar charts).
+   * - `topCategoryCount: 3` + `excludedTopCategories: ['Taxes', 'Other']`:
+   *   At rest, renders ONLY the top 3 recurring non-Tax categories in their canonical
+   *   Nordic theme colors (`getCategoryPieColor`) plus a single neutral `Other` segment
+   *   (`var(--pf-bar-other)`) so bars stay focused and uncluttered.
+   * - `barRadiusPx: 6` & `segmentGapPx: 2.5`: Soft tactile rounded pill segments with
+   *   breathing gaps between stacked tiers.
+   * - `enableLegendSpotlight: true`: Clicking any category in the colored-dot bottom
+   *   legend (including rolled-up categories like Taxes, Dining, Groceries) ghosts the
+   *   total bar (`var(--pf-bar-ghost)`) and spotlights only that category's monthly spend
+   *   in its canonical color.
+   * - `averageLineStroke: 'var(--pf-neg)'`: Matches the Nordic muted rose tone of the
+   *   card's header controls instead of a clashing bright emerald line.
+   */
+  spendingTrendChart: {
+    topCategoryCount: 3,
+    excludedTopCategories: ['Taxes', 'Other'] as readonly string[],
+    barRadiusPx: 6,
+    segmentGapPx: 2.5,
+    enableLegendSpotlight: true,
+    otherSegmentFill: 'var(--pf-bar-other)',
+    ghostBarFill: 'var(--pf-bar-ghost)',
+    averageLineStroke: 'var(--pf-neg)',
+  },
+
+  /**
    * Hard invariants enforced by automated checks (`check:cards` & `audit:cards`).
    */
   invariants: {

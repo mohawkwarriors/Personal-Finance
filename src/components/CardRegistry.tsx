@@ -311,61 +311,128 @@ type RankedSpendSegment = {
   pct: number;
 };
 
+type SpendStackSegment = {
+  key: string;
+  amount: number;
+  color: string;
+};
+
 const StackedSpendBarShape: React.FC<{
   x?: number;
   y?: number;
   width?: number;
   height?: number;
   payload?: any;
-  rankIndex: number;
-  hoveredCategory: string | null;
-}> = ({ x = 0, y = 0, width = 0, height = 0, payload, rankIndex, hoveredCategory }) => {
+  slotIndex: number;
+  hoveredTier: string | null;
+}> = ({ x = 0, y = 0, width = 0, height = 0, payload, slotIndex, hoveredTier }) => {
   if (!Number.isFinite(height) || height <= 0.25 || !Number.isFinite(width) || width <= 0) {
     return null;
   }
-  const ranked: RankedSpendSegment[] = payload?.rankedCategories || [];
-  const seg = ranked[rankIndex];
-  if (!seg) return null;
+  const segments: SpendStackSegment[] = payload?.stackSegments || [];
+  const seg = segments[slotIndex];
+  if (!seg || seg.amount <= 0) return null;
 
-  const isTop = rankIndex === ranked.length - 1;
-  const isDimmed = hoveredCategory !== null && seg.category !== hoveredCategory;
-  const fillOpacity = isDimmed ? 0.22 : 0.92;
+  const { barRadiusPx, segmentGapPx } = CARD_DESIGN_RULES.spendingTrendChart;
+  const hasBelow = slotIndex > 0;
+  const hasAbove = slotIndex < segments.length - 1;
 
-  if (isTop) {
-    const r = Math.min(4, width / 2, height);
-    const d = [
-      `M ${x} ${y + height}`,
-      `L ${x} ${y + r}`,
-      `Q ${x} ${y} ${x + r} ${y}`,
-      `L ${x + width - r} ${y}`,
-      `Q ${x + width} ${y} ${x + width} ${y + r}`,
-      `L ${x + width} ${y + height}`,
-      'Z',
-    ].join(' ');
-    return (
-      <path
-        d={d}
-        fill={seg.color}
-        fillOpacity={fillOpacity}
-        stroke="var(--pf-surface)"
-        strokeWidth={0.75}
-        strokeOpacity={0.7}
-      />
-    );
-  }
+  // Split segmentGapPx evenly across adjacent segments so visible gap is exact while
+  // bottom segment anchors flush to the axis baseline and top segment aligns to total.
+  const insetTop = hasAbove ? segmentGapPx / 2 : 0;
+  const insetBottom = hasBelow ? segmentGapPx / 2 : 0;
+  const maxUsableInset = Math.max(0, height - 2.5);
+  const totalInset = insetTop + insetBottom;
+  const scale = totalInset > maxUsableInset && totalInset > 0 ? maxUsableInset / totalInset : 1;
+
+  const drawY = y + insetTop * scale;
+  const drawH = Math.max(2.5, height - totalInset * scale);
+  const rx = Math.min(barRadiusPx, width / 2, drawH / 2);
+
+  const isDimmed = hoveredTier !== null && seg.key !== hoveredTier;
+  const fillOpacity = isDimmed ? 0.28 : 0.96;
 
   return (
     <rect
       x={x}
-      y={y}
+      y={drawY}
       width={width}
-      height={height}
+      height={drawH}
+      rx={rx}
+      ry={rx}
       fill={seg.color}
       fillOpacity={fillOpacity}
-      stroke="var(--pf-surface)"
-      strokeWidth={0.75}
-      strokeOpacity={0.7}
+      style={{ transition: 'fill-opacity 150ms ease' }}
     />
+  );
+};
+
+const SpotlightSpendBarShape: React.FC<{
+  x?: number;
+  y?: number;
+  width?: number;
+  height?: number;
+  payload?: any;
+  spotlightCategory: string;
+  spotlightColor: string;
+  topCategories: string[];
+}> = ({
+  x = 0,
+  y = 0,
+  width = 0,
+  height = 0,
+  payload,
+  spotlightCategory,
+  spotlightColor,
+  topCategories,
+}) => {
+  if (!Number.isFinite(height) || height <= 0.25 || !Number.isFinite(width) || width <= 0) {
+    return null;
+  }
+  const { barRadiusPx, ghostBarFill } = CARD_DESIGN_RULES.spendingTrendChart;
+  const monthTotal = Number(payload?.current) || 0;
+  if (monthTotal <= 0) return null;
+
+  const catTotals: Record<string, number> = payload?.categoryMap || {};
+  let spotAmount = 0;
+  if (spotlightCategory === 'Other') {
+    const topSum = topCategories.reduce((sum, cat) => sum + (Number(catTotals[cat]) || 0), 0);
+    spotAmount = Math.max(0, monthTotal - topSum);
+  } else {
+    spotAmount = Number(catTotals[spotlightCategory]) || 0;
+  }
+
+  const rxGhost = Math.min(barRadiusPx, width / 2, height / 2);
+  const ratio = Math.min(1, Math.max(0, spotAmount / monthTotal));
+  const spotH = spotAmount > 0.01 ? Math.max(4, Math.min(height, height * ratio)) : 0;
+  const spotY = y + height - spotH;
+  const rxSpot = Math.min(barRadiusPx, width / 2, spotH / 2);
+
+  return (
+    <g>
+      <rect
+        x={x}
+        y={y}
+        width={width}
+        height={height}
+        rx={rxGhost}
+        ry={rxGhost}
+        fill={ghostBarFill}
+      />
+      {spotH > 0 && (
+        <rect
+          x={x}
+          y={spotY}
+          width={width}
+          height={spotH}
+          rx={rxSpot}
+          ry={rxSpot}
+          fill={spotlightColor}
+          fillOpacity={0.96}
+          style={{ transition: 'height 180ms ease, y 180ms ease' }}
+        />
+      )}
+    </g>
   );
 };
 
@@ -378,20 +445,34 @@ const SpendTrendOverlaysCard: React.FC<{
   getTitle: (id: string, fallback: string) => string;
 }> = ({ props, cardHeight, padding, THEME, getTitle }) => {
   const [showAverageLine, setShowAverageLine] = React.useState<boolean>(true);
-  const [hoveredLegendCat, setHoveredLegendCat] = React.useState<string | null>(null);
+  const [spotlightCategory, setSpotlightCategory] = React.useState<string | null>(null);
+  const [hoveredTier, setHoveredTier] = React.useState<string | null>(null);
   const spendChartWave = useChartReplayWave(props.spendingTimeframe);
 
   const isH1 = cardHeight === 1;
   const showLegend = cardHeight >= 3;
 
-  // Build per-month category stacks sorted largest-at-bottom (rank_0) -> smallest-at-top
-  const { stackedData, maxRanks, legendCategories } = React.useMemo(() => {
+  const {
+    stackedData,
+    maxStackSlots,
+    topCategories,
+    primaryLegendItems,
+    extraLegendItems,
+    categoryColorMap,
+    categoryTotals,
+  } = React.useMemo(() => {
+    const {
+      topCategoryCount,
+      excludedTopCategories,
+      otherSegmentFill,
+    } = CARD_DESIGN_RULES.spendingTrendChart;
+    const excludedSet = new Set<string>(excludedTopCategories);
     const totalsByCat: Record<string, number> = {};
-    let highestRankCount = 0;
 
-    const rows = (props.filteredSpendingMonthlyData || []).map((d: any) => {
-      const catMap: Record<string, number> = d.categories || {};
-      const entries = Object.entries(catMap)
+    // Pass 1: Normalize per-month category maps and aggregate totals across timeframe
+    const normalizedMonths = (props.filteredSpendingMonthlyData || []).map((d: any) => {
+      const rawCatMap: Record<string, number> = d.categories || {};
+      const entries = Object.entries(rawCatMap)
         .filter(([, amt]) => Number(amt) > 0.01)
         .sort((a, b) => Number(b[1]) - Number(a[1]) || a[0].localeCompare(b[0]));
 
@@ -403,8 +484,10 @@ const SpendTrendOverlaysCard: React.FC<{
             ? [['Other', Number(d.current)]]
             : [];
 
+      const categoryMap: Record<string, number> = {};
       const monthTotal = effectiveEntries.reduce((sum, [, amt]) => sum + amt, 0);
       const rankedCategories: RankedSpendSegment[] = effectiveEntries.map(([cat, amt], idx) => {
+        categoryMap[cat] = amt;
         totalsByCat[cat] = (totalsByCat[cat] || 0) + amt;
         return {
           category: cat,
@@ -414,40 +497,129 @@ const SpendTrendOverlaysCard: React.FC<{
         };
       });
 
-      if (rankedCategories.length > highestRankCount) {
-        highestRankCount = rankedCategories.length;
+      return {
+        raw: d,
+        monthTotal: monthTotal > 0 ? monthTotal : Number(d.current) || 0,
+        categoryMap,
+        rankedCategories,
+      };
+    });
+
+    // Pass 2: Pick top N recurring spending categories EXCLUDING Taxes & Other
+    const topCats = Object.entries(totalsByCat)
+      .filter(([cat]) => !excludedSet.has(cat))
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+      .slice(0, topCategoryCount)
+      .map(([cat]) => cat);
+
+    const topSet = new Set(topCats);
+    const colorMap: Record<string, string> = { Other: otherSegmentFill };
+    Object.keys(totalsByCat).forEach((cat, idx) => {
+      colorMap[cat] = getCategoryPieColor(cat, idx);
+    });
+
+    // Pass 3: Build compact stacked rows (at most Top 3 + neutral Other)
+    let highestSlotCount = 0;
+    let totalOtherAcrossPeriod = 0;
+
+    const rows = normalizedMonths.map(({ raw, monthTotal, categoryMap, rankedCategories }) => {
+      const topSum = topCats.reduce((sum, cat) => sum + (categoryMap[cat] || 0), 0);
+      const otherAmt = Math.max(0, monthTotal - topSum);
+      totalOtherAcrossPeriod += otherAmt;
+
+      const stackSegments: SpendStackSegment[] = [
+        ...topCats
+          .map((cat) => ({
+            key: cat,
+            amount: categoryMap[cat] || 0,
+            color: colorMap[cat] || getCategoryPieColor(cat, 0),
+          }))
+          .filter((seg) => seg.amount > 0.01),
+        ...(otherAmt > 0.01
+          ? [{ key: 'Other', amount: otherAmt, color: otherSegmentFill }]
+          : []),
+      ];
+
+      if (stackSegments.length > highestSlotCount) {
+        highestSlotCount = stackSegments.length;
       }
 
       const row: Record<string, any> = {
-        ...d,
-        current: monthTotal > 0 ? monthTotal : Number(d.current) || 0,
+        ...raw,
+        current: monthTotal,
+        categoryMap,
         rankedCategories,
+        stackSegments,
       };
-      rankedCategories.forEach((seg, idx) => {
-        row[`rank_${idx}`] = seg.amount;
+      stackSegments.forEach((seg, idx) => {
+        row[`slot_${idx}`] = seg.amount;
       });
       return row;
     });
 
-    const sortedLegend = Object.entries(totalsByCat)
+    const primaryLegend = [
+      ...topCats.map((category) => ({
+        category,
+        total: totalsByCat[category] || 0,
+        color: colorMap[category],
+        isPrimary: true,
+      })),
+      ...(totalOtherAcrossPeriod > 0.01
+        ? [
+            {
+              category: 'Other',
+              total: totalOtherAcrossPeriod,
+              color: otherSegmentFill,
+              isPrimary: true,
+            },
+          ]
+        : []),
+    ];
+
+    const extraLegend = Object.entries(totalsByCat)
+      .filter(([cat]) => !topSet.has(cat) && cat !== 'Other')
       .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-      .map(([category, total], idx) => ({
+      .map(([category, total]) => ({
         category,
         total,
-        color: getCategoryPieColor(category, idx),
+        color: colorMap[category],
+        isPrimary: false,
       }));
 
     return {
       stackedData: rows,
-      maxRanks: Math.max(1, highestRankCount),
-      legendCategories: sortedLegend,
+      maxStackSlots: Math.max(1, highestSlotCount),
+      topCategories: topCats,
+      primaryLegendItems: primaryLegend,
+      extraLegendItems: extraLegend,
+      categoryColorMap: colorMap,
+      categoryTotals: { ...totalsByCat, Other: totalOtherAcrossPeriod },
     };
   }, [props.filteredSpendingMonthlyData]);
 
-  const rankIndices = React.useMemo(
-    () => Array.from({ length: maxRanks }, (_, i) => i),
-    [maxRanks]
+  // Clear spotlight if the selected category disappears after switching timeframes
+  React.useEffect(() => {
+    if (!spotlightCategory) return;
+    const stillExists =
+      primaryLegendItems.some((item) => item.category === spotlightCategory) ||
+      extraLegendItems.some((item) => item.category === spotlightCategory);
+    if (!stillExists) {
+      setSpotlightCategory(null);
+    }
+  }, [spotlightCategory, primaryLegendItems, extraLegendItems]);
+
+  const slotIndices = React.useMemo(
+    () => Array.from({ length: maxStackSlots }, (_, i) => i),
+    [maxStackSlots]
   );
+
+  const monthCount = Math.max(1, stackedData.length);
+  const spotlightTotal = spotlightCategory ? categoryTotals[spotlightCategory] || 0 : 0;
+  const spotlightAvg = spotlightCategory ? spotlightTotal / monthCount : props.avgMonthlySpend;
+  const spotlightColor = spotlightCategory
+    ? categoryColorMap[spotlightCategory] || CARD_DESIGN_RULES.spendingTrendChart.averageLineStroke
+    : CARD_DESIGN_RULES.spendingTrendChart.averageLineStroke;
+  const activeReferenceAvg = spotlightCategory ? spotlightAvg : props.avgMonthlySpend;
 
   return (
     <div className={clsx("w-full h-full flex flex-col justify-between select-text min-w-0", padding)}>
@@ -462,9 +634,32 @@ const SpendTrendOverlaysCard: React.FC<{
         <div className="min-w-0 flex-1">
           <h2 className="font-medium text-xs @card-std:text-sm sm:text-base truncate">{getTitle('spend_trend_overlays', 'Monthly Spending Trend')}</h2>
           {!isH1 && (
-            <p className={clsx("text-[11px] @card-std:text-xs mt-0.5 truncate", THEME.textSecondary)}>
-              Average: ${Math.round(props.avgMonthlySpend).toLocaleString()} / mo
-            </p>
+            spotlightCategory ? (
+              <div className={clsx("flex items-center gap-1.5 text-[11px] @card-std:text-xs mt-0.5 min-w-0 flex-wrap", THEME.textSecondary)}>
+                <span className="inline-flex items-center gap-1.5 font-medium text-[var(--pf-ink)] truncate">
+                  <span
+                    className="w-2 h-2 rounded-full shrink-0"
+                    style={{ backgroundColor: spotlightColor }}
+                  />
+                  <span>{getShortCategoryLabel(spotlightCategory)}:</span>
+                  <span className="tabular-nums">${Math.round(spotlightTotal).toLocaleString()}</span>
+                </span>
+                <span className="tabular-nums text-[var(--pf-ink-muted)] shrink-0">
+                  (${Math.round(spotlightAvg).toLocaleString()} / mo)
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setSpotlightCategory(null)}
+                  className="text-[11px] text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] underline underline-offset-2 cursor-pointer shrink-0"
+                >
+                  Reset
+                </button>
+              </div>
+            ) : (
+              <p className={clsx("text-[11px] @card-std:text-xs mt-0.5 truncate tabular-nums", THEME.textSecondary)}>
+                Average: ${Math.round(props.avgMonthlySpend).toLocaleString()} / mo
+              </p>
+            )
           )}
         </div>
 
@@ -503,17 +698,17 @@ const SpendTrendOverlaysCard: React.FC<{
             {
               label: 'Current',
               value: `$${Math.round(props.totalSpending).toLocaleString()}`,
-              valueClassName: 'text-[#F4F4F5]',
+              valueClassName: 'text-[var(--pf-ink)]',
             },
             {
               label: 'Mo Avg',
               value: `$${Math.round(props.avgMonthlySpend).toLocaleString()}`,
-              valueClassName: 'text-[#F4F4F5]',
+              valueClassName: 'text-[var(--pf-ink)]',
             },
             {
               label: 'YoY',
               value: `${props.totalYoYDiff.pct}%`,
-              valueClassName: 'text-emerald-400',
+              valueClassName: 'text-[var(--pf-pos-ink)]',
             },
           ]}
         />
@@ -522,7 +717,14 @@ const SpendTrendOverlaysCard: React.FC<{
           <div data-chart-wave={spendChartWave} className="w-full h-[185px] md:h-auto md:flex-1 md:min-h-[72px] relative min-w-0">
             <ResponsiveContainer width="100%" height="100%" debounce={60}>
               <BarChart data={stackedData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
-                <XAxis dataKey="month" stroke="#27272A" tick={{ fill: '#A1A1AA', fontSize: 11 }} axisLine={false} tickLine={false} minTickGap={18} />
+                <XAxis
+                  dataKey="month"
+                  stroke="var(--pf-border)"
+                  tick={{ fill: 'var(--pf-ink-muted)', fontSize: 11 }}
+                  axisLine={false}
+                  tickLine={false}
+                  minTickGap={18}
+                />
                 <YAxis
                   width={46}
                   domain={[
@@ -535,103 +737,182 @@ const SpendTrendOverlaysCard: React.FC<{
                       return Math.max(100, Math.ceil((safeMax * 1.2) / 100) * 100);
                     },
                   ]}
-                  stroke="#27272A"
-                  tick={{ fill: '#A1A1AA', fontSize: 10 }}
+                  stroke="var(--pf-border)"
+                  tick={{ fill: 'var(--pf-ink-muted)', fontSize: 10 }}
                   tickFormatter={makeCurrencyAxisFormatter(stackedData.map((d: any) => Number(d.current) || 0))}
                   axisLine={false}
                   tickLine={false}
                 />
                 <Tooltip
-                  cursor={{ fill: 'rgba(255,255,255,0.03)' }}
+                  cursor={{ fill: 'var(--pf-bar-ghost)', radius: 6 }}
                   content={({ active, payload, label }) => {
                     if (!active || !payload || payload.length === 0) return null;
                     const row = payload[0]?.payload;
                     const ranked: RankedSpendSegment[] = row?.rankedCategories || [];
                     const total = Number(row?.current) || 0;
                     if (total <= 0 || ranked.length === 0) return null;
+
+                    const topSet = new Set(topCategories);
+                    const displaySegments = spotlightCategory
+                      ? spotlightCategory === 'Other'
+                        ? ranked.filter((seg) => !topSet.has(seg.category))
+                        : ranked.filter((seg) => seg.category === spotlightCategory)
+                      : ranked;
+                    const headerAmount = spotlightCategory
+                      ? displaySegments.reduce((sum, seg) => sum + seg.amount, 0)
+                      : total;
+
                     return (
                       <div className="bg-[var(--pf-surface)] border border-[var(--pf-border-strong)] rounded-xl px-3 py-2 shadow-xl text-xs min-w-[175px] max-w-[240px]">
                         <div className="flex items-center justify-between gap-3 pb-1.5 mb-1.5 border-b border-[var(--pf-border)]">
-                          <span className="font-semibold text-[var(--pf-ink)]">{label}</span>
-                          <span className="font-semibold tabular-nums text-[var(--pf-ink)]">
-                            ${Math.round(total).toLocaleString()}
+                          <span className="font-semibold text-[var(--pf-ink)] truncate">
+                            {label}
+                            {spotlightCategory ? ` · ${getShortCategoryLabel(spotlightCategory)}` : ''}
+                          </span>
+                          <span className="font-semibold tabular-nums text-[var(--pf-ink)] shrink-0">
+                            ${Math.round(headerAmount).toLocaleString()}
                           </span>
                         </div>
-                        <div className="space-y-1">
-                          {ranked.map((seg) => (
-                            <div key={seg.category} className="flex items-center justify-between gap-2.5">
-                              <span className="flex items-center gap-1.5 min-w-0">
-                                <span
-                                  className="w-2 h-2 rounded-full shrink-0"
-                                  style={{ backgroundColor: seg.color }}
-                                />
-                                <span className="text-[var(--pf-ink-sec)] truncate">
-                                  {getShortCategoryLabel(seg.category)}
+                        {displaySegments.length > 0 ? (
+                          <div className="space-y-1">
+                            {displaySegments.map((seg) => (
+                              <div key={seg.category} className="flex items-center justify-between gap-2.5">
+                                <span className="flex items-center gap-1.5 min-w-0">
+                                  <span
+                                    className="w-2 h-2 rounded-full shrink-0"
+                                    style={{ backgroundColor: seg.color }}
+                                  />
+                                  <span className="text-[var(--pf-ink-sec)] truncate">
+                                    {getShortCategoryLabel(seg.category)}
+                                  </span>
                                 </span>
-                              </span>
-                              <span className="tabular-nums font-medium text-[var(--pf-ink)] shrink-0">
-                                ${Math.round(seg.amount).toLocaleString()}{' '}
-                                <span className="text-[10px] text-[var(--pf-ink-muted)]">
-                                  ({Math.round(seg.pct)}%)
+                                <span className="tabular-nums font-medium text-[var(--pf-ink)] shrink-0">
+                                  ${Math.round(seg.amount).toLocaleString()}{' '}
+                                  <span className="text-[10px] text-[var(--pf-ink-muted)]">
+                                    ({Math.round(seg.pct)}%)
+                                  </span>
                                 </span>
-                              </span>
-                            </div>
-                          ))}
-                        </div>
+                              </div>
+                            ))}
+                          </div>
+                        ) : (
+                          <div className="text-[11px] text-[var(--pf-ink-muted)]">
+                            No {getShortCategoryLabel(spotlightCategory || '')} spend
+                          </div>
+                        )}
                       </div>
                     );
                   }}
                 />
-                {rankIndices.map((rankIdx) => (
+
+                {spotlightCategory ? (
                   <Bar
-                    key={`spend_rank_${rankIdx}`}
-                    dataKey={`rank_${rankIdx}`}
-                    stackId="spend"
+                    key="spend_spotlight"
+                    dataKey="current"
                     isAnimationActive={false}
                     shape={(shapeProps: any) => (
-                      <StackedSpendBarShape
+                      <SpotlightSpendBarShape
                         {...shapeProps}
-                        rankIndex={rankIdx}
-                        hoveredCategory={hoveredLegendCat}
+                        spotlightCategory={spotlightCategory}
+                        spotlightColor={spotlightColor}
+                        topCategories={topCategories}
                       />
                     )}
                   />
-                ))}
+                ) : (
+                  slotIndices.map((slotIdx) => (
+                    <Bar
+                      key={`spend_slot_${slotIdx}`}
+                      dataKey={`slot_${slotIdx}`}
+                      stackId="spend"
+                      isAnimationActive={false}
+                      shape={(shapeProps: any) => (
+                        <StackedSpendBarShape
+                          {...shapeProps}
+                          slotIndex={slotIdx}
+                          hoveredTier={hoveredTier}
+                        />
+                      )}
+                    />
+                  ))
+                )}
 
-                {showAverageLine && (
+                {showAverageLine && activeReferenceAvg > 0 && (
                   <ReferenceLine
-                    y={props.avgMonthlySpend}
-                    stroke="#10B981"
+                    y={activeReferenceAvg}
+                    stroke={spotlightColor}
                     strokeDasharray="4 4"
                     strokeWidth={1.5}
+                    strokeOpacity={0.82}
                   />
                 )}
               </BarChart>
             </ResponsiveContainer>
           </div>
 
-          {showLegend && legendCategories.length > 0 && (
-            <div className="mt-1.5 pt-1.5 border-t border-[var(--pf-border)] flex items-center gap-2 overflow-x-auto no-scrollbar max-w-full shrink-0">
-              {legendCategories.map((item) => {
-                const isActive = hoveredLegendCat === item.category;
-                const isDimmed = hoveredLegendCat !== null && !isActive;
+          {showLegend && (primaryLegendItems.length > 0 || extraLegendItems.length > 0) && (
+            <div className="mt-1.5 pt-1.5 border-t border-[var(--pf-border)] flex items-center gap-1 overflow-x-auto no-scrollbar max-w-full shrink-0">
+              {primaryLegendItems.map((item) => {
+                const isActive = spotlightCategory === item.category;
+                const isDimmed = spotlightCategory !== null && !isActive;
                 return (
                   <button
                     key={item.category}
                     type="button"
-                    onMouseEnter={() => setHoveredLegendCat(item.category)}
-                    onMouseLeave={() => setHoveredLegendCat(null)}
-                    onClick={() =>
-                      setHoveredLegendCat((curr) => (curr === item.category ? null : item.category))
-                    }
+                    aria-pressed={isActive}
+                    onMouseEnter={() => {
+                      if (!spotlightCategory) setHoveredTier(item.category);
+                    }}
+                    onMouseLeave={() => setHoveredTier(null)}
+                    onClick={() => {
+                      setHoveredTier(null);
+                      setSpotlightCategory((curr) => (curr === item.category ? null : item.category));
+                    }}
                     className={clsx(
-                      'inline-flex items-center gap-1.5 px-1.5 py-0.5 rounded-md text-[10.5px] font-medium whitespace-nowrap shrink-0 transition-opacity cursor-pointer',
+                      'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] font-medium whitespace-nowrap shrink-0 border transition-all cursor-pointer',
                       isActive
-                        ? 'bg-[var(--pf-surface-alt)] text-[var(--pf-ink)]'
-                        : 'text-[var(--pf-ink-muted)] hover:text-[var(--pf-ink)]',
+                        ? 'bg-[var(--pf-surface-alt)] border-[var(--pf-border-strong)] text-[var(--pf-ink)]'
+                        : 'border-transparent text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)]',
                       isDimmed && 'opacity-40'
                     )}
-                    title={`${item.category}: $${Math.round(item.total).toLocaleString()} total`}
+                    title={`Click to spotlight ${item.category} ($${Math.round(item.total).toLocaleString()} total)`}
+                  >
+                    <span
+                      className="w-2 h-2 rounded-full shrink-0"
+                      style={{ backgroundColor: item.color }}
+                    />
+                    <span>{getShortCategoryLabel(item.category)}</span>
+                  </button>
+                );
+              })}
+
+              {extraLegendItems.length > 0 && (
+                <span
+                  className="h-3.5 w-px mx-1 bg-[var(--pf-border-strong)] shrink-0"
+                  aria-hidden="true"
+                />
+              )}
+
+              {extraLegendItems.map((item) => {
+                const isActive = spotlightCategory === item.category;
+                const isDimmed = spotlightCategory !== null && !isActive;
+                return (
+                  <button
+                    key={item.category}
+                    type="button"
+                    aria-pressed={isActive}
+                    onClick={() => {
+                      setHoveredTier(null);
+                      setSpotlightCategory((curr) => (curr === item.category ? null : item.category));
+                    }}
+                    className={clsx(
+                      'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] font-medium whitespace-nowrap shrink-0 border transition-all cursor-pointer',
+                      isActive
+                        ? 'bg-[var(--pf-surface-alt)] border-[var(--pf-border-strong)] text-[var(--pf-ink)]'
+                        : 'border-transparent text-[var(--pf-ink-muted)] hover:text-[var(--pf-ink)]',
+                      isDimmed && 'opacity-40'
+                    )}
+                    title={`Click to spotlight ${item.category} ($${Math.round(item.total).toLocaleString()} total)`}
                   >
                     <span
                       className="w-2 h-2 rounded-full shrink-0"

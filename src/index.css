@@ -75,6 +75,8 @@
   --pf-active-ink: #FFFFFF;
   --pf-chart-benchmark: #636D7A;
   --pf-bar-active-stroke: rgba(255, 255, 255, 0.28);
+  --pf-bar-other: #343942;
+  --pf-bar-ghost: rgba(255, 255, 255, 0.08);
   --pf-radius-card: 10px;
   --pf-radius-sm: 6px;
 
@@ -177,6 +179,8 @@
   --pf-active-ink: #0F172A;
   --pf-chart-benchmark: #8594A8;
   --pf-bar-active-stroke: rgba(15, 23, 42, 0.24);
+  --pf-bar-other: #CBD5E1;
+  --pf-bar-ghost: rgba(15, 23, 42, 0.08);
 
   /* Uniform Graph Controls (Option D — Soft Tonal Tint, Light Mode AA+) */
   --pf-control-track: rgba(15, 23, 42, 0.045);

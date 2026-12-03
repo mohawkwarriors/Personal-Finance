@@ -273,7 +273,21 @@ if (mobileSingleColumn) {
   }
 }
 
-console.log(`\nCard Rules Check (${files.length} files scanned | showDots=${statStripShowDots} | mobileSingleColumn=${mobileSingleColumn} | categoryPieMinH=${categoryPieMinHeight} | accountAvail=${showAccountAvailableBalance} | inlineTagging=${forbidTxRowDetailPopup} | txScroll=${allowScrollableTxMonthList} | uniformGraphControls=${forbidAdHocSolidTogglePill} | sankeyNoStretch=${forbidStretchedSankeyAspectRatio})`);
+// Rule N: Verify spendingTrendChart contract is wired in CardRegistry.tsx
+const enableSpendTrendSpotlight = /enableLegendSpotlight:\s*true/.test(rulesSrc);
+if (enableSpendTrendSpotlight) {
+  const registrySrc = fs.readFileSync(CARD_REGISTRY, 'utf8');
+  if (!registrySrc.includes('CARD_DESIGN_RULES.spendingTrendChart')) {
+    addViolation(
+      CARD_REGISTRY,
+      1,
+      'SPENDING_TREND_CHART_CONTRACT',
+      'SpendTrendOverlaysCard must read topCategoryCount, excludedTopCategories, bar geometry, and spotlight fills from CARD_DESIGN_RULES.spendingTrendChart.'
+    );
+  }
+}
+
+console.log(`\nCard Rules Check (${files.length} files scanned | showDots=${statStripShowDots} | mobileSingleColumn=${mobileSingleColumn} | categoryPieMinH=${categoryPieMinHeight} | accountAvail=${showAccountAvailableBalance} | inlineTagging=${forbidTxRowDetailPopup} | txScroll=${allowScrollableTxMonthList} | uniformGraphControls=${forbidAdHocSolidTogglePill} | sankeyNoStretch=${forbidStretchedSankeyAspectRatio} | spendTrendSpotlight=${enableSpendTrendSpotlight})`);
 console.log(`  Violations: ${violations.length}`);
 if (warnings.length > 0) {
   console.log(`  Warnings:   ${warnings.length}`);

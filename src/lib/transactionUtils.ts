@@ -3602,7 +3602,7 @@ export function getCategoryStyle(category: string | null | undefined): {
     case 'Transportation':
       return { ...neutralBadge, dot: '#6DA39D' };
     case 'Travel':
-      return { ...neutralBadge, dot: '#68B0D8' };
+      return { ...neutralBadge, dot: '#9B82C9' };
     case 'Shopping':
       return { ...neutralBadge, dot: '#C88B6E' };
     case 'Health / Beauty':
