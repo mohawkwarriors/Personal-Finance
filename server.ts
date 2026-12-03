@@ -2324,7 +2324,7 @@ function sanitizeGitOutput(text: string): string {
 }
 
 const isProductionMode = process.env.NODE_ENV === 'production';
-const rawPollMinutes = Number(process.env.AUTO_UPDATE_POLL_MINUTES ?? 0);
+const rawPollMinutes = Number(process.env.AUTO_UPDATE_POLL_MINUTES ?? (isProductionMode ? 5 : 0));
 const autoUpdatePollMinutes = Number.isFinite(rawPollMinutes) && rawPollMinutes > 0 ? Math.max(1, rawPollMinutes) : 0;
 const autoUpdateEnabled = process.env.AUTO_UPDATE_FROM_GIT !== 'false';
 const autoRestartOnGitPush = process.env.AUTO_RESTART_ON_GIT_PUSH !== 'false';

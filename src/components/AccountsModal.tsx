@@ -415,8 +415,8 @@ export const AccountsModal: React.FC<AccountsModalProps> = ({
                     </div>
                     <span className="text-[11px] text-[var(--pf-ink-muted)]">
                       {systemUpdate.state?.autoPollEnabled
-                        ? `Auto-polls every ${systemUpdate.state.pollIntervalMinutes}m${systemUpdate.state.autoRestartEnabled ? ' · Auto-rebuilds on push' : ''}`
-                        : 'Push-triggered (GitHub Action) · Polling off'}
+                        ? `Checks every ${systemUpdate.state.pollIntervalMinutes}m${systemUpdate.state.autoRestartEnabled ? ' · Rebuilds only on new push' : ''}`
+                        : 'Manual check mode'}
                     </span>
                   </div>
 

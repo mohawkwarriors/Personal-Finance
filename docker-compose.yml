@@ -17,13 +17,11 @@ services:
       - NODE_ENV=production
       - PORT=3000
       - DATABASE_ENCRYPTION_KEY=my_secure_nas_passphrase_here
-      # Pull latest code from Git on container start / GitHub Action webhook:
+      # Pull latest code from Git on container start:
       - AUTO_UPDATE_FROM_GIT=true
-      # Disable background GitHub polling (push-triggered via .github/workflows/deploy-nas.yml instead):
-      - AUTO_UPDATE_POLL_MINUTES=0
+      # Smart background check every 5 min — only rebuilds/restarts when a new commit is pushed (0 to disable):
+      - AUTO_UPDATE_POLL_MINUTES=5
       - AUTO_RESTART_ON_GIT_PUSH=true
-      # Optional shared secret matching GitHub repository secret NAS_WEBHOOK_SECRET:
-      # - WEBHOOK_SECRET=
       # Fill in your private GitHub Repo URL and GitHub Personal Access Token (PAT):
       - GITHUB_REPO_URL=https://github.com/your-username/your-repo-name.git
       - GITHUB_TOKEN=ghp_yourPersonalAccessTokenHere
