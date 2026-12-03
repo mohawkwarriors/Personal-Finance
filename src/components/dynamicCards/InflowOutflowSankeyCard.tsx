@@ -64,6 +64,11 @@ interface FlowItem {
   kind?: 'inflow' | 'expense' | 'investment' | 'surplus' | 'deficit';
 }
 
+interface MobileFlowItem extends FlowItem {
+  shortLabel: string;
+  details?: FlowItem[];
+}
+
 const DEFAULT_DEMO_RENTAL_ADDRESS = '742 Evergreen Terrace, Unit A & B';
 
 function formatCompactMoney(val: number): string {
@@ -73,10 +78,43 @@ function formatCompactMoney(val: number): string {
   return `$${Math.round(val).toLocaleString()}`;
 }
 
+function formatMobileNodeMoney(val: number): string {
+  const abs = Math.abs(val);
+  if (abs >= 1000000) return `$${(val / 1000000).toFixed(1)}M`;
+  if (abs >= 100000) return `$${Math.round(val / 1000)}k`;
+  if (abs >= 1000) return `$${(val / 1000).toFixed(1)}k`;
+  return `$${Math.round(val)}`;
+}
+
 function truncateLabel(label: string, maxLen: number): string {
   if (label.length <= maxLen) return label;
   if (label === 'Rental Property Expenses') return 'Rental Prop. Exp.';
   return `${label.slice(0, Math.max(4, maxLen - 1)).trimEnd()}…`;
+}
+
+function getMobileShortLabel(item: FlowItem): string {
+  switch (item.id) {
+    case 'in_saahir':
+      return 'Saahir';
+    case 'in_yasmeen':
+      return 'Yasmeen';
+    case 'in_rental':
+      return 'Rentals';
+    case 'in_yield':
+      return 'Yield';
+    case 'in_portfolio_drawdown':
+      return 'Drawdown';
+    case 'in_drawdown':
+      return 'Cash Draw';
+    case 'out_retained_savings':
+      return 'Cash Saved';
+    case 'out_investments':
+      return 'Invested';
+    case 'out_other_spend':
+      return 'Other Spend';
+    default:
+      return truncateLabel(item.label, 11);
+  }
 }
 
 function parseLocalTxDate(dateStr?: string): Date | null {
@@ -815,6 +853,187 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
       };
     }, [inflowItems, outflowItems, isH2, isH4, isSmall, sankeyUid, totalFlowVolume]);
 
+    // Portrait-native Left-to-Right SVG Sankey layout for Mobile (<768px) — Simple E
+    const mobileSvgLayout = useMemo(() => {
+      const W = 352;
+      const H = isH2 ? 196 : 224;
+      const padY = 8;
+      const usableH = H - padY * 2;
+      const nodeW = 8;
+      const leftX = 98;
+      const centerX = 172;
+      const rightX = 244;
+
+      const leftItems: MobileFlowItem[] = inflowItems.map((item) => ({
+        ...item,
+        shortLabel: getMobileShortLabel(item),
+      }));
+
+      // Group right-side destinations cleanly so Cash Saved & Invested are always visible
+      // and small expense slivers never crush on narrow mobile screens
+      const surplusNode = outflowItems.find((item) => item.kind === 'surplus');
+      const investNode = outflowItems.find((item) => item.kind === 'investment');
+      const expenseNodes = outflowItems
+        .filter((item) => item.kind !== 'surplus' && item.kind !== 'investment')
+        .sort((a, b) => b.amount - a.amount);
+
+      const rightItems: MobileFlowItem[] = [];
+      if (surplusNode) {
+        rightItems.push({
+          ...surplusNode,
+          shortLabel: getMobileShortLabel(surplusNode),
+        });
+      }
+
+      const directExpenseSlots = !surplusNode && !investNode ? 2 : 1;
+      const directExpenses = expenseNodes.slice(0, directExpenseSlots);
+      const remainingExpenses = expenseNodes.slice(directExpenseSlots);
+
+      for (const exp of directExpenses) {
+        rightItems.push({
+          ...exp,
+          shortLabel: getMobileShortLabel(exp),
+        });
+      }
+
+      if (remainingExpenses.length === 1) {
+        const single = remainingExpenses[0];
+        rightItems.push({
+          ...single,
+          shortLabel: getMobileShortLabel(single),
+        });
+      } else if (remainingExpenses.length > 1) {
+        const otherSum = remainingExpenses.reduce((sum, item) => sum + item.amount, 0);
+        if (otherSum > 0) {
+          rightItems.push({
+            id: 'out_other_spend',
+            label: 'Other Spend',
+            shortLabel: 'Other Spend',
+            amount: otherSum,
+            pct: (otherSum / totalFlowVolume) * 100,
+            color: isLight ? '#B0352B' : '#E07A70',
+            kind: 'expense',
+            details: remainingExpenses,
+          });
+        }
+      }
+
+      if (investNode) {
+        rightItems.push({
+          ...investNode,
+          shortLabel: getMobileShortLabel(investNode),
+        });
+      }
+
+      const layoutColumn = (items: MobileFlowItem[], gap: number, minNodeH: number) => {
+        if (items.length === 0) return { nodes: [] as Array<MobileFlowItem & { y: number; h: number; midY: number }>, totalH: 0 };
+        const totalGap = Math.max(0, items.length - 1) * gap;
+        const availH = Math.max(40, usableH - totalGap);
+        const rawHeights = items.map((it) =>
+          Math.max(minNodeH, (it.amount / totalFlowVolume) * availH)
+        );
+        const rawSum = rawHeights.reduce((s, h) => s + h, 0);
+        const scale = rawSum > availH ? availH / rawSum : 1;
+        const heights = rawHeights.map((h) => h * scale);
+        const totalColH = heights.reduce((s, h) => s + h, 0) + totalGap;
+        let curY = padY + Math.max(0, (usableH - totalColH) / 2);
+
+        const nodes = items.map((it, idx) => {
+          const h = heights[idx];
+          const node = {
+            ...it,
+            y: curY,
+            h,
+            midY: curY + h / 2,
+          };
+          curY += h + gap;
+          return node;
+        });
+
+        return { nodes, totalH: totalColH };
+      };
+
+      const leftCol = layoutColumn(leftItems, 9, 17);
+      const rightCol = layoutColumn(rightItems, 10, 22);
+
+      const hubH = Math.max(
+        60,
+        Math.min(usableH - 10, Math.max(leftCol.totalH, rightCol.totalH) * 0.96)
+      );
+      const hubY = padY + (usableH - hubH) / 2;
+
+      const makeRibbonPath = (
+        x0: number,
+        y0Top: number,
+        y0Bot: number,
+        x1: number,
+        y1Top: number,
+        y1Bot: number
+      ) => {
+        const cx = (x0 + x1) / 2;
+        return `M ${x0} ${y0Top.toFixed(1)} C ${cx} ${y0Top.toFixed(1)}, ${cx} ${y1Top.toFixed(1)}, ${x1} ${y1Top.toFixed(1)} L ${x1} ${y1Bot.toFixed(1)} C ${cx} ${y1Bot.toFixed(1)}, ${cx} ${y0Bot.toFixed(1)}, ${x0} ${y0Bot.toFixed(1)} Z`;
+      };
+
+      const leftTotalH = Math.max(1, leftCol.nodes.reduce((s, n) => s + n.h, 0));
+      let hubLeftOffset = hubY;
+      const leftLinks = leftCol.nodes.map((node, idx) => {
+        const targetH = (node.h / leftTotalH) * hubH;
+        const path = makeRibbonPath(
+          leftX + nodeW,
+          node.y,
+          node.y + node.h,
+          centerX,
+          hubLeftOffset,
+          hubLeftOffset + targetH
+        );
+        hubLeftOffset += targetH;
+        return {
+          id: `mlink_${node.id}`,
+          gradId: `grad_${sankeyUid}_ml_${idx}`,
+          nodeId: node.id,
+          color: node.color,
+          path,
+        };
+      });
+
+      const rightTotalH = Math.max(1, rightCol.nodes.reduce((s, n) => s + n.h, 0));
+      let hubRightOffset = hubY;
+      const rightLinks = rightCol.nodes.map((node, idx) => {
+        const sourceH = (node.h / rightTotalH) * hubH;
+        const path = makeRibbonPath(
+          centerX + nodeW,
+          hubRightOffset,
+          hubRightOffset + sourceH,
+          rightX,
+          node.y,
+          node.y + node.h
+        );
+        hubRightOffset += sourceH;
+        return {
+          id: `mlink_${node.id}`,
+          gradId: `grad_${sankeyUid}_mr_${idx}`,
+          nodeId: node.id,
+          color: node.color,
+          path,
+        };
+      });
+
+      return {
+        W,
+        H,
+        nodeW,
+        leftX,
+        centerX,
+        rightX,
+        hubY,
+        hubH,
+        leftNodes: leftCol.nodes,
+        rightNodes: rightCol.nodes,
+        leftLinks,
+        rightLinks,
+      };
+    }, [inflowItems, isH2, isLight, outflowItems, sankeyUid, totalFlowVolume]);
+
     const title = customTitle || 'Household Cashflow Sankey';
     const unitSuffix = periodMode === '12m_total' ? '' : '/mo';
 
@@ -836,14 +1055,24 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
         >
           <div className="flex items-center gap-2 min-w-0 flex-1">
             <div className={clsx("rounded-lg bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center shrink-0", isH1 ? "w-6 h-6" : "w-7 h-7")}>
-              <GitFork className="w-3.5 h-3.5 text-emerald-400 rotate-90" />
+              <GitFork className="w-3.5 h-3.5 text-[var(--pf-pos-ink)] rotate-90" />
             </div>
             <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-1.5 min-w-0">
-                <h2 className="font-semibold text-xs sm:text-sm text-[#F4F4F5] truncate leading-tight">
+              <div className="flex items-center justify-between @card-wide:justify-start gap-1.5 min-w-0">
+                <h2 className="font-semibold text-[15px] md:text-xs sm:text-sm text-[var(--pf-ink)] truncate leading-tight">
                   {title}
                 </h2>
-                <span aria-hidden="true" className="text-[11px] text-[#71717A] hidden @card-wide:inline shrink-0">·</span>
+                {!isH1 && (
+                  <span
+                    className={clsx(
+                      'text-[11px] font-semibold tabular-nums shrink-0 @card-wide:hidden',
+                      totalWealthSaved >= 0 ? 'text-[var(--pf-pos-ink)]' : 'text-[var(--pf-neg-ink)]'
+                    )}
+                  >
+                    {savingsRatePct.toFixed(0)}% saved
+                  </span>
+                )}
+                <span aria-hidden="true" className="text-[11px] text-[var(--pf-ink-muted)] hidden @card-wide:inline shrink-0">·</span>
                 <span className={clsx('text-[11px] truncate hidden @card-wide:inline', THEME.textSecondary)}>
                   {activeMonthsLabel}
                 </span>
@@ -855,38 +1084,38 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
                     isH2 ? 'hidden @card-wide:flex' : 'hidden @card-std:flex'
                   )}
                 >
-                  <span className="text-[#A1A1AA] truncate">
+                  <span className="text-[var(--pf-ink-sec)] truncate">
                     In{' '}
-                    <strong className="text-emerald-400 font-semibold kpi-value">
+                    <strong className="text-[var(--pf-pos-ink)] font-semibold kpi-value">
                       +${Math.round(totalInflow).toLocaleString()}{unitSuffix}
                     </strong>
                   </span>
-                  <span aria-hidden="true" className="text-zinc-700 shrink-0">·</span>
-                  <span className="text-[#A1A1AA] truncate">
+                  <span aria-hidden="true" className="text-[var(--pf-border-strong)] shrink-0">·</span>
+                  <span className="text-[var(--pf-ink-sec)] truncate">
                     Spend{' '}
-                    <strong className="text-rose-400 font-semibold kpi-value">
+                    <strong className="text-[var(--pf-neg-ink)] font-semibold kpi-value">
                       -${Math.round(totalExpenses).toLocaleString()}{unitSuffix}
                     </strong>
                   </span>
                   {totalInvested > 1 && (
-                    <span className="hidden @card-wide:inline-flex items-center gap-2 text-[#A1A1AA] shrink-0">
-                      <span aria-hidden="true" className="text-zinc-700">·</span>
+                    <span className="hidden @card-wide:inline-flex items-center gap-2 text-[var(--pf-ink-sec)] shrink-0">
+                      <span aria-hidden="true" className="text-[var(--pf-border-strong)]">·</span>
                       <span>
                         Inv{' '}
-                        <strong className="text-sky-400 font-semibold kpi-value">
+                        <strong className="text-[var(--pf-accent-ink)] font-semibold kpi-value">
                           ${Math.round(totalInvested).toLocaleString()}{unitSuffix}
                         </strong>
                       </span>
                     </span>
                   )}
-                  <span className="hidden @card-wide:inline-flex items-center gap-2 text-[#A1A1AA] shrink-0">
-                    <span aria-hidden="true" className="text-zinc-700">·</span>
+                  <span className="hidden @card-wide:inline-flex items-center gap-2 text-[var(--pf-ink-sec)] shrink-0">
+                    <span aria-hidden="true" className="text-[var(--pf-border-strong)]">·</span>
                     <span>
                       Saved{' '}
                       <strong
                         className={clsx(
                           'font-semibold kpi-value',
-                          totalWealthSaved >= 0 ? 'text-emerald-400' : 'text-rose-400'
+                          totalWealthSaved >= 0 ? 'text-[var(--pf-pos-ink)]' : 'text-[var(--pf-neg-ink)]'
                         )}
                       >
                         {totalWealthSaved >= 0 ? '+' : '-'}$
@@ -967,72 +1196,8 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
             ]}
           />
         ) : useCompactFlow ? (
-          /* Mobile & Tablet (<1024px) Vertical Cashflow Flow Diagram: Crisp readable labels + proportional SVG ribbons */
+          /* Mobile (<768px) Simple E Left-to-Right Sankey & Tablet (768–1023px) Compact Layout */
           (() => {
-            const inflowTotal = Math.max(1, inflowItems.reduce((s, item) => s + Math.max(0, item.amount), 0));
-            const outflowTotal = Math.max(1, outflowItems.reduce((s, item) => s + Math.max(0, item.amount), 0));
-            const maxOutflowRows = isH2 ? 4 : isH4 ? 9 : 6;
-            const visibleOutflows = outflowItems.slice(0, maxOutflowRows);
-            const hiddenOutflowsCount = Math.max(0, outflowItems.length - visibleOutflows.length);
-
-            // Compute proportional horizontal ribbon segments in a native 340px-wide viewBox
-            const W_MOB = 340;
-            const HUB_LEFT = 88;
-            const HUB_W = 164;
-
-            let inCursor = 0;
-            const inSegs = inflowItems.map((item) => {
-              const frac = Math.max(0.03, item.amount / inflowTotal);
-              const x0 = inCursor;
-              const w = frac * W_MOB;
-              inCursor += w;
-              return { item, x0, x1: x0 + w };
-            });
-            const inScale = inCursor > 0 ? W_MOB / inCursor : 1;
-
-            let outCursor = 0;
-            const outSegs = outflowItems.map((item) => {
-              const frac = Math.max(0.025, item.amount / outflowTotal);
-              const x0 = outCursor;
-              const w = frac * W_MOB;
-              outCursor += w;
-              return { item, x0, x1: x0 + w };
-            });
-            const outScale = outCursor > 0 ? W_MOB / outCursor : 1;
-
-            const makeVerticalRibbon = (tx0: number, tx1: number, bx0: number, bx1: number, h: number) =>
-              `M ${tx0.toFixed(1)} 0 C ${tx0.toFixed(1)} ${(h * 0.55).toFixed(1)}, ${bx0.toFixed(1)} ${(h * 0.45).toFixed(1)}, ${bx0.toFixed(1)} ${h} L ${bx1.toFixed(1)} ${h} C ${bx1.toFixed(1)} ${(h * 0.45).toFixed(1)}, ${tx1.toFixed(1)} ${(h * 0.55).toFixed(1)}, ${tx1.toFixed(1)} 0 Z`;
-
-            let hubInCur = HUB_LEFT;
-            const topRibbons = inSegs.map((seg) => {
-              const sx0 = seg.x0 * inScale;
-              const sx1 = seg.x1 * inScale;
-              const hubSpan = ((sx1 - sx0) / W_MOB) * HUB_W;
-              const hx0 = hubInCur;
-              const hx1 = hubInCur + hubSpan;
-              hubInCur = hx1;
-              return {
-                id: seg.item.id,
-                color: seg.item.color,
-                path: makeVerticalRibbon(sx0, sx1, hx0, hx1, 24),
-              };
-            });
-
-            let hubOutCur = HUB_LEFT;
-            const botRibbons = outSegs.map((seg) => {
-              const dx0 = seg.x0 * outScale;
-              const dx1 = seg.x1 * outScale;
-              const hubSpan = ((dx1 - dx0) / W_MOB) * HUB_W;
-              const hx0 = hubOutCur;
-              const hx1 = hubOutCur + hubSpan;
-              hubOutCur = hx1;
-              return {
-                id: seg.item.id,
-                color: seg.item.color,
-                path: makeVerticalRibbon(hx0, hx1, dx0, dx1, 24),
-              };
-            });
-
             const isTabletCompact = !isMobile && useCompactFlow;
 
             if (isTabletCompact) {
@@ -1167,150 +1332,291 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
               );
             }
 
+            // Mobile (<768px): Simple E — Portrait-Tuned Native Left-to-Right SVG Sankey
+            const activeMobileNode =
+              hoveredNodeId
+                ? [...mobileSvgLayout.leftNodes, ...mobileSvgLayout.rightNodes].find(
+                    (n) => n.id === hoveredNodeId
+                  ) || null
+                : null;
+
+            const toggleMobileNode = (nodeId: string) =>
+              setHoveredNodeId((prev) => (prev === nodeId ? null : nodeId));
+
+            const handleNodeKeyDown = (e: React.KeyboardEvent, nodeId: string) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                toggleMobileNode(nodeId);
+              }
+            };
+
+            if (mobileSvgLayout.leftNodes.length === 0 && mobileSvgLayout.rightNodes.length === 0) {
+              return (
+                <div className="w-full py-6 text-center text-xs text-[var(--pf-ink-muted)]">
+                  No cashflow data for this window
+                </div>
+              );
+            }
+
             return (
-              <div className="w-full flex flex-col gap-2 pt-1">
-                {/* Stage 1: Inflows Breakdown */}
-                <div className="space-y-1">
-                  <div className="flex items-center justify-between text-[10px] uppercase tracking-wider font-semibold text-[var(--pf-ink-muted)]">
-                    <span>Inflows</span>
-                    <span className="text-[var(--pf-pos-ink)] tabular-nums">+${Math.round(totalInflow).toLocaleString()}{unitSuffix}</span>
-                  </div>
-                  <div className="space-y-1">
-                    {inflowItems.map((item) => {
-                      const isActive = hoveredNodeId === item.id;
+              <div data-chart-wave={sankeyReplayWave} className="w-full flex flex-col pt-1">
+                <svg
+                  viewBox={`0 0 ${mobileSvgLayout.W} ${mobileSvgLayout.H}`}
+                  preserveAspectRatio="xMidYMid meet"
+                  style={{ aspectRatio: `${mobileSvgLayout.W} / ${mobileSvgLayout.H}` }}
+                  className="w-full h-auto block select-none"
+                  role="img"
+                  aria-label="Household cashflow sankey diagram"
+                >
+                  <defs>
+                    {mobileSvgLayout.leftLinks.map((link) => (
+                      <linearGradient key={link.gradId} id={link.gradId} x1="0%" y1="0%" x2="100%" y2="0%">
+                        <stop offset="0%" stopColor={link.color} stopOpacity={isLight ? 0.56 : 0.68} />
+                        <stop offset="100%" stopColor={link.color} stopOpacity={isLight ? 0.18 : 0.22} />
+                      </linearGradient>
+                    ))}
+                    {mobileSvgLayout.rightLinks.map((link) => (
+                      <linearGradient key={link.gradId} id={link.gradId} x1="0%" y1="0%" x2="100%" y2="0%">
+                        <stop offset="0%" stopColor={link.color} stopOpacity={isLight ? 0.18 : 0.22} />
+                        <stop offset="100%" stopColor={link.color} stopOpacity={isLight ? 0.58 : 0.72} />
+                      </linearGradient>
+                    ))}
+                  </defs>
+
+                  <g className="pf-sankey-flow">
+                    {mobileSvgLayout.leftLinks.map((link) => {
+                      const isActive = hoveredNodeId === link.nodeId;
                       const isDimmed = hoveredNodeId !== null && !isActive;
                       return (
-                        <button
-                          key={item.id}
-                          type="button"
-                          aria-pressed={isActive}
-                          onClick={() => setHoveredNodeId((prev) => (prev === item.id ? null : item.id))}
-                          className={clsx(
-                            'w-full flex items-center justify-between gap-2 px-2 py-1 rounded-[6px] border text-left transition-opacity cursor-pointer',
-                            isActive
-                              ? 'bg-[var(--pf-surface-alt)] border-[var(--pf-border-strong)]'
-                              : 'bg-[var(--pf-surface-alt)]/55 border-[var(--pf-border)]',
-                            isDimmed && 'opacity-45'
-                          )}
-                        >
-                          <span className="flex items-center gap-1.5 min-w-0">
-                            <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: item.color }} />
-                            <span className="text-xs font-medium text-[var(--pf-ink)] truncate">{item.label}</span>
-                          </span>
-                          <span className="text-xs font-semibold tabular-nums text-[var(--pf-ink)] shrink-0">
-                            ${Math.round(item.amount).toLocaleString()}{' '}
-                            <span className="text-[10.5px] font-normal text-[var(--pf-ink-muted)]">({item.pct.toFixed(0)}%)</span>
-                          </span>
-                        </button>
+                        <path
+                          key={link.id}
+                          d={link.path}
+                          fill={`url(#${link.gradId})`}
+                          fillOpacity={isActive ? 1 : isDimmed ? 0.18 : 0.88}
+                          stroke={link.color}
+                          strokeOpacity={isActive ? 0.9 : isDimmed ? 0.08 : 0.22}
+                          strokeWidth={isActive ? 1.2 : 0.4}
+                          onClick={() => toggleMobileNode(link.nodeId)}
+                          className="cursor-pointer transition-[fill-opacity,stroke-opacity] duration-150 ease-out"
+                        />
                       );
                     })}
-                  </div>
-                  {/* Proportional Inflow Bar */}
-                  <div className="w-full h-2 rounded-full overflow-hidden flex gap-0.5 bg-[var(--pf-surface-alt)]">
-                    {inflowItems.map((item) => (
-                      <div
-                        key={item.id}
-                        style={{ width: `${Math.max(3, item.pct)}%`, backgroundColor: item.color }}
-                        className={clsx(
-                          'h-full rounded-xs transition-opacity',
-                          hoveredNodeId && hoveredNodeId !== item.id ? 'opacity-30' : 'opacity-95'
-                        )}
-                      />
-                    ))}
-                  </div>
-                </div>
 
-                {/* Flow Connector + Household Pool Hub */}
-                <div className="flex flex-col items-center -my-1">
-                  <svg viewBox="0 0 340 24" preserveAspectRatio="none" className="w-full h-5 block overflow-visible" aria-hidden="true">
-                    {topRibbons.map((r) => (
-                      <path
-                        key={`mob_in_${r.id}`}
-                        d={r.path}
-                        fill={r.color}
-                        fillOpacity={hoveredNodeId === r.id ? 0.72 : hoveredNodeId ? 0.14 : 0.42}
-                      />
-                    ))}
-                  </svg>
-                  <svg viewBox="0 0 340 24" preserveAspectRatio="none" className="w-full h-5 block overflow-visible" aria-hidden="true">
-                    {botRibbons.map((r) => (
-                      <path
-                        key={`mob_out_${r.id}`}
-                        d={r.path}
-                        fill={r.color}
-                        fillOpacity={hoveredNodeId === r.id ? 0.72 : hoveredNodeId ? 0.14 : 0.42}
-                      />
-                    ))}
-                  </svg>
-                </div>
-
-                {/* Stage 2: Outflows & Wealth Retained */}
-                <div className="space-y-1">
-                  <div className="w-full h-2 rounded-full overflow-hidden flex gap-0.5 bg-[var(--pf-surface-alt)]">
-                    {outflowItems.map((item) => (
-                      <div
-                        key={item.id}
-                        style={{ width: `${Math.max(2.5, item.pct)}%`, backgroundColor: item.color }}
-                        className={clsx(
-                          'h-full rounded-xs transition-opacity',
-                          hoveredNodeId && hoveredNodeId !== item.id ? 'opacity-30' : 'opacity-95'
-                        )}
-                      />
-                    ))}
-                  </div>
-                  <div className="flex items-center justify-between text-[10px] uppercase tracking-wider font-semibold text-[var(--pf-ink-muted)] pt-0.5">
-                    <span>Outflows &amp; Savings</span>
-                    <span className={clsx('tabular-nums', totalWealthSaved >= 0 ? 'text-[var(--pf-pos-ink)]' : 'text-[var(--pf-neg-ink)]')}>
-                      {savingsRatePct.toFixed(0)}% saved
-                    </span>
-                  </div>
-                  <div className="space-y-1">
-                    {visibleOutflows.map((item) => {
-                      const isActive = hoveredNodeId === item.id;
+                    {mobileSvgLayout.rightLinks.map((link) => {
+                      const isActive = hoveredNodeId === link.nodeId;
                       const isDimmed = hoveredNodeId !== null && !isActive;
                       return (
-                        <button
-                          key={item.id}
-                          type="button"
-                          aria-pressed={isActive}
-                          onClick={() => setHoveredNodeId((prev) => (prev === item.id ? null : item.id))}
-                          className={clsx(
-                            'w-full flex items-center justify-between gap-2 px-2 py-1 rounded-[6px] border text-left transition-opacity cursor-pointer',
-                            isActive
-                              ? 'bg-[var(--pf-surface-alt)] border-[var(--pf-border-strong)]'
-                              : 'bg-[var(--pf-surface-alt)]/55 border-[var(--pf-border)]',
-                            isDimmed && 'opacity-45'
-                          )}
-                        >
-                          <span className="flex items-center gap-1.5 min-w-0">
-                            <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: item.color }} />
-                            <span
-                              className={clsx(
-                                'text-xs truncate',
-                                item.kind === 'surplus'
-                                  ? 'font-semibold text-[var(--pf-pos-ink)]'
-                                  : item.kind === 'investment'
-                                  ? 'font-semibold text-[var(--pf-accent-ink)]'
-                                  : 'font-medium text-[var(--pf-ink)]'
-                              )}
+                        <path
+                          key={link.id}
+                          d={link.path}
+                          fill={`url(#${link.gradId})`}
+                          fillOpacity={isActive ? 1 : isDimmed ? 0.18 : 0.88}
+                          stroke={link.color}
+                          strokeOpacity={isActive ? 0.9 : isDimmed ? 0.08 : 0.22}
+                          strokeWidth={isActive ? 1.2 : 0.4}
+                          onClick={() => toggleMobileNode(link.nodeId)}
+                          className="cursor-pointer transition-[fill-opacity,stroke-opacity] duration-150 ease-out"
+                        />
+                      );
+                    })}
+                  </g>
+
+                  {/* Center Household Pool Hub */}
+                  <rect
+                    x={mobileSvgLayout.centerX}
+                    y={mobileSvgLayout.hubY}
+                    width={mobileSvgLayout.nodeW}
+                    height={mobileSvgLayout.hubH}
+                    rx={3.5}
+                    fill="var(--pf-ink)"
+                    fillOpacity={0.88}
+                  />
+
+                  {/* Left Inflow Nodes & Crisp 2-Line Labels */}
+                  {mobileSvgLayout.leftNodes.map((node) => {
+                    const isActive = hoveredNodeId === node.id;
+                    const isDimmed = hoveredNodeId !== null && !isActive;
+                    const compact = node.h < 27;
+                    return (
+                      <g
+                        key={`mob_l_${node.id}`}
+                        role="button"
+                        tabIndex={0}
+                        aria-pressed={isActive}
+                        aria-label={`${node.label}: $${Math.round(node.amount).toLocaleString()} (${node.pct.toFixed(0)}%)`}
+                        onClick={() => toggleMobileNode(node.id)}
+                        onKeyDown={(e) => handleNodeKeyDown(e, node.id)}
+                        opacity={isDimmed ? 0.35 : 1}
+                        className="cursor-pointer transition-opacity duration-150 ease-out focus:outline-none"
+                      >
+                        <rect
+                          x={mobileSvgLayout.leftX}
+                          y={node.y}
+                          width={mobileSvgLayout.nodeW}
+                          height={node.h}
+                          rx={3}
+                          fill={node.color}
+                          stroke={isActive ? 'var(--pf-ink)' : 'none'}
+                          strokeWidth={isActive ? 1.2 : 0}
+                        />
+                        {compact ? (
+                          <text
+                            x={mobileSvgLayout.leftX - 7}
+                            y={node.midY}
+                            textAnchor="end"
+                            dominantBaseline="middle"
+                            fill="var(--pf-ink)"
+                            fontSize={10.5}
+                            fontWeight={600}
+                          >
+                            {node.shortLabel}{' '}
+                            <tspan fill="var(--pf-ink-muted)" fontWeight={500} className="kpi-value">
+                              {formatMobileNodeMoney(node.amount)}
+                            </tspan>
+                          </text>
+                        ) : (
+                          <>
+                            <text
+                              x={mobileSvgLayout.leftX - 7}
+                              y={node.midY - 6.5}
+                              textAnchor="end"
+                              dominantBaseline="middle"
+                              fill="var(--pf-ink)"
+                              fontSize={11.5}
+                              fontWeight={600}
                             >
-                              {item.label}
-                            </span>
+                              {node.shortLabel}
+                            </text>
+                            <text
+                              x={mobileSvgLayout.leftX - 7}
+                              y={node.midY + 7.5}
+                              textAnchor="end"
+                              dominantBaseline="middle"
+                              fill="var(--pf-ink-sec)"
+                              fontSize={10.5}
+                              fontWeight={600}
+                              className="kpi-value"
+                            >
+                              {formatMobileNodeMoney(node.amount)} · {node.pct.toFixed(0)}%
+                            </text>
+                          </>
+                        )}
+                      </g>
+                    );
+                  })}
+
+                  {/* Right Outflow & Savings Nodes & Crisp 2-Line Labels */}
+                  {mobileSvgLayout.rightNodes.map((node) => {
+                    const isActive = hoveredNodeId === node.id;
+                    const isDimmed = hoveredNodeId !== null && !isActive;
+                    const compact = node.h < 27;
+                    const labelFill =
+                      node.kind === 'surplus'
+                        ? 'var(--pf-pos-ink)'
+                        : node.kind === 'investment'
+                          ? 'var(--pf-accent-ink)'
+                          : 'var(--pf-ink)';
+                    return (
+                      <g
+                        key={`mob_r_${node.id}`}
+                        role="button"
+                        tabIndex={0}
+                        aria-pressed={isActive}
+                        aria-label={`${node.label}: $${Math.round(node.amount).toLocaleString()} (${node.pct.toFixed(0)}%)`}
+                        onClick={() => toggleMobileNode(node.id)}
+                        onKeyDown={(e) => handleNodeKeyDown(e, node.id)}
+                        opacity={isDimmed ? 0.35 : 1}
+                        className="cursor-pointer transition-opacity duration-150 ease-out focus:outline-none"
+                      >
+                        <rect
+                          x={mobileSvgLayout.rightX}
+                          y={node.y}
+                          width={mobileSvgLayout.nodeW}
+                          height={node.h}
+                          rx={3}
+                          fill={node.color}
+                          stroke={isActive ? 'var(--pf-ink)' : 'none'}
+                          strokeWidth={isActive ? 1.2 : 0}
+                        />
+                        {compact ? (
+                          <text
+                            x={mobileSvgLayout.rightX + mobileSvgLayout.nodeW + 7}
+                            y={node.midY}
+                            textAnchor="start"
+                            dominantBaseline="middle"
+                            fill={labelFill}
+                            fontSize={10.5}
+                            fontWeight={600}
+                          >
+                            {node.shortLabel}{' '}
+                            <tspan fill="var(--pf-ink-muted)" fontWeight={500} className="kpi-value">
+                              {formatMobileNodeMoney(node.amount)}
+                            </tspan>
+                          </text>
+                        ) : (
+                          <>
+                            <text
+                              x={mobileSvgLayout.rightX + mobileSvgLayout.nodeW + 7}
+                              y={node.midY - 6.5}
+                              textAnchor="start"
+                              dominantBaseline="middle"
+                              fill={labelFill}
+                              fontSize={11.5}
+                              fontWeight={node.kind === 'surplus' || node.kind === 'investment' ? 700 : 600}
+                            >
+                              {node.shortLabel}
+                            </text>
+                            <text
+                              x={mobileSvgLayout.rightX + mobileSvgLayout.nodeW + 7}
+                              y={node.midY + 7.5}
+                              textAnchor="start"
+                              dominantBaseline="middle"
+                              fill="var(--pf-ink-sec)"
+                              fontSize={10.5}
+                              fontWeight={600}
+                              className="kpi-value"
+                            >
+                              {formatMobileNodeMoney(node.amount)} · {node.pct.toFixed(0)}%
+                            </text>
+                          </>
+                        )}
+                      </g>
+                    );
+                  })}
+                </svg>
+
+                {/* Optional 1-Line Tap-to-Peek Detail Strip (hidden when idle for maximum cleanliness) */}
+                {activeMobileNode && (
+                  <div className="mt-2 pt-2 border-t border-[var(--pf-border)] text-[11.5px] text-[var(--pf-ink-sec)]">
+                    <div className="flex items-center justify-between gap-2 min-w-0">
+                      <span className="inline-flex items-center gap-1.5 font-semibold text-[var(--pf-ink)] min-w-0">
+                        <span
+                          className="w-2 h-2 rounded-full shrink-0"
+                          style={{ backgroundColor: activeMobileNode.color }}
+                        />
+                        <span className="truncate">{activeMobileNode.label}</span>
+                      </span>
+                      <span className="font-semibold tabular-nums text-[var(--pf-ink)] shrink-0">
+                        ${Math.round(activeMobileNode.amount).toLocaleString()}{unitSuffix}{' '}
+                        <span className="font-normal text-[var(--pf-ink-muted)]">
+                          ({activeMobileNode.pct.toFixed(0)}%)
+                        </span>
+                      </span>
+                    </div>
+                    {activeMobileNode.details && activeMobileNode.details.length > 0 && (
+                      <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-[var(--pf-ink-muted)] tabular-nums">
+                        {activeMobileNode.details.map((detail) => (
+                          <span key={`mob_det_${detail.id}`} className="inline-flex items-center gap-1">
+                            <span>{detail.label}</span>
+                            <strong className="font-semibold text-[var(--pf-ink-sec)]">
+                              ${Math.round(detail.amount).toLocaleString()}
+                            </strong>
                           </span>
-                          <span className="text-xs font-semibold tabular-nums text-[var(--pf-ink)] shrink-0">
-                            ${Math.round(item.amount).toLocaleString()}{' '}
-                            <span className="text-[10.5px] font-normal text-[var(--pf-ink-muted)]">({item.pct.toFixed(0)}%)</span>
-                          </span>
-                        </button>
-                      );
-                    })}
-                    {hiddenOutflowsCount > 0 && (
-                      <div className="text-[10.5px] text-[var(--pf-ink-muted)] text-right pr-1">
-                        +{hiddenOutflowsCount} more {hiddenOutflowsCount === 1 ? 'category' : 'categories'}
+                        ))}
                       </div>
                     )}
                   </div>
-                </div>
+                )}
               </div>
             );
           })()

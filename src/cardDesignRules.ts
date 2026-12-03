@@ -55,6 +55,8 @@ export const CARD_DESIGN_RULES = {
     singleColumnStack: true,
     compactLargeCurrency: false,
     heroSizeClass: 'text-[24px] sm:text-[25px] md:text-[27.6px]',
+    sankeyOrientation: 'left-to-right' as const,
+    forbidStretchedSankeyAspectRatio: true,
     h1MinHeightPx: {
       compact: 96,
       comfortable: 108,

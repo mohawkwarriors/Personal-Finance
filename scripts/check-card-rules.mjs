@@ -26,6 +26,7 @@ const forbidTxRowDetailPopup = /forbidRowDetailPopup:\s*true/.test(rulesSrc);
 const allowScrollableTxMonthList = /allowScrollableMonthList:\s*true/.test(rulesSrc);
 const forbidTxPaginationArrows = /forbidPaginationArrows:\s*true/.test(rulesSrc);
 const forbidAdHocSolidTogglePill = /forbidAdHocSolidPill:\s*true/.test(rulesSrc);
+const forbidStretchedSankeyAspectRatio = /forbidStretchedSankeyAspectRatio:\s*true/.test(rulesSrc);
 
 const CARD_BREAKDOWN_FILE = path.join(ROOT, 'src', 'components', 'cards', 'CardCategoryBreakdown.tsx');
 const INLINE_PILL_RAIL_FILE = path.join(ROOT, 'src', 'components', 'cards', 'InlineCategoryPillRail.tsx');
@@ -231,6 +232,19 @@ for (const file of files) {
         `CARD_DESIGN_RULES.graphControls.forbidAdHocSolidPill is true; use <SegmentedPillControl tone="..."> or <GraphToggleChip tone="..."> instead of ad-hoc solid bg-emerald-500 text-black toggle pills.`
       );
     }
+    // Rule M: When CARD_DESIGN_RULES.mobile.forbidStretchedSankeyAspectRatio === true, forbid stretched preserveAspectRatio="none" on Sankey flow SVGs
+    if (
+      forbidStretchedSankeyAspectRatio &&
+      rel.includes('Sankey') &&
+      /preserveAspectRatio=["']none["']/.test(line)
+    ) {
+      addViolation(
+        file,
+        ln,
+        'MOBILE_SANKEY_NO_STRETCH',
+        `CARD_DESIGN_RULES.mobile.forbidStretchedSankeyAspectRatio is true; Sankey SVGs must use preserveAspectRatio="xMidYMid meet" instead of stretched preserveAspectRatio="none".`
+      );
+    }
   }
 }
 
@@ -259,7 +273,7 @@ if (mobileSingleColumn) {
   }
 }
 
-console.log(`\nCard Rules Check (${files.length} files scanned | showDots=${statStripShowDots} | mobileSingleColumn=${mobileSingleColumn} | categoryPieMinH=${categoryPieMinHeight} | accountAvail=${showAccountAvailableBalance} | inlineTagging=${forbidTxRowDetailPopup} | txScroll=${allowScrollableTxMonthList} | uniformGraphControls=${forbidAdHocSolidTogglePill})`);
+console.log(`\nCard Rules Check (${files.length} files scanned | showDots=${statStripShowDots} | mobileSingleColumn=${mobileSingleColumn} | categoryPieMinH=${categoryPieMinHeight} | accountAvail=${showAccountAvailableBalance} | inlineTagging=${forbidTxRowDetailPopup} | txScroll=${allowScrollableTxMonthList} | uniformGraphControls=${forbidAdHocSolidTogglePill} | sankeyNoStretch=${forbidStretchedSankeyAspectRatio})`);
 console.log(`  Violations: ${violations.length}`);
 if (warnings.length > 0) {
   console.log(`  Warnings:   ${warnings.length}`);
