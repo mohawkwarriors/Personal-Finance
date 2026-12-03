@@ -2315,6 +2315,292 @@ app.post('/api/account-settings', async (req, res) => {
   }
 });
 
+// --- 8. Background Git Auto-Updater & System Update Endpoints ---
+let activeHttpServer: any = null;
+
+function sanitizeGitOutput(text: string): string {
+  return String(text || '').replace(/https:\/\/[^@\s]+@/g, 'https://***@');
+}
+
+const isProductionMode = process.env.NODE_ENV === 'production';
+const rawPollMinutes = Number(process.env.AUTO_UPDATE_POLL_MINUTES ?? (isProductionMode ? 5 : 0));
+const autoUpdatePollMinutes = Number.isFinite(rawPollMinutes) && rawPollMinutes > 0 ? Math.max(1, rawPollMinutes) : 0;
+const autoUpdateEnabled = process.env.AUTO_UPDATE_FROM_GIT !== 'false';
+const autoRestartOnGitPush = process.env.AUTO_RESTART_ON_GIT_PUSH !== 'false';
+
+const systemUpdateState: {
+  gitAvailable: boolean;
+  branch: string;
+  currentCommit: string | null;
+  currentMessage: string | null;
+  remoteCommit: string | null;
+  remoteMessage: string | null;
+  commitsBehind: number;
+  updateAvailable: boolean;
+  status: 'idle' | 'checking' | 'updating' | 'restarting' | 'error';
+  lastCheckedAt: number | null;
+  lastError: string | null;
+  autoPollEnabled: boolean;
+  autoRestartEnabled: boolean;
+  pollIntervalMinutes: number;
+} = {
+  gitAvailable: false,
+  branch: 'main',
+  currentCommit: null,
+  currentMessage: null,
+  remoteCommit: null,
+  remoteMessage: null,
+  commitsBehind: 0,
+  updateAvailable: false,
+  status: 'idle',
+  lastCheckedAt: null,
+  lastError: null,
+  autoPollEnabled: isProductionMode && autoUpdateEnabled && autoUpdatePollMinutes > 0,
+  autoRestartEnabled: isProductionMode && autoUpdateEnabled && autoRestartOnGitPush,
+  pollIntervalMinutes: autoUpdatePollMinutes,
+};
+
+let updateCheckPromise: Promise<typeof systemUpdateState> | null = null;
+let updateApplyInProgress = false;
+
+async function ensureGitOriginConfigured(): Promise<boolean> {
+  const cwd = process.cwd();
+  const gitDir = path.join(cwd, '.git');
+  const repoUrl = process.env.GITHUB_REPO_URL;
+  const token = process.env.GITHUB_TOKEN;
+  const hasRealRepoUrl = Boolean(repoUrl && repoUrl !== 'https://github.com/your-username/your-repo-name.git');
+  const hasRealToken = Boolean(token && token !== 'ghp_yourPersonalAccessTokenHere');
+
+  if (!fs.existsSync(gitDir)) {
+    if (!hasRealRepoUrl || !autoUpdateEnabled) return false;
+    try {
+      await execAsync('git init', { cwd, timeout: 10000 });
+      let authUrl = repoUrl!;
+      if (hasRealToken && authUrl.includes('github.com')) {
+        authUrl = authUrl.replace(/^https:\/\/([^@]+@)?/, `https://oauth2:${token}@`);
+      }
+      await execAsync(`git remote add origin "${authUrl}"`, { cwd, timeout: 10000 }).catch(() =>
+        execAsync(`git remote set-url origin "${authUrl}"`, { cwd, timeout: 10000 })
+      );
+    } catch {
+      return false;
+    }
+  } else if (hasRealToken) {
+    try {
+      const { stdout: originRaw } = await execAsync('git remote get-url origin', { cwd, timeout: 5000 });
+      const originUrl = originRaw.trim();
+      if (originUrl.includes('github.com')) {
+        const authUrl = originUrl.replace(/^https:\/\/([^@]+@)?/, `https://oauth2:${token}@`);
+        if (authUrl !== originUrl) {
+          await execAsync(`git remote set-url origin "${authUrl}"`, { cwd, timeout: 5000 });
+        }
+      }
+    } catch {
+      // ignore if origin cannot be read
+    }
+  }
+  return fs.existsSync(gitDir);
+}
+
+async function readLocalGitHead() {
+  const cwd = process.cwd();
+  if (!fs.existsSync(path.join(cwd, '.git'))) return;
+  systemUpdateState.gitAvailable = true;
+  try {
+    const [{ stdout: branchOut }, { stdout: shaOut }, { stdout: msgOut }] = await Promise.all([
+      execAsync('git rev-parse --abbrev-ref HEAD', { cwd, timeout: 5000 }),
+      execAsync('git rev-parse --short HEAD', { cwd, timeout: 5000 }),
+      execAsync('git log -1 --format=%s', { cwd, timeout: 5000 }),
+    ]);
+    const branch = branchOut.trim();
+    systemUpdateState.branch = branch && branch !== 'HEAD' ? branch : 'main';
+    systemUpdateState.currentCommit = shaOut.trim() || null;
+    systemUpdateState.currentMessage = msgOut.trim() || null;
+  } catch {
+    // ignore if repo has no commits yet
+  }
+}
+
+async function checkForUpdates(): Promise<typeof systemUpdateState> {
+  if (updateApplyInProgress) return systemUpdateState;
+  if (updateCheckPromise) return updateCheckPromise;
+
+  updateCheckPromise = (async () => {
+    const cwd = process.cwd();
+    const prevStatus = systemUpdateState.status;
+    systemUpdateState.status = 'checking';
+    systemUpdateState.lastError = null;
+    try {
+      const hasGit = await ensureGitOriginConfigured();
+      if (!hasGit) {
+        systemUpdateState.gitAvailable = false;
+        systemUpdateState.updateAvailable = false;
+        systemUpdateState.status = 'idle';
+        systemUpdateState.lastCheckedAt = Date.now();
+        return systemUpdateState;
+      }
+
+      await readLocalGitHead();
+      const targetBranch = systemUpdateState.branch || 'main';
+      await execAsync(`git fetch origin ${targetBranch} --quiet`, {
+        cwd,
+        timeout: 25000,
+        env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
+      });
+
+      const [{ stdout: countOut }, { stdout: remoteShaOut }, { stdout: remoteMsgOut }] = await Promise.all([
+        execAsync(`git rev-list --count HEAD..origin/${targetBranch}`, { cwd, timeout: 5000 }),
+        execAsync(`git rev-parse --short origin/${targetBranch}`, { cwd, timeout: 5000 }),
+        execAsync(`git log -1 --format=%s origin/${targetBranch}`, { cwd, timeout: 5000 }),
+      ]);
+
+      const behind = Number.parseInt(countOut.trim(), 10) || 0;
+      systemUpdateState.commitsBehind = behind;
+      systemUpdateState.remoteCommit = remoteShaOut.trim() || null;
+      systemUpdateState.remoteMessage = remoteMsgOut.trim() || null;
+      systemUpdateState.updateAvailable = behind > 0;
+      systemUpdateState.status = prevStatus === 'updating' || prevStatus === 'restarting' ? prevStatus : 'idle';
+      systemUpdateState.lastCheckedAt = Date.now();
+    } catch (err: any) {
+      systemUpdateState.status = 'error';
+      systemUpdateState.lastError = sanitizeGitOutput(err?.stderr || err?.message || 'Failed to check GitHub for updates');
+      systemUpdateState.lastCheckedAt = Date.now();
+    } finally {
+      updateCheckPromise = null;
+    }
+    return systemUpdateState;
+  })();
+
+  return updateCheckPromise;
+}
+
+async function applyUpdateAndRestart(): Promise<{ started: boolean; message: string }> {
+  if (updateApplyInProgress) {
+    return { started: true, message: 'Update is already in progress.' };
+  }
+  const hasGit = await ensureGitOriginConfigured();
+  if (!hasGit) {
+    return { started: false, message: 'Git repository is not initialized in this container.' };
+  }
+
+  updateApplyInProgress = true;
+  systemUpdateState.status = 'updating';
+  systemUpdateState.lastError = null;
+
+  (async () => {
+    const cwd = process.cwd();
+    const targetBranch = systemUpdateState.branch || 'main';
+    try {
+      console.log(`[Auto-Update] Fetching latest commits from origin/${targetBranch}...`);
+      await execAsync(`git fetch origin ${targetBranch} --quiet`, {
+        cwd,
+        timeout: 30000,
+        env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
+      });
+
+      const { stdout: diffOut } = await execAsync(
+        `git diff --name-only HEAD origin/${targetBranch}`,
+        { cwd, timeout: 10000 }
+      ).catch(() => ({ stdout: '' }));
+      const changedFiles = diffOut.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+      const depsChanged = changedFiles.some((f) => f === 'package.json' || f === 'package-lock.json');
+
+      await execAsync(`git reset --hard origin/${targetBranch}`, { cwd, timeout: 20000 });
+      await readLocalGitHead();
+
+      if (depsChanged || !fs.existsSync(path.join(cwd, 'node_modules', '.bin', 'esbuild'))) {
+        console.log('[Auto-Update] Dependencies changed — running npm install...');
+        await execAsync('npm install --include=dev', { cwd, timeout: 180000 });
+      }
+
+      console.log('[Auto-Update] Building updated production bundle...');
+      await execAsync('npm run build', { cwd, timeout: 180000 });
+
+      systemUpdateState.commitsBehind = 0;
+      systemUpdateState.updateAvailable = false;
+      systemUpdateState.status = 'restarting';
+
+      console.log(`[Auto-Update] Build complete (${systemUpdateState.currentCommit}). Checkpointing SQLite and restarting...`);
+      await checkpointDatabase();
+
+      setTimeout(() => {
+        const forceExitTimer = setTimeout(() => process.exit(0), 2000);
+        if (activeHttpServer && typeof activeHttpServer.close === 'function') {
+          activeHttpServer.close(() => {
+            clearTimeout(forceExitTimer);
+            process.exit(0);
+          });
+        } else {
+          clearTimeout(forceExitTimer);
+          process.exit(0);
+        }
+      }, 450);
+    } catch (err: any) {
+      updateApplyInProgress = false;
+      systemUpdateState.status = 'error';
+      systemUpdateState.lastError = sanitizeGitOutput(err?.stderr || err?.message || 'Update failed');
+      console.error('[Auto-Update] Update failed:', systemUpdateState.lastError);
+    }
+  })();
+
+  return { started: true, message: 'Pulling latest commit and rebuilding production bundle...' };
+}
+
+// Initialize local git info at startup & run background poller in production
+readLocalGitHead().catch(() => {});
+if (systemUpdateState.autoPollEnabled) {
+  const pollMs = autoUpdatePollMinutes * 60 * 1000;
+  setTimeout(() => {
+    checkForUpdates().then((state) => {
+      if (state.updateAvailable && state.autoRestartEnabled) {
+        console.log(`[Auto-Update] New commit detected (${state.remoteCommit}). Applying update automatically...`);
+        applyUpdateAndRestart().catch(() => {});
+      }
+    }).catch(() => {});
+  }, 45_000);
+
+  setInterval(() => {
+    checkForUpdates().then((state) => {
+      if (state.updateAvailable && state.autoRestartEnabled) {
+        console.log(`[Auto-Update] New commit detected (${state.remoteCommit}). Applying update automatically...`);
+        applyUpdateAndRestart().catch(() => {});
+      }
+    }).catch(() => {});
+  }, pollMs);
+}
+
+app.get('/api/health', (_req, res) => {
+  res.json({
+    ok: true,
+    commit: systemUpdateState.currentCommit,
+    status: systemUpdateState.status,
+    uptimeSeconds: Math.floor(process.uptime()),
+  });
+});
+
+app.get('/api/system/update-status', (_req, res) => {
+  res.json({
+    ...systemUpdateState,
+    uptimeSeconds: Math.floor(process.uptime()),
+  });
+});
+
+app.post('/api/system/check-updates', async (_req, res) => {
+  const state = await checkForUpdates();
+  res.json({
+    ...state,
+    uptimeSeconds: Math.floor(process.uptime()),
+  });
+});
+
+app.post('/api/system/apply-update', async (_req, res) => {
+  const result = await applyUpdateAndRestart();
+  res.status(result.started ? 202 : 400).json({
+    ...result,
+    state: systemUpdateState,
+  });
+});
+
 app.get(['/sw.js', '/api/sw.js'], (req, res) => {
   const distSw = path.join(process.cwd(), 'dist', 'sw.js');
   const pubSw = path.join(process.cwd(), 'public', 'sw.js');
@@ -2505,7 +2791,7 @@ app.get(['/icon.svg', '/api/icon.svg', '/logo.svg', '/api/logo.svg', '/favicon.s
     });
   }
 
-  app.listen(PORT, "0.0.0.0", () => {
+  activeHttpServer = app.listen(PORT, "0.0.0.0", () => {
     console.log(`Server running on port ${PORT}`);
   });
 }

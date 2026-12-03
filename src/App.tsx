@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef, useTransition, startTransition, Suspense, lazy } from 'react';
 import { MotionConfig } from 'framer-motion';
-import { ShieldCheck, Layers, Sliders, Settings, Sun, Moon } from 'lucide-react';
+import { ShieldCheck, Layers, Sliders, Settings, Sun, Moon, RefreshCw, Download } from 'lucide-react';
 import clsx from 'clsx';
 import { format, formatDistanceToNow } from 'date-fns';
 import { TabActivationContext, usePrefersReducedMotion } from './lib/motionConfig';
@@ -75,6 +75,7 @@ import {
 import {
   loadFinanceTrackerData,
 } from './hooks/useFinanceData';
+import { useSystemUpdater } from './hooks/useSystemUpdater';
 import {
   calculateCategorySpending,
   cleanTransactionName,
@@ -652,6 +653,14 @@ export default function App() {
   }, [visibleTabs, handleSelectTab]);
   const [isSyncing, setIsSyncing] = useState(false);
   const [syncFeedback, setSyncFeedback] = useState<{ message: string; isError?: boolean } | null>(null);
+  const {
+    updateState: systemUpdateState,
+    isChecking: isCheckingUpdates,
+    isApplying: isApplyingUpdate,
+    isWaitingReconnect: isWaitingUpdateReconnect,
+    checkUpdates: handleCheckUpdates,
+    applyUpdate: handleApplyUpdate,
+  } = useSystemUpdater();
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [accounts, setAccounts] = useState<any[]>([]);
   const [accountSnapshots, setAccountSnapshots] = useState<{ accountId: string; date: string; balance: number }[]>([]);
@@ -2626,6 +2635,14 @@ export default function App() {
             isSubmittingToken={isSubmittingToken}
             configError={configError}
             configSuccess={configSuccess}
+            systemUpdate={{
+              state: systemUpdateState,
+              isChecking: isCheckingUpdates,
+              isApplying: isApplyingUpdate,
+              isWaitingReconnect: isWaitingUpdateReconnect,
+              onCheckUpdates: handleCheckUpdates,
+              onApplyUpdate: handleApplyUpdate,
+            }}
           />
         </Suspense>
       )}
@@ -2639,6 +2656,45 @@ export default function App() {
             onRulesUpdated={fetchTransactions}
           />
         </Suspense>
+      )}
+
+      {/* Non-intrusive GitHub Update Pill (only visible when an update is ready or rebuilding) */}
+      {(systemUpdateState?.updateAvailable || isWaitingUpdateReconnect) && (
+        <div
+          className={clsx(
+            'fixed right-3 sm:right-5 z-45 flex items-center gap-2 px-3 py-2 rounded-[10px] border shadow-xl backdrop-blur-md text-xs',
+            isMobile ? 'bottom-20' : 'bottom-4',
+            'bg-[var(--pf-surface)]/95 border-[var(--pf-border-strong)] text-[var(--pf-ink)]'
+          )}
+          role="status"
+          aria-live="polite"
+        >
+          {isWaitingUpdateReconnect || systemUpdateState?.status === 'updating' || systemUpdateState?.status === 'restarting' ? (
+            <>
+              <RefreshCw className="w-3.5 h-3.5 text-[var(--pf-accent-ink)] animate-spin shrink-0" />
+              <span className="font-medium">
+                {systemUpdateState?.status === 'restarting'
+                  ? 'Restarting & reloading…'
+                  : `Installing update${systemUpdateState?.remoteCommit ? ` (${systemUpdateState.remoteCommit})` : ''}…`}
+              </span>
+            </>
+          ) : (
+            <>
+              <span className="w-2 h-2 rounded-full bg-[var(--pf-pos)] animate-pulse shrink-0" />
+              <span className="font-medium truncate max-w-[170px] sm:max-w-[240px]">
+                Update ready{systemUpdateState?.remoteCommit ? ` (${systemUpdateState.remoteCommit})` : ''}
+              </span>
+              <button
+                type="button"
+                onClick={handleApplyUpdate}
+                className="px-2.5 py-1 rounded-[6px] bg-[var(--pf-pos)] text-zinc-950 font-semibold text-[11px] inline-flex items-center gap-1 hover:opacity-90 cursor-pointer shrink-0"
+              >
+                <Download className="w-3 h-3" />
+                <span>Update</span>
+              </button>
+            </>
+          )}
+        </div>
       )}
 
       <OfflineIndicator />

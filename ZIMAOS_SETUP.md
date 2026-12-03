@@ -139,43 +139,23 @@ This allows you to push code changes to a **Private GitHub Repo** and update you
    ```
 
 ### 3. Pushing Updates & Automated Restarts:
-When you push code changes to GitHub, there are now four streamlined ways to update your NAS container:
+When you push code changes to GitHub, your NAS container automatically updates without touching ZimaOS:
 
-#### Option A: In-App Update Alert & 1-Click Restart (Built-in Web UI)
-* The dashboard constantly checks your GitHub repository for new commits in the background.
-* When you push code to GitHub, a bright blue **"Update Available"** alert banner and header badge appear automatically in the UI.
-* Click **"Update & Restart"**: The container pulls the latest code from GitHub, compiles `npm run build`, and restarts the Docker container. Once it boots up (~10-15 seconds), the webpage automatically reloads with the new update!
-* You can also open the **Configure** modal &rarr; **Container & Git Updates** anytime to view your active Git commit and check for updates.
+#### Option A: Hands-Free Background Auto-Polling (Default — Enabled)
+* In production (`NODE_ENV=production`), the server automatically checks GitHub every **5 minutes** (`AUTO_UPDATE_POLL_MINUTES=5`).
+* When a new commit is pushed to `main`, it pulls the update and compiles `npm run build` in the background (zero downtime while building), checkpoints SQLite, and gracefully restarts the container (`AUTO_RESTART_ON_GIT_PUSH=true`).
+* Any open browser tab / Android WebAPK / iOS PWA automatically reloads once the new version is live!
 
-#### Option B: Instant Auto-Restart via GitHub Webhook (Push & Done)
-If your NAS has an accessible IP or domain (or via Cloudflare Tunnel / Tailscale Funnel / port forward):
-1. In your GitHub repository, go to **Settings** &rarr; **Webhooks** &rarr; **Add webhook**.
-2. Set **Payload URL** to:
-   ```text
-   http://<your-nas-ip-or-domain>:3080/api/system/webhook
-   ```
-3. Set **Content type** to `application/json`.
-4. Leave Secret empty (or set a secret and add `WEBHOOK_SECRET=your_secret` to `docker-compose.yml`).
-5. Choose **"Just the push event"** and click **Add webhook**.
-* **Result**: Every time you push a change to `main`, GitHub immediately triggers the webhook. The container automatically pulls the new code, rebuilds, and restarts itself within seconds!
+#### Option B: Instant 1-Tap Update in the App UI (**Accounts → Updates**)
+* Don't want to wait up to 5 minutes? Open **Accounts** (shield icon) → **Updates** and tap **Check Now** → **Update & Restart** right from your phone.
+* You can also view your active Git commit hash and auto-poll schedule there anytime.
 
-#### Option C: Background Auto-Polling (Zero Config / Hands-Free)
-If your NAS is behind a home firewall without port forwarding, you can let the container periodically check GitHub on a timer:
-In your `docker-compose.yml`:
-```yaml
-environment:
-  - AUTO_RESTART_ON_GIT_PUSH=true
-  - AUTO_UPDATE_POLL_MINUTES=15
-```
-* Every 15 minutes, the container silently checks GitHub for new commits on `main`.
-* If a new commit is detected, it automatically executes `git pull`, rebuilds the production bundle, and restarts the container!
-
-#### Option D: Automatic on Manual Container Restart
+#### Option C: Automatic on Manual Container Restart
 Because `AUTO_UPDATE_FROM_GIT=true` is enabled in `docker-compose.yml`, every time you click **Restart** on your ZimaOS / CasaOS UI or run `docker compose restart`, the container automatically:
 1. Performs `git pull` to fetch your latest GitHub commits.
 2. Re-compiles `npm run build` so updated TypeScript & React components go live immediately.
 
-#### Option E: Fast 1-Line Terminal Update
+#### Option D: Fast 1-Line Terminal Update
 ```bash
 cd /DATA/AppData/personal-finance
 git pull && docker compose restart

@@ -18,10 +18,13 @@ import {
   AlertTriangle,
   ChevronDown,
   Search,
+  GitBranch,
+  Download,
 } from 'lucide-react';
 import clsx from 'clsx';
 import { SPRING_MODAL, BACKDROP_ENTER, EXIT_FAST } from '../lib/motionConfig';
 import { useModalBehavior } from '../hooks/useModalBehavior';
+import type { SystemUpdateState } from '../hooks/useSystemUpdater';
 import {
   AccountCategory,
   AccountClassificationMap,
@@ -72,6 +75,15 @@ export interface AccountsModalProps {
   isSubmittingToken: boolean;
   configError: string | null;
   configSuccess: string | null;
+  // System Git Auto-Update props
+  systemUpdate?: {
+    state: SystemUpdateState | null;
+    isChecking: boolean;
+    isApplying: boolean;
+    isWaitingReconnect: boolean;
+    onCheckUpdates: () => void;
+    onApplyUpdate: () => void;
+  };
 }
 
 const CATEGORIES: { id: AccountCategory; shortLabel: string; label: string }[] = [
@@ -111,6 +123,7 @@ export const AccountsModal: React.FC<AccountsModalProps> = ({
   isSubmittingToken,
   configError,
   configSuccess,
+  systemUpdate,
 }) => {
   const modalRef = useModalBehavior(isOpen, onClose);
   const [searchTerm, setSearchTerm] = useState('');
@@ -119,6 +132,7 @@ export const AccountsModal: React.FC<AccountsModalProps> = ({
   const [expandedAccountId, setExpandedAccountId] = useState<string | null>(null);
   const [draftName, setDraftName] = useState('');
   const [showBridgePanel, setShowBridgePanel] = useState(false);
+  const [showUpdatesPanel, setShowUpdatesPanel] = useState(false);
 
   // Floating color swatch popover state (anchored to clicked owner color dot)
   const [colorPopover, setColorPopover] = useState<{
@@ -311,7 +325,10 @@ export const AccountsModal: React.FC<AccountsModalProps> = ({
 
                   <button
                     type="button"
-                    onClick={() => setShowBridgePanel((v) => !v)}
+                    onClick={() => {
+                      setShowBridgePanel((v) => !v);
+                      setShowUpdatesPanel(false);
+                    }}
                     aria-expanded={showBridgePanel}
                     className={clsx(
                       'px-2.5 py-1.5 rounded-[6px] text-xs font-medium border inline-flex items-center gap-1 transition-colors cursor-pointer',
@@ -325,6 +342,33 @@ export const AccountsModal: React.FC<AccountsModalProps> = ({
                     <span className="hidden sm:inline">Bridge</span>
                     <ChevronDown className={clsx('w-3 h-3 transition-transform', showBridgePanel && 'rotate-180')} />
                   </button>
+
+                  {systemUpdate && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowUpdatesPanel((v) => !v);
+                        setShowBridgePanel(false);
+                      }}
+                      aria-expanded={showUpdatesPanel}
+                      className={clsx(
+                        'px-2.5 py-1.5 rounded-[6px] text-xs font-medium border inline-flex items-center gap-1 transition-colors cursor-pointer relative',
+                        showUpdatesPanel
+                          ? 'border-[var(--pf-accent)]/40 bg-[var(--pf-accent-bg)] text-[var(--pf-accent-ink)]'
+                          : systemUpdate.state?.updateAvailable
+                            ? 'border-[var(--pf-pos)]/40 bg-[var(--pf-pos-bg)] text-[var(--pf-pos-ink)]'
+                            : 'border-[var(--pf-border)] text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] hover:bg-[var(--pf-surface-alt)]'
+                      )}
+                      title="GitHub Auto-Updates & Container Restart"
+                    >
+                      <GitBranch className="w-3.5 h-3.5" />
+                      <span className="hidden sm:inline">Updates</span>
+                      {systemUpdate.state?.updateAvailable && (
+                        <span className="w-1.5 h-1.5 rounded-full bg-[var(--pf-pos)] animate-pulse" />
+                      )}
+                      <ChevronDown className={clsx('w-3 h-3 transition-transform', showUpdatesPanel && 'rotate-180')} />
+                    </button>
+                  )}
 
                   <button
                     type="button"
@@ -354,6 +398,97 @@ export const AccountsModal: React.FC<AccountsModalProps> = ({
                     <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
                   )}
                   <span>{syncFeedback.message}</span>
+                </div>
+              )}
+
+              {/* Collapsible GitHub Auto-Update & Container Restart Drawer */}
+              {showUpdatesPanel && systemUpdate && (
+                <div className="px-4 sm:px-5 py-3.5 bg-[var(--pf-surface-alt)] border-b border-[var(--pf-border)] space-y-2.5 shrink-0">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="font-medium text-[var(--pf-ink)]">App &amp; GitHub Auto-Updates</span>
+                      {systemUpdate.state?.currentCommit && (
+                        <span className="px-1.5 py-0.5 rounded bg-[var(--pf-surface)] border border-[var(--pf-border)] font-mono text-[10.5px] text-[var(--pf-ink-sec)]">
+                          {systemUpdate.state.branch}@{systemUpdate.state.currentCommit}
+                        </span>
+                      )}
+                    </div>
+                    <span className="text-[11px] text-[var(--pf-ink-muted)]">
+                      {systemUpdate.state?.autoPollEnabled
+                        ? `Auto-polls every ${systemUpdate.state.pollIntervalMinutes}m${systemUpdate.state.autoRestartEnabled ? ' · Auto-rebuilds on push' : ''}`
+                        : 'Manual check mode'}
+                    </span>
+                  </div>
+
+                  {systemUpdate.state?.currentMessage && (
+                    <p className="text-[11px] text-[var(--pf-ink-muted)] truncate">
+                      Active: {systemUpdate.state.currentMessage}
+                    </p>
+                  )}
+
+                  {systemUpdate.state?.lastError && (
+                    <div className="p-2 rounded-[6px] bg-[var(--pf-neg-bg)] border border-[var(--pf-neg)]/30 text-[var(--pf-neg-ink)] text-[11px] flex items-center gap-1.5">
+                      <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                      <span className="truncate">{systemUpdate.state.lastError}</span>
+                    </div>
+                  )}
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                    <div className="text-xs">
+                      {systemUpdate.isWaitingReconnect || systemUpdate.state?.status === 'updating' || systemUpdate.state?.status === 'restarting' ? (
+                        <span className="text-[var(--pf-accent-ink)] font-medium inline-flex items-center gap-1.5">
+                          <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                          <span>
+                            {systemUpdate.state?.status === 'restarting'
+                              ? 'Restarting container — reloading automatically…'
+                              : 'Pulling & rebuilding bundle (zero downtime)…'}
+                          </span>
+                        </span>
+                      ) : systemUpdate.state?.updateAvailable ? (
+                        <span className="text-[var(--pf-pos-ink)] font-medium">
+                          Update ready: <code className="font-mono">{systemUpdate.state.remoteCommit}</code>
+                          {systemUpdate.state.remoteMessage ? ` — ${systemUpdate.state.remoteMessage}` : ''}
+                        </span>
+                      ) : systemUpdate.state?.gitAvailable ? (
+                        <span className="text-[var(--pf-ink-sec)]">
+                          Up to date with <code className="font-mono">origin/{systemUpdate.state.branch}</code>
+                        </span>
+                      ) : (
+                        <span className="text-[var(--pf-ink-muted)]">
+                          Git remote not initialized in this environment.
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={systemUpdate.onCheckUpdates}
+                        disabled={systemUpdate.isChecking || systemUpdate.isWaitingReconnect}
+                        className="px-2.5 py-1.5 rounded-[6px] text-xs font-medium border border-[var(--pf-border-strong)] bg-[var(--pf-surface)] hover:bg-[var(--pf-active-bg)] text-[var(--pf-ink)] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                      >
+                        <RefreshCw className={clsx('w-3.5 h-3.5', systemUpdate.isChecking && 'animate-spin')} />
+                        <span>{systemUpdate.isChecking ? 'Checking…' : 'Check Now'}</span>
+                      </button>
+
+                      {systemUpdate.state?.gitAvailable && (
+                        <button
+                          type="button"
+                          onClick={systemUpdate.onApplyUpdate}
+                          disabled={systemUpdate.isApplying || systemUpdate.isWaitingReconnect}
+                          className={clsx(
+                            'px-3 py-1.5 rounded-[6px] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 transition-opacity',
+                            systemUpdate.state.updateAvailable
+                              ? 'bg-[var(--pf-pos)] text-zinc-950 hover:opacity-90'
+                              : 'bg-[var(--pf-accent)] text-[var(--pf-on-accent)] hover:opacity-90'
+                          )}
+                        >
+                          <Download className="w-3.5 h-3.5" />
+                          <span>{systemUpdate.state.updateAvailable ? 'Update & Restart' : 'Rebuild'}</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
                 </div>
               )}
 
