@@ -260,16 +260,23 @@ export const WealthStatTelemetryCard: React.FC<WealthStatTelemetryCardProps> = R
       };
     }, [baselineOffset, reconstructFromTransactions, snapshots, tf, transactions, value]);
 
-    const handleSparkMove = useCallback(
-      (e: React.MouseEvent<SVGSVGElement>) => {
+    const updateSparkIndexFromClientX = useCallback(
+      (clientX: number, el: HTMLElement) => {
         if (!isRealData || rawPoints.length < 2) return;
-        const rect = e.currentTarget.getBoundingClientRect();
+        const rect = el.getBoundingClientRect();
         if (rect.width <= 0) return;
-        const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+        const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
         const idx = Math.round(ratio * (rawPoints.length - 1));
         setHoverIdx(idx);
       },
       [isRealData, rawPoints.length]
+    );
+
+    const handleSparkPointer = useCallback(
+      (e: React.PointerEvent<HTMLDivElement>) => {
+        updateSparkIndexFromClientX(e.clientX, e.currentTarget);
+      },
+      [updateSparkIndexFromClientX]
     );
 
     const handleSparkLeave = useCallback(() => {
@@ -309,6 +316,9 @@ export const WealthStatTelemetryCard: React.FC<WealthStatTelemetryCardProps> = R
       hoverIdx !== null && isRealData && rawPoints[hoverIdx] ? rawPoints[hoverIdx] : null;
     const hoveredCoord =
       hoverIdx !== null && isRealData && coords[hoverIdx] ? coords[hoverIdx] : null;
+    const activePinCoord = hoveredCoord ?? lastPoint;
+    const activePinLeftPct = Math.max(0, Math.min(100, (activePinCoord.x / 420) * 100));
+    const activePinTopPct = Math.max(0, Math.min(100, (activePinCoord.y / 56) * 100));
 
     // Exact deterministic proportions for Option A hairline split bar
     const [leftBucket, rightBucket] = splitPair;
@@ -396,11 +406,17 @@ export const WealthStatTelemetryCard: React.FC<WealthStatTelemetryCardProps> = R
           </div>
         </div>
 
-        {/* Band 3: Option A Trajectory Sparkline (Strictly Real Data + Interactive Hover Scrubbing) */}
+        {/* Band 3: Option A Trajectory Sparkline (Strictly Real Data + Pointer/Touch Scrubbing + True Circular Pin) */}
         <div
           data-chart-wave={chartReplayWave}
+          onPointerDown={handleSparkPointer}
+          onPointerMove={handleSparkPointer}
+          onPointerUp={handleSparkLeave}
+          onPointerCancel={handleSparkLeave}
+          onPointerLeave={handleSparkLeave}
           className={clsx(
-            'w-full relative min-w-0',
+            'w-full relative min-w-0 touch-pan-y select-none',
+            isRealData && 'cursor-crosshair',
             showTightH2
               ? isSmall
                 ? 'h-9 md:h-7 xl:h-9 my-0.5 shrink-0'
@@ -413,9 +429,7 @@ export const WealthStatTelemetryCard: React.FC<WealthStatTelemetryCardProps> = R
           <svg
             viewBox="0 0 420 56"
             preserveAspectRatio="none"
-            className={clsx('w-full h-full overflow-visible', isRealData && 'cursor-crosshair')}
-            onMouseMove={handleSparkMove}
-            onMouseLeave={handleSparkLeave}
+            className="w-full h-full overflow-visible pointer-events-none block"
             aria-hidden="true"
           >
             <defs>
@@ -438,25 +452,31 @@ export const WealthStatTelemetryCard: React.FC<WealthStatTelemetryCardProps> = R
                   vectorEffect="non-scaling-stroke"
                 />
               )}
-              {hoveredCoord ? (
-                <>
-                  <line
-                    x1={hoveredCoord.x}
-                    y1={4}
-                    x2={hoveredCoord.x}
-                    y2={54}
-                    style={{ stroke: 'var(--pf-border-strong)' }}
-                    strokeWidth={1}
-                    strokeDasharray="2 2"
-                    vectorEffect="non-scaling-stroke"
-                  />
-                  <circle cx={hoveredCoord.x} cy={hoveredCoord.y} r={3.5} style={{ fill: strokeToken }} />
-                </>
-              ) : (
-                <circle cx={lastPoint.x} cy={lastPoint.y} r={3} style={{ fill: strokeToken }} />
-              )}
             </g>
           </svg>
+
+          {/* Hairline Vertical Scrub Guide (rendered outside stretched SVG so dash spacing stays uniform) */}
+          {hoveredCoord && (
+            <div
+              aria-hidden="true"
+              style={{ left: `${activePinLeftPct}%` }}
+              className="pointer-events-none absolute top-1 bottom-0.5 border-l border-dashed border-[var(--pf-border-strong)]"
+            />
+          )}
+
+          {/* True 1:1 Circular Endpoint / Active Scrub Pin (never warped into an oval by preserveAspectRatio="none") */}
+          <div
+            aria-hidden="true"
+            style={{
+              left: `${activePinLeftPct}%`,
+              top: `${activePinTopPct}%`,
+              backgroundColor: strokeToken,
+            }}
+            className={clsx(
+              'pointer-events-none absolute rounded-full -translate-x-1/2 -translate-y-1/2 ring-2 ring-[var(--pf-surface)]',
+              hoveredCoord ? 'w-2 h-2' : 'w-1.5 h-1.5'
+            )}
+          />
         </div>
 
         {/* Band 4: Option A Hairline Split Footer (Segmented Allocation Bar + 2-Item Legend) */}

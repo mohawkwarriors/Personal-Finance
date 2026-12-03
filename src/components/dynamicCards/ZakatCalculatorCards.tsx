@@ -981,17 +981,17 @@ export const ZakatDistributionPlannerCard: React.FC<CardProps> = ({
       {/* Header */}
       <div className={clsx(
         "flex items-center justify-between gap-2 shrink-0 min-w-0",
-        isH1 ? "pb-0.5" : clsx("border-b border-[#27272A]/80", isH2 || isCompact ? "pb-1.5" : "pb-2")
+        isH1 ? "pb-0.5" : clsx("border-b border-[var(--pf-border)]", isH2 || isCompact ? "pb-1.5" : "pb-2")
       )}>
         <div className="flex items-center gap-2 min-w-0">
           <div className={clsx(
-            "rounded-lg bg-emerald-500/10 flex items-center justify-center shrink-0",
+            "rounded-lg bg-[var(--pf-pos-bg)] flex items-center justify-center shrink-0",
             isH1 || isH2 || isCompact ? "w-6 h-6" : "w-7 h-7"
           )}>
-            <HeartHandshake className="w-3.5 h-3.5 text-emerald-400" />
+            <HeartHandshake className="w-3.5 h-3.5 text-[var(--pf-pos-ink)]" />
           </div>
           <div className="min-w-0">
-            <h2 className="font-medium text-xs sm:text-sm md:text-base text-[#F4F4F5] truncate leading-tight">
+            <h2 className="font-semibold text-[15px] md:text-xs sm:text-sm md:text-base text-[var(--pf-ink)] truncate leading-tight">
               Distribution &amp; Fiqh Allocation
             </h2>
             {!hideSubtitle && (
@@ -1003,7 +1003,7 @@ export const ZakatDistributionPlannerCard: React.FC<CardProps> = ({
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
-          <span className="hidden @card-narrow:inline-flex text-[10px] sm:text-[11px] px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 font-medium border border-emerald-500/20 shrink-0 whitespace-nowrap tabular-nums">
+          <span className="hidden @card-narrow:inline-flex text-[10px] sm:text-[11px] px-2 py-0.5 rounded-full bg-[var(--pf-tone-emerald-bg)] text-[var(--pf-tone-emerald-ink)] font-medium border border-[var(--pf-tone-emerald-border)] shrink-0 whitespace-nowrap tabular-nums">
             ${paid.toLocaleString()}<span className="hidden @card-std:inline"> Paid</span> / ${annualObligation.toFixed(0)}
           </span>
         </div>
@@ -1015,8 +1015,8 @@ export const ZakatDistributionPlannerCard: React.FC<CardProps> = ({
           divided
           compact
           items={[
-            { id: 'rem', label: 'Remaining', value: `$${remaining.toFixed(0)}`, valueClassName: 'text-amber-400' },
-            { id: 'mo', label: 'Monthly Goal', value: `$${(annualObligation / 12).toFixed(0)}/mo`, valueClassName: 'text-emerald-400' },
+            { id: 'rem', label: 'Remaining', value: `$${remaining.toFixed(0)}`, valueClassName: 'text-[var(--pf-ochre-ink)]' },
+            { id: 'mo', label: 'Monthly Goal', value: `$${(annualObligation / 12).toFixed(0)}/mo`, valueClassName: 'text-[var(--pf-pos-ink)]' },
           ]}
         />
       ) : isH2 ? (
@@ -1026,37 +1026,37 @@ export const ZakatDistributionPlannerCard: React.FC<CardProps> = ({
             {categories.map((cat) => (
               <div
                 key={cat.id}
-                className="rounded-lg bg-[#18181B] border border-[#27272A] px-2 py-1 flex items-center justify-between text-[11px] min-w-0"
+                className="rounded-lg bg-[var(--pf-surface-alt)]/55 border border-[var(--pf-border)] px-2 py-1 flex items-center justify-between text-[11px] min-w-0"
               >
                 <div className="flex items-center gap-1.5 min-w-0">
                   <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: cat.color }} />
-                  <span className="text-zinc-300 font-medium truncate">{cat.name}</span>
+                  <span className="text-[var(--pf-ink-sec)] font-medium truncate">{cat.name}</span>
                 </div>
-                <span className="font-semibold text-white shrink-0 ml-1.5 tabular-nums">${cat.amount.toFixed(0)}</span>
+                <span className="font-semibold text-[var(--pf-ink)] shrink-0 ml-1.5 tabular-nums">${cat.amount.toFixed(0)}</span>
               </div>
             ))}
           </div>
 
-          <div className="bg-[#18181B] px-2 py-1.5 rounded-lg border border-[#27272A] flex items-center gap-1.5 min-w-0 shrink-0">
+          <div className="bg-[var(--pf-surface-alt)]/55 px-2 py-1.5 rounded-lg border border-[var(--pf-border)] flex items-center gap-1.5 min-w-0 shrink-0">
             <div className="relative flex-1 min-w-0">
-              <span className="absolute left-2 top-1/2 -translate-y-1/2 text-[11px] text-[#A1A1AA]">$</span>
+              <span className="absolute left-2 top-1/2 -translate-y-1/2 text-[11px] text-[var(--pf-ink-muted)]">$</span>
               <input
                 type="number"
                 aria-label="Zakat amount paid"
                 value={paymentInput}
                 onChange={(e) => setPaymentInput(e.target.value)}
                 placeholder="Log Zakat paid"
-                className="w-full pl-5 pr-2 py-1 text-xs bg-[#0A0A0A] border border-[#27272A] rounded-md text-white placeholder-zinc-500 focus:outline-none focus:border-emerald-500"
+                className="w-full pl-5 pr-2 py-1 text-xs bg-[var(--pf-canvas)] border border-[var(--pf-border-strong)] rounded-md text-[var(--pf-ink)] placeholder-[var(--pf-ink-muted)] focus:outline-none focus:border-[var(--pf-pos)]"
               />
             </div>
             <button
               type="button"
               onClick={handleRecordPayment}
-              className="px-2.5 py-1 bg-emerald-500 text-black text-xs font-semibold rounded-md hover:bg-emerald-400 transition-colors shrink-0 cursor-pointer"
+              className="px-2.5 py-1 bg-[var(--pf-tone-emerald-bg)] border border-[var(--pf-tone-emerald-border)] text-[var(--pf-tone-emerald-ink)] text-xs font-semibold rounded-md hover:brightness-110 transition-all shrink-0 cursor-pointer"
             >
               Log
             </button>
-            <span className="text-[10.5px] font-semibold text-amber-400 tabular-nums shrink-0 whitespace-nowrap">
+            <span className="text-[10.5px] font-semibold text-[var(--pf-ochre-ink)] tabular-nums shrink-0 whitespace-nowrap">
               ${remaining.toFixed(0)} left
             </span>
           </div>
@@ -1068,34 +1068,34 @@ export const ZakatDistributionPlannerCard: React.FC<CardProps> = ({
             {categories.map((cat) => (
               <div
                 key={cat.id}
-                className="rounded-xl bg-[#18181B] border border-[#27272A] px-2 py-1.5 xl:p-2 flex items-center justify-between text-xs min-w-0"
+                className="rounded-lg bg-[var(--pf-surface-alt)]/55 border border-[var(--pf-border)] px-2.5 py-1.5 xl:p-2 flex items-center justify-between text-xs min-w-0"
               >
                 <div className="flex items-center gap-1.5 min-w-0">
                   <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: cat.color }} />
-                  <span className="text-zinc-300 font-medium truncate">{cat.name}</span>
+                  <span className="text-[var(--pf-ink)] font-medium truncate">{cat.name}</span>
                 </div>
                 <div className="text-right shrink-0 ml-1.5 tabular-nums">
-                  <span className="font-semibold text-white">${cat.amount.toFixed(0)}</span>
-                  <span className={clsx("text-[10px] text-[#A1A1AA] ml-1", isWide ? "hidden md:inline" : "hidden xl:inline")}>({cat.pct}%)</span>
+                  <span className="font-semibold text-[var(--pf-ink)]">${cat.amount.toFixed(0)}</span>
+                  <span className={clsx("text-[10px] text-[var(--pf-ink-muted)] ml-1", isWide ? "hidden md:inline" : "hidden xl:inline")}>({cat.pct}%)</span>
                 </div>
               </div>
             ))}
           </div>
 
           {/* Payment logger & pacing */}
-          <div className="bg-[#18181B] p-2.5 xl:p-3 rounded-xl border border-[#27272A] flex flex-col justify-between gap-2 min-w-0">
+          <div className="bg-[var(--pf-surface-alt)]/55 p-2.5 xl:p-3 rounded-lg border border-[var(--pf-border)] flex flex-col justify-between gap-2 min-w-0">
             <div>
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-semibold text-white truncate">Log Zakat Distribution</span>
+                <span className="text-xs font-semibold text-[var(--pf-ink)] truncate">Log Zakat Distribution</span>
                 <span className={clsx(
-                  "text-[11px] font-semibold text-amber-400 tabular-nums shrink-0",
+                  "text-[11px] font-semibold text-[var(--pf-ochre-ink)] tabular-nums shrink-0",
                   isWide ? "md:hidden" : "xl:hidden"
                 )}>
                   ${remaining.toFixed(2)} left
                 </span>
               </div>
               <p className={clsx(
-                "text-[11px] text-[#A1A1AA] mt-0.5",
+                "text-[11px] text-[var(--pf-ink-muted)] mt-0.5",
                 isWide ? "hidden md:block" : "hidden xl:block"
               )}>
                 Track donations made towards your {settings.selectedYear} annual obligation.
@@ -1103,20 +1103,20 @@ export const ZakatDistributionPlannerCard: React.FC<CardProps> = ({
 
               <div className={clsx("flex items-center gap-2 mt-1.5", isWide ? "md:mt-3" : "xl:mt-3")}>
                 <div className="relative flex-1 min-w-0">
-                  <span className="absolute left-2.5 top-1.5 text-xs text-[#A1A1AA]">$</span>
+                  <span className="absolute left-2.5 top-1.5 text-xs text-[var(--pf-ink-muted)]">$</span>
                   <input
                     type="number"
                     aria-label="Zakat amount paid"
                     value={paymentInput}
                     onChange={(e) => setPaymentInput(e.target.value)}
                     placeholder="Amount paid"
-                    className="w-full pl-6 pr-3 py-1.5 text-xs bg-[#0A0A0A] border border-[#27272A] rounded-lg text-white placeholder-zinc-500 focus:outline-none focus:border-emerald-500"
+                    className="w-full pl-6 pr-3 py-1.5 text-xs bg-[var(--pf-canvas)] border border-[var(--pf-border-strong)] rounded-lg text-[var(--pf-ink)] placeholder-[var(--pf-ink-muted)] focus:outline-none focus:border-[var(--pf-pos)]"
                   />
                 </div>
                 <button
                   type="button"
                   onClick={handleRecordPayment}
-                  className="px-3 py-1.5 bg-emerald-500 text-black text-xs font-semibold rounded-lg hover:bg-emerald-400 transition-colors shrink-0 cursor-pointer"
+                  className="px-3 py-1.5 bg-[var(--pf-tone-emerald-bg)] border border-[var(--pf-tone-emerald-border)] text-[var(--pf-tone-emerald-ink)] text-xs font-semibold rounded-lg hover:brightness-110 transition-all shrink-0 cursor-pointer"
                 >
                   Log
                 </button>
@@ -1124,11 +1124,11 @@ export const ZakatDistributionPlannerCard: React.FC<CardProps> = ({
             </div>
 
             <div className={clsx(
-              "pt-2 border-t border-[#27272A] items-center justify-between text-xs",
+              "pt-2 border-t border-[var(--pf-border)] items-center justify-between text-xs",
               isWide ? "hidden md:flex" : "hidden xl:flex"
             )}>
-              <span className="text-[#A1A1AA]">Remaining to Disburse:</span>
-              <span className="font-semibold text-amber-400 tabular-nums">${remaining.toFixed(2)}</span>
+              <span className="text-[var(--pf-ink-muted)]">Remaining to Disburse:</span>
+              <span className="font-semibold text-[var(--pf-ochre-ink)] tabular-nums">${remaining.toFixed(2)}</span>
             </div>
           </div>
         </div>
@@ -1137,14 +1137,14 @@ export const ZakatDistributionPlannerCard: React.FC<CardProps> = ({
       {/* Footer (hidden at H1) */}
       {!isH1 && (
         <div className={clsx(
-          "border-t border-[#27272A]/80 flex items-center justify-between gap-2 text-[11px] text-[#A1A1AA] shrink-0 min-w-0",
+          "border-t border-[var(--pf-border)] flex items-center justify-between gap-2 text-[11px] text-[var(--pf-ink-muted)] shrink-0 min-w-0",
           isH2 || isCompact ? "pt-1.5" : "pt-2"
         )}>
           <span className="truncate">8 Beneficiary categories defined in Surah At-Tawbah 9:60</span>
           <button
             type="button"
             onClick={handleResetPaid}
-            className="text-[#71717A] hover:text-[#A1A1AA] text-[10px] transition-colors shrink-0 whitespace-nowrap cursor-pointer"
+            className="text-[var(--pf-ink-muted)] hover:text-[var(--pf-ink)] text-[10px] transition-colors shrink-0 whitespace-nowrap cursor-pointer"
           >
             Reset log
           </button>
@@ -1206,16 +1206,16 @@ export const ZakatAssetBreakdownChartCard: React.FC<CardProps> = ({
   return (
     <div key="zakat_asset_breakdown_chart" className={clsx("w-full h-full flex flex-col justify-between min-h-0 overflow-hidden select-text", padding)}>
       {/* Header */}
-      <div className={clsx("flex items-center justify-between gap-2 shrink-0 min-w-0", !isH1 && "pb-1.5 border-b border-[#27272A]/80")}>
+      <div className={clsx("flex items-center justify-between gap-2 shrink-0 min-w-0", !isH1 && "pb-1.5 border-b border-[var(--pf-border)]")}>
         <div className="min-w-0 flex-1">
-          <h2 className={clsx("font-medium text-[#F4F4F5] truncate", isH1 ? "text-xs sm:text-sm" : "text-sm sm:text-base")}>Zakatable Asset Composition</h2>
+          <h2 className={clsx("font-semibold text-[var(--pf-ink)] truncate", isH1 ? "text-[14.5px] md:text-xs sm:text-sm" : "text-[15px] md:text-sm sm:text-base")}>Zakatable Asset Composition</h2>
           {!isH1 && !isH2 && (
             <p className={clsx("text-xs truncate", THEME.textSecondary)}>
               Proportion of liquid wealth subject to {settings.rateType === 'solar' ? '2.577%' : '2.5%'} Zakat
             </p>
           )}
         </div>
-        <span className="hidden @card-narrow:inline-flex text-[10px] sm:text-xs px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 font-medium border border-emerald-500/20 shrink-0 tabular-nums whitespace-nowrap">
+        <span className="hidden @card-narrow:inline-flex text-[10px] sm:text-xs px-2 py-0.5 rounded-full bg-[var(--pf-tone-emerald-bg)] text-[var(--pf-tone-emerald-ink)] font-medium border border-[var(--pf-tone-emerald-border)] shrink-0 tabular-nums whitespace-nowrap">
           ${(totalZakatable / 1000).toFixed(1)}k<span className="hidden @card-std:inline"> Base</span>
         </span>
       </div>
@@ -1228,11 +1228,11 @@ export const ZakatAssetBreakdownChartCard: React.FC<CardProps> = ({
             items={[
               { id: 'cash', label: 'Cash', value: `$${(cashVal / 1000).toFixed(1)}k`, valueClassName: 'text-[var(--pf-ink)]' },
               { id: 'inv', label: 'Brokerage', value: `$${(invVal / 1000).toFixed(1)}k`, valueClassName: 'text-[var(--pf-ink)]' },
-              { id: 'liab', label: 'Liab', value: `-$${(liabVal / 1000).toFixed(1)}k`, valueClassName: 'text-rose-400' },
+              { id: 'liab', label: 'Liab', value: `-$${(liabVal / 1000).toFixed(1)}k`, valueClassName: 'text-[var(--pf-neg-ink)]' },
             ]}
           />
           {/* Horizontal segmented bar */}
-          <div className="w-full h-1.5 rounded-full overflow-hidden flex bg-[#27272A] gap-0.5 shrink-0">
+          <div className="w-full h-1.5 rounded-full overflow-hidden flex bg-[var(--pf-surface-alt)] gap-0.5 shrink-0">
             {pieData.map((entry) => {
               const total = pieData.reduce((acc, curr) => acc + curr.value, 0);
               const pct = total > 0 ? (entry.value / total) * 100 : 0;
@@ -1248,68 +1248,121 @@ export const ZakatAssetBreakdownChartCard: React.FC<CardProps> = ({
           </div>
         </div>
       ) : isMobileEffective ? (
-        /* MOBILE VIEW: Categories at Top + Horizontal composition bar at Bottom */
-        <div className="flex flex-col items-center justify-between gap-3 py-2 flex-1 min-h-0 w-full">
-          {/* Categories: 2-column side by side arrangement with individual horizontal progress bars */}
-          <div className="w-full grid grid-cols-2 gap-2 text-xs flex-1 min-h-0 overflow-hidden pr-0.5">
-            {pieData.map((entry) => {
-              const total = pieData.reduce((acc, curr) => acc + curr.value, 0);
-              const pct = total > 0 ? (entry.value / total) * 100 : 0;
-              return (
-                <div key={entry.name} className="flex flex-col justify-between p-2 rounded-xl bg-[#18181B] border border-[#27272A] gap-1 min-w-0">
-                  <div className="flex items-center gap-2 min-w-0 w-full">
-                    <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: entry.color }} />
-                    <span className="text-zinc-300 font-medium truncate">{entry.name}</span>
-                  </div>
-                  <div className="flex items-center gap-1.5 pl-4.5">
-                    <span className="font-semibold text-white text-xs whitespace-nowrap">${entry.value.toLocaleString()}</span>
-                    <span className="text-[10px] text-[#A1A1AA] tabular-nums">({pct.toFixed(0)}%)</span>
-                  </div>
-                  <div className="w-full h-1.5 rounded-full bg-[#27272A] overflow-hidden mt-1">
-                    <div
-                      className="h-full rounded-full transition-all duration-300"
-                      style={{ width: `${Math.min(100, Math.max(3, pct))}%`, backgroundColor: entry.color }}
-                    />
-                  </div>
+        /* MOBILE VIEW: Unified Interactive Donut + Hairline Legend (including restored Liabilities Offset) */
+        (() => {
+          const totalPieVal = safePieData.reduce((acc, d) => acc + d.value, 0);
+          const hoveredSlice = hoveredAsset ? safePieData.find((d) => d.name === hoveredAsset) : null;
+          return (
+            <div className="flex flex-col w-full gap-2 pt-1 min-w-0">
+              <div className={clsx('w-full relative flex items-center justify-center shrink-0', isH2 ? 'h-[126px]' : 'h-[144px]')}>
+                <div className="absolute inset-0">
+                  <ResponsiveContainer width="100%" height="100%" debounce={60}>
+                    <PieChart margin={{ top: 4, right: 4, bottom: 4, left: 4 }}>
+                      <Pie
+                        isAnimationActive={false}
+                        data={safePieData}
+                        cx="50%"
+                        cy="50%"
+                        innerRadius="62%"
+                        outerRadius="84%"
+                        paddingAngle={safePieData.length > 1 ? 2.5 : 0}
+                        dataKey="value"
+                        nameKey="name"
+                        stroke="none"
+                        shape={(sectorProps: any) => {
+                          const isSliceActive = Boolean(hoveredAsset && sectorProps?.name === hoveredAsset);
+                          const isDimmed = Boolean(hoveredAsset && !isSliceActive);
+                          const baseOuter = Number(sectorProps?.outerRadius) || 0;
+                          const baseInner = Number(sectorProps?.innerRadius) || 0;
+                          return (
+                            <Sector
+                              cx={sectorProps.cx}
+                              cy={sectorProps.cy}
+                              innerRadius={baseInner}
+                              outerRadius={isSliceActive ? baseOuter + 4 : baseOuter}
+                              startAngle={sectorProps.startAngle}
+                              endAngle={sectorProps.endAngle}
+                              fill={sectorProps.fill}
+                              opacity={isDimmed ? 0.35 : 1}
+                              cornerRadius={isSliceActive ? 3 : 0}
+                              stroke={isSliceActive ? 'rgba(255,255,255,0.72)' : 'none'}
+                              strokeWidth={isSliceActive ? 1.5 : 0}
+                              style={{ transition: 'opacity 160ms ease', cursor: 'pointer' }}
+                            />
+                          );
+                        }}
+                        onClick={(data: any) => {
+                          const name = data?.name;
+                          if (name) setHoveredAsset(hoveredAsset === name ? null : name);
+                        }}
+                      >
+                        {safePieData.map((entry, index) => (
+                          <Cell key={`mob-zakat-cell-${index}`} fill={entry.color} />
+                        ))}
+                      </Pie>
+                    </PieChart>
+                  </ResponsiveContainer>
                 </div>
-              );
-            })}
-          </div>
-
-          {/* Horizontal Segmented Composition Bar & Obligation Callout at Bottom */}
-          <div className="w-full flex flex-col gap-1.5 shrink-0">
-            <div className="w-full h-8 sm:h-9 rounded-xl overflow-hidden flex bg-[#27272A] gap-0.5 p-0.5 border border-[#3F3F46]/50">
-              {pieData.map((entry) => {
-                const total = pieData.reduce((acc, curr) => acc + curr.value, 0);
-                const pct = total > 0 ? (entry.value / total) * 100 : 0;
-                return (
-                  <div
-                    key={entry.name}
-                    style={{ width: `${pct}%`, backgroundColor: entry.color }}
-                    className="h-full transition-all relative flex items-center justify-center overflow-hidden rounded-sm hover:brightness-110"
-                    title={`${entry.name}: $${entry.value.toLocaleString()} (${pct.toFixed(1)}%)`}
+                <div className="pointer-events-none flex flex-col items-center justify-center text-center px-3 max-w-[112px]">
+                  <span
+                    className="text-[10px] font-semibold uppercase tracking-wider truncate max-w-full"
+                    style={{ color: hoveredSlice ? hoveredSlice.color : 'var(--pf-ink-muted)' }}
                   >
-                    {pct > 18 && (
-                      <span className="text-[9px] font-bold text-white bg-black/60 px-1 py-0.5 rounded leading-none truncate max-w-full">
-                        {pct.toFixed(0)}%
+                    {hoveredSlice ? hoveredSlice.name : `${(zakatRate * 100).toFixed(zakatRate === 0.025 ? 1 : 3)}% Zakat`}
+                  </span>
+                  <span className={clsx('text-[18px] font-bold leading-tight tabular-nums mt-0.5', hoveredSlice ? 'text-[var(--pf-ink)]' : 'text-[var(--pf-pos-ink)]')}>
+                    ${Math.round(hoveredSlice ? hoveredSlice.value : annualObligation).toLocaleString()}
+                  </span>
+                  <span className="text-[10.5px] text-[var(--pf-ink-sec)] tabular-nums mt-0.5">
+                    {hoveredSlice && totalPieVal > 0
+                      ? `${Math.round((hoveredSlice.value / totalPieVal) * 100)}% gross`
+                      : 'Annual due'}
+                  </span>
+                </div>
+              </div>
+
+              {/* Theme-Aware Hairline Legend + Restored Liabilities Offset */}
+              <div className="w-full border-t border-[var(--pf-border)] pt-1.5 divide-y divide-[var(--pf-border)]">
+                {pieData.map((entry) => {
+                  const pct = totalPieVal > 0 ? Math.round((entry.value / totalPieVal) * 100) : 0;
+                  const isActive = hoveredAsset === entry.name;
+                  const isDimmed = hoveredAsset !== null && !isActive;
+                  return (
+                    <button
+                      key={entry.name}
+                      type="button"
+                      aria-pressed={isActive}
+                      onClick={() => setHoveredAsset(isActive ? null : entry.name)}
+                      className={clsx(
+                        'w-full flex items-center justify-between gap-2 px-1.5 py-1.5 rounded-md text-left transition-colors cursor-pointer min-w-0',
+                        isActive ? 'bg-[var(--pf-active-bg)]' : 'hover:bg-[var(--pf-surface-alt)]/50',
+                        isDimmed && 'opacity-45'
+                      )}
+                    >
+                      <span className="flex items-center gap-2 min-w-0">
+                        <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: entry.color }} />
+                        <span className="text-xs font-medium text-[var(--pf-ink)] truncate">{entry.name}</span>
                       </span>
-                    )}
-                  </div>
-                );
-              })}
+                      <span className="flex items-center gap-1.5 text-xs tabular-nums shrink-0">
+                        <span className="font-semibold text-[var(--pf-ink)]">${entry.value.toLocaleString()}</span>
+                        <span className="text-[11px] text-[var(--pf-ink-muted)] w-8 text-right">{pct}%</span>
+                      </span>
+                    </button>
+                  );
+                })}
+                <div className="flex items-center justify-between gap-2 px-1.5 py-1.5 text-xs min-w-0">
+                  <span className="flex items-center gap-2 min-w-0">
+                    <span className="w-2 h-2 rounded-full shrink-0 bg-[var(--pf-neg)]" />
+                    <span className="font-medium text-[var(--pf-neg-ink)] truncate">Liabilities Offset</span>
+                  </span>
+                  <span className="font-semibold text-[var(--pf-neg-ink)] tabular-nums shrink-0">
+                    -${liabVal.toLocaleString()}
+                  </span>
+                </div>
+              </div>
             </div>
-            {/* Obligation Callout Banner */}
-            <div className="flex items-center justify-between bg-emerald-500/10 border border-emerald-500/20 px-2.5 py-1.5 rounded-lg text-xs">
-              <span className="text-[#A1A1AA] flex items-center gap-1.5">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-                <span>Annual {(zakatRate * 100).toFixed(zakatRate === 0.025 ? 1 : 3)}% Obligation:</span>
-              </span>
-              <span className="font-bold tabular-nums text-emerald-400">
-                ${annualObligation.toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 0 })}
-              </span>
-            </div>
-          </div>
-        </div>
+          );
+        })()
       ) : (
         /* NON-MOBILE VIEW: Categories on LEFT (Single Column) + Classic Recharts Donut Pie Chart on RIGHT */
         (() => {
@@ -1328,27 +1381,27 @@ export const ZakatAssetBreakdownChartCard: React.FC<CardProps> = ({
                       onMouseLeave={() => setHoveredAsset(null)}
                       style={isHovered ? { borderColor: entry.color } : undefined}
                       className={clsx(
-                        "flex items-center justify-between p-2 rounded-xl bg-[#18181B] border border-[#27272A] min-w-0 gap-2 transition-all cursor-pointer",
-                        isHovered ? "shadow-sm" : "hover:border-zinc-500/50"
+                        "flex items-center justify-between p-2 rounded-xl bg-[var(--pf-surface-alt)]/55 border border-[var(--pf-border)] min-w-0 gap-2 transition-all cursor-pointer",
+                        isHovered ? "shadow-sm" : "hover:border-[var(--pf-border-strong)]"
                       )}
                     >
                       <div className="flex items-center gap-2 min-w-0 flex-1">
                         <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: entry.color }} />
-                        <span className="text-zinc-300 font-medium truncate">{entry.name}</span>
+                        <span className="text-[var(--pf-ink)] font-medium truncate">{entry.name}</span>
                       </div>
                       <div className="shrink-0 tabular-nums">
-                        <span className="font-semibold text-white text-xs">${entry.value.toLocaleString()}</span>
+                        <span className="font-semibold text-[var(--pf-ink)] text-xs">${entry.value.toLocaleString()}</span>
                       </div>
                     </div>
                   );
                 })}
-                <div className="flex items-center justify-between p-2 rounded-xl bg-[#18181B] border border-[#27272A] min-w-0 gap-2">
+                <div className="flex items-center justify-between p-2 rounded-xl bg-[var(--pf-surface-alt)]/55 border border-[var(--pf-border)] min-w-0 gap-2">
                   <div className="flex items-center gap-2 min-w-0 flex-1">
-                    <span className="w-2.5 h-2.5 rounded-full shrink-0 bg-[#F43F5E]" />
-                    <span className="text-rose-300 font-medium truncate">Liabilities Offset</span>
+                    <span className="w-2.5 h-2.5 rounded-full shrink-0 bg-[var(--pf-neg)]" />
+                    <span className="text-[var(--pf-neg-ink)] font-medium truncate">Liabilities Offset</span>
                   </div>
                   <div className="shrink-0 tabular-nums">
-                    <span className="font-semibold text-rose-400 text-xs">-${liabVal.toLocaleString()}</span>
+                    <span className="font-semibold text-[var(--pf-neg-ink)] text-xs">-${liabVal.toLocaleString()}</span>
                   </div>
                 </div>
               </div>

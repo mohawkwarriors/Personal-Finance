@@ -1331,6 +1331,7 @@ const SpendCategoryBreakdownCardComponent: React.FC<{
   const closeCategoryFilter = React.useCallback(() => setIsCategoryFilterOpen(false), []);
   const categoryFilterRef = useModalBehavior(isCategoryFilterOpen, closeCategoryFilter);
   const [hoveredCategory, setHoveredCategory] = React.useState<string | null>(null);
+  const [isMobileExpanded, setIsMobileExpanded] = React.useState(false);
   const allAvailableCategories = React.useMemo(() => {
     return APP_CATEGORIES.filter((c) => c !== 'Transfers' && c !== 'Rental Property Expenses');
   }, []);
@@ -1379,7 +1380,12 @@ const SpendCategoryBreakdownCardComponent: React.FC<{
           <div className={clsx("flex items-center justify-between gap-x-2 gap-y-1 shrink-0 min-w-0", isH1 ? "mb-1" : "mb-2")}>
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-1.5 min-w-0">
-                <h2 className="font-semibold text-xs @card-std:text-sm sm:text-base leading-snug text-[#F4F4F5] truncate">
+                <h2
+                  className={clsx(
+                    'font-semibold leading-snug text-[var(--pf-ink)] truncate',
+                    isH1 ? 'text-[14.5px] md:text-xs' : 'text-[15px] md:text-xs @card-std:text-sm'
+                  )}
+                >
                   {props.currentMonthName} Spending by Category
                 </h2>
                 {props.isEditMode && (
@@ -1389,12 +1395,12 @@ const SpendCategoryBreakdownCardComponent: React.FC<{
                       className={clsx(
                         "inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg text-[11px] font-medium border transition-all cursor-pointer",
                         isCategoryFilterOpen
-                          ? "bg-blue-600/30 border-blue-500/60 text-blue-300 ring-1 ring-blue-500/30"
-                          : "bg-[#27272A]/40 hover:bg-[#27272A]/80 border-[#3F3F46]/30 text-[#A1A1AA] hover:text-[#F4F4F5]"
+                          ? "bg-[var(--pf-accent-bg)] border-[var(--pf-tone-blue-border)] text-[var(--pf-accent-ink)]"
+                          : "bg-[var(--pf-surface-alt)]/60 hover:bg-[var(--pf-surface-alt)] border-[var(--pf-border)] text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)]"
                       )}
                       title="Select categories to display on the chart"
                     >
-                      <Filter className="w-3 h-3 text-blue-400" />
+                      <Filter className="w-3 h-3 text-[var(--pf-accent-ink)]" />
                       <span>
                         Categories ({allAvailableCategories.length - (props.spendingHiddenCategories?.length || 0)}/{allAvailableCategories.length})
                       </span>
@@ -1498,14 +1504,14 @@ const SpendCategoryBreakdownCardComponent: React.FC<{
                   </div>
                 )}
               </div>
-              <p className={clsx("text-xs mt-0.5", THEME.textSecondary)}>
+              <p className={clsx("text-xs mt-0.5 tabular-nums", THEME.textSecondary)}>
                 Total Spend: ${props.totalSpending.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
               </p>
             </div>
             <button
               type="button"
               onClick={() => props.setActiveTab("spending")}
-              className="text-xs text-[#A1A1AA] hover:text-[#F4F4F5] transition-colors flex items-center gap-1 shrink-0 cursor-pointer"
+              className="text-xs text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] transition-colors flex items-center gap-1 shrink-0 cursor-pointer"
             >
               <span className="hidden @card-std:inline">Analysis</span>
               <ExternalLink className="w-3 h-3" />
@@ -1514,38 +1520,44 @@ const SpendCategoryBreakdownCardComponent: React.FC<{
 
           {/* Dynamic Content based on Height & Width and Mobile vs Desktop */}
           {props.spendingData.length === 0 ? (
-            <div className="flex-1 flex flex-col items-center justify-center text-center p-4 rounded-xl bg-[#18181B]/50 border border-[#27272A]/60 my-auto text-xs text-[#A1A1AA] space-y-1.5">
-              <span className="text-zinc-200 font-medium">No Categorized Spending</span>
-              <span className="text-[11px] text-zinc-400 max-w-xs">
-                No expense transactions recorded for this period. Use the Monthly Expense Tagging Center to review and tag expenses.
-              </span>
-            </div>
+            isH1 ? (
+              <div className="flex-1 min-h-0 flex items-center justify-center text-center px-2 py-1 rounded-lg bg-[var(--pf-surface-alt)]/50 border border-[var(--pf-border)] text-[11px] text-[var(--pf-ink-muted)] truncate">
+                <span className="truncate">No categorized spending</span>
+              </div>
+            ) : (
+              <div className="flex-1 min-h-0 flex flex-col items-center justify-center text-center p-3 rounded-xl bg-[var(--pf-surface-alt)]/50 border border-[var(--pf-border)] my-auto text-xs text-[var(--pf-ink-muted)] space-y-1">
+                <span className="text-[var(--pf-ink)] font-medium">No Categorized Spending</span>
+                <span className="text-[11px] text-[var(--pf-ink-muted)] max-w-xs">
+                  No expense transactions recorded for this period. Use the Monthly Expense Tagging Center to review and tag expenses.
+                </span>
+              </div>
+            )
           ) : isMobile ? (
-            /* MOBILE VIEW: Horizontal chart modeled after Total Assets + Categories at top */
+            /* MOBILE VIEW: Theme-aware compact H1 bar or Unified Interactive Donut + Hairline Legend (H2–H4) */
             isH1 ? (
               <div className="flex flex-col justify-between w-full flex-1 min-h-0 my-auto gap-1.5 min-w-0">
                 <div className="grid grid-cols-2 gap-1.5 w-full overflow-hidden min-w-0">
                   {props.spendingData.slice(0, 2).map((entry, idx) => {
                     const pct = props.totalSpending > 0 ? (entry.value / props.totalSpending) * 100 : 0;
                     return (
-                      <div key={entry.name} className="flex flex-col justify-center bg-[#18181B] px-1.5 py-1 rounded-md border border-[#27272A] text-xs min-w-0 overflow-hidden">
-                        <div className="flex items-center gap-1 min-w-0 w-full">
+                      <div key={entry.name} className="flex flex-col justify-center bg-[var(--pf-surface-alt)]/60 px-2 py-1 rounded-md border border-[var(--pf-border)] text-xs min-w-0 overflow-hidden">
+                        <div className="flex items-center gap-1.5 min-w-0 w-full">
                           <span
                             className="w-1.5 h-1.5 rounded-full shrink-0"
                             style={{ backgroundColor: getCategoryPieColor(entry.name, idx) }}
                           />
-                          <span className="text-[#A1A1AA] text-[10.5px] truncate font-medium">{entry.name}</span>
+                          <span className="text-[var(--pf-ink-sec)] text-[10.5px] truncate font-medium">{entry.name}</span>
                         </div>
                         <div className="flex items-center gap-1 mt-0.5 min-w-0">
-                          <span className="font-semibold text-[#F4F4F5] text-[10.5px] whitespace-nowrap tabular-nums truncate">${Math.round(entry.value).toLocaleString()}</span>
-                          <span className="hidden @card-narrow:inline text-[10px] text-[#71717A] tabular-nums shrink-0">({pct.toFixed(0)}%)</span>
+                          <span className="font-semibold text-[var(--pf-ink)] text-[11px] whitespace-nowrap tabular-nums truncate">${Math.round(entry.value).toLocaleString()}</span>
+                          <span className="text-[10px] text-[var(--pf-ink-muted)] tabular-nums shrink-0">({pct.toFixed(0)}%)</span>
                         </div>
                       </div>
                     );
                   })}
                 </div>
 
-                <div className="w-full h-3 rounded-lg overflow-hidden flex bg-[#27272A] gap-0.5 shrink-0">
+                <div className="w-full h-2.5 rounded-full overflow-hidden flex bg-[var(--pf-surface-alt)] gap-0.5 shrink-0">
                   {props.spendingData.map((entry, idx) => {
                     const pct = props.totalSpending > 0 ? (entry.value / props.totalSpending) * 100 : 0;
                     const isHovered = hoveredCategory === entry.name;
@@ -1564,196 +1576,118 @@ const SpendCategoryBreakdownCardComponent: React.FC<{
                   })}
                 </div>
               </div>
-            ) : isH2 ? (
-              <div className="flex flex-col w-full flex-1 min-h-0 justify-between gap-2.5 py-1">
-                <div className="w-full grid grid-cols-2 gap-1.5 shrink-0 overflow-hidden">
-                  {props.spendingData.slice(0, 6).map((entry, idx) => {
-                    const color = getCategoryPieColor(entry.name, idx);
-                    const percentage = props.totalSpending > 0 ? ((entry.value / props.totalSpending) * 100).toFixed(1) : '0';
-                    const isHovered = hoveredCategory === entry.name;
-                    return (
-                      <button
-                        key={entry.name}
-                        type="button"
-                        aria-pressed={isHovered}
-                        onClick={() => setHoveredCategory(isHovered ? null : entry.name)}
-                        className={clsx(
-                          "flex flex-col justify-center p-1.5 px-2 rounded-xl border transition-all cursor-pointer text-xs min-w-0 text-left",
-                          isHovered ? "bg-[#27272A] border-[#3F3F46] ring-1 ring-white/10" : "bg-[#18181B]/80 border-[#27272A]/70 hover:bg-[#27272A]/50"
-                        )}
+            ) : (() => {
+              const defaultVisibleCount = isH2 ? 4 : isH4 ? 6 : 5;
+              const visibleCategories = isMobileExpanded
+                ? props.spendingData
+                : props.spendingData.slice(0, defaultVisibleCount);
+              const hiddenCount = Math.max(0, props.spendingData.length - defaultVisibleCount);
+              const hoveredPct = hoveredItem && props.totalSpending > 0
+                ? ((hoveredItem.value / props.totalSpending) * 100).toFixed(1)
+                : null;
+
+              return (
+                <div className="flex flex-col w-full gap-2.5 pt-0.5 min-w-0">
+                  {/* Interactive Donut Ring with Center KPI Readout */}
+                  <div className={clsx('w-full relative flex items-center justify-center shrink-0', isH2 ? 'h-[136px]' : 'h-[156px]')}>
+                    <div className="absolute inset-0">
+                      <ResponsiveContainer width="100%" height="100%" debounce={60}>
+                        <PieChart margin={{ top: 4, right: 4, bottom: 4, left: 4 }}>
+                          <Pie
+                            data={props.spendingData}
+                            cx="50%"
+                            cy="50%"
+                            innerRadius="64%"
+                            outerRadius="86%"
+                            paddingAngle={props.spendingData.length > 1 ? 2.5 : 0}
+                            dataKey="value"
+                            nameKey="name"
+                            stroke="none"
+                            isAnimationActive={false}
+                            shape={renderPieSlice(4)}
+                            onMouseEnter={(data: any) => setHoveredCategory(data?.name || null)}
+                            onMouseLeave={() => setHoveredCategory(null)}
+                            onClick={(data: any) => {
+                              const name = data?.name;
+                              if (name) setHoveredCategory(hoveredCategory === name ? null : name);
+                            }}
+                          >
+                            {props.spendingData.map((entry, idx) => (
+                              <Cell
+                                key={`mob-spend-cell-${entry.name}`}
+                                fill={getCategoryPieColor(entry.name, idx)}
+                              />
+                            ))}
+                          </Pie>
+                        </PieChart>
+                      </ResponsiveContainer>
+                    </div>
+                    <div className="pointer-events-none flex flex-col items-center justify-center text-center px-3 max-w-[116px]">
+                      <span
+                        className="text-[10px] font-semibold uppercase tracking-wider truncate max-w-full"
+                        style={{ color: hoveredItem ? hoveredColor : 'var(--pf-ink-muted)' }}
                       >
-                        <div className="flex items-center gap-1.5 min-w-0 w-full">
-                          <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: color }} />
-                          <span className="font-medium text-[#F4F4F5] text-xs leading-tight truncate">{entry.name}</span>
-                        </div>
-                        <div className="flex items-center gap-1.5 pl-3.5 mt-0.5">
-                          <span className="font-semibold text-xs text-[#F4F4F5] whitespace-nowrap">${entry.value.toLocaleString()}</span>
-                          <span className="text-[10px] text-[#A1A1AA] tabular-nums">({percentage}%)</span>
-                        </div>
-                        <div className="w-full h-1.5 rounded-full bg-[#27272A] overflow-hidden mt-1">
-                          <div
-                            className="h-full rounded-full transition-all duration-300"
-                            style={{ width: `${Math.min(100, Math.max(4, Number(percentage)))}%`, backgroundColor: color }}
-                          />
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-
-                <div className="w-full flex flex-col gap-1.5 shrink-0">
-                  <div className="w-full h-7 sm:h-8 rounded-xl overflow-hidden flex bg-[#27272A] gap-0.5 p-0.5 border border-[#3F3F46]/50">
-                    {props.spendingData.map((entry, idx) => {
-                      const pct = props.totalSpending > 0 ? (entry.value / props.totalSpending) * 100 : 0;
-                      const color = getCategoryPieColor(entry.name, idx);
-                      const isHovered = hoveredCategory === entry.name;
-                      return (
-                        <button
-                          key={entry.name}
-                          type="button"
-                          aria-label={`${entry.name}: $${entry.value.toLocaleString()} (${pct.toFixed(1)}%)`}
-                          aria-pressed={isHovered}
-                          style={{ width: `${pct}%`, backgroundColor: color }}
-                          className={clsx(
-                            "h-full transition-all cursor-pointer relative flex items-center justify-center overflow-hidden rounded-sm border-0 p-0",
-                            hoveredCategory && !isHovered ? "opacity-35" : "opacity-100 hover:brightness-110",
-                            isHovered && "ring-2 ring-white z-10"
-                          )}
-                          title={`${entry.name}: $${entry.value.toLocaleString()} (${pct.toFixed(1)}%)`}
-                          onClick={() => setHoveredCategory(isHovered ? null : entry.name)}
-                        >
-                          {pct > 16 && (
-                            <span className="text-[9px] font-bold text-white bg-black/60 px-1 py-0.5 rounded leading-none truncate max-w-full">
-                              {pct.toFixed(0)}%
-                            </span>
-                          )}
-                        </button>
-                      );
-                    })}
-                  </div>
-                  <div className="flex items-center justify-between text-[11px] text-[#A1A1AA] px-0.5">
-                    {hoveredItem ? (
-                      <>
-                        <span className="font-semibold truncate" style={{ color: hoveredColor }}>
-                          {hoveredItem.name}
-                        </span>
-                        <span className="tabular-nums text-zinc-200">
-                          ${hoveredItem.value.toLocaleString()} ({props.totalSpending > 0 ? ((hoveredItem.value / props.totalSpending) * 100).toFixed(1) : 0}%)
-                        </span>
-                      </>
-                    ) : (
-                      <>
-                        <span>Horizontal Category Breakdown</span>
-                        <span className="tabular-nums text-zinc-300">{props.spendingData.length} categories</span>
-                      </>
-                    )}
-                  </div>
-                </div>
-              </div>
-            ) : (
-              /* MOBILE VIEW Height 3 & 4: Categories on Top + Horizontal Segmented Breakdown Bar at Bottom */
-              <div className="flex flex-col w-full flex-1 min-h-0 justify-between gap-2.5 py-1">
-                {/* Categories at Top: 2-column side by side arrangement */}
-                <div className="w-full flex-1 min-h-0 overflow-hidden space-y-1.5">
-                  <div className="w-full grid grid-cols-2 gap-1.5 sm:gap-2">
-                    {props.spendingData.slice(0, isH4 ? 8 : 6).map((entry, idx) => {
-                      const color = getCategoryPieColor(entry.name, idx);
-                      const percentage = props.totalSpending > 0 ? ((entry.value / props.totalSpending) * 100).toFixed(1) : '0';
-                      const isHovered = hoveredCategory === entry.name;
-                      return (
-                        <button
-                          key={entry.name}
-                          type="button"
-                          aria-pressed={isHovered}
-                          onClick={() => setHoveredCategory(isHovered ? null : entry.name)}
-                          className={clsx(
-                            "flex flex-col justify-between p-2 rounded-xl border transition-all cursor-pointer min-w-0 text-left",
-                            isHovered
-                              ? "bg-[#27272A] border-[#3F3F46] ring-1 ring-white/10"
-                              : "bg-[#18181B]/80 border-[#27272A]/70 hover:bg-[#27272A]/50"
-                          )}
-                        >
-                          <div className="flex items-center gap-1.5 min-w-0 w-full">
-                            <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: color }} />
-                            <span className="font-medium text-[#F4F4F5] text-xs leading-snug truncate">{entry.name}</span>
-                          </div>
-                          <div className="flex items-baseline justify-between gap-1 mt-1 text-xs w-full min-w-0">
-                            <span className="font-semibold text-xs text-[#F4F4F5] whitespace-nowrap tabular-nums">${entry.value.toLocaleString()}</span>
-                            <span className="text-[10.5px] text-[#A1A1AA] tabular-nums shrink-0">{percentage}%</span>
-                          </div>
-                          <div className="w-full h-1.5 rounded-full bg-[#27272A] overflow-hidden mt-1.5">
-                            <div
-                              className="h-full rounded-full transition-all duration-300"
-                              style={{ width: `${Math.min(100, Math.max(3, Number(percentage)))}%`, backgroundColor: color }}
-                            />
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                {/* Horizontal Segmented Bar at Bottom */}
-                <div className="w-full flex flex-col gap-1.5 shrink-0">
-                  <div className={clsx(
-                    "w-full overflow-hidden flex bg-[#27272A] gap-0.5 p-1 border border-[#3F3F46]/50 shadow-inner",
-                    isH4 ? "h-10 sm:h-12 rounded-xl sm:rounded-2xl" : "h-8 sm:h-10 rounded-xl"
-                  )}>
-                    {props.spendingData.map((entry, idx) => {
-                      const pct = props.totalSpending > 0 ? (entry.value / props.totalSpending) * 100 : 0;
-                      const color = getCategoryPieColor(entry.name, idx);
-                      const isHovered = hoveredCategory === entry.name;
-                      return (
-                        <button
-                          key={entry.name}
-                          type="button"
-                          aria-label={`${entry.name}: $${entry.value.toLocaleString()} (${pct.toFixed(1)}%)`}
-                          aria-pressed={isHovered}
-                          style={{ width: `${pct}%`, backgroundColor: color }}
-                          className={clsx(
-                            "h-full transition-all cursor-pointer relative flex items-center justify-center overflow-hidden rounded border-0 p-0",
-                            hoveredCategory && !isHovered ? "opacity-35" : "opacity-100 hover:brightness-110",
-                            isHovered && "ring-2 ring-white z-10"
-                          )}
-                          title={`${entry.name}: $${entry.value.toLocaleString()} (${pct.toFixed(1)}%)`}
-                          onClick={() => setHoveredCategory(isHovered ? null : entry.name)}
-                        >
-                          {pct > 12 && (
-                            <div className="flex flex-col items-center justify-center leading-none px-1 text-center pointer-events-none">
-                              <span className="text-[10px] sm:text-xs font-bold text-white bg-black/60 px-1 py-0.5 rounded leading-none truncate max-w-full">
-                                {pct.toFixed(0)}%
-                              </span>
-                              {pct > 22 && isH4 && (
-                                <span className="text-[9px] text-white bg-black/55 px-1 rounded truncate max-w-full font-medium mt-0.5">
-                                  {entry.name}
-                                </span>
-                              )}
-                            </div>
-                          )}
-                        </button>
-                      );
-                    })}
-                  </div>
-                  <div className="flex items-center justify-between text-xs px-0.5 gap-2">
-                    {hoveredItem ? (
-                      <div className="flex items-center gap-1.5 min-w-0 truncate">
-                        <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: hoveredColor }} />
-                        <span className="font-semibold text-[#F4F4F5] truncate">{hoveredItem.name}:</span>
-                        <span className="tabular-nums text-white font-bold shrink-0">${hoveredItem.value.toLocaleString()}</span>
-                        <span className="text-[#A1A1AA] tabular-nums shrink-0">({props.totalSpending > 0 ? ((hoveredItem.value / props.totalSpending) * 100).toFixed(1) : 0}%)</span>
-                      </div>
-                    ) : (
-                      <span className="text-[11px] text-[#A1A1AA] truncate">
-                        Tap a category or bar segment to inspect
+                        {hoveredItem ? hoveredItem.name : 'Total Spend'}
                       </span>
-                    )}
-                    <span className="text-[#71717A] text-[11px] tabular-nums shrink-0">
-                      ${Math.round(props.totalSpending).toLocaleString()} Total
-                    </span>
+                      <span className="text-[18px] font-bold leading-tight text-[var(--pf-ink)] tabular-nums mt-0.5">
+                        ${Math.round(hoveredItem ? hoveredItem.value : props.totalSpending).toLocaleString()}
+                      </span>
+                      <span className="text-[10.5px] text-[var(--pf-ink-sec)] tabular-nums mt-0.5">
+                        {hoveredPct ? `${hoveredPct}% of spend` : `${props.spendingData.length} categories`}
+                      </span>
+                    </div>
                   </div>
+
+                  {/* Clean Theme-Aware Hairline Legend */}
+                  <div className="w-full border-t border-[var(--pf-border)] pt-1.5 divide-y divide-[var(--pf-border)]">
+                    {visibleCategories.map((entry, idx) => {
+                      const color = getCategoryPieColor(entry.name, idx);
+                      const pctVal = props.totalSpending > 0 ? Math.round((entry.value / props.totalSpending) * 100) : 0;
+                      const isActive = hoveredCategory === entry.name;
+                      const isDimmed = hoveredCategory !== null && !isActive;
+                      return (
+                        <button
+                          key={entry.name}
+                          type="button"
+                          aria-pressed={isActive}
+                          onClick={() => setHoveredCategory(isActive ? null : entry.name)}
+                          className={clsx(
+                            'w-full flex items-center justify-between gap-2 px-1.5 py-1.5 rounded-md text-left transition-colors cursor-pointer min-w-0',
+                            isActive ? 'bg-[var(--pf-active-bg)]' : 'hover:bg-[var(--pf-surface-alt)]/50',
+                            isDimmed && 'opacity-45'
+                          )}
+                        >
+                          <span className="flex items-center gap-2 min-w-0">
+                            <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: color }} />
+                            <span className="text-xs font-medium text-[var(--pf-ink)] truncate">{entry.name}</span>
+                          </span>
+                          <span className="flex items-center gap-1.5 text-xs tabular-nums shrink-0">
+                            <span className="font-semibold text-[var(--pf-ink)]">
+                              ${Math.round(entry.value).toLocaleString()}
+                            </span>
+                            <span className="text-[11px] text-[var(--pf-ink-muted)] w-8 text-right">
+                              {pctVal}%
+                            </span>
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {hiddenCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setIsMobileExpanded((prev) => !prev)}
+                      className="w-full py-1 text-[11px] font-medium text-[var(--pf-ink-muted)] hover:text-[var(--pf-ink)] transition-colors cursor-pointer text-center"
+                    >
+                      {isMobileExpanded
+                        ? 'Show fewer categories'
+                        : `+${hiddenCount} more ${hiddenCount === 1 ? 'category' : 'categories'}`}
+                    </button>
+                  )}
                 </div>
-              </div>
-            )
+              );
+            })()
           ) : (
             /* NON-MOBILE VIEW: Categories on LEFT (Single Column) + Classic Recharts Donut Pie on RIGHT */
             isH1 ? (
