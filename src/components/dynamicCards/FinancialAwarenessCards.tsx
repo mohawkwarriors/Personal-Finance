@@ -339,25 +339,25 @@ export const BudgetRule503020Card: React.FC<CardProps> = ({
 
       {isH1 ? (
         <div className="my-auto space-y-1 min-w-0">
-          <div className="w-full bg-[#27272A] h-1.5 rounded-full overflow-hidden flex">
-            <div style={{ width: `${needsPct}%` }} className="bg-blue-500 h-full transition-all" />
-            <div style={{ width: `${wantsPct}%` }} className="bg-orange-500 h-full transition-all" />
-            <div style={{ width: `${savePct}%` }} className="bg-emerald-500 h-full transition-all" />
+          <div className="w-full h-2 flex gap-[2px]">
+            {needsPct > 0 && <div style={{ width: `${needsPct}%`, backgroundColor: '#5C9CE6' }} className="h-full rounded-[2px] transition-all" />}
+            {wantsPct > 0 && <div style={{ width: `${wantsPct}%`, backgroundColor: '#C88B6E' }} className="h-full rounded-[2px] transition-all" />}
+            {savePct > 0 && <div style={{ width: `${savePct}%`, backgroundColor: '#64B88E' }} className="h-full rounded-[2px] transition-all" />}
           </div>
           <div className="flex justify-between gap-1 text-[10px] tabular-nums min-w-0">
-            <span className="text-blue-400 truncate">Needs {needsPct}%</span>
-            <span className="text-orange-400 truncate">Wants {wantsPct}%</span>
-            <span className="text-emerald-400 truncate">Save {savePct}%</span>
+            <span className="text-[var(--pf-accent-ink)] truncate">Needs {needsPct}%</span>
+            <span className="text-[var(--pf-ochre-ink)] truncate">Wants {wantsPct}%</span>
+            <span className="text-[var(--pf-pos-ink)] truncate">Save {savePct}%</span>
           </div>
         </div>
       ) : (() => {
-        const budgetColors = ['#3b82f6', '#f97316', '#10b981'];
+        const budgetColors = ['#5C9CE6', '#C88B6E', '#64B88E'];
         const budgetItems: CategoryBreakdownItem[] = metrics
           .map((m, idx) => ({
             id: m.label.toLowerCase(),
             label: m.label,
             value: unitMode === 'percent' ? m.actualPct : m.actualAmt,
-            color: budgetColors[idx] || '#3b82f6',
+            color: budgetColors[idx] || '#5C9CE6',
             formattedValue: unitMode === 'percent' ? `${m.actualPct}%` : `$${m.actualAmt.toLocaleString()}`,
             subLabel: `Tgt ${m.targetPct}%`,
           }))

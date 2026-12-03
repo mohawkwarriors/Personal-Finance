@@ -842,13 +842,13 @@ export const IncomeDiversificationCard: React.FC<CardProps> = ({
 
       {isH1 && (
         <div className="space-y-1 my-auto min-w-0">
-          <div className="w-full h-2 rounded-full flex overflow-hidden bg-[#27272A]">
-            <div className="bg-emerald-500 h-full" style={{ width: `${salaryPct}%` }} />
-            <div className="bg-blue-500 h-full" style={{ width: `${passivePct}%` }} />
+          <div className="w-full h-2 flex gap-[2px]">
+            {salaryPct > 0 && <div className="h-full rounded-[2px]" style={{ width: `${salaryPct}%`, backgroundColor: '#64B88E' }} />}
+            {passivePct > 0 && <div className="h-full rounded-[2px]" style={{ width: `${passivePct}%`, backgroundColor: '#5C9CE6' }} />}
           </div>
-          <div className="flex justify-between gap-2 text-[10px] text-[#A1A1AA] min-w-0">
-            <span className="text-emerald-400 truncate">Salary ({salaryPct}%)</span>
-            <span className="text-blue-400 shrink-0">Passive ({passivePct}%)</span>
+          <div className="flex justify-between gap-2 text-[10px] text-[var(--pf-ink-muted)] min-w-0">
+            <span className="text-[var(--pf-pos-ink)] truncate">Salary ({salaryPct}%)</span>
+            <span className="text-[var(--pf-accent-ink)] shrink-0">Passive ({passivePct}%)</span>
           </div>
         </div>
       )}
@@ -859,14 +859,14 @@ export const IncomeDiversificationCard: React.FC<CardProps> = ({
             id: 'salary',
             label: 'Salary',
             value: activeSalary,
-            color: '#10b981',
+            color: '#64B88E',
             formattedValue: `$${Math.round(activeSalary).toLocaleString()}`,
           },
           {
             id: 'passive',
             label: 'Passive',
             value: passiveTotal,
-            color: '#3b82f6',
+            color: '#5C9CE6',
             formattedValue: `$${Math.round(passiveTotal).toLocaleString()}`,
           },
         ].filter((c) => c.value > 0);
@@ -970,24 +970,24 @@ export const PaycheckSplitterCard: React.FC<CardProps> = ({
 
       {isH1 && (
         <div className="space-y-1 my-auto min-w-0">
-          <div className="w-full h-2 rounded-full flex overflow-hidden bg-[#27272A]">
-            <div className="bg-blue-500 h-full" style={{ width: `${needsPct}%` }} />
-            <div className="bg-purple-500 h-full" style={{ width: `${wantsPct}%` }} />
-            <div className="bg-emerald-500 h-full" style={{ width: `${savePct}%` }} />
+          <div className="w-full h-2 flex gap-[2px]">
+            {needsPct > 0 && <div className="h-full rounded-[2px]" style={{ width: `${needsPct}%`, backgroundColor: '#5C9CE6' }} />}
+            {wantsPct > 0 && <div className="h-full rounded-[2px]" style={{ width: `${wantsPct}%`, backgroundColor: '#9B82C9' }} />}
+            {savePct > 0 && <div className="h-full rounded-[2px]" style={{ width: `${savePct}%`, backgroundColor: '#64B88E' }} />}
           </div>
-          <div className="flex justify-between gap-1 text-[10px] text-[#A1A1AA] min-w-0 tabular-nums">
-            <span className="text-blue-400 truncate">Needs {needsPct}%</span>
-            <span className="text-purple-400 truncate">Wants {wantsPct}%</span>
-            <span className="text-emerald-400 truncate">Save {savePct}%</span>
+          <div className="flex justify-between gap-1 text-[10px] text-[var(--pf-ink-muted)] min-w-0 tabular-nums">
+            <span className="text-[var(--pf-accent-ink)] truncate">Needs {needsPct}%</span>
+            <span className="text-[var(--pf-ink-sec)] truncate">Wants {wantsPct}%</span>
+            <span className="text-[var(--pf-pos-ink)] truncate">Save {savePct}%</span>
           </div>
         </div>
       )}
 
       {!isH1 && (() => {
         const paycheckItems: CategoryBreakdownItem[] = [
-          { id: 'needs', label: 'Needs', value: needsAmt, color: '#3b82f6', formattedValue: `$${Math.round(needsAmt).toLocaleString()}` },
-          { id: 'wants', label: 'Wants', value: wantsAmt, color: '#a855f7', formattedValue: `$${Math.round(wantsAmt).toLocaleString()}` },
-          { id: 'save', label: 'Save', value: saveAmt, color: '#10b981', formattedValue: `$${Math.round(saveAmt).toLocaleString()}` },
+          { id: 'needs', label: 'Needs', value: needsAmt, color: '#5C9CE6', formattedValue: `$${Math.round(needsAmt).toLocaleString()}` },
+          { id: 'wants', label: 'Wants', value: wantsAmt, color: '#9B82C9', formattedValue: `$${Math.round(wantsAmt).toLocaleString()}` },
+          { id: 'save', label: 'Save', value: saveAmt, color: '#64B88E', formattedValue: `$${Math.round(saveAmt).toLocaleString()}` },
         ].filter((c) => c.value > 0);
 
         if (paycheckItems.length === 0) {

@@ -275,6 +275,7 @@ if (mobileSingleColumn) {
 
 // Rule N: Verify spendingTrendChart contract is wired in CardRegistry.tsx
 const enableSpendTrendSpotlight = /enableLegendSpotlight:\s*true/.test(rulesSrc);
+const hasProportionalBarGeometry = /barGeometry:\s*\{/.test(rulesSrc);
 if (enableSpendTrendSpotlight) {
   const registrySrc = fs.readFileSync(CARD_REGISTRY, 'utf8');
   if (!registrySrc.includes('CARD_DESIGN_RULES.spendingTrendChart')) {
@@ -287,7 +288,29 @@ if (enableSpendTrendSpotlight) {
   }
 }
 
-console.log(`\nCard Rules Check (${files.length} files scanned | showDots=${statStripShowDots} | mobileSingleColumn=${mobileSingleColumn} | categoryPieMinH=${categoryPieMinHeight} | accountAvail=${showAccountAvailableBalance} | inlineTagging=${forbidTxRowDetailPopup} | txScroll=${allowScrollableTxMonthList} | uniformGraphControls=${forbidAdHocSolidTogglePill} | sankeyNoStretch=${forbidStretchedSankeyAspectRatio} | spendTrendSpotlight=${enableSpendTrendSpotlight})`);
+// Rule O: Verify proportional bar radius scaling (`getBarSegmentRadiusPx`) is shared across horizontal & vertical bars
+if (hasProportionalBarGeometry) {
+  const registrySrc = fs.readFileSync(CARD_REGISTRY, 'utf8');
+  const breakdownSrc = fs.readFileSync(CARD_BREAKDOWN_FILE, 'utf8');
+  if (!registrySrc.includes('getBarSegmentRadiusPx')) {
+    addViolation(
+      CARD_REGISTRY,
+      1,
+      'UNIFIED_BAR_RADIUS_SCALING',
+      'Vertical bar charts in CardRegistry.tsx must compute proportional segment corner radii via getBarSegmentRadiusPx().'
+    );
+  }
+  if (!breakdownSrc.includes('getBarSegmentRadiusPx')) {
+    addViolation(
+      CARD_BREAKDOWN_FILE,
+      1,
+      'UNIFIED_BAR_RADIUS_SCALING',
+      'Horizontal bar charts in CardCategoryBreakdown.tsx must compute proportional segment corner radii via getBarSegmentRadiusPx().'
+    );
+  }
+}
+
+console.log(`\nCard Rules Check (${files.length} files scanned | showDots=${statStripShowDots} | mobileSingleColumn=${mobileSingleColumn} | categoryPieMinH=${categoryPieMinHeight} | accountAvail=${showAccountAvailableBalance} | inlineTagging=${forbidTxRowDetailPopup} | txScroll=${allowScrollableTxMonthList} | uniformGraphControls=${forbidAdHocSolidTogglePill} | sankeyNoStretch=${forbidStretchedSankeyAspectRatio} | spendTrendSpotlight=${enableSpendTrendSpotlight} | barGeometry=${hasProportionalBarGeometry})`);
 console.log(`  Violations: ${violations.length}`);
 if (warnings.length > 0) {
   console.log(`  Warnings:   ${warnings.length}`);

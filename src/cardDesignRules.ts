@@ -168,14 +168,37 @@ export const CARD_DESIGN_RULES = {
   },
 
   /**
+   * Shared proportional bar-segment geometry across ALL vertical and horizontal bar charts
+   * (`SpendTrendOverlaysCard`, `CardCategoryBreakdown`, and future bar visualizations).
+   * - Corner radius scales proportionally with bar thickness (`radiusRatio: 0.24`), clamped
+   *   to `[minRadiusPx: 2, maxRadiusPx: 6]` and capped at `0.38` of the segment's shortest
+   *   side so `14px` horizontal bars (`~3.4px`), `24–36px` vertical bars (`5.5–6px`), and
+   *   thin slivers (`~2px`) share identical optical corner proportion.
+   * - `segmentGapPx: 3`: Uniform breathing gap between adjacent stacked segments.
+   * - `horizontalBarHeightPx`: `12px` (compact) / `14px` (comfortable & spacious).
+   */
+  barGeometry: {
+    radiusRatio: 0.24,
+    minRadiusPx: 2,
+    maxRadiusPx: 6,
+    maxShortestSideRatio: 0.38,
+    segmentGapPx: 3,
+    horizontalBarHeightPx: {
+      compact: 12,
+      comfortable: 14,
+      spacious: 14,
+    },
+  },
+
+  /**
    * Monthly spending trend stacked-bar rules (`SpendTrendOverlaysCard` and any future
    * stacked monthly category bar charts).
    * - `topCategoryCount: 3` + `excludedTopCategories: ['Taxes', 'Other']`:
    *   At rest, renders ONLY the top 3 recurring non-Tax categories in their canonical
    *   Nordic theme colors (`getCategoryPieColor`) plus a single neutral `Other` segment
    *   (`var(--pf-bar-other)`) so bars stay focused and uncluttered.
-   * - `barRadiusPx: 6` & `segmentGapPx: 2.5`: Soft tactile rounded pill segments with
-   *   breathing gaps between stacked tiers.
+   * - Bar segment corner radii and `3px` gaps inherit directly from `CARD_DESIGN_RULES.barGeometry`
+   *   via `getBarSegmentRadiusPx(thicknessPx, lengthPx)` for exact visual parity with horizontal bars.
    * - `enableLegendSpotlight: true`: Clicking any category in the colored-dot bottom
    *   legend (including rolled-up categories like Taxes, Dining, Groceries) ghosts the
    *   total bar (`var(--pf-bar-ghost)`) and spotlights only that category's monthly spend
@@ -187,7 +210,7 @@ export const CARD_DESIGN_RULES = {
     topCategoryCount: 3,
     excludedTopCategories: ['Taxes', 'Other'] as readonly string[],
     barRadiusPx: 6,
-    segmentGapPx: 2.5,
+    segmentGapPx: 3,
     enableLegendSpotlight: true,
     otherSegmentFill: 'var(--pf-bar-other)',
     ghostBarFill: 'var(--pf-bar-ghost)',
@@ -350,3 +373,22 @@ export function getCardRowBudget(
   const available = totalHeight - verticalPadding - headerReserve - heroReserve - stripReserve - footerReserve;
   return Math.max(1, Math.floor(available / rowStep));
 }
+
+/**
+ * Deterministic proportional corner radius for both horizontal and vertical bar segments.
+ * Scales smoothly with bar thickness (`radiusRatio` of minor axis), clamped to `[minRadiusPx, maxRadiusPx]`
+ * and bounded by `maxShortestSideRatio` of the segment's shortest dimension so thin slivers stay crisp.
+ */
+export function getBarSegmentRadiusPx(thicknessPx: number, lengthPx?: number): number {
+  const { radiusRatio, minRadiusPx, maxRadiusPx, maxShortestSideRatio } =
+    CARD_DESIGN_RULES.barGeometry;
+  const safeThickness = Math.max(0, Number.isFinite(thicknessPx) ? thicknessPx : 0);
+  if (safeThickness <= 0) return 0;
+  const proportional = Math.min(maxRadiusPx, Math.max(minRadiusPx, safeThickness * radiusRatio));
+  const shortestSide =
+    lengthPx !== undefined && Number.isFinite(lengthPx) && lengthPx > 0
+      ? Math.min(safeThickness, lengthPx)
+      : safeThickness;
+  return Number(Math.min(proportional, shortestSide * maxShortestSideRatio).toFixed(2));
+}
+

@@ -34,7 +34,7 @@ import {
   getCategoryEmoji,
   getLocalYearMonth,
 } from '../lib/transactionUtils';
-import { CARD_DESIGN_RULES } from '../cardDesignRules';
+import { CARD_DESIGN_RULES, getBarSegmentRadiusPx } from '../cardDesignRules';
 import { useModalBehavior } from '../hooks/useModalBehavior';
 import type { LearnedCategoryRule } from './modals/MonthlyExpenseTaggingModal';
 const MonthlyExpenseTaggingModal = React.lazy(() =>
@@ -333,7 +333,7 @@ const StackedSpendBarShape: React.FC<{
   const seg = segments[slotIndex];
   if (!seg || seg.amount <= 0) return null;
 
-  const { barRadiusPx, segmentGapPx } = CARD_DESIGN_RULES.spendingTrendChart;
+  const { segmentGapPx } = CARD_DESIGN_RULES.barGeometry;
   const hasBelow = slotIndex > 0;
   const hasAbove = slotIndex < segments.length - 1;
 
@@ -347,7 +347,7 @@ const StackedSpendBarShape: React.FC<{
 
   const drawY = y + insetTop * scale;
   const drawH = Math.max(2.5, height - totalInset * scale);
-  const rx = Math.min(barRadiusPx, width / 2, drawH / 2);
+  const rx = getBarSegmentRadiusPx(width, drawH);
 
   const isDimmed = hoveredTier !== null && seg.key !== hoveredTier;
   const fillOpacity = isDimmed ? 0.28 : 0.96;
@@ -389,7 +389,7 @@ const SpotlightSpendBarShape: React.FC<{
   if (!Number.isFinite(height) || height <= 0.25 || !Number.isFinite(width) || width <= 0) {
     return null;
   }
-  const { barRadiusPx, ghostBarFill } = CARD_DESIGN_RULES.spendingTrendChart;
+  const { ghostBarFill } = CARD_DESIGN_RULES.spendingTrendChart;
   const monthTotal = Number(payload?.current) || 0;
   if (monthTotal <= 0) return null;
 
@@ -402,11 +402,11 @@ const SpotlightSpendBarShape: React.FC<{
     spotAmount = Number(catTotals[spotlightCategory]) || 0;
   }
 
-  const rxGhost = Math.min(barRadiusPx, width / 2, height / 2);
+  const rxGhost = getBarSegmentRadiusPx(width, height);
   const ratio = Math.min(1, Math.max(0, spotAmount / monthTotal));
   const spotH = spotAmount > 0.01 ? Math.max(4, Math.min(height, height * ratio)) : 0;
   const spotY = y + height - spotH;
-  const rxSpot = Math.min(barRadiusPx, width / 2, spotH / 2);
+  const rxSpot = getBarSegmentRadiusPx(width, spotH);
 
   return (
     <g>
@@ -632,7 +632,7 @@ const SpendTrendOverlaysCard: React.FC<{
         )}
       >
         <div className="min-w-0 flex-1">
-          <h2 className="font-medium text-xs @card-std:text-sm sm:text-base truncate">{getTitle('spend_trend_overlays', 'Monthly Spending Trend')}</h2>
+          <h2 className="font-medium text-xs @card-std:text-sm text-[var(--pf-ink-sec)] truncate">{getTitle('spend_trend_overlays', 'Monthly Spending Trend')}</h2>
           {!isH1 && (
             spotlightCategory ? (
               <div className={clsx("flex items-center gap-1.5 text-[11px] @card-std:text-xs mt-0.5 min-w-0 flex-wrap", THEME.textSecondary)}>
@@ -656,8 +656,8 @@ const SpendTrendOverlaysCard: React.FC<{
                 </button>
               </div>
             ) : (
-              <p className={clsx("text-[11px] @card-std:text-xs mt-0.5 truncate tabular-nums", THEME.textSecondary)}>
-                Average: ${Math.round(props.avgMonthlySpend).toLocaleString()} / mo
+              <p className="text-[11px] @card-std:text-xs mt-0.5 truncate tabular-nums text-[var(--pf-ink-muted)]">
+                Average: <span className="font-semibold text-[var(--pf-ink)]">${Math.round(props.avgMonthlySpend).toLocaleString()}</span> / mo
               </p>
             )
           )}
@@ -851,7 +851,7 @@ const SpendTrendOverlaysCard: React.FC<{
           </div>
 
           {showLegend && (primaryLegendItems.length > 0 || extraLegendItems.length > 0) && (
-            <div className="mt-1.5 pt-1.5 border-t border-[var(--pf-border)] flex items-center gap-1 overflow-x-auto no-scrollbar max-w-full shrink-0">
+            <div className="mt-1.5 pt-1.5 border-t border-[var(--pf-border)] flex items-center gap-1 overflow-x-auto no-scrollbar pf-scroll-fade-r pr-5 max-w-full shrink-0">
               {primaryLegendItems.map((item) => {
                 const isActive = spotlightCategory === item.category;
                 const isDimmed = spotlightCategory !== null && !isActive;

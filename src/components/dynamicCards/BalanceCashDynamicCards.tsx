@@ -192,9 +192,9 @@ export const LiquidVsIlliquidRatioCard: React.FC<CardProps> = ({ cardHeight, car
 
       {isH1 ? (
         <div className="shrink-0 min-w-0 mt-auto pt-1 space-y-1">
-          <div className="w-full h-1.5 rounded-full flex overflow-hidden bg-[#27272A]">
-            <div className="bg-blue-500 h-full" style={{ width: `${cashPct}%` }} />
-            <div className="bg-emerald-500 h-full" style={{ width: `${investPct}%` }} />
+          <div className="w-full h-2 flex gap-[2px]">
+            {cashPct > 0 && <div className="h-full rounded-[2px]" style={{ width: `${cashPct}%`, backgroundColor: '#64B88E' }} />}
+            {investPct > 0 && <div className="h-full rounded-[2px]" style={{ width: `${investPct}%`, backgroundColor: '#5C9CE6' }} />}
           </div>
         </div>
       ) : (() => {
@@ -203,14 +203,14 @@ export const LiquidVsIlliquidRatioCard: React.FC<CardProps> = ({ cardHeight, car
             id: 'liquid',
             label: 'Liquid Cash',
             value: cashTotal,
-            color: '#3b82f6',
+            color: '#64B88E',
             formattedValue: `$${Math.round(cashTotal).toLocaleString()}`,
           },
           {
             id: 'invested',
             label: 'Investments',
             value: investTotal,
-            color: '#10b981',
+            color: '#5C9CE6',
             formattedValue: `$${Math.round(investTotal).toLocaleString()}`,
           },
         ].filter((c) => c.value > 0);

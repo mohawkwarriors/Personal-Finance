@@ -4,6 +4,7 @@ import { Cell, Pie, PieChart, ResponsiveContainer, Sector } from 'recharts';
 import {
   CARD_DESIGN_RULES,
   CardHeightUnit,
+  getBarSegmentRadiusPx,
   shouldRenderCategoryPieChart,
 } from '../../cardDesignRules';
 import { CardSize, normalizeDensity } from '../../layoutConfig';
@@ -104,7 +105,8 @@ function computeAlignedTrackPcts(rawPcts: number[], minTrackPcts: number[]): num
  * - When `height > 2` (H3/H4) AND `activeItems.length > 1`: renders an interactive Spending-style
  *   donut pie chart with left hairline category list, hover slice pop-out, and dynamic center readout.
  * - When `height <= 2` (or `activeItems.length <= 1`): renders a crisp horizontal stacked bar with
- *   category titles & amounts aligned directly to the horizontal center of each proportional bar segment.
+ *   independently rounded segments (`getBarSegmentRadiusPx`), `3px` gaps, click-to-spotlight ghosting,
+ *   and category titles & amounts aligned directly beneath each segment.
  */
 export const CardCategoryBreakdown: React.FC<CardCategoryBreakdownProps> = ({
   items,
@@ -119,6 +121,7 @@ export const CardCategoryBreakdown: React.FC<CardCategoryBreakdownProps> = ({
   className,
 }) => {
   const [hoveredId, setHoveredId] = useState<string | null>(null);
+  const [spotlightId, setSpotlightId] = useState<string | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [containerWidth, setContainerWidth] = useState<number>(0);
 
@@ -371,6 +374,8 @@ export const CardCategoryBreakdown: React.FC<CardCategoryBreakdownProps> = ({
 
   // =========================================================================
   // MODE B: PROPORTIONAL SEGMENTED BAR + SEGMENT-CENTERED LABELS (H2 or <=1 cat)
+  // Shares proportional corner radii, 3px gaps, and click-to-spotlight ghosting
+  // with Monthly Spending Trend via CARD_DESIGN_RULES.barGeometry.
   // =========================================================================
   const rawPcts = activeItems.map((item) => (item.value / computedTotal) * 100);
   const minPx = CARD_DESIGN_RULES.categoryBreakdown.minSingleRowLabelPx;
@@ -394,68 +399,114 @@ export const CardCategoryBreakdown: React.FC<CardCategoryBreakdownProps> = ({
       ? computeAlignedTrackPcts(rawPcts, minTrackPcts)
       : null;
 
+  const { horizontalBarHeightPx, segmentGapPx } = CARD_DESIGN_RULES.barGeometry;
+  const barHeightPx = horizontalBarHeightPx[normalizedDensity];
+  const validSpotlightId =
+    spotlightId && activeItems.some((item) => item.id === spotlightId) ? spotlightId : null;
+  const totalGapPx = Math.max(0, activeItems.length - 1) * segmentGapPx;
+  const usableBarWidthPx = containerWidth > 0 ? Math.max(0, containerWidth - totalGapPx) : 0;
+
   return (
     <div
       ref={containerRef}
       data-category-breakdown="bar"
-      className={clsx('w-full shrink-0 flex flex-col min-w-0', isCompact ? 'space-y-2' : 'space-y-3', className)}
+      className={clsx('w-full shrink-0 flex flex-col min-w-0', isCompact ? 'space-y-2' : 'space-y-2.5', className)}
     >
-      {/* Proportional Stacked Bar */}
-      <div className="w-full h-2.5 rounded-full bg-[var(--pf-surface-alt)] overflow-hidden">
-        <div className="pf-meter-bar w-full h-full flex gap-0.5">
-          {activeItems.map((item, idx) => {
-            const pct = rawPcts[idx];
-            const isHovered = hoveredId === item.id;
-            const isDimmed = Boolean(hoveredId && !isHovered);
-            return (
-              <div
-                key={item.id}
-                onMouseEnter={() => setHoveredId(item.id)}
-                onMouseLeave={() => setHoveredId(null)}
-                style={{
-                  width: `${pct}%`,
-                  minWidth: '4px',
-                  backgroundColor: item.color,
-                  opacity: isDimmed ? 0.4 : 1,
-                }}
-                className="h-full transition-all duration-150 cursor-pointer"
-                title={`${item.label}: ${item.formattedValue ?? formatValue(item.value)} (${pct.toFixed(1)}%)`}
-              />
-            );
-          })}
-        </div>
+      {/* Independently Rounded Proportional Pill Segments (exact horizontal sibling of vertical spending bars) */}
+      <div
+        className="pf-meter-bar w-full flex items-center"
+        style={{ height: `${barHeightPx}px`, gap: `${segmentGapPx}px` }}
+        role="group"
+        aria-label={`${centerLabel} breakdown`}
+      >
+        {activeItems.map((item, idx) => {
+          const pct = rawPcts[idx];
+          const isSpotlight = validSpotlightId === item.id;
+          const isGhosted = Boolean(validSpotlightId && !isSpotlight);
+          const isHoverDimmed = !validSpotlightId && Boolean(hoveredId && hoveredId !== item.id);
+          const estimatedSegWidthPx =
+            usableBarWidthPx > 0 ? Math.max(6, (pct / 100) * usableBarWidthPx) : undefined;
+          const radiusPx = getBarSegmentRadiusPx(barHeightPx, estimatedSegWidthPx);
+          return (
+            <button
+              key={item.id}
+              type="button"
+              aria-pressed={isSpotlight}
+              onMouseEnter={() => {
+                if (!validSpotlightId) setHoveredId(item.id);
+              }}
+              onMouseLeave={() => setHoveredId(null)}
+              onClick={() => {
+                setHoveredId(null);
+                setSpotlightId((curr) => (curr === item.id ? null : item.id));
+              }}
+              style={{
+                width: `${pct}%`,
+                minWidth: '6px',
+                borderRadius: `${radiusPx}px`,
+                backgroundColor: isGhosted ? 'var(--pf-bar-ghost)' : item.color,
+                opacity: isHoverDimmed ? 0.32 : 0.96,
+              }}
+              className="h-full border-0 p-0 transition-all duration-150 cursor-pointer"
+              title={`${item.label}: ${item.formattedValue ?? formatValue(item.value)} (${pct.toFixed(1)}%) — click to spotlight`}
+            />
+          );
+        })}
       </div>
 
       {/* Category Labels Aligned Directly Beneath the Center of Each Bar Segment */}
       <div
         className={clsx(
           'grid w-full pt-0.5 tabular-nums',
-          alignedTracks ? 'gap-x-0.5' : 'grid-cols-2 gap-x-2.5 gap-y-1.5'
+          alignedTracks ? '' : 'grid-cols-2 gap-x-2.5 gap-y-1.5'
         )}
         style={
           alignedTracks
-            ? { gridTemplateColumns: alignedTracks.map((w) => `minmax(0, ${w.toFixed(3)}fr)`).join(' ') }
+            ? {
+                gridTemplateColumns: alignedTracks.map((w) => `minmax(0, ${w.toFixed(3)}fr)`).join(' '),
+                columnGap: `${segmentGapPx}px`,
+              }
             : undefined
         }
       >
         {activeItems.map((item, idx) => {
           const pct = rawPcts[idx];
-          const isHovered = hoveredId === item.id;
-          const isDimmed = Boolean(hoveredId && !isHovered);
+          const isSpotlight = validSpotlightId === item.id;
+          const isDimmed =
+            (validSpotlightId !== null && !isSpotlight) ||
+            (!validSpotlightId && Boolean(hoveredId && hoveredId !== item.id));
           return (
-            <div
+            <button
               key={item.id}
+              type="button"
               data-metric-cell="true"
-              onMouseEnter={() => setHoveredId(item.id)}
+              aria-pressed={isSpotlight}
+              onMouseEnter={() => {
+                if (!validSpotlightId) setHoveredId(item.id);
+              }}
               onMouseLeave={() => setHoveredId(null)}
-              style={{ opacity: isDimmed ? 0.5 : 1 }}
-              className="flex flex-col items-center justify-center text-center min-w-0 px-0.5 transition-opacity duration-150 cursor-default"
+              onClick={() => {
+                setHoveredId(null);
+                setSpotlightId((curr) => (curr === item.id ? null : item.id));
+              }}
+              style={{ opacity: isDimmed ? 0.42 : 1 }}
+              className={clsx(
+                'flex flex-col items-center justify-center text-center min-w-0 px-1 py-0.5 rounded-[6px] border transition-all duration-150 cursor-pointer',
+                isSpotlight
+                  ? 'bg-[var(--pf-surface-alt)] border-[var(--pf-border-strong)]'
+                  : 'border-transparent hover:bg-[var(--pf-surface-alt)]/50'
+              )}
             >
               <div className="flex items-center justify-center gap-1 min-h-[1.125rem] max-w-full">
-                <span className="text-[11px] font-medium text-[var(--pf-ink-muted)] truncate leading-tight">
+                <span
+                  className={clsx(
+                    'text-[11px] font-medium truncate leading-tight',
+                    isSpotlight ? 'text-[var(--pf-ink)]' : 'text-[var(--pf-ink-sec)]'
+                  )}
+                >
                   {item.label}
                 </span>
-                <span className="text-[10px] text-[var(--pf-ink-muted)] opacity-80 tabular-nums shrink-0 leading-tight">
+                <span className="text-[10px] text-[var(--pf-ink-muted)] opacity-85 tabular-nums shrink-0 leading-tight">
                   {Math.round(pct)}%
                 </span>
               </div>
@@ -472,7 +523,7 @@ export const CardCategoryBreakdown: React.FC<CardCategoryBreakdownProps> = ({
                   {item.subLabel}
                 </span>
               )}
-            </div>
+            </button>
           );
         })}
       </div>

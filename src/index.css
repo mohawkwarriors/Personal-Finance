@@ -255,6 +255,12 @@
   --pf-tone-ink: var(--pf-tone-neutral-ink);
 }
 
+/* Soft right-edge scroll fade for horizontally scrollable chart legends */
+.pf-scroll-fade-r {
+  -webkit-mask-image: linear-gradient(to right, #000 0%, #000 91%, transparent 100%);
+  mask-image: linear-gradient(to right, #000 0%, #000 91%, transparent 100%);
+}
+
 html, body {
   min-height: 100%;
   min-height: 100dvh;

@@ -128,10 +128,10 @@ export const TotalAssetsBreakdownCard: React.FC<CardProps> = ({
             <button
               onClick={() => setIsModalOpen(true)}
               aria-label="Inspect itemized asset breakdown"
-              className="px-2.5 py-1 rounded-full bg-zinc-800/70 hover:bg-zinc-800 text-zinc-300 border border-white/[0.06] text-[10px] font-medium transition-colors flex items-center gap-1 shrink-0 cursor-pointer"
+              className="h-[28px] px-2.5 rounded-[8px] bg-[var(--pf-control-track)] hover:bg-[var(--pf-surface-alt)] text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] border border-transparent hover:border-[var(--pf-border)] text-[11px] font-medium transition-colors flex items-center gap-1.5 shrink-0 cursor-pointer"
               title="Inspect itemized asset breakdown"
             >
-              <Eye className="w-3 h-3 text-zinc-400" />
+              <Eye className="w-3 h-3 opacity-80" />
               <span>{totalItemCount} Assets</span>
             </button>
           </div>
@@ -148,11 +148,11 @@ export const TotalAssetsBreakdownCard: React.FC<CardProps> = ({
         {/* Dynamic Category Breakdown: Segment-Aligned Bar (H2 or <=1 cat) -> Donut Pie Chart (H3/H4 & >1 cat) */}
         {(() => {
           const assetCategories: CategoryBreakdownItem[] = [
-            { id: 'cash', label: 'Cash', value: cashTotal, color: '#10b981', formattedValue: `$${(cashTotal / 1000).toFixed(1)}k` },
-            { id: 'investments', label: 'Investments', value: investmentsTotal, color: '#6366f1', formattedValue: `$${(investmentsTotal / 1000).toFixed(1)}k` },
-            { id: 'retirement', label: 'Retirement', value: retirementTotal, color: '#8b5cf6', formattedValue: `$${(retirementTotal / 1000).toFixed(1)}k` },
-            { id: 'rentals', label: 'Rentals', value: rentalRealEstateTotal, color: '#0ea5e9', formattedValue: `$${(rentalRealEstateTotal / 1000).toFixed(1)}k` },
-            { id: 'other', label: 'Other', value: otherTotal, color: '#14b8a6', formattedValue: `$${(otherTotal / 1000).toFixed(1)}k` },
+            { id: 'cash', label: 'Cash', value: cashTotal, color: '#64B88E', formattedValue: `$${(cashTotal / 1000).toFixed(1)}k` },
+            { id: 'investments', label: 'Investments', value: investmentsTotal, color: '#5C9CE6', formattedValue: `$${(investmentsTotal / 1000).toFixed(1)}k` },
+            { id: 'retirement', label: 'Retirement', value: retirementTotal, color: '#9B82C9', formattedValue: `$${(retirementTotal / 1000).toFixed(1)}k` },
+            { id: 'rentals', label: 'Rentals', value: rentalRealEstateTotal, color: '#C88B6E', formattedValue: `$${(rentalRealEstateTotal / 1000).toFixed(1)}k` },
+            { id: 'other', label: 'Other', value: otherTotal, color: 'var(--pf-bar-other)', formattedValue: `$${(otherTotal / 1000).toFixed(1)}k` },
           ].filter((c) => c.value > 0);
 
           const isPieMode = !isH1 && totalAssets > 0 && shouldRenderCategoryPieChart(cardHeight, assetCategories.length);
@@ -492,10 +492,10 @@ export const TotalLiabilitiesBreakdownCard: React.FC<CardProps> = ({
             <button
               onClick={() => setIsModalOpen(true)}
               aria-label="Inspect itemized liabilities breakdown"
-              className="px-2.5 py-1 rounded-full bg-zinc-800/70 hover:bg-zinc-800 text-zinc-300 border border-white/[0.06] text-[10px] font-medium transition-colors flex items-center gap-1 shrink-0 cursor-pointer"
+              className="h-[28px] px-2.5 rounded-[8px] bg-[var(--pf-control-track)] hover:bg-[var(--pf-surface-alt)] text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] border border-transparent hover:border-[var(--pf-border)] text-[11px] font-medium transition-colors flex items-center gap-1.5 shrink-0 cursor-pointer"
               title="Inspect itemized liabilities breakdown"
             >
-              <Eye className="w-3 h-3 text-zinc-400" />
+              <Eye className="w-3 h-3 opacity-80" />
               <span>{totalDebtsCount} Debts</span>
             </button>
           </div>
@@ -516,10 +516,10 @@ export const TotalLiabilitiesBreakdownCard: React.FC<CardProps> = ({
               ? `$${(v / 1000).toFixed(1)}k`
               : `$${v.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
           const liabilityCategories: CategoryBreakdownItem[] = [
-            { id: 'credit', label: 'Credit Cards', value: creditTotal, color: '#f59e0b', formattedValue: fmtLiab(creditTotal) },
-            { id: 'rent', label: 'Rent', value: rentTotal, color: '#f43f5e', formattedValue: fmtLiab(rentTotal) },
-            { id: 'rental_debt', label: 'Rental Debt', value: rentalLiabilitiesTotal, color: '#8b5cf6', formattedValue: fmtLiab(rentalLiabilitiesTotal) },
-            { id: 'other', label: 'Other', value: otherTotal, color: '#71717a', formattedValue: fmtLiab(otherTotal) },
+            { id: 'credit', label: 'Credit Cards', value: creditTotal, color: '#D9A760', formattedValue: fmtLiab(creditTotal) },
+            { id: 'rent', label: 'Rent', value: rentTotal, color: '#E07A70', formattedValue: fmtLiab(rentTotal) },
+            { id: 'rental_debt', label: 'Rental Debt', value: rentalLiabilitiesTotal, color: '#9B82C9', formattedValue: fmtLiab(rentalLiabilitiesTotal) },
+            { id: 'other', label: 'Other', value: otherTotal, color: 'var(--pf-bar-other)', formattedValue: fmtLiab(otherTotal) },
           ].filter((c) => c.value > 0);
 
           const isPieMode = !isH1 && totalLiabilities > 0 && shouldRenderCategoryPieChart(cardHeight, liabilityCategories.length);
