@@ -139,16 +139,24 @@ This allows you to push code changes to a **Private GitHub Repo** and update you
    ```
 
 ### 3. Pushing Updates & Automated Restarts:
-When you push code changes to GitHub, your NAS container automatically updates without touching ZimaOS:
+When you push code changes to GitHub (`main`), your NAS container updates automatically without any background polling or public port exposure:
 
-#### Option A: Hands-Free Background Auto-Polling (Default — Enabled)
-* In production (`NODE_ENV=production`), the server automatically checks GitHub every **5 minutes** (`AUTO_UPDATE_POLL_MINUTES=5`).
-* When a new commit is pushed to `main`, it pulls the update and compiles `npm run build` in the background (zero downtime while building), checkpoints SQLite, and gracefully restarts the container (`AUTO_RESTART_ON_GIT_PUSH=true`).
-* Any open browser tab / Android WebAPK / iOS PWA automatically reloads once the new version is live!
+#### Option A: Push-Triggered Auto-Deploy via GitHub Actions + Private Tailnet Webhook (Recommended — Zero Polling)
+Background polling is off (`AUTO_UPDATE_POLL_MINUTES=0`). Instead, [`.github/workflows/deploy-nas.yml`](.github/workflows/deploy-nas.yml) runs automatically whenever you push to `main`:
+1. **In Tailscale Admin Console** (`Access Controls` → JSON editor): ensure `tag:ci` exists under `"tagOwners"` (e.g., `"tag:ci": ["autogroup:admin"]`).
+2. **Create a Tailscale OAuth Client** (`Settings` → `OAuth clients` → `Generate OAuth client`):
+   * Scopes: **Devices → Core → Write** and **Keys → Auth Keys → Write**
+   * Tag: **`tag:ci`**
+3. **In GitHub Repo Settings** (`Settings` → `Secrets and variables` → `Actions` → `New repository secret`):
+   * `TS_OAUTH_CLIENT_ID` — your Tailscale OAuth Client ID
+   * `TS_OAUTH_SECRET` — your Tailscale OAuth Client Secret
+   * `NAS_WEBHOOK_URL` — `https://<your-tailscale-host>.ts.net/api/system/webhook` (your private Tailscale Serve HTTPS URL + `/api/system/webhook`)
+   * `NAS_WEBHOOK_SECRET` *(optional)* — any random passphrase, matched to `WEBHOOK_SECRET=...` on the `personal-finance-app` container in ZimaOS
+4. On every push to `main`, GitHub Actions ephemerally joins your private Tailnet as `tag:ci`, calls `/api/system/webhook`, verifies your repo is behind, pulls & builds `dist/`, checkpoints SQLite, restarts the container, and reloads your open browser/PWA automatically! *(To re-enable periodic polling instead, set `AUTO_UPDATE_POLL_MINUTES=5`.)*
 
 #### Option B: Instant 1-Tap Update in the App UI (**Accounts → Updates**)
-* Don't want to wait up to 5 minutes? Open **Accounts** (shield icon) → **Updates** and tap **Check Now** → **Update & Restart** right from your phone.
-* You can also view your active Git commit hash and auto-poll schedule there anytime.
+* Want to pull manually anytime without waiting for an Action? Open **Accounts** (shield icon) → **Updates** and tap **Check Now** → **Update & Restart** right from your phone.
+* You can also view your active Git commit hash and update mode there anytime.
 
 #### Option C: Automatic on Manual Container Restart
 Because `AUTO_UPDATE_FROM_GIT=true` is enabled in `docker-compose.yml`, every time you click **Restart** on your ZimaOS / CasaOS UI or run `docker compose restart`, the container automatically:

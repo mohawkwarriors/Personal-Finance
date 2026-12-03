@@ -1,0 +1,52 @@
+name: Deploy to ZimaOS NAS (Tailscale Webhook)
+
+on:
+  push:
+    branches: [ "main" ]
+  workflow_dispatch:
+
+jobs:
+  trigger-nas-update:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check Tailscale & NAS Webhook secrets
+        id: config
+        env:
+          TS_OAUTH_CLIENT_ID: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          TS_OAUTH_SECRET: ${{ secrets.TS_OAUTH_SECRET }}
+          NAS_WEBHOOK_URL: ${{ secrets.NAS_WEBHOOK_URL }}
+        run: |
+          if [ -z "$TS_OAUTH_CLIENT_ID" ] || [ -z "$TS_OAUTH_SECRET" ] || [ -z "$NAS_WEBHOOK_URL" ]; then
+            echo "::notice::Tailscale NAS auto-deploy skipped: add TS_OAUTH_CLIENT_ID, TS_OAUTH_SECRET, and NAS_WEBHOOK_URL repository secrets to enable push-triggered ZimaOS updates."
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Connect to private Tailnet
+        if: steps.config.outputs.configured == 'true'
+        uses: tailscale/github-action@v4
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
+          tags: ${{ vars.TS_CI_TAG || 'tag:ci' }}
+
+      - name: Trigger ZimaOS Personal Finance auto-update webhook
+        if: steps.config.outputs.configured == 'true'
+        env:
+          NAS_WEBHOOK_URL: ${{ secrets.NAS_WEBHOOK_URL }}
+          NAS_WEBHOOK_SECRET: ${{ secrets.NAS_WEBHOOK_SECRET }}
+          GITHUB_REF: ${{ github.ref }}
+        run: |
+          # Brief pause so Tailscale MagicDNS settles on the ephemeral runner
+          sleep 3
+          if [ -n "$NAS_WEBHOOK_SECRET" ]; then
+            curl -fsS --retry 3 --retry-delay 3 -X POST "$NAS_WEBHOOK_URL" \
+              -H "Content-Type: application/json" \
+              -H "X-Webhook-Secret: $NAS_WEBHOOK_SECRET" \
+              -d "{\"ref\":\"$GITHUB_REF\"}"
+          else
+            curl -fsS --retry 3 --retry-delay 3 -X POST "$NAS_WEBHOOK_URL" \
+              -H "Content-Type: application/json" \
+              -d "{\"ref\":\"$GITHUB_REF\"}"
+          fi

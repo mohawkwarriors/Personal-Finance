@@ -19,6 +19,7 @@ import {
 } from './src/lib/transactionUtils';
 import { eq, desc, like, or, inArray } from 'drizzle-orm';
 import fs from 'fs';
+import crypto from 'crypto';
 import { exec } from 'child_process';
 import util from 'util';
 const execAsync = util.promisify(exec);
@@ -2323,7 +2324,7 @@ function sanitizeGitOutput(text: string): string {
 }
 
 const isProductionMode = process.env.NODE_ENV === 'production';
-const rawPollMinutes = Number(process.env.AUTO_UPDATE_POLL_MINUTES ?? (isProductionMode ? 5 : 0));
+const rawPollMinutes = Number(process.env.AUTO_UPDATE_POLL_MINUTES ?? 0);
 const autoUpdatePollMinutes = Number.isFinite(rawPollMinutes) && rawPollMinutes > 0 ? Math.max(1, rawPollMinutes) : 0;
 const autoUpdateEnabled = process.env.AUTO_UPDATE_FROM_GIT !== 'false';
 const autoRestartOnGitPush = process.env.AUTO_RESTART_ON_GIT_PUSH !== 'false';
@@ -2598,6 +2599,76 @@ app.post('/api/system/apply-update', async (_req, res) => {
   res.status(result.started ? 202 : 400).json({
     ...result,
     state: systemUpdateState,
+  });
+});
+
+app.post('/api/system/webhook', async (req, res) => {
+  const expectedSecret = (process.env.WEBHOOK_SECRET || '').trim();
+  if (expectedSecret) {
+    const timingSafeEqualString = (a: string, b: string): boolean => {
+      const bufA = Buffer.from(a);
+      const bufB = Buffer.from(b);
+      if (bufA.length !== bufB.length) return false;
+      return crypto.timingSafeEqual(bufA, bufB);
+    };
+
+    const headerSecret = (req.get('x-webhook-secret') || '').trim();
+    const authHeader = (req.get('authorization') || '').trim();
+    const bearerSecret = authHeader.toLowerCase().startsWith('bearer ')
+      ? authHeader.slice(7).trim()
+      : '';
+    const hubSignature = (req.get('x-hub-signature-256') || '').trim();
+    const expectedHubSig = `sha256=${crypto
+      .createHmac('sha256', expectedSecret)
+      .update(JSON.stringify(req.body ?? {}))
+      .digest('hex')}`;
+
+    const isAuthorized =
+      (headerSecret && timingSafeEqualString(headerSecret, expectedSecret)) ||
+      (bearerSecret && timingSafeEqualString(bearerSecret, expectedSecret)) ||
+      (hubSignature && timingSafeEqualString(hubSignature, expectedHubSig));
+
+    if (!isAuthorized) {
+      return res.status(401).json({
+        started: false,
+        error: 'Invalid or missing webhook secret.',
+      });
+    }
+  }
+
+  const targetBranch = systemUpdateState.branch || 'main';
+  const pushRef = typeof req.body?.ref === 'string' ? req.body.ref.trim() : '';
+  if (pushRef && pushRef !== `refs/heads/${targetBranch}`) {
+    return res.json({
+      started: false,
+      ignored: true,
+      reason: `Push ref ${pushRef} does not match tracked branch ${targetBranch}.`,
+      state: systemUpdateState,
+    });
+  }
+
+  if (!autoUpdateEnabled) {
+    return res.status(403).json({
+      started: false,
+      error: 'AUTO_UPDATE_FROM_GIT is disabled.',
+      state: systemUpdateState,
+    });
+  }
+
+  const state = await checkForUpdates();
+  if (state.commitsBehind > 0 || req.body?.force === true) {
+    const result = await applyUpdateAndRestart();
+    return res.status(result.started ? 202 : 400).json({
+      ...result,
+      state: systemUpdateState,
+    });
+  }
+
+  return res.json({
+    started: false,
+    upToDate: true,
+    message: 'Already up to date.',
+    state,
   });
 });
 
