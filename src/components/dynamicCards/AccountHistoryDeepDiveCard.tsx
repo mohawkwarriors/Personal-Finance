@@ -6,7 +6,7 @@ import {
 } from 'lucide-react';
 import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip, CartesianGrid } from 'recharts';
 import clsx from 'clsx';
-import { CardHeight, CardSize, getCardPadding, getKpiAmountOffsetClass, getKpiHeroSizeClass } from '../../layoutConfig';
+import { CARD_DESIGN_RULES, CardHeight, CardSize, getCardPadding, getKpiAmountOffsetClass, getKpiHeroSizeClass } from '../../layoutConfig';
 import {
   PlotGranularity,
   PlotGranularityBar,
@@ -217,6 +217,19 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
   const isInvestment = !isRetirement && (selectedAccount
     ? accCat === 'investment_taxable'
     : tabKey === 'investments');
+  const rawAvailBalance =
+    !isAllAccounts && selectedAccount?.availableBalance !== undefined && selectedAccount?.availableBalance !== null
+      ? Number(selectedAccount.availableBalance)
+      : null;
+  const uninvestedCashBalance =
+    CARD_DESIGN_RULES.accountCard.showUninvestedCashOnInvestmentAccounts &&
+    (isInvestment || isRetirement) &&
+    rawAvailBalance !== null &&
+    Number.isFinite(rawAvailBalance) &&
+    rawAvailBalance > 0.01 &&
+    Math.abs(rawAvailBalance - currentBalance) > 0.01
+      ? rawAvailBalance
+      : null;
 
   const stableGradPrefix = useStableGradientId(`grad_${cardId}`);
   let themeStroke = '#10B981'; // Emerald for cash
@@ -473,6 +486,14 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
                     <span className="flex items-center gap-1 truncate">
                       <Building2 className="w-3 h-3 text-[var(--pf-ink-muted)] shrink-0" />
                       <span className="truncate">{selectedAccount.orgName}</span>
+                    </span>
+                  )}
+                  {uninvestedCashBalance !== null && (
+                    <span className="tabular-nums kpi-value truncate">
+                      {selectedAccount?.orgName ? '· ' : ''}Uninvested cash:{' '}
+                      <span className="font-medium text-[var(--pf-ink-sec)]">
+                        ${uninvestedCashBalance.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </span>
                     </span>
                   )}
                   {isAllAccounts && (

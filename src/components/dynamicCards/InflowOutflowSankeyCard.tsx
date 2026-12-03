@@ -1089,12 +1089,12 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
           )}
         >
           <div className="flex items-center gap-2 min-w-0 flex-1">
-            <div className={clsx("rounded-lg bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center shrink-0", isH1 ? "w-6 h-6" : "w-7 h-7")}>
+            <div className="w-6 h-6 rounded-[6px] bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center shrink-0">
               <GitFork className="w-3.5 h-3.5 text-[var(--pf-pos-ink)] rotate-90" />
             </div>
             <div className="min-w-0 flex-1">
               <div className="flex items-center justify-between @card-wide:justify-start gap-1.5 min-w-0">
-                <h2 className="font-semibold text-[15px] md:text-xs sm:text-sm text-[var(--pf-ink)] truncate leading-tight">
+                <h2 className="text-[14.5px] md:text-[13px] font-medium text-[var(--pf-ink-sec)] truncate leading-tight">
                   {title}
                 </h2>
                 {!isH1 && (

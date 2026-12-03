@@ -69,11 +69,17 @@ export function getKpiAmountOffsetClass(densityInput?: string): string {
 }
 
 /**
- * Shared canonical hero amount typography scale across all card heights (H1-H4)
- * so every card renders monetary figures in the exact same font size and weight.
+ * Shared canonical hero amount typography scale across all card heights (H1-H4).
+ * Pass `{ standalone: true }` for pure title+amount H1 KPI cards (e.g. Retirement, Net Worth)
+ * so the figure commands the available vertical/horizontal card space cleanly.
  */
-export function getKpiHeroSizeClass(_height?: CardHeight): string {
-  return CARD_DESIGN_RULES.mobile.heroSizeClass;
+export function getKpiHeroSizeClass(
+  _height?: CardHeight,
+  options?: { standalone?: boolean }
+): string {
+  return options?.standalone
+    ? CARD_DESIGN_RULES.mobile.standaloneHeroSizeClass
+    : CARD_DESIGN_RULES.mobile.heroSizeClass;
 }
 
 export {

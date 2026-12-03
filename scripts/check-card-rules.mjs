@@ -308,6 +308,14 @@ if (hasProportionalBarGeometry) {
       'Horizontal bar charts in CardCategoryBreakdown.tsx must compute proportional segment corner radii via getBarSegmentRadiusPx().'
     );
   }
+  if (!registrySrc.includes('pf-donut-center-label') || !breakdownSrc.includes('pf-donut-center-label')) {
+    addViolation(
+      CARD_REGISTRY,
+      1,
+      'DONUT_CENTER_MOBILE_CLEARANCE',
+      'Donut center labels in CardRegistry.tsx and CardCategoryBreakdown.tsx must apply .pf-donut-center-label so mobile micro-font lifts never clip labels into the ring.'
+    );
+  }
 }
 
 console.log(`\nCard Rules Check (${files.length} files scanned | showDots=${statStripShowDots} | mobileSingleColumn=${mobileSingleColumn} | categoryPieMinH=${categoryPieMinHeight} | accountAvail=${showAccountAvailableBalance} | inlineTagging=${forbidTxRowDetailPopup} | txScroll=${allowScrollableTxMonthList} | uniformGraphControls=${forbidAdHocSolidTogglePill} | sankeyNoStretch=${forbidStretchedSankeyAspectRatio} | spendTrendSpotlight=${enableSpendTrendSpotlight} | barGeometry=${hasProportionalBarGeometry})`);

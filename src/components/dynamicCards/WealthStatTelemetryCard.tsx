@@ -283,8 +283,9 @@ export const WealthStatTelemetryCard: React.FC<WealthStatTelemetryCardProps> = R
       setHoverIdx(null);
     }, []);
 
-    // Height 1: Preserve exact canonical ultra-compact Band 1 + Band 2 KPI tile
+    // Height 1: Standalone title+amount KPI tile — scale hero figure up cleanly to command available card space
     if (isH1) {
+      const standaloneHeroClass = getKpiHeroSizeClass(cardHeight, { standalone: true });
       return (
         <div key={cardId} className={clsx('w-full h-full flex flex-col select-text', padding)}>
           <div className="h-5 sm:h-6 flex items-center gap-1.5 sm:gap-2 min-w-0 shrink-0">
@@ -296,11 +297,11 @@ export const WealthStatTelemetryCard: React.FC<WealthStatTelemetryCardProps> = R
             </span>
           </div>
 
-          <div className="flex-1 flex items-center min-w-0">
+          <div className="flex-1 flex items-center min-w-0 pt-1">
             <CurrencyDisplay
               value={value}
               animate
-              className={clsx(heroSizeClass, 'font-semibold text-[var(--pf-ink)] leading-none')}
+              className={clsx(standaloneHeroClass, 'font-semibold text-[var(--pf-ink)] leading-none')}
             />
           </div>
         </div>

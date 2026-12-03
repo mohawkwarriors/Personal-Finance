@@ -5,7 +5,7 @@ import {
   Building2, Landmark
 } from 'lucide-react';
 import clsx from 'clsx';
-import { CardHeight, CardSize, getCardPadding, getKpiAmountOffsetClass, getKpiHeroSizeClass } from '../../layoutConfig';
+import { CARD_DESIGN_RULES, CardHeight, CardSize, getCardPadding, getKpiAmountOffsetClass, getKpiHeroSizeClass } from '../../layoutConfig';
 import { cleanTransactionName, formatSmartDate, isTransactionMatchForAccount } from '../../lib/transactionUtils';
 import { AccountClassificationMap, AccountOwnership, OWNERSHIP_CONFIG, getAccountCategory } from '../../lib/accountClassification';
 import { ContainerIcon } from '../ContainerIcon';
@@ -104,6 +104,10 @@ export const DynamicAccountCard: React.FC<DynamicAccountCardProps> = React.memo(
   const accCategory = getAccountCategory(account, classifications);
   const orgName = account.orgName || null;
   const balance = Number(account.balance) || 0;
+  const availBalance =
+    account.availableBalance !== undefined && account.availableBalance !== null
+      ? Number(account.availableBalance)
+      : null;
 
   const isLiability = accCategory === 'credit_card' || accCategory === 'loan_debt' || balance < 0;
   const isRetirement = accCategory === 'investment_retirement';
@@ -120,11 +124,20 @@ export const DynamicAccountCard: React.FC<DynamicAccountCardProps> = React.memo(
   }
 
   const showOrgSubtitle = Boolean(orgName) && !isInstitutionRedundantInTitle(customTitle, orgName);
+  const showUninvestedCash =
+    CARD_DESIGN_RULES.accountCard.showUninvestedCashOnInvestmentAccounts &&
+    (isInvestment || isRetirement) &&
+    availBalance !== null &&
+    Number.isFinite(availBalance) &&
+    availBalance > 0.01 &&
+    Math.abs(availBalance - balance) > 0.01;
 
   const displayBalance = isLiability && balance > 0 ? -balance : balance;
   const amountOffset = getKpiAmountOffsetClass(layoutDensity);
-  const heroSizeClass = getKpiHeroSizeClass(effectiveHeight);
-  const hasFooterMeta = showOrgSubtitle;
+  const hasFooterMeta = showUninvestedCash || showOrgSubtitle;
+  const heroSizeClass = getKpiHeroSizeClass(effectiveHeight, {
+    standalone: isH1 && !hasFooterMeta,
+  });
 
   return (
     <div
@@ -165,7 +178,7 @@ export const DynamicAccountCard: React.FC<DynamicAccountCardProps> = React.memo(
       <div
         className={clsx(
           isH1 && !hasFooterMeta
-            ? "flex-1 flex items-center min-w-0"
+            ? "flex-1 flex items-center min-w-0 pt-1"
             : clsx(amountOffset, "flex items-baseline shrink-0 min-w-0")
         )}
       >
@@ -176,7 +189,7 @@ export const DynamicAccountCard: React.FC<DynamicAccountCardProps> = React.memo(
         />
       </div>
 
-      {/* Band 3: Flush-left Institution Metadata */}
+      {/* Band 3: Uninvested Cash (Investment/Retirement only) & Institution Metadata */}
       {hasFooterMeta && (
         <div
           className={clsx(
@@ -184,6 +197,17 @@ export const DynamicAccountCard: React.FC<DynamicAccountCardProps> = React.memo(
             isH1 ? "mt-auto pt-0.5" : "mt-1"
           )}
         >
+          {showUninvestedCash && (
+            <span className="shrink-0 whitespace-nowrap">
+              Uninvested cash:{' '}
+              <span className="font-medium text-[var(--pf-ink-sec)]">
+                ${availBalance!.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              </span>
+            </span>
+          )}
+          {showUninvestedCash && showOrgSubtitle && (
+            <span className="mx-1.5 opacity-50 shrink-0" aria-hidden="true">·</span>
+          )}
           {showOrgSubtitle && (
             <span className="truncate whitespace-nowrap">
               {orgName}

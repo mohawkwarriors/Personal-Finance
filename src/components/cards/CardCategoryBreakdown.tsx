@@ -337,8 +337,8 @@ export const CardCategoryBreakdown: React.FC<CardCategoryBreakdownProps> = ({
               {!(isNarrowContainer && isCompact && !isH4 && !hoveredItem) && (
                 <span
                   className={clsx(
-                    'uppercase font-semibold leading-tight max-w-full truncate',
-                    isNarrowContainer ? 'text-[7.5px] tracking-wide' : isH4 ? 'text-[10.5px] @card-wide:text-xs tracking-wider' : 'text-[10px] tracking-wider'
+                    'pf-donut-center-label uppercase font-semibold leading-tight max-w-full truncate',
+                    isNarrowContainer ? 'text-[8px] tracking-wide' : isH4 ? 'text-[10px] tracking-wider' : 'text-[9.5px] tracking-wider'
                   )}
                   style={{ color: hoveredItem ? hoveredItem.color : 'var(--pf-ink-muted)' }}
                 >
@@ -359,7 +359,7 @@ export const CardCategoryBreakdown: React.FC<CardCategoryBreakdownProps> = ({
               </span>
               <span
                 className={clsx(
-                  'text-[var(--pf-ink-muted)] tabular-nums leading-none max-w-full truncate',
+                  'pf-donut-center-sub text-[var(--pf-ink-muted)] tabular-nums leading-none max-w-full truncate',
                   isNarrowContainer ? 'text-[9px]' : 'text-[10px]'
                 )}
               >

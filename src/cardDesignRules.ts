@@ -55,6 +55,9 @@ export const CARD_DESIGN_RULES = {
     singleColumnStack: true,
     compactLargeCurrency: false,
     heroSizeClass: 'text-[24px] sm:text-[25px] md:text-[27.6px]',
+    /** Larger proportional hero scale for standalone title-only H1 KPI cards (e.g. Net Worth, Retirement, Cash, Investments) that have no Band 3 footer */
+    standaloneHeroSizeClass:
+      'text-[32px] sm:text-[34px] md:text-[28px] @card-std:text-[32px] @card-wide:text-[34px] tracking-[-0.025em]',
     sankeyOrientation: 'left-to-right' as const,
     forbidStretchedSankeyAspectRatio: true,
     h1MinHeightPx: {
@@ -66,12 +69,14 @@ export const CARD_DESIGN_RULES = {
 
   /**
    * Canonical Band 1 (Card Header) typography & icon badge sizing.
+   * Unified across H1–H4 so every card title renders with identical size, medium weight,
+   * and secondary ink contrast while monetary figures lead visually.
    */
   header: {
-    titleClassH1: 'text-[14.5px] md:text-xs font-medium text-[var(--pf-ink-sec)] leading-tight truncate',
-    titleClassDefault: 'text-[15px] md:text-[13px] font-semibold text-[var(--pf-ink)] leading-tight truncate',
+    titleClassH1: 'text-[14.5px] md:text-[13px] font-medium text-[var(--pf-ink-sec)] leading-tight truncate',
+    titleClassDefault: 'text-[14.5px] md:text-[13px] font-medium text-[var(--pf-ink-sec)] leading-tight truncate',
     iconBadgeH1: 'w-6 h-6 rounded-[6px]',
-    iconBadgeDefault: 'w-7 h-7 rounded-[7px]',
+    iconBadgeDefault: 'w-6 h-6 rounded-[6px]',
   },
 
   /**
@@ -100,13 +105,17 @@ export const CARD_DESIGN_RULES = {
   },
 
   /**
-   * Individual bank account card rules (`DynamicAccountCard`, `AccountHistoryDeepDiveCard`,
+   * Individual bank & brokerage account card rules (`DynamicAccountCard`, `AccountHistoryDeepDiveCard`,
    * and any future account balance cards).
-   * - `showAvailableBalance: false`: Bank account cards must NEVER show `Avail: $...`
+   * - `showAvailableBalance: false`: Bank/checking/savings cards must NEVER show `Avail: $...`
    *   subtitles below the balance; show only the institution name when non-redundant.
+   * - `showUninvestedCashOnInvestmentAccounts: true`: Investment & retirement brokerage cards
+   *   show `Uninvested cash: $...` whenever the institution reports a distinct positive
+   *   `availableBalance` (`> 0.01` and `!= balance`) so idle cash is immediately visible.
    */
   accountCard: {
     showAvailableBalance: false,
+    showUninvestedCashOnInvestmentAccounts: true,
   },
 
   /**

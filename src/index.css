@@ -1292,8 +1292,10 @@ html[data-motion="reduced"] .pf-card-body-enter {
   }
   .bento-card .h-5.sm\:h-6 > span.text-\[11px\],
   .bento-card .h-5.sm\:h-6 > div > span.text-\[11px\] {
-    font-size: 15px !important;
+    font-size: 14.5px !important;
+    font-weight: 500;
     line-height: 1.3;
+    color: var(--pf-ink-sec);
   }
 }
 
@@ -1325,13 +1327,14 @@ html[data-motion="reduced"] .pf-card-body-enter {
     font-size: 19.5px !important;
     line-height: 1.15;
   }
-  .bento-card h2.text-xs {
-    font-size: 15px !important;
-    line-height: 1.3;
-  }
-  .bento-card h2.text-sm {
-    font-size: 15.5px !important;
-    line-height: 1.3;
+  .bento-card h2.text-xs,
+  .bento-card h2.text-sm,
+  .bento-card h2.text-\[14\.5px\],
+  .bento-card h2.text-\[15px\] {
+    font-size: 14.5px !important;
+    font-weight: 500 !important;
+    line-height: 1.3 !important;
+    color: var(--pf-ink-sec) !important;
   }
 }
 
@@ -1356,6 +1359,27 @@ html[data-motion="reduced"] .pf-card-body-enter {
     font-size: 14px !important;
     line-height: 1.42;
   }
+  .bento-card h2 {
+    font-size: 14.5px !important;
+    font-weight: 500 !important;
+    line-height: 1.3 !important;
+    color: var(--pf-ink-sec) !important;
+  }
+}
+
+/* Protected donut-hole typography: immune to global mobile micro-font lifts so center labels never clip into the ring */
+.pf-donut-center-label {
+  font-size: 9px !important;
+  line-height: 1.15 !important;
+  letter-spacing: 0.04em !important;
+}
+.pf-donut-center-value {
+  font-size: 18px !important;
+  line-height: 1.12 !important;
+}
+.pf-donut-center-sub {
+  font-size: 10px !important;
+  line-height: 1.15 !important;
 }
 
 /* Lock currency & KPI hero line-height to exact 1.15 odometer step across desktop & mobile */

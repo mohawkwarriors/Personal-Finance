@@ -632,7 +632,7 @@ const SpendTrendOverlaysCard: React.FC<{
         )}
       >
         <div className="min-w-0 flex-1">
-          <h2 className="font-medium text-xs @card-std:text-sm text-[var(--pf-ink-sec)] truncate">{getTitle('spend_trend_overlays', 'Monthly Spending Trend')}</h2>
+          <h2 className={CARD_DESIGN_RULES.header.titleClassDefault}>{getTitle('spend_trend_overlays', 'Monthly Spending Trend')}</h2>
           {!isH1 && (
             spotlightCategory ? (
               <div className={clsx("flex items-center gap-1.5 text-[11px] @card-std:text-xs mt-0.5 min-w-0 flex-wrap", THEME.textSecondary)}>
@@ -1294,7 +1294,7 @@ const SpendRecentExpensesCard: React.FC<{
         )}
       >
         <div className="min-w-0 flex-1">
-          <h2 className="font-semibold text-xs sm:text-sm text-[var(--pf-ink)] leading-tight truncate">
+          <h2 className={CARD_DESIGN_RULES.header.titleClassDefault}>
             {headerTitle}
           </h2>
           {!isH1 && (
@@ -1658,15 +1658,13 @@ const SpendCategoryBreakdownCardComponent: React.FC<{
           className={clsx("w-full h-full flex flex-col select-text min-w-0", effectivePadding)}
         >
           {/* Header */}
-          <div className={clsx("flex items-center justify-between gap-x-2 gap-y-1 shrink-0 min-w-0", isH1 ? "mb-1" : "mb-2")}>
+          <div className={clsx("flex items-start justify-between gap-x-2 gap-y-1 shrink-0 min-w-0", isH1 ? "mb-1" : "mb-2")}>
             <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-1.5 min-w-0">
-                <h2
-                  className={clsx(
-                    'font-semibold leading-snug text-[var(--pf-ink)] truncate',
-                    isH1 ? 'text-[14.5px] md:text-xs' : 'text-[15px] md:text-xs @card-std:text-sm'
-                  )}
-                >
+              <div className="h-5 sm:h-6 flex items-center gap-1.5 sm:gap-2 min-w-0">
+                <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-[6px] bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] flex items-center justify-center shrink-0">
+                  <PieIcon className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[var(--pf-ink-muted)]" />
+                </div>
+                <h2 className={clsx(CARD_DESIGN_RULES.header.titleClassDefault, 'min-w-0')}>
                   {props.currentMonthName} Spending by Category
                 </h2>
                 {props.isEditMode && (
@@ -1785,14 +1783,17 @@ const SpendCategoryBreakdownCardComponent: React.FC<{
                   </div>
                 )}
               </div>
-              <p className={clsx("text-xs mt-0.5 tabular-nums", THEME.textSecondary)}>
-                Total Spend: ${props.totalSpending.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              <p className="text-[11px] @card-std:text-xs mt-1 tabular-nums text-[var(--pf-ink-muted)]">
+                Total Spend:{' '}
+                <span className="font-semibold text-[var(--pf-ink)]">
+                  ${props.totalSpending.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                </span>
               </p>
             </div>
             <button
               type="button"
               onClick={() => props.setActiveTab("spending")}
-              className="text-xs text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] transition-colors flex items-center gap-1 shrink-0 cursor-pointer"
+              className="text-xs text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] transition-colors flex items-center gap-1 shrink-0 cursor-pointer pt-0.5"
             >
               <span className="hidden @card-std:inline">Analysis</span>
               <ExternalLink className="w-3 h-3" />
@@ -1870,7 +1871,7 @@ const SpendCategoryBreakdownCardComponent: React.FC<{
               return (
                 <div className="flex flex-col w-full gap-2.5 pt-0.5 min-w-0">
                   {/* Interactive Donut Ring with Center KPI Readout */}
-                  <div className={clsx('w-full relative flex items-center justify-center shrink-0', isH2 ? 'h-[136px]' : 'h-[156px]')}>
+                  <div className={clsx('w-full relative flex items-center justify-center shrink-0', isH2 ? 'h-[156px]' : 'h-[178px]')}>
                     <div className="absolute inset-0">
                       <ResponsiveContainer width="100%" height="100%" debounce={60}>
                         <PieChart margin={{ top: 4, right: 4, bottom: 4, left: 4 }}>
@@ -1878,7 +1879,7 @@ const SpendCategoryBreakdownCardComponent: React.FC<{
                             data={props.spendingData}
                             cx="50%"
                             cy="50%"
-                            innerRadius="64%"
+                            innerRadius="66%"
                             outerRadius="86%"
                             paddingAngle={props.spendingData.length > 1 ? 2.5 : 0}
                             dataKey="value"
@@ -1903,17 +1904,22 @@ const SpendCategoryBreakdownCardComponent: React.FC<{
                         </PieChart>
                       </ResponsiveContainer>
                     </div>
-                    <div className="pointer-events-none flex flex-col items-center justify-center text-center px-3 max-w-[116px]">
+                    <div
+                      className={clsx(
+                        'pointer-events-none flex flex-col items-center justify-center text-center px-1',
+                        isH2 ? 'max-w-[84px]' : 'max-w-[96px]'
+                      )}
+                    >
                       <span
-                        className="text-[10px] font-semibold uppercase tracking-wider truncate max-w-full"
+                        className="pf-donut-center-label font-semibold uppercase truncate max-w-full"
                         style={{ color: hoveredItem ? hoveredColor : 'var(--pf-ink-muted)' }}
                       >
                         {hoveredItem ? hoveredItem.name : 'Total Spend'}
                       </span>
-                      <span className="text-[18px] font-bold leading-tight text-[var(--pf-ink)] tabular-nums mt-0.5">
+                      <span className="pf-donut-center-value font-bold text-[var(--pf-ink)] tabular-nums mt-0.5 truncate max-w-full">
                         ${Math.round(hoveredItem ? hoveredItem.value : props.totalSpending).toLocaleString()}
                       </span>
-                      <span className="text-[10.5px] text-[var(--pf-ink-sec)] tabular-nums mt-0.5">
+                      <span className="pf-donut-center-sub text-[var(--pf-ink-sec)] tabular-nums mt-0.5 truncate max-w-full">
                         {hoveredPct ? `${hoveredPct}% of spend` : `${props.spendingData.length} categories`}
                       </span>
                     </div>
@@ -2720,6 +2726,7 @@ export function renderCardComponent(
 
     case 'ov_stat_inflow': {
       const inflowVal = realInflow;
+      const standaloneHeroClass = getKpiHeroSizeClass(cardHeight, { standalone: cardHeight === 1 });
 
       return (
         <div key="ov_stat_inflow" className={clsx("w-full h-full flex flex-col select-text", padding)}>
@@ -2732,12 +2739,12 @@ export function renderCardComponent(
             </span>
           </div>
 
-          <div className="flex-1 flex items-center min-w-0">
+          <div className="flex-1 flex items-center min-w-0 pt-1">
             <CurrencyDisplay
               value={inflowVal}
               showSign="always"
               animate
-              className={clsx(heroSizeClass, "font-semibold text-[var(--pf-ink)] leading-none")}
+              className={clsx(standaloneHeroClass, "font-semibold text-[var(--pf-ink)] leading-none")}
             />
           </div>
         </div>
@@ -2745,6 +2752,7 @@ export function renderCardComponent(
     }
 
     case 'ov_stat_spending': {
+      const standaloneHeroClass = getKpiHeroSizeClass(cardHeight, { standalone: cardHeight === 1 });
       return (
         <div key="ov_stat_spending" className={clsx("w-full h-full flex flex-col select-text", padding)}>
           <div className="h-5 sm:h-6 flex items-center gap-1.5 sm:gap-2 min-w-0 shrink-0">
@@ -2756,11 +2764,11 @@ export function renderCardComponent(
             </span>
           </div>
 
-          <div className="flex-1 flex items-center min-w-0">
+          <div className="flex-1 flex items-center min-w-0 pt-1">
             <CurrencyDisplay
               value={realSpending > 0 ? -Math.abs(realSpending) : 0}
               animate
-              className={clsx(heroSizeClass, "font-semibold text-[var(--pf-ink)] leading-none")}
+              className={clsx(standaloneHeroClass, "font-semibold text-[var(--pf-ink)] leading-none")}
             />
           </div>
         </div>
