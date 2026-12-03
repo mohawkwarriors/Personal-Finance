@@ -47,4 +47,36 @@ if (import.meta.env.DEV && typeof window !== 'undefined' && 'serviceWorker' in n
       keys.forEach((key) => caches.delete(key));
     });
   }
+} else if (import.meta.env.PROD && typeof window !== 'undefined' && 'serviceWorker' in navigator) {
+  // When a new Workbox SW activates (after NAS rebuilds), reload immediately so
+  // installed Android WebAPKs / iOS PWAs don't stay stuck on the previously cached bundle.
+  let hadController = Boolean(navigator.serviceWorker.controller);
+  let hasReloadedForSw = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController) {
+      hadController = true;
+      return;
+    }
+    if (hasReloadedForSw) return;
+    hasReloadedForSw = true;
+    window.location.reload();
+  });
+
+  let lastSwCheckAt = 0;
+  const checkForNewServiceWorker = () => {
+    const now = Date.now();
+    if (now - lastSwCheckAt < 30_000) return;
+    lastSwCheckAt = now;
+    navigator.serviceWorker
+      .getRegistration()
+      .then((reg) => reg?.update().catch(() => {}))
+      .catch(() => {});
+  };
+
+  window.addEventListener('focus', checkForNewServiceWorker);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') {
+      checkForNewServiceWorker();
+    }
+  });
 }

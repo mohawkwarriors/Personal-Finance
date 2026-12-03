@@ -18,13 +18,45 @@ export interface SystemUpdateState {
   uptimeSeconds?: number;
 }
 
+const CLIENT_BUILD_COMMIT = typeof __APP_COMMIT__ !== 'undefined' ? __APP_COMMIT__ : null;
+const RELOAD_GUARD_KEY = 'pf_sw_reloaded_commit';
+
+async function forceServiceWorkerRefreshAndReload(targetCommit: string) {
+  try {
+    sessionStorage.setItem(RELOAD_GUARD_KEY, targetCommit);
+  } catch {
+    // ignore storage errors in private browsing
+  }
+  if ('serviceWorker' in navigator) {
+    try {
+      const reg = await navigator.serviceWorker.getRegistration();
+      if (reg) {
+        await reg.update().catch(() => {});
+        // If a waiting or installing SW did not activate quickly, clear stale precache
+        await new Promise((resolve) => setTimeout(resolve, 600));
+      }
+    } catch {
+      // ignore SW errors
+    }
+  }
+  if ('caches' in window) {
+    try {
+      const keys = await caches.keys();
+      await Promise.all(keys.map((k) => caches.delete(k)));
+    } catch {
+      // ignore cache errors
+    }
+  }
+  window.location.reload();
+}
+
 export function useSystemUpdater() {
   const [updateState, setUpdateState] = useState<SystemUpdateState | null>(null);
   const [isChecking, setIsChecking] = useState(false);
   const [isApplying, setIsApplying] = useState(false);
   const [isWaitingReconnect, setIsWaitingReconnect] = useState(false);
 
-  const initialCommitRef = useRef<string | null>(null);
+  const initialCommitRef = useRef<string | null>(CLIENT_BUILD_COMMIT);
   const sawRestartRef = useRef(false);
 
   const fetchStatus = useCallback(async (): Promise<SystemUpdateState | null> => {
@@ -41,16 +73,25 @@ export function useSystemUpdater() {
         sawRestartRef.current = true;
       }
 
-      // If the server restarted with a newer commit (either from background poll or 1-tap update),
-      // trigger an automatic reload so the PWA/WebAPK picks up the fresh frontend assets immediately.
+      // If the server is running a different commit than the cached client bundle
+      // (either because it restarted while open OR an installed WebAPK opened an old SW cache),
+      // refresh the Service Worker caches and reload once onto the new UI.
       if (
         initialCommitRef.current &&
         data.currentCommit &&
         data.currentCommit !== initialCommitRef.current &&
         data.status === 'idle'
       ) {
-        window.location.reload();
-        return data;
+        let alreadyReloadedFor = '';
+        try {
+          alreadyReloadedFor = sessionStorage.getItem(RELOAD_GUARD_KEY) || '';
+        } catch {
+          alreadyReloadedFor = '';
+        }
+        if (alreadyReloadedFor !== data.currentCommit) {
+          void forceServiceWorkerRefreshAndReload(data.currentCommit);
+          return data;
+        }
       }
 
       if (sawRestartRef.current && data.status === 'idle') {
@@ -105,20 +146,38 @@ export function useSystemUpdater() {
     }
   }, []);
 
-  // Initial status fetch (deferred past first paint) + periodic polling
+  // Initial status fetch (deferred past first paint) + periodic polling + mobile resume check
   useEffect(() => {
     const initialTimer = window.setTimeout(() => {
       fetchStatus();
-    }, 2500);
+    }, 1500);
 
     const intervalMs = isWaitingReconnect ? 2500 : 60_000;
     const pollTimer = window.setInterval(() => {
       fetchStatus();
     }, intervalMs);
 
+    let lastResumeCheck = 0;
+    const handleResume = () => {
+      const now = Date.now();
+      if (now - lastResumeCheck < 15_000) return;
+      lastResumeCheck = now;
+      fetchStatus();
+    };
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        handleResume();
+      }
+    };
+
+    window.addEventListener('focus', handleResume);
+    document.addEventListener('visibilitychange', handleVisibility);
+
     return () => {
       window.clearTimeout(initialTimer);
       window.clearInterval(pollTimer);
+      window.removeEventListener('focus', handleResume);
+      document.removeEventListener('visibilitychange', handleVisibility);
     };
   }, [fetchStatus, isWaitingReconnect]);
 

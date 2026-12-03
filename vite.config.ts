@@ -4,6 +4,7 @@ if (typeof (globalThis as any).__dirname === 'string' && (globalThis as any).__d
 
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
+import { execSync } from 'child_process';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -13,6 +14,20 @@ import { VitePWA } from 'vite-plugin-pwa';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+
+function getGitBuildCommit(): string | null {
+  try {
+    const sha = execSync('git rev-parse --short HEAD', {
+      cwd: __dirname,
+      stdio: ['ignore', 'pipe', 'ignore'],
+    })
+      .toString()
+      .trim();
+    return sha || null;
+  } catch {
+    return null;
+  }
+}
 
 function precompressAssetsPlugin(): Plugin {
   return {
@@ -45,6 +60,9 @@ function precompressAssetsPlugin(): Plugin {
 
 export default defineConfig(() => {
   return {
+    define: {
+      __APP_COMMIT__: JSON.stringify(getGitBuildCommit()),
+    },
     plugins: [
       react(),
       tailwindcss(),
