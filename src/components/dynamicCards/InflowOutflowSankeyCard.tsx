@@ -296,6 +296,23 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
         );
       };
 
+      const isSmallBusinessIncome = (tx: any): boolean => {
+        const desc = String(tx?.description || tx?.name || '').toLowerCase();
+        const cat = String(tx?.category || '').toLowerCase();
+        return (
+          desc.includes('small business') ||
+          desc.includes('business revenue') ||
+          desc.includes('shopify') ||
+          desc.includes('stripe') ||
+          desc.includes('square payout') ||
+          desc.includes('etsy') ||
+          desc.includes('consulting') ||
+          desc.includes('freelance') ||
+          cat === 'small business' ||
+          cat === 'business income'
+        );
+      };
+
       const allIncomeTxs = sanitizedTxs.filter((tx: any) =>
         isTrueIncomeTransaction(tx, accounts, classifications, sanitizedTxs)
       );
@@ -322,6 +339,7 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
       let yasmeenIncome = 0;
       let passiveYieldIncome = 0;
       let bankRentalIncome = 0;
+      let smallBusinessIncome = 0;
       let netInvestedMonthly = 0;
       let rentalMultiplier = 1;
       let rawCategories: Array<{ category: string; amount: number }> = [];
@@ -353,6 +371,8 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
             passiveYieldIncome += amt / incomeDivisor;
           } else if (isBankRentalIncome(tx)) {
             bankRentalIncome += amt / incomeDivisor;
+          } else if (isSmallBusinessIncome(tx)) {
+            smallBusinessIncome += amt / incomeDivisor;
           } else if (resolveEarner(tx) === 'yasmeen') {
             yasmeenIncome += amt / incomeDivisor;
           } else {
@@ -424,6 +444,7 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
         let yasmeenSum = 0;
         let passiveSum = 0;
         let bankRentalSum = 0;
+        let smallBusinessSum = 0;
 
         for (const tx of trailingIncomeTxs) {
           const amt = Number(tx.amount) || 0;
@@ -433,6 +454,8 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
             passiveSum += amt;
           } else if (isBankRentalIncome(tx)) {
             bankRentalSum += amt;
+          } else if (isSmallBusinessIncome(tx)) {
+            smallBusinessSum += amt;
           } else if (resolveEarner(tx) === 'yasmeen') {
             yasmeenSum += amt;
             if (ym) yasmeenMonths.add(ym);
@@ -457,6 +480,7 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
           yasmeenIncome = yasmeenSum;
           passiveYieldIncome = passiveSum;
           bankRentalIncome = bankRentalSum;
+          smallBusinessIncome = smallBusinessSum;
         } else {
           // Divide each earner's regular payroll by their own active payroll months (so a recently linked
           // spouse account isn't diluted across earlier unlinked months), while dividing passive yield,
@@ -471,6 +495,7 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
               : 0;
           passiveYieldIncome = passiveSum > 0 ? passiveSum / unifiedMonthsCount : 0;
           bankRentalIncome = bankRentalSum > 0 ? bankRentalSum / unifiedMonthsCount : 0;
+          smallBusinessIncome = smallBusinessSum > 0 ? smallBusinessSum / unifiedMonthsCount : 0;
         }
 
         // 3. Trailing 12M Net Investment Contributions over the exact same window
@@ -542,6 +567,16 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
           sublabel: 'Partner Payroll',
           amount: yasmeenIncome,
           color: 'var(--pf-owner-yasmeen)',
+          kind: 'inflow',
+        });
+      }
+      if (smallBusinessIncome > 1) {
+        rawInflows.push({
+          id: 'in_business',
+          label: 'Small Business',
+          sublabel: 'Business Revenue',
+          amount: smallBusinessIncome,
+          color: isLight ? '#0E7490' : '#4FA8A6', // Nordic Teal
           kind: 'inflow',
         });
       }

@@ -3916,7 +3916,20 @@ export function renderCardComponent(
         );
       const salaryTxs = baseIncomeTxs.filter((t: any) => {
         const d = (t.description || '').toLowerCase();
-        return !d.includes('dividend') && !d.includes('interest') && !d.includes('yield');
+        const c = (t.category || '').toLowerCase();
+        return (
+          !d.includes('dividend') &&
+          !d.includes('interest') &&
+          !d.includes('yield') &&
+          !d.includes('small business') &&
+          !d.includes('business revenue') &&
+          !d.includes('shopify') &&
+          !d.includes('stripe') &&
+          !d.includes('consulting') &&
+          !d.includes('freelance') &&
+          c !== 'small business' &&
+          c !== 'business income'
+        );
       });
 
       const getTransactionOwner = (tx: any) => {
@@ -4095,7 +4108,20 @@ export function renderCardComponent(
         );
       const salaryTxs = baseIncomeTxs.filter((t: any) => {
         const d = (t.description || '').toLowerCase();
-        return !d.includes('dividend') && !d.includes('interest') && !d.includes('yield');
+        const c = (t.category || '').toLowerCase();
+        return (
+          !d.includes('dividend') &&
+          !d.includes('interest') &&
+          !d.includes('yield') &&
+          !d.includes('small business') &&
+          !d.includes('business revenue') &&
+          !d.includes('shopify') &&
+          !d.includes('stripe') &&
+          !d.includes('consulting') &&
+          !d.includes('freelance') &&
+          c !== 'small business' &&
+          c !== 'business income'
+        );
       });
       const monthsWithPay = Math.max(1, new Set(salaryTxs.map((t: any) => (t.date ? t.date.slice(0, 7) : ''))).size);
       const householdMonthly = salaryTxs.length > 0

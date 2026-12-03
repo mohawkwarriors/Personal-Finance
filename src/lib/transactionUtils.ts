@@ -1203,7 +1203,18 @@ export function isTrueIncomeTransaction(
     if (desc.includes(INCOME_KEYWORDS[i])) return true;
   }
 
-  if (cat === 'income' || cat === 'salary' || cat === 'dividends' || cat === 'interest') {
+  if (
+    cat === 'income' ||
+    cat === 'salary' ||
+    cat === 'dividends' ||
+    cat === 'interest' ||
+    cat === 'small business' ||
+    cat === 'business income' ||
+    desc.includes('small business') ||
+    desc.includes('business revenue') ||
+    desc.includes('shopify') ||
+    desc.includes('stripe')
+  ) {
     return true;
   }
 
