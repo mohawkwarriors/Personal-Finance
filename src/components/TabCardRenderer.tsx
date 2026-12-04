@@ -35,10 +35,12 @@ import {
   getCardColSpanClass,
 } from '../layoutConfig';
 
+import type { AppTabId } from '../types';
+
 export type LayoutConfigUpdater = LayoutConfig | ((prev: LayoutConfig) => LayoutConfig);
 
 interface TabCardRendererProps {
-  activeTab: 'overview' | 'networth' | 'cash' | 'investments' | 'retirement' | 'spending' | 'income' | 'rentals' | 'zakat';
+  activeTab: AppTabId;
   layoutConfig: LayoutConfig;
   onChangeLayout: (updater: LayoutConfigUpdater, options?: { immediate?: boolean }) => void;
   cardProps: CardRenderProps;
@@ -117,7 +119,9 @@ function isGraphicOrChartCard(cardId: string, height: CardHeight): boolean {
     cardId === 'income_card_salary_saahir' ||
     cardId === 'income_card_salary_yasmeen' ||
     cardId === 'rental_cashflow_trend' ||
-    cardId === 'rental_equity_over_time'
+    cardId === 'rental_equity_over_time' ||
+    cardId === 'goals_freedom_target' ||
+    cardId === 'goals_cashflow_projection_chart'
   ) {
     return true;
   }
@@ -132,7 +136,8 @@ function isGraphicOrChartCard(cardId: string, height: CardHeight): boolean {
       cardId === 'nw_liquid_vs_illiquid_ratio' ||
       cardId === 'spend_50_30_20_diagnostic' ||
       cardId === 'income_streams_diversification' ||
-      cardId === 'income_paycheck_splitter')
+      cardId === 'income_paycheck_splitter' ||
+      cardId === 'goals_goal_breakdown')
   ) {
     return true;
   }

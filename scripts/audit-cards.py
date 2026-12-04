@@ -37,6 +37,7 @@ ALL_TABS = [
     "spending",
     "income",
     "rentals",
+    "goals",
     "zakat",
 ]
 

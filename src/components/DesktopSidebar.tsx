@@ -7,6 +7,7 @@ import {
   LineChart,
   PiggyBank,
   Home,
+  Target,
   CreditCard,
   ArrowDownLeft,
   Sparkles,
@@ -28,6 +29,7 @@ export interface SidebarTabBalanceMap {
   investments?: string;
   retirement?: string;
   rentals?: string;
+  goals?: string;
   spending?: string;
   income?: string;
   zakat?: string;
@@ -57,7 +59,7 @@ type NavGroup = {
 
 const NAV_GROUPS: NavGroup[] = [
   { label: 'Core', ids: ['overview', 'networth', 'cash'] },
-  { label: 'Wealth', ids: ['investments', 'retirement', 'rentals'] },
+  { label: 'Wealth', ids: ['investments', 'retirement', 'rentals', 'goals'] },
   { label: 'Flow', ids: ['spending', 'income', 'zakat'] },
 ];
 
@@ -75,6 +77,8 @@ export function renderNavTabIcon(id: AppTabId, className = 'w-[19px] h-[19px]') 
       return <PiggyBank className={className} />;
     case 'rentals':
       return <Home className={className} />;
+    case 'goals':
+      return <Target className={className} />;
     case 'spending':
       return <CreditCard className={className} />;
     case 'income':

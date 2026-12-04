@@ -9,6 +9,7 @@ import {
   LineChart,
   ArrowDownLeft,
   Home,
+  Target,
   Sparkles,
 } from 'lucide-react';
 import clsx from 'clsx';
@@ -42,6 +43,8 @@ function getTabIcon(id: AppTabId, className = 'w-4 h-4') {
       return <ArrowDownLeft className={className} />;
     case 'rentals':
       return <Home className={className} />;
+    case 'goals':
+      return <Target className={className} />;
     case 'zakat':
       return <Sparkles className={className} />;
     default:

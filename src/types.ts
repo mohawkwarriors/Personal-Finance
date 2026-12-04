@@ -7,6 +7,7 @@ export type AppTabId =
   | 'spending'
   | 'income'
   | 'rentals'
+  | 'goals'
   | 'zakat';
 
 export type AssetType = 'cash' | 'investment' | 'property' | 'crypto' | 'other';

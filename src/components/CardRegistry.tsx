@@ -142,6 +142,46 @@ const MonthlyBurnRateCard = lazyNamed(
   () => import('./dynamicCards/MonthlyBurnRateCard'),
   'MonthlyBurnRateCard'
 );
+const GoalsMonthlySurplusStatCard = lazyNamed(
+  () => import('./dynamicCards/GoalsPlanningCards'),
+  'GoalsMonthlySurplusStatCard'
+);
+const GoalsNextMilestoneStatCard = lazyNamed(
+  () => import('./dynamicCards/GoalsPlanningCards'),
+  'GoalsNextMilestoneStatCard'
+);
+const GoalsLongTermTargetStatCard = lazyNamed(
+  () => import('./dynamicCards/GoalsPlanningCards'),
+  'GoalsLongTermTargetStatCard'
+);
+const GoalsMilestoneRoadmapCard = lazyNamed(
+  () => import('./dynamicCards/GoalsPlanningCards'),
+  'GoalsMilestoneRoadmapCard'
+);
+const GoalsFreedomTargetCard = lazyNamed(
+  () => import('./dynamicCards/GoalsPlanningCards'),
+  'GoalsFreedomTargetCard'
+);
+const GoalsProjectionTrajectoryCard = lazyNamed(
+  () => import('./dynamicCards/GoalsPlanningCards'),
+  'GoalsProjectionTrajectoryCard'
+);
+const GoalsWhatIfLeversCard = lazyNamed(
+  () => import('./dynamicCards/GoalsPlanningCards'),
+  'GoalsWhatIfLeversCard'
+);
+const GoalsGoalBreakdownCard = lazyNamed(
+  () => import('./dynamicCards/GoalsPlanningCards'),
+  'GoalsGoalBreakdownCard'
+);
+const GoalsIncomeEventsCard = lazyNamed(
+  () => import('./dynamicCards/GoalsPlanningCards'),
+  'GoalsIncomeEventsCard'
+);
+const GoalsOverviewStatCard = lazyNamed(
+  () => import('./dynamicCards/GoalsPlanningCards'),
+  'GoalsOverviewStatCard'
+);
 
 // Eagerly loaded Overview core cards
 import {
@@ -157,6 +197,15 @@ import { InflowOutflowSankeyCard } from './dynamicCards/InflowOutflowSankeyCard'
 import { WealthStatTelemetryCard } from './dynamicCards/WealthStatTelemetryCard';
 import { RentalProperty, MaintenanceExpense, PropertyUpgrade } from '../types/rental';
 import { loadRentalProperties, calculateRentalMetrics } from '../lib/rentalStorage';
+import type {
+  FinancialGoal,
+  GoalTemplateId,
+  GoalsPlanState,
+  GoalsSimulationOutput,
+  ScenarioComparisonSeries,
+  WhatIfOverrides,
+} from '../types/goals';
+import type { AssumptionsModalTab } from './modals/PlanningAssumptionsModal';
 
 export interface CardRenderProps {
   THEME: {
@@ -287,6 +336,20 @@ export interface CardRenderProps {
     realSpending: number;
     incomeTransactions?: any[];
   };
+  // Goals & Financial Planning props
+  goalsPlan?: GoalsPlanState;
+  goalsSimulation?: GoalsSimulationOutput;
+  goalsScenarioComparison?: ScenarioComparisonSeries;
+  goalsWhatIf?: WhatIfOverrides;
+  selectedGoalId?: string | null;
+  onSelectGoalId?: (goalId: string) => void;
+  onUpdateGoalsPlan?: (updater: (prev: GoalsPlanState) => GoalsPlanState) => void;
+  onUpdateGoalsWhatIf?: (updater: (prev: WhatIfOverrides) => WhatIfOverrides) => void;
+  onResetGoalsWhatIf?: () => void;
+  onOpenAddGoalModal?: (template?: GoalTemplateId) => void;
+  onOpenEditGoalModal?: (goal: FinancialGoal) => void;
+  onOpenGoalsAssumptionsModal?: (initialTab?: AssumptionsModalTab) => void;
+  onLoadSampleGoalsPlan?: () => void;
 }
 
 /**
@@ -5076,6 +5139,67 @@ export function renderCardComponent(
       );
 
     // ----------------------------------------------------
+    // GOALS & FUTURE FINANCIAL PLANNING CARDS
+    // ----------------------------------------------------
+    case 'goals_stat_monthly_surplus':
+    case 'goals_stat_next_milestone':
+    case 'goals_stat_long_term_target':
+    case 'goals_milestone_roadmap':
+    case 'goals_freedom_target':
+    case 'goals_cashflow_projection_chart':
+    case 'goals_whatif_levers':
+    case 'goals_goal_breakdown':
+    case 'goals_income_events_timeline':
+    case 'ov_stat_goals_next': {
+      if (!props.goalsPlan || !props.goalsSimulation || !props.goalsWhatIf) {
+        return null;
+      }
+      const sharedGoalsProps = {
+        cardHeight,
+        cardWidth,
+        layoutDensity: props.layoutDensity,
+        title: props.customTitles?.[cardId] || undefined,
+        plan: props.goalsPlan,
+        simulation: props.goalsSimulation,
+        scenarioComparison: props.goalsScenarioComparison,
+        whatIf: props.goalsWhatIf,
+        selectedGoalId: props.selectedGoalId,
+        onSelectGoalId: props.onSelectGoalId,
+        onUpdatePlan: props.onUpdateGoalsPlan || (() => {}),
+        onUpdateWhatIf: props.onUpdateGoalsWhatIf || (() => {}),
+        onResetWhatIf: props.onResetGoalsWhatIf || (() => {}),
+        onOpenAddGoal: props.onOpenAddGoalModal || (() => {}),
+        onOpenEditGoal: props.onOpenEditGoalModal || (() => {}),
+        onOpenAssumptions: props.onOpenGoalsAssumptionsModal || (() => {}),
+        onLoadSamplePlan: props.onLoadSampleGoalsPlan,
+        onJumpToGoalsTab: () => props.setActiveTab('goals'),
+      };
+      switch (cardId) {
+        case 'goals_stat_monthly_surplus':
+          return <GoalsMonthlySurplusStatCard key={cardId} {...sharedGoalsProps} />;
+        case 'goals_stat_next_milestone':
+          return <GoalsNextMilestoneStatCard key={cardId} {...sharedGoalsProps} />;
+        case 'goals_stat_long_term_target':
+          return <GoalsLongTermTargetStatCard key={cardId} {...sharedGoalsProps} />;
+        case 'goals_milestone_roadmap':
+          return <GoalsMilestoneRoadmapCard key={cardId} {...sharedGoalsProps} />;
+        case 'goals_freedom_target':
+          return <GoalsFreedomTargetCard key={cardId} {...sharedGoalsProps} />;
+        case 'goals_cashflow_projection_chart':
+          return <GoalsProjectionTrajectoryCard key={cardId} {...sharedGoalsProps} />;
+        case 'goals_whatif_levers':
+          return <GoalsWhatIfLeversCard key={cardId} {...sharedGoalsProps} />;
+        case 'goals_goal_breakdown':
+          return <GoalsGoalBreakdownCard key={cardId} {...sharedGoalsProps} />;
+        case 'goals_income_events_timeline':
+          return <GoalsIncomeEventsCard key={cardId} {...sharedGoalsProps} />;
+        case 'ov_stat_goals_next':
+          return <GoalsOverviewStatCard key={cardId} {...sharedGoalsProps} />;
+      }
+      return null;
+    }
+
+    // ----------------------------------------------------
     // ACCOUNT BALANCE & PERFORMANCE INSPECTOR CARDS (PER TAB)
     // ----------------------------------------------------
     case 'ov_account_balance_history':
@@ -5086,6 +5210,7 @@ export function renderCardComponent(
     case 'spend_account_balance_history':
     case 'income_account_balance_history':
     case 'rental_account_balance_history':
+    case 'goals_account_balance_history':
     case 'zakat_account_balance_history': {
       const prefix = cardId.split('_')[0];
       const tabKey =

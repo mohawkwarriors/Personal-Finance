@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo, useRef, useTransition, startTransition, Suspense, lazy } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef, useTransition, useDeferredValue, startTransition, Suspense, lazy } from 'react';
 import { MotionConfig } from 'framer-motion';
 import { ShieldCheck, Layers, Sliders, Settings, Sun, Moon, RefreshCw, Download } from 'lucide-react';
 import clsx from 'clsx';
@@ -9,6 +9,7 @@ import { CardRenderProps } from './components/CardRegistry';
 import type { LearnedCategoryRule } from './components/modals/MonthlyExpenseTaggingModal';
 import { TabCardRenderer, LayoutConfigUpdater } from './components/TabCardRenderer';
 import { RentalPropertyToolbar } from './components/RentalPropertyToolbar';
+import { GoalsPlanToolbar, GoalsPlanToolbarProps } from './components/GoalsPlanToolbar';
 import { BrandIcon } from './components/BrandIcon';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { ToastBanner, ToastItem } from './components/ToastBanner';
@@ -24,6 +25,12 @@ const AccountsModal = lazy(() =>
 );
 const SmartCategorizationRulesModal = lazy(() =>
   import('./components/SmartCategorizationRulesModal').then((m) => ({ default: m.SmartCategorizationRulesModal }))
+);
+const GoalEditorModal = lazy(() =>
+  import('./components/modals/GoalEditorModal').then((m) => ({ default: m.GoalEditorModal }))
+);
+const PlanningAssumptionsModal = lazy(() =>
+  import('./components/modals/PlanningAssumptionsModal').then((m) => ({ default: m.PlanningAssumptionsModal }))
 );
 
 import {
@@ -72,6 +79,26 @@ import {
   loadZakatSettings,
   syncZakatSettingsFromServer,
 } from './lib/zakatStorage';
+import type {
+  FinancialGoal,
+  GoalTemplateId,
+  GoalsPlanState,
+  ScenarioPreset,
+  WhatIfOverrides,
+} from './types/goals';
+import type { AssumptionsModalTab } from './components/modals/PlanningAssumptionsModal';
+import {
+  DEFAULT_WHAT_IF_OVERRIDES,
+  createSampleGoalsPlan,
+  loadGoalsPlan,
+  saveGoalsPlan,
+  syncGoalsPlanFromServer,
+} from './lib/goalsStorage';
+import {
+  deriveLiveBaselineSnapshot,
+  runGoalsSimulation,
+  runScenarioComparison,
+} from './lib/goalsEngine';
 import {
   loadFinanceTrackerData,
 } from './hooks/useFinanceData';
@@ -132,6 +159,7 @@ const SECTION_TABS = [
   { id: 'spending', label: 'Spending' },
   { id: 'income', label: 'Income' },
   { id: 'rentals', label: 'Rental Property' },
+  { id: 'goals', label: 'Goals' },
   { id: 'zakat', label: 'Zakat' },
 ] as const;
 
@@ -178,6 +206,7 @@ interface KeepAliveTabPanelProps {
   isEditMode: boolean;
   setIsEditMode: (val: boolean) => void;
   rentalToolbarProps?: KeepAliveRentalToolbarProps;
+  goalsToolbarProps?: GoalsPlanToolbarProps;
 }
 
 const KeepAliveTabPanel = React.memo<KeepAliveTabPanelProps>(
@@ -192,6 +221,7 @@ const KeepAliveTabPanel = React.memo<KeepAliveTabPanelProps>(
     isEditMode,
     setIsEditMode,
     rentalToolbarProps,
+    goalsToolbarProps,
   }) {
     const tabActivationValue = useMemo(
       () => ({ wave: activationWave, isActive }),
@@ -228,6 +258,9 @@ const KeepAliveTabPanel = React.memo<KeepAliveTabPanelProps>(
               isEditMode={isEditMode}
             />
           )}
+          {tabId === 'goals' && goalsToolbarProps && (
+            <GoalsPlanToolbar {...goalsToolbarProps} />
+          )}
           <TabCardRenderer
             activeTab={tabId}
             layoutConfig={layoutConfig}
@@ -254,7 +287,8 @@ const KeepAliveTabPanel = React.memo<KeepAliveTabPanelProps>(
       prev.cardProps === next.cardProps &&
       prev.isEditMode === next.isEditMode &&
       prev.setIsEditMode === next.setIsEditMode &&
-      prev.rentalToolbarProps === next.rentalToolbarProps
+      prev.rentalToolbarProps === next.rentalToolbarProps &&
+      prev.goalsToolbarProps === next.goalsToolbarProps
     );
   }
 );
@@ -590,7 +624,7 @@ export default function App() {
   }, [handleSelectTab]);
 
   const visibleTabs = React.useMemo(() => {
-    const tabs: { id: 'overview' | 'networth' | 'cash' | 'investments' | 'retirement' | 'spending' | 'income' | 'rentals' | 'zakat'; label: string }[] = [
+    const tabs: { id: ValidTabId; label: string }[] = [
       { id: 'overview', label: 'Overview' },
       { id: 'networth', label: 'Net Worth' },
       { id: 'cash', label: 'Cash' },
@@ -599,6 +633,7 @@ export default function App() {
       { id: 'spending', label: 'Spending' },
       { id: 'income', label: 'Income' },
       { id: 'rentals', label: 'Rental Property' },
+      { id: 'goals', label: 'Goals' },
     ];
     if (showZakatTab) {
       tabs.push({ id: 'zakat', label: 'Zakat' });
@@ -916,6 +951,72 @@ export default function App() {
   const [rentalExpenses, setRentalExpenses] = useState<MaintenanceExpense[]>(() => loadMaintenanceExpenses());
   const [rentalUpgrades, setRentalUpgrades] = useState<PropertyUpgrade[]>(() => loadPropertyUpgrades());
 
+  // Goals & Future Financial Planning State & Handlers
+  const [goalsPlan, setGoalsPlan] = useState<GoalsPlanState>(() => loadGoalsPlan());
+  const [goalsWhatIf, setGoalsWhatIf] = useState<WhatIfOverrides>(DEFAULT_WHAT_IF_OVERRIDES);
+  const deferredGoalsWhatIf = useDeferredValue(goalsWhatIf);
+  const [selectedGoalId, setSelectedGoalId] = useState<string | null>(() => loadGoalsPlan().goals[0]?.id || null);
+  const [isGoalModalOpen, setIsGoalModalOpen] = useState(false);
+  const [hasOpenedGoalModal, setHasOpenedGoalModal] = useState(false);
+  const [editingGoal, setEditingGoal] = useState<FinancialGoal | null>(null);
+  const [goalModalTemplate, setGoalModalTemplate] = useState<GoalTemplateId | undefined>(undefined);
+  const [isAssumptionsModalOpen, setIsAssumptionsModalOpen] = useState(false);
+  const [hasOpenedAssumptionsModal, setHasOpenedAssumptionsModal] = useState(false);
+  const [assumptionsModalTab, setAssumptionsModalTab] = useState<AssumptionsModalTab>('cashflow');
+
+  const handleUpdateGoalsPlan = useCallback((updater: (prev: GoalsPlanState) => GoalsPlanState) => {
+    setGoalsPlan((prev) => saveGoalsPlan(updater(prev)));
+  }, []);
+
+  const handleSaveGoal = useCallback((saved: FinancialGoal) => {
+    setGoalsPlan((prev) => {
+      const exists = prev.goals.some((g) => g.id === saved.id);
+      const nextGoals = exists
+        ? prev.goals.map((g) => (g.id === saved.id ? saved : g))
+        : [...prev.goals, saved];
+      return saveGoalsPlan({ ...prev, goals: nextGoals });
+    });
+    setSelectedGoalId(saved.id);
+  }, []);
+
+  const handleDeleteGoal = useCallback((goalId: string) => {
+    setGoalsPlan((prev) => {
+      const nextGoals = prev.goals
+        .filter((g) => g.id !== goalId)
+        .map((g, idx) => ({ ...g, priority: idx + 1 }));
+      setSelectedGoalId((cur) => (cur === goalId ? nextGoals[0]?.id || null : cur));
+      return saveGoalsPlan({ ...prev, goals: nextGoals });
+    });
+  }, []);
+
+  const handleChangeGoalsPreset = useCallback((preset: ScenarioPreset) => {
+    setGoalsWhatIf((prev) => ({ ...prev, preset }));
+  }, []);
+
+  const handleResetGoalsWhatIf = useCallback(() => {
+    setGoalsWhatIf(DEFAULT_WHAT_IF_OVERRIDES);
+  }, []);
+
+  const handleOpenAddGoalModal = useCallback((template?: GoalTemplateId) => {
+    setHasOpenedGoalModal(true);
+    setEditingGoal(null);
+    setGoalModalTemplate(template);
+    setIsGoalModalOpen(true);
+  }, []);
+
+  const handleOpenEditGoalModal = useCallback((goal: FinancialGoal) => {
+    setHasOpenedGoalModal(true);
+    setEditingGoal(goal);
+    setGoalModalTemplate(goal.templateId);
+    setIsGoalModalOpen(true);
+  }, []);
+
+  const handleOpenGoalsAssumptionsModal = useCallback((initialTab: AssumptionsModalTab = 'cashflow') => {
+    setHasOpenedAssumptionsModal(true);
+    setAssumptionsModalTab(initialTab);
+    setIsAssumptionsModalOpen(true);
+  }, []);
+
   const handleAddRentalProperty = useCallback((newProperty: RentalProperty) => {
     setRentalProperties((prev) => {
       const updatedList = [newProperty, ...prev];
@@ -1180,6 +1281,17 @@ export default function App() {
     ) {
       needsServerPush = true;
       pushPayload.zakatSettings = loadZakatSettings();
+    }
+
+    // Sync Goals & Financial Plan (timestamp-safe so fresh local edits are never clobbered)
+    {
+      const { plan: syncedPlan, shouldPushLocal } = syncGoalsPlanFromServer(data.goalsPlan);
+      setGoalsPlan(syncedPlan);
+      setSelectedGoalId((cur) => cur || syncedPlan.goals[0]?.id || null);
+      if (shouldPushLocal) {
+        needsServerPush = true;
+        pushPayload.goalsPlan = syncedPlan;
+      }
     }
 
     // Sync Rental data (properties, maintenance expenses, upgrades)
@@ -2116,6 +2228,53 @@ export default function App() {
     totalSpending,
   ]);
 
+  // Precompute Goals & Financial Planning live baseline, static scenario curves, and active What-If simulation
+  const liveGoalsBaseline = useMemo(
+    () =>
+      deriveLiveBaselineSnapshot({
+        plan: goalsPlan,
+        accounts: activeVisibleAccounts,
+        transactions: visibleEffectiveTransactions,
+        classifications,
+        ownership,
+        computedRollups,
+        avgMonthlySpend,
+        retirementTotalMonthlyContribution,
+      }),
+    [
+      goalsPlan,
+      activeVisibleAccounts,
+      visibleEffectiveTransactions,
+      classifications,
+      ownership,
+      computedRollups,
+      avgMonthlySpend,
+      retirementTotalMonthlyContribution,
+    ]
+  );
+
+  // Scenario Comparison (Conservative / Baseline / Stretch) depends only on saved plan & live baseline —
+  // NOT on live What-If slider drags — keeping slider interaction at 60fps.
+  const goalsScenarioComparison = useMemo(
+    () => runScenarioComparison(goalsPlan, liveGoalsBaseline),
+    [goalsPlan, liveGoalsBaseline]
+  );
+
+  const goalsSimulation = useMemo(
+    () => runGoalsSimulation(goalsPlan, liveGoalsBaseline, deferredGoalsWhatIf),
+    [goalsPlan, liveGoalsBaseline, deferredGoalsWhatIf]
+  );
+
+  const handleLoadSampleGoalsPlan = useCallback(() => {
+    setGoalsPlan((prev) => {
+      const sample = createSampleGoalsPlan(prev, liveGoalsBaseline);
+      const saved = saveGoalsPlan(sample);
+      setSelectedGoalId(saved.goals[0]?.id || null);
+      return saved;
+    });
+    pushToast('Loaded editable example plan', 'info');
+  }, [liveGoalsBaseline, pushToast]);
+
   const cardRenderProps: CardRenderProps = useMemo(
     () => ({
       THEME,
@@ -2210,6 +2369,19 @@ export default function App() {
       fetchTransactions,
       fetchAccounts,
       computedRollups,
+      goalsPlan,
+      goalsSimulation,
+      goalsScenarioComparison,
+      goalsWhatIf,
+      selectedGoalId,
+      onSelectGoalId: setSelectedGoalId,
+      onUpdateGoalsPlan: handleUpdateGoalsPlan,
+      onUpdateGoalsWhatIf: setGoalsWhatIf,
+      onResetGoalsWhatIf: handleResetGoalsWhatIf,
+      onOpenAddGoalModal: handleOpenAddGoalModal,
+      onOpenEditGoalModal: handleOpenEditGoalModal,
+      onOpenGoalsAssumptionsModal: handleOpenGoalsAssumptionsModal,
+      onLoadSampleGoalsPlan: handleLoadSampleGoalsPlan,
     }),
     [
       THEME,
@@ -2279,6 +2451,17 @@ export default function App() {
       fetchTransactions,
       fetchAccounts,
       computedRollups,
+      goalsPlan,
+      goalsSimulation,
+      goalsScenarioComparison,
+      goalsWhatIf,
+      selectedGoalId,
+      handleUpdateGoalsPlan,
+      handleResetGoalsWhatIf,
+      handleOpenAddGoalModal,
+      handleOpenEditGoalModal,
+      handleOpenGoalsAssumptionsModal,
+      handleLoadSampleGoalsPlan,
     ]
   );
 
@@ -2297,6 +2480,27 @@ export default function App() {
       handleAddRentalProperty,
       handleUpdateRentalProperty,
       handleDeleteRentalProperty,
+    ]
+  );
+
+  const goalsToolbarProps = useMemo<GoalsPlanToolbarProps>(
+    () => ({
+      plan: goalsPlan,
+      simulation: goalsSimulation,
+      whatIf: goalsWhatIf,
+      onChangePreset: handleChangeGoalsPreset,
+      onResetWhatIf: handleResetGoalsWhatIf,
+      onOpenAddGoal: () => handleOpenAddGoalModal(),
+      onOpenAssumptions: handleOpenGoalsAssumptionsModal,
+    }),
+    [
+      goalsPlan,
+      goalsSimulation,
+      goalsWhatIf,
+      handleChangeGoalsPreset,
+      handleResetGoalsWhatIf,
+      handleOpenAddGoalModal,
+      handleOpenGoalsAssumptionsModal,
     ]
   );
 
@@ -2386,10 +2590,14 @@ export default function App() {
         rentalProperties.length > 0
           ? `${formatCompactBalance(computedRollups.totalRentalNetCashflow, true)}/m`
           : undefined,
+      goals:
+        goalsSimulation.effectiveMonthlyIncome > 0 || goalsPlan.goals.length > 0
+          ? `${formatCompactBalance(goalsSimulation.effectiveMonthlySurplus, true)}/m`
+          : undefined,
       spending: formatCompactBalance(computedRollups.realSpending),
       income: formatCompactBalance(computedRollups.realInflow, true),
     };
-  }, [computedRollups, rentalProperties.length]);
+  }, [computedRollups, rentalProperties.length, goalsSimulation.effectiveMonthlyIncome, goalsSimulation.effectiveMonthlySurplus, goalsPlan.goals.length]);
 
   const activeTabLabel = useMemo(
     () => visibleTabs.find((t) => t.id === displayTab)?.label || 'Overview',
@@ -2577,6 +2785,7 @@ export default function App() {
                     isEditMode={isEditLayoutMode && isActive}
                     setIsEditMode={setIsEditLayoutMode}
                     rentalToolbarProps={tabId === 'rentals' ? rentalToolbarProps : undefined}
+                    goalsToolbarProps={tabId === 'goals' ? goalsToolbarProps : undefined}
                   />
                 );
               })
@@ -2643,6 +2852,38 @@ export default function App() {
               onCheckUpdates: handleCheckUpdates,
               onApplyUpdate: handleApplyUpdate,
             }}
+          />
+        </Suspense>
+      )}
+
+      {/* Goals & Financial Planning Editor Modals (deferred until first open) */}
+      {hasOpenedGoalModal && (
+        <Suspense fallback={null}>
+          <GoalEditorModal
+            isOpen={isGoalModalOpen}
+            initialGoal={editingGoal}
+            initialTemplate={goalModalTemplate}
+            defaultPriority={goalsPlan.goals.length + 1}
+            effectiveMonthlyExpenses={goalsSimulation.effectiveMonthlyExpenses}
+            onSave={handleSaveGoal}
+            onDelete={handleDeleteGoal}
+            onClose={() => setIsGoalModalOpen(false)}
+          />
+        </Suspense>
+      )}
+
+      {hasOpenedAssumptionsModal && (
+        <Suspense fallback={null}>
+          <PlanningAssumptionsModal
+            isOpen={isAssumptionsModalOpen}
+            initialTab={assumptionsModalTab}
+            plan={goalsPlan}
+            baseline={liveGoalsBaseline}
+            onSave={(updatedPlan) => {
+              setGoalsPlan(saveGoalsPlan(updatedPlan));
+              pushToast('Saved planning assumptions', 'success');
+            }}
+            onClose={() => setIsAssumptionsModalOpen(false)}
           />
         </Suspense>
       )}
