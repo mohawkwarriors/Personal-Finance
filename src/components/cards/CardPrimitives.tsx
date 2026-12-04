@@ -9,6 +9,7 @@ import {
 } from '../../layoutConfig';
 import {
   CARD_DESIGN_RULES,
+  getBarSegmentRadiusPx,
   getCardHeaderTitleClass,
   getCardIconBadgeClass,
 } from '../../cardDesignRules';
@@ -340,6 +341,185 @@ export const CardFooter: React.FC<CardFooterProps> = ({
     >
       <div className="min-w-0 truncate">{left}</div>
       {right && <div className="shrink-0 flex items-center gap-1">{right}</div>}
+    </div>
+  );
+};
+
+export interface CardSegmentedBarItem {
+  id: string;
+  /** Proportional percentage share (0–100) */
+  pct: number;
+  /** CSS color token or Nordic hex fill */
+  color: string;
+  /** Optional native hover tooltip */
+  title?: string;
+  /** Optional accessible label */
+  ariaLabel?: string;
+}
+
+export interface CardSegmentedBarProps {
+  items: CardSegmentedBarItem[];
+  density?: string;
+  /** 'standard' = locked 10px/12px height for H2–H4 cards; 'micro' = locked 8px height for compact H1 tiles */
+  size?: 'standard' | 'micro';
+  /** Optional measured container width (px) for ultra-precise thin-segment radius clamping */
+  containerWidthPx?: number;
+  hoveredId?: string | null;
+  spotlightId?: string | null;
+  onHoverChange?: (id: string | null) => void;
+  onSelect?: (id: string) => void;
+  ariaLabel?: string;
+  className?: string;
+}
+
+/**
+ * Canonical Horizontal Segmented Bar (`CARD_DESIGN_RULES.barGeometry`):
+ * - Guarantees identical physical bar thickness (`12px` comfortable/spacious, `10px` compact,
+ *   or `8px` micro H1), `3px` breathing gaps (`2.5px` micro), and proportional corner radii
+ *   via `getBarSegmentRadiusPx(heightPx, segWidthPx)` across EVERY card in the dashboard.
+ */
+export const CardSegmentedBar: React.FC<CardSegmentedBarProps> = ({
+  items,
+  density,
+  size = 'standard',
+  containerWidthPx = 0,
+  hoveredId = null,
+  spotlightId = null,
+  onHoverChange,
+  onSelect,
+  ariaLabel = 'Category breakdown',
+  className,
+}) => {
+  const activeItems = items.filter((item) => Number.isFinite(item.pct) && item.pct > 0);
+  if (activeItems.length === 0) return null;
+
+  const normalizedDensity = normalizeDensity(density);
+  const { horizontalBarHeightPx, microBarHeightPx, segmentGapPx, microGapPx } =
+    CARD_DESIGN_RULES.barGeometry;
+  const barHeightPx = size === 'micro' ? microBarHeightPx : horizontalBarHeightPx[normalizedDensity];
+  const gapPx = size === 'micro' ? microGapPx : segmentGapPx;
+  const minSegWidthPx = size === 'micro' ? 4 : 6;
+  const totalGapPx = Math.max(0, activeItems.length - 1) * gapPx;
+  const usableWidthPx = containerWidthPx > 0 ? Math.max(0, containerWidthPx - totalGapPx) : 0;
+  const isInteractive = Boolean(onSelect || onHoverChange);
+
+  return (
+    <div
+      data-segmented-bar={size}
+      className={clsx('pf-meter-bar w-full flex items-center shrink-0', className)}
+      style={{ height: `${barHeightPx}px`, gap: `${gapPx}px` }}
+      role="group"
+      aria-label={ariaLabel}
+    >
+      {activeItems.map((item) => {
+        const isSpotlight = spotlightId !== null && spotlightId === item.id;
+        const isGhosted = spotlightId !== null && !isSpotlight;
+        const isHoverDimmed = spotlightId === null && hoveredId !== null && hoveredId !== item.id;
+        const estimatedSegWidthPx =
+          usableWidthPx > 0 ? Math.max(minSegWidthPx, (item.pct / 100) * usableWidthPx) : undefined;
+        const radiusPx = getBarSegmentRadiusPx(barHeightPx, estimatedSegWidthPx);
+
+        const sharedStyle: React.CSSProperties = {
+          width: `${item.pct}%`,
+          minWidth: `${minSegWidthPx}px`,
+          borderRadius: `${radiusPx}px`,
+          backgroundColor: isGhosted ? 'var(--pf-bar-ghost)' : item.color,
+          opacity: isHoverDimmed ? 0.32 : 0.96,
+        };
+
+        if (isInteractive) {
+          return (
+            <button
+              key={item.id}
+              type="button"
+              aria-pressed={spotlightId !== null ? isSpotlight : undefined}
+              aria-label={item.ariaLabel || item.title}
+              title={item.title}
+              onMouseEnter={onHoverChange ? () => { if (!spotlightId) onHoverChange(item.id); } : undefined}
+              onMouseLeave={onHoverChange ? () => onHoverChange(null) : undefined}
+              onClick={onSelect ? () => onSelect(item.id) : undefined}
+              style={sharedStyle}
+              className="h-full border-0 p-0 transition-all duration-150 cursor-pointer"
+            />
+          );
+        }
+
+        return (
+          <div
+            key={item.id}
+            title={item.title}
+            style={sharedStyle}
+            className="h-full transition-all duration-150"
+          />
+        );
+      })}
+    </div>
+  );
+};
+
+export interface CardProgressBarProps {
+  /** Fill percentage (0–100) */
+  pct: number;
+  /** CSS color token or Nordic hex fill */
+  color: string;
+  /** 'standard' = 8px (H2–H4 cards); 'micro' = 6px (H1 cards & compact list rows) */
+  size?: 'micro' | 'standard';
+  /** Optional smooth scaleX spring reveal */
+  animated?: boolean;
+  ariaLabel?: string;
+  className?: string;
+}
+
+/**
+ * Canonical Single-Value Progress / Utilization Meter (`CARD_DESIGN_RULES.barGeometry.meterBarHeightPx`):
+ * - Replaces ad-hoc `h-1`/`h-1.5`/`h-2`/`h-2.5` dark-only `bg-[#27272A]` strips with uniform
+ *   theme-aware tracks (`var(--pf-surface-alt)`) and proportional rounded corners.
+ */
+export const CardProgressBar: React.FC<CardProgressBarProps> = ({
+  pct,
+  color,
+  size = 'micro',
+  animated = false,
+  ariaLabel,
+  className,
+}) => {
+  const heightPx = CARD_DESIGN_RULES.barGeometry.meterBarHeightPx[size];
+  const radiusPx = getBarSegmentRadiusPx(heightPx);
+  const clampedPct = Math.min(100, Math.max(0, Number.isFinite(pct) ? pct : 0));
+
+  return (
+    <div
+      data-progress-bar={size}
+      role={ariaLabel ? 'progressbar' : undefined}
+      aria-label={ariaLabel}
+      aria-valuenow={ariaLabel ? Math.round(clampedPct) : undefined}
+      aria-valuemin={ariaLabel ? 0 : undefined}
+      aria-valuemax={ariaLabel ? 100 : undefined}
+      className={clsx('w-full bg-[var(--pf-surface-alt)] overflow-hidden shrink-0', className)}
+      style={{ height: `${heightPx}px`, borderRadius: `${radiusPx}px` }}
+    >
+      <div className="pf-meter-bar w-full h-full">
+        <div
+          className={clsx(
+            'h-full transition-all duration-300',
+            animated && 'w-full origin-left ease-[var(--pf-ease-spring-meter)]'
+          )}
+          style={
+            animated
+              ? {
+                  transform: `scaleX(${Math.min(1, Math.max(clampedPct > 0 ? 0.02 : 0, clampedPct / 100))})`,
+                  backgroundColor: color,
+                  borderRadius: `${radiusPx}px`,
+                }
+              : {
+                  width: `${clampedPct}%`,
+                  minWidth: clampedPct > 0 ? '4px' : undefined,
+                  backgroundColor: color,
+                  borderRadius: `${radiusPx}px`,
+                }
+          }
+        />
+      </div>
     </div>
   );
 };

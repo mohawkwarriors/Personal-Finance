@@ -232,18 +232,18 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
       : null;
 
   const stableGradPrefix = useStableGradientId(`grad_${cardId}`);
-  let themeStroke = '#10B981'; // Emerald for cash
+  let themeStroke = '#64B88E'; // Nordic Sage for cash
   let gradientId = `${stableGradPrefix}_cash`;
   let Icon = Banknote;
   let categoryLabel = 'Cash';
 
   if (isRetirement) {
-    themeStroke = '#A855F7'; // Purple for retirement
+    themeStroke = '#9B82C9'; // Nordic Lavender for retirement
     gradientId = `${stableGradPrefix}_ret`;
     Icon = PiggyBank;
     categoryLabel = 'Retirement';
   } else if (isInvestment) {
-    themeStroke = '#3B82F6'; // Blue for taxable investments
+    themeStroke = '#5C9CE6'; // Nordic Steel Blue for taxable investments
     gradientId = `${stableGradPrefix}_inv`;
     Icon = LineChart;
     categoryLabel = 'Investment';

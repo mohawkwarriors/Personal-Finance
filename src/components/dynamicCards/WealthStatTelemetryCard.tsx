@@ -11,6 +11,7 @@ import {
 } from '../../layoutConfig';
 import { CurrencyDisplay } from '../CurrencyDisplay';
 import { SegmentedPillControl } from '../SegmentedPillControl';
+import { CardSegmentedBar } from '../cards/CardPrimitives';
 import {
   AccountSnapshotPoint,
   buildRealBalanceSparklineSeries,
@@ -480,35 +481,40 @@ export const WealthStatTelemetryCard: React.FC<WealthStatTelemetryCardProps> = R
           />
         </div>
 
-        {/* Band 4: Option A Hairline Split Footer (Segmented Allocation Bar + 2-Item Legend) */}
+        {/* Band 4: Canonical Segmented Allocation Bar + 2-Item Legend */}
         <div
           className={clsx(
             'border-t border-[var(--pf-border)] shrink-0 min-w-0',
             showTightH2 ? 'pt-1.5 space-y-1.5' : 'pt-2.5 space-y-2'
           )}
         >
-          <div className="w-full h-1.5 rounded-full overflow-hidden flex gap-0.5 bg-[var(--pf-surface-alt)]">
-            {absLeft > 0 && (
-              <div
-                className={clsx('h-full transition-all duration-300', absRight > 0 ? 'rounded-l-full' : 'rounded-full')}
-                style={{
-                  width: `${exactLeftPct}%`,
-                  minWidth: '4px',
-                  backgroundColor: leftBucket.colorToken,
-                }}
-              />
-            )}
-            {absRight > 0 && (
-              <div
-                className={clsx('h-full transition-all duration-300', absLeft > 0 ? 'rounded-r-full' : 'rounded-full')}
-                style={{
-                  width: `${exactRightPct}%`,
-                  minWidth: '4px',
-                  backgroundColor: rightBucket.colorToken,
-                }}
-              />
-            )}
-          </div>
+          <CardSegmentedBar
+            items={[
+              ...(absLeft > 0
+                ? [
+                    {
+                      id: 'left',
+                      pct: exactLeftPct,
+                      color: leftBucket.colorToken,
+                      title: `${leftBucket.label}: ${leftBucket.displayValue ?? formatCompactMoney(leftBucket.amount)} (${displayLeftPct}%)`,
+                    },
+                  ]
+                : []),
+              ...(absRight > 0
+                ? [
+                    {
+                      id: 'right',
+                      pct: exactRightPct,
+                      color: rightBucket.colorToken,
+                      title: `${rightBucket.label}: ${rightBucket.displayValue ?? formatCompactMoney(rightBucket.amount)} (${displayRightPct}%)`,
+                    },
+                  ]
+                : []),
+            ]}
+            density={layoutDensity}
+            size="standard"
+            ariaLabel={`${title} allocation split`}
+          />
 
           <div className="flex items-center justify-between gap-2 text-[11px] sm:text-xs tabular-nums min-w-0">
             <div

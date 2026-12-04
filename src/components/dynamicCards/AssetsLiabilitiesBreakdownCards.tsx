@@ -996,29 +996,29 @@ export const NetWorthProjectionCard: React.FC<NetWorthProjectionCardProps> = ({
               <AreaChart data={dynamicProjectionData} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
                 <defs>
                   <linearGradient id={nwProjGradId} x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#10B981" stopOpacity={0.35} />
-                    <stop offset="95%" stopColor="#10B981" stopOpacity={0.02} />
+                    <stop offset="5%" stopColor="var(--pf-pos)" stopOpacity={0.32} />
+                    <stop offset="95%" stopColor="var(--pf-pos)" stopOpacity={0.02} />
                   </linearGradient>
                 </defs>
                 <XAxis
                   dataKey="year"
-                  stroke="#27272A"
-                  tick={{ fill: '#A1A1AA', fontSize: 11 }}
+                  stroke="var(--pf-border)"
+                  tick={{ fill: 'var(--pf-ink-muted)', fontSize: 11 }}
                   axisLine={false}
                   tickLine={false}
                   minTickGap={24}
                 />
                 <YAxis
                   width={48}
-                  stroke="#27272A"
-                  tick={{ fill: '#A1A1AA', fontSize: 10 }}
+                  stroke="var(--pf-border)"
+                  tick={{ fill: 'var(--pf-ink-muted)', fontSize: 10 }}
                   tickFormatter={makeCurrencyAxisFormatter(dynamicProjectionData.map((d: any) => d.value))}
                   axisLine={false}
                   tickLine={false}
                 />
                 <Tooltip
-                  contentStyle={{ backgroundColor: '#18181B', border: '1px solid #3F3F46', borderRadius: '10px', color: '#F4F4F5', boxShadow: '0 10px 25px rgba(0,0,0,0.5)' }}
-                  itemStyle={{ color: '#10B981' }}
+                  contentStyle={{ backgroundColor: 'var(--pf-surface)', border: '1px solid var(--pf-border-strong)', borderRadius: '10px', color: 'var(--pf-ink)' }}
+                  itemStyle={{ color: 'var(--pf-pos-ink)' }}
                   formatter={(value: number, name: string, item: any) => [
                     `$${value.toLocaleString()} (+${item.payload.gain > 0 ? '$' + item.payload.gain.toLocaleString() : '$0'} growth)`,
                     'Projected Net Worth'
@@ -1030,12 +1030,12 @@ export const NetWorthProjectionCard: React.FC<NetWorthProjectionCardProps> = ({
                   type="monotone"
                   dataKey="value"
                   name="Net Worth"
-                  stroke="#10B981"
+                  stroke="var(--pf-pos)"
                   strokeWidth={2.5}
                   fillOpacity={1}
                   fill={`url(#${nwProjGradId})`}
                   dot={false}
-                  activeDot={{ r: 4, stroke: '#10B981', strokeWidth: 2, fill: '#18181B' }}
+                  activeDot={{ r: 4, stroke: 'var(--pf-pos)', strokeWidth: 2, fill: 'var(--pf-surface)' }}
                 />
               </AreaChart>
             </ResponsiveContainer>

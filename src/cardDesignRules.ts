@@ -178,13 +178,16 @@ export const CARD_DESIGN_RULES = {
 
   /**
    * Shared proportional bar-segment geometry across ALL vertical and horizontal bar charts
-   * (`SpendTrendOverlaysCard`, `CardCategoryBreakdown`, and future bar visualizations).
+   * (`SpendTrendOverlaysCard`, `CardCategoryBreakdown`, `WealthStatTelemetryCard`, `MonthlyBurnRateCard`,
+   * and all `<CardSegmentedBar>` instances).
    * - Corner radius scales proportionally with bar thickness (`radiusRatio: 0.24`), clamped
    *   to `[minRadiusPx: 2, maxRadiusPx: 6]` and capped at `0.38` of the segment's shortest
-   *   side so `14px` horizontal bars (`~3.4px`), `24–36px` vertical bars (`5.5–6px`), and
-   *   thin slivers (`~2px`) share identical optical corner proportion.
-   * - `segmentGapPx: 3`: Uniform breathing gap between adjacent stacked segments.
-   * - `horizontalBarHeightPx`: `12px` (compact) / `14px` (comfortable & spacious).
+   *   side so `8px` micro H1 bars (`2px`), `12px` standard horizontal bars (`2.88px`),
+   *   and `24–36px` vertical bars (`5.5–6px`) share identical optical corner proportion.
+   * - `segmentGapPx: 3`: Uniform breathing gap between adjacent stacked segments (`2.5px` for micro H1).
+   * - `horizontalBarHeightPx`: Single locked thickness (`10px` compact / `12px` comfortable & spacious)
+   *   for ALL H2–H4 horizontal segmented bars so every card shares the exact same visual weight.
+   * - `microBarHeightPx`: Single locked thickness (`8px`) for compact H1 inline segmented bars.
    */
   barGeometry: {
     radiusRatio: 0.24,
@@ -192,11 +195,33 @@ export const CARD_DESIGN_RULES = {
     maxRadiusPx: 6,
     maxShortestSideRatio: 0.38,
     segmentGapPx: 3,
+    microGapPx: 2.5,
     horizontalBarHeightPx: {
-      compact: 12,
-      comfortable: 14,
-      spacious: 14,
+      compact: 10,
+      comfortable: 12,
+      spacious: 12,
     },
+    microBarHeightPx: 8,
+    /** Single-value progress/utilization meter bars (`<CardProgressBar>`) */
+    meterBarHeightPx: {
+      micro: 6,
+      standard: 8,
+    },
+  },
+
+  /**
+   * Canonical Nordic chart palette tokens shared across all Recharts area, bar, and donut cards.
+   */
+  chartPalette: {
+    positive: 'var(--pf-pos)',
+    accent: 'var(--pf-accent)',
+    negative: 'var(--pf-neg)',
+    ochre: 'var(--pf-ochre)',
+    lavender: '#9B82C9',
+    other: 'var(--pf-bar-other)',
+    ghost: 'var(--pf-bar-ghost)',
+    grid: 'var(--pf-border)',
+    axisTick: 'var(--pf-ink-muted)',
   },
 
   /**

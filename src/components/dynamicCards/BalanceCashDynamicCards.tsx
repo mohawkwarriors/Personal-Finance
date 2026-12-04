@@ -8,7 +8,7 @@ import {
 import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, BarChart, Bar, Cell } from 'recharts';
 import clsx from 'clsx';
 import { CardHeight, CardSize, getCardPadding, getKpiAmountOffsetClass, getKpiHeroSizeClass, normalizeDensity } from '../../layoutConfig';
-import { CardMetricStrip, CardFooter } from '../cards/CardPrimitives';
+import { CardMetricStrip, CardFooter, CardSegmentedBar, CardProgressBar } from '../cards/CardPrimitives';
 import { CardCategoryBreakdown, CategoryBreakdownItem } from '../cards/CardCategoryBreakdown';
 import {
   isTransferTransaction,
@@ -120,12 +120,12 @@ export const DebtPayoffSnowballCard: React.FC<CardProps> = ({ cardHeight, layout
             </span>
           </div>
         )}
-        <div className="w-full h-1.5 rounded-full bg-[#27272A] overflow-hidden">
-          <div
-            className={clsx("pf-meter-bar h-full rounded-full", hasDebt ? "bg-gradient-to-r from-rose-500 to-amber-500" : "bg-emerald-400")}
-            style={{ width: `${utilizationPct}%` }}
-          />
-        </div>
+        <CardProgressBar
+          pct={utilizationPct}
+          color={hasDebt ? 'var(--pf-neg)' : 'var(--pf-pos)'}
+          size={isH1 ? 'micro' : 'standard'}
+          ariaLabel="Debt payoff progress"
+        />
         {!isH1 && (
           <div className="flex justify-between text-[10px] text-[#71717A]">
             <span>{hasDebt ? "Synced from Banks" : "Zero liabilities detected"}</span>
@@ -192,10 +192,14 @@ export const LiquidVsIlliquidRatioCard: React.FC<CardProps> = ({ cardHeight, car
 
       {isH1 ? (
         <div className="shrink-0 min-w-0 mt-auto pt-1 space-y-1">
-          <div className="w-full h-2 flex gap-[2px]">
-            {cashPct > 0 && <div className="h-full rounded-[2px]" style={{ width: `${cashPct}%`, backgroundColor: '#64B88E' }} />}
-            {investPct > 0 && <div className="h-full rounded-[2px]" style={{ width: `${investPct}%`, backgroundColor: '#5C9CE6' }} />}
-          </div>
+          <CardSegmentedBar
+            size="micro"
+            items={[
+              { id: 'cash', pct: cashPct, color: '#64B88E' },
+              { id: 'invest', pct: investPct, color: '#5C9CE6' },
+            ]}
+            ariaLabel="Liquidity distribution"
+          />
         </div>
       ) : (() => {
         const liquidityItems: CategoryBreakdownItem[] = [
@@ -603,12 +607,12 @@ export const EmergencyRunwayCard: React.FC<CardProps> = ({ cardHeight, layoutDen
             Goal ${(targetCushionRequired / 1000).toFixed(0)}k<span className="hidden @card-std:inline"> ({targetMonths} Mo)</span>
           </span>
         </div>
-        <div className={clsx("w-full rounded-full bg-[#27272A] overflow-hidden relative", isH1 ? "h-1" : "h-2")}>
-          <div
-            className="h-full bg-gradient-to-r from-emerald-500 via-teal-400 to-emerald-400 rounded-full transition-all duration-500"
-            style={{ width: `${Math.min(100, Math.max(3, (runwayMonthsExact / targetMonths) * 100))}%` }}
-          />
-        </div>
+        <CardProgressBar
+          pct={Math.min(100, Math.max(3, (runwayMonthsExact / targetMonths) * 100))}
+          color="var(--pf-pos)"
+          size={isH1 ? 'micro' : 'standard'}
+          ariaLabel="Emergency fund runway progress"
+        />
         {!isH1 && (
           <div className="flex justify-between text-[10px] text-zinc-500">
             <span>0M</span>
@@ -930,18 +934,25 @@ export const CashBurnBreakdownDetailCard: React.FC<CardProps & { setActiveTab?: 
               ]}
             />
 
-            <div className="w-full h-1.5 rounded-full bg-[var(--pf-surface)] overflow-hidden">
-              <div className="pf-meter-bar w-full h-full flex gap-0.5">
-                <div
-                  style={{ width: `${totalExpensesSum > 0 ? Math.max(5, fixedSharePct) : 50}%` }}
-                  className="h-full bg-[var(--pf-neg)] rounded-l-full transition-all"
-                />
-                <div
-                  style={{ width: `${totalExpensesSum > 0 ? Math.max(5, variableSharePct) : 50}%` }}
-                  className="h-full bg-[var(--pf-ochre)] rounded-r-full transition-all"
-                />
-              </div>
-            </div>
+            <CardSegmentedBar
+              items={[
+                {
+                  id: 'fixed',
+                  pct: totalExpensesSum > 0 ? Math.max(5, fixedSharePct) : 50,
+                  color: 'var(--pf-neg)',
+                  title: `Fixed / Essential: ${fixedSharePct.toFixed(0)}%`,
+                },
+                {
+                  id: 'variable',
+                  pct: totalExpensesSum > 0 ? Math.max(5, variableSharePct) : 50,
+                  color: 'var(--pf-ochre)',
+                  title: `Variable Spend: ${variableSharePct.toFixed(0)}%`,
+                },
+              ]}
+              density={layoutDensity}
+              size="standard"
+              ariaLabel="Fixed vs variable burn split"
+            />
           </div>
 
           {/* Primary Outflow Driver Highlight (Single-Row, Never Clips) */}
@@ -1032,12 +1043,12 @@ export const CashBurnBreakdownDetailCard: React.FC<CardProps & { setActiveTab?: 
                       </div>
                     </div>
 
-                    <div className="w-full h-1.5 rounded-full bg-[var(--pf-surface)] overflow-hidden flex">
-                      <div
-                        style={{ width: `${Math.min(100, Math.max(4, item.pct))}%` }}
-                        className={clsx("h-full rounded-full transition-all", isFixed ? "bg-[var(--pf-neg)]" : "bg-[var(--pf-ochre)]")}
-                      />
-                    </div>
+                    <CardProgressBar
+                      pct={Math.min(100, Math.max(4, item.pct))}
+                      color={isFixed ? 'var(--pf-neg)' : 'var(--pf-ochre)'}
+                      size="micro"
+                      ariaLabel={`${item.category} share of burn`}
+                    />
                   </div>
                 </div>
               );

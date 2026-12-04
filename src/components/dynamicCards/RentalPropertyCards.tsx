@@ -21,7 +21,7 @@ import {
 } from 'recharts';
 import clsx from 'clsx';
 import { CardHeight, CardSize, getCardPadding, getKpiAmountOffsetClass, getKpiHeroSizeClass, normalizeDensity } from '../../layoutConfig';
-import { CardMetricStrip, SegmentedPillControl } from '../cards/CardPrimitives';
+import { CardMetricStrip, CardProgressBar, SegmentedPillControl } from '../cards/CardPrimitives';
 import { CurrencyDisplay } from '../CurrencyDisplay';
 import { RentalProperty, MaintenanceExpense, PropertyUpgrade, RentalCalculations } from '../../types/rental';
 import { calculateRentalMetrics } from '../../lib/rentalStorage';
@@ -1239,12 +1239,12 @@ export function RentalMaintenanceCapexCard({
             ${reserveFund.toLocaleString()} / ${reserveTarget.toLocaleString()} ({reservePct}%)
           </span>
         </div>
-        <div className="w-full h-1.5 rounded-full bg-[#27272A] overflow-hidden">
-          <div
-            className="h-full rounded-full bg-amber-400 transition-all duration-500"
-            style={{ width: `${reservePct}%` }}
-          />
-        </div>
+        <CardProgressBar
+          pct={reservePct}
+          color="var(--pf-ochre)"
+          size="micro"
+          ariaLabel="Maintenance reserve escrow funding"
+        />
       </div>
 
       {/* Recent Repairs List */}
@@ -1829,15 +1829,15 @@ export function RentalCashflowTrendCard({
             <AreaChart data={chartData} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
               <defs>
                 <linearGradient id={cashflowGradId} x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#10b981" stopOpacity={0.4} />
-                  <stop offset="95%" stopColor="#10b981" stopOpacity={0.0} />
+                  <stop offset="5%" stopColor="var(--pf-pos)" stopOpacity={0.35} />
+                  <stop offset="95%" stopColor="var(--pf-pos)" stopOpacity={0.0} />
                 </linearGradient>
               </defs>
-              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#27272A" />
-              <XAxis dataKey="month" stroke="#71717A" fontSize={10} tickLine={false} axisLine={false} minTickGap={22} />
+              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--pf-border)" />
+              <XAxis dataKey="month" stroke="var(--pf-ink-muted)" fontSize={10} tickLine={false} axisLine={false} minTickGap={22} />
               <YAxis
                 width={48}
-                stroke="#71717A"
+                stroke="var(--pf-ink-muted)"
                 fontSize={10}
                 tickLine={false}
                 axisLine={false}
@@ -1845,10 +1845,10 @@ export function RentalCashflowTrendCard({
               />
               <Tooltip
                 contentStyle={{
-                  backgroundColor: '#18181B',
+                  backgroundColor: 'var(--pf-surface)',
                   borderRadius: '10px',
-                  border: '1px solid #3F3F46',
-                  color: '#F4F4F5',
+                  border: '1px solid var(--pf-border-strong)',
+                  color: 'var(--pf-ink)',
                   fontSize: '12px',
                 }}
                 formatter={(value: number, name: string) => [
@@ -1861,21 +1861,21 @@ export function RentalCashflowTrendCard({
                 type="monotone"
                 dataKey="netCashFlow"
                 name="Net Cash Flow"
-                stroke="#10b981"
+                stroke="var(--pf-pos)"
                 strokeWidth={2.5}
                 fillOpacity={1}
                 fill={`url(#${cashflowGradId})`}
                 dot={false}
-                activeDot={{ r: 4, stroke: '#10b981', strokeWidth: 2, fill: '#18181B' }}
+                activeDot={{ r: 4, stroke: 'var(--pf-pos)', strokeWidth: 2, fill: 'var(--pf-surface)' }}
               />
             </AreaChart>
           ) : (
             <BarChart data={chartData} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#27272A" />
-              <XAxis dataKey="month" stroke="#71717A" fontSize={10} tickLine={false} axisLine={false} minTickGap={22} />
+              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--pf-border)" />
+              <XAxis dataKey="month" stroke="var(--pf-ink-muted)" fontSize={10} tickLine={false} axisLine={false} minTickGap={22} />
               <YAxis
                 width={48}
-                stroke="#71717A"
+                stroke="var(--pf-ink-muted)"
                 fontSize={10}
                 tickLine={false}
                 axisLine={false}
@@ -1884,16 +1884,16 @@ export function RentalCashflowTrendCard({
               <Tooltip
                 cursor={false}
                 contentStyle={{
-                  backgroundColor: '#18181B',
+                  backgroundColor: 'var(--pf-surface)',
                   borderRadius: '10px',
-                  border: '1px solid #3F3F46',
-                  color: '#F4F4F5',
+                  border: '1px solid var(--pf-border-strong)',
+                  color: 'var(--pf-ink)',
                   fontSize: '12px',
                 }}
                 formatter={(value: number) => [`$${value.toLocaleString()}`]}
               />
-              <Bar dataKey="grossRent" name="Gross Rent" fill="#10b981" radius={[3, 3, 0, 0]} maxBarSize={14} activeBar isAnimationActive={false} />
-              <Bar dataKey="expenses" name="Expenses" fill="#f43f5e" radius={[3, 3, 0, 0]} maxBarSize={14} activeBar isAnimationActive={false} />
+              <Bar dataKey="grossRent" name="Gross Rent" fill="var(--pf-pos)" radius={[4, 4, 4, 4]} maxBarSize={14} activeBar isAnimationActive={false} />
+              <Bar dataKey="expenses" name="Expenses" fill="var(--pf-neg)" radius={[4, 4, 4, 4]} maxBarSize={14} activeBar isAnimationActive={false} />
             </BarChart>
           )}
         </ResponsiveContainer>
@@ -2096,19 +2096,19 @@ export function RentalEquityOverTimeCard({
           <AreaChart data={projectionData} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
             <defs>
               <linearGradient id={equityGradId} x1="0" y1="0" x2="0" y2="1">
-                <stop offset="5%" stopColor="#3b82f6" stopOpacity={0.4} />
-                <stop offset="95%" stopColor="#3b82f6" stopOpacity={0.0} />
+                <stop offset="5%" stopColor="var(--pf-accent)" stopOpacity={0.35} />
+                <stop offset="95%" stopColor="var(--pf-accent)" stopOpacity={0.0} />
               </linearGradient>
               <linearGradient id={loanGradId} x1="0" y1="0" x2="0" y2="1">
-                <stop offset="5%" stopColor="#f43f5e" stopOpacity={0.3} />
-                <stop offset="95%" stopColor="#f43f5e" stopOpacity={0.0} />
+                <stop offset="5%" stopColor="var(--pf-neg)" stopOpacity={0.28} />
+                <stop offset="95%" stopColor="var(--pf-neg)" stopOpacity={0.0} />
               </linearGradient>
             </defs>
-            <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#27272A" />
-            <XAxis dataKey="year" stroke="#71717A" fontSize={10} tickLine={false} axisLine={false} minTickGap={24} />
+            <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--pf-border)" />
+            <XAxis dataKey="year" stroke="var(--pf-ink-muted)" fontSize={10} tickLine={false} axisLine={false} minTickGap={24} />
             <YAxis
               width={48}
-              stroke="#71717A"
+              stroke="var(--pf-ink-muted)"
               fontSize={10}
               tickLine={false}
               axisLine={false}
@@ -2116,10 +2116,10 @@ export function RentalEquityOverTimeCard({
             />
             <Tooltip
               contentStyle={{
-                backgroundColor: '#18181B',
+                backgroundColor: 'var(--pf-surface)',
                 borderRadius: '10px',
-                border: '1px solid #3F3F46',
-                color: '#F4F4F5',
+                border: '1px solid var(--pf-border-strong)',
+                color: 'var(--pf-ink)',
                 fontSize: '12px',
               }}
               formatter={(value: number, name: string) => [
@@ -2136,12 +2136,12 @@ export function RentalEquityOverTimeCard({
               type="monotone"
               dataKey="equity"
               name="Net Equity"
-              stroke="#3b82f6"
+              stroke="var(--pf-accent)"
               strokeWidth={2.5}
               fillOpacity={1}
               fill={`url(#${equityGradId})`}
               dot={false}
-              activeDot={{ r: 4, stroke: '#3b82f6', strokeWidth: 2, fill: '#18181B' }}
+              activeDot={{ r: 4, stroke: 'var(--pf-accent)', strokeWidth: 2, fill: 'var(--pf-surface)' }}
             />
             {!isCash && currentLoan > 0 && (
               <Area
@@ -2149,13 +2149,13 @@ export function RentalEquityOverTimeCard({
                 type="monotone"
                 dataKey="loanBalance"
                 name="Mortgage Debt"
-                stroke="#f43f5e"
+                stroke="var(--pf-neg)"
                 strokeWidth={1.5}
                 strokeDasharray="4 4"
                 fillOpacity={1}
                 fill={`url(#${loanGradId})`}
                 dot={false}
-                activeDot={{ r: 4, stroke: '#f43f5e', strokeWidth: 2, fill: '#18181B' }}
+                activeDot={{ r: 4, stroke: 'var(--pf-neg)', strokeWidth: 2, fill: 'var(--pf-surface)' }}
               />
             )}
           </AreaChart>

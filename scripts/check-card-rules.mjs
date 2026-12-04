@@ -288,10 +288,19 @@ if (enableSpendTrendSpotlight) {
   }
 }
 
-// Rule O: Verify proportional bar radius scaling (`getBarSegmentRadiusPx`) is shared across horizontal & vertical bars
+// Rule O: Verify proportional bar radius scaling (`getBarSegmentRadiusPx`), unified `<CardSegmentedBar>` & `<CardProgressBar>`, and Nordic chartPalette
+const hasChartPalette = /chartPalette:\s*\{/.test(rulesSrc);
 if (hasProportionalBarGeometry) {
   const registrySrc = fs.readFileSync(CARD_REGISTRY, 'utf8');
   const breakdownSrc = fs.readFileSync(CARD_BREAKDOWN_FILE, 'utf8');
+  const primitivesFile = path.join(ROOT, 'src', 'components', 'cards', 'CardPrimitives.tsx');
+  const primitivesSrc = fs.readFileSync(primitivesFile, 'utf8');
+  const wealthStatFile = path.join(DYNAMIC_DIR, 'WealthStatTelemetryCard.tsx');
+  const wealthStatSrc = fs.readFileSync(wealthStatFile, 'utf8');
+  const overviewGroupedFile = path.join(DYNAMIC_DIR, 'OverviewGroupedCards.tsx');
+  const overviewGroupedSrc = fs.readFileSync(overviewGroupedFile, 'utf8');
+  const balanceCashFile = path.join(DYNAMIC_DIR, 'BalanceCashDynamicCards.tsx');
+  const balanceCashSrc = fs.readFileSync(balanceCashFile, 'utf8');
   if (!registrySrc.includes('getBarSegmentRadiusPx')) {
     addViolation(
       CARD_REGISTRY,
@@ -300,12 +309,24 @@ if (hasProportionalBarGeometry) {
       'Vertical bar charts in CardRegistry.tsx must compute proportional segment corner radii via getBarSegmentRadiusPx().'
     );
   }
-  if (!breakdownSrc.includes('getBarSegmentRadiusPx')) {
+  if (!primitivesSrc.includes('getBarSegmentRadiusPx') || !breakdownSrc.includes('CardSegmentedBar') || !wealthStatSrc.includes('CardSegmentedBar')) {
     addViolation(
       CARD_BREAKDOWN_FILE,
       1,
       'UNIFIED_BAR_RADIUS_SCALING',
-      'Horizontal bar charts in CardCategoryBreakdown.tsx must compute proportional segment corner radii via getBarSegmentRadiusPx().'
+      'Horizontal segmented bar cards (CardCategoryBreakdown, WealthStatTelemetryCard) must render via <CardSegmentedBar> backed by getBarSegmentRadiusPx().'
+    );
+  }
+  if (
+    !primitivesSrc.includes('export const CardProgressBar') ||
+    !overviewGroupedSrc.includes('CardProgressBar') ||
+    !balanceCashSrc.includes('CardProgressBar')
+  ) {
+    addViolation(
+      primitivesFile,
+      1,
+      'UNIFIED_PROGRESS_BAR_CONTRACT',
+      'Single-value progress/utilization meters (OverviewGroupedCards, BalanceCashDynamicCards, etc.) must render via <CardProgressBar> from CardPrimitives.tsx.'
     );
   }
   if (!registrySrc.includes('pf-donut-center-label') || !breakdownSrc.includes('pf-donut-center-label')) {
@@ -318,7 +339,7 @@ if (hasProportionalBarGeometry) {
   }
 }
 
-console.log(`\nCard Rules Check (${files.length} files scanned | showDots=${statStripShowDots} | mobileSingleColumn=${mobileSingleColumn} | categoryPieMinH=${categoryPieMinHeight} | accountAvail=${showAccountAvailableBalance} | inlineTagging=${forbidTxRowDetailPopup} | txScroll=${allowScrollableTxMonthList} | uniformGraphControls=${forbidAdHocSolidTogglePill} | sankeyNoStretch=${forbidStretchedSankeyAspectRatio} | spendTrendSpotlight=${enableSpendTrendSpotlight} | barGeometry=${hasProportionalBarGeometry})`);
+console.log(`\nCard Rules Check (${files.length} files scanned | showDots=${statStripShowDots} | mobileSingleColumn=${mobileSingleColumn} | categoryPieMinH=${categoryPieMinHeight} | accountAvail=${showAccountAvailableBalance} | inlineTagging=${forbidTxRowDetailPopup} | txScroll=${allowScrollableTxMonthList} | uniformGraphControls=${forbidAdHocSolidTogglePill} | sankeyNoStretch=${forbidStretchedSankeyAspectRatio} | spendTrendSpotlight=${enableSpendTrendSpotlight} | barGeometry=${hasProportionalBarGeometry} | chartPalette=${hasChartPalette})`);
 console.log(`  Violations: ${violations.length}`);
 if (warnings.length > 0) {
   console.log(`  Warnings:   ${warnings.length}`);

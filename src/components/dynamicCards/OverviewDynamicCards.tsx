@@ -15,6 +15,7 @@ import {
 } from '../../lib/transactionUtils';
 import { getAccountCategory, isAssetAccount, isLiabilityAccount, getRealBankAssets, getRealBankLiabilities } from '../../lib/accountClassification';
 import { makeCurrencyAxisFormatter } from '../../lib/chartPlottingUtils';
+import { CardProgressBar } from '../cards/CardPrimitives';
 
 interface CardProps {
   cardHeight: CardHeight;
@@ -138,9 +139,7 @@ export const FinancialHealthScoreCard: React.FC<CardProps> = ({
       {/* H1 View */}
       {isH1 && (
         <div className="space-y-1 my-auto min-w-0">
-          <div className="w-full h-1.5 rounded-full bg-[#27272A] overflow-hidden">
-            <div className="h-full bg-gradient-to-r from-emerald-500 to-teal-400 rounded-full" style={{ width: `${overallScore}%` }} />
-          </div>
+          <CardProgressBar pct={overallScore} color="var(--pf-pos)" size="micro" ariaLabel="Financial health score" />
           <div className="flex justify-between gap-1 text-[10px] text-[#A1A1AA] min-w-0">
             <span className="truncate">Emerg {emergencyScore}</span>
             <span className="truncate">Debt {debtScore}</span>
@@ -153,9 +152,7 @@ export const FinancialHealthScoreCard: React.FC<CardProps> = ({
       {/* H2 View */}
       {isH2 && (
         <div className="space-y-1.5 my-auto min-w-0">
-          <div className="w-full h-1.5 rounded-full bg-[#27272A] overflow-hidden">
-            <div className="h-full bg-gradient-to-r from-emerald-500 to-teal-400 rounded-full" style={{ width: `${overallScore}%` }} />
-          </div>
+          <CardProgressBar pct={overallScore} color="var(--pf-pos)" size="standard" ariaLabel="Financial health score" />
           <div className="grid grid-cols-2 gap-1.5 text-[11px] @card-std:text-xs">
             <div className="px-1.5 py-1 rounded-lg bg-[#18181B] border border-[#27272A] flex justify-between items-center gap-1 min-w-0">
               <span className="text-[#A1A1AA] truncate">Emergency</span>
@@ -190,8 +187,8 @@ export const FinancialHealthScoreCard: React.FC<CardProps> = ({
                 <XAxis dataKey="name" tick={{ fill: '#A1A1AA', fontSize: 10 }} axisLine={false} tickLine={false} />
                 <YAxis width={36} domain={[0, 100]} tick={{ fill: '#71717A', fontSize: 9 }} axisLine={false} tickLine={false} />
                 <Tooltip cursor={false} content={<CustomTooltip suffix="/100" />} />
-                <Bar dataKey="score" name="Score" fill="#10B981" radius={[4, 4, 0, 0]} activeBar isAnimationActive={false} />
-                <Bar dataKey="benchmark" name="Benchmark" fill="var(--pf-chart-benchmark)" radius={[4, 4, 0, 0]} activeBar isAnimationActive={false} />
+                <Bar dataKey="score" name="Score" fill="var(--pf-pos)" radius={[4, 4, 4, 4]} activeBar isAnimationActive={false} />
+                <Bar dataKey="benchmark" name="Benchmark" fill="var(--pf-chart-benchmark)" radius={[4, 4, 4, 4]} activeBar isAnimationActive={false} />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -318,9 +315,9 @@ export const BudgetPacingMeterCard: React.FC<CardProps> = ({
 
       {isH1 && (
         <div className="space-y-1 my-auto min-w-0">
-          <div className="relative w-full h-1.5 rounded-full bg-[#27272A] overflow-hidden">
-            <div className="h-full bg-indigo-500 rounded-full" style={{ width: `${spendProgress}%` }} />
-            <div className="absolute top-0 bottom-0 w-0.5 bg-amber-400 z-10" style={{ left: `${monthProgress}%` }} />
+          <div className="relative w-full">
+            <CardProgressBar pct={spendProgress} color="#9B82C9" size="micro" ariaLabel="Monthly budget pacing" />
+            <div className="absolute top-0 bottom-0 w-0.5 bg-[var(--pf-ochre)] z-10 pointer-events-none" style={{ left: `${monthProgress}%` }} />
           </div>
           <div className="flex justify-between gap-1.5 text-[10px] text-[#A1A1AA] min-w-0 tabular-nums">
             <span className="truncate">${currentSpend.toLocaleString(undefined, { maximumFractionDigits: 0 })} ({spendProgress}%)</span>
@@ -335,9 +332,9 @@ export const BudgetPacingMeterCard: React.FC<CardProps> = ({
             <span className="text-[#A1A1AA] truncate">Spent: <strong className="text-[#F4F4F5]">${currentSpend.toLocaleString(undefined, { maximumFractionDigits: 0 })}</strong></span>
             <span className="text-[#A1A1AA] shrink-0 whitespace-nowrap">Target: <strong className="text-[#F4F4F5]">${targetBudget.toLocaleString(undefined, { maximumFractionDigits: 0 })}</strong></span>
           </div>
-          <div className="relative w-full h-2.5 rounded-full bg-[#27272A] overflow-hidden">
-            <div className="h-full bg-indigo-500 rounded-full" style={{ width: `${spendProgress}%` }} />
-            <div className="absolute top-0 bottom-0 w-0.5 bg-amber-400 z-10" style={{ left: `${monthProgress}%` }} />
+          <div className="relative w-full">
+            <CardProgressBar pct={spendProgress} color="#9B82C9" size="standard" ariaLabel="Monthly budget pacing" />
+            <div className="absolute top-0 bottom-0 w-0.5 bg-[var(--pf-ochre)] z-10 pointer-events-none" style={{ left: `${monthProgress}%` }} />
           </div>
           <div className="flex justify-between gap-2 text-[10px] text-[#71717A] min-w-0">
             <span className="truncate">{spendProgress}% consumed</span>
@@ -359,7 +356,7 @@ export const BudgetPacingMeterCard: React.FC<CardProps> = ({
                 <YAxis width={44} tick={{ fill: '#71717A', fontSize: 9 }} tickFormatter={pacingYAxisFormatter} axisLine={false} tickLine={false} />
                 <Tooltip content={<CustomTooltip prefix="$" />} />
                 <Area type="monotone" dataKey="budget" name="Budget Pace" stroke="#71717A" strokeDasharray="3 3" fill="transparent" dot={false} isAnimationActive={false} />
-                <Area type="monotone" dataKey="spend" name="Actual Spend" stroke="#6366F1" fill="#6366F1" fillOpacity={0.2} dot={false} activeDot={{ r: 4, stroke: '#6366F1', strokeWidth: 2, fill: '#18181B' }} isAnimationActive={false} />
+                <Area type="monotone" dataKey="spend" name="Actual Spend" stroke="#9B82C9" fill="#9B82C9" fillOpacity={0.2} dot={false} activeDot={{ r: 4, stroke: '#9B82C9', strokeWidth: 2, fill: 'var(--pf-surface)' }} isAnimationActive={false} />
               </AreaChart>
             </ResponsiveContainer>
           </div>
@@ -631,9 +628,12 @@ export const FireMilestoneTrackerCard: React.FC<CardProps> = ({
 
       {isH1 && (
         <div className="space-y-1.5 my-auto">
-          <div className="w-full h-2 rounded-full bg-[#27272A] overflow-hidden">
-            <div className="h-full bg-gradient-to-r from-amber-500 to-emerald-400 rounded-full" style={{ width: `${Math.min(100, Math.max(0, percent))}%` }} />
-          </div>
+          <CardProgressBar
+            pct={Math.min(100, Math.max(0, percent))}
+            color="var(--pf-ochre)"
+            size="micro"
+            ariaLabel="Progress to financial independence"
+          />
           <div className="flex justify-between text-[10px] text-[#A1A1AA]">
             <span>${(current / 1000).toFixed(1)}k / $1.20M</span>
             <span className="text-amber-400 font-medium">Progress to FI</span>
@@ -648,18 +648,24 @@ export const FireMilestoneTrackerCard: React.FC<CardProps> = ({
               <span>LeanFIRE ($750k)</span>
               <span className="text-[#F4F4F5] font-medium">{Math.min(100, Math.max(0, (current / 750000) * 100)).toFixed(1)}%</span>
             </div>
-            <div className="w-full h-1.5 rounded-full bg-[#27272A] overflow-hidden">
-              <div className="h-full bg-emerald-500 rounded-full" style={{ width: `${Math.min(100, Math.max(0, (current / 750000) * 100))}%` }} />
-            </div>
+            <CardProgressBar
+              pct={Math.min(100, Math.max(0, (current / 750000) * 100))}
+              color="var(--pf-pos)"
+              size="micro"
+              ariaLabel="LeanFIRE progress"
+            />
           </div>
           <div className="space-y-1">
             <div className="flex justify-between text-xs text-[#A1A1AA]">
               <span>Standard FIRE ($1.2M)</span>
               <span className="text-amber-400 font-medium">{Math.min(100, Math.max(0, percent))}%</span>
             </div>
-            <div className="w-full h-1.5 rounded-full bg-[#27272A] overflow-hidden">
-              <div className="h-full bg-amber-500 rounded-full" style={{ width: `${Math.min(100, Math.max(0, percent))}%` }} />
-            </div>
+            <CardProgressBar
+              pct={Math.min(100, Math.max(0, percent))}
+              color="var(--pf-ochre)"
+              size="micro"
+              ariaLabel="Standard FIRE progress"
+            />
           </div>
         </div>
       )}

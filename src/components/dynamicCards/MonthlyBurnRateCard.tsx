@@ -10,6 +10,7 @@ import {
 import { AccountClassificationMap } from '../../lib/accountClassification';
 import { CurrencyDisplay } from '../CurrencyDisplay';
 import { SegmentedPillControl } from '../SegmentedPillControl';
+import { CardProgressBar, CardSegmentedBar } from '../cards/CardPrimitives';
 
 const FIXED_CATEGORY_SET = new Set([
   'Rent',
@@ -287,26 +288,20 @@ export const MonthlyBurnRateCard: React.FC<MonthlyBurnRateCardProps> = React.mem
 
               {/* Segmented 12-Month Category Distribution Bar */}
               <div className="space-y-1">
-                <div className={clsx('w-full rounded-full bg-[#18181B] border border-[#27272A] overflow-hidden flex gap-0.5 p-0.5', isH2 ? 'h-2' : 'h-2.5 sm:h-3')}>
-                  {categories.map((item, idx) => {
-                    const color = getCategoryPieColor(item.category, idx);
-                    const isHovered = hoveredCategory === item.category;
-                    return (
-                      <div
-                        key={item.category}
-                        style={{ width: `${Math.max(1.5, item.pct)}%`, backgroundColor: color }}
-                        onMouseEnter={() => setHoveredCategory(item.category)}
-                        onMouseLeave={() => setHoveredCategory(null)}
-                        title={`${item.category}: $${item.monthlyAvg.toLocaleString(undefined, { maximumFractionDigits: 0 })}/mo (${item.pct.toFixed(1)}%) · 12M total: $${Math.round(item.total).toLocaleString()}`}
-                        className={clsx(
-                          'h-full rounded-sm cursor-pointer transition-opacity duration-150',
-                          hoveredCategory && !isHovered ? 'opacity-30' : 'opacity-100',
-                          isHovered && 'ring-1 ring-white'
-                        )}
-                      />
-                    );
-                  })}
-                </div>
+                <CardSegmentedBar
+                  items={categories.map((item, idx) => ({
+                    id: item.category,
+                    pct: Math.max(1.5, item.pct),
+                    color: getCategoryPieColor(item.category, idx),
+                    title: `${item.category}: $${item.monthlyAvg.toLocaleString(undefined, { maximumFractionDigits: 0 })}/mo (${item.pct.toFixed(1)}%) · 12M total: $${Math.round(item.total).toLocaleString()}`,
+                  }))}
+                  density={layoutDensity}
+                  size="standard"
+                  hoveredId={hoveredCategory}
+                  onHoverChange={setHoveredCategory}
+                  onSelect={(cat) => setHoveredCategory((curr) => (curr === cat ? null : cat))}
+                  ariaLabel="Monthly burn rate category distribution"
+                />
                 {hoveredItem && !isH2 && (
                   <div className="flex items-center justify-between gap-2 text-[10px] px-0.5 tabular-nums min-w-0">
                     <span className="font-semibold text-[#F4F4F5] truncate">{hoveredItem.category}</span>
@@ -387,15 +382,12 @@ export const MonthlyBurnRateCard: React.FC<MonthlyBurnRateCardProps> = React.mem
                         </div>
                       </div>
 
-                      <div className="w-full h-1 rounded-full bg-[#27272A] overflow-hidden">
-                        <div
-                          style={{
-                            width: `${Math.min(100, Math.max(3, item.pct))}%`,
-                            backgroundColor: color,
-                          }}
-                          className="h-full rounded-full"
-                        />
-                      </div>
+                      <CardProgressBar
+                        pct={Math.min(100, Math.max(3, item.pct))}
+                        color={color}
+                        size="micro"
+                        ariaLabel={`${item.category} burn share`}
+                      />
                     </div>
                   );
                 })

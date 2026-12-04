@@ -4,10 +4,10 @@ import { Cell, Pie, PieChart, ResponsiveContainer, Sector } from 'recharts';
 import {
   CARD_DESIGN_RULES,
   CardHeightUnit,
-  getBarSegmentRadiusPx,
   shouldRenderCategoryPieChart,
 } from '../../cardDesignRules';
 import { CardSize, normalizeDensity } from '../../layoutConfig';
+import { CardSegmentedBar } from './CardPrimitives';
 
 export interface CategoryBreakdownItem {
   id: string;
@@ -399,12 +399,9 @@ export const CardCategoryBreakdown: React.FC<CardCategoryBreakdownProps> = ({
       ? computeAlignedTrackPcts(rawPcts, minTrackPcts)
       : null;
 
-  const { horizontalBarHeightPx, segmentGapPx } = CARD_DESIGN_RULES.barGeometry;
-  const barHeightPx = horizontalBarHeightPx[normalizedDensity];
+  const { segmentGapPx } = CARD_DESIGN_RULES.barGeometry;
   const validSpotlightId =
     spotlightId && activeItems.some((item) => item.id === spotlightId) ? spotlightId : null;
-  const totalGapPx = Math.max(0, activeItems.length - 1) * segmentGapPx;
-  const usableBarWidthPx = containerWidth > 0 ? Math.max(0, containerWidth - totalGapPx) : 0;
 
   return (
     <div
@@ -412,47 +409,26 @@ export const CardCategoryBreakdown: React.FC<CardCategoryBreakdownProps> = ({
       data-category-breakdown="bar"
       className={clsx('w-full shrink-0 flex flex-col min-w-0', isCompact ? 'space-y-2' : 'space-y-2.5', className)}
     >
-      {/* Independently Rounded Proportional Pill Segments (exact horizontal sibling of vertical spending bars) */}
-      <div
-        className="pf-meter-bar w-full flex items-center"
-        style={{ height: `${barHeightPx}px`, gap: `${segmentGapPx}px` }}
-        role="group"
-        aria-label={`${centerLabel} breakdown`}
-      >
-        {activeItems.map((item, idx) => {
-          const pct = rawPcts[idx];
-          const isSpotlight = validSpotlightId === item.id;
-          const isGhosted = Boolean(validSpotlightId && !isSpotlight);
-          const isHoverDimmed = !validSpotlightId && Boolean(hoveredId && hoveredId !== item.id);
-          const estimatedSegWidthPx =
-            usableBarWidthPx > 0 ? Math.max(6, (pct / 100) * usableBarWidthPx) : undefined;
-          const radiusPx = getBarSegmentRadiusPx(barHeightPx, estimatedSegWidthPx);
-          return (
-            <button
-              key={item.id}
-              type="button"
-              aria-pressed={isSpotlight}
-              onMouseEnter={() => {
-                if (!validSpotlightId) setHoveredId(item.id);
-              }}
-              onMouseLeave={() => setHoveredId(null)}
-              onClick={() => {
-                setHoveredId(null);
-                setSpotlightId((curr) => (curr === item.id ? null : item.id));
-              }}
-              style={{
-                width: `${pct}%`,
-                minWidth: '6px',
-                borderRadius: `${radiusPx}px`,
-                backgroundColor: isGhosted ? 'var(--pf-bar-ghost)' : item.color,
-                opacity: isHoverDimmed ? 0.32 : 0.96,
-              }}
-              className="h-full border-0 p-0 transition-all duration-150 cursor-pointer"
-              title={`${item.label}: ${item.formattedValue ?? formatValue(item.value)} (${pct.toFixed(1)}%) — click to spotlight`}
-            />
-          );
-        })}
-      </div>
+      {/* Canonical Horizontal Segmented Bar (shared thickness, proportional radii, 3px gap, spotlight) */}
+      <CardSegmentedBar
+        items={activeItems.map((item, idx) => ({
+          id: item.id,
+          pct: rawPcts[idx],
+          color: item.color,
+          title: `${item.label}: ${item.formattedValue ?? formatValue(item.value)} (${rawPcts[idx].toFixed(1)}%) — click to spotlight`,
+        }))}
+        density={density}
+        size="standard"
+        containerWidthPx={containerWidth}
+        hoveredId={hoveredId}
+        spotlightId={validSpotlightId}
+        onHoverChange={setHoveredId}
+        onSelect={(id) => {
+          setHoveredId(null);
+          setSpotlightId((curr) => (curr === id ? null : id));
+        }}
+        ariaLabel={`${centerLabel} breakdown`}
+      />
 
       {/* Category Labels Aligned Directly Beneath the Center of Each Bar Segment */}
       <div

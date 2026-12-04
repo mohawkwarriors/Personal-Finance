@@ -6,7 +6,7 @@ import {
 import { XAxis, YAxis, Tooltip, ResponsiveContainer, BarChart, Bar } from 'recharts';
 import clsx from 'clsx';
 import { CardHeight, CardSize, getCardPadding } from '../../layoutConfig';
-import { CardMetricStrip } from '../cards/CardPrimitives';
+import { CardMetricStrip, CardProgressBar, CardSegmentedBar } from '../cards/CardPrimitives';
 import { CardCategoryBreakdown, CategoryBreakdownItem } from '../cards/CardCategoryBreakdown';
 import { cleanTransactionName, isTrueIncomeTransaction, isEligibleSpendTransaction, resolveTransactionCategory, calculateTrailingYearMonthlyBurn } from '../../lib/transactionUtils';
 import { getAccountCategory, getRealBankAssets } from '../../lib/accountClassification';
@@ -99,16 +99,20 @@ export const AssetAllocationTargetsCard: React.FC<CardProps> = ({
 
       {isH1 && (
         <div className="space-y-1 my-auto">
-          <div className="w-full h-2 rounded-full flex overflow-hidden bg-[#27272A]">
-            <div className="bg-emerald-500 h-full" style={{ width: `${usEqPct}%` }} />
-            <div className="bg-blue-500 h-full" style={{ width: `${intlPct}%` }} />
-            <div className="bg-purple-500 h-full" style={{ width: `${cashPct}%` }} />
-          </div>
-          <div className="flex justify-between text-[10px] text-[#A1A1AA]">
-            <span className="text-emerald-400">US {usEqPct}%</span>
-            <span className="text-blue-400">Intl {intlPct}%</span>
-            <span className="text-purple-400">Cash {cashPct}%</span>
-            <span className="text-emerald-400 font-medium">Synced</span>
+          <CardSegmentedBar
+            size="micro"
+            items={[
+              { id: 'us', pct: usEqPct, color: '#64B88E' },
+              { id: 'intl', pct: intlPct, color: '#5C9CE6' },
+              { id: 'cash', pct: cashPct, color: '#9B82C9' },
+            ]}
+            ariaLabel="Asset allocation"
+          />
+          <div className="flex justify-between text-[10px] text-[var(--pf-ink-muted)]">
+            <span className="text-[var(--pf-pos-ink)]">US {usEqPct}%</span>
+            <span className="text-[var(--pf-accent-ink)]">Intl {intlPct}%</span>
+            <span className="text-[var(--pf-ink-sec)]">Cash {cashPct}%</span>
+            <span className="text-[var(--pf-pos-ink)] font-medium">Synced</span>
           </div>
         </div>
       )}
@@ -120,27 +124,21 @@ export const AssetAllocationTargetsCard: React.FC<CardProps> = ({
               <span className="text-[#A1A1AA]">US Equities</span>
               <span className="text-emerald-400 font-medium">{usEqPct}% <span className="text-[#71717A]">(Tgt: 70%)</span></span>
             </div>
-            <div className="w-full h-1.5 rounded-full bg-[#27272A] overflow-hidden">
-              <div className="h-full bg-emerald-500 rounded-full" style={{ width: `${usEqPct}%` }} />
-            </div>
+            <CardProgressBar pct={usEqPct} color="var(--pf-pos)" size="micro" ariaLabel="US Equities allocation" />
           </div>
           <div className="space-y-1">
             <div className="flex justify-between text-xs">
               <span className="text-[#A1A1AA]">International Equities</span>
               <span className="text-blue-400 font-medium">{intlPct}% <span className="text-[#71717A]">(Tgt: 20%)</span></span>
             </div>
-            <div className="w-full h-1.5 rounded-full bg-[#27272A] overflow-hidden">
-              <div className="h-full bg-blue-500 rounded-full" style={{ width: `${intlPct}%` }} />
-            </div>
+            <CardProgressBar pct={intlPct} color="var(--pf-accent)" size="micro" ariaLabel="International Equities allocation" />
           </div>
           <div className="space-y-1">
             <div className="flex justify-between text-xs">
               <span className="text-[#A1A1AA]">Cash & Liquidity</span>
               <span className="text-purple-400 font-medium">{cashPct}% <span className="text-[#71717A]">(Tgt: 10%)</span></span>
             </div>
-            <div className="w-full h-1.5 rounded-full bg-[#27272A] overflow-hidden">
-              <div className="h-full bg-purple-500 rounded-full" style={{ width: `${cashPct}%` }} />
-            </div>
+            <CardProgressBar pct={cashPct} color="#9B82C9" size="micro" ariaLabel="Cash and Liquidity allocation" />
           </div>
         </div>
       )}
@@ -157,8 +155,8 @@ export const AssetAllocationTargetsCard: React.FC<CardProps> = ({
                 <XAxis dataKey="cat" tick={{ fill: '#A1A1AA', fontSize: 10 }} axisLine={false} tickLine={false} />
                 <YAxis width={38} tick={{ fill: '#71717A', fontSize: 9 }} tickFormatter={(v) => `${v}%`} axisLine={false} tickLine={false} />
                 <Tooltip cursor={false} content={<CustomTooltip suffix="%" />} />
-                <Bar dataKey="actual" name="Actual" fill="#10B981" radius={[4, 4, 0, 0]} activeBar isAnimationActive={false} />
-                <Bar dataKey="target" name="Target" fill="var(--pf-chart-benchmark)" radius={[4, 4, 0, 0]} activeBar isAnimationActive={false} />
+                <Bar dataKey="actual" name="Actual" fill="var(--pf-pos)" radius={[4, 4, 4, 4]} activeBar isAnimationActive={false} />
+                <Bar dataKey="target" name="Target" fill="var(--pf-chart-benchmark)" radius={[4, 4, 4, 4]} activeBar isAnimationActive={false} />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -270,7 +268,7 @@ export const DividendCalendarCard: React.FC<CardProps> = ({
                 <XAxis dataKey="q" tick={{ fill: '#A1A1AA', fontSize: 10 }} axisLine={false} tickLine={false} />
                 <YAxis width={42} tick={{ fill: '#71717A', fontSize: 9 }} tickFormatter={(v) => `$${v}`} axisLine={false} tickLine={false} />
                 <Tooltip cursor={false} content={<CustomTooltip prefix="$" />} />
-                <Bar dataKey="amount" name="Dividends" fill="#F59E0B" radius={[4, 4, 0, 0]} activeBar isAnimationActive={false} />
+                <Bar dataKey="amount" name="Dividends" fill="var(--pf-ochre)" radius={[4, 4, 4, 4]} activeBar isAnimationActive={false} />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -781,9 +779,12 @@ export const TaxWithholdingTrackerCard: React.FC<CardProps> = ({
               <span className="text-[#A1A1AA] truncate">Net Deposited (${displayNet.toLocaleString(undefined, { maximumFractionDigits: 0 })})</span>
               <span className="text-emerald-400 font-semibold shrink-0">77.3% Take-Home</span>
             </div>
-            <div className="w-full h-2 rounded-full bg-[#27272A] overflow-hidden">
-              <div className="h-full bg-emerald-500 rounded-full" style={{ width: '77.3%' }} />
-            </div>
+            <CardProgressBar
+              pct={77.3}
+              color="var(--pf-pos)"
+              size="standard"
+              ariaLabel="Net paycheck take-home share"
+            />
           </div>
         </div>
       )}
@@ -842,10 +843,14 @@ export const IncomeDiversificationCard: React.FC<CardProps> = ({
 
       {isH1 && (
         <div className="space-y-1 my-auto min-w-0">
-          <div className="w-full h-2 flex gap-[2px]">
-            {salaryPct > 0 && <div className="h-full rounded-[2px]" style={{ width: `${salaryPct}%`, backgroundColor: '#64B88E' }} />}
-            {passivePct > 0 && <div className="h-full rounded-[2px]" style={{ width: `${passivePct}%`, backgroundColor: '#5C9CE6' }} />}
-          </div>
+          <CardSegmentedBar
+            size="micro"
+            items={[
+              { id: 'salary', pct: salaryPct, color: '#64B88E' },
+              { id: 'passive', pct: passivePct, color: '#5C9CE6' },
+            ]}
+            ariaLabel="Income diversification"
+          />
           <div className="flex justify-between gap-2 text-[10px] text-[var(--pf-ink-muted)] min-w-0">
             <span className="text-[var(--pf-pos-ink)] truncate">Salary ({salaryPct}%)</span>
             <span className="text-[var(--pf-accent-ink)] shrink-0">Passive ({passivePct}%)</span>
@@ -970,11 +975,15 @@ export const PaycheckSplitterCard: React.FC<CardProps> = ({
 
       {isH1 && (
         <div className="space-y-1 my-auto min-w-0">
-          <div className="w-full h-2 flex gap-[2px]">
-            {needsPct > 0 && <div className="h-full rounded-[2px]" style={{ width: `${needsPct}%`, backgroundColor: '#5C9CE6' }} />}
-            {wantsPct > 0 && <div className="h-full rounded-[2px]" style={{ width: `${wantsPct}%`, backgroundColor: '#9B82C9' }} />}
-            {savePct > 0 && <div className="h-full rounded-[2px]" style={{ width: `${savePct}%`, backgroundColor: '#64B88E' }} />}
-          </div>
+          <CardSegmentedBar
+            size="micro"
+            items={[
+              { id: 'needs', pct: needsPct, color: '#5C9CE6' },
+              { id: 'wants', pct: wantsPct, color: '#9B82C9' },
+              { id: 'save', pct: savePct, color: '#64B88E' },
+            ]}
+            ariaLabel="Paycheck split"
+          />
           <div className="flex justify-between gap-1 text-[10px] text-[var(--pf-ink-muted)] min-w-0 tabular-nums">
             <span className="text-[var(--pf-accent-ink)] truncate">Needs {needsPct}%</span>
             <span className="text-[var(--pf-ink-sec)] truncate">Wants {wantsPct}%</span>

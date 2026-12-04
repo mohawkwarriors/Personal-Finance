@@ -44,7 +44,7 @@ import { CardHeight, CardSize, getCardPadding as getGlobalCardPadding, getKpiAmo
 import { getAccountCategory, getAccountOwnership, isAssetAccount, isLiabilityAccount, AccountClassificationMap, AccountOwnershipMap } from '../lib/accountClassification';
 import { aggregateAccountSnapshots, makeCurrencyAxisFormatter } from '../lib/chartPlottingUtils';
 import { GraphToggleChip, SegmentedPillControl } from './SegmentedPillControl';
-import { CardMetricStrip } from './cards/CardPrimitives';
+import { CardMetricStrip, CardSegmentedBar } from './cards/CardPrimitives';
 import { InlineCategoryPillRail, getShortCategoryLabel } from './cards/InlineCategoryPillRail';
 import { useChartReplayWave } from '../lib/motionConfig';
 const lazyNamed = <T extends React.ComponentType<any>>(
@@ -1902,24 +1902,22 @@ const SpendCategoryBreakdownCardComponent: React.FC<{
                   })}
                 </div>
 
-                <div className="w-full h-2.5 rounded-full overflow-hidden flex bg-[var(--pf-surface-alt)] gap-0.5 shrink-0">
-                  {props.spendingData.map((entry, idx) => {
+                <CardSegmentedBar
+                  items={props.spendingData.map((entry, idx) => {
                     const pct = props.totalSpending > 0 ? (entry.value / props.totalSpending) * 100 : 0;
-                    const isHovered = hoveredCategory === entry.name;
-                    return (
-                      <button
-                        key={entry.name}
-                        type="button"
-                        aria-label={`${entry.name}: $${entry.value.toLocaleString()} (${pct.toFixed(0)}%)`}
-                        aria-pressed={isHovered}
-                        style={{ width: `${pct}%`, backgroundColor: getCategoryPieColor(entry.name, idx) }}
-                        className="h-full hover:opacity-80 transition-opacity cursor-pointer border-0 p-0"
-                        title={`${entry.name}: $${entry.value} (${pct.toFixed(0)}%)`}
-                        onClick={() => setHoveredCategory(isHovered ? null : entry.name)}
-                      />
-                    );
+                    return {
+                      id: entry.name,
+                      pct,
+                      color: getCategoryPieColor(entry.name, idx),
+                      title: `${entry.name}: $${entry.value} (${pct.toFixed(0)}%)`,
+                      ariaLabel: `${entry.name}: $${entry.value.toLocaleString()} (${pct.toFixed(0)}%)`,
+                    };
                   })}
-                </div>
+                  size="micro"
+                  hoveredId={hoveredCategory}
+                  onSelect={(name) => setHoveredCategory(hoveredCategory === name ? null : name)}
+                  ariaLabel="Monthly spending by category"
+                />
               </div>
             ) : (() => {
               const defaultVisibleCount = isH2 ? 4 : isH4 ? 6 : 5;
@@ -3975,8 +3973,8 @@ export function renderCardComponent(
       const earnerKey = isSaahir ? 'saahir' : 'yasmeen';
       const earnerName = isSaahir ? 'Saahir' : 'Yasmeen';
       const orgName = isSaahir ? 'Tech Corp' : 'Medical Group';
-      const themeColor = isSaahir ? '#10B981' : '#6366F1';
-      const badgeClass = 'bg-zinc-800/70 text-zinc-300 border-white/[0.06]';
+      const themeColor = isSaahir ? 'var(--pf-pos)' : '#9B82C9';
+      const badgeClass = 'bg-[var(--pf-surface-alt)] text-[var(--pf-ink-sec)] border-[var(--pf-border)]';
       const textAccent = 'text-emerald-400';
 
       const accountsList = props.accounts || [];
@@ -4113,14 +4111,14 @@ export function renderCardComponent(
             <div className={clsx("w-full md:h-auto md:flex-1 relative min-w-0", isH2 ? "h-[110px] md:min-h-[48px] my-1" : "h-[150px] md:min-h-[65px] my-2")}>
               <ResponsiveContainer width="100%" height="100%" debounce={60}>
                 <BarChart data={chartData} margin={{ top: 6, right: 6, left: 0, bottom: 0 }}>
-                  <XAxis dataKey="month" stroke="#27272A" tick={{ fill: '#A1A1AA', fontSize: 10 }} axisLine={false} tickLine={false} />
-                  <YAxis width={42} stroke="#27272A" tick={{ fill: '#71717A', fontSize: 9 }} tickFormatter={salaryYAxisFormatter} axisLine={false} tickLine={false} />
+                  <XAxis dataKey="month" stroke="var(--pf-border)" tick={{ fill: 'var(--pf-ink-muted)', fontSize: 10 }} axisLine={false} tickLine={false} />
+                  <YAxis width={42} stroke="var(--pf-border)" tick={{ fill: 'var(--pf-ink-muted)', fontSize: 9 }} tickFormatter={salaryYAxisFormatter} axisLine={false} tickLine={false} />
                   <Tooltip
                     cursor={false}
-                    contentStyle={{ backgroundColor: '#18181B', border: '1px solid #27272A', borderRadius: '8px', color: '#F4F4F5' }}
+                    contentStyle={{ backgroundColor: 'var(--pf-surface)', border: '1px solid var(--pf-border-strong)', borderRadius: '10px', color: 'var(--pf-ink)', fontSize: '12px' }}
                     formatter={(val: number) => [`$${Number(val).toLocaleString()}`, `${earnerName} Inflow`]}
                   />
-                  <Bar dataKey="amount" fill={themeColor} radius={[4, 4, 0, 0]} activeBar isAnimationActive={false} />
+                  <Bar dataKey="amount" fill={themeColor} radius={[4, 4, 4, 4]} activeBar isAnimationActive={false} />
                 </BarChart>
               </ResponsiveContainer>
             </div>

@@ -5,7 +5,7 @@ import {
 } from 'lucide-react';
 import clsx from 'clsx';
 import { CardHeight, CardSize, getCardPadding } from '../../layoutConfig';
-import { CardMetricStrip, SegmentedPillControl } from '../cards/CardPrimitives';
+import { CardMetricStrip, CardProgressBar, CardSegmentedBar, SegmentedPillControl } from '../cards/CardPrimitives';
 import { CardCategoryBreakdown, CategoryBreakdownItem } from '../cards/CardCategoryBreakdown';
 import { calculateCategorySpending, calculateTrailingYearMonthlyBurn, cleanTransactionName, isTrueIncomeTransaction, isEligibleSpendTransaction } from '../../lib/transactionUtils';
 
@@ -93,7 +93,7 @@ export const CategoryBudgetGuardCard: React.FC<CardProps> = ({
     return map;
   }, [trailingBurn]);
 
-  const catColors = ['#F97316', '#10B981', '#EF4444', '#06B6D4', '#8B5CF6', '#F59E0B', '#3B82F6'];
+  const catColors = ['#D9A760', '#64B88E', '#E07A70', '#5C9CE6', '#9B82C9', '#C88B6E', '#5EADA0'];
   const maxCategoryCount = isH4 ? 7 : isH3 ? 4 : 3;
   const categories = Object.keys(catSpendMap).length > 0
     ? Object.entries(catSpendMap).slice(0, maxCategoryCount).map(([name, spent], idx) => {
@@ -118,11 +118,11 @@ export const CategoryBudgetGuardCard: React.FC<CardProps> = ({
         };
       })
     : (isSimpleFinConnected ? [] : [
-        { id: 'cat-1', name: 'Dining & Takeout', spent: 680, cap: 750, capExact: 750, pacing: 90.7, daysPct: 83.3, overPaced: true, buffer: -55, color: '#F97316' },
-        { id: 'cat-2', name: 'Groceries & Household', spent: 510, cap: 650, capExact: 650, pacing: 78.5, daysPct: 83.3, overPaced: false, buffer: 32, color: '#10B981' },
-        { id: 'cat-3', name: 'Shopping & Tech', spent: 420, cap: 400, capExact: 400, pacing: 105.0, daysPct: 83.3, overPaced: true, buffer: -87, color: '#EF4444' },
-        { id: 'cat-4', name: 'Entertainment & Outings', spent: 180, cap: 250, capExact: 250, pacing: 72.0, daysPct: 83.3, overPaced: false, buffer: 28, color: '#06B6D4' },
-        { id: 'cat-5', name: 'Personal Care & Wellness', spent: 140, cap: 180, capExact: 180, pacing: 77.8, daysPct: 83.3, overPaced: false, buffer: 10, color: '#8B5CF6' },
+        { id: 'cat-1', name: 'Dining & Takeout', spent: 680, cap: 750, capExact: 750, pacing: 90.7, daysPct: 83.3, overPaced: true, buffer: -55, color: '#D9A760' },
+        { id: 'cat-2', name: 'Groceries & Household', spent: 510, cap: 650, capExact: 650, pacing: 78.5, daysPct: 83.3, overPaced: false, buffer: 32, color: '#64B88E' },
+        { id: 'cat-3', name: 'Shopping & Tech', spent: 420, cap: 400, capExact: 400, pacing: 105.0, daysPct: 83.3, overPaced: true, buffer: -87, color: '#E07A70' },
+        { id: 'cat-4', name: 'Entertainment & Outings', spent: 180, cap: 250, capExact: 250, pacing: 72.0, daysPct: 83.3, overPaced: false, buffer: 28, color: '#5C9CE6' },
+        { id: 'cat-5', name: 'Personal Care & Wellness', spent: 140, cap: 180, capExact: 180, pacing: 77.8, daysPct: 83.3, overPaced: false, buffer: 10, color: '#9B82C9' },
       ]);
 
   const totalSpentExact = categories.reduce((sum, c) => sum + c.spent, 0);
@@ -201,9 +201,12 @@ export const CategoryBudgetGuardCard: React.FC<CardProps> = ({
               <span className="text-[#A1A1AA] truncate">Buffer:</span>
               <span className="text-emerald-400 font-semibold shrink-0 tabular-nums">${Math.max(0, totalRemaining / Math.max(1, daysInMonth - dayOfMonth)).toFixed(0)}/day</span>
             </div>
-            <div className="w-full bg-[#27272A] h-1.5 rounded-full overflow-hidden">
-              <div className="bg-gradient-to-r from-emerald-500 via-amber-500 to-rose-500 h-full rounded-full" style={{ width: `${Math.min(100, totalPct)}%` }} />
-            </div>
+            <CardProgressBar
+              pct={Math.min(100, totalPct)}
+              color={totalPct > 100 ? 'var(--pf-neg)' : totalPct > daysPct ? 'var(--pf-ochre)' : 'var(--pf-pos)'}
+              size="micro"
+              ariaLabel="Budget cap consumption"
+            />
           </div>
           <span className="hidden @card-std:inline text-xs font-semibold text-emerald-400 shrink-0">{categories.length} tracked</span>
         </div>
@@ -220,15 +223,12 @@ export const CategoryBudgetGuardCard: React.FC<CardProps> = ({
                   ${Math.round(cat.spent).toLocaleString()} / ${cat.cap.toLocaleString()}
                 </span>
               </div>
-              <div className="w-full bg-[#27272A] h-1.5 rounded-full overflow-hidden">
-                <div
-                  className="h-full rounded-full transition-all duration-500"
-                  style={{
-                    width: `${Math.min(100, cat.pacing)}%`,
-                    backgroundColor: cat.pacing > 100 ? '#EF4444' : cat.pacing > daysPct ? '#F59E0B' : cat.color
-                  }}
-                />
-              </div>
+              <CardProgressBar
+                pct={Math.min(100, cat.pacing)}
+                color={cat.pacing > 100 ? 'var(--pf-neg)' : cat.pacing > daysPct ? 'var(--pf-ochre)' : cat.color}
+                size="micro"
+                ariaLabel={`${cat.name} budget pacing`}
+              />
             </div>
           ))}
         </div>
@@ -339,11 +339,15 @@ export const BudgetRule503020Card: React.FC<CardProps> = ({
 
       {isH1 ? (
         <div className="my-auto space-y-1 min-w-0">
-          <div className="w-full h-2 flex gap-[2px]">
-            {needsPct > 0 && <div style={{ width: `${needsPct}%`, backgroundColor: '#5C9CE6' }} className="h-full rounded-[2px] transition-all" />}
-            {wantsPct > 0 && <div style={{ width: `${wantsPct}%`, backgroundColor: '#C88B6E' }} className="h-full rounded-[2px] transition-all" />}
-            {savePct > 0 && <div style={{ width: `${savePct}%`, backgroundColor: '#64B88E' }} className="h-full rounded-[2px] transition-all" />}
-          </div>
+          <CardSegmentedBar
+            size="micro"
+            items={[
+              { id: 'needs', pct: needsPct, color: '#5C9CE6' },
+              { id: 'wants', pct: wantsPct, color: '#C88B6E' },
+              { id: 'save', pct: savePct, color: '#64B88E' },
+            ]}
+            ariaLabel="50/30/20 budget split"
+          />
           <div className="flex justify-between gap-1 text-[10px] tabular-nums min-w-0">
             <span className="text-[var(--pf-accent-ink)] truncate">Needs {needsPct}%</span>
             <span className="text-[var(--pf-ochre-ink)] truncate">Wants {wantsPct}%</span>
@@ -570,9 +574,12 @@ export const SinkingFundsPlannerCard: React.FC<CardProps> = ({
       </div>
 
       <div className={clsx("md:my-auto min-w-0", isH1 ? "space-y-1 py-0.5" : "space-y-2 py-2")}>
-        <div className={clsx("w-full bg-[#27272A] rounded-full overflow-hidden", isH1 ? "h-1.5" : "h-2.5")}>
-          <div className="bg-emerald-500 h-full rounded-full transition-all" style={{ width: `${Math.min(100, fundedPct)}%` }} />
-        </div>
+        <CardProgressBar
+          pct={Math.min(100, fundedPct)}
+          color="var(--pf-pos)"
+          size={isH1 ? 'micro' : 'standard'}
+          ariaLabel="Sinking fund progress"
+        />
         <div className="flex justify-between gap-2 text-[10px] @card-std:text-[11px] text-[#A1A1AA] min-w-0 tabular-nums">
           <span className="truncate">${displaySaved.toLocaleString()} saved</span>
           <span className="shrink-0 whitespace-nowrap">${Math.max(0, targetTotal - displaySaved).toLocaleString()} target</span>

@@ -8,7 +8,7 @@ import {
   getCardPadding,
   normalizeDensity,
 } from '../../layoutConfig';
-import { CardMetricStrip, SegmentedPillControl } from '../cards/CardPrimitives';
+import { CardMetricStrip, CardSegmentedBar, SegmentedPillControl } from '../cards/CardPrimitives';
 import {
   calculateCategorySpendingInWindow,
   calculateInvestmentCashflow,
@@ -1245,30 +1245,28 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
                 <div className="w-full flex-1 min-h-0 overflow-hidden flex flex-col justify-between gap-1.5 pt-0.5">
                   {/* Compact Flow Summary Strip */}
                   <div className="flex items-center gap-2 shrink-0">
-                    <div className="flex-1 h-1.5 rounded-full overflow-hidden flex gap-0.5 bg-[var(--pf-surface-alt)]">
-                      {inflowItems.map((item) => (
-                        <div
-                          key={`tab_inbar_${item.id}`}
-                          style={{ width: `${Math.max(3, item.pct)}%`, backgroundColor: item.color }}
-                          className={clsx(
-                            'h-full rounded-xs transition-opacity',
-                            hoveredNodeId && hoveredNodeId !== item.id ? 'opacity-30' : 'opacity-95'
-                          )}
-                        />
-                      ))}
-                    </div>
-                    <div className="flex-1 h-1.5 rounded-full overflow-hidden flex gap-0.5 bg-[var(--pf-surface-alt)]">
-                      {outflowItems.map((item) => (
-                        <div
-                          key={`tab_outbar_${item.id}`}
-                          style={{ width: `${Math.max(2.5, item.pct)}%`, backgroundColor: item.color }}
-                          className={clsx(
-                            'h-full rounded-xs transition-opacity',
-                            hoveredNodeId && hoveredNodeId !== item.id ? 'opacity-30' : 'opacity-95'
-                          )}
-                        />
-                      ))}
-                    </div>
+                    <CardSegmentedBar
+                      className="flex-1"
+                      size="micro"
+                      hoveredId={hoveredNodeId}
+                      items={inflowItems.map((item) => ({
+                        id: item.id,
+                        pct: Math.max(3, item.pct),
+                        color: item.color,
+                      }))}
+                      ariaLabel="Inflow summary"
+                    />
+                    <CardSegmentedBar
+                      className="flex-1"
+                      size="micro"
+                      hoveredId={hoveredNodeId}
+                      items={outflowItems.map((item) => ({
+                        id: item.id,
+                        pct: Math.max(2.5, item.pct),
+                        color: item.color,
+                      }))}
+                      ariaLabel="Outflow summary"
+                    />
                   </div>
 
                   {/* 2-Column Side-by-Side Inflows & Outflows (fits cleanly inside fixed H2-H4 tablet card heights) */}

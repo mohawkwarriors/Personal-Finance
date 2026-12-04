@@ -8,7 +8,7 @@ import {
 import { ResponsiveContainer, PieChart, Pie, Cell, Sector } from 'recharts';
 import clsx from 'clsx';
 import { CardHeight, CardSize, getCardPadding, getKpiAmountOffsetClass, getKpiHeroSizeClass, normalizeDensity } from '../../layoutConfig';
-import { CardMetricStrip, SegmentedPillControl } from '../cards/CardPrimitives';
+import { CardMetricStrip, CardProgressBar, CardSegmentedBar, SegmentedPillControl } from '../cards/CardPrimitives';
 import { CurrencyDisplay } from '../CurrencyDisplay';
 
 interface CardProps {
@@ -400,9 +400,12 @@ export const ZakatStatPacingCard: React.FC<CardProps> = ({
         <div className="sm:hidden text-[10px] leading-tight text-[var(--pf-ink-muted)] tabular-nums truncate mb-1">
           {paidPct}% · of ${annualObligation.toFixed(0)}
         </div>
-        <div className="w-full h-1.5 bg-[#27272A] rounded-full overflow-hidden">
-          <div className="pf-meter-bar h-full bg-indigo-500 rounded-full transition-all" style={{ width: `${paidPct}%` }} />
-        </div>
+        <CardProgressBar
+          pct={paidPct}
+          color="#9B82C9"
+          size={isH1 ? 'micro' : 'standard'}
+          ariaLabel="Zakat paid progress"
+        />
       </div>
 
       {!isH1 && (
@@ -862,12 +865,12 @@ export const ZakatCalculatorCard: React.FC<CardProps> = ({
                         {nisabThreshold > 0 ? (netZakatableWealth / nisabThreshold).toFixed(1) : '0.0'}x
                       </span>
                     </div>
-                    <div className="w-full h-1.5 bg-[#27272A] rounded-full overflow-hidden">
-                      <div
-                        className="pf-meter-bar h-full bg-emerald-500 rounded-full"
-                        style={{ width: `${Math.min(100, nisabThreshold > 0 ? (netZakatableWealth / nisabThreshold) * 100 : 0)}%` }}
-                      />
-                    </div>
+                    <CardProgressBar
+                      pct={Math.min(100, nisabThreshold > 0 ? (netZakatableWealth / nisabThreshold) * 100 : 0)}
+                      color="var(--pf-pos)"
+                      size="micro"
+                      ariaLabel="Net zakatable wealth versus Nisab threshold"
+                    />
                   </div>
                 )}
               </div>
@@ -1232,20 +1235,22 @@ export const ZakatAssetBreakdownChartCard: React.FC<CardProps> = ({
             ]}
           />
           {/* Horizontal segmented bar */}
-          <div className="w-full h-1.5 rounded-full overflow-hidden flex bg-[var(--pf-surface-alt)] gap-0.5 shrink-0">
-            {pieData.map((entry) => {
+          <CardSegmentedBar
+            size="micro"
+            items={(() => {
               const total = pieData.reduce((acc, curr) => acc + curr.value, 0);
-              const pct = total > 0 ? (entry.value / total) * 100 : 0;
-              return (
-                <div
-                  key={entry.name}
-                  style={{ width: `${pct}%`, backgroundColor: entry.color }}
-                  className="h-full"
-                  title={`${entry.name}: $${entry.value.toLocaleString()} (${pct.toFixed(0)}%)`}
-                />
-              );
-            })}
-          </div>
+              return pieData.map((entry) => {
+                const pct = total > 0 ? (entry.value / total) * 100 : 0;
+                return {
+                  id: entry.name,
+                  pct,
+                  color: entry.color,
+                  title: `${entry.name}: $${entry.value.toLocaleString()} (${pct.toFixed(0)}%)`,
+                };
+              });
+            })()}
+            ariaLabel="Zakatable asset composition"
+          />
         </div>
       ) : isMobileEffective ? (
         /* MOBILE VIEW: Unified Interactive Donut + Hairline Legend (including restored Liabilities Offset) */

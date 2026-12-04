@@ -11,6 +11,7 @@ import { getAccountCategory, getEffectiveCreditLimit } from '../../lib/accountCl
 import { loadRentalProperties, calculateRentalMetrics } from '../../lib/rentalStorage';
 import { RentalProperty } from '../../types/rental';
 import { CurrencyDisplay, formatCompactBalance } from '../CurrencyDisplay';
+import { CardProgressBar } from '../cards/CardPrimitives';
 
 export interface GroupedCardProps {
   cardHeight?: CardHeight;
@@ -136,17 +137,13 @@ export const GroupedCreditCardsCard: React.FC<GroupedCardProps> = React.memo(fun
                 {formatCompactBalance(availableCredit)} avail
               </span>
             </div>
-            <div className="w-full h-1 rounded-full bg-[var(--pf-surface-alt)] overflow-hidden">
-              <div className="pf-meter-bar w-full h-full">
-                <div
-                  className={clsx(
-                    "w-full h-full rounded-full origin-left transition-transform duration-[350ms] ease-[var(--pf-ease-spring-meter)]",
-                    utilization < 10 ? "bg-[var(--pf-pos)]" : utilization < 30 ? "bg-[var(--pf-accent)]" : "bg-[var(--pf-ochre)]"
-                  )}
-                  style={{ transform: `scaleX(${Math.min(1, Math.max(0.02, utilization / 100))})` }}
-                />
-              </div>
-            </div>
+            <CardProgressBar
+              pct={utilization}
+              color={utilization < 10 ? 'var(--pf-pos)' : utilization < 30 ? 'var(--pf-accent)' : 'var(--pf-ochre)'}
+              size="micro"
+              animated
+              ariaLabel="Credit utilization"
+            />
           </div>
         </>
       ) : (
@@ -167,17 +164,13 @@ export const GroupedCreditCardsCard: React.FC<GroupedCardProps> = React.memo(fun
 
           {/* Utilization Bar */}
           <div className="mt-2 mb-1 shrink-0">
-            <div className="w-full h-1.5 rounded-full bg-[var(--pf-surface-alt)] overflow-hidden">
-              <div className="pf-meter-bar w-full h-full">
-                <div
-                  className={clsx(
-                    "w-full h-full rounded-full origin-left transition-transform duration-[350ms] ease-[var(--pf-ease-spring-meter)]",
-                    utilization < 10 ? "bg-[var(--pf-pos)]" : utilization < 30 ? "bg-[var(--pf-accent)]" : "bg-[var(--pf-ochre)]"
-                  )}
-                  style={{ transform: `scaleX(${Math.min(1, Math.max(0.02, utilization / 100))})` }}
-                />
-              </div>
-            </div>
+            <CardProgressBar
+              pct={utilization}
+              color={utilization < 10 ? 'var(--pf-pos)' : utilization < 30 ? 'var(--pf-accent)' : 'var(--pf-ochre)'}
+              size="standard"
+              animated
+              ariaLabel="Credit utilization"
+            />
           </div>
 
           {/* Individual Card Breakdown (for H2, H3, H4) */}
