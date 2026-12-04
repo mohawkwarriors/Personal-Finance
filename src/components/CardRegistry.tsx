@@ -772,10 +772,10 @@ const SpendTrendOverlaysCard: React.FC<{
                   {activeMonthRow.month}: ${Math.round(Number(activeMonthRow.current) || 0).toLocaleString()}
                 </span>
                 {' · '}
-                {(activeMonthRow.rankedCategories || []).length} {(activeMonthRow.rankedCategories || []).length === 1 ? 'category' : 'categories'}
+                {(activeMonthRow.rankedCategories || []).length} {(activeMonthRow.rankedCategories || []).length === 1 ? 'cat' : 'cats'}
                 {(activeMonthRow.rankedCategories || []).length > CARD_DESIGN_RULES.spendingTrendChart.topCategoryCount && (
                   <span className="text-[var(--pf-pos-ink)]">
-                    {' '}(+{(activeMonthRow.rankedCategories || []).length - CARD_DESIGN_RULES.spendingTrendChart.topCategoryCount} expanded)
+                    {' · +'}{(activeMonthRow.rankedCategories || []).length - CARD_DESIGN_RULES.spendingTrendChart.topCategoryCount} expanded
                   </span>
                 )}
               </p>
@@ -838,7 +838,7 @@ const SpendTrendOverlaysCard: React.FC<{
         />
       ) : (
         <>
-          <div data-chart-wave={spendChartWave} className="w-full h-[185px] md:h-auto md:flex-1 md:min-h-[72px] relative min-w-0">
+          <div data-chart-wave={spendChartWave} className="w-full h-[185px] md:h-auto md:flex-1 md:min-h-[72px] relative z-30 min-w-0">
             <ResponsiveContainer width="100%" height="100%" debounce={60}>
               <BarChart
                 data={stackedData}
@@ -885,6 +885,8 @@ const SpendTrendOverlaysCard: React.FC<{
                 />
                 <Tooltip
                   cursor={false}
+                  position={{ y: 2 }}
+                  wrapperStyle={{ zIndex: 40, pointerEvents: 'none' }}
                   content={({ active, payload, label }) => {
                     if (!active || !payload || payload.length === 0) return null;
                     const row = payload[0]?.payload;
@@ -900,10 +902,16 @@ const SpendTrendOverlaysCard: React.FC<{
                           ? ranked.filter((seg) => !monthTopSet.has(seg.category))
                           : ranked.filter((seg) => seg.category === spotlightCategory);
                       const headerAmount = displaySegments.reduce((sum, seg) => sum + seg.amount, 0);
+                      const useTwoColSpot = displaySegments.length > 4;
 
                       return (
-                        <div className="bg-[var(--pf-surface)] border border-[var(--pf-border-strong)] rounded-xl px-3 py-2 shadow-xl text-xs min-w-[175px] max-w-[240px]">
-                          <div className="flex items-center justify-between gap-3 pb-1.5 mb-1.5 border-b border-[var(--pf-border)]">
+                        <div
+                          className={clsx(
+                            'bg-[var(--pf-surface)] border border-[var(--pf-border-strong)] rounded-xl px-2.5 py-2 shadow-xl text-xs',
+                            useTwoColSpot ? 'min-w-[260px] max-w-[330px]' : 'min-w-[175px] max-w-[240px]'
+                          )}
+                        >
+                          <div className="flex items-center justify-between gap-3 pb-1 mb-1 border-b border-[var(--pf-border)]">
                             <span className="font-semibold text-[var(--pf-ink)] truncate">
                               {label} · {getShortCategoryLabel(spotlightCategory)}
                             </span>
@@ -912,12 +920,12 @@ const SpendTrendOverlaysCard: React.FC<{
                             </span>
                           </div>
                           {displaySegments.length > 0 ? (
-                            <div className="space-y-1">
+                            <div className={useTwoColSpot ? 'grid grid-cols-2 gap-x-3 gap-y-0.5 text-[11px]' : 'space-y-1'}>
                               {displaySegments.map((seg) => (
-                                <div key={seg.category} className="flex items-center justify-between gap-2.5">
+                                <div key={seg.category} className="flex items-center justify-between gap-2 min-w-0">
                                   <span className="flex items-center gap-1.5 min-w-0">
                                     <span
-                                      className="w-2 h-2 rounded-full shrink-0"
+                                      className="w-1.5 h-1.5 rounded-full shrink-0"
                                       style={{ backgroundColor: seg.color }}
                                     />
                                     <span className="text-[var(--pf-ink-sec)] truncate">
@@ -925,10 +933,12 @@ const SpendTrendOverlaysCard: React.FC<{
                                     </span>
                                   </span>
                                   <span className="tabular-nums font-medium text-[var(--pf-ink)] shrink-0">
-                                    ${Math.round(seg.amount).toLocaleString()}{' '}
-                                    <span className="text-[10px] text-[var(--pf-ink-muted)]">
-                                      ({Math.round(seg.pct)}%)
-                                    </span>
+                                    ${Math.round(seg.amount).toLocaleString()}
+                                    {!useTwoColSpot && (
+                                      <span className="text-[10px] text-[var(--pf-ink-muted)]">
+                                        {' '}({Math.round(seg.pct)}%)
+                                      </span>
+                                    )}
                                   </span>
                                 </div>
                               ))}
@@ -944,10 +954,16 @@ const SpendTrendOverlaysCard: React.FC<{
 
                     const topSegments = ranked.filter((seg) => monthTopSet.has(seg.category));
                     const expandedOtherSegments = ranked.filter((seg) => !monthTopSet.has(seg.category));
+                    const useTwoColOther = expandedOtherSegments.length > 4;
 
                     return (
-                      <div className="bg-[var(--pf-surface)] border border-[var(--pf-border-strong)] rounded-xl px-3 py-2 shadow-xl text-xs min-w-[185px] max-w-[248px]">
-                        <div className="flex items-center justify-between gap-3 pb-1.5 mb-1.5 border-b border-[var(--pf-border)]">
+                      <div
+                        className={clsx(
+                          'bg-[var(--pf-surface)] border border-[var(--pf-border-strong)] rounded-xl px-2.5 py-2 shadow-xl text-xs',
+                          useTwoColOther ? 'min-w-[265px] max-w-[335px]' : 'min-w-[185px] max-w-[248px]'
+                        )}
+                      >
+                        <div className="flex items-center justify-between gap-3 pb-1 mb-1 border-b border-[var(--pf-border)]">
                           <span className="font-semibold text-[var(--pf-ink)] truncate">
                             {label} Breakdown
                           </span>
@@ -955,7 +971,7 @@ const SpendTrendOverlaysCard: React.FC<{
                             ${Math.round(total).toLocaleString()}
                           </span>
                         </div>
-                        <div className="space-y-1">
+                        <div className="space-y-0.5">
                           {topSegments.map((seg) => (
                             <div key={seg.category} className="flex items-center justify-between gap-2.5">
                               <span className="flex items-center gap-1.5 min-w-0">
@@ -977,29 +993,33 @@ const SpendTrendOverlaysCard: React.FC<{
                           ))}
                         </div>
                         {expandedOtherSegments.length > 0 && (
-                          <div className="mt-1.5 pt-1.5 border-t border-[var(--pf-border)] space-y-1">
+                          <div className="mt-1.5 pt-1 border-t border-[var(--pf-border)] space-y-1">
                             <div className="text-[10px] uppercase tracking-wider text-[var(--pf-ink-muted)] font-medium">
                               Other Categories ({expandedOtherSegments.length})
                             </div>
-                            {expandedOtherSegments.map((seg) => (
-                              <div key={seg.category} className="flex items-center justify-between gap-2.5">
-                                <span className="flex items-center gap-1.5 min-w-0">
-                                  <span
-                                    className="w-2 h-2 rounded-full shrink-0"
-                                    style={{ backgroundColor: seg.color }}
-                                  />
-                                  <span className="text-[var(--pf-ink-sec)] truncate">
-                                    {getShortCategoryLabel(seg.category)}
+                            <div className={useTwoColOther ? 'grid grid-cols-2 gap-x-3 gap-y-0.5 text-[11px]' : 'space-y-0.5 text-[11px]'}>
+                              {expandedOtherSegments.map((seg) => (
+                                <div key={seg.category} className="flex items-center justify-between gap-1.5 min-w-0">
+                                  <span className="flex items-center gap-1.5 min-w-0">
+                                    <span
+                                      className="w-1.5 h-1.5 rounded-full shrink-0"
+                                      style={{ backgroundColor: seg.color }}
+                                    />
+                                    <span className="text-[var(--pf-ink-sec)] truncate">
+                                      {getShortCategoryLabel(seg.category)}
+                                    </span>
                                   </span>
-                                </span>
-                                <span className="tabular-nums text-[var(--pf-ink-sec)] shrink-0">
-                                  ${Math.round(seg.amount).toLocaleString()}{' '}
-                                  <span className="text-[10px] text-[var(--pf-ink-muted)]">
-                                    ({Math.round(seg.pct)}%)
+                                  <span className="tabular-nums text-[var(--pf-ink-sec)] shrink-0">
+                                    ${Math.round(seg.amount).toLocaleString()}
+                                    {!useTwoColOther && (
+                                      <span className="text-[10px] text-[var(--pf-ink-muted)]">
+                                        {' '}({Math.round(seg.pct)}%)
+                                      </span>
+                                    )}
                                   </span>
-                                </span>
-                              </div>
-                            ))}
+                                </div>
+                              ))}
+                            </div>
                           </div>
                         )}
                       </div>

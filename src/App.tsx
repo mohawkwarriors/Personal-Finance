@@ -2739,6 +2739,9 @@ export default function App() {
         onToggleEditMode={handleToggleEditModeCallback}
         isSimpleFinConnected={Boolean(simpleFinStatus?.connected)}
         isSyncing={isSyncing}
+        accountCount={activeVisibleAccounts.length}
+        lastSyncedRelative={headerSyncInfo.relative}
+        lastSyncedFormatted={headerSyncInfo.formatted}
         onOpenSimpleFinModal={handleOpenSimpleFinModal}
       />
 
@@ -2771,8 +2774,16 @@ export default function App() {
               type="button"
               onClick={handleOpenSimpleFinModal}
               className="pf-pressable min-h-[44px] min-w-[44px] p-2 rounded-[6px] border border-[var(--pf-border)] bg-[var(--pf-surface)] text-[var(--pf-ink-sec)] transition-colors cursor-pointer flex items-center justify-center relative"
-              title={simpleFinStatus?.connected ? "Accounts (Connected)" : "Accounts — Connect Bank"}
-              aria-label={simpleFinStatus?.connected ? "Accounts (Connected)" : "Accounts — Connect Bank"}
+              title={
+                simpleFinStatus?.connected
+                  ? `Accounts · ${activeVisibleAccounts.length} ${activeVisibleAccounts.length === 1 ? 'account' : 'accounts'} · Synced ${headerSyncInfo.relative}`
+                  : `Accounts · ${activeVisibleAccounts.length} ${activeVisibleAccounts.length === 1 ? 'account' : 'accounts'} · Not connected`
+              }
+              aria-label={
+                simpleFinStatus?.connected
+                  ? `Accounts — ${activeVisibleAccounts.length} ${activeVisibleAccounts.length === 1 ? 'account' : 'accounts'}, Synced ${headerSyncInfo.relative}`
+                  : 'Accounts — Connect Bank'
+              }
             >
               <ShieldCheck className="w-4 h-4" />
               <span
@@ -2818,23 +2829,6 @@ export default function App() {
               >
                 {activeTabLabel}
               </h1>
-              <p className="text-[11px] sm:text-xs text-[var(--pf-ink-muted)] mt-0.5 flex items-center gap-1.5 flex-wrap">
-                <span
-                  className={clsx(
-                    "inline-block w-1.5 h-1.5 rounded-full shrink-0",
-                    simpleFinStatus?.connected ? "bg-[var(--pf-pos)]" : "bg-[var(--pf-ochre)]"
-                  )}
-                />
-                <span>
-                  {simpleFinStatus?.connected
-                    ? `Synced ${headerSyncInfo.relative}`
-                    : 'Not connected'}
-                </span>
-                <span aria-hidden="true">·</span>
-                <span className="tabular-nums">
-                  {activeVisibleAccounts.length} {activeVisibleAccounts.length === 1 ? 'account' : 'accounts'}
-                </span>
-              </p>
             </div>
           </div>
 

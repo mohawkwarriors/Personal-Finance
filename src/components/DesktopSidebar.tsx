@@ -71,6 +71,9 @@ interface DesktopSidebarProps {
   onToggleEditMode: () => void;
   isSimpleFinConnected: boolean;
   isSyncing?: boolean;
+  accountCount?: number;
+  lastSyncedRelative?: string;
+  lastSyncedFormatted?: string;
   onOpenSimpleFinModal: () => void;
 }
 
@@ -130,6 +133,9 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = React.memo(function
   onToggleEditMode,
   isSimpleFinConnected,
   isSyncing = false,
+  accountCount,
+  lastSyncedRelative,
+  lastSyncedFormatted,
   onOpenSimpleFinModal,
 }) {
   const hiddenSet = React.useMemo(() => new Set<AppTabId>(hiddenTabs), [hiddenTabs]);
@@ -715,46 +721,88 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = React.memo(function
 
       {/* Bottom Utility Controls: Sync, Theme, Edit Layout */}
       <div className="p-2.5 border-t border-[var(--pf-border)] space-y-1.5">
-        <button
-          type="button"
-          id="simplefin-config-btn"
-          onClick={onOpenSimpleFinModal}
-          title={isSimpleFinConnected ? 'Accounts — Synced' : 'Accounts — Connect Bank'}
-          aria-label={isSimpleFinConnected ? 'Accounts — Synced' : 'Accounts — Connect Bank'}
-          className={clsx(
-            'pf-pressable w-full flex items-center gap-2 rounded-[6px] px-2 py-2 text-xs font-medium border border-[var(--pf-border)] bg-[var(--pf-surface)] hover:border-[var(--pf-border-strong)] text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] transition-colors cursor-pointer',
-            collapsed ? 'justify-center' : 'justify-center lg:justify-between'
-          )}
-        >
-          <span className="flex items-center gap-2 min-w-0">
-            <span className="relative flex w-2 h-2 shrink-0">
-              {isSyncing && (
-                <span
-                  className={clsx(
-                    'absolute inset-0 rounded-full pf-sync-halo',
-                    isSimpleFinConnected ? 'bg-[var(--pf-pos)]' : 'bg-[var(--pf-ochre)]'
-                  )}
-                />
+        {(() => {
+          const countLabel =
+            typeof accountCount === 'number'
+              ? `${accountCount} ${accountCount === 1 ? 'account' : 'accounts'}`
+              : null;
+          const syncLine = isSyncing
+            ? 'Syncing…'
+            : isSimpleFinConnected
+              ? lastSyncedRelative
+                ? `Synced ${lastSyncedRelative}`
+                : 'Synced'
+              : 'Not connected';
+          const tooltipText = [
+            'Accounts',
+            countLabel,
+            syncLine,
+            isSimpleFinConnected && lastSyncedFormatted ? `(${lastSyncedFormatted})` : null,
+          ]
+            .filter(Boolean)
+            .join(' · ');
+
+          return (
+            <button
+              type="button"
+              id="simplefin-config-btn"
+              onClick={onOpenSimpleFinModal}
+              title={tooltipText}
+              aria-label={tooltipText}
+              className={clsx(
+                'pf-pressable w-full flex flex-col rounded-[6px] px-2.5 py-2 text-xs font-medium border border-[var(--pf-border)] bg-[var(--pf-surface)] hover:border-[var(--pf-border-strong)] text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] transition-colors cursor-pointer text-left',
+                collapsed ? 'items-center justify-center px-2' : 'items-center lg:items-stretch'
               )}
+            >
               <span
                 className={clsx(
-                  'relative inline-flex w-2 h-2 rounded-full',
-                  isSimpleFinConnected ? 'bg-[var(--pf-pos)]' : 'bg-[var(--pf-ochre)]'
+                  'w-full flex items-center gap-2 min-w-0',
+                  collapsed ? 'justify-center' : 'justify-center lg:justify-between'
                 )}
-              />
-            </span>
-            {!collapsed && (
-              <span className="hidden lg:inline truncate">
-                {isSyncing ? 'Syncing…' : 'Accounts'}
+              >
+                <span className="flex items-center gap-2 min-w-0">
+                  <span className="relative flex w-2 h-2 shrink-0">
+                    {isSyncing && (
+                      <span
+                        className={clsx(
+                          'absolute inset-0 rounded-full pf-sync-halo',
+                          isSimpleFinConnected ? 'bg-[var(--pf-pos)]' : 'bg-[var(--pf-ochre)]'
+                        )}
+                      />
+                    )}
+                    <span
+                      className={clsx(
+                        'relative inline-flex w-2 h-2 rounded-full',
+                        isSimpleFinConnected ? 'bg-[var(--pf-pos)]' : 'bg-[var(--pf-ochre)]'
+                      )}
+                    />
+                  </span>
+                  {!collapsed && (
+                    <span className="hidden lg:inline truncate text-[var(--pf-ink)]">
+                      {isSyncing ? 'Syncing…' : 'Accounts'}
+                    </span>
+                  )}
+                </span>
+                {!collapsed && countLabel && (
+                  <span className="hidden lg:inline text-[10.5px] font-medium tabular-nums text-[var(--pf-ink-sec)] shrink-0">
+                    {countLabel}
+                  </span>
+                )}
               </span>
-            )}
-          </span>
-          {!collapsed && isSimpleFinConnected && !isSyncing && (
-            <span className="hidden lg:inline text-[10px] font-mono text-[var(--pf-pos-ink)] shrink-0">
-              Synced
-            </span>
-          )}
-        </button>
+
+              {!collapsed && (
+                <span
+                  className={clsx(
+                    'hidden lg:block pl-4 mt-0.5 text-[10.5px] leading-tight font-normal truncate',
+                    isSimpleFinConnected ? 'text-[var(--pf-ink-muted)]' : 'text-[var(--pf-ochre)]'
+                  )}
+                >
+                  {syncLine}
+                </span>
+              )}
+            </button>
+          );
+        })()}
 
         <div className={clsx('flex gap-1.5', collapsed ? 'flex-col' : 'flex-col lg:flex-row')}>
           <button
