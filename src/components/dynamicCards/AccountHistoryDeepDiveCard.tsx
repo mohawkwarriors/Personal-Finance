@@ -597,12 +597,11 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
               <Tooltip
                 cursor={{ stroke: themeStroke, strokeWidth: 1, strokeDasharray: '3 3', strokeOpacity: 0.6 }}
                 contentStyle={{
-                  backgroundColor: 'rgba(18, 18, 22, 0.94)',
-                  backdropFilter: 'blur(12px)',
-                  border: '1px solid rgba(255,255,255,0.1)',
+                  backgroundColor: 'var(--pf-surface)',
+                  border: '1px solid var(--pf-border-strong)',
                   borderRadius: '10px',
-                  color: '#F4F4F5',
-                  boxShadow: '0 10px 28px -5px rgba(0, 0, 0, 0.55)',
+                  color: 'var(--pf-ink)',
+                  boxShadow: '0 10px 28px -6px rgba(0, 0, 0, 0.35)',
                   fontSize: '12px'
                 }}
                 formatter={(val: number) => [`$${val.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`, 'Balance']}

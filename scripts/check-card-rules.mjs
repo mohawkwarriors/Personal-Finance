@@ -337,12 +337,14 @@ if (hasProportionalBarGeometry) {
       'Donut/pie charts in CardRegistry.tsx and CardCategoryBreakdown.tsx must compute slice cornerRadius via getPieSliceCornerRadiusPx() from cardDesignRules.ts.'
     );
   }
-  if (!registrySrc.includes('pf-donut-center-label') || !breakdownSrc.includes('pf-donut-center-label')) {
+  const zakatPath = path.join(DYNAMIC_DIR, 'ZakatCalculatorCards.tsx');
+  const zakatSrc = fs.readFileSync(zakatPath, 'utf8');
+  if (!registrySrc.includes('pf-donut-center-label') || !breakdownSrc.includes('pf-donut-center-label') || !zakatSrc.includes('pf-donut-center-label')) {
     addViolation(
-      CARD_REGISTRY,
+      zakatPath,
       1,
       'DONUT_CENTER_MOBILE_CLEARANCE',
-      'Donut center labels in CardRegistry.tsx and CardCategoryBreakdown.tsx must apply .pf-donut-center-label so mobile micro-font lifts never clip labels into the ring.'
+      'Donut center labels in CardRegistry.tsx, CardCategoryBreakdown.tsx, and ZakatCalculatorCards.tsx must apply .pf-donut-center-label so mobile micro-font lifts never clip labels into the ring.'
     );
   }
   const hasOwnerBadgeRule = /ownerBadge:\s*\{/.test(rulesSrc);
@@ -360,7 +362,7 @@ if (hasProportionalBarGeometry) {
   }
 }
 
-// Rule P: Verify Unified Motion Contract (`CARD_DESIGN_RULES.motion`)
+// Rule P: Verify Unified Motion & Graphics Polish Contract (`CARD_DESIGN_RULES.motion`)
 const hasMotionRules = /motion:\s*\{/.test(rulesSrc);
 if (hasMotionRules) {
   const indexCssPath = path.join(ROOT, 'src', 'index.css');
@@ -368,8 +370,19 @@ if (hasMotionRules) {
   const tabRendererPath = path.join(ROOT, 'src', 'components', 'TabCardRenderer.tsx');
   const tabRendererSrc = fs.readFileSync(tabRendererPath, 'utf8');
   const registrySrc = fs.readFileSync(CARD_REGISTRY, 'utf8');
+  const breakdownSrc = fs.readFileSync(CARD_BREAKDOWN_FILE, 'utf8');
+  const zakatPath = path.join(DYNAMIC_DIR, 'ZakatCalculatorCards.tsx');
+  const zakatSrc = fs.readFileSync(zakatPath, 'utf8');
   const rentalTxPath = path.join(DYNAMIC_DIR, 'RentalTaggedExpensesCard.tsx');
   const rentalTxSrc = fs.readFileSync(rentalTxPath, 'utf8');
+  const goalsPath = path.join(DYNAMIC_DIR, 'GoalsPlanningCards.tsx');
+  const goalsSrc = fs.readFileSync(goalsPath, 'utf8');
+  const sidebarPath = path.join(ROOT, 'src', 'components', 'DesktopSidebar.tsx');
+  const sidebarSrc = fs.readFileSync(sidebarPath, 'utf8');
+  const historyCardPath = path.join(DYNAMIC_DIR, 'AccountHistoryDeepDiveCard.tsx');
+  const historyCardSrc = fs.readFileSync(historyCardPath, 'utf8');
+  const overviewDynPath = path.join(DYNAMIC_DIR, 'OverviewDynamicCards.tsx');
+  const overviewDynSrc = fs.readFileSync(overviewDynPath, 'utf8');
 
   if (/cardHoverLiftPx:\s*0/.test(rulesSrc) && /\.bento-card[^{]*:hover\s*\{[^}]*translateY\(-/.test(indexCssSrc)) {
     addViolation(
@@ -394,6 +407,67 @@ if (hasMotionRules) {
       'SHIMMER_SKELETON_CONTRACT',
       'CardLazyFallback must use directional .skeleton-shimmer blocks instead of generic animate-pulse.'
     );
+  }
+  if (/smoothDonutSliceHover:\s*true/.test(rulesSrc) && (!registrySrc.includes('pf-donut-slice') || !breakdownSrc.includes('pf-donut-slice') || !zakatSrc.includes('pf-donut-slice'))) {
+    addViolation(
+      CARD_BREAKDOWN_FILE,
+      1,
+      'SMOOTH_DONUT_RADIAL_HOVER',
+      'All donut charts (CardRegistry, CardCategoryBreakdown, ZakatCalculatorCards) must use .pf-donut-slice GPU radial scaling instead of 1-frame SVG outerRadius snaps.'
+    );
+  }
+  if (/useCustomRangeSliders:\s*true/.test(rulesSrc) && (!goalsSrc.includes('pf-range-slider') || !indexCssSrc.includes('.pf-range-slider'))) {
+    addViolation(
+      goalsPath,
+      1,
+      'CUSTOM_RANGE_SLIDER_CONTRACT',
+      'Range sliders (GoalsPlanningCards) must use the unified .pf-range-slider filled-track primitive.'
+    );
+  }
+  if (/enableCollapsedRailTooltips:\s*true/.test(rulesSrc) && (!sidebarSrc.includes('createPortal') || !sidebarSrc.includes('data-pf-rail-tooltip'))) {
+    addViolation(
+      sidebarPath,
+      1,
+      'COLLAPSED_RAIL_PORTAL_TOOLTIP',
+      'DesktopSidebar icon-rail tooltips must render via createPortal with data-pf-rail-tooltip="true".'
+    );
+  }
+  if (/isolateCardPaint:\s*true/.test(rulesSrc)) {
+    if (!/\.bento-card\s*\{[^}]*contain:\s*layout\s+style/.test(indexCssSrc)) {
+      addViolation(
+        indexCssPath,
+        1,
+        'CARD_PAINT_CONTAINMENT',
+        '.bento-card must declare contain: layout style for per-card repaint isolation.'
+      );
+    }
+    const undebouncedResp = goalsSrc.match(/<ResponsiveContainer(?![^>]*debounce=)[^>]*>/g);
+    if (undebouncedResp && undebouncedResp.length > 0) {
+      addViolation(
+        goalsPath,
+        1,
+        'CHART_RESIZE_DEBOUNCE',
+        'All Recharts <ResponsiveContainer> instances in GoalsPlanningCards.tsx must declare debounce={60}.'
+      );
+    }
+  }
+  if (/forbidMovingTooltipBackdropBlur:\s*true/.test(rulesSrc)) {
+    if (/backdropFilter:\s*['"]blur\(/.test(historyCardSrc)) {
+      addViolation(
+        historyCardPath,
+        1,
+        'NO_MOVING_TOOLTIP_BLUR',
+        'Cursor-tracking Recharts tooltips in AccountHistoryDeepDiveCard.tsx must not use backdropFilter blur.'
+      );
+    }
+    if (/custom-chart-tooltip[^>]*backdrop-blur/.test(overviewDynSrc)) {
+      addViolation(
+        overviewDynPath,
+        1,
+        'NO_MOVING_TOOLTIP_BLUR',
+        'Cursor-tracking CustomTooltip in OverviewDynamicCards.tsx must not use backdrop-blur.'
+      );
+    }
   }
 }
 

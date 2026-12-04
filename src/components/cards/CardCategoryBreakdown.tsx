@@ -188,10 +188,12 @@ export const CardCategoryBreakdown: React.FC<CardCategoryBreakdownProps> = ({
       const isDimmed = Boolean(hoveredId && !isSliceActive);
       const baseOuter = Number(sectorProps?.outerRadius) || 0;
       const baseInner = Number(sectorProps?.innerRadius) || 0;
-      const activeOuter = isSliceActive ? baseOuter + popPx : baseOuter;
+      const cx = Number(sectorProps?.cx) || 0;
+      const cy = Number(sectorProps?.cy) || 0;
+      const scaleFactor = popPx <= 3 ? 1.04 : 1.05;
       const sliceRadius = getPieSliceCornerRadiusPx(
         baseInner,
-        activeOuter,
+        baseOuter,
         Number(sectorProps?.startAngle) || 0,
         Number(sectorProps?.endAngle) || 0
       );
@@ -200,7 +202,7 @@ export const CardCategoryBreakdown: React.FC<CardCategoryBreakdownProps> = ({
           cx={sectorProps.cx}
           cy={sectorProps.cy}
           innerRadius={baseInner}
-          outerRadius={activeOuter}
+          outerRadius={baseOuter}
           startAngle={sectorProps.startAngle}
           endAngle={sectorProps.endAngle}
           fill={sectorProps.fill}
@@ -208,7 +210,12 @@ export const CardCategoryBreakdown: React.FC<CardCategoryBreakdownProps> = ({
           cornerRadius={sliceRadius}
           stroke={isSliceActive ? 'rgba(255,255,255,0.72)' : 'none'}
           strokeWidth={isSliceActive ? 1.5 : 0}
-          style={{ transition: 'opacity 160ms ease, filter 160ms ease', cursor: 'pointer' }}
+          className="pf-donut-slice"
+          style={{
+            transformOrigin: `${cx}px ${cy}px`,
+            transform: isSliceActive ? `scale(${scaleFactor})` : 'scale(1)',
+            cursor: 'pointer',
+          }}
         />
       );
     };

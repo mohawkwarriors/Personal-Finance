@@ -1280,10 +1280,11 @@ export const ZakatAssetBreakdownChartCard: React.FC<CardProps> = ({
                           const isDimmed = Boolean(hoveredAsset && !isSliceActive);
                           const baseOuter = Number(sectorProps?.outerRadius) || 0;
                           const baseInner = Number(sectorProps?.innerRadius) || 0;
-                          const activeOuter = isSliceActive ? baseOuter + 4 : baseOuter;
+                          const cx = Number(sectorProps?.cx) || 0;
+                          const cy = Number(sectorProps?.cy) || 0;
                           const sliceRadius = getPieSliceCornerRadiusPx(
                             baseInner,
-                            activeOuter,
+                            baseOuter,
                             Number(sectorProps?.startAngle) || 0,
                             Number(sectorProps?.endAngle) || 0
                           );
@@ -1292,7 +1293,7 @@ export const ZakatAssetBreakdownChartCard: React.FC<CardProps> = ({
                               cx={sectorProps.cx}
                               cy={sectorProps.cy}
                               innerRadius={baseInner}
-                              outerRadius={activeOuter}
+                              outerRadius={baseOuter}
                               startAngle={sectorProps.startAngle}
                               endAngle={sectorProps.endAngle}
                               fill={sectorProps.fill}
@@ -1300,7 +1301,12 @@ export const ZakatAssetBreakdownChartCard: React.FC<CardProps> = ({
                               cornerRadius={sliceRadius}
                               stroke={isSliceActive ? 'rgba(255,255,255,0.72)' : 'none'}
                               strokeWidth={isSliceActive ? 1.5 : 0}
-                              style={{ transition: 'opacity 160ms ease', cursor: 'pointer' }}
+                              className="pf-donut-slice"
+                              style={{
+                                transformOrigin: `${cx}px ${cy}px`,
+                                transform: isSliceActive ? 'scale(1.05)' : 'scale(1)',
+                                cursor: 'pointer',
+                              }}
                             />
                           );
                         }}
@@ -1316,17 +1322,17 @@ export const ZakatAssetBreakdownChartCard: React.FC<CardProps> = ({
                     </PieChart>
                   </ResponsiveContainer>
                 </div>
-                <div className="pointer-events-none flex flex-col items-center justify-center text-center px-3 max-w-[112px]">
+                <div className="pointer-events-none flex flex-col items-center justify-center text-center px-2 max-w-[96px]">
                   <span
-                    className="text-[10px] font-semibold uppercase tracking-wider truncate max-w-full"
+                    className="pf-donut-center-label font-semibold uppercase truncate max-w-full"
                     style={{ color: hoveredSlice ? hoveredSlice.color : 'var(--pf-ink-muted)' }}
                   >
                     {hoveredSlice ? hoveredSlice.name : `${(zakatRate * 100).toFixed(zakatRate === 0.025 ? 1 : 3)}% Zakat`}
                   </span>
-                  <span className={clsx('text-[18px] font-bold leading-tight tabular-nums mt-0.5', hoveredSlice ? 'text-[var(--pf-ink)]' : 'text-[var(--pf-pos-ink)]')}>
+                  <span className={clsx('pf-donut-center-value font-bold tabular-nums mt-0.5 truncate max-w-full', hoveredSlice ? 'text-[var(--pf-ink)]' : 'text-[var(--pf-pos-ink)]')}>
                     ${Math.round(hoveredSlice ? hoveredSlice.value : annualObligation).toLocaleString()}
                   </span>
-                  <span className="text-[10.5px] text-[var(--pf-ink-sec)] tabular-nums mt-0.5">
+                  <span className="pf-donut-center-sub text-[var(--pf-ink-sec)] tabular-nums mt-0.5 truncate max-w-full">
                     {hoveredSlice && totalPieVal > 0
                       ? `${Math.round((hoveredSlice.value / totalPieVal) * 100)}% gross`
                       : 'Annual due'}
@@ -1439,10 +1445,11 @@ export const ZakatAssetBreakdownChartCard: React.FC<CardProps> = ({
                         const isDimmed = Boolean(hoveredAsset && !isSliceActive);
                         const baseOuter = Number(sectorProps?.outerRadius) || 0;
                         const baseInner = Number(sectorProps?.innerRadius) || 0;
-                        const activeOuter = isSliceActive ? baseOuter + 5 : baseOuter;
+                        const cx = Number(sectorProps?.cx) || 0;
+                        const cy = Number(sectorProps?.cy) || 0;
                         const sliceRadius = getPieSliceCornerRadiusPx(
                           baseInner,
-                          activeOuter,
+                          baseOuter,
                           Number(sectorProps?.startAngle) || 0,
                           Number(sectorProps?.endAngle) || 0
                         );
@@ -1451,7 +1458,7 @@ export const ZakatAssetBreakdownChartCard: React.FC<CardProps> = ({
                             cx={sectorProps.cx}
                             cy={sectorProps.cy}
                             innerRadius={baseInner}
-                            outerRadius={activeOuter}
+                            outerRadius={baseOuter}
                             startAngle={sectorProps.startAngle}
                             endAngle={sectorProps.endAngle}
                             fill={sectorProps.fill}
@@ -1459,7 +1466,12 @@ export const ZakatAssetBreakdownChartCard: React.FC<CardProps> = ({
                             cornerRadius={sliceRadius}
                             stroke={isSliceActive ? 'rgba(255,255,255,0.72)' : 'none'}
                             strokeWidth={isSliceActive ? 1.5 : 0}
-                            style={{ transition: 'opacity 160ms ease', cursor: 'pointer' }}
+                            className="pf-donut-slice"
+                            style={{
+                              transformOrigin: `${cx}px ${cy}px`,
+                              transform: isSliceActive ? 'scale(1.05)' : 'scale(1)',
+                              cursor: 'pointer',
+                            }}
                           />
                         );
                       }}
@@ -1478,7 +1490,7 @@ export const ZakatAssetBreakdownChartCard: React.FC<CardProps> = ({
                   {hoveredSlice ? (
                     <>
                       <span
-                        className="text-[10px] font-semibold uppercase tracking-wider leading-tight truncate max-w-[92px]"
+                        className="pf-donut-center-label font-semibold uppercase truncate max-w-[92px]"
                         style={{ color: hoveredSlice.color }}
                       >
                         {hoveredSlice.name.replace(/\s*\([^)]*\)/g, '')}
@@ -1486,14 +1498,16 @@ export const ZakatAssetBreakdownChartCard: React.FC<CardProps> = ({
                       <span className="text-xs sm:text-sm font-bold text-[#F4F4F5] tabular-nums leading-tight my-0.5">
                         ${hoveredSlice.value.toLocaleString()}
                       </span>
-                      <span className="text-[10px] text-[#A1A1AA] tabular-nums leading-none">
+                      <span className="pf-donut-center-sub text-[#A1A1AA] tabular-nums">
                         {totalPieVal > 0 ? ((hoveredSlice.value / totalPieVal) * 100).toFixed(1) : '0'}%
                       </span>
                     </>
                   ) : (
                     <>
-                      <span className="text-[10px] text-[#A1A1AA]">{(zakatRate * 100).toFixed(zakatRate === 0.025 ? 1 : 3)}% Due</span>
-                      <span className="text-xs sm:text-sm font-bold text-emerald-400 tabular-nums">
+                      <span className="pf-donut-center-label text-[#A1A1AA] uppercase font-medium">
+                        {(zakatRate * 100).toFixed(zakatRate === 0.025 ? 1 : 3)}% Due
+                      </span>
+                      <span className="text-xs sm:text-sm font-bold text-emerald-400 tabular-nums mt-0.5">
                         ${annualObligation.toFixed(0)}
                       </span>
                     </>

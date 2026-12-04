@@ -38,22 +38,22 @@ interface CardProps {
   computedNetWorth?: number;
 }
 
-// Custom dark tooltip with frosted glass and subtle bevel
+// Crisp theme-aware tooltip (no moving backdrop-blur to preserve 120Hz scrubbing)
 const CustomTooltip = ({ active, payload, label, prefix = '', suffix = '' }: any) => {
   if (active && payload && payload.length) {
     return (
-      <div className="custom-chart-tooltip bg-[#121216]/95 backdrop-blur-md border border-white/10 px-3 py-2 rounded-xl shadow-[inset_0_1px_0_0_rgba(255,255,255,0.1),0_8px_32px_rgba(0,0,0,0.6)] text-xs space-y-1">
-        <span className="text-[#A1A1AA] font-medium block text-[11px]">{label}</span>
+      <div className="custom-chart-tooltip bg-[var(--pf-surface)] border border-[var(--pf-border-strong)] px-3 py-2 rounded-xl shadow-[0_10px_28px_-6px_rgba(0,0,0,0.4)] text-xs space-y-1">
+        <span className="text-[var(--pf-ink-sec)] font-medium block text-[11px]">{label}</span>
         {payload.map((entry: any) => (
           <div key={entry.dataKey || entry.name} className="flex items-center justify-between gap-3">
-            <span className="flex items-center gap-1.5 text-[#A1A1AA] capitalize">
+            <span className="flex items-center gap-1.5 text-[var(--pf-ink-sec)] capitalize">
               <span
                 className="w-1.5 h-1.5 rounded-full"
                 style={{ backgroundColor: entry.color || '#10B981' }}
               />
               {entry.name || entry.dataKey}:
             </span>
-            <span className="text-[#F4F4F5] font-bold tabular-nums">
+            <span className="text-[var(--pf-ink)] font-bold tabular-nums">
               {prefix}{Number(entry.value).toLocaleString()}{suffix}
             </span>
           </div>

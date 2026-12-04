@@ -290,6 +290,16 @@ export const CARD_DESIGN_RULES = {
    *   CSS `mask-image` vignettes (`useScrollEdgeMask` + `.pf-scroll-fade-y`) instead of hard clips.
    * - `useShimmerSkeletons: true`: Loading fallbacks use directional `.skeleton-shimmer` blocks
    *   instead of generic `animate-pulse` blinking boxes.
+   * - `smoothDonutSliceHover: true`: Donut charts keep `outerRadius` constant and scale hovered/active
+   *   slices radially via GPU `.pf-donut-slice` transforms around `(cx, cy)` rather than 1-frame SVG
+   *   path radius jumps; all donut centers (including Zakat) apply `.pf-donut-center-*` protection.
+   * - `useCustomRangeSliders: true`: Interactive range controls (Goals What-If Sandbox) render with
+   *   `.pf-range-slider` live filled-track styling across Desktop and Mobile.
+   * - `enableCollapsedRailTooltips: true`: Icon-only sidebar rail (`collapsed` or `md` tablet width)
+   *   surfaces instant portaled Framer Motion tooltips with live balances instead of delayed OS `title`s.
+   * - `isolateCardPaint: true` + `forbidMovingTooltipBackdropBlur: true`: `.bento-card` declares
+   *   `contain: layout style`, Recharts `<ResponsiveContainer>` uses `debounce={60}`, SVG gradients use
+   *   `useStableGradientId`, and cursor-tracking chart tooltips avoid per-frame `backdrop-filter: blur()`.
    * - `durationsMs`: Locked uniform duration scale across desktop & mobile (`micro` 140ms,
    *   `reveal` 200ms, `settle` 240ms, `exit` 100ms).
    */
@@ -300,6 +310,11 @@ export const CARD_DESIGN_RULES = {
     useShimmerSkeletons: true,
     enableEditModeFlipReorder: true,
     enableThemeViewTransition: true,
+    smoothDonutSliceHover: true,
+    useCustomRangeSliders: true,
+    enableCollapsedRailTooltips: true,
+    isolateCardPaint: true,
+    forbidMovingTooltipBackdropBlur: true,
     durationsMs: {
       micro: 140,
       reveal: 200,

@@ -66,6 +66,7 @@ import {
 } from '../cards/CardCategoryBreakdown';
 import { formatMonthKeyLabel } from '../../lib/goalsEngine';
 import { DEFAULT_WHAT_IF_OVERRIDES } from '../../lib/goalsStorage';
+import { useStableGradientId } from '../../lib/chartPlottingUtils';
 import { useModalBehavior } from '../../hooks/useModalBehavior';
 import type { AssumptionsModalTab } from '../modals/PlanningAssumptionsModal';
 
@@ -804,6 +805,7 @@ export const GoalsFreedomTargetCard: React.FC<GoalsCardSharedProps> = ({
   onOpenAssumptions,
 }) => {
   const lt = simulation.longTermResult;
+  const bridgeGradId = useStableGradientId('goalsBridgeAreaGrad');
   const horizonLabel = lt.horizonMode === 'by_age' ? `Age ${lt.targetAge}` : `${lt.targetYear}`;
   const dynamicTitle =
     title ||
@@ -956,10 +958,10 @@ export const GoalsFreedomTargetCard: React.FC<GoalsCardSharedProps> = ({
 
           {cardHeight >= 3 && (
             <div className="flex-1 min-h-[110px] w-full mt-2">
-              <ResponsiveContainer width="100%" height="100%">
+              <ResponsiveContainer width="100%" height="100%" debounce={60}>
                 <ComposedChart data={chartData} margin={{ top: 8, right: 10, left: 2, bottom: 0 }}>
                   <defs>
-                    <linearGradient id="goalsBridgeAreaGrad" x1="0" y1="0" x2="0" y2="1">
+                    <linearGradient id={bridgeGradId} x1="0" y1="0" x2="0" y2="1">
                       <stop offset="5%" stopColor="var(--pf-pos)" stopOpacity={0.28} />
                       <stop offset="95%" stopColor="var(--pf-pos)" stopOpacity={0.02} />
                     </linearGradient>
@@ -1021,7 +1023,7 @@ export const GoalsFreedomTargetCard: React.FC<GoalsCardSharedProps> = ({
                     dataKey="projected"
                     stroke="var(--pf-pos)"
                     strokeWidth={2}
-                    fill="url(#goalsBridgeAreaGrad)"
+                    fill={`url(#${bridgeGradId})`}
                     isAnimationActive={false}
                   />
                 </ComposedChart>
@@ -1151,7 +1153,7 @@ export const GoalsProjectionTrajectoryCard: React.FC<GoalsCardSharedProps> = ({
       ) : (
         <>
           <div className="flex-1 min-h-[110px] w-full mt-2">
-            <ResponsiveContainer width="100%" height="100%">
+            <ResponsiveContainer width="100%" height="100%" debounce={60}>
               {mode === 'wealth' ? (
                 <AreaChart data={chartData} margin={{ top: 6, right: 8, left: 2, bottom: 0 }}>
                   <CartesianGrid stroke="var(--pf-border)" strokeDasharray="3 3" vertical={false} />
@@ -1397,25 +1399,30 @@ export const GoalsWhatIfLeversCard: React.FC<GoalsCardSharedProps> = ({
         </div>
       ) : (
         <>
-          <div data-no-tab-swipe="true" className="flex-1 min-h-0 mt-2.5 flex flex-col justify-center gap-2.5 overflow-hidden">
-            {visibleSliders.map((s) => (
-              <div key={s.id} className="space-y-1">
-                <div className="flex items-center justify-between text-[11px] tabular-nums">
-                  <span className="text-[var(--pf-ink-sec)] font-medium">{s.label}</span>
-                  <span className="text-[var(--pf-ink)] font-semibold">{s.display}</span>
+          <div data-no-tab-swipe="true" className="flex-1 min-h-0 mt-2.5 flex flex-col justify-center gap-2.5 overflow-hidden px-0.5">
+            {visibleSliders.map((s) => {
+              const span = Math.max(1e-6, s.max - s.min);
+              const pct = Math.max(0, Math.min(100, ((s.value - s.min) / span) * 100));
+              return (
+                <div key={s.id} className="space-y-1.5">
+                  <div className="flex items-center justify-between text-[11px] tabular-nums">
+                    <span className="text-[var(--pf-ink-sec)] font-medium">{s.label}</span>
+                    <span className="text-[var(--pf-ink)] font-semibold">{s.display}</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={s.min}
+                    max={s.max}
+                    step={s.step}
+                    value={s.value}
+                    aria-label={s.label}
+                    onChange={(e) => s.onChange(Number(e.target.value))}
+                    style={{ '--pf-range-pct': `${pct.toFixed(2)}%` } as React.CSSProperties}
+                    className="pf-range-slider"
+                  />
                 </div>
-                <input
-                  type="range"
-                  min={s.min}
-                  max={s.max}
-                  step={s.step}
-                  value={s.value}
-                  aria-label={s.label}
-                  onChange={(e) => s.onChange(Number(e.target.value))}
-                  className="w-full h-1.5 rounded-lg appearance-none cursor-pointer bg-[var(--pf-surface-alt)] accent-[var(--pf-accent)]"
-                />
-              </div>
-            ))}
+              );
+            })}
           </div>
 
           <CardMetricStrip

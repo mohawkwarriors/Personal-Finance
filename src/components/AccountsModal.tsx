@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import clsx from 'clsx';
 import { SPRING_MODAL, BACKDROP_ENTER, EXIT_FAST } from '../lib/motionConfig';
+import { CollapsibleTray } from './MotionPrimitives';
 import { useScrollEdgeMask } from '../hooks/useScrollEdgeMask';
 import { useModalBehavior } from '../hooks/useModalBehavior';
 import type { SystemUpdateState } from '../hooks/useSystemUpdater';
@@ -768,7 +769,7 @@ export const AccountsModal: React.FC<AccountsModalProps> = ({
                         </button>
 
                         {/* Expanded Inline Row Editor */}
-                        {isExpanded && (
+                        <CollapsibleTray isOpen={isExpanded}>
                           <div className="px-4 sm:px-5 py-3 bg-[var(--pf-surface-alt)]/55 border-t border-[var(--pf-border)] flex flex-wrap items-center gap-x-4 gap-y-2.5 text-xs">
                             {/* Inline Rename */}
                             <div className="flex items-center gap-1.5 min-w-0 flex-1 sm:flex-initial">
@@ -881,7 +882,7 @@ export const AccountsModal: React.FC<AccountsModalProps> = ({
                               <span>{isHidden ? 'Show on Dashboard' : 'Hide'}</span>
                             </button>
                           </div>
-                        )}
+                        </CollapsibleTray>
                       </div>
                     );
                   })

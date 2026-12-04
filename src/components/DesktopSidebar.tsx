@@ -1,4 +1,6 @@
-import React, { useLayoutEffect, useRef, useCallback, useState } from 'react';
+import React, { useLayoutEffect, useEffect, useRef, useCallback, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { AnimatePresence, motion } from 'framer-motion';
 import {
   LayoutGrid,
   TrendingUp,
@@ -27,7 +29,7 @@ import clsx from 'clsx';
 import { AppTabId } from '../types';
 import { ThemeModeIcon } from './MotionPrimitives';
 import { BrandIcon } from './BrandIcon';
-import { getPrefersReducedMotion } from '../lib/motionConfig';
+import { getPrefersReducedMotion, SPRING_POPOVER, EXIT_FAST } from '../lib/motionConfig';
 import {
   DEFAULT_SIDEBAR_NAV_GROUPS,
   SidebarNavGroup,
@@ -276,9 +278,52 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = React.memo(function
     el.style.opacity = '1';
   }, [activeTab, collapsed, tabsToRender, isEditMode, navGroups]);
 
+  const [isCompactViewport, setIsCompactViewport] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.matchMedia('(max-width: 1023px)').matches : false
+  );
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const mq = window.matchMedia('(max-width: 1023px)');
+    const handleChange = (e: MediaQueryListEvent) => setIsCompactViewport(e.matches);
+    setIsCompactViewport(mq.matches);
+    mq.addEventListener('change', handleChange);
+    return () => mq.removeEventListener('change', handleChange);
+  }, []);
+
+  const isRailMode = collapsed || isCompactViewport;
+  const [railTooltip, setRailTooltip] = useState<{
+    label: string;
+    meta?: string;
+    top: number;
+    left: number;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!isRailMode) setRailTooltip(null);
+  }, [isRailMode]);
+
+  const showRailTooltip = useCallback(
+    (label: string, meta: string | undefined, el: HTMLElement | null) => {
+      if (!isRailMode || !el) return;
+      const rect = el.getBoundingClientRect();
+      setRailTooltip({
+        label,
+        meta,
+        top: rect.top + rect.height / 2,
+        left: rect.right + 10,
+      });
+    },
+    [isRailMode]
+  );
+
+  const hideRailTooltip = useCallback(() => {
+    setRailTooltip(null);
+  }, []);
+
   return (
     <aside
       aria-label="Primary Navigation"
+      onMouseLeave={hideRailTooltip}
       className={clsx(
         'hidden md:flex flex-col justify-between shrink-0 sticky top-0 h-dvh select-none z-30 border-r',
         'bg-[var(--pf-sidebar)] border-[var(--pf-border)]',
@@ -287,7 +332,10 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = React.memo(function
       )}
     >
       {/* Top: Brand + Grouped Sections */}
-      <div className="flex flex-col min-h-0 flex-1 overflow-y-auto no-scrollbar p-2.5">
+      <div
+        onScroll={hideRailTooltip}
+        className="flex flex-col min-h-0 flex-1 overflow-y-auto no-scrollbar p-2.5"
+      >
         {/* Brand Header & Collapse Toggle — fixed single-row height so toggle stays locked at identical Y position */}
         <div
           className={clsx(
@@ -313,8 +361,19 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = React.memo(function
 
           <button
             type="button"
-            onClick={onToggleCollapsed}
-            title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            onClick={() => {
+              hideRailTooltip();
+              onToggleCollapsed();
+            }}
+            onMouseEnter={(e) => {
+              if (collapsed) showRailTooltip('Expand sidebar', undefined, e.currentTarget);
+            }}
+            onMouseLeave={hideRailTooltip}
+            onFocus={(e) => {
+              if (collapsed) showRailTooltip('Expand sidebar', undefined, e.currentTarget);
+            }}
+            onBlur={hideRailTooltip}
+            title={collapsed ? undefined : 'Collapse sidebar'}
             aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
             className="pf-pressable hidden lg:flex items-center justify-center w-7 h-7 rounded-[6px] text-[var(--pf-ink-muted)] hover:text-[var(--pf-ink)] hover:bg-[var(--pf-surface-alt)] transition-colors cursor-pointer shrink-0"
           >
@@ -651,7 +710,11 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = React.memo(function
                       type="button"
                       aria-current={isActive ? 'page' : undefined}
                       onClick={() => onSelectTab(id)}
-                      title={balanceText ? `${label} (${balanceText})` : label}
+                      onMouseEnter={(e) => showRailTooltip(label, balanceText, e.currentTarget)}
+                      onMouseLeave={hideRailTooltip}
+                      onFocus={(e) => showRailTooltip(label, balanceText, e.currentTarget)}
+                      onBlur={hideRailTooltip}
+                      title={isRailMode ? undefined : (balanceText ? `${label} (${balanceText})` : label)}
                       className={clsx(
                         'pf-pressable relative z-10 w-full h-10 flex items-center gap-2 rounded-[6px] px-[10px] text-[14.4px] leading-snug font-medium transition-colors cursor-pointer',
                         'justify-center lg:justify-between',
@@ -739,13 +802,21 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = React.memo(function
           ]
             .filter(Boolean)
             .join(' · ');
+          const railAccountsMeta = countLabel ? `${countLabel} · ${syncLine}` : syncLine;
 
           return (
             <button
               type="button"
               id="simplefin-config-btn"
-              onClick={onOpenSimpleFinModal}
-              title={tooltipText}
+              onClick={() => {
+                hideRailTooltip();
+                onOpenSimpleFinModal();
+              }}
+              onMouseEnter={(e) => showRailTooltip('Accounts', railAccountsMeta, e.currentTarget)}
+              onMouseLeave={hideRailTooltip}
+              onFocus={(e) => showRailTooltip('Accounts', railAccountsMeta, e.currentTarget)}
+              onBlur={hideRailTooltip}
+              title={isRailMode ? undefined : tooltipText}
               aria-label={tooltipText}
               className={clsx(
                 'pf-pressable w-full flex flex-col rounded-[6px] px-2.5 py-2 text-xs font-medium border border-[var(--pf-border)] bg-[var(--pf-surface)] hover:border-[var(--pf-border-strong)] text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] transition-colors cursor-pointer text-left',
@@ -805,8 +876,19 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = React.memo(function
         <div className={clsx('flex gap-1.5', collapsed ? 'flex-col' : 'flex-col lg:flex-row')}>
           <button
             type="button"
-            onClick={onToggleColorMode}
-            title={colorMode === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+            onClick={() => {
+              hideRailTooltip();
+              onToggleColorMode();
+            }}
+            onMouseEnter={(e) =>
+              showRailTooltip(colorMode === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode', undefined, e.currentTarget)
+            }
+            onMouseLeave={hideRailTooltip}
+            onFocus={(e) =>
+              showRailTooltip(colorMode === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode', undefined, e.currentTarget)
+            }
+            onBlur={hideRailTooltip}
+            title={isRailMode ? undefined : (colorMode === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode')}
             aria-label={colorMode === 'dark' ? 'Light — Switch to Light Mode' : 'Dark — Switch to Dark Mode'}
             className="pf-pressable flex-1 flex items-center justify-center gap-1.5 min-h-[34px] rounded-[6px] border border-[var(--pf-border)] bg-[var(--pf-surface)] hover:border-[var(--pf-border-strong)] text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] text-xs font-medium transition-colors cursor-pointer"
           >
@@ -817,8 +899,19 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = React.memo(function
           <button
             type="button"
             id="layout-settings-toggle-btn"
-            onClick={onToggleEditMode}
-            title={isEditMode ? 'Layout Editing: ON (Click to lock & save)' : 'Customize Layout'}
+            onClick={() => {
+              hideRailTooltip();
+              onToggleEditMode();
+            }}
+            onMouseEnter={(e) =>
+              showRailTooltip(isEditMode ? 'Done Customizing' : 'Customize Layout', undefined, e.currentTarget)
+            }
+            onMouseLeave={hideRailTooltip}
+            onFocus={(e) =>
+              showRailTooltip(isEditMode ? 'Done Customizing' : 'Customize Layout', undefined, e.currentTarget)
+            }
+            onBlur={hideRailTooltip}
+            title={isRailMode ? undefined : (isEditMode ? 'Layout Editing: ON (Click to lock & save)' : 'Customize Layout')}
             aria-label={isEditMode ? 'Done customizing layout' : 'Edit layout'}
             className={clsx(
               'pf-pressable flex-1 flex items-center justify-center gap-1.5 min-h-[34px] rounded-[6px] border text-xs font-medium transition-colors cursor-pointer',
@@ -832,6 +925,41 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = React.memo(function
           </button>
         </div>
       </div>
+
+      {/* G5: Instant Portaled Floating Rail Tooltip (collapsed desktop or md tablet icon rail) */}
+      {typeof document !== 'undefined' &&
+        createPortal(
+          <AnimatePresence>
+            {isRailMode && railTooltip && (
+              <motion.div
+                key="pf-rail-tooltip"
+                role="tooltip"
+                data-pf-rail-tooltip="true"
+                initial={{ opacity: 0, x: -5, y: '-50%', scale: 0.96 }}
+                animate={{ opacity: 1, x: 0, y: '-50%', scale: 1, transition: SPRING_POPOVER }}
+                exit={{ opacity: 0, x: -4, y: '-50%', scale: 0.97, transition: EXIT_FAST }}
+                style={{
+                  top: railTooltip.top,
+                  left: railTooltip.left,
+                  transition: getPrefersReducedMotion() ? 'none' : 'top 100ms var(--pf-ease-expressive)',
+                }}
+                className="fixed z-[130] pointer-events-none flex items-center gap-2 px-2.5 py-1.5 rounded-[8px] bg-[var(--pf-surface)] border border-[var(--pf-border-strong)] shadow-[0_10px_28px_-6px_rgba(0,0,0,0.42)] text-[12px] leading-none whitespace-nowrap"
+              >
+                <span
+                  aria-hidden="true"
+                  className="absolute -left-[4.5px] top-1/2 -translate-y-1/2 w-2 h-2 rotate-45 bg-[var(--pf-surface)] border-l border-b border-[var(--pf-border-strong)]"
+                />
+                <span className="font-semibold text-[var(--pf-ink)]">{railTooltip.label}</span>
+                {railTooltip.meta && (
+                  <span className="tabular-nums text-[11px] font-medium text-[var(--pf-ink-sec)] pl-1.5 border-l border-[var(--pf-border)]">
+                    {railTooltip.meta}
+                  </span>
+                )}
+              </motion.div>
+            )}
+          </AnimatePresence>,
+          document.body
+        )}
     </aside>
   );
 });
