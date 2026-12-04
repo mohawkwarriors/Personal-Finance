@@ -8,6 +8,7 @@ import {
   WhatIfOverrides,
 } from '../types/goals';
 import { SegmentedPillControl, GraphToggleChip } from './SegmentedPillControl';
+import { InlineChipReveal } from './MotionPrimitives';
 
 export interface GoalsPlanToolbarProps {
   plan: GoalsPlanState;
@@ -132,7 +133,7 @@ export const GoalsPlanToolbar: React.FC<GoalsPlanToolbarProps> = ({
           ]}
         />
 
-        {hasActiveWhatIf && (
+        <InlineChipReveal show={hasActiveWhatIf}>
           <GraphToggleChip
             pressed={true}
             tone="amber"
@@ -142,12 +143,12 @@ export const GoalsPlanToolbar: React.FC<GoalsPlanToolbarProps> = ({
           >
             Reset
           </GraphToggleChip>
-        )}
+        </InlineChipReveal>
 
         <button
           type="button"
           onClick={() => onOpenAssumptions('cashflow')}
-          className="px-3 h-[32px] md:h-[28px] rounded-[7px] text-xs font-medium bg-[var(--pf-surface-alt)] hover:bg-[var(--pf-active-bg)] text-[var(--pf-ink)] border border-[var(--pf-border-strong)] transition flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+          className="pf-pressable px-3 h-[32px] md:h-[28px] rounded-[7px] text-xs font-medium bg-[var(--pf-surface-alt)] hover:bg-[var(--pf-active-bg)] text-[var(--pf-ink)] border border-[var(--pf-border-strong)] transition flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
         >
           <SlidersHorizontal className="w-3.5 h-3.5 text-[var(--pf-ink-sec)]" />
           <span>Assumptions</span>
@@ -156,7 +157,7 @@ export const GoalsPlanToolbar: React.FC<GoalsPlanToolbarProps> = ({
         <button
           type="button"
           onClick={onOpenAddGoal}
-          className="px-3 h-[32px] md:h-[28px] rounded-[7px] text-xs font-semibold bg-[var(--pf-accent)] hover:opacity-90 text-[var(--pf-on-accent)] transition flex items-center gap-1.5 cursor-pointer whitespace-nowrap shadow-sm"
+          className="pf-pressable px-3 h-[32px] md:h-[28px] rounded-[7px] text-xs font-semibold bg-[var(--pf-accent)] hover:opacity-90 text-[var(--pf-on-accent)] transition flex items-center gap-1.5 cursor-pointer whitespace-nowrap shadow-sm"
         >
           <Plus className="w-3.5 h-3.5" />
           <span>Add Goal</span>

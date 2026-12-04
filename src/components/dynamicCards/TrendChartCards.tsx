@@ -22,6 +22,7 @@ import {
 import { useModalBehavior } from '../../hooks/useModalBehavior';
 import { GraphToggleChip, SegmentedPillControl } from '../SegmentedPillControl';
 import { useChartReplayWave } from '../../lib/motionConfig';
+import { CollapsibleTray } from '../MotionPrimitives';
 
 const TF_OPTIONS = [
   { id: 'YTD' as const, label: 'YTD' },
@@ -1301,9 +1302,9 @@ export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProp
         )}
       </div>
 
-      {/* Dynamic Collapsible Options Panel (Shifts the graph) */}
-      {isOptionsOpen && !isH1 && (
-        <div className="mb-2 p-2 bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] rounded-xl flex flex-wrap items-center justify-between gap-2.5 text-xs shrink-0">
+      {/* Dynamic Collapsible Options Panel (Shifts the graph smoothly) */}
+      <CollapsibleTray isOpen={isOptionsOpen && !isH1} className="shrink-0">
+        <div className="mb-2 p-2 bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] rounded-xl flex flex-wrap items-center justify-between gap-2.5 text-xs">
           {/* Ownership Filter */}
           <div className="flex items-center gap-1.5">
             <span className="text-[var(--pf-ink-muted)] text-[11px] font-medium">Ownership:</span>
@@ -1328,7 +1329,7 @@ export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProp
             />
           </div>
         </div>
-      )}
+      </CollapsibleTray>
 
       {/* Plotting Resolution Granularity Selector when Settings is ON */}
       {props.isEditMode && !isH1 && (
@@ -1504,9 +1505,9 @@ export const RetirementProjectionCard: React.FC<RetirementProjectionCardProps> =
         )}
       </div>
 
-      {/* Dynamic Collapsible Options Panel (Shifts the graph down dynamically) */}
-      {isOptionsOpen && !isH1 && (
-        <div className="mb-2 p-2 bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] rounded-xl flex flex-wrap items-center justify-between gap-3 text-xs shrink-0">
+      {/* Dynamic Collapsible Options Panel (Shifts the graph down smoothly) */}
+      <CollapsibleTray isOpen={isOptionsOpen && !isH1} className="shrink-0">
+        <div className="mb-2 p-2 bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] rounded-xl flex flex-wrap items-center justify-between gap-3 text-xs">
           {/* Fine Tuning Exact Year */}
           <div className="flex items-center gap-2">
             <span className="text-[var(--pf-ink-muted)] text-[11px] font-medium">Exact Year:</span>
@@ -1545,7 +1546,7 @@ export const RetirementProjectionCard: React.FC<RetirementProjectionCardProps> =
             />
           </div>
         </div>
-      )}
+      </CollapsibleTray>
 
       {/* Content Chart / Metrics */}
       {isH1 ? (

@@ -1,5 +1,6 @@
 import React, { Suspense, useState, useEffect, useLayoutEffect, useContext, useMemo, useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
+import { AnimatePresence } from 'framer-motion';
 import {
   GripVertical, EyeOff, ArrowUp, ArrowDown, ArrowLeft, ArrowRight, RotateCcw,
   LayoutGrid, Eye, Plus, Settings, Pencil, Layers, ChevronsLeft, ChevronsRight, Move, ChevronDown
@@ -7,6 +8,7 @@ import {
 import clsx from 'clsx';
 import { ContainerIcon, CONTAINER_ICON_OPTIONS } from './ContainerIcon';
 import { BrandIcon } from './BrandIcon';
+import { MotionPopoverPanel } from './MotionPrimitives';
 import {
   renderCardComponent,
   computeCardRegistryMetrics,
@@ -18,6 +20,8 @@ import {
   TabActivationContext,
   CardRevealContext,
   usePrefersReducedMotion,
+  getPrefersReducedMotion,
+  MOTION_DURATIONS_MS,
 } from '../lib/motionConfig';
 import {
   CARD_DESIGN_RULES,
@@ -65,13 +69,13 @@ const SIZE_BADGE_LABELS: Record<CardSize, string> = {
 };
 
 const CardLazyFallback: React.FC = () => (
-  <div className="w-full h-full p-4 flex flex-col justify-between animate-pulse" aria-hidden="true">
+  <div className="w-full h-full p-4 flex flex-col justify-between" aria-hidden="true">
     <div className="flex items-center justify-between gap-2">
-      <div className="h-3.5 w-28 rounded bg-[var(--pf-surface-alt)]" />
-      <div className="h-6 w-6 rounded bg-[var(--pf-surface-alt)]" />
+      <div className="skeleton-shimmer h-3.5 w-28 rounded-[4px]" />
+      <div className="skeleton-shimmer h-6 w-6 rounded-[6px]" />
     </div>
-    <div className="h-7 w-36 rounded bg-[var(--pf-surface-alt)] my-auto" />
-    <div className="h-3 w-24 rounded bg-[var(--pf-surface-alt)]" />
+    <div className="skeleton-shimmer h-7 w-36 rounded-[5px] my-auto" />
+    <div className="skeleton-shimmer h-3 w-24 rounded-[4px]" />
   </div>
 );
 
@@ -379,11 +383,12 @@ const MemoizedCardSlot = React.memo<MemoizedCardSlotProps>(
         (rect.height > 0 && rect.top < vwHeight + 24 && rect.bottom > -24);
 
       if (isCurrentlyVisible) {
-        const stagger = Math.min(indexRef.current, 5);
-        const cardDelayMs = stagger * 25;
-        const contentDelayMs = cardDelayMs + 56;
+        const isWarmRevisit = tabWave > 1 && !CARD_DESIGN_RULES.motion.replayShellOnWarmRevisit;
+        const stagger = isWarmRevisit ? 0 : Math.min(indexRef.current, 5);
+        const cardDelayMs = stagger * 20;
+        const contentDelayMs = isWarmRevisit ? 24 : cardDelayMs + 48;
         setRevealState({
-          enterWave: tabWave,
+          enterWave: isWarmRevisit ? 0 : tabWave,
           chartWave: tabWave,
           odometerWave: tabWave,
           cardDelayMs,
@@ -965,6 +970,65 @@ export const TabCardRenderer = React.memo(function TabCardRenderer({
     isEditMode,
   };
 
+  // M14: GPU FLIP card reorder glide (tracks displaced cards smoothly on arrow, position picker, or drop)
+  const bentoGridRef = useRef<HTMLDivElement | null>(null);
+  const flipRectsRef = useRef<Map<string, DOMRect>>(new Map());
+  const visibleCardsOrderKey = visibleCards.join('|');
+  const prevFlipOrderKeyRef = useRef<string>(visibleCardsOrderKey);
+
+  const captureFlipRects = useCallback(() => {
+    if (!CARD_DESIGN_RULES.motion.enableEditModeFlipReorder || getPrefersReducedMotion()) return;
+    const grid = bentoGridRef.current;
+    if (!grid) return;
+    const next = new Map<string, DOMRect>();
+    grid.querySelectorAll<HTMLElement>(':scope > [data-card-id]').forEach((el) => {
+      const id = el.dataset.cardId;
+      if (id) next.set(id, el.getBoundingClientRect());
+    });
+    flipRectsRef.current = next;
+  }, []);
+
+  useLayoutEffect(() => {
+    const prevKey = prevFlipOrderKeyRef.current;
+    prevFlipOrderKeyRef.current = visibleCardsOrderKey;
+    const prevRects = flipRectsRef.current;
+    flipRectsRef.current = new Map();
+
+    if (
+      !isEditMode ||
+      prevKey === visibleCardsOrderKey ||
+      prevRects.size === 0 ||
+      getPrefersReducedMotion()
+    ) {
+      return;
+    }
+
+    const grid = bentoGridRef.current;
+    if (!grid) return;
+
+    grid.querySelectorAll<HTMLElement>(':scope > [data-card-id]').forEach((el) => {
+      const id = el.dataset.cardId;
+      if (!id) return;
+      const first = prevRects.get(id);
+      if (!first) return;
+      const last = el.getBoundingClientRect();
+      const dx = first.left - last.left;
+      const dy = first.top - last.top;
+      if ((Math.abs(dx) > 1 || Math.abs(dy) > 1) && typeof el.animate === 'function') {
+        el.animate(
+          [
+            { transform: `translate3d(${dx}px, ${dy}px, 0)` },
+            { transform: 'translate3d(0, 0, 0)' },
+          ],
+          {
+            duration: MOTION_DURATIONS_MS.settle,
+            easing: 'cubic-bezier(0.16, 1, 0.3, 1)',
+          }
+        );
+      }
+    });
+  }, [visibleCardsOrderKey, isEditMode]);
+
   // Unified reordering core logic with before/after positioning support
   const performReorder = useCallback(
     (fromIndex: number, toIndex: number, position: 'before' | 'after' = 'before') => {
@@ -989,6 +1053,7 @@ export const TabCardRenderer = React.memo(function TabCardRenderer({
       }
 
       order.splice(toPos, 0, movedItem);
+      captureFlipRects();
 
       onChangeLayout((prev) => {
         const prevTab = prev[tab] || DEFAULT_LAYOUT[tab] || DEFAULT_LAYOUT.overview;
@@ -1001,7 +1066,7 @@ export const TabCardRenderer = React.memo(function TabCardRenderer({
         };
       });
     },
-    [onChangeLayout]
+    [onChangeLayout, captureFlipRects]
   );
 
   // Direct HTML5 Drag & Drop handlers
@@ -1509,6 +1574,7 @@ export const TabCardRenderer = React.memo(function TabCardRenderer({
 
           {/* Bento Grid with Direct Drag & Drop and Sizing (no layout-property CSS transitions that thrash ResizeObserver) */}
           <div
+            ref={bentoGridRef}
             className={clsx(
               "grid grid-cols-12 items-stretch",
               activeDensity === 'compact'
@@ -1686,77 +1752,82 @@ export const TabCardRenderer = React.memo(function TabCardRenderer({
       )}
 
       {/* Single Portaled Position/Icon Picker (avoids mounting hundreds of hidden <option> nodes per card in Edit Mode) */}
-      {activePicker && typeof document !== 'undefined' && createPortal(
-        <div
-          className="fixed inset-0 z-[120]"
-          onClick={() => setActivePicker(null)}
-        >
-          <div
-            ref={pickerListboxRef}
-            role="listbox"
-            aria-label={activePicker.type === 'position' ? 'Select card position' : 'Select card container icon'}
-            onClick={(e) => e.stopPropagation()}
-            style={{
-              top: `${Math.max(8, activePicker.top)}px`,
-              left: `${Math.max(8, activePicker.left)}px`,
-            }}
-            className="fixed z-[121] min-w-[144px] max-w-[210px] max-h-[240px] overflow-y-auto rounded-[8px] border border-[var(--pf-border-strong)] bg-[var(--pf-surface)] shadow-2xl p-1"
-          >
-            {activePicker.type === 'position' ? (
-              Array.from({ length: visibleCards.length }, (_, pIdx) => (
-                <button
-                  key={pIdx}
-                  type="button"
-                  role="option"
-                  aria-selected={pIdx === activePicker.index}
-                  onClick={() => {
-                    handleMoveCardToPosition(activePicker.cardId, pIdx);
-                    setActivePicker(null);
-                  }}
-                  className={clsx(
-                    'w-full text-left px-2.5 py-1.5 rounded-[5px] text-xs font-mono font-semibold flex items-center justify-between cursor-pointer transition-colors',
-                    pIdx === activePicker.index
-                      ? 'bg-[var(--pf-accent)] text-white'
-                      : 'text-[var(--pf-ink)] hover:bg-[var(--pf-surface-alt)]'
-                  )}
-                >
-                  <span>Position #{pIdx + 1}</span>
-                </button>
-              ))
-            ) : (
-              <>
-                {[
-                  { id: '', label: 'Default' },
-                  { id: 'app_icon', label: 'App Icon' },
-                  ...NON_BRAND_ICON_OPTIONS.map((o) => ({ id: o.id, label: o.label })),
-                ].map((opt) => {
-                  const isSelected = (activePicker.activeIconId || '') === opt.id;
-                  return (
+      {typeof document !== 'undefined' && createPortal(
+        <AnimatePresence>
+          {activePicker && (
+            <div
+              key="edit-picker-backdrop"
+              className="fixed inset-0 z-[120]"
+              onClick={() => setActivePicker(null)}
+            >
+              <MotionPopoverPanel
+                panelRef={pickerListboxRef}
+                role="listbox"
+                ariaLabel={activePicker.type === 'position' ? 'Select card position' : 'Select card container icon'}
+                onClick={(e) => e.stopPropagation()}
+                style={{
+                  top: `${Math.max(8, activePicker.top)}px`,
+                  left: `${Math.max(8, activePicker.left)}px`,
+                }}
+                className="fixed z-[121] min-w-[144px] max-w-[210px] max-h-[240px] overflow-y-auto rounded-[8px] border border-[var(--pf-border-strong)] bg-[var(--pf-surface)] shadow-2xl p-1"
+              >
+                {activePicker.type === 'position' ? (
+                  Array.from({ length: visibleCards.length }, (_, pIdx) => (
                     <button
-                      key={opt.id || 'default'}
+                      key={pIdx}
                       type="button"
                       role="option"
-                      aria-selected={isSelected}
+                      aria-selected={pIdx === activePicker.index}
                       onClick={() => {
-                        handleIconChange(activePicker.cardId, opt.id);
+                        handleMoveCardToPosition(activePicker.cardId, pIdx);
                         setActivePicker(null);
                       }}
                       className={clsx(
-                        'w-full text-left px-2.5 py-1.5 rounded-[5px] text-xs font-medium flex items-center gap-2 cursor-pointer transition-colors',
-                        isSelected
-                          ? 'bg-[var(--pf-accent)] text-white font-semibold'
+                        'w-full text-left px-2.5 py-1.5 rounded-[5px] text-xs font-mono font-semibold flex items-center justify-between cursor-pointer transition-colors',
+                        pIdx === activePicker.index
+                          ? 'bg-[var(--pf-accent)] text-white'
                           : 'text-[var(--pf-ink)] hover:bg-[var(--pf-surface-alt)]'
                       )}
                     >
-                      <ContainerIcon iconId={opt.id || undefined} className="w-3.5 h-3.5 shrink-0" />
-                      <span className="truncate">{opt.label}</span>
+                      <span>Position #{pIdx + 1}</span>
                     </button>
-                  );
-                })}
-              </>
-            )}
-          </div>
-        </div>,
+                  ))
+                ) : (
+                  <>
+                    {[
+                      { id: '', label: 'Default' },
+                      { id: 'app_icon', label: 'App Icon' },
+                      ...NON_BRAND_ICON_OPTIONS.map((o) => ({ id: o.id, label: o.label })),
+                    ].map((opt) => {
+                      const isSelected = (activePicker.activeIconId || '') === opt.id;
+                      return (
+                        <button
+                          key={opt.id || 'default'}
+                          type="button"
+                          role="option"
+                          aria-selected={isSelected}
+                          onClick={() => {
+                            handleIconChange(activePicker.cardId, opt.id);
+                            setActivePicker(null);
+                          }}
+                          className={clsx(
+                            'w-full text-left px-2.5 py-1.5 rounded-[5px] text-xs font-medium flex items-center gap-2 cursor-pointer transition-colors',
+                            isSelected
+                              ? 'bg-[var(--pf-accent)] text-white font-semibold'
+                              : 'text-[var(--pf-ink)] hover:bg-[var(--pf-surface-alt)]'
+                          )}
+                        >
+                          <ContainerIcon iconId={opt.id || undefined} className="w-3.5 h-3.5 shrink-0" />
+                          <span className="truncate">{opt.label}</span>
+                        </button>
+                      );
+                    })}
+                  </>
+                )}
+              </MotionPopoverPanel>
+            </div>
+          )}
+        </AnimatePresence>,
         document.body
       )}
 

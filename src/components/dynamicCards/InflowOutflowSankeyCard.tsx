@@ -26,6 +26,7 @@ import {
 import { RentalProperty } from '../../types/rental';
 import { useChartReplayWave } from '../../lib/motionConfig';
 import { calculateRentalMetrics, loadRentalProperties } from '../../lib/rentalStorage';
+import { CollapsibleTray } from '../MotionPrimitives';
 
 type SankeyPeriodMode = 'live' | '12m' | '12m_total';
 
@@ -1618,38 +1619,40 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
                   })}
                 </svg>
 
-                {/* Optional 1-Line Tap-to-Peek Detail Strip (hidden when idle for maximum cleanliness) */}
-                {activeMobileNode && (
-                  <div className="mt-2 pt-2 border-t border-[var(--pf-border)] text-[11.5px] text-[var(--pf-ink-sec)]">
-                    <div className="flex items-center justify-between gap-2 min-w-0">
-                      <span className="inline-flex items-center gap-1.5 font-semibold text-[var(--pf-ink)] min-w-0">
-                        <span
-                          className="w-2 h-2 rounded-full shrink-0"
-                          style={{ backgroundColor: activeMobileNode.color }}
-                        />
-                        <span className="truncate">{activeMobileNode.label}</span>
-                      </span>
-                      <span className="font-semibold tabular-nums text-[var(--pf-ink)] shrink-0">
-                        ${Math.round(activeMobileNode.amount).toLocaleString()}{unitSuffix}{' '}
-                        <span className="font-normal text-[var(--pf-ink-muted)]">
-                          ({activeMobileNode.pct.toFixed(0)}%)
+                {/* Optional 1-Line Tap-to-Peek Detail Strip (M11 smooth height reveal) */}
+                <CollapsibleTray isOpen={Boolean(activeMobileNode)}>
+                  {activeMobileNode && (
+                    <div className="mt-2 pt-2 border-t border-[var(--pf-border)] text-[11.5px] text-[var(--pf-ink-sec)]">
+                      <div className="flex items-center justify-between gap-2 min-w-0">
+                        <span className="inline-flex items-center gap-1.5 font-semibold text-[var(--pf-ink)] min-w-0">
+                          <span
+                            className="w-2 h-2 rounded-full shrink-0"
+                            style={{ backgroundColor: activeMobileNode.color }}
+                          />
+                          <span className="truncate">{activeMobileNode.label}</span>
                         </span>
-                      </span>
-                    </div>
-                    {activeMobileNode.details && activeMobileNode.details.length > 0 && (
-                      <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-[var(--pf-ink-muted)] tabular-nums">
-                        {activeMobileNode.details.map((detail) => (
-                          <span key={`mob_det_${detail.id}`} className="inline-flex items-center gap-1">
-                            <span>{detail.label}</span>
-                            <strong className="font-semibold text-[var(--pf-ink-sec)]">
-                              ${Math.round(detail.amount).toLocaleString()}
-                            </strong>
+                        <span className="font-semibold tabular-nums text-[var(--pf-ink)] shrink-0">
+                          ${Math.round(activeMobileNode.amount).toLocaleString()}{unitSuffix}{' '}
+                          <span className="font-normal text-[var(--pf-ink-muted)]">
+                            ({activeMobileNode.pct.toFixed(0)}%)
                           </span>
-                        ))}
+                        </span>
                       </div>
-                    )}
-                  </div>
-                )}
+                      {activeMobileNode.details && activeMobileNode.details.length > 0 && (
+                        <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-[var(--pf-ink-muted)] tabular-nums">
+                          {activeMobileNode.details.map((detail) => (
+                            <span key={`mob_det_${detail.id}`} className="inline-flex items-center gap-1">
+                              <span>{detail.label}</span>
+                              <strong className="font-semibold text-[var(--pf-ink-sec)]">
+                                ${Math.round(detail.amount).toLocaleString()}
+                              </strong>
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </CollapsibleTray>
               </div>
             );
           })()

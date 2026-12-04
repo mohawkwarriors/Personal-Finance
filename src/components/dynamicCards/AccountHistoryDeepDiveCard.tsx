@@ -516,11 +516,13 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
                 onClick={() =>
                   window.dispatchEvent(new CustomEvent('open-account-drawer', { detail: selectedAccount }))
                 }
-                className="text-[10px] font-medium px-2 py-0.5 rounded-full border border-[var(--pf-border)] bg-[var(--pf-surface-alt)] hover:border-[var(--pf-border-strong)] text-[var(--pf-ink)] transition-colors cursor-pointer inline-flex items-center gap-1"
+                className="group pf-interactive-row pf-pressable text-[10px] font-medium px-2 py-0.5 rounded-full border border-[var(--pf-border)] bg-[var(--pf-surface-alt)] hover:border-[var(--pf-border-strong)] text-[var(--pf-ink)] cursor-pointer inline-flex items-center gap-1"
                 title="Inspect account transactions and activity"
               >
                 <span>Inspect</span>
-                <ArrowUpRight className="w-3 h-3 opacity-70" />
+                <span className="pf-nudge-diag">
+                  <ArrowUpRight className="w-3 h-3 opacity-70 group-hover:opacity-100" />
+                </span>
               </button>
             )}
             {ownerLabel && !isH2 && (

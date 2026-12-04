@@ -30,6 +30,8 @@ import {
   getShortCategoryLabel,
 } from '../cards/InlineCategoryPillRail';
 import type { LearnedCategoryRule } from '../modals/MonthlyExpenseTaggingModal';
+import { useScrollEdgeMask } from '../../hooks/useScrollEdgeMask';
+import { CollapsibleTray } from '../MotionPrimitives';
 
 export interface RentalTaggedExpensesCardProps {
   transactions: any[];
@@ -64,10 +66,13 @@ export const RentalTaggedExpensesCard: React.FC<RentalTaggedExpensesCardProps> =
 
   const cardRootRef = useRef<HTMLDivElement | null>(null);
   const listScrollRef = useRef<HTMLDivElement | null>(null);
+  const activeEditingRowRef = useRef<HTMLElement | null>(null);
   const feedbackTimerRef = useRef<number | null>(null);
 
   const [scope, setScope] = useState<'all' | 'month'>('all');
   const [selectedMonthIdx, setSelectedMonthIdx] = useState<number | null>(null);
+  const [monthSlideDir, setMonthSlideDir] = useState<-1 | 0 | 1>(0);
+  const [monthSlideSeq, setMonthSlideSeq] = useState<number>(0);
   const [editingTxId, setEditingTxId] = useState<string | null>(null);
   const [, setIsGridExpandedAll] = useState(false);
   const [updatingTxId, setUpdatingTxId] = useState<string | null>(null);
@@ -79,6 +84,14 @@ export const RentalTaggedExpensesCard: React.FC<RentalTaggedExpensesCardProps> =
     newCategory: AppCategory;
     isUndo?: boolean;
   } | null>(null);
+
+  useEffect(() => {
+    if (monthSlideDir === 0) return;
+    const t = window.setTimeout(() => setMonthSlideDir(0), 230);
+    return () => window.clearTimeout(t);
+  }, [monthSlideDir, monthSlideSeq]);
+
+  useScrollEdgeMask(listScrollRef, [scope, selectedMonthIdx, monthSlideSeq, transactions.length, rulesTick, isH1]);
 
   useEffect(() => {
     const onRulesUpdated = () => setRulesTick((v) => v + 1);
@@ -386,10 +399,12 @@ export const RentalTaggedExpensesCard: React.FC<RentalTaggedExpensesCardProps> =
                 disabled={effectiveMonthIdx <= 0}
                 onClick={() => {
                   setEditingTxId(null);
+                  setMonthSlideDir(-1);
+                  setMonthSlideSeq((s) => s + 1);
                   setSelectedMonthIdx(Math.max(0, effectiveMonthIdx - 1));
                   if (listScrollRef.current) listScrollRef.current.scrollTop = 0;
                 }}
-                className="p-1 rounded-lg bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed"
+                className="pf-pressable p-1 rounded-lg bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed"
               >
                 <ChevronLeft className="w-3.5 h-3.5" />
               </button>
@@ -399,10 +414,12 @@ export const RentalTaggedExpensesCard: React.FC<RentalTaggedExpensesCardProps> =
                 disabled={effectiveMonthIdx >= monthsList.length - 1}
                 onClick={() => {
                   setEditingTxId(null);
+                  setMonthSlideDir(1);
+                  setMonthSlideSeq((s) => s + 1);
                   setSelectedMonthIdx(Math.min(monthsList.length - 1, effectiveMonthIdx + 1));
                   if (listScrollRef.current) listScrollRef.current.scrollTop = 0;
                 }}
-                className="p-1 rounded-lg bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed"
+                className="pf-pressable p-1 rounded-lg bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed"
               >
                 <ChevronRight className="w-3.5 h-3.5" />
               </button>
@@ -414,7 +431,7 @@ export const RentalTaggedExpensesCard: React.FC<RentalTaggedExpensesCardProps> =
       {/* Band 2: Scrollable Tagged Rental Property Transactions (zero pagination arrows) */}
       <div className="flex-1 min-h-0 overflow-hidden flex flex-col justify-between min-w-0">
         {scopedTransactions.length === 0 ? (
-          <div className="my-auto py-4 px-2 text-center space-y-2">
+          <div className="pf-content-fade my-auto py-4 px-2 text-center space-y-2">
             <p className="text-xs text-[var(--pf-ink-muted)] leading-relaxed">
               Tag any transaction as <span className="font-semibold text-[var(--pf-ink)]">Rental Prop.</span> in Spending to move it here automatically.
             </p>
@@ -422,20 +439,24 @@ export const RentalTaggedExpensesCard: React.FC<RentalTaggedExpensesCardProps> =
               <button
                 type="button"
                 onClick={() => setActiveTab('spending')}
-                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-medium bg-[var(--pf-surface-alt)] hover:bg-[var(--pf-active-bg)] text-[var(--pf-ink)] border border-[var(--pf-border-strong)] transition-colors cursor-pointer"
+                className="group pf-interactive-row pf-pressable inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-medium bg-[var(--pf-surface-alt)] hover:bg-[var(--pf-active-bg)] text-[var(--pf-ink)] border border-[var(--pf-border-strong)] cursor-pointer"
               >
                 <span>Tag from Spending</span>
-                <ArrowUpRight className="w-3.5 h-3.5" />
+                <span className="pf-nudge-diag">
+                  <ArrowUpRight className="w-3.5 h-3.5" />
+                </span>
               </button>
             )}
           </div>
         ) : (
           <>
             <div
+              key={`${scope}_${currentMonthStr}_${monthSlideSeq}`}
               ref={listScrollRef}
               data-allow-vertical-scroll="true"
               className={clsx(
-                'divide-y divide-[var(--pf-border)] min-w-0 flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain card-scroll-container pr-1',
+                'divide-y divide-[var(--pf-border)] min-w-0 flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain card-scroll-container pf-scroll-fade-y pr-1',
+                monthSlideSeq > 0 && scope === 'month' && (monthSlideDir > 0 ? 'pf-slide-next' : monthSlideDir < 0 ? 'pf-slide-prev' : ''),
                 isH2
                   ? 'max-h-[240px] md:max-h-none'
                   : isH3
@@ -455,6 +476,7 @@ export const RentalTaggedExpensesCard: React.FC<RentalTaggedExpensesCardProps> =
                     key={txId}
                     onClick={(e) => {
                       const rowEl = e.currentTarget;
+                      activeEditingRowRef.current = rowEl;
                       setIsGridExpandedAll(false);
                       setEditingTxId((curr) => {
                         const next = curr === txId ? null : txId;
@@ -494,20 +516,7 @@ export const RentalTaggedExpensesCard: React.FC<RentalTaggedExpensesCardProps> =
                       </span>
                     </div>
 
-                    {isEditing ? (
-                      <InlineCategoryPillRail
-                        tx={tx}
-                        currentCategory="Rental Property Expenses"
-                        compact={isH2}
-                        disabled={isUpdating}
-                        onShowAllChange={setIsGridExpandedAll}
-                        onSelect={(selectedCategory) => handleCategoryChange(tx, selectedCategory)}
-                        onCancel={() => {
-                          setIsGridExpandedAll(false);
-                          setEditingTxId(null);
-                        }}
-                      />
-                    ) : (
+                    {!isEditing && (
                       <div className="flex items-center justify-between md:justify-start gap-2 md:gap-1.5 mt-1 md:mt-0.5 min-w-0 overflow-hidden">
                         <span className="text-xs md:text-[11px] text-[var(--pf-ink-muted)] tabular-nums truncate min-w-0">
                           {tx.date}
@@ -521,6 +530,7 @@ export const RentalTaggedExpensesCard: React.FC<RentalTaggedExpensesCardProps> =
                           onClick={(e) => {
                             e.stopPropagation();
                             const rowEl = e.currentTarget.closest('[data-allow-vertical-scroll="true"] > div') as HTMLElement | null;
+                            activeEditingRowRef.current = rowEl;
                             setIsGridExpandedAll(false);
                             setEditingTxId(txId);
                             revealRowInScroll(rowEl);
@@ -540,6 +550,23 @@ export const RentalTaggedExpensesCard: React.FC<RentalTaggedExpensesCardProps> =
                         </button>
                       </div>
                     )}
+                    <CollapsibleTray
+                      isOpen={isEditing}
+                      onOpenComplete={() => revealRowInScroll(activeEditingRowRef.current)}
+                    >
+                      <InlineCategoryPillRail
+                        tx={tx}
+                        currentCategory="Rental Property Expenses"
+                        compact={isH2}
+                        disabled={isUpdating}
+                        onShowAllChange={setIsGridExpandedAll}
+                        onSelect={(selectedCategory) => handleCategoryChange(tx, selectedCategory)}
+                        onCancel={() => {
+                          setIsGridExpandedAll(false);
+                          setEditingTxId(null);
+                        }}
+                      />
+                    </CollapsibleTray>
                   </div>
                 );
               })}
@@ -555,10 +582,12 @@ export const RentalTaggedExpensesCard: React.FC<RentalTaggedExpensesCardProps> =
                 <button
                   type="button"
                   onClick={() => setActiveTab('spending')}
-                  className="text-[var(--pf-pos-ink)] hover:opacity-85 font-medium inline-flex items-center gap-0.5 shrink-0 whitespace-nowrap cursor-pointer transition-opacity"
+                  className="group pf-interactive-row text-[var(--pf-pos-ink)] hover:opacity-85 font-medium inline-flex items-center gap-0.5 shrink-0 whitespace-nowrap cursor-pointer transition-opacity"
                 >
                   <span>Spending</span>
-                  <ArrowUpRight className="w-3 h-3" />
+                  <span className="pf-nudge-diag">
+                    <ArrowUpRight className="w-3 h-3" />
+                  </span>
                 </button>
               )}
             </div>

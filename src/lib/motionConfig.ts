@@ -30,7 +30,26 @@ export const SPRING_SHEET = {
   damping: 34,
 };
 
+export const SPRING_POPOVER = {
+  type: 'spring' as const,
+  stiffness: 460,
+  damping: 28,
+  mass: 0.8,
+};
+
 export const EASE_EXPRESSIVE = [0.16, 1, 0.3, 1] as const;
+
+export const MOTION_DURATIONS_MS = {
+  micro: 140,
+  reveal: 200,
+  settle: 240,
+  exit: 100,
+} as const;
+
+export const COLLAPSE_ENTER = {
+  duration: MOTION_DURATIONS_MS.reveal / 1000,
+  ease: EASE_EXPRESSIVE,
+};
 
 export const EXIT_FAST = {
   duration: 0.1,

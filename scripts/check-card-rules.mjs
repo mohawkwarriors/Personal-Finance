@@ -347,7 +347,44 @@ if (hasProportionalBarGeometry) {
   }
 }
 
-console.log(`\nCard Rules Check (${files.length} files scanned | showDots=${statStripShowDots} | mobileSingleColumn=${mobileSingleColumn} | categoryPieMinH=${categoryPieMinHeight} | accountAvail=${showAccountAvailableBalance} | inlineTagging=${forbidTxRowDetailPopup} | txScroll=${allowScrollableTxMonthList} | uniformGraphControls=${forbidAdHocSolidTogglePill} | sankeyNoStretch=${forbidStretchedSankeyAspectRatio} | spendTrendSpotlight=${enableSpendTrendSpotlight} | barGeometry=${hasProportionalBarGeometry} | chartPalette=${hasChartPalette})`);
+// Rule P: Verify Unified Motion Contract (`CARD_DESIGN_RULES.motion`)
+const hasMotionRules = /motion:\s*\{/.test(rulesSrc);
+if (hasMotionRules) {
+  const indexCssPath = path.join(ROOT, 'src', 'index.css');
+  const indexCssSrc = fs.readFileSync(indexCssPath, 'utf8');
+  const tabRendererPath = path.join(ROOT, 'src', 'components', 'TabCardRenderer.tsx');
+  const tabRendererSrc = fs.readFileSync(tabRendererPath, 'utf8');
+  const registrySrc = fs.readFileSync(CARD_REGISTRY, 'utf8');
+  const rentalTxPath = path.join(DYNAMIC_DIR, 'RentalTaggedExpensesCard.tsx');
+  const rentalTxSrc = fs.readFileSync(rentalTxPath, 'utf8');
+
+  if (/cardHoverLiftPx:\s*0/.test(rulesSrc) && /\.bento-card[^{]*:hover\s*\{[^}]*translateY\(-/.test(indexCssSrc)) {
+    addViolation(
+      indexCssPath,
+      1,
+      'GROUNDED_CARD_HOVER',
+      'CARD_DESIGN_RULES.motion.cardHoverLiftPx is 0: passive .bento-card:hover must not apply vertical translateY jumps.'
+    );
+  }
+  if (/useScrollEdgeFadeMasks:\s*true/.test(rulesSrc) && (!registrySrc.includes('pf-scroll-fade-y') || !rentalTxSrc.includes('pf-scroll-fade-y'))) {
+    addViolation(
+      CARD_REGISTRY,
+      1,
+      'SCROLL_EDGE_FADE_MASK',
+      'Scrollable monthly transaction list cards (CardRegistry, RentalTaggedExpensesCard) must apply .pf-scroll-fade-y + useScrollEdgeMask().'
+    );
+  }
+  if (/useShimmerSkeletons:\s*true/.test(rulesSrc) && /CardLazyFallback[\s\S]{0,220}animate-pulse/.test(tabRendererSrc)) {
+    addViolation(
+      tabRendererPath,
+      65,
+      'SHIMMER_SKELETON_CONTRACT',
+      'CardLazyFallback must use directional .skeleton-shimmer blocks instead of generic animate-pulse.'
+    );
+  }
+}
+
+console.log(`\nCard Rules Check (${files.length} files scanned | showDots=${statStripShowDots} | mobileSingleColumn=${mobileSingleColumn} | categoryPieMinH=${categoryPieMinHeight} | accountAvail=${showAccountAvailableBalance} | inlineTagging=${forbidTxRowDetailPopup} | txScroll=${allowScrollableTxMonthList} | uniformGraphControls=${forbidAdHocSolidTogglePill} | sankeyNoStretch=${forbidStretchedSankeyAspectRatio} | spendTrendSpotlight=${enableSpendTrendSpotlight} | barGeometry=${hasProportionalBarGeometry} | chartPalette=${hasChartPalette} | motion=${hasMotionRules})`);
 console.log(`  Violations: ${violations.length}`);
 if (warnings.length > 0) {
   console.log(`  Warnings:   ${warnings.length}`);

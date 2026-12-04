@@ -1,9 +1,16 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef, useTransition, useDeferredValue, startTransition, Suspense, lazy } from 'react';
-import { MotionConfig } from 'framer-motion';
-import { ShieldCheck, Layers, Sliders, Settings, Sun, Moon, RefreshCw, Download } from 'lucide-react';
+import { flushSync } from 'react-dom';
+import { MotionConfig, AnimatePresence, motion } from 'framer-motion';
+import { ShieldCheck, Layers, Sliders, Settings, RefreshCw, Download } from 'lucide-react';
 import clsx from 'clsx';
 import { format, formatDistanceToNow } from 'date-fns';
-import { TabActivationContext, usePrefersReducedMotion } from './lib/motionConfig';
+import {
+  TabActivationContext,
+  usePrefersReducedMotion,
+  getPrefersReducedMotion,
+  SPRING_SNAPPY,
+  EXIT_FAST,
+} from './lib/motionConfig';
 import { LayoutConfig, loadLayoutConfig, saveLayoutConfig, flushPendingLayoutSave, parseLayoutConfigObject, hasPersistedLayoutConfig, DisplayDensity, normalizeDensity, DEFAULT_LAYOUT, getCardDefinitionsWithDynamicAccounts } from './layoutConfig';
 import { CardRenderProps } from './components/CardRegistry';
 import type { LearnedCategoryRule } from './components/modals/MonthlyExpenseTaggingModal';
@@ -19,6 +26,7 @@ import { AccountDetailDrawer } from './components/AccountDetailDrawer';
 import { DesktopSidebar, SidebarTabBalanceMap } from './components/DesktopSidebar';
 import { EditModeDock } from './components/EditModeDock';
 import { formatCompactBalance } from './components/CurrencyDisplay';
+import { ThemeModeIcon } from './components/MotionPrimitives';
 
 const AccountsModal = lazy(() =>
   import('./components/AccountsModal').then((m) => ({ default: m.AccountsModal }))
@@ -374,19 +382,42 @@ export default function App() {
 
   const toggleColorMode = useCallback(() => {
     const next = colorMode === 'dark' ? 'light' : 'dark';
-    if (typeof document !== 'undefined') {
-      const root = document.documentElement;
-      root.classList.add('theme-switching');
-      root.classList.remove('theme-light', 'theme-dark');
-      root.classList.add(next === 'light' ? 'theme-light' : 'theme-dark');
-      root.setAttribute('data-theme', next);
-      requestAnimationFrame(() => {
+    const applyThemeDom = (syncReact: boolean) => {
+      if (typeof document !== 'undefined') {
+        const root = document.documentElement;
+        root.classList.add('theme-switching');
+        root.classList.remove('theme-light', 'theme-dark');
+        root.classList.add(next === 'light' ? 'theme-light' : 'theme-dark');
+        root.setAttribute('data-theme', next);
         requestAnimationFrame(() => {
-          root.classList.remove('theme-switching');
+          requestAnimationFrame(() => {
+            root.classList.remove('theme-switching');
+          });
         });
-      });
+      }
+      if (syncReact) {
+        flushSync(() => {
+          setColorMode(next);
+        });
+      } else {
+        setColorMode(next);
+      }
+    };
+
+    const docWithTransition = typeof document !== 'undefined'
+      ? (document as Document & { startViewTransition?: (cb: () => void) => { finished?: Promise<void> } })
+      : null;
+
+    if (docWithTransition?.startViewTransition && !getPrefersReducedMotion()) {
+      try {
+        docWithTransition.startViewTransition(() => applyThemeDom(true));
+      } catch {
+        applyThemeDom(false);
+      }
+    } else {
+      applyThemeDom(false);
     }
-    setColorMode(next);
+
     if (typeof window !== 'undefined') {
       try { localStorage.setItem('personal_finance_color_mode', next); } catch {}
     }
@@ -2767,7 +2798,7 @@ export default function App() {
               title={colorMode === 'dark' ? "Switch to Light Mode" : "Switch to Dark Mode"}
               aria-label={colorMode === 'dark' ? "Switch to Light Mode" : "Switch to Dark Mode"}
             >
-              {colorMode === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+              <ThemeModeIcon colorMode={colorMode} className="w-4 h-4" />
             </button>
 
             <button
@@ -2840,10 +2871,23 @@ export default function App() {
                 aria-label="Loading workspace layout"
                 className="min-h-[60vh] grid grid-cols-12 gap-3.5 sm:gap-4"
               >
-                <div className="col-span-6 md:col-span-4 h-[115px] rounded-[10px] border border-[var(--pf-border)] bg-[var(--pf-surface)] animate-pulse" />
-                <div className="col-span-6 md:col-span-4 h-[115px] rounded-[10px] border border-[var(--pf-border)] bg-[var(--pf-surface)] animate-pulse" />
-                <div className="col-span-6 md:col-span-4 h-[115px] rounded-[10px] border border-[var(--pf-border)] bg-[var(--pf-surface)] animate-pulse" />
-                <div className="col-span-12 h-[345px] rounded-[10px] border border-[var(--pf-border)] bg-[var(--pf-surface)] animate-pulse" />
+                {[0, 1, 2].map((idx) => (
+                  <div
+                    key={idx}
+                    className="col-span-12 md:col-span-4 h-[115px] rounded-[10px] border border-[var(--pf-border)] bg-[var(--pf-surface)] p-4 flex flex-col justify-between"
+                  >
+                    <div className="skeleton-shimmer h-3 w-24 rounded-[4px]" />
+                    <div className="skeleton-shimmer h-7 w-36 rounded-[5px]" />
+                    <div className="skeleton-shimmer h-2.5 w-2/3 rounded-[4px]" />
+                  </div>
+                ))}
+                <div className="col-span-12 h-[345px] rounded-[10px] border border-[var(--pf-border)] bg-[var(--pf-surface)] p-4 flex flex-col justify-between">
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="skeleton-shimmer h-3.5 w-36 rounded-[4px]" />
+                    <div className="skeleton-shimmer h-6 w-28 rounded-[6px]" />
+                  </div>
+                  <div className="skeleton-shimmer flex-1 mt-4 rounded-[8px]" />
+                </div>
               </div>
             ) : (
               stableMountedTabs.map((tabId) => {
@@ -2980,43 +3024,48 @@ export default function App() {
       )}
 
       {/* Non-intrusive GitHub Update Pill (only visible when an update is ready or rebuilding) */}
-      {(systemUpdateState?.updateAvailable || isWaitingUpdateReconnect) && (
-        <div
-          className={clsx(
-            'fixed right-3 sm:right-5 z-45 flex items-center gap-2 px-3 py-2 rounded-[10px] border shadow-xl backdrop-blur-md text-xs',
-            isMobile ? 'bottom-20' : 'bottom-4',
-            'bg-[var(--pf-surface)]/95 border-[var(--pf-border-strong)] text-[var(--pf-ink)]'
-          )}
-          role="status"
-          aria-live="polite"
-        >
-          {isWaitingUpdateReconnect || systemUpdateState?.status === 'updating' || systemUpdateState?.status === 'restarting' ? (
-            <>
-              <RefreshCw className="w-3.5 h-3.5 text-[var(--pf-accent-ink)] animate-spin shrink-0" />
-              <span className="font-medium">
-                {systemUpdateState?.status === 'restarting'
-                  ? 'Restarting & reloading…'
-                  : `Installing update${systemUpdateState?.remoteCommit ? ` (${systemUpdateState.remoteCommit})` : ''}…`}
-              </span>
-            </>
-          ) : (
-            <>
-              <span className="w-2 h-2 rounded-full bg-[var(--pf-pos)] animate-pulse shrink-0" />
-              <span className="font-medium truncate max-w-[170px] sm:max-w-[240px]">
-                Update ready{systemUpdateState?.remoteCommit ? ` (${systemUpdateState.remoteCommit})` : ''}
-              </span>
-              <button
-                type="button"
-                onClick={handleApplyUpdate}
-                className="px-2.5 py-1 rounded-[6px] bg-[var(--pf-pos)] text-zinc-950 font-semibold text-[11px] inline-flex items-center gap-1 hover:opacity-90 cursor-pointer shrink-0"
-              >
-                <Download className="w-3 h-3" />
-                <span>Update</span>
-              </button>
-            </>
-          )}
-        </div>
-      )}
+      <AnimatePresence>
+        {(systemUpdateState?.updateAvailable || isWaitingUpdateReconnect) && (
+          <motion.div
+            initial={{ opacity: 0, y: 14, scale: 0.95 }}
+            animate={{ opacity: 1, y: 0, scale: 1, transition: SPRING_SNAPPY }}
+            exit={{ opacity: 0, y: 8, scale: 0.96, transition: EXIT_FAST }}
+            className={clsx(
+              'fixed right-3 sm:right-5 z-45 flex items-center gap-2 px-3 py-2 rounded-[10px] border shadow-xl backdrop-blur-md text-xs',
+              isMobile ? 'bottom-20' : 'bottom-4',
+              'bg-[var(--pf-surface)]/95 border-[var(--pf-border-strong)] text-[var(--pf-ink)]'
+            )}
+            role="status"
+            aria-live="polite"
+          >
+            {isWaitingUpdateReconnect || systemUpdateState?.status === 'updating' || systemUpdateState?.status === 'restarting' ? (
+              <>
+                <RefreshCw className="w-3.5 h-3.5 text-[var(--pf-accent-ink)] animate-spin shrink-0" />
+                <span className="font-medium">
+                  {systemUpdateState?.status === 'restarting'
+                    ? 'Restarting & reloading…'
+                    : `Installing update${systemUpdateState?.remoteCommit ? ` (${systemUpdateState.remoteCommit})` : ''}…`}
+                </span>
+              </>
+            ) : (
+              <>
+                <span className="w-2 h-2 rounded-full bg-[var(--pf-pos)] animate-pulse shrink-0" />
+                <span className="font-medium truncate max-w-[170px] sm:max-w-[240px]">
+                  Update ready{systemUpdateState?.remoteCommit ? ` (${systemUpdateState.remoteCommit})` : ''}
+                </span>
+                <button
+                  type="button"
+                  onClick={handleApplyUpdate}
+                  className="pf-pressable px-2.5 py-1 rounded-[6px] bg-[var(--pf-pos)] text-zinc-950 font-semibold text-[11px] inline-flex items-center gap-1 hover:opacity-90 cursor-pointer shrink-0"
+                >
+                  <Download className="w-3 h-3" />
+                  <span>Update</span>
+                </button>
+              </>
+            )}
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       <OfflineIndicator />
 

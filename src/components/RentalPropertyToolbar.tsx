@@ -1,6 +1,8 @@
 import React, { Suspense, useState } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
 import { Building, Plus, Edit2, Trash2 } from 'lucide-react';
 import { RentalProperty } from '../types/rental';
+import { SPRING_SNAPPY, EXIT_FAST } from '../lib/motionConfig';
 
 const RentalPropertyModal = React.lazy(() =>
   import('./modals/RentalPropertyModal').then((m) => ({ default: m.RentalPropertyModal }))
@@ -129,34 +131,46 @@ export function RentalPropertyToolbar({
           </button>
 
           {properties.length > 1 && (
-            confirmingDelete ? (
-              <div className="flex items-center gap-1.5">
-                <button
+            <AnimatePresence mode="wait" initial={false}>
+              {confirmingDelete ? (
+                <motion.div
+                  key="confirm-delete"
+                  initial={{ opacity: 0, scale: 0.94, x: 4 }}
+                  animate={{ opacity: 1, scale: 1, x: 0, transition: SPRING_SNAPPY }}
+                  exit={{ opacity: 0, scale: 0.94, x: 4, transition: EXIT_FAST }}
+                  className="flex items-center gap-1.5"
+                >
+                  <button
+                    type="button"
+                    onClick={handleDelete}
+                    className="pf-pressable px-2.5 py-1.5 min-h-[44px] sm:min-h-0 rounded-xl text-xs font-semibold bg-rose-600 hover:bg-rose-500 text-white transition cursor-pointer"
+                  >
+                    Confirm Delete
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmingDelete(false)}
+                    className="pf-pressable px-2 py-1.5 min-h-[44px] sm:min-h-0 rounded-xl text-xs font-medium text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] border border-[var(--pf-border)] transition cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                </motion.div>
+              ) : (
+                <motion.button
+                  key="delete-trigger"
                   type="button"
+                  initial={{ opacity: 0, scale: 0.92 }}
+                  animate={{ opacity: 1, scale: 1, transition: SPRING_SNAPPY }}
+                  exit={{ opacity: 0, scale: 0.92, transition: EXIT_FAST }}
                   onClick={handleDelete}
-                  className="px-2.5 py-1.5 min-h-[44px] sm:min-h-0 rounded-xl text-xs font-semibold bg-rose-600 hover:bg-rose-500 text-white transition cursor-pointer"
+                  aria-label="Delete selected rental property"
+                  className="pf-pressable p-1.5 sm:p-2 min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 flex items-center justify-center rounded-xl text-xs font-medium text-[#71717A] hover:text-rose-400 hover:bg-rose-500/10 border border-[#27272A] transition cursor-pointer"
+                  title="Delete this property from portfolio"
                 >
-                  Confirm Delete
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setConfirmingDelete(false)}
-                  className="px-2 py-1.5 min-h-[44px] sm:min-h-0 rounded-xl text-xs font-medium text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] border border-[var(--pf-border)] transition cursor-pointer"
-                >
-                  Cancel
-                </button>
-              </div>
-            ) : (
-              <button
-                type="button"
-                onClick={handleDelete}
-                aria-label="Delete selected rental property"
-                className="p-1.5 sm:p-2 min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 flex items-center justify-center rounded-xl text-xs font-medium text-[#71717A] hover:text-rose-400 hover:bg-rose-500/10 border border-[#27272A] transition cursor-pointer"
-                title="Delete this property from portfolio"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-              </button>
-            )
+                  <Trash2 className="w-3.5 h-3.5" />
+                </motion.button>
+              )}
+            </AnimatePresence>
           )}
         </div>
       </div>

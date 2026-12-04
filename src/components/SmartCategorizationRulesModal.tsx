@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Sparkles, X, Plus, Trash2, RefreshCw, CheckCircle2,
@@ -22,6 +22,7 @@ interface SmartCategorizationRulesModalProps {
 
 import { APP_CATEGORIES, getCategoryEmoji } from '../lib/transactionUtils';
 import { useModalBehavior } from '../hooks/useModalBehavior';
+import { useScrollEdgeMask } from '../hooks/useScrollEdgeMask';
 import { SPRING_MODAL, BACKDROP_ENTER, EXIT_FAST } from '../lib/motionConfig';
 
 export const STANDARD_CATEGORIES = APP_CATEGORIES;
@@ -32,6 +33,7 @@ export const SmartCategorizationRulesModal: React.FC<SmartCategorizationRulesMod
   onRulesUpdated,
 }) => {
   const modalRef = useModalBehavior(isOpen, onClose);
+  const rulesListRef = useRef<HTMLDivElement | null>(null);
   const [rules, setRules] = useState<SmartRule[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [isApplying, setIsApplying] = useState(false);
@@ -143,6 +145,8 @@ export const SmartCategorizationRulesModal: React.FC<SmartCategorizationRulesMod
           r.category.toLowerCase().includes(searchTerm.toLowerCase())
       )
     : [];
+
+  useScrollEdgeMask(rulesListRef, [isOpen, filteredRules.length, isLoading]);
 
   return (
     <AnimatePresence>
@@ -293,14 +297,14 @@ export const SmartCategorizationRulesModal: React.FC<SmartCategorizationRulesMod
           </div>
 
           {/* Rules List */}
-          <div className="overflow-y-auto flex-1 space-y-2 pr-1 min-h-[220px]">
+          <div ref={rulesListRef} className="overflow-y-auto flex-1 space-y-2 pr-1 min-h-[220px] card-scroll-container pf-scroll-fade-y">
             {isLoading ? (
               <div className="p-8 text-center text-zinc-400 text-xs">
                 <RefreshCw className="w-5 h-5 animate-spin mx-auto mb-2 text-purple-400" />
                 <span>Loading categorization rules...</span>
               </div>
             ) : filteredRules.length === 0 ? (
-              <div className="p-8 text-center bg-[#121214] border border-[#27272A] rounded-xl text-zinc-400 text-xs my-auto">
+              <div className="pf-content-fade p-8 text-center bg-[#121214] border border-[#27272A] rounded-xl text-zinc-400 text-xs my-auto">
                 <Tag className="w-6 h-6 mx-auto mb-2 text-zinc-500" />
                 <p className="font-medium text-zinc-200">No learned rules found</p>
                 <p className="text-[11px] text-zinc-500 mt-0.5">

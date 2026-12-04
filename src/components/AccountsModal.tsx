@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import clsx from 'clsx';
 import { SPRING_MODAL, BACKDROP_ENTER, EXIT_FAST } from '../lib/motionConfig';
+import { useScrollEdgeMask } from '../hooks/useScrollEdgeMask';
 import { useModalBehavior } from '../hooks/useModalBehavior';
 import type { SystemUpdateState } from '../hooks/useSystemUpdater';
 import {
@@ -251,6 +252,9 @@ export const AccountsModal: React.FC<AccountsModalProps> = ({
         return Math.abs(Number(b.balance) || 0) - Math.abs(Number(a.balance) || 0);
       });
   }, [accounts, searchTerm, ownershipFilter, visibilityFilter, ownership, visibility]);
+
+  const accountListRef = useRef<HTMLDivElement | null>(null);
+  useScrollEdgeMask(accountListRef, [isOpen, filteredAccounts.length, searchTerm, ownershipFilter, visibilityFilter]);
 
   const hasOverrides = Object.keys(classifications).length > 0;
   const hasCustomOwnerColors =
@@ -668,9 +672,9 @@ export const AccountsModal: React.FC<AccountsModalProps> = ({
               )}
 
               {/* Read-First Account List + Click-to-Expand Inline Row Editor */}
-              <div className="flex-1 min-h-0 overflow-y-auto divide-y divide-[var(--pf-border)] card-scroll-container">
+              <div ref={accountListRef} className="flex-1 min-h-0 overflow-y-auto divide-y divide-[var(--pf-border)] card-scroll-container pf-scroll-fade-y">
                 {accounts.length === 0 ? (
-                  <div className="py-12 px-6 text-center text-xs text-[var(--pf-ink-muted)]">
+                  <div className="pf-content-fade py-12 px-6 text-center text-xs text-[var(--pf-ink-muted)]">
                     <Wallet className="w-8 h-8 mx-auto mb-2.5 opacity-50" />
                     <p className="text-sm font-medium text-[var(--pf-ink)]">No bank accounts connected yet</p>
                     <p className="mt-1 max-w-sm mx-auto">
@@ -678,7 +682,7 @@ export const AccountsModal: React.FC<AccountsModalProps> = ({
                     </p>
                   </div>
                 ) : filteredAccounts.length === 0 ? (
-                  <div className="py-10 px-6 text-center text-xs text-[var(--pf-ink-muted)]">
+                  <div className="pf-content-fade py-10 px-6 text-center text-xs text-[var(--pf-ink-muted)]">
                     <AlertCircle className="w-7 h-7 mx-auto mb-2 opacity-60" />
                     <p className="font-medium text-[var(--pf-ink)]">No matching accounts</p>
                     <p className="mt-0.5">Try clearing your search or owner filter.</p>

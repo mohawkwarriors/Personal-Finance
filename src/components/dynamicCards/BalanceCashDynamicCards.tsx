@@ -987,10 +987,12 @@ export const CashBurnBreakdownDetailCard: React.FC<CardProps & { setActiveTab?: 
                 <button
                   type="button"
                   onClick={() => setActiveTab("spending")}
-                  className="text-[var(--pf-ochre-ink)] hover:underline font-medium cursor-pointer transition-colors flex items-center gap-0.5 shrink-0"
+                  className="group pf-interactive-row text-[var(--pf-ochre-ink)] hover:underline font-medium cursor-pointer flex items-center gap-0.5 shrink-0"
                 >
                   <span>Full Analysis</span>
-                  <ArrowUpRight className="w-3 h-3" />
+                  <span className="pf-nudge-diag">
+                    <ArrowUpRight className="w-3 h-3" />
+                  </span>
                 </button>
               ) : undefined
             }
@@ -1064,10 +1066,12 @@ export const CashBurnBreakdownDetailCard: React.FC<CardProps & { setActiveTab?: 
               <button
                 type="button"
                 onClick={() => setActiveTab("spending")}
-                className="text-[var(--pf-ochre-ink)] hover:underline font-medium cursor-pointer transition-colors flex items-center gap-1 shrink-0"
+                className="group pf-interactive-row text-[var(--pf-ochre-ink)] hover:underline font-medium cursor-pointer flex items-center gap-1 shrink-0"
               >
                 <span>Full Analysis</span>
-                <ArrowUpRight className="w-3 h-3" />
+                <span className="pf-nudge-diag">
+                  <ArrowUpRight className="w-3 h-3" />
+                </span>
               </button>
             )}
           </div>

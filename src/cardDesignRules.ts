@@ -260,6 +260,37 @@ export const CARD_DESIGN_RULES = {
   },
 
   /**
+   * Unified Motion & Micro-Interaction Rules (`CARD_DESIGN_RULES.motion`).
+   * Guarantees identical animation speed, snap feel, spring damping, and easing across
+   * Desktop and Mobile for every card, toolbar, list, and overlay.
+   * - `cardHoverLiftPx: 0`: Passive bento cards use grounded hairline rim illumination +
+   *   soft ambient depth rather than jumping vertically on hover; clickable drilldown rows
+   *   use `.pf-interactive-row` + directional arrow nudges (`.pf-nudge-right` / `.pf-nudge-diag`).
+   * - `replayShellOnWarmRevisit: false`: Cold tab visits run subtle 6px staggered card arrivals;
+   *   warm tab revisits crossfade cleanly (`140ms`) without re-hiding/re-popping already-loaded shells.
+   * - `useScrollEdgeFadeMasks: true`: Scrollable transaction/account lists apply dynamic top/bottom
+   *   CSS `mask-image` vignettes (`useScrollEdgeMask` + `.pf-scroll-fade-y`) instead of hard clips.
+   * - `useShimmerSkeletons: true`: Loading fallbacks use directional `.skeleton-shimmer` blocks
+   *   instead of generic `animate-pulse` blinking boxes.
+   * - `durationsMs`: Locked uniform duration scale across desktop & mobile (`micro` 140ms,
+   *   `reveal` 200ms, `settle` 240ms, `exit` 100ms).
+   */
+  motion: {
+    cardHoverLiftPx: 0,
+    replayShellOnWarmRevisit: false,
+    useScrollEdgeFadeMasks: true,
+    useShimmerSkeletons: true,
+    enableEditModeFlipReorder: true,
+    enableThemeViewTransition: true,
+    durationsMs: {
+      micro: 140,
+      reveal: 200,
+      settle: 240,
+      exit: 100,
+    },
+  },
+
+  /**
    * Hard invariants enforced by automated checks (`check:cards` & `audit:cards`).
    */
   invariants: {

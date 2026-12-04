@@ -1,5 +1,4 @@
 import React, { useLayoutEffect, useRef, useCallback, useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
 import {
   LayoutGrid,
   TrendingUp,
@@ -13,8 +12,6 @@ import {
   Sparkles,
   PanelLeftClose,
   PanelLeftOpen,
-  Sun,
-  Moon,
   Settings,
   Eye,
   EyeOff,
@@ -28,8 +25,9 @@ import {
 } from 'lucide-react';
 import clsx from 'clsx';
 import { AppTabId } from '../types';
+import { ThemeModeIcon } from './MotionPrimitives';
 import { BrandIcon } from './BrandIcon';
-import { EXIT_FAST, getPrefersReducedMotion } from '../lib/motionConfig';
+import { getPrefersReducedMotion } from '../lib/motionConfig';
 import {
   DEFAULT_SIDEBAR_NAV_GROUPS,
   SidebarNavGroup,
@@ -812,18 +810,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = React.memo(function
             aria-label={colorMode === 'dark' ? 'Light — Switch to Light Mode' : 'Dark — Switch to Dark Mode'}
             className="pf-pressable flex-1 flex items-center justify-center gap-1.5 min-h-[34px] rounded-[6px] border border-[var(--pf-border)] bg-[var(--pf-surface)] hover:border-[var(--pf-border-strong)] text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] text-xs font-medium transition-colors cursor-pointer"
           >
-            <AnimatePresence mode="wait" initial={false}>
-              <motion.span
-                key={colorMode}
-                initial={{ opacity: 0, rotate: -24, scale: 0.8 }}
-                animate={{ opacity: 1, rotate: 0, scale: 1 }}
-                exit={{ opacity: 0, rotate: 24, scale: 0.8 }}
-                transition={EXIT_FAST}
-                className="inline-flex items-center justify-center"
-              >
-                {colorMode === 'dark' ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
-              </motion.span>
-            </AnimatePresence>
+            <ThemeModeIcon colorMode={colorMode} className="w-3.5 h-3.5" />
             {!collapsed && <span className="hidden lg:inline">{colorMode === 'dark' ? 'Light' : 'Dark'}</span>}
           </button>
 

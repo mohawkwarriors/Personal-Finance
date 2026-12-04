@@ -226,7 +226,7 @@ export const InlineCategoryPillRail: React.FC<InlineCategoryPillRailProps> = ({
           onCancel();
         }
       }}
-      className={clsx('pf-rail-enter mt-2 md:mt-1.5 space-y-2 md:space-y-1.5 min-w-0', className)}
+      className={clsx('mt-2 md:mt-1.5 space-y-2 md:space-y-1.5 min-w-0', className)}
     >
       {/* Responsive Wrapping Grid: Mobile (<768px) strictly 2-col 42px thumb tiles; Desktop (>=768px) 3–5 col compact pills */}
       <div

@@ -1,4 +1,4 @@
-import React, { useMemo, useState, useEffect } from 'react';
+import React, { useMemo, useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   X,
@@ -16,6 +16,7 @@ import clsx from 'clsx';
 import { AppTabId } from '../types';
 import { CurrencyDisplay } from './CurrencyDisplay';
 import { useModalBehavior } from '../hooks/useModalBehavior';
+import { useScrollEdgeMask } from '../hooks/useScrollEdgeMask';
 import { SPRING_SHEET, BACKDROP_ENTER, EXIT_FAST } from '../lib/motionConfig';
 
 interface AccountDetailDrawerProps {
@@ -68,6 +69,7 @@ export const AccountDetailDrawer: React.FC<AccountDetailDrawerProps> = ({
   onNavigateTab,
 }) => {
   const modalRef = useModalBehavior(Boolean(account), onClose);
+  const listScrollRef = useRef<HTMLDivElement | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [isMobileViewport, setIsMobileViewport] = useState(() =>
     typeof window !== 'undefined' ? window.matchMedia('(max-width: 767px)').matches : false
@@ -111,6 +113,8 @@ export const AccountDetailDrawer: React.FC<AccountDetailDrawerProps> = ({
       )
       .slice(0, 60);
   }, [accountTransactions, searchQuery]);
+
+  useScrollEdgeMask(listScrollRef, [account?.id, filteredTransactions.length, searchQuery]);
 
   const summary = useMemo(() => {
     let inflows = 0;
@@ -271,9 +275,12 @@ export const AccountDetailDrawer: React.FC<AccountDetailDrawerProps> = ({
             </div>
 
             {/* Transactions List */}
-            <div className="flex-1 overflow-y-auto px-5 py-3 space-y-1.5 card-scroll-container pb-safe">
+            <div
+              ref={listScrollRef}
+              className="flex-1 overflow-y-auto px-5 py-3 space-y-1.5 card-scroll-container pf-scroll-fade-y pb-safe"
+            >
               {filteredTransactions.length === 0 ? (
-                <div className="py-12 text-center text-xs text-[var(--pf-ink-muted)]">
+                <div className="pf-content-fade py-12 text-center text-xs text-[var(--pf-ink-muted)]">
                   {accountTransactions.length === 0
                     ? 'No synced transactions found for this account yet.'
                     : `No transactions match "${searchQuery}".`}

@@ -104,10 +104,12 @@ export const GroupedCreditCardsCard: React.FC<GroupedCardProps> = React.memo(fun
               type="button"
               onClick={() => setActiveTab('spending')}
               aria-label="View spending analysis"
-              className="p-0.5 text-[var(--pf-ink-muted)] hover:text-[var(--pf-ink)] transition-colors cursor-pointer"
+              className="group pf-interactive-row pf-pressable p-0.5 text-[var(--pf-ink-muted)] hover:text-[var(--pf-ink)] cursor-pointer"
               title="View spending analysis"
             >
-              <ArrowUpRight className="w-3.5 h-3.5" />
+              <span className="pf-nudge-diag">
+                <ArrowUpRight className="w-3.5 h-3.5" />
+              </span>
             </button>
           )}
         </div>
@@ -322,10 +324,12 @@ export const GroupedIncomeCard: React.FC<GroupedCardProps> = React.memo(function
               type="button"
               onClick={() => setActiveTab('income')}
               aria-label="View income details"
-              className="p-0.5 text-[var(--pf-ink-muted)] hover:text-[var(--pf-ink)] transition-colors cursor-pointer"
+              className="group pf-interactive-row pf-pressable p-0.5 text-[var(--pf-ink-muted)] hover:text-[var(--pf-ink)] cursor-pointer"
               title="View income details"
             >
-              <ArrowUpRight className="w-3.5 h-3.5" />
+              <span className="pf-nudge-diag">
+                <ArrowUpRight className="w-3.5 h-3.5" />
+              </span>
             </button>
           )}
         </div>
@@ -450,10 +454,12 @@ export const GroupedInvestmentsCard: React.FC<GroupedCardProps> = React.memo(fun
               type="button"
               onClick={() => setActiveTab('investments')}
               aria-label="View investments breakdown"
-              className="pf-pressable p-0.5 text-[var(--pf-ink-muted)] hover:text-[var(--pf-ink)] transition-colors cursor-pointer"
+              className="group pf-interactive-row pf-pressable p-0.5 text-[var(--pf-ink-muted)] hover:text-[var(--pf-ink)] cursor-pointer"
               title="View investments breakdown"
             >
-              <ArrowUpRight className="w-3.5 h-3.5" />
+              <span className="pf-nudge-diag">
+                <ArrowUpRight className="w-3.5 h-3.5" />
+              </span>
             </button>
           )}
         </div>
@@ -606,10 +612,12 @@ export const GroupedRetirementCard: React.FC<GroupedCardProps> = React.memo(func
               type="button"
               onClick={() => setActiveTab('retirement')}
               aria-label="View retirement planning"
-              className="p-0.5 text-[var(--pf-ink-muted)] hover:text-[var(--pf-ink)] transition-colors cursor-pointer"
+              className="group pf-interactive-row pf-pressable p-0.5 text-[var(--pf-ink-muted)] hover:text-[var(--pf-ink)] cursor-pointer"
               title="View retirement planning"
             >
-              <ArrowUpRight className="w-3.5 h-3.5" />
+              <span className="pf-nudge-diag">
+                <ArrowUpRight className="w-3.5 h-3.5" />
+              </span>
             </button>
           )}
         </div>
@@ -768,10 +776,12 @@ export const GroupedCashCard: React.FC<GroupedCardProps> = React.memo(function G
               type="button"
               onClick={() => setActiveTab('cash')}
               aria-label="View cash management"
-              className="pf-pressable p-0.5 text-[var(--pf-ink-muted)] hover:text-[var(--pf-ink)] transition-colors cursor-pointer"
+              className="group pf-interactive-row pf-pressable p-0.5 text-[var(--pf-ink-muted)] hover:text-[var(--pf-ink)] cursor-pointer"
               title="View cash management"
             >
-              <ArrowUpRight className="w-3.5 h-3.5" />
+              <span className="pf-nudge-diag">
+                <ArrowUpRight className="w-3.5 h-3.5" />
+              </span>
             </button>
           )}
         </div>

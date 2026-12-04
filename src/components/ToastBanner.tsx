@@ -30,7 +30,7 @@ export const ToastBanner: React.FC<ToastBannerProps> = ({
       )}
       aria-live="polite"
     >
-      <AnimatePresence initial={false}>
+      <AnimatePresence initial={false} mode="popLayout">
         {toasts.map((toast) => {
           const Icon =
             toast.tone === 'warning'
@@ -56,10 +56,12 @@ export const ToastBanner: React.FC<ToastBannerProps> = ({
           return (
             <motion.button
               key={toast.id}
+              layout
               type="button"
-              initial={{ opacity: 0, y: 14, scale: 0.94 }}
+              initial={{ opacity: 0, y: 12, scale: 0.95 }}
               animate={{ opacity: 1, y: 0, scale: 1, transition: SPRING_SNAPPY }}
-              exit={{ opacity: 0, y: 8, scale: 0.96, transition: EXIT_FAST }}
+              exit={{ opacity: 0, y: 6, scale: 0.96, transition: EXIT_FAST }}
+              transition={{ layout: SPRING_SNAPPY }}
               onClick={() => onDismiss(toast.id)}
               className="pf-toast-item pf-pressable pointer-events-auto relative overflow-hidden flex items-center gap-2.5 px-3.5 py-2 rounded-[8px] border border-[var(--pf-border-strong)] bg-[var(--pf-surface)]/95 text-[var(--pf-ink)] backdrop-blur-xl text-xs font-medium shadow-lg cursor-pointer"
             >

@@ -331,6 +331,9 @@ th,
 :root {
   --pf-ease-expressive: cubic-bezier(0.16, 1, 0.3, 1);
   --pf-ease-spring-meter: cubic-bezier(0.34, 1.25, 0.64, 1);
+  --pf-dur-micro: 140ms;
+  --pf-dur-reveal: 200ms;
+  --pf-dur-settle: 240ms;
 }
 
 .bento-card {
@@ -338,16 +341,11 @@ th,
   background-color: var(--pf-surface);
   border-color: var(--pf-border);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.28);
-  transition: transform 200ms var(--pf-ease-expressive), border-color 160ms ease, box-shadow 220ms ease, background-color 180ms ease;
+  transition: border-color var(--pf-dur-micro) var(--pf-ease-expressive), box-shadow var(--pf-dur-reveal) var(--pf-ease-expressive), background-color var(--pf-dur-micro) ease;
 }
 .bento-card:hover {
   border-color: var(--pf-border-strong);
-  box-shadow: 0 14px 28px -10px rgba(0, 0, 0, 0.46);
-}
-@media (hover: hover) and (pointer: fine) {
-  .bento-card:not([data-edit-mode="true"]):not([data-dragging="true"]):hover {
-    transform: translateY(-3px);
-  }
+  box-shadow: 0 8px 22px -10px rgba(0, 0, 0, 0.42), inset 0 1px 0 0 rgba(255, 255, 255, 0.055);
 }
 .theme-light .bento-card {
   background-color: var(--pf-surface);
@@ -356,22 +354,22 @@ th,
 }
 .theme-light .bento-card:hover {
   border-color: var(--pf-border-strong);
-  box-shadow: 0 6px 14px rgba(15, 23, 42, 0.07), 0 16px 30px -8px rgba(15, 23, 42, 0.11);
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.06), 0 10px 24px -10px rgba(15, 23, 42, 0.10);
 }
 
-/* Zero-CLS Shimmer Skeleton */
+/* Zero-CLS Editorial Shimmer Skeleton (M12) */
 @keyframes shimmer {
-  0% { background-position: -200% 0; }
-  100% { background-position: 200% 0; }
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
 }
 .skeleton-shimmer {
-  background: linear-gradient(90deg, rgba(255,255,255,0.03) 25%, rgba(255,255,255,0.07) 50%, rgba(255,255,255,0.03) 75%);
-  background-size: 200% 100%;
-  animation: shimmer 1.6s infinite linear;
+  background: linear-gradient(105deg, rgba(255,255,255,0.035) 25%, rgba(255,255,255,0.095) 50%, rgba(255,255,255,0.035) 75%);
+  background-size: 220% 100%;
+  animation: shimmer 1.55s cubic-bezier(0.4, 0, 0.2, 1) infinite;
 }
 .theme-light .skeleton-shimmer {
-  background: linear-gradient(90deg, rgba(15,23,42,0.04) 25%, rgba(15,23,42,0.08) 50%, rgba(15,23,42,0.04) 75%);
-  background-size: 200% 100%;
+  background: linear-gradient(105deg, rgba(15,23,42,0.04) 25%, rgba(15,23,42,0.095) 50%, rgba(15,23,42,0.04) 75%);
+  background-size: 220% 100%;
 }
 
 /* =========================================================================
@@ -909,31 +907,47 @@ th,
 @keyframes pfCardEnterA {
   from {
     opacity: 0;
-    transform: translateY(14px) scale(0.975);
+    transform: translateY(6px);
   }
   to {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    transform: translateY(0);
   }
 }
 
 @keyframes pfCardEnterB {
   from {
     opacity: 0;
-    transform: translateY(14px) scale(0.975);
+    transform: translateY(6px);
   }
   to {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    transform: translateY(0);
   }
 }
 
 .bento-card[data-card-enter="a"] {
-  animation: pfCardEnterA 238ms var(--pf-ease-expressive) var(--card-enter-delay, 0ms) backwards;
+  animation: pfCardEnterA var(--pf-dur-settle) var(--pf-ease-expressive) var(--card-enter-delay, 0ms) backwards;
 }
 
 .bento-card[data-card-enter="b"] {
-  animation: pfCardEnterB 238ms var(--pf-ease-expressive) var(--card-enter-delay, 0ms) backwards;
+  animation: pfCardEnterB var(--pf-dur-settle) var(--pf-ease-expressive) var(--card-enter-delay, 0ms) backwards;
+}
+
+/* Warm tab revisit: whisper-fast crossfade without re-hiding/re-popping already-loaded card shells (M2) */
+@keyframes pfWarmTabEnterA {
+  from { opacity: 0.72; transform: translateY(3px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+@keyframes pfWarmTabEnterB {
+  from { opacity: 0.72; transform: translateY(3px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+[data-tab-panel][data-active="true"][data-visit="warm"][data-visit-wave="a"] {
+  animation: pfWarmTabEnterA var(--pf-dur-micro) var(--pf-ease-expressive) backwards;
+}
+[data-tab-panel][data-active="true"][data-visit="warm"][data-visit-wave="b"] {
+  animation: pfWarmTabEnterB var(--pf-dur-micro) var(--pf-ease-expressive) backwards;
 }
 
 /* Expressive GPU Graph Draw / Cascade / Bloom / Meter on EVERY tab switch & viewport reveal */
@@ -1078,17 +1092,15 @@ th,
 @keyframes pfTitleExpressive {
   from {
     opacity: 0;
-    transform: translateY(8px) scale(0.98);
-    filter: blur(2px);
+    transform: translateY(5px);
   }
   to {
     opacity: 1;
-    transform: translateY(0) scale(1);
-    filter: blur(0);
+    transform: translateY(0);
   }
 }
 .pf-title-expressive {
-  animation: pfTitleExpressive 196ms var(--pf-ease-expressive) backwards;
+  animation: pfTitleExpressive var(--pf-dur-reveal) var(--pf-ease-expressive) backwards;
 }
 
 @keyframes pfEditBarEnter {
@@ -1445,7 +1457,7 @@ html[data-motion="reduced"] .pf-card-body-enter {
   }
 }
 
-/* Inline zero-popup transaction tagging micro-feedback (Option A Pill-Rail Morph) */
+/* Inline zero-popup transaction tagging micro-feedback (M7) */
 @keyframes pfTagFlash {
   0% {
     background-color: var(--pf-pos-bg);
@@ -1467,10 +1479,106 @@ html[data-motion="reduced"] .pf-card-body-enter {
 }
 
 .pf-row-just-tagged {
-  animation: pfTagFlash 850ms var(--pf-ease-expressive);
+  animation: pfTagFlash 680ms var(--pf-ease-expressive);
 }
 
 .pf-rail-enter {
-  animation: pfRailEnter 150ms var(--pf-ease-expressive);
+  animation: pfRailEnter var(--pf-dur-micro) var(--pf-ease-expressive);
 }
+
+/* M6: Smooth Dark/Light Appearance Cross-Dissolve via View Transitions API */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: var(--pf-dur-settle);
+  animation-timing-function: var(--pf-ease-expressive);
+}
+html[data-motion="reduced"]::view-transition-old(root),
+html[data-motion="reduced"]::view-transition-new(root) {
+  animation-duration: 0.01ms !important;
+}
+
+/* M9: Directional Stepper & Carousel Glide (Month stepper, Credit Card carousel) */
+@keyframes pfSlideFromRight {
+  from { opacity: 0; transform: translate3d(14px, 0, 0); }
+  to   { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@keyframes pfSlideFromLeft {
+  from { opacity: 0; transform: translate3d(-14px, 0, 0); }
+  to   { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+.pf-slide-next {
+  animation: pfSlideFromRight var(--pf-dur-reveal) var(--pf-ease-expressive) both;
+}
+.pf-slide-prev {
+  animation: pfSlideFromLeft var(--pf-dur-reveal) var(--pf-ease-expressive) both;
+}
+
+/* M10: Dynamic Scroll-Edge Vignettes (driven by useScrollEdgeMask without re-renders) */
+.pf-scroll-fade-y {
+  --pf-mask-top: 0px;
+  --pf-mask-bottom: 0px;
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0px,
+    #000 var(--pf-mask-top),
+    #000 calc(100% - var(--pf-mask-bottom)),
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0px,
+    #000 var(--pf-mask-top),
+    #000 calc(100% - var(--pf-mask-bottom)),
+    transparent 100%
+  );
+}
+
+/* M12: Soft Content Reveal After Shimmer Skeleton */
+@keyframes pfContentFade {
+  from { opacity: 0; transform: translateY(4px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+.pf-content-fade {
+  animation: pfContentFade var(--pf-dur-reveal) var(--pf-ease-expressive) backwards;
+}
+
+/* M15: Clickable Drilldown Signifiers & Directional Micro-Nudge */
+.pf-interactive-row {
+  transition: background-color var(--pf-dur-micro) var(--pf-ease-expressive),
+              border-color var(--pf-dur-micro) var(--pf-ease-expressive),
+              color var(--pf-dur-micro) var(--pf-ease-expressive);
+}
+.pf-nudge-right,
+.pf-nudge-diag {
+  display: inline-flex;
+  transition: transform var(--pf-dur-micro) var(--pf-ease-expressive),
+              color var(--pf-dur-micro) ease,
+              opacity var(--pf-dur-micro) ease;
+}
+@media (hover: hover) and (pointer: fine) {
+  .pf-interactive-row:hover .pf-nudge-right,
+  .group:hover .pf-nudge-right {
+    transform: translate3d(2.5px, 0, 0);
+  }
+  .pf-interactive-row:hover .pf-nudge-diag,
+  .group:hover .pf-nudge-diag {
+    transform: translate3d(1.5px, -1.5px, 0);
+  }
+}
+
+/* M16: Animated SVG Checkmark Draw-In for Reviewed / Cleared Empty States */
+@keyframes pfCheckDraw {
+  from { stroke-dashoffset: 24; }
+  to   { stroke-dashoffset: 0; }
+}
+.pf-check-draw {
+  stroke-dasharray: 24;
+  stroke-dashoffset: 24;
+  animation: pfCheckDraw 320ms var(--pf-ease-expressive) 60ms forwards;
+}
+html[data-motion="reduced"] .pf-check-draw {
+  stroke-dashoffset: 0 !important;
+  animation: none !important;
+}
+
 

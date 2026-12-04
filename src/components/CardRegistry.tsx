@@ -47,6 +47,46 @@ import { GraphToggleChip, SegmentedPillControl } from './SegmentedPillControl';
 import { CardMetricStrip, CardSegmentedBar } from './cards/CardPrimitives';
 import { InlineCategoryPillRail, getShortCategoryLabel } from './cards/InlineCategoryPillRail';
 import { useChartReplayWave } from '../lib/motionConfig';
+import { useScrollEdgeMask } from '../hooks/useScrollEdgeMask';
+import { CollapsibleTray, AnimatedReviewedState } from './MotionPrimitives';
+
+const CreditCardCarouselSlide: React.FC<{
+  index: number;
+  count: number;
+  className?: string;
+  children: React.ReactNode;
+}> = ({ index, count, className, children }) => {
+  const prevRef = React.useRef<number>(index);
+  const [slideState, setSlideState] = React.useState<{ dir: -1 | 0 | 1; seq: number }>({ dir: 0, seq: 0 });
+
+  React.useLayoutEffect(() => {
+    const prev = prevRef.current;
+    if (prev === index || count <= 1) {
+      prevRef.current = index;
+      return;
+    }
+    const isForward = (prev + 1) % count === index;
+    const isBackward = (prev - 1 + count) % count === index;
+    const dir: -1 | 1 = isForward ? 1 : isBackward ? -1 : index > prev ? 1 : -1;
+    prevRef.current = index;
+    setSlideState((s) => ({ dir, seq: s.seq + 1 }));
+  }, [index, count]);
+
+  React.useEffect(() => {
+    if (slideState.dir === 0) return;
+    const t = window.setTimeout(() => setSlideState((s) => ({ ...s, dir: 0 })), 230);
+    return () => window.clearTimeout(t);
+  }, [slideState.dir, slideState.seq]);
+
+  const animClass =
+    slideState.dir > 0 ? 'pf-slide-next' : slideState.dir < 0 ? 'pf-slide-prev' : '';
+
+  return (
+    <div key={slideState.seq} className={clsx(className, animClass)}>
+      {children}
+    </div>
+  );
+};
 const lazyNamed = <T extends React.ComponentType<any>>(
   loader: () => Promise<Record<string, any>>,
   exportName: string
@@ -1272,8 +1312,20 @@ const SpendRecentExpensesCard: React.FC<{
       ? monthsList.length - 1
       : selectedMonthIdx;
 
+  const activeEditingRowRef = React.useRef<HTMLElement | null>(null);
+  const [monthSlideDir, setMonthSlideDir] = React.useState<-1 | 0 | 1>(0);
+  const [monthSlideSeq, setMonthSlideSeq] = React.useState<number>(0);
+
+  React.useEffect(() => {
+    if (monthSlideDir === 0) return;
+    const t = window.setTimeout(() => setMonthSlideDir(0), 230);
+    return () => window.clearTimeout(t);
+  }, [monthSlideDir, monthSlideSeq]);
+
   const handlePrevMonth = () => {
     setEditingTxId(null);
+    setMonthSlideDir(-1);
+    setMonthSlideSeq((s) => s + 1);
     setSelectedMonthIdx((prev) => {
       const current = prev === null || prev < 0 || prev >= monthsList.length ? monthsList.length - 1 : prev;
       return Math.max(0, current - 1);
@@ -1282,6 +1334,8 @@ const SpendRecentExpensesCard: React.FC<{
 
   const handleNextMonth = () => {
     setEditingTxId(null);
+    setMonthSlideDir(1);
+    setMonthSlideSeq((s) => s + 1);
     setSelectedMonthIdx((prev) => {
       const current = prev === null || prev < 0 || prev >= monthsList.length ? monthsList.length - 1 : prev;
       return Math.min(monthsList.length - 1, current + 1);
@@ -1366,6 +1420,9 @@ const SpendRecentExpensesCard: React.FC<{
   }, [filterNeedsReview, unsureCount]);
 
   const activeTransactions = filterNeedsReview ? unsureTransactions : monthlyTransactions;
+
+  // M10: Dynamic top/bottom scroll-edge fade vignette on monthly transaction list
+  useScrollEdgeMask(listScrollRef, [currentMonthStr, monthSlideSeq, filterNeedsReview, activeTransactions.length, isH1]);
 
   const formatMonthNameOnly = (yearMonthStr: string) => {
     if (!yearMonthStr) return '';
@@ -1615,11 +1672,13 @@ const SpendRecentExpensesCard: React.FC<{
               setBulkTaggingInitialMode('table');
               setIsBulkTaggingOpen(true);
             }}
-            className="text-xs text-[var(--pf-ink-muted)] hover:text-[var(--pf-ink)] transition-colors flex items-center justify-center gap-1 min-h-[28px] min-w-[28px] sm:min-h-0 sm:min-w-0 px-1 sm:px-0 rounded-lg shrink-0 cursor-pointer"
+            className="group pf-interactive-row pf-pressable text-xs text-[var(--pf-ink-muted)] hover:text-[var(--pf-ink)] flex items-center justify-center gap-1 min-h-[28px] min-w-[28px] sm:min-h-0 sm:min-w-0 px-1 sm:px-0 rounded-lg shrink-0 cursor-pointer"
             title="Open full expense analysis & bulk tagging"
           >
             <span className="hidden @card-wide:inline">Analysis</span>
-            <ExternalLink className="w-3.5 h-3.5 sm:w-3 sm:h-3" />
+            <span className="pf-nudge-diag">
+              <ExternalLink className="w-3.5 h-3.5 sm:w-3 sm:h-3" />
+            </span>
           </button>
 
           {/* Month Selector Buttons */}
@@ -1629,7 +1688,7 @@ const SpendRecentExpensesCard: React.FC<{
               onClick={handlePrevMonth}
               disabled={effectiveMonthIdx <= 0}
               aria-label="Previous month"
-              className="p-1 min-h-[30px] min-w-[30px] sm:min-h-0 sm:min-w-0 flex items-center justify-center rounded-lg bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed transition-colors"
+              className="pf-pressable p-1 min-h-[30px] min-w-[30px] sm:min-h-0 sm:min-w-0 flex items-center justify-center rounded-lg bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed transition-colors"
               title="Previous Month"
             >
               <ChevronLeft className="w-3.5 h-3.5" />
@@ -1639,7 +1698,7 @@ const SpendRecentExpensesCard: React.FC<{
               onClick={handleNextMonth}
               disabled={effectiveMonthIdx >= monthsList.length - 1}
               aria-label="Next month"
-              className="p-1 min-h-[30px] min-w-[30px] sm:min-h-0 sm:min-w-0 flex items-center justify-center rounded-lg bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed transition-colors"
+              className="pf-pressable p-1 min-h-[30px] min-w-[30px] sm:min-h-0 sm:min-w-0 flex items-center justify-center rounded-lg bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed transition-colors"
               title="Next Month"
             >
               <ChevronRight className="w-3.5 h-3.5" />
@@ -1651,20 +1710,31 @@ const SpendRecentExpensesCard: React.FC<{
       {/* Scrollable Monthly Transaction List with Inline Wrapping Tag Grid (zero popups, zero pagination arrows) */}
       <div className="flex-1 min-h-0 overflow-hidden flex flex-col justify-between min-w-0">
         {activeTransactions.length === 0 ? (
-          <div className={clsx('text-center text-xs text-[var(--pf-ink-muted)] my-auto', isH1 ? 'py-1' : 'py-6')}>
-            {filterNeedsReview ? 'All transactions reviewed for this month.' : 'No transactions found for this month.'}
-          </div>
+          filterNeedsReview ? (
+            <AnimatedReviewedState
+              title="All transactions reviewed"
+              subtitle="Nothing left to categorize for this month."
+              compact={isH1}
+              className="my-auto"
+            />
+          ) : (
+            <div className={clsx('pf-content-fade text-center text-xs text-[var(--pf-ink-muted)] my-auto', isH1 ? 'py-1' : 'py-6')}>
+              No transactions found for this month.
+            </div>
+          )
         ) : (
           <>
             <div
+              key={`${currentMonthStr}_${monthSlideSeq}`}
               ref={listScrollRef}
               data-allow-vertical-scroll={!isH1 ? 'true' : undefined}
               className={clsx(
                 'divide-y divide-[var(--pf-border)] min-w-0',
+                monthSlideSeq > 0 && (monthSlideDir > 0 ? 'pf-slide-next' : monthSlideDir < 0 ? 'pf-slide-prev' : ''),
                 isH1
                   ? 'overflow-hidden'
                   : clsx(
-                      'flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain card-scroll-container pr-1',
+                      'flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain card-scroll-container pf-scroll-fade-y pr-1',
                       isH2
                         ? 'max-h-[240px] md:max-h-none'
                         : isH3
@@ -1691,6 +1761,7 @@ const SpendRecentExpensesCard: React.FC<{
                     key={txId}
                     onClick={(e) => {
                       const rowEl = e.currentTarget;
+                      activeEditingRowRef.current = rowEl;
                       setIsGridExpandedAll(false);
                       setEditingTxId((curr) => {
                         const next = curr === txId ? null : txId;
@@ -1734,24 +1805,8 @@ const SpendRecentExpensesCard: React.FC<{
                       </span>
                     </div>
 
-                    {/* Sub-line: Morphs in-place into InlineCategoryPillRail wrapping grid (0 popups, 0 H-scroll) */}
-                    {isEditing ? (
-                      <InlineCategoryPillRail
-                        tx={tx}
-                        currentCategory={displayCat}
-                        compact={isH1 || isH2}
-                        disabled={isUpdating}
-                        onShowAllChange={setIsGridExpandedAll}
-                        onSelect={(selectedCategory) => {
-                          setIsGridExpandedAll(false);
-                          handleInlineCategorySelect(tx, selectedCategory);
-                        }}
-                        onCancel={() => {
-                          setIsGridExpandedAll(false);
-                          setEditingTxId(null);
-                        }}
-                      />
-                    ) : (
+                    {/* Sub-line: Morphs in-place into InlineCategoryPillRail wrapping grid (M7 smooth height expand) */}
+                    {!isEditing && (
                       <div className="flex items-center justify-between md:justify-start gap-2 md:gap-1.5 mt-1 md:mt-0.5 min-w-0 overflow-hidden">
                         <span className="text-xs md:text-[11px] text-[var(--pf-ink-muted)] tabular-nums truncate min-w-0">
                           {tx.date}
@@ -1765,6 +1820,7 @@ const SpendRecentExpensesCard: React.FC<{
                           onClick={(e) => {
                             e.stopPropagation();
                             const rowEl = e.currentTarget.closest('[data-allow-vertical-scroll="true"] > div') as HTMLElement | null;
+                            activeEditingRowRef.current = rowEl;
                             setIsGridExpandedAll(false);
                             setEditingTxId(txId);
                             revealRowInScroll(rowEl);
@@ -1784,6 +1840,26 @@ const SpendRecentExpensesCard: React.FC<{
                         </button>
                       </div>
                     )}
+                    <CollapsibleTray
+                      isOpen={isEditing}
+                      onOpenComplete={() => revealRowInScroll(activeEditingRowRef.current)}
+                    >
+                      <InlineCategoryPillRail
+                        tx={tx}
+                        currentCategory={displayCat}
+                        compact={isH1 || isH2}
+                        disabled={isUpdating}
+                        onShowAllChange={setIsGridExpandedAll}
+                        onSelect={(selectedCategory) => {
+                          setIsGridExpandedAll(false);
+                          handleInlineCategorySelect(tx, selectedCategory);
+                        }}
+                        onCancel={() => {
+                          setIsGridExpandedAll(false);
+                          setEditingTxId(null);
+                        }}
+                      />
+                    </CollapsibleTray>
                   </div>
                 );
               })}
@@ -1805,10 +1881,12 @@ const SpendRecentExpensesCard: React.FC<{
                     setBulkTaggingInitialMode('table');
                     setIsBulkTaggingOpen(true);
                   }}
-                  className="text-[var(--pf-pos-ink)] hover:opacity-85 font-medium inline-flex items-center gap-1 shrink-0 whitespace-nowrap cursor-pointer transition-opacity"
+                  className="group pf-interactive-row text-[var(--pf-pos-ink)] hover:opacity-85 font-medium inline-flex items-center gap-1 shrink-0 whitespace-nowrap cursor-pointer transition-opacity"
                 >
                   <span>View All</span>
-                  <ExternalLink className="w-3 h-3" />
+                  <span className="pf-nudge-diag">
+                    <ExternalLink className="w-3 h-3" />
+                  </span>
                 </button>
               </div>
             )}
@@ -2035,10 +2113,12 @@ const SpendCategoryBreakdownCardComponent: React.FC<{
             <button
               type="button"
               onClick={() => props.setActiveTab("spending")}
-              className="text-xs text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] transition-colors flex items-center gap-1 shrink-0 cursor-pointer pt-0.5"
+              className="group pf-interactive-row pf-pressable text-xs text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] flex items-center gap-1 shrink-0 cursor-pointer pt-0.5"
             >
               <span className="hidden @card-std:inline">Analysis</span>
-              <ExternalLink className="w-3 h-3" />
+              <span className="pf-nudge-diag">
+                <ExternalLink className="w-3 h-3" />
+              </span>
             </button>
           </div>
 
@@ -3441,10 +3521,12 @@ export function renderCardComponent(
             </div>
             <button
               onClick={() => props.setActiveTab('spending')}
-              className="text-xs font-medium text-[#A1A1AA] hover:text-[#F4F4F5] px-2 py-0.5 rounded-md bg-zinc-800/60 border border-white/[0.06] transition-colors flex items-center gap-1 cursor-pointer shrink-0"
+              className="group pf-interactive-row pf-pressable text-xs font-medium text-[#A1A1AA] hover:text-[#F4F4F5] px-2 py-0.5 rounded-md bg-zinc-800/60 border border-white/[0.06] flex items-center gap-1 cursor-pointer shrink-0"
             >
               <span>View All</span>
-              <ExternalLink className="w-3 h-3" />
+              <span className="pf-nudge-diag">
+                <ExternalLink className="w-3 h-3" />
+              </span>
             </button>
           </div>
 
@@ -4019,24 +4101,28 @@ export function renderCardComponent(
               </span>
               <button
                 type="button"
-                onClick={() => props.setCreditCardCarouselIndex((props.creditCardCarouselIndex - 1 + props.creditCardAccounts.length) % props.creditCardAccounts.length)}
+                onClick={() =>
+                  props.setCreditCardCarouselIndex((props.creditCardCarouselIndex - 1 + props.creditCardAccounts.length) % props.creditCardAccounts.length)
+                }
                 aria-label="Previous credit card"
-                className="p-0.5 rounded-md bg-zinc-800/60 border border-white/[0.05] text-[#A1A1AA] hover:text-[#F4F4F5] cursor-pointer"
+                className="pf-pressable p-0.5 rounded-md bg-zinc-800/60 border border-white/[0.05] text-[#A1A1AA] hover:text-[#F4F4F5] cursor-pointer"
               >
                 <ChevronLeft className="w-3 h-3" />
               </button>
               <button
                 type="button"
-                onClick={() => props.setCreditCardCarouselIndex((props.creditCardCarouselIndex + 1) % props.creditCardAccounts.length)}
+                onClick={() =>
+                  props.setCreditCardCarouselIndex((props.creditCardCarouselIndex + 1) % props.creditCardAccounts.length)
+                }
                 aria-label="Next credit card"
-                className="p-0.5 rounded-md bg-zinc-800/60 border border-white/[0.05] text-[#A1A1AA] hover:text-[#F4F4F5] cursor-pointer"
+                className="pf-pressable p-0.5 rounded-md bg-zinc-800/60 border border-white/[0.05] text-[#A1A1AA] hover:text-[#F4F4F5] cursor-pointer"
               >
                 <ChevronRight className="w-3 h-3" />
               </button>
             </div>
           </div>
 
-          {/* Band 2: Canonical Top-Left Hero Balance */}
+          {/* Band 2: Canonical Top-Left Hero Balance (kept mounted so CurrencyDisplay rolls smoothly) */}
           <div className={clsx(amountOffset, "flex items-baseline justify-between gap-2 min-w-0 shrink-0")}>
             <CurrencyDisplay
               value={card.balance}
@@ -4050,44 +4136,54 @@ export function renderCardComponent(
             )}
           </div>
 
-          <div className={clsx(
-            "text-[10.5px] sm:text-[11px] leading-tight text-[var(--pf-ink-muted)] tabular-nums truncate shrink-0",
-            isH1 ? "mt-auto pt-0.5" : "mt-1"
-          )}>
-            {card.name || card.bank} (•••• {card.last4}) · {props.creditCardAccounts.length} active {props.creditCardAccounts.length === 1 ? 'card' : 'cards'}
-          </div>
-
-          {/* Recent Card Transactions for H2, H3, H4 */}
-          {!isH1 && (
-            <div className={clsx("border-t border-white/[0.06] space-y-1 text-xs overflow-hidden flex-1 min-h-0 flex flex-col justify-start", isH2 ? "mt-1.5 pt-1.5" : "mt-2 pt-2")}>
-              <div className="flex items-center justify-between text-[10px] uppercase font-semibold text-zinc-500 tracking-wider mb-0.5 shrink-0">
-                <span>Recent Card Activity</span>
-                <span className="tabular-nums text-zinc-400 font-normal">{cardTxs.length} items</span>
-              </div>
-              {cardTxs.length > 0 ? (
-                <div className="divide-y divide-white/[0.05] overflow-hidden flex-1 min-h-0 pr-0.5">
-                  {cardTxs.slice(0, isH4 ? 5 : isH3 ? 3 : 1).map((tx: any) => (
-                    <div key={tx.id} className={clsx("flex items-center justify-between text-zinc-300 hover:text-[#F4F4F5] transition-colors", isH2 ? "py-1" : "py-1.5")}>
-                      <div className="min-w-0 pr-2">
-                        <span className="text-xs truncate block font-medium text-[#F4F4F5]">{cleanTransactionName(tx.description)}</span>
-                        <span className="text-[11px] text-zinc-500">{formatSmartDate(tx.date)} · {normalizeCategory(tx.category)}</span>
-                      </div>
-                      <span className={clsx(
-                        "text-xs tabular-nums font-semibold shrink-0",
-                        Number(tx.amount) > 0 ? "text-emerald-400" : "text-[#F4F4F5]"
-                      )}>
-                        {Number(tx.amount) > 0 ? '+' : ''}${Math.abs(Number(tx.amount)).toFixed(2)}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <div className="text-[11px] text-zinc-500 italic py-1">
-                  No recent transactions recorded for this card.
-                </div>
+          <CreditCardCarouselSlide
+            index={props.creditCardCarouselIndex}
+            count={props.creditCardAccounts.length}
+            className="flex flex-col flex-1 min-h-0 min-w-0"
+          >
+            <div
+              className={clsx(
+                "text-[10.5px] sm:text-[11px] leading-tight text-[var(--pf-ink-muted)] tabular-nums truncate shrink-0",
+                isH1 ? "mt-auto pt-0.5" : "mt-1"
               )}
+            >
+              {card.name || card.bank} (•••• {card.last4}) · {props.creditCardAccounts.length} active {props.creditCardAccounts.length === 1 ? 'card' : 'cards'}
             </div>
-          )}
+
+            {/* Recent Card Transactions for H2, H3, H4 */}
+            {!isH1 && (
+              <div
+                className={clsx("border-t border-white/[0.06] space-y-1 text-xs overflow-hidden flex-1 min-h-0 flex flex-col justify-start", isH2 ? "mt-1.5 pt-1.5" : "mt-2 pt-2")}
+              >
+                <div className="flex items-center justify-between text-[10px] uppercase font-semibold text-zinc-500 tracking-wider mb-0.5 shrink-0">
+                  <span>Recent Card Activity</span>
+                  <span className="tabular-nums text-zinc-400 font-normal">{cardTxs.length} items</span>
+                </div>
+                {cardTxs.length > 0 ? (
+                  <div className="divide-y divide-white/[0.05] overflow-hidden flex-1 min-h-0 pr-0.5">
+                    {cardTxs.slice(0, isH4 ? 5 : isH3 ? 3 : 1).map((tx: any) => (
+                      <div key={tx.id} className={clsx("flex items-center justify-between text-zinc-300 hover:text-[#F4F4F5] transition-colors", isH2 ? "py-1" : "py-1.5")}>
+                        <div className="min-w-0 pr-2">
+                          <span className="text-xs truncate block font-medium text-[#F4F4F5]">{cleanTransactionName(tx.description)}</span>
+                          <span className="text-[11px] text-zinc-500">{formatSmartDate(tx.date)} · {normalizeCategory(tx.category)}</span>
+                        </div>
+                        <span className={clsx(
+                          "text-xs tabular-nums font-semibold shrink-0",
+                          Number(tx.amount) > 0 ? "text-emerald-400" : "text-[#F4F4F5]"
+                        )}>
+                          {Number(tx.amount) > 0 ? '+' : ''}${Math.abs(Number(tx.amount)).toFixed(2)}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="text-[11px] text-zinc-500 italic py-1">
+                    No recent transactions recorded for this card.
+                  </div>
+                )}
+              </div>
+            )}
+          </CreditCardCarouselSlide>
         </div>
       );
     }

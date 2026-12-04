@@ -19,7 +19,7 @@ import { loadRentalProperties, loadMaintenanceExpenses } from '../../lib/rentalS
 import { makeCurrencyAxisFormatter, useStableGradientId } from '../../lib/chartPlottingUtils';
 import { RentalProperty, MaintenanceExpense } from '../../types/rental';
 import { useModalBehavior } from '../../hooks/useModalBehavior';
-import { useChartReplayWave } from '../../lib/motionConfig';
+import { useChartReplayWave, COLLAPSE_ENTER, EXIT_FAST } from '../../lib/motionConfig';
 
 function formatCompactSignedCurrency(val: number): string {
   const sign = val < 0 ? '-' : '';
@@ -926,57 +926,60 @@ export const NetWorthProjectionCard: React.FC<NetWorthProjectionCardProps> = ({
       </div>
 
       {/* Parameter Tuning Bar when opened (overlay popover at H2 so chart never collapses) */}
-      {showConfig && !isH1 && (
-        <motion.div
-          initial={{ opacity: 0, y: isH2 ? -4 : 0, height: isH2 ? 'auto' : 0 }}
-          animate={{ opacity: 1, y: 0, height: 'auto' }}
-          exit={{ opacity: 0, height: isH2 ? 'auto' : 0 }}
-          className={clsx(
-            "p-2.5 bg-[#18181B]/95 border rounded-xl flex flex-wrap items-center justify-between gap-2.5 text-xs shrink-0",
-            isH2
-              ? "absolute left-3 right-3 top-[68px] z-20 border-white/[0.14] shadow-2xl backdrop-blur-sm"
-              : "mb-2 border-white/[0.07]"
-          )}
-        >
-          <div className="flex items-center gap-2 flex-wrap">
-            <span className="text-zinc-400 text-[11px]">Expected CAGR:</span>
-            {[0.05, 0.07, 0.08, 0.10].map((rate) => (
-              <button
-                type="button"
-                key={rate}
-                onClick={() => setCagrRate(rate)}
-                className={clsx(
-                  "px-2 py-0.5 rounded text-[11px] font-medium tabular-nums transition-colors cursor-pointer",
-                  cagrRate === rate
-                    ? "bg-zinc-800 text-[#F4F4F5] border border-white/[0.12]"
-                    : "bg-zinc-900 text-zinc-400 hover:text-zinc-200 border border-white/[0.06]"
-                )}
-              >
-                {Math.round(rate * 100)}%
-              </button>
-            ))}
-          </div>
+      <AnimatePresence initial={false}>
+        {showConfig && !isH1 && (
+          <motion.div
+            key="nw-proj-tuning-bar"
+            initial={{ opacity: 0, y: isH2 ? -4 : 0, height: isH2 ? 'auto' : 0 }}
+            animate={{ opacity: 1, y: 0, height: 'auto', transition: COLLAPSE_ENTER }}
+            exit={{ opacity: 0, y: isH2 ? -3 : 0, height: isH2 ? 'auto' : 0, transition: EXIT_FAST }}
+            className={clsx(
+              "p-2.5 bg-[#18181B]/95 border rounded-xl flex flex-wrap items-center justify-between gap-2.5 text-xs shrink-0 overflow-hidden",
+              isH2
+                ? "absolute left-3 right-3 top-[68px] z-20 border-white/[0.14] shadow-2xl backdrop-blur-sm"
+                : "mb-2 border-white/[0.07]"
+            )}
+          >
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="text-zinc-400 text-[11px]">Expected CAGR:</span>
+              {[0.05, 0.07, 0.08, 0.10].map((rate) => (
+                <button
+                  type="button"
+                  key={rate}
+                  onClick={() => setCagrRate(rate)}
+                  className={clsx(
+                    "pf-pressable px-2 py-0.5 rounded text-[11px] font-medium tabular-nums transition-colors cursor-pointer",
+                    cagrRate === rate
+                      ? "bg-zinc-800 text-[#F4F4F5] border border-white/[0.12]"
+                      : "bg-zinc-900 text-zinc-400 hover:text-zinc-200 border border-white/[0.06]"
+                  )}
+                >
+                  {Math.round(rate * 100)}%
+                </button>
+              ))}
+            </div>
 
-          <div className="flex items-center gap-2 flex-wrap">
-            <span className="text-zinc-400 text-[11px]">Monthly Savings:</span>
-            {[0, 500, 1000, 1500, 2000].map((amt) => (
-              <button
-                type="button"
-                key={amt}
-                onClick={() => setMonthlyContribution(amt)}
-                className={clsx(
-                  "px-2 py-0.5 rounded text-[11px] font-medium tabular-nums transition-colors cursor-pointer",
-                  monthlyContribution === amt
-                    ? "bg-zinc-800 text-[#F4F4F5] border border-white/[0.12]"
-                    : "bg-zinc-900 text-zinc-400 hover:text-zinc-200 border border-white/[0.06]"
-                )}
-              >
-                ${amt >= 1000 ? `${amt / 1000}k` : amt}/mo
-              </button>
-            ))}
-          </div>
-        </motion.div>
-      )}
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="text-zinc-400 text-[11px]">Monthly Savings:</span>
+              {[0, 500, 1000, 1500, 2000].map((amt) => (
+                <button
+                  type="button"
+                  key={amt}
+                  onClick={() => setMonthlyContribution(amt)}
+                  className={clsx(
+                    "pf-pressable px-2 py-0.5 rounded text-[11px] font-medium tabular-nums transition-colors cursor-pointer",
+                    monthlyContribution === amt
+                      ? "bg-zinc-800 text-[#F4F4F5] border border-white/[0.12]"
+                      : "bg-zinc-900 text-zinc-400 hover:text-zinc-200 border border-white/[0.06]"
+                  )}
+                >
+                  ${amt >= 1000 ? `${amt / 1000}k` : amt}/mo
+                </button>
+              ))}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {isH1 ? (
         /* Height 1 Summary */
