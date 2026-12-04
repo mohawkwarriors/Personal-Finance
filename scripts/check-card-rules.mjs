@@ -329,6 +329,14 @@ if (hasProportionalBarGeometry) {
       'Single-value progress/utilization meters (OverviewGroupedCards, BalanceCashDynamicCards, etc.) must render via <CardProgressBar> from CardPrimitives.tsx.'
     );
   }
+  if (!registrySrc.includes('getPieSliceCornerRadiusPx') || !breakdownSrc.includes('getPieSliceCornerRadiusPx')) {
+    addViolation(
+      CARD_BREAKDOWN_FILE,
+      1,
+      'UNIFIED_PIE_CORNER_RADIUS',
+      'Donut/pie charts in CardRegistry.tsx and CardCategoryBreakdown.tsx must compute slice cornerRadius via getPieSliceCornerRadiusPx() from cardDesignRules.ts.'
+    );
+  }
   if (!registrySrc.includes('pf-donut-center-label') || !breakdownSrc.includes('pf-donut-center-label')) {
     addViolation(
       CARD_REGISTRY,

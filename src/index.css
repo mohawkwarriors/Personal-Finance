@@ -768,7 +768,8 @@ th,
 .recharts-wrapper:has(.recharts-active-bar) .recharts-inactive-bar {
   opacity: 0.36;
 }
-.recharts-wrapper .recharts-active-bar {
+.recharts-wrapper .recharts-active-bar,
+.pf-spend-bar-active {
   opacity: 1;
   filter: brightness(1.08);
 }
@@ -777,7 +778,8 @@ th,
   stroke: var(--pf-bar-active-stroke);
   stroke-width: 1px;
 }
-.theme-light .recharts-wrapper .recharts-active-bar {
+.theme-light .recharts-wrapper .recharts-active-bar,
+.theme-light .pf-spend-bar-active {
   filter: brightness(0.95) saturate(1.1);
 }
 @media (forced-colors: active) {

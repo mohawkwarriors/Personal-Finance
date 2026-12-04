@@ -9,6 +9,7 @@ import { ResponsiveContainer, PieChart, Pie, Cell, Sector } from 'recharts';
 import clsx from 'clsx';
 import { CardHeight, CardSize, getCardPadding, getKpiAmountOffsetClass, getKpiHeroSizeClass, normalizeDensity } from '../../layoutConfig';
 import { CardMetricStrip, CardProgressBar, CardSegmentedBar, SegmentedPillControl } from '../cards/CardPrimitives';
+import { getPieSliceCornerRadiusPx } from '../../cardDesignRules';
 import { CurrencyDisplay } from '../CurrencyDisplay';
 
 interface CardProps {
@@ -1279,17 +1280,24 @@ export const ZakatAssetBreakdownChartCard: React.FC<CardProps> = ({
                           const isDimmed = Boolean(hoveredAsset && !isSliceActive);
                           const baseOuter = Number(sectorProps?.outerRadius) || 0;
                           const baseInner = Number(sectorProps?.innerRadius) || 0;
+                          const activeOuter = isSliceActive ? baseOuter + 4 : baseOuter;
+                          const sliceRadius = getPieSliceCornerRadiusPx(
+                            baseInner,
+                            activeOuter,
+                            Number(sectorProps?.startAngle) || 0,
+                            Number(sectorProps?.endAngle) || 0
+                          );
                           return (
                             <Sector
                               cx={sectorProps.cx}
                               cy={sectorProps.cy}
                               innerRadius={baseInner}
-                              outerRadius={isSliceActive ? baseOuter + 4 : baseOuter}
+                              outerRadius={activeOuter}
                               startAngle={sectorProps.startAngle}
                               endAngle={sectorProps.endAngle}
                               fill={sectorProps.fill}
                               opacity={isDimmed ? 0.35 : 1}
-                              cornerRadius={isSliceActive ? 3 : 0}
+                              cornerRadius={sliceRadius}
                               stroke={isSliceActive ? 'rgba(255,255,255,0.72)' : 'none'}
                               strokeWidth={isSliceActive ? 1.5 : 0}
                               style={{ transition: 'opacity 160ms ease', cursor: 'pointer' }}
@@ -1431,17 +1439,24 @@ export const ZakatAssetBreakdownChartCard: React.FC<CardProps> = ({
                         const isDimmed = Boolean(hoveredAsset && !isSliceActive);
                         const baseOuter = Number(sectorProps?.outerRadius) || 0;
                         const baseInner = Number(sectorProps?.innerRadius) || 0;
+                        const activeOuter = isSliceActive ? baseOuter + 5 : baseOuter;
+                        const sliceRadius = getPieSliceCornerRadiusPx(
+                          baseInner,
+                          activeOuter,
+                          Number(sectorProps?.startAngle) || 0,
+                          Number(sectorProps?.endAngle) || 0
+                        );
                         return (
                           <Sector
                             cx={sectorProps.cx}
                             cy={sectorProps.cy}
                             innerRadius={baseInner}
-                            outerRadius={isSliceActive ? baseOuter + 5 : baseOuter}
+                            outerRadius={activeOuter}
                             startAngle={sectorProps.startAngle}
                             endAngle={sectorProps.endAngle}
                             fill={sectorProps.fill}
                             opacity={isDimmed ? 0.35 : 1}
-                            cornerRadius={isSliceActive ? 3 : 0}
+                            cornerRadius={sliceRadius}
                             stroke={isSliceActive ? 'rgba(255,255,255,0.72)' : 'none'}
                             strokeWidth={isSliceActive ? 1.5 : 0}
                             style={{ transition: 'opacity 160ms ease', cursor: 'pointer' }}

@@ -21,6 +21,7 @@ import {
 } from 'recharts';
 import clsx from 'clsx';
 import { CardHeight, CardSize, getCardPadding, getKpiAmountOffsetClass, getKpiHeroSizeClass, normalizeDensity } from '../../layoutConfig';
+import { UNIFIED_BAR_RADIUS_TUPLE } from '../../cardDesignRules';
 import { CardMetricStrip, CardProgressBar, SegmentedPillControl } from '../cards/CardPrimitives';
 import { CurrencyDisplay } from '../CurrencyDisplay';
 import { RentalProperty, MaintenanceExpense, PropertyUpgrade, RentalCalculations } from '../../types/rental';
@@ -1892,8 +1893,8 @@ export function RentalCashflowTrendCard({
                 }}
                 formatter={(value: number) => [`$${value.toLocaleString()}`]}
               />
-              <Bar dataKey="grossRent" name="Gross Rent" fill="var(--pf-pos)" radius={[4, 4, 4, 4]} maxBarSize={14} activeBar isAnimationActive={false} />
-              <Bar dataKey="expenses" name="Expenses" fill="var(--pf-neg)" radius={[4, 4, 4, 4]} maxBarSize={14} activeBar isAnimationActive={false} />
+              <Bar dataKey="grossRent" name="Gross Rent" fill="var(--pf-pos)" radius={UNIFIED_BAR_RADIUS_TUPLE} maxBarSize={14} activeBar isAnimationActive={false} />
+              <Bar dataKey="expenses" name="Expenses" fill="var(--pf-neg)" radius={UNIFIED_BAR_RADIUS_TUPLE} maxBarSize={14} activeBar isAnimationActive={false} />
             </BarChart>
           )}
         </ResponsiveContainer>

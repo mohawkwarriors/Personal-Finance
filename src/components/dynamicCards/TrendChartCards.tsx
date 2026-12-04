@@ -7,6 +7,7 @@ import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip, BarChart, 
 import clsx from 'clsx';
 import { getAccountCategory, getAccountOwnership, AccountClassificationMap, AccountOwnershipMap } from '../../lib/accountClassification';
 import { CardHeight, CardSize, getCardPadding } from '../../layoutConfig';
+import { UNIFIED_BAR_RADIUS_TUPLE } from '../../cardDesignRules';
 import { CardMetricStrip } from '../cards/CardPrimitives';
 import {
   PlotGranularity,
@@ -482,14 +483,14 @@ export const AssetsLiabilitiesHistoryCard: React.FC<AssetsLiabilitiesHistoryCard
               <Bar
                 dataKey="assets"
                 fill="var(--pf-pos)"
-                radius={[4, 4, 4, 4]}
+                radius={UNIFIED_BAR_RADIUS_TUPLE}
                 activeBar
                 isAnimationActive={false}
               />
               <Bar
                 dataKey="liabilities"
                 fill="var(--pf-neg)"
-                radius={[4, 4, 4, 4]}
+                radius={UNIFIED_BAR_RADIUS_TUPLE}
                 activeBar
                 isAnimationActive={false}
               />

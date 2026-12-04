@@ -15,6 +15,7 @@ import {
 } from '../../lib/transactionUtils';
 import { getAccountCategory, isAssetAccount, isLiabilityAccount, getRealBankAssets, getRealBankLiabilities } from '../../lib/accountClassification';
 import { makeCurrencyAxisFormatter } from '../../lib/chartPlottingUtils';
+import { UNIFIED_BAR_RADIUS_TUPLE } from '../../cardDesignRules';
 import { CardProgressBar } from '../cards/CardPrimitives';
 
 interface CardProps {
@@ -187,8 +188,8 @@ export const FinancialHealthScoreCard: React.FC<CardProps> = ({
                 <XAxis dataKey="name" tick={{ fill: '#A1A1AA', fontSize: 10 }} axisLine={false} tickLine={false} />
                 <YAxis width={36} domain={[0, 100]} tick={{ fill: '#71717A', fontSize: 9 }} axisLine={false} tickLine={false} />
                 <Tooltip cursor={false} content={<CustomTooltip suffix="/100" />} />
-                <Bar dataKey="score" name="Score" fill="var(--pf-pos)" radius={[4, 4, 4, 4]} activeBar isAnimationActive={false} />
-                <Bar dataKey="benchmark" name="Benchmark" fill="var(--pf-chart-benchmark)" radius={[4, 4, 4, 4]} activeBar isAnimationActive={false} />
+                <Bar dataKey="score" name="Score" fill="var(--pf-pos)" radius={UNIFIED_BAR_RADIUS_TUPLE} activeBar isAnimationActive={false} />
+                <Bar dataKey="benchmark" name="Benchmark" fill="var(--pf-chart-benchmark)" radius={UNIFIED_BAR_RADIUS_TUPLE} activeBar isAnimationActive={false} />
               </BarChart>
             </ResponsiveContainer>
           </div>

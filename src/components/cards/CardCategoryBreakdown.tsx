@@ -4,6 +4,7 @@ import { Cell, Pie, PieChart, ResponsiveContainer, Sector } from 'recharts';
 import {
   CARD_DESIGN_RULES,
   CardHeightUnit,
+  getPieSliceCornerRadiusPx,
   shouldRenderCategoryPieChart,
 } from '../../cardDesignRules';
 import { CardSize, normalizeDensity } from '../../layoutConfig';
@@ -187,17 +188,24 @@ export const CardCategoryBreakdown: React.FC<CardCategoryBreakdownProps> = ({
       const isDimmed = Boolean(hoveredId && !isSliceActive);
       const baseOuter = Number(sectorProps?.outerRadius) || 0;
       const baseInner = Number(sectorProps?.innerRadius) || 0;
+      const activeOuter = isSliceActive ? baseOuter + popPx : baseOuter;
+      const sliceRadius = getPieSliceCornerRadiusPx(
+        baseInner,
+        activeOuter,
+        Number(sectorProps?.startAngle) || 0,
+        Number(sectorProps?.endAngle) || 0
+      );
       return (
         <Sector
           cx={sectorProps.cx}
           cy={sectorProps.cy}
           innerRadius={baseInner}
-          outerRadius={isSliceActive ? baseOuter + popPx : baseOuter}
+          outerRadius={activeOuter}
           startAngle={sectorProps.startAngle}
           endAngle={sectorProps.endAngle}
           fill={sectorProps.fill}
           opacity={isDimmed ? 0.35 : 1}
-          cornerRadius={isSliceActive ? 3 : 0}
+          cornerRadius={sliceRadius}
           stroke={isSliceActive ? 'rgba(255,255,255,0.72)' : 'none'}
           strokeWidth={isSliceActive ? 1.5 : 0}
           style={{ transition: 'opacity 160ms ease, filter 160ms ease', cursor: 'pointer' }}

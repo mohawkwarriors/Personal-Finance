@@ -6,6 +6,7 @@ import {
 import { XAxis, YAxis, Tooltip, ResponsiveContainer, BarChart, Bar } from 'recharts';
 import clsx from 'clsx';
 import { CardHeight, CardSize, getCardPadding } from '../../layoutConfig';
+import { UNIFIED_BAR_RADIUS_TUPLE } from '../../cardDesignRules';
 import { CardMetricStrip, CardProgressBar, CardSegmentedBar } from '../cards/CardPrimitives';
 import { CardCategoryBreakdown, CategoryBreakdownItem } from '../cards/CardCategoryBreakdown';
 import { cleanTransactionName, isTrueIncomeTransaction, isEligibleSpendTransaction, resolveTransactionCategory, calculateTrailingYearMonthlyBurn } from '../../lib/transactionUtils';
@@ -155,8 +156,8 @@ export const AssetAllocationTargetsCard: React.FC<CardProps> = ({
                 <XAxis dataKey="cat" tick={{ fill: '#A1A1AA', fontSize: 10 }} axisLine={false} tickLine={false} />
                 <YAxis width={38} tick={{ fill: '#71717A', fontSize: 9 }} tickFormatter={(v) => `${v}%`} axisLine={false} tickLine={false} />
                 <Tooltip cursor={false} content={<CustomTooltip suffix="%" />} />
-                <Bar dataKey="actual" name="Actual" fill="var(--pf-pos)" radius={[4, 4, 4, 4]} activeBar isAnimationActive={false} />
-                <Bar dataKey="target" name="Target" fill="var(--pf-chart-benchmark)" radius={[4, 4, 4, 4]} activeBar isAnimationActive={false} />
+                <Bar dataKey="actual" name="Actual" fill="var(--pf-pos)" radius={UNIFIED_BAR_RADIUS_TUPLE} activeBar isAnimationActive={false} />
+                <Bar dataKey="target" name="Target" fill="var(--pf-chart-benchmark)" radius={UNIFIED_BAR_RADIUS_TUPLE} activeBar isAnimationActive={false} />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -268,7 +269,7 @@ export const DividendCalendarCard: React.FC<CardProps> = ({
                 <XAxis dataKey="q" tick={{ fill: '#A1A1AA', fontSize: 10 }} axisLine={false} tickLine={false} />
                 <YAxis width={42} tick={{ fill: '#71717A', fontSize: 9 }} tickFormatter={(v) => `$${v}`} axisLine={false} tickLine={false} />
                 <Tooltip cursor={false} content={<CustomTooltip prefix="$" />} />
-                <Bar dataKey="amount" name="Dividends" fill="var(--pf-ochre)" radius={[4, 4, 4, 4]} activeBar isAnimationActive={false} />
+                <Bar dataKey="amount" name="Dividends" fill="var(--pf-ochre)" radius={UNIFIED_BAR_RADIUS_TUPLE} activeBar isAnimationActive={false} />
               </BarChart>
             </ResponsiveContainer>
           </div>

@@ -177,23 +177,27 @@ export const CARD_DESIGN_RULES = {
   },
 
   /**
-   * Shared proportional bar-segment geometry across ALL vertical and horizontal bar charts
-   * (`SpendTrendOverlaysCard`, `CardCategoryBreakdown`, `WealthStatTelemetryCard`, `MonthlyBurnRateCard`,
-   * and all `<CardSegmentedBar>` instances).
-   * - Corner radius scales proportionally with bar thickness (`radiusRatio: 0.24`), clamped
-   *   to `[minRadiusPx: 2, maxRadiusPx: 6]` and capped at `0.38` of the segment's shortest
-   *   side so `8px` micro H1 bars (`2px`), `12px` standard horizontal bars (`2.88px`),
-   *   and `24–36px` vertical bars (`5.5–6px`) share identical optical corner proportion.
+   * Shared uniform bar & donut-slice corner geometry across ALL pie/donut charts, horizontal bars,
+   * progress meters, and vertical bar charts (`SpendTrendOverlaysCard`, `CardCategoryBreakdown`,
+   * `WealthStatTelemetryCard`, `MonthlyBurnRateCard`, `ZakatCalculatorCards`, and all `<CardSegmentedBar>`
+   * / `<CardProgressBar>` / Recharts `<Bar>` & `<Sector>` instances).
+   * - `unifiedCornerRadiusPx: 3.5` / `pieCornerRadiusPx: 3.5`: Single locked `3.5px` corner radius
+   *   across pie/donut slices, `10–12px` horizontal segmented bars, `8px` micro/standard bars, and
+   *   `24–36px` vertical bar charts so every graphic shares identical corner curvature.
+   * - `maxShortestSideRatio: 0.45`: Safely clamps `3.5px` only on ultra-thin slices or `6px` micro
+   *   meters (`2.7px`) / short stacked slivers so no shape ever clips or distorts.
    * - `segmentGapPx: 3`: Uniform breathing gap between adjacent stacked segments (`2.5px` for micro H1).
    * - `horizontalBarHeightPx`: Single locked thickness (`10px` compact / `12px` comfortable & spacious)
    *   for ALL H2–H4 horizontal segmented bars so every card shares the exact same visual weight.
    * - `microBarHeightPx`: Single locked thickness (`8px`) for compact H1 inline segmented bars.
    */
   barGeometry: {
+    unifiedCornerRadiusPx: 3.5,
+    pieCornerRadiusPx: 3.5,
     radiusRatio: 0.24,
     minRadiusPx: 2,
-    maxRadiusPx: 6,
-    maxShortestSideRatio: 0.38,
+    maxRadiusPx: 3.5,
+    maxShortestSideRatio: 0.45,
     segmentGapPx: 3,
     microGapPx: 2.5,
     horizontalBarHeightPx: {
@@ -227,24 +231,28 @@ export const CARD_DESIGN_RULES = {
   /**
    * Monthly spending trend stacked-bar rules (`SpendTrendOverlaysCard` and any future
    * stacked monthly category bar charts).
-   * - `topCategoryCount: 3` + `excludedTopCategories: ['Taxes', 'Other']`:
-   *   At rest, renders ONLY the top 3 recurring non-Tax categories in their canonical
-   *   Nordic theme colors (`getCategoryPieColor`) plus a single neutral `Other` segment
-   *   (`var(--pf-bar-other)`) so bars stay focused and uncluttered.
-   * - Bar segment corner radii and `3px` gaps inherit directly from `CARD_DESIGN_RULES.barGeometry`
-   *   via `getBarSegmentRadiusPx(thicknessPx, lengthPx)` for exact visual parity with horizontal bars.
-   * - `enableLegendSpotlight: true`: Clicking any category in the colored-dot bottom
-   *   legend (including rolled-up categories like Taxes, Dining, Groceries) ghosts the
-   *   total bar (`var(--pf-bar-ghost)`) and spotlights only that category's monthly spend
-   *   in its canonical color.
-   * - `averageLineStroke: 'var(--pf-neg)'`: Matches the Nordic muted rose tone of the
-   *   card's header controls instead of a clashing bright emerald line.
+   * - `perMonthTopCategories: true` + `topCategoryCount: 3`:
+   *   At rest, each month independently renders its OWN top 3 categories (largest at bottom)
+   *   in their canonical Nordic theme colors (`getCategoryPieColor`) plus a single neutral
+   *   `Other` bucket (`var(--pf-bar-other)`) for any remaining categories in that month.
+   * - `isolateHoveredMonth: true` + `expandOtherOnMonthHover: true`:
+   *   Hovering (or tapping on touch) a month dims sibling months (`inactiveMonthOpacity: 0.36`),
+   *   highlights ONLY the hovered bar stack (matching Payroll Inflows — no full-height background
+   *   cursor column), and unpacks that month's `Other` segment in place into all remaining
+   *   individual colored categories with unified `3.5px` corners (`getBarSegmentRadiusPx`).
+   * - `enableLegendSpotlight: true`: Clicking any category in the colored-dot bottom legend
+   *   ghosts the total bar (`var(--pf-bar-ghost)`) and spotlights only that category's monthly spend.
+   * - `averageLineStroke: 'var(--pf-neg)'`: Matches the Nordic muted rose tone of the card's header controls.
    */
   spendingTrendChart: {
+    perMonthTopCategories: true,
     topCategoryCount: 3,
-    excludedTopCategories: ['Taxes', 'Other'] as readonly string[],
-    barRadiusPx: 6,
+    excludedTopCategories: ['Other'] as readonly string[],
+    barRadiusPx: 3.5,
     segmentGapPx: 3,
+    isolateHoveredMonth: true,
+    expandOtherOnMonthHover: true,
+    inactiveMonthOpacity: 0.36,
     enableLegendSpotlight: true,
     otherSegmentFill: 'var(--pf-bar-other)',
     ghostBarFill: 'var(--pf-bar-ghost)',
@@ -409,20 +417,50 @@ export function getCardRowBudget(
 }
 
 /**
- * Deterministic proportional corner radius for both horizontal and vertical bar segments.
- * Scales smoothly with bar thickness (`radiusRatio` of minor axis), clamped to `[minRadiusPx, maxRadiusPx]`
- * and bounded by `maxShortestSideRatio` of the segment's shortest dimension so thin slivers stay crisp.
+ * Shared 4-corner Recharts `<Bar radius={...} />` tuple locked to `CARD_DESIGN_RULES.barGeometry.unifiedCornerRadiusPx` (`3.5px`).
+ */
+export const UNIFIED_BAR_RADIUS_TUPLE: [number, number, number, number] = [
+  CARD_DESIGN_RULES.barGeometry.unifiedCornerRadiusPx,
+  CARD_DESIGN_RULES.barGeometry.unifiedCornerRadiusPx,
+  CARD_DESIGN_RULES.barGeometry.unifiedCornerRadiusPx,
+  CARD_DESIGN_RULES.barGeometry.unifiedCornerRadiusPx,
+];
+
+/**
+ * Deterministic uniform corner radius (`3.5px`) for horizontal bars, progress meters, and vertical bar segments.
+ * Locks onto `CARD_DESIGN_RULES.barGeometry.unifiedCornerRadiusPx` and clamps cleanly only on ultra-thin
+ * micro meters or tiny stacked slivers (`maxShortestSideRatio`).
  */
 export function getBarSegmentRadiusPx(thicknessPx: number, lengthPx?: number): number {
-  const { radiusRatio, minRadiusPx, maxRadiusPx, maxShortestSideRatio } =
+  const { unifiedCornerRadiusPx, maxShortestSideRatio } =
     CARD_DESIGN_RULES.barGeometry;
   const safeThickness = Math.max(0, Number.isFinite(thicknessPx) ? thicknessPx : 0);
   if (safeThickness <= 0) return 0;
-  const proportional = Math.min(maxRadiusPx, Math.max(minRadiusPx, safeThickness * radiusRatio));
   const shortestSide =
     lengthPx !== undefined && Number.isFinite(lengthPx) && lengthPx > 0
       ? Math.min(safeThickness, lengthPx)
       : safeThickness;
-  return Number(Math.min(proportional, shortestSide * maxShortestSideRatio).toFixed(2));
+  return Number(Math.min(unifiedCornerRadiusPx, shortestSide * maxShortestSideRatio).toFixed(2));
+}
+
+/**
+ * Deterministic uniform corner radius (`3.5px`) for Recharts `<Pie>` / `<Sector>` donut slices.
+ * Matches horizontal and vertical bar corner curvature while safely clamping on ultra-thin slices
+ * and returning `0` on seamless single-slice 360° rings.
+ */
+export function getPieSliceCornerRadiusPx(
+  innerRadius: number,
+  outerRadius: number,
+  startAngle: number,
+  endAngle: number
+): number {
+  const spanDeg = Math.abs(endAngle - startAngle);
+  if (!Number.isFinite(spanDeg) || spanDeg <= 0 || spanDeg >= 359.5) return 0;
+  const ringThickness = Math.max(0, outerRadius - innerRadius);
+  if (ringThickness <= 0) return 0;
+  const innerArcLen = Math.max(0, innerRadius) * ((spanDeg * Math.PI) / 180);
+  const { pieCornerRadiusPx, maxShortestSideRatio } = CARD_DESIGN_RULES.barGeometry;
+  const maxSafe = Math.min(ringThickness * maxShortestSideRatio, innerArcLen * 0.44);
+  return Number(Math.max(0, Math.min(pieCornerRadiusPx, maxSafe)).toFixed(2));
 }
 
