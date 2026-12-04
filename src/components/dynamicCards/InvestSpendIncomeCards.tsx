@@ -3,11 +3,11 @@ import {
   Target, Calendar, Scale, Receipt, Compass, ShoppingBag,
   Briefcase, Award, GitFork, CheckCircle2, ArrowUpRight
 } from 'lucide-react';
-import { XAxis, YAxis, Tooltip, ResponsiveContainer, BarChart, Bar } from 'recharts';
+import { XAxis, YAxis, Tooltip, ResponsiveContainer, BarChart, Bar, CartesianGrid } from 'recharts';
 import clsx from 'clsx';
 import { CardHeight, CardSize, getCardPadding } from '../../layoutConfig';
 import { UNIFIED_BAR_RADIUS_TUPLE } from '../../cardDesignRules';
-import { CardMetricStrip, CardProgressBar, CardSegmentedBar } from '../cards/CardPrimitives';
+import { CardMetricStrip, CardProgressBar, CardSegmentedBar, UNIFIED_CHART_GRID_PROPS } from '../cards/CardPrimitives';
 import { CardCategoryBreakdown, CategoryBreakdownItem } from '../cards/CardCategoryBreakdown';
 import { cleanTransactionName, isTrueIncomeTransaction, isEligibleSpendTransaction, resolveTransactionCategory, calculateTrailingYearMonthlyBurn } from '../../lib/transactionUtils';
 import { getAccountCategory, getRealBankAssets } from '../../lib/accountClassification';
@@ -153,8 +153,9 @@ export const AssetAllocationTargetsCard: React.FC<CardProps> = ({
           <div className="w-full h-[155px] md:h-auto md:flex-1 md:min-h-[100px] relative">
             <ResponsiveContainer width="100%" height="100%" debounce={60}>
               <BarChart data={compareData} margin={{ top: 5, right: 5, bottom: 0, left: 0 }}>
-                <XAxis dataKey="cat" tick={{ fill: '#A1A1AA', fontSize: 10 }} axisLine={false} tickLine={false} />
-                <YAxis width={38} tick={{ fill: '#71717A', fontSize: 9 }} tickFormatter={(v) => `${v}%`} axisLine={false} tickLine={false} />
+                <CartesianGrid {...UNIFIED_CHART_GRID_PROPS} />
+                <XAxis dataKey="cat" tick={{ fill: 'var(--pf-ink-muted)', fontSize: 10 }} axisLine={false} tickLine={false} />
+                <YAxis width={38} tickCount={4} tick={{ fill: 'var(--pf-ink-muted)', fontSize: 9 }} tickFormatter={(v) => `${v}%`} axisLine={false} tickLine={false} />
                 <Tooltip cursor={false} content={<CustomTooltip suffix="%" />} />
                 <Bar dataKey="actual" name="Actual" fill="var(--pf-pos)" radius={UNIFIED_BAR_RADIUS_TUPLE} activeBar isAnimationActive={false} />
                 <Bar dataKey="target" name="Target" fill="var(--pf-chart-benchmark)" radius={UNIFIED_BAR_RADIUS_TUPLE} activeBar isAnimationActive={false} />
@@ -266,8 +267,9 @@ export const DividendCalendarCard: React.FC<CardProps> = ({
           <div className="w-full h-[155px] md:h-auto md:flex-1 md:min-h-[100px] relative">
             <ResponsiveContainer width="100%" height="100%" debounce={60}>
               <BarChart data={divData} margin={{ top: 5, right: 5, bottom: 0, left: 0 }}>
-                <XAxis dataKey="q" tick={{ fill: '#A1A1AA', fontSize: 10 }} axisLine={false} tickLine={false} />
-                <YAxis width={42} tick={{ fill: '#71717A', fontSize: 9 }} tickFormatter={(v) => `$${v}`} axisLine={false} tickLine={false} />
+                <CartesianGrid {...UNIFIED_CHART_GRID_PROPS} />
+                <XAxis dataKey="q" tick={{ fill: 'var(--pf-ink-muted)', fontSize: 10 }} axisLine={false} tickLine={false} />
+                <YAxis width={42} tickCount={4} tick={{ fill: 'var(--pf-ink-muted)', fontSize: 9 }} tickFormatter={(v) => `$${v}`} axisLine={false} tickLine={false} />
                 <Tooltip cursor={false} content={<CustomTooltip prefix="$" />} />
                 <Bar dataKey="amount" name="Dividends" fill="var(--pf-ochre)" radius={UNIFIED_BAR_RADIUS_TUPLE} activeBar isAnimationActive={false} />
               </BarChart>

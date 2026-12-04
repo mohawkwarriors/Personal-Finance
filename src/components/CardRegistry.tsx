@@ -9,7 +9,7 @@ import {
   Gauge, Percent, Compass, Receipt, Flame, Layers, Award, Scale, Zap, Sliders,
   ShoppingBag, GitFork, ArrowUpRight, Check, X, Tag, Brain, Filter
 } from 'lucide-react';
-import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, Sector, BarChart, Bar, ReferenceLine } from 'recharts';
+import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, Sector, BarChart, Bar, ReferenceLine, CartesianGrid } from 'recharts';
 import clsx from 'clsx';
 import { format } from 'date-fns';
 import { CurrencyDisplay } from './CurrencyDisplay';
@@ -44,7 +44,7 @@ import { CardHeight, CardSize, getCardPadding as getGlobalCardPadding, getKpiAmo
 import { getAccountCategory, getAccountOwnership, isAssetAccount, isLiabilityAccount, AccountClassificationMap, AccountOwnershipMap } from '../lib/accountClassification';
 import { aggregateAccountSnapshots, makeCurrencyAxisFormatter } from '../lib/chartPlottingUtils';
 import { GraphToggleChip, SegmentedPillControl } from './SegmentedPillControl';
-import { CardMetricStrip, CardSegmentedBar } from './cards/CardPrimitives';
+import { CardMetricStrip, CardSegmentedBar, UNIFIED_CHART_GRID_PROPS, UnifiedChartTooltip } from './cards/CardPrimitives';
 import { InlineCategoryPillRail, getShortCategoryLabel } from './cards/InlineCategoryPillRail';
 import { useChartReplayWave } from '../lib/motionConfig';
 import { useScrollEdgeMask } from '../hooks/useScrollEdgeMask';
@@ -897,6 +897,7 @@ const SpendTrendOverlaysCard: React.FC<{
                   }
                 }}
               >
+                <CartesianGrid {...UNIFIED_CHART_GRID_PROPS} />
                 <XAxis
                   dataKey="month"
                   stroke="var(--pf-border)"
@@ -907,6 +908,7 @@ const SpendTrendOverlaysCard: React.FC<{
                 />
                 <YAxis
                   width={46}
+                  tickCount={4}
                   domain={[
                     0,
                     (dataMax: number) => {
@@ -4411,14 +4413,19 @@ export function renderCardComponent(
             <div className={clsx("w-full md:h-auto md:flex-1 relative min-w-0", isH2 ? "h-[110px] md:min-h-[48px] my-1" : "h-[150px] md:min-h-[65px] my-2")}>
               <ResponsiveContainer width="100%" height="100%" debounce={60}>
                 <BarChart data={chartData} margin={{ top: 6, right: 6, left: 0, bottom: 0 }}>
+                  <CartesianGrid {...UNIFIED_CHART_GRID_PROPS} />
                   <XAxis dataKey="month" stroke="var(--pf-border)" tick={{ fill: 'var(--pf-ink-muted)', fontSize: 10 }} axisLine={false} tickLine={false} />
-                  <YAxis width={42} stroke="var(--pf-border)" tick={{ fill: 'var(--pf-ink-muted)', fontSize: 9 }} tickFormatter={salaryYAxisFormatter} axisLine={false} tickLine={false} />
+                  <YAxis width={42} tickCount={4} stroke="var(--pf-border)" tick={{ fill: 'var(--pf-ink-muted)', fontSize: 9 }} tickFormatter={salaryYAxisFormatter} axisLine={false} tickLine={false} />
                   <Tooltip
                     cursor={false}
-                    contentStyle={{ backgroundColor: 'var(--pf-surface)', border: '1px solid var(--pf-border-strong)', borderRadius: '10px', color: 'var(--pf-ink)', fontSize: '12px' }}
-                    formatter={(val: number) => [`$${Number(val).toLocaleString()}`, `${earnerName} Inflow`]}
+                    content={
+                      <UnifiedChartTooltip
+                        nameFormatter={() => `${earnerName} Inflow`}
+                        valueFormatter={(val) => `$${Math.round(val).toLocaleString()}`}
+                      />
+                    }
                   />
-                  <Bar dataKey="amount" fill={themeColor} radius={UNIFIED_BAR_RADIUS_TUPLE} activeBar isAnimationActive={false} />
+                  <Bar dataKey="amount" name={`${earnerName} Inflow`} fill={themeColor} radius={UNIFIED_BAR_RADIUS_TUPLE} activeBar isAnimationActive={false} />
                 </BarChart>
               </ResponsiveContainer>
             </div>

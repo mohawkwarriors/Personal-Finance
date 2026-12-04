@@ -572,6 +572,99 @@ export const OwnerBadge: React.FC<OwnerBadgeProps> = ({
   );
 };
 
+export interface UnifiedChartTooltipProps {
+  active?: boolean;
+  payload?: Array<{
+    name?: string;
+    dataKey?: string | number;
+    value?: number | string;
+    color?: string;
+    stroke?: string;
+    fill?: string;
+    payload?: any;
+  }>;
+  label?: string | number;
+  /** Optional custom header label formatter */
+  labelFormatter?: (label: string, payload?: any[]) => string;
+  /** Optional custom value formatter (defaults to currency formatting) */
+  valueFormatter?: (value: number, name: string, entry: any) => string;
+  /** Optional custom series name formatter */
+  nameFormatter?: (name: string, entry: any) => string;
+}
+
+/**
+ * Canonical Frosted Chart Tooltip (Option A — Unified Bento Telemetry).
+ * Replaces clunky default Recharts tooltips (`Name : Value`) with a crisp, theme-aware popover
+ * featuring colored series dots, clean alignment, and tabular numerals.
+ */
+export const UnifiedChartTooltip: React.FC<UnifiedChartTooltipProps> = ({
+  active,
+  payload,
+  label,
+  labelFormatter,
+  valueFormatter,
+  nameFormatter,
+}) => {
+  if (!active || !payload || payload.length === 0) return null;
+
+  const visibleEntries = payload.filter(
+    (entry) => entry && entry.value !== undefined && entry.value !== null && entry.value !== ''
+  );
+  if (visibleEntries.length === 0) return null;
+
+  const rawLabel = label !== undefined && label !== null ? String(label) : '';
+  const headerText = labelFormatter ? labelFormatter(rawLabel, visibleEntries) : rawLabel;
+
+  return (
+    <div className="bg-[var(--pf-surface)] border border-[var(--pf-border-strong)] rounded-xl px-3 py-2 shadow-xl text-xs min-w-[168px] max-w-[260px]">
+      {headerText && (
+        <div className="font-semibold text-[var(--pf-ink)] pb-1 mb-1 border-b border-[var(--pf-border)] truncate">
+          {headerText}
+        </div>
+      )}
+      <div className="space-y-1">
+        {visibleEntries.map((entry, idx) => {
+          const rawName = String(entry.name || entry.dataKey || 'Value');
+          const displayName = nameFormatter ? nameFormatter(rawName, entry) : rawName;
+          const numericVal = Number(entry.value);
+          const displayVal = valueFormatter
+            ? valueFormatter(numericVal, rawName, entry)
+            : Number.isFinite(numericVal)
+              ? `${numericVal < 0 ? '-' : ''}$${Math.abs(numericVal).toLocaleString(undefined, {
+                  maximumFractionDigits: Math.abs(numericVal) < 1000 ? 2 : 0,
+                })}`
+              : String(entry.value);
+          const dotColor = entry.stroke || entry.color || entry.fill || 'var(--pf-accent)';
+
+          return (
+            <div
+              key={`${String(entry.dataKey || rawName)}_${idx}`}
+              className="flex items-center justify-between gap-3 min-w-0"
+            >
+              <span className="flex items-center gap-1.5 min-w-0">
+                <span
+                  className="w-2 h-2 rounded-full shrink-0"
+                  style={{ backgroundColor: dotColor }}
+                />
+                <span className="text-[var(--pf-ink-sec)] truncate">{displayName}</span>
+              </span>
+              <span className="tabular-nums font-semibold text-[var(--pf-ink)] shrink-0 whitespace-nowrap">
+                {displayVal}
+              </span>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+};
+
+export {
+  UNIFIED_CHART_CURSOR,
+  UNIFIED_CHART_GRID_PROPS,
+  getUnifiedActiveDot,
+} from '../../cardDesignRules';
+
 export {
   SegmentedPillControl,
   GraphToggleChip,

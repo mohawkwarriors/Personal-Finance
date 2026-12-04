@@ -20,7 +20,13 @@ import {
 } from '../../lib/chartPlottingUtils';
 import { getAccountCategory, getAccountOwnership, AccountClassificationMap, AccountOwnershipMap } from '../../lib/accountClassification';
 import { SegmentedPillControl } from '../SegmentedPillControl';
-import { OwnerBadge } from '../cards/CardPrimitives';
+import {
+  OwnerBadge,
+  UNIFIED_CHART_CURSOR,
+  UNIFIED_CHART_GRID_PROPS,
+  UnifiedChartTooltip,
+  getUnifiedActiveDot,
+} from '../cards/CardPrimitives';
 import { CurrencyDisplay } from '../CurrencyDisplay';
 import { useChartReplayWave } from '../../lib/motionConfig';
 
@@ -572,40 +578,35 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
                   <stop offset="95%" stopColor={themeStroke} stopOpacity={0.0} />
                 </linearGradient>
               </defs>
-              <CartesianGrid
-                strokeDasharray="3 3"
-                vertical={false}
-                stroke="rgba(161, 161, 170, 0.1)"
-              />
+              <CartesianGrid {...UNIFIED_CHART_GRID_PROPS} />
               <XAxis
                 dataKey="label"
-                stroke="#27272A"
-                tick={{ fill: '#A1A1AA', fontSize: 10 }}
+                stroke="var(--pf-border)"
+                tick={{ fill: 'var(--pf-ink-muted)', fontSize: 10 }}
                 axisLine={false}
                 tickLine={false}
                 minTickGap={20}
               />
               <YAxis
                 width={48}
-                stroke="#27272A"
-                tick={{ fill: '#A1A1AA', fontSize: 10 }}
+                tickCount={4}
+                stroke="var(--pf-border)"
+                tick={{ fill: 'var(--pf-ink-muted)', fontSize: 10 }}
                 tickFormatter={yAxisTickFormatter}
                 axisLine={false}
                 tickLine={false}
                 domain={['auto', 'auto']}
               />
               <Tooltip
-                cursor={{ stroke: themeStroke, strokeWidth: 1, strokeDasharray: '3 3', strokeOpacity: 0.6 }}
-                contentStyle={{
-                  backgroundColor: 'var(--pf-surface)',
-                  border: '1px solid var(--pf-border-strong)',
-                  borderRadius: '10px',
-                  color: 'var(--pf-ink)',
-                  boxShadow: '0 10px 28px -6px rgba(0, 0, 0, 0.35)',
-                  fontSize: '12px'
-                }}
-                formatter={(val: number) => [`$${val.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`, 'Balance']}
-                labelFormatter={(lbl: string) => `${lbl}`}
+                cursor={UNIFIED_CHART_CURSOR}
+                content={
+                  <UnifiedChartTooltip
+                    nameFormatter={() => 'Balance'}
+                    valueFormatter={(val) =>
+                      `$${val.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+                    }
+                  />
+                }
               />
               <Area
                 isAnimationActive={false}
@@ -616,7 +617,7 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
                 fillOpacity={1}
                 fill={`url(#${gradientId})`}
                 dot={false}
-                activeDot={{ r: 4.5, stroke: themeStroke, strokeWidth: 2, fill: '#09090B' }}
+                activeDot={getUnifiedActiveDot(themeStroke)}
               />
             </AreaChart>
           </ResponsiveContainer>

@@ -247,6 +247,30 @@ export const CARD_DESIGN_RULES = {
   },
 
   /**
+   * Canonical visual elements shared across ALL Recharts area, line, and composed charts
+   * (`TrendChartCards`, `AccountHistoryDeepDiveCard`, `GoalsPlanningCards`, `RentalPropertyCards`,
+   * `AssetsLiabilitiesBreakdownCards`, `OverviewDynamicCards`).
+   * - Dashed vertical hover crosshair (`3 3`, `1px`, `--pf-border-strong`) — never Recharts' default solid grey line.
+   * - Hollow-ring hover active dot (`r=4.5`, `2px` series stroke, `--pf-surface` center) — never solid filled dots.
+   * - Subtle horizontal-only dashed gridlines (`vertical={false}`) and `tickCount={4}` on Y-axes to prevent tick crowding.
+   */
+  chartElements: {
+    cursorStroke: 'var(--pf-border-strong)',
+    cursorStrokeWidth: 1,
+    cursorDashArray: '3 3',
+    gridStroke: 'var(--pf-border)',
+    gridDashArray: '3 3',
+    gridOpacity: 0.55,
+    activeDotRadius: 4.5,
+    activeDotStrokeWidth: 2,
+    activeDotFill: 'var(--pf-surface)',
+    lineStrokeWidth: 2.25,
+    areaTopOpacity: 0.26,
+    areaBottomOpacity: 0.01,
+    yAxisTickCount: 4,
+  },
+
+  /**
    * Monthly spending trend stacked-bar rules (`SpendTrendOverlaysCard` and any future
    * stacked monthly category bar charts).
    * - `perMonthTopCategories: true` + `topCategoryCount: 3`:
@@ -527,4 +551,38 @@ export function getPieSliceCornerRadiusPx(
   const maxSafe = Math.min(ringThickness * maxShortestSideRatio, innerArcLen * 0.44);
   return Number(Math.max(0, Math.min(pieCornerRadiusPx, maxSafe)).toFixed(2));
 }
+
+/**
+ * Shared dashed vertical crosshair cursor for ALL Recharts AreaChart / LineChart / ComposedChart tooltips.
+ * Prevents Recharts from falling back to a harsh solid grey vertical line.
+ */
+export const UNIFIED_CHART_CURSOR = {
+  stroke: CARD_DESIGN_RULES.chartElements.cursorStroke,
+  strokeWidth: CARD_DESIGN_RULES.chartElements.cursorStrokeWidth,
+  strokeDasharray: CARD_DESIGN_RULES.chartElements.cursorDashArray,
+} as const;
+
+/**
+ * Shared horizontal-only dashed gridlines for ALL Recharts cards.
+ */
+export const UNIFIED_CHART_GRID_PROPS = {
+  stroke: CARD_DESIGN_RULES.chartElements.gridStroke,
+  strokeDasharray: CARD_DESIGN_RULES.chartElements.gridDashArray,
+  strokeOpacity: CARD_DESIGN_RULES.chartElements.gridOpacity,
+  vertical: false,
+} as const;
+
+/**
+ * Shared hollow-ring active hover dot for ALL Recharts `<Area>` and `<Line>` series.
+ * Guarantees zero mismatch between solid filled dots and hollow ringed dots across cards.
+ */
+export function getUnifiedActiveDot(strokeColor: string) {
+  return {
+    r: CARD_DESIGN_RULES.chartElements.activeDotRadius,
+    stroke: strokeColor,
+    strokeWidth: CARD_DESIGN_RULES.chartElements.activeDotStrokeWidth,
+    fill: CARD_DESIGN_RULES.chartElements.activeDotFill,
+  };
+}
+
 

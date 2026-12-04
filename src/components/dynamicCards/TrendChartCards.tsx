@@ -1,14 +1,20 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import {
-  Sliders, Eye, Check, Banknote, CreditCard, TrendingUp, PiggyBank, Landmark, SlidersHorizontal, Settings, ChevronDown, X
+  Sliders, Eye, Check, Banknote, CreditCard, TrendingUp, PiggyBank, Landmark, SlidersHorizontal, Settings, ChevronDown, X, LineChart as LineChartIcon
 } from 'lucide-react';
-import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip, BarChart, Bar } from 'recharts';
+import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip, BarChart, Bar, CartesianGrid } from 'recharts';
 import clsx from 'clsx';
 import { getAccountCategory, getAccountOwnership, AccountClassificationMap, AccountOwnershipMap } from '../../lib/accountClassification';
 import { CardHeight, CardSize, getCardPadding } from '../../layoutConfig';
 import { UNIFIED_BAR_RADIUS_TUPLE } from '../../cardDesignRules';
-import { CardMetricStrip } from '../cards/CardPrimitives';
+import {
+  CardMetricStrip,
+  UNIFIED_CHART_CURSOR,
+  UNIFIED_CHART_GRID_PROPS,
+  UnifiedChartTooltip,
+  getUnifiedActiveDot,
+} from '../cards/CardPrimitives';
 import {
   PlotGranularity,
   PlotGranularityBar,
@@ -408,7 +414,10 @@ export const AssetsLiabilitiesHistoryCard: React.FC<AssetsLiabilitiesHistoryCard
     <div key="nw_assets_liabilities_history" className={clsx("w-full h-full flex flex-col justify-between min-h-0 overflow-hidden select-text relative", padding || getCardPadding(cardHeight))}>
       <div className={clsx("flex flex-col @card-wide:flex-row @card-wide:items-center justify-between gap-1.5 shrink-0 min-w-0", !isH1 && "mb-2")}>
         <div className="min-w-0 flex-1">
-          <h2 className={clsx("font-medium flex items-center gap-1.5 min-w-0", isH1 ? "text-xs sm:text-sm" : "text-sm sm:text-base")}>
+          <h2 className={clsx("font-medium flex items-center gap-2 min-w-0", isH1 ? "text-xs sm:text-sm" : "text-sm sm:text-base")}>
+            <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-[6px] bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] flex items-center justify-center shrink-0">
+              <TrendingUp className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[var(--pf-ink-muted)]" />
+            </div>
             <span className="truncate">{getTitle('nw_assets_liabilities_history', 'Assets & Liabilities History')}</span>
             
             {/* Account Settings Overlay Dropdown Select Box (Only visible when Settings is on) */}
@@ -466,9 +475,11 @@ export const AssetsLiabilitiesHistoryCard: React.FC<AssetsLiabilitiesHistoryCard
         <div data-chart-wave={chartReplayWave} className="w-full flex-1 min-h-[100px] relative">
           <ResponsiveContainer width="100%" height="100%" debounce={60}>
             <BarChart data={scaledData} margin={{ top: 5, right: 10, left: 0, bottom: 0 }}>
+              <CartesianGrid {...UNIFIED_CHART_GRID_PROPS} />
               <XAxis dataKey="month" stroke="var(--pf-border)" tick={{ fill: 'var(--pf-ink-muted)', fontSize: 11 }} axisLine={false} tickLine={false} minTickGap={22} />
               <YAxis
                 width={48}
+                tickCount={4}
                 stroke="var(--pf-border)"
                 tick={{ fill: 'var(--pf-ink-muted)', fontSize: 10 }}
                 tickFormatter={yAxisTickFormatter}
@@ -478,11 +489,16 @@ export const AssetsLiabilitiesHistoryCard: React.FC<AssetsLiabilitiesHistoryCard
               />
               <Tooltip
                 cursor={false}
-                contentStyle={{ backgroundColor: 'var(--pf-surface)', border: '1px solid var(--pf-border-strong)', borderRadius: '10px', color: 'var(--pf-ink)' }}
-                formatter={(val: number, name: string) => [`$${val.toLocaleString()}`, name === 'assets' ? 'Assets' : 'Liabilities']}
+                content={
+                  <UnifiedChartTooltip
+                    nameFormatter={(n) => (n === 'assets' ? 'Assets' : 'Liabilities')}
+                    valueFormatter={(v) => `$${Math.round(v).toLocaleString()}`}
+                  />
+                }
               />
               <Bar
                 dataKey="assets"
+                name="assets"
                 fill="var(--pf-pos)"
                 radius={UNIFIED_BAR_RADIUS_TUPLE}
                 activeBar
@@ -490,6 +506,7 @@ export const AssetsLiabilitiesHistoryCard: React.FC<AssetsLiabilitiesHistoryCard
               />
               <Bar
                 dataKey="liabilities"
+                name="liabilities"
                 fill="var(--pf-neg)"
                 radius={UNIFIED_BAR_RADIUS_TUPLE}
                 activeBar
@@ -631,7 +648,10 @@ export const CashMonthlyTrendCard: React.FC<CashMonthlyTrendCardProps> = React.m
     <div key="cash_monthly_trend" className={clsx("w-full h-full flex flex-col justify-between min-h-0 overflow-hidden select-text relative", padding || getCardPadding(cardHeight))}>
       <div className={clsx("flex flex-col @card-wide:flex-row @card-wide:items-center justify-between gap-1.5 shrink-0 min-w-0", !isH1 && "mb-2")}>
         <div className="min-w-0 flex-1">
-          <h2 className={clsx("font-medium flex items-center gap-1.5 min-w-0", isH1 ? "text-xs sm:text-sm" : "text-sm sm:text-base")}>
+          <h2 className={clsx("font-medium flex items-center gap-2 min-w-0", isH1 ? "text-xs sm:text-sm" : "text-sm sm:text-base")}>
+            <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-[6px] bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] flex items-center justify-center shrink-0">
+              <Banknote className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[var(--pf-ink-muted)]" />
+            </div>
             <span className="truncate">{getTitle('cash_monthly_trend', 'Monthly Cash Balance')}</span>
             
             {/* Account Settings Overlay Dropdown Select Box (Only visible when Settings is on) */}
@@ -701,13 +721,15 @@ export const CashMonthlyTrendCard: React.FC<CashMonthlyTrendCardProps> = React.m
             <AreaChart data={scaledData} margin={{ top: 5, right: 10, left: 0, bottom: 0 }}>
               <defs>
                 <linearGradient id={cashGradId} x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="var(--pf-pos)" stopOpacity={0.32} />
-                  <stop offset="95%" stopColor="var(--pf-pos)" stopOpacity={0} />
+                  <stop offset="5%" stopColor="var(--pf-pos)" stopOpacity={0.26} />
+                  <stop offset="95%" stopColor="var(--pf-pos)" stopOpacity={0.01} />
                 </linearGradient>
               </defs>
+              <CartesianGrid {...UNIFIED_CHART_GRID_PROPS} />
               <XAxis dataKey={granularity === 'monthly' ? 'month' : 'label'} stroke="var(--pf-border)" tick={{ fill: 'var(--pf-ink-muted)', fontSize: 11 }} axisLine={false} tickLine={false} minTickGap={20} />
               <YAxis
                 width={48}
+                tickCount={4}
                 stroke="var(--pf-border)"
                 tick={{ fill: 'var(--pf-ink-muted)', fontSize: 10 }}
                 tickFormatter={yAxisTickFormatter}
@@ -716,19 +738,25 @@ export const CashMonthlyTrendCard: React.FC<CashMonthlyTrendCardProps> = React.m
                 domain={yDomain}
               />
               <Tooltip
-                contentStyle={{ backgroundColor: 'var(--pf-surface)', border: '1px solid var(--pf-border-strong)', borderRadius: '10px', color: 'var(--pf-ink)' }}
-                formatter={(val: number) => [`$${val.toLocaleString()}`, 'Cash Balance']}
+                cursor={UNIFIED_CHART_CURSOR}
+                content={
+                  <UnifiedChartTooltip
+                    nameFormatter={() => 'Cash Balance'}
+                    valueFormatter={(v) => `$${v.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+                  />
+                }
               />
               <Area
                 type="monotone"
                 dataKey="amount"
+                name="Cash Balance"
                 stroke="var(--pf-pos)"
-                strokeWidth={2.5}
+                strokeWidth={2.25}
                 fillOpacity={1}
                 fill={`url(#${cashGradId})`}
                 isAnimationActive={false}
                 dot={false}
-                activeDot={{ r: 4, stroke: 'var(--pf-pos)', strokeWidth: 2, fill: 'var(--pf-surface)' }}
+                activeDot={getUnifiedActiveDot('var(--pf-pos)')}
               />
             </AreaChart>
           </ResponsiveContainer>
@@ -892,7 +920,10 @@ export const InvestPortfolioTrendCard: React.FC<InvestPortfolioTrendCardProps> =
     <div key="inv_portfolio_trend" className={clsx("w-full h-full flex flex-col justify-between min-h-0 overflow-hidden select-text relative", padding || getCardPadding(cardHeight))}>
       <div className={clsx("flex flex-col @card-wide:flex-row @card-wide:items-center justify-between gap-1.5 shrink-0 min-w-0", !isH1 && "mb-2")}>
         <div className="min-w-0 flex-1">
-          <h2 className={clsx("font-medium flex items-center gap-1.5 min-w-0", isH1 ? "text-xs sm:text-sm" : "text-sm sm:text-base")}>
+          <h2 className={clsx("font-medium flex items-center gap-2 min-w-0", isH1 ? "text-xs sm:text-sm" : "text-sm sm:text-base")}>
+            <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-[6px] bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] flex items-center justify-center shrink-0">
+              <LineChartIcon className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[var(--pf-ink-muted)]" />
+            </div>
             <span className="truncate">{getTitle('inv_portfolio_trend', 'Investments')}</span>
             
             {/* Account Settings Overlay Dropdown Select Box (Only visible when Settings is on) */}
@@ -921,7 +952,7 @@ export const InvestPortfolioTrendCard: React.FC<InvestPortfolioTrendCardProps> =
               options={VIEW_MODE_OPTIONS}
               value={props.investmentsViewMode === 'total' ? 'total' : 'breakout'}
               onChange={props.setInvestmentsViewMode}
-              tone="emerald"
+              tone="blue"
               ariaLabel="Investments view mode"
             />
 
@@ -929,7 +960,7 @@ export const InvestPortfolioTrendCard: React.FC<InvestPortfolioTrendCardProps> =
               options={TF_OPTIONS}
               value={props.investmentsTimeframe}
               onChange={props.setInvestmentsTimeframe}
-              tone="emerald"
+              tone="blue"
               ariaLabel="Investments timeframe"
             />
           </div>
@@ -976,25 +1007,27 @@ export const InvestPortfolioTrendCard: React.FC<InvestPortfolioTrendCardProps> =
             <AreaChart data={scaledData} margin={{ top: 5, right: 10, left: 0, bottom: 0 }}>
               <defs>
                 <linearGradient id={invTotalGradId} x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="var(--pf-pos)" stopOpacity={0.32} />
-                  <stop offset="95%" stopColor="var(--pf-pos)" stopOpacity={0.02} />
+                  <stop offset="5%" stopColor="var(--pf-accent)" stopOpacity={0.26} />
+                  <stop offset="95%" stopColor="var(--pf-accent)" stopOpacity={0.01} />
                 </linearGradient>
                 <linearGradient id={invSaahirGradId} x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="var(--pf-owner-saahir)" stopOpacity={0.32} />
-                  <stop offset="95%" stopColor="var(--pf-owner-saahir)" stopOpacity={0.02} />
+                  <stop offset="5%" stopColor="var(--pf-owner-saahir)" stopOpacity={0.26} />
+                  <stop offset="95%" stopColor="var(--pf-owner-saahir)" stopOpacity={0.01} />
                 </linearGradient>
                 <linearGradient id={invYasmeenGradId} x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="var(--pf-owner-yasmeen)" stopOpacity={0.32} />
-                  <stop offset="95%" stopColor="var(--pf-owner-yasmeen)" stopOpacity={0.02} />
+                  <stop offset="5%" stopColor="var(--pf-owner-yasmeen)" stopOpacity={0.26} />
+                  <stop offset="95%" stopColor="var(--pf-owner-yasmeen)" stopOpacity={0.01} />
                 </linearGradient>
                 <linearGradient id={invJointGradId} x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="var(--pf-owner-joint)" stopOpacity={0.32} />
-                  <stop offset="95%" stopColor="var(--pf-owner-joint)" stopOpacity={0.02} />
+                  <stop offset="5%" stopColor="var(--pf-owner-joint)" stopOpacity={0.26} />
+                  <stop offset="95%" stopColor="var(--pf-owner-joint)" stopOpacity={0.01} />
                 </linearGradient>
               </defs>
+              <CartesianGrid {...UNIFIED_CHART_GRID_PROPS} />
               <XAxis dataKey={granularity === 'monthly' ? 'month' : 'label'} stroke="var(--pf-border)" tick={{ fill: 'var(--pf-ink-muted)', fontSize: 11 }} axisLine={false} tickLine={false} minTickGap={20} />
               <YAxis
                 width={48}
+                tickCount={4}
                 stroke="var(--pf-border)"
                 tick={{ fill: 'var(--pf-ink-muted)', fontSize: 10 }}
                 tickFormatter={yAxisTickFormatter}
@@ -1003,25 +1036,29 @@ export const InvestPortfolioTrendCard: React.FC<InvestPortfolioTrendCardProps> =
                 domain={yDomain}
               />
               <Tooltip
-                contentStyle={{ backgroundColor: 'var(--pf-surface)', border: '1px solid var(--pf-border-strong)', borderRadius: '10px', color: 'var(--pf-ink)' }}
-                formatter={(val: number, name: string) => [`$${val.toLocaleString()}`, name]}
+                cursor={UNIFIED_CHART_CURSOR}
+                content={
+                  <UnifiedChartTooltip
+                    valueFormatter={(v) => `$${v.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+                  />
+                }
               />
               {props.investmentsViewMode === 'total' ? (
                 <Area
-                  type="linear"
+                  type="monotone"
                   dataKey="total"
                   name="Total Investments"
-                  stroke="var(--pf-pos)"
-                  strokeWidth={2.5}
+                  stroke="var(--pf-accent)"
+                  strokeWidth={2.25}
                   fill={`url(#${invTotalGradId})`}
                   isAnimationActive={false}
                   dot={false}
-                  activeDot={{ r: 4, stroke: 'var(--pf-pos)', strokeWidth: 2, fill: 'var(--pf-surface)' }}
+                  activeDot={getUnifiedActiveDot('var(--pf-accent)')}
                 />
               ) : (
                 <>
                   <Area
-                    type="linear"
+                    type="monotone"
                     dataKey="saahir"
                     name={`Saahir's Investments ($${(currentSaahir/1000).toFixed(1)}k)`}
                     stroke="var(--pf-owner-saahir)"
@@ -1029,10 +1066,10 @@ export const InvestPortfolioTrendCard: React.FC<InvestPortfolioTrendCardProps> =
                     fill={`url(#${invSaahirGradId})`}
                     isAnimationActive={false}
                     dot={false}
-                    activeDot={{ r: 4, stroke: 'var(--pf-owner-saahir)', strokeWidth: 2, fill: 'var(--pf-surface)' }}
+                    activeDot={getUnifiedActiveDot('var(--pf-owner-saahir)')}
                   />
                   <Area
-                    type="linear"
+                    type="monotone"
                     dataKey="yasmeen"
                     name={`Yasmeen's Investments ($${(currentYasmeen/1000).toFixed(1)}k)`}
                     stroke="var(--pf-owner-yasmeen)"
@@ -1040,11 +1077,11 @@ export const InvestPortfolioTrendCard: React.FC<InvestPortfolioTrendCardProps> =
                     fill={`url(#${invYasmeenGradId})`}
                     isAnimationActive={false}
                     dot={false}
-                    activeDot={{ r: 4, stroke: 'var(--pf-owner-yasmeen)', strokeWidth: 2, fill: 'var(--pf-surface)' }}
+                    activeDot={getUnifiedActiveDot('var(--pf-owner-yasmeen)')}
                   />
                   {currentJoint > 0 && (
                     <Area
-                      type="linear"
+                      type="monotone"
                       dataKey="joint"
                       name={`Joint Investments ($${(currentJoint/1000).toFixed(1)}k)`}
                       stroke="var(--pf-owner-joint)"
@@ -1052,7 +1089,7 @@ export const InvestPortfolioTrendCard: React.FC<InvestPortfolioTrendCardProps> =
                       fill={`url(#${invJointGradId})`}
                       isAnimationActive={false}
                       dot={false}
-                      activeDot={{ r: 4, stroke: 'var(--pf-owner-joint)', strokeWidth: 2, fill: 'var(--pf-surface)' }}
+                      activeDot={getUnifiedActiveDot('var(--pf-owner-joint)')}
                     />
                   )}
                 </>
@@ -1249,7 +1286,10 @@ export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProp
     <div key="inv_retirement_bento" className={clsx("w-full h-full flex flex-col justify-between min-h-0 overflow-hidden select-text relative", padding || getCardPadding(cardHeight))}>
       <div className={clsx("flex flex-col @card-wide:flex-row @card-wide:items-center justify-between gap-1.5 shrink-0 min-w-0", !isH1 && "mb-2")}>
         <div className="min-w-0 flex-1">
-          <h2 className={clsx("font-medium flex items-center gap-1.5 min-w-0", isH1 ? "text-xs sm:text-sm" : "text-sm sm:text-base")}>
+          <h2 className={clsx("font-medium flex items-center gap-2 min-w-0", isH1 ? "text-xs sm:text-sm" : "text-sm sm:text-base")}>
+            <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-[6px] bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] flex items-center justify-center shrink-0">
+              <PiggyBank className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[var(--pf-ink-muted)]" />
+            </div>
             <span className="truncate">Retirement</span>
             
             {/* Account Settings Overlay Dropdown Select Box (Only visible when Settings is on) */}
@@ -1357,21 +1397,23 @@ export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProp
             <AreaChart data={scaledData} margin={{ top: 5, right: 10, left: 0, bottom: 0 }}>
               <defs>
                 <linearGradient id={retTotalGradId} x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#9B82C9" stopOpacity={0.32} />
-                  <stop offset="95%" stopColor="#9B82C9" stopOpacity={0.02} />
+                  <stop offset="5%" stopColor="#9B82C9" stopOpacity={0.26} />
+                  <stop offset="95%" stopColor="#9B82C9" stopOpacity={0.01} />
                 </linearGradient>
                 <linearGradient id={retEmpGradId} x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#9B82C9" stopOpacity={0.32} />
-                  <stop offset="95%" stopColor="#9B82C9" stopOpacity={0.02} />
+                  <stop offset="5%" stopColor="#9B82C9" stopOpacity={0.26} />
+                  <stop offset="95%" stopColor="#9B82C9" stopOpacity={0.01} />
                 </linearGradient>
                 <linearGradient id={retRothGradId} x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="var(--pf-pos)" stopOpacity={0.32} />
-                  <stop offset="95%" stopColor="var(--pf-pos)" stopOpacity={0.02} />
+                  <stop offset="5%" stopColor="var(--pf-pos)" stopOpacity={0.26} />
+                  <stop offset="95%" stopColor="var(--pf-pos)" stopOpacity={0.01} />
                 </linearGradient>
               </defs>
+              <CartesianGrid {...UNIFIED_CHART_GRID_PROPS} />
               <XAxis dataKey={granularity === 'monthly' ? 'month' : 'label'} stroke="var(--pf-border)" tick={{ fill: 'var(--pf-ink-muted)', fontSize: 11 }} axisLine={false} tickLine={false} minTickGap={20} />
               <YAxis
                 width={48}
+                tickCount={4}
                 stroke="var(--pf-border)"
                 tick={{ fill: 'var(--pf-ink-muted)', fontSize: 10 }}
                 tickFormatter={yAxisTickFormatter}
@@ -1380,25 +1422,29 @@ export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProp
                 domain={yDomain}
               />
               <Tooltip
-                contentStyle={{ backgroundColor: 'var(--pf-surface)', border: '1px solid var(--pf-border-strong)', borderRadius: '10px', color: 'var(--pf-ink)' }}
-                formatter={(val: number, name: string) => [`$${val.toLocaleString()}`, name]}
+                cursor={UNIFIED_CHART_CURSOR}
+                content={
+                  <UnifiedChartTooltip
+                    valueFormatter={(v) => `$${v.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+                  />
+                }
               />
               {props.retirementViewMode === 'total' ? (
                 <Area
-                  type="linear"
+                  type="monotone"
                   dataKey="total"
                   name="Total Retirement"
                   stroke="#9B82C9"
-                  strokeWidth={2.5}
+                  strokeWidth={2.25}
                   fill={`url(#${retTotalGradId})`}
                   isAnimationActive={false}
                   dot={false}
-                  activeDot={{ r: 4, stroke: '#9B82C9', strokeWidth: 2, fill: 'var(--pf-surface)' }}
+                  activeDot={getUnifiedActiveDot('#9B82C9')}
                 />
               ) : (
                 <>
                   <Area
-                    type="linear"
+                    type="monotone"
                     dataKey="employerPlans"
                     name={`Employer Plans ($${(currentEmp/1000).toFixed(1)}k)`}
                     stroke="#9B82C9"
@@ -1406,10 +1452,10 @@ export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProp
                     fill={`url(#${retEmpGradId})`}
                     isAnimationActive={false}
                     dot={false}
-                    activeDot={{ r: 4, stroke: '#9B82C9', strokeWidth: 2, fill: 'var(--pf-surface)' }}
+                    activeDot={getUnifiedActiveDot('#9B82C9')}
                   />
                   <Area
-                    type="linear"
+                    type="monotone"
                     dataKey="rothIRAs"
                     name={`Roth IRAs ($${(currentRoth/1000).toFixed(1)}k)`}
                     stroke="var(--pf-pos)"
@@ -1417,7 +1463,7 @@ export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProp
                     fill={`url(#${retRothGradId})`}
                     isAnimationActive={false}
                     dot={false}
-                    activeDot={{ r: 4, stroke: 'var(--pf-pos)', strokeWidth: 2, fill: 'var(--pf-surface)' }}
+                    activeDot={getUnifiedActiveDot('var(--pf-pos)')}
                   />
                 </>
               )}
@@ -1467,15 +1513,20 @@ export const RetirementProjectionCard: React.FC<RetirementProjectionCardProps> =
       <div className={clsx("flex flex-col @card-wide:flex-row @card-wide:items-center justify-between gap-1.5 shrink-0 min-w-0", !isH1 && "mb-2")}>
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2 min-w-0">
-            <h2 className={clsx("font-medium truncate", isH1 ? "text-xs sm:text-sm" : "text-sm sm:text-base")}>Retirement Projection</h2>
+            <h2 className={clsx("font-medium flex items-center gap-2 min-w-0", isH1 ? "text-xs sm:text-sm" : "text-sm sm:text-base")}>
+              <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-[6px] bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] flex items-center justify-center shrink-0">
+                <Landmark className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[var(--pf-ink-muted)]" />
+              </div>
+              <span className="truncate">Retirement Projection</span>
+            </h2>
             <span className="hidden @card-narrow:inline-flex text-[10px] font-medium px-2 py-0.5 rounded-[6px] bg-[var(--pf-surface-alt)] text-[var(--pf-ink-sec)] border border-[var(--pf-border)] tabular-nums shrink-0">
               {yearsRemaining} yrs left
             </span>
           </div>
           {!isH1 && (
             <p className={clsx("text-xs mt-0.5 tabular-nums truncate", THEME.textSecondary)}>
-              Target: <span className="text-[#F4F4F5] font-semibold">${(terminalBalance / 1000000).toFixed(2)}M</span>
-              <span className="hidden @card-std:inline"> · 4%: <span className="text-emerald-400 font-semibold">+${Math.round(monthlySafeWithdrawal).toLocaleString()}/mo</span></span>
+              Target: <span className="text-[var(--pf-ink)] font-semibold">${(terminalBalance / 1000000).toFixed(2)}M</span>
+              <span className="hidden @card-std:inline"> · 4%: <span className="text-[var(--pf-pos-ink)] font-semibold">+${Math.round(monthlySafeWithdrawal).toLocaleString()}/mo</span></span>
             </p>
           )}
         </div>
@@ -1565,41 +1616,46 @@ export const RetirementProjectionCard: React.FC<RetirementProjectionCardProps> =
             <AreaChart data={props.retirementProjectionData} margin={{ top: 5, right: 10, left: 0, bottom: 0 }}>
               <defs>
                 <linearGradient id={retProjNestGradId} x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="var(--pf-ochre)" stopOpacity={0.34} />
-                  <stop offset="95%" stopColor="var(--pf-ochre)" stopOpacity={0.02} />
+                  <stop offset="5%" stopColor="var(--pf-ochre)" stopOpacity={0.26} />
+                  <stop offset="95%" stopColor="var(--pf-ochre)" stopOpacity={0.01} />
                 </linearGradient>
                 <linearGradient id={retProjContribGradId} x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#9B82C9" stopOpacity={0.32} />
-                  <stop offset="95%" stopColor="#9B82C9" stopOpacity={0.02} />
+                  <stop offset="5%" stopColor="#9B82C9" stopOpacity={0.26} />
+                  <stop offset="95%" stopColor="#9B82C9" stopOpacity={0.01} />
                 </linearGradient>
               </defs>
+              <CartesianGrid {...UNIFIED_CHART_GRID_PROPS} />
               <XAxis dataKey="year" stroke="var(--pf-border)" tick={{ fill: 'var(--pf-ink-muted)', fontSize: 11 }} axisLine={false} tickLine={false} minTickGap={24} />
-              <YAxis width={48} stroke="var(--pf-border)" tick={{ fill: 'var(--pf-ink-muted)', fontSize: 10 }} tickFormatter={makeCurrencyAxisFormatter(props.retirementProjectionData.map((d: any) => Number(d.balance) || 0))} axisLine={false} tickLine={false} />
+              <YAxis width={48} tickCount={4} stroke="var(--pf-border)" tick={{ fill: 'var(--pf-ink-muted)', fontSize: 10 }} tickFormatter={makeCurrencyAxisFormatter(props.retirementProjectionData.map((d: any) => Number(d.balance) || 0))} axisLine={false} tickLine={false} />
               <Tooltip
-                contentStyle={{ backgroundColor: 'var(--pf-surface)', border: '1px solid var(--pf-border-strong)', borderRadius: '10px', color: 'var(--pf-ink)' }}
-                formatter={(val: number, name: string) => [`$${val.toLocaleString()}`, name]}
+                cursor={UNIFIED_CHART_CURSOR}
+                content={
+                  <UnifiedChartTooltip
+                    valueFormatter={(v) => `$${Math.round(v).toLocaleString()}`}
+                  />
+                }
               />
               <Area
                 type="monotone"
                 dataKey="balance"
                 name="Projected Nest Egg"
                 stroke="var(--pf-ochre)"
-                strokeWidth={2.5}
+                strokeWidth={2.25}
                 fill={`url(#${retProjNestGradId})`}
                 isAnimationActive={false}
                 dot={false}
-                activeDot={{ r: 4, stroke: 'var(--pf-ochre)', strokeWidth: 2, fill: 'var(--pf-surface)' }}
+                activeDot={getUnifiedActiveDot('var(--pf-ochre)')}
               />
               <Area
                 type="monotone"
                 dataKey="contributions"
                 name="Principal Contributions"
                 stroke="#9B82C9"
-                strokeWidth={1.5}
+                strokeWidth={1.75}
                 fill={`url(#${retProjContribGradId})`}
                 isAnimationActive={false}
                 dot={false}
-                activeDot={{ r: 4, stroke: '#9B82C9', strokeWidth: 2, fill: 'var(--pf-surface)' }}
+                activeDot={getUnifiedActiveDot('#9B82C9')}
               />
             </AreaChart>
           </ResponsiveContainer>

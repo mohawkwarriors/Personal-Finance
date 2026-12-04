@@ -471,7 +471,32 @@ if (hasMotionRules) {
   }
 }
 
-console.log(`\nCard Rules Check (${files.length} files scanned | showDots=${statStripShowDots} | mobileSingleColumn=${mobileSingleColumn} | categoryPieMinH=${categoryPieMinHeight} | accountAvail=${showAccountAvailableBalance} | inlineTagging=${forbidTxRowDetailPopup} | txScroll=${allowScrollableTxMonthList} | uniformGraphControls=${forbidAdHocSolidTogglePill} | sankeyNoStretch=${forbidStretchedSankeyAspectRatio} | spendTrendSpotlight=${enableSpendTrendSpotlight} | barGeometry=${hasProportionalBarGeometry} | chartPalette=${hasChartPalette} | motion=${hasMotionRules})`);
+// Rule Q: Verify Unified Chart Design Elements (`CARD_DESIGN_RULES.chartElements`)
+const hasChartElementsRule = /chartElements:\s*\{/.test(rulesSrc);
+if (hasChartElementsRule) {
+  const chartFiles = [
+    'TrendChartCards.tsx',
+    'AccountHistoryDeepDiveCard.tsx',
+    'GoalsPlanningCards.tsx',
+    'AssetsLiabilitiesBreakdownCards.tsx',
+    'RentalPropertyCards.tsx',
+    'OverviewDynamicCards.tsx',
+  ];
+  for (const name of chartFiles) {
+    const filePath = path.join(DYNAMIC_DIR, name);
+    const src = fs.readFileSync(filePath, 'utf8');
+    if (!src.includes('UNIFIED_CHART_CURSOR') || !src.includes('getUnifiedActiveDot') || !src.includes('UNIFIED_CHART_GRID_PROPS')) {
+      addViolation(
+        filePath,
+        1,
+        'UNIFIED_CHART_ELEMENTS_CONTRACT',
+        `${name} must wire UNIFIED_CHART_CURSOR, UNIFIED_CHART_GRID_PROPS, and getUnifiedActiveDot() from CardPrimitives.tsx (CARD_DESIGN_RULES.chartElements).`
+      );
+    }
+  }
+}
+
+console.log(`\nCard Rules Check (${files.length} files scanned | showDots=${statStripShowDots} | mobileSingleColumn=${mobileSingleColumn} | categoryPieMinH=${categoryPieMinHeight} | accountAvail=${showAccountAvailableBalance} | inlineTagging=${forbidTxRowDetailPopup} | txScroll=${allowScrollableTxMonthList} | uniformGraphControls=${forbidAdHocSolidTogglePill} | sankeyNoStretch=${forbidStretchedSankeyAspectRatio} | spendTrendSpotlight=${enableSpendTrendSpotlight} | barGeometry=${hasProportionalBarGeometry} | chartPalette=${hasChartPalette} | chartElements=${hasChartElementsRule} | motion=${hasMotionRules})`);
 console.log(`  Violations: ${violations.length}`);
 if (warnings.length > 0) {
   console.log(`  Warnings:   ${warnings.length}`);

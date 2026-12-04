@@ -59,6 +59,10 @@ import {
   CardMetricStrip,
   GraphToggleChip,
   SegmentedPillControl,
+  UNIFIED_CHART_CURSOR,
+  UNIFIED_CHART_GRID_PROPS,
+  UnifiedChartTooltip,
+  getUnifiedActiveDot,
 } from '../cards/CardPrimitives';
 import {
   CardCategoryBreakdown,
@@ -962,11 +966,11 @@ export const GoalsFreedomTargetCard: React.FC<GoalsCardSharedProps> = ({
                 <ComposedChart data={chartData} margin={{ top: 8, right: 10, left: 2, bottom: 0 }}>
                   <defs>
                     <linearGradient id={bridgeGradId} x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="var(--pf-pos)" stopOpacity={0.28} />
-                      <stop offset="95%" stopColor="var(--pf-pos)" stopOpacity={0.02} />
+                      <stop offset="5%" stopColor="var(--pf-pos)" stopOpacity={0.26} />
+                      <stop offset="95%" stopColor="var(--pf-pos)" stopOpacity={0.01} />
                     </linearGradient>
                   </defs>
-                  <CartesianGrid stroke="var(--pf-border)" strokeDasharray="3 3" vertical={false} />
+                  <CartesianGrid {...UNIFIED_CHART_GRID_PROPS} />
                   <XAxis
                     dataKey="label"
                     tick={{ fill: 'var(--pf-ink-muted)', fontSize: 10 }}
@@ -976,29 +980,30 @@ export const GoalsFreedomTargetCard: React.FC<GoalsCardSharedProps> = ({
                   />
                   <YAxis
                     tick={{ fill: 'var(--pf-ink-muted)', fontSize: 10 }}
+                    tickCount={4}
                     axisLine={false}
                     tickLine={false}
                     tickFormatter={(v) => formatCompactMoney(Number(v))}
                     width={58}
                   />
                   <Tooltip
-                    contentStyle={{
-                      backgroundColor: 'var(--pf-surface)',
-                      border: '1px solid var(--pf-border-strong)',
-                      borderRadius: '8px',
-                      fontSize: '11px',
-                      color: 'var(--pf-ink)',
-                    }}
-                    formatter={(value: any, name: any) => [
-                      name === 'passiveMo'
-                        ? `${formatCompactMoney(Number(value))}/mo`
-                        : formatCompactMoney(Number(value)),
-                      name === 'projected'
-                        ? 'Projected Investable'
-                        : name === 'targetLine'
-                          ? 'Target Corpus'
-                          : 'Est. Monthly Passive',
-                    ]}
+                    cursor={UNIFIED_CHART_CURSOR}
+                    content={
+                      <UnifiedChartTooltip
+                        nameFormatter={(name) =>
+                          name === 'projected'
+                            ? 'Projected Investable'
+                            : name === 'targetLine'
+                              ? 'Target Corpus'
+                              : 'Est. Monthly Passive'
+                        }
+                        valueFormatter={(value, name) =>
+                          name === 'passiveMo'
+                            ? `${formatCompactMoney(Number(value))}/mo`
+                            : formatCompactMoney(Number(value))
+                        }
+                      />
+                    }
                   />
                   <ReferenceLine
                     y={Math.round(lt.requiredCorpusDisplay)}
@@ -1021,9 +1026,12 @@ export const GoalsFreedomTargetCard: React.FC<GoalsCardSharedProps> = ({
                   <Area
                     type="monotone"
                     dataKey="projected"
+                    name="projected"
                     stroke="var(--pf-pos)"
-                    strokeWidth={2}
+                    strokeWidth={2.25}
                     fill={`url(#${bridgeGradId})`}
+                    dot={false}
+                    activeDot={getUnifiedActiveDot('var(--pf-pos)')}
                     isAnimationActive={false}
                   />
                 </ComposedChart>
@@ -1156,75 +1164,67 @@ export const GoalsProjectionTrajectoryCard: React.FC<GoalsCardSharedProps> = ({
             <ResponsiveContainer width="100%" height="100%" debounce={60}>
               {mode === 'wealth' ? (
                 <AreaChart data={chartData} margin={{ top: 6, right: 8, left: 2, bottom: 0 }}>
-                  <CartesianGrid stroke="var(--pf-border)" strokeDasharray="3 3" vertical={false} />
+                  <CartesianGrid {...UNIFIED_CHART_GRID_PROPS} />
                   <XAxis dataKey="label" tick={{ fill: 'var(--pf-ink-muted)', fontSize: 10 }} axisLine={false} tickLine={false} minTickGap={24} />
-                  <YAxis tick={{ fill: 'var(--pf-ink-muted)', fontSize: 10 }} axisLine={false} tickLine={false} tickFormatter={(v) => formatCompactMoney(Number(v))} width={56} />
+                  <YAxis tick={{ fill: 'var(--pf-ink-muted)', fontSize: 10 }} tickCount={4} axisLine={false} tickLine={false} tickFormatter={(v) => formatCompactMoney(Number(v))} width={56} />
                   <Tooltip
-                    contentStyle={{
-                      backgroundColor: 'var(--pf-surface)',
-                      border: '1px solid var(--pf-border-strong)',
-                      borderRadius: '8px',
-                      fontSize: '11px',
-                      color: 'var(--pf-ink)',
-                    }}
-                    formatter={(value: any, name: any) => [
-                      formatCompactMoney(Number(value)),
-                      name === 'cash' ? 'Cash / HYSA' : name === 'taxable' ? 'Taxable' : 'Retirement',
-                    ]}
+                    cursor={UNIFIED_CHART_CURSOR}
+                    content={
+                      <UnifiedChartTooltip
+                        nameFormatter={(name) =>
+                          name === 'cash' ? 'Cash / HYSA' : name === 'taxable' ? 'Taxable' : 'Retirement'
+                        }
+                        valueFormatter={(value) => formatCompactMoney(Number(value))}
+                      />
+                    }
                   />
-                  <Area type="monotone" dataKey="cash" stackId="1" stroke="#64B88E" fill="#64B88E" fillOpacity={0.3} isAnimationActive={false} />
-                  <Area type="monotone" dataKey="taxable" stackId="1" stroke="#5C9CE6" fill="#5C9CE6" fillOpacity={0.3} isAnimationActive={false} />
-                  <Area type="monotone" dataKey="retirement" stackId="1" stroke="#9B82C9" fill="#9B82C9" fillOpacity={0.3} isAnimationActive={false} />
+                  <Area type="monotone" dataKey="cash" name="cash" stackId="1" stroke="#64B88E" strokeWidth={2} fill="#64B88E" fillOpacity={0.28} dot={false} activeDot={getUnifiedActiveDot('#64B88E')} isAnimationActive={false} />
+                  <Area type="monotone" dataKey="taxable" name="taxable" stackId="1" stroke="#5C9CE6" strokeWidth={2} fill="#5C9CE6" fillOpacity={0.28} dot={false} activeDot={getUnifiedActiveDot('#5C9CE6')} isAnimationActive={false} />
+                  <Area type="monotone" dataKey="retirement" name="retirement" stackId="1" stroke="#9B82C9" strokeWidth={2} fill="#9B82C9" fillOpacity={0.28} dot={false} activeDot={getUnifiedActiveDot('#9B82C9')} isAnimationActive={false} />
                 </AreaChart>
               ) : mode === 'cashflow' ? (
                 <ComposedChart data={chartData} margin={{ top: 6, right: 8, left: 2, bottom: 0 }}>
-                  <CartesianGrid stroke="var(--pf-border)" strokeDasharray="3 3" vertical={false} />
+                  <CartesianGrid {...UNIFIED_CHART_GRID_PROPS} />
                   <XAxis dataKey="label" tick={{ fill: 'var(--pf-ink-muted)', fontSize: 10 }} axisLine={false} tickLine={false} minTickGap={24} />
-                  <YAxis tick={{ fill: 'var(--pf-ink-muted)', fontSize: 10 }} axisLine={false} tickLine={false} tickFormatter={(v) => formatCompactMoney(Number(v))} width={56} />
+                  <YAxis tick={{ fill: 'var(--pf-ink-muted)', fontSize: 10 }} tickCount={4} axisLine={false} tickLine={false} tickFormatter={(v) => formatCompactMoney(Number(v))} width={56} />
                   <Tooltip
-                    contentStyle={{
-                      backgroundColor: 'var(--pf-surface)',
-                      border: '1px solid var(--pf-border-strong)',
-                      borderRadius: '8px',
-                      fontSize: '11px',
-                      color: 'var(--pf-ink)',
-                    }}
-                    formatter={(value: any, name: any) => [
-                      `${formatCompactMoney(Number(value))}/mo`,
-                      name === 'income' ? 'Projected Income' : 'Projected Spend',
-                    ]}
+                    cursor={UNIFIED_CHART_CURSOR}
+                    content={
+                      <UnifiedChartTooltip
+                        nameFormatter={(name) => (name === 'income' ? 'Projected Income' : 'Projected Spend')}
+                        valueFormatter={(value) => `${formatCompactMoney(Number(value))}/mo`}
+                      />
+                    }
                   />
-                  <Area type="monotone" dataKey="income" stroke="var(--pf-pos)" fill="var(--pf-pos)" fillOpacity={0.14} strokeWidth={2} isAnimationActive={false} />
-                  <Line type="monotone" dataKey="expenses" stroke="var(--pf-neg)" strokeWidth={2} dot={false} isAnimationActive={false} />
+                  <Area type="monotone" dataKey="income" name="income" stroke="var(--pf-pos)" fill="var(--pf-pos)" fillOpacity={0.14} strokeWidth={2.25} dot={false} activeDot={getUnifiedActiveDot('var(--pf-pos)')} isAnimationActive={false} />
+                  <Line type="monotone" dataKey="expenses" name="expenses" stroke="var(--pf-neg)" strokeWidth={2} dot={false} activeDot={getUnifiedActiveDot('var(--pf-neg)')} isAnimationActive={false} />
                 </ComposedChart>
               ) : (
                 <ComposedChart data={chartData} margin={{ top: 6, right: 8, left: 2, bottom: 0 }}>
-                  <CartesianGrid stroke="var(--pf-border)" strokeDasharray="3 3" vertical={false} />
+                  <CartesianGrid {...UNIFIED_CHART_GRID_PROPS} />
                   <XAxis dataKey="label" tick={{ fill: 'var(--pf-ink-muted)', fontSize: 10 }} axisLine={false} tickLine={false} minTickGap={24} />
-                  <YAxis tick={{ fill: 'var(--pf-ink-muted)', fontSize: 10 }} axisLine={false} tickLine={false} tickFormatter={(v) => formatCompactMoney(Number(v))} width={56} />
+                  <YAxis tick={{ fill: 'var(--pf-ink-muted)', fontSize: 10 }} tickCount={4} axisLine={false} tickLine={false} tickFormatter={(v) => formatCompactMoney(Number(v))} width={56} />
                   <Tooltip
-                    contentStyle={{
-                      backgroundColor: 'var(--pf-surface)',
-                      border: '1px solid var(--pf-border-strong)',
-                      borderRadius: '8px',
-                      fontSize: '11px',
-                      color: 'var(--pf-ink)',
-                    }}
-                    formatter={(value: any, name: any) => [
-                      formatCompactMoney(Number(value)),
-                      name === 'conservative'
-                        ? 'Conservative'
-                        : name === 'baseline'
-                          ? 'Baseline'
-                          : name === 'stretch'
-                            ? 'Stretch'
-                            : 'Active What-If',
-                    ]}
+                    cursor={UNIFIED_CHART_CURSOR}
+                    content={
+                      <UnifiedChartTooltip
+                        nameFormatter={(name) =>
+                          name === 'conservative'
+                            ? 'Conservative'
+                            : name === 'baseline'
+                              ? 'Baseline'
+                              : name === 'stretch'
+                                ? 'Stretch'
+                                : 'Active What-If'
+                        }
+                        valueFormatter={(value) => formatCompactMoney(Number(value))}
+                      />
+                    }
                   />
-                  <Line type="monotone" dataKey="conservative" stroke="var(--pf-ochre)" strokeWidth={1.5} strokeDasharray="4 3" dot={false} isAnimationActive={false} />
-                  <Line type="monotone" dataKey="baseline" stroke="var(--pf-ink-muted)" strokeWidth={1.5} dot={false} isAnimationActive={false} />
-                  <Line type="monotone" dataKey="stretch" stroke="var(--pf-pos)" strokeWidth={1.5} strokeDasharray="4 3" dot={false} isAnimationActive={false} />
-                  <Line type="monotone" dataKey="active" stroke="var(--pf-accent)" strokeWidth={2.25} dot={false} isAnimationActive={false} />
+                  <Line type="monotone" dataKey="conservative" name="conservative" stroke="var(--pf-ochre)" strokeWidth={1.5} strokeDasharray="4 3" dot={false} activeDot={getUnifiedActiveDot('var(--pf-ochre)')} isAnimationActive={false} />
+                  <Line type="monotone" dataKey="baseline" name="baseline" stroke="var(--pf-ink-muted)" strokeWidth={1.5} dot={false} activeDot={getUnifiedActiveDot('var(--pf-ink-muted)')} isAnimationActive={false} />
+                  <Line type="monotone" dataKey="stretch" name="stretch" stroke="var(--pf-pos)" strokeWidth={1.5} strokeDasharray="4 3" dot={false} activeDot={getUnifiedActiveDot('var(--pf-pos)')} isAnimationActive={false} />
+                  <Line type="monotone" dataKey="active" name="active" stroke="var(--pf-accent)" strokeWidth={2.25} dot={false} activeDot={getUnifiedActiveDot('var(--pf-accent)')} isAnimationActive={false} />
                 </ComposedChart>
               )}
             </ResponsiveContainer>

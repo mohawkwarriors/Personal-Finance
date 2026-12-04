@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts';
+import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from 'recharts';
 import {
   Wallet, CreditCard, Building2, PieChart, ChevronDown, ChevronUp,
   ExternalLink, ShieldCheck, PiggyBank, LineChart, Landmark, Users, User,
@@ -11,7 +11,16 @@ import {
 import clsx from 'clsx';
 import { CardHeight, CardSize, getCardPadding, getKpiAmountOffsetClass, getKpiHeroSizeClass, normalizeDensity } from '../../layoutConfig';
 import { shouldRenderCategoryPieChart } from '../../cardDesignRules';
-import { CardMetricStrip, GraphToggleChip, OwnerBadge, SegmentedPillControl } from '../cards/CardPrimitives';
+import {
+  CardMetricStrip,
+  GraphToggleChip,
+  OwnerBadge,
+  SegmentedPillControl,
+  UNIFIED_CHART_CURSOR,
+  UNIFIED_CHART_GRID_PROPS,
+  UnifiedChartTooltip,
+  getUnifiedActiveDot,
+} from '../cards/CardPrimitives';
 import { CardCategoryBreakdown, CategoryBreakdownItem } from '../cards/CardCategoryBreakdown';
 import { CurrencyDisplay } from '../CurrencyDisplay';
 import { getAccountCategory, isAssetAccount, isLiabilityAccount, CATEGORY_LABELS, OWNERSHIP_CONFIG, AccountOwnership, AccountClassificationMap } from '../../lib/accountClassification';
@@ -1005,6 +1014,7 @@ export const NetWorthProjectionCard: React.FC<NetWorthProjectionCardProps> = ({
                     <stop offset="95%" stopColor="var(--pf-pos)" stopOpacity={0.02} />
                   </linearGradient>
                 </defs>
+                <CartesianGrid {...UNIFIED_CHART_GRID_PROPS} />
                 <XAxis
                   dataKey="year"
                   stroke="var(--pf-border)"
@@ -1015,6 +1025,7 @@ export const NetWorthProjectionCard: React.FC<NetWorthProjectionCardProps> = ({
                 />
                 <YAxis
                   width={48}
+                  tickCount={4}
                   stroke="var(--pf-border)"
                   tick={{ fill: 'var(--pf-ink-muted)', fontSize: 10 }}
                   tickFormatter={makeCurrencyAxisFormatter(dynamicProjectionData.map((d: any) => d.value))}
@@ -1022,13 +1033,16 @@ export const NetWorthProjectionCard: React.FC<NetWorthProjectionCardProps> = ({
                   tickLine={false}
                 />
                 <Tooltip
-                  contentStyle={{ backgroundColor: 'var(--pf-surface)', border: '1px solid var(--pf-border-strong)', borderRadius: '10px', color: 'var(--pf-ink)' }}
-                  itemStyle={{ color: 'var(--pf-pos-ink)' }}
-                  formatter={(value: number, name: string, item: any) => [
-                    `$${value.toLocaleString()} (+${item.payload.gain > 0 ? '$' + item.payload.gain.toLocaleString() : '$0'} growth)`,
-                    'Projected Net Worth'
-                  ]}
-                  labelFormatter={(label) => `Year ${label} (${Number(label) - currentYear === 0 ? 'Current Baseline' : `${Number(label) - currentYear} yrs from now`})`}
+                  cursor={UNIFIED_CHART_CURSOR}
+                  content={
+                    <UnifiedChartTooltip
+                      labelFormatter={(label) =>
+                        `Year ${label} (${Number(label) - currentYear === 0 ? 'Current' : `+${Number(label) - currentYear} yrs`})`
+                      }
+                      nameFormatter={() => 'Projected Net Worth'}
+                      valueFormatter={(val) => `$${Math.round(val).toLocaleString()}`}
+                    />
+                  }
                 />
                 <Area
                   isAnimationActive={false}
@@ -1036,11 +1050,11 @@ export const NetWorthProjectionCard: React.FC<NetWorthProjectionCardProps> = ({
                   dataKey="value"
                   name="Net Worth"
                   stroke="var(--pf-pos)"
-                  strokeWidth={2.5}
+                  strokeWidth={2.25}
                   fillOpacity={1}
                   fill={`url(#${nwProjGradId})`}
                   dot={false}
-                  activeDot={{ r: 4, stroke: 'var(--pf-pos)', strokeWidth: 2, fill: 'var(--pf-surface)' }}
+                  activeDot={getUnifiedActiveDot('var(--pf-pos)')}
                 />
               </AreaChart>
             </ResponsiveContainer>
