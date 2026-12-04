@@ -16,6 +16,8 @@ import {
   Sun,
   Moon,
   Settings,
+  Eye,
+  EyeOff,
 } from 'lucide-react';
 import clsx from 'clsx';
 import { AppTabId } from '../types';
@@ -38,6 +40,9 @@ export interface SidebarTabBalanceMap {
 interface DesktopSidebarProps {
   activeTab: AppTabId;
   visibleTabs: { id: AppTabId; label: string }[];
+  allTabs?: { id: AppTabId; label: string }[];
+  hiddenTabs?: AppTabId[];
+  onToggleTabVisibility?: (tab: AppTabId) => void;
   tabBalances?: SidebarTabBalanceMap;
   showLiveBalances?: boolean;
   collapsed: boolean;
@@ -101,6 +106,9 @@ export function renderNavTabIcon(id: AppTabId, className = 'w-[19px] h-[19px]') 
 export const DesktopSidebar: React.FC<DesktopSidebarProps> = React.memo(function DesktopSidebar({
   activeTab,
   visibleTabs,
+  allTabs,
+  hiddenTabs = [],
+  onToggleTabVisibility,
   tabBalances,
   showLiveBalances = true,
   collapsed,
@@ -114,14 +122,18 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = React.memo(function
   isSyncing = false,
   onOpenSimpleFinModal,
 }) {
-  const visibleMap = React.useMemo(() => {
+  const hiddenSet = React.useMemo(() => new Set<AppTabId>(hiddenTabs), [hiddenTabs]);
+  const tabsToRender = isEditMode && allTabs && allTabs.length > 0 ? allTabs : visibleTabs;
+  const visibleCount = visibleTabs.length;
+
+  const renderedMap = React.useMemo(() => {
     const map = new Map<AppTabId, string>();
-    visibleTabs.forEach((t) => map.set(t.id, t.label));
+    tabsToRender.forEach((t) => map.set(t.id, t.label));
     return map;
-  }, [visibleTabs]);
+  }, [tabsToRender]);
 
   const navRef = useRef<HTMLElement | null>(null);
-  const itemRefs = useRef<Map<AppTabId, HTMLButtonElement>>(new Map());
+  const itemRefs = useRef<Map<AppTabId, HTMLElement>>(new Map());
   const positionsRef = useRef<Map<AppTabId, { top: number; height: number }>>(new Map());
   const indicatorRef = useRef<HTMLDivElement | null>(null);
   const activeTabRef = useRef<AppTabId>(activeTab);
@@ -131,9 +143,9 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = React.memo(function
 
   const measureAndSyncIndicator = useCallback((animate: boolean) => {
     const map = new Map<AppTabId, { top: number; height: number }>();
-    itemRefs.current.forEach((btn, id) => {
-      if (btn.offsetHeight > 0) {
-        map.set(id, { top: btn.offsetTop, height: btn.offsetHeight });
+    itemRefs.current.forEach((el, id) => {
+      if (el.offsetHeight > 0) {
+        map.set(id, { top: el.offsetTop, height: el.offsetHeight });
       }
     });
     positionsRef.current = map;
@@ -165,7 +177,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = React.memo(function
     });
     ro.observe(navEl);
     return () => ro.disconnect();
-  }, [collapsed, visibleTabs, measureAndSyncIndicator]);
+  }, [collapsed, tabsToRender, isEditMode, hiddenTabs, measureAndSyncIndicator]);
 
   // Fast path on tab click: reads cached positionsRef (zero DOM layout read / zero forced reflow)
   useLayoutEffect(() => {
@@ -175,9 +187,9 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = React.memo(function
 
     let pos = positionsRef.current.get(activeTab);
     if (!pos) {
-      const btn = itemRefs.current.get(activeTab);
-      if (btn && btn.offsetHeight > 0) {
-        pos = { top: btn.offsetTop, height: btn.offsetHeight };
+      const itemEl = itemRefs.current.get(activeTab);
+      if (itemEl && itemEl.offsetHeight > 0) {
+        pos = { top: itemEl.offsetTop, height: itemEl.offsetHeight };
         positionsRef.current.set(activeTab, pos);
       }
     }
@@ -195,7 +207,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = React.memo(function
     el.style.height = `${pos.height}px`;
     el.style.transform = `translate3d(0, ${pos.top}px, 0)`;
     el.style.opacity = '1';
-  }, [activeTab, collapsed, visibleTabs]);
+  }, [activeTab, collapsed, tabsToRender, isEditMode]);
 
   return (
     <aside
@@ -255,26 +267,125 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = React.memo(function
           </div>
 
           {NAV_GROUPS.map((group, groupIdx) => {
-            const items = group.ids.filter((id) => visibleMap.has(id));
+            const items = group.ids.filter((id) => renderedMap.has(id));
             if (items.length === 0) return null;
 
             return (
               <div key={group.label} className="space-y-0.5">
                 {/* Fixed-height group header slot so tab icons stay at the exact same Y coordinate when collapsed */}
-                <div className="hidden lg:flex items-center h-[22px] px-[10px] pb-1">
+                <div className="hidden lg:flex items-center justify-between h-[22px] px-[10px] pb-1">
                   {!collapsed ? (
-                    <span className="text-[12px] font-semibold uppercase tracking-[0.06em] text-[var(--pf-ink-muted)] leading-none">
-                      {group.label}
-                    </span>
+                    <>
+                      <span className="text-[12px] font-semibold uppercase tracking-[0.06em] text-[var(--pf-ink-muted)] leading-none">
+                        {group.label}
+                      </span>
+                      {isEditMode && groupIdx === 0 && (
+                        <span className="text-[10px] font-medium text-[var(--pf-accent-ink)] leading-none">
+                          Show / Hide
+                        </span>
+                      )}
+                    </>
                   ) : groupIdx > 0 ? (
                     <span aria-hidden="true" className="w-[19px] h-px bg-[var(--pf-border)]" />
                   ) : null}
                 </div>
 
                 {items.map((id) => {
-                  const label = visibleMap.get(id) || id;
+                  const label = renderedMap.get(id) || id;
                   const isActive = activeTab === id;
+                  const isHiddenTab = hiddenSet.has(id);
                   const balanceText = showLiveBalances ? tabBalances?.[id] : undefined;
+                  const canHide = isHiddenTab || visibleCount > 1;
+
+                  if (isEditMode && onToggleTabVisibility) {
+                    return (
+                      <div
+                        key={id}
+                        ref={(el) => {
+                          if (el) itemRefs.current.set(id, el);
+                          else itemRefs.current.delete(id);
+                        }}
+                        className={clsx(
+                          'relative z-10 w-full h-10 flex items-center rounded-[6px] transition-colors',
+                          collapsed ? 'justify-center px-1' : 'justify-center lg:justify-between px-[6px] lg:pl-[10px] lg:pr-1.5',
+                          isHiddenTab && 'opacity-55 hover:opacity-90 border border-dashed border-[var(--pf-border-strong)]',
+                          !isHiddenTab && !isActive && 'hover:bg-[var(--pf-surface-alt)]/70'
+                        )}
+                      >
+                        <button
+                          type="button"
+                          aria-current={isActive ? 'page' : undefined}
+                          onClick={() => {
+                            if (isHiddenTab) {
+                              onToggleTabVisibility(id);
+                              onSelectTab(id);
+                            } else {
+                              onSelectTab(id);
+                            }
+                          }}
+                          title={
+                            isHiddenTab
+                              ? `${label} (Hidden — click to show)`
+                              : balanceText
+                                ? `${label} (${balanceText})`
+                                : label
+                          }
+                          className={clsx(
+                            'pf-pressable flex-1 min-w-0 h-full flex items-center gap-2.5 text-[14.4px] leading-snug font-medium cursor-pointer',
+                            collapsed ? 'justify-center' : 'justify-center lg:justify-start',
+                            isActive
+                              ? 'text-[var(--pf-active-ink)] font-semibold'
+                              : isHiddenTab
+                                ? 'text-[var(--pf-ink-muted)]'
+                                : 'text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)]'
+                          )}
+                        >
+                          <span
+                            className={clsx(
+                              'shrink-0 transition-colors duration-150',
+                              isActive ? 'text-[var(--pf-accent-ink)]' : 'text-[var(--pf-ink-muted)]'
+                            )}
+                          >
+                            {renderNavTabIcon(id, 'w-[19px] h-[19px]')}
+                          </span>
+                          {!collapsed && (
+                            <span className={clsx('hidden lg:inline truncate', isHiddenTab && 'line-through decoration-[var(--pf-ink-muted)]/60')}>
+                              {label}
+                            </span>
+                          )}
+                        </button>
+
+                        {!collapsed && (
+                          <button
+                            type="button"
+                            disabled={!canHide}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onToggleTabVisibility(id);
+                            }}
+                            aria-label={isHiddenTab ? `Show ${label} tab` : `Hide ${label} tab`}
+                            title={
+                              !canHide
+                                ? 'At least one tab must remain visible'
+                                : isHiddenTab
+                                  ? `Show ${label} tab`
+                                  : `Hide ${label} tab`
+                            }
+                            className={clsx(
+                              'pf-pressable hidden lg:flex items-center justify-center w-7 h-7 rounded-[6px] shrink-0 transition-colors',
+                              !canHide
+                                ? 'opacity-25 cursor-not-allowed text-[var(--pf-ink-muted)]'
+                                : isHiddenTab
+                                  ? 'bg-[var(--pf-surface-alt)] text-[var(--pf-ink-muted)] hover:bg-[var(--pf-pos-bg)] hover:text-[var(--pf-pos-ink)] cursor-pointer'
+                                  : 'text-[var(--pf-ink-muted)] hover:bg-[var(--pf-neg-bg)] hover:text-[var(--pf-neg-ink)] cursor-pointer'
+                            )}
+                          >
+                            {isHiddenTab ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                          </button>
+                        )}
+                      </div>
+                    );
+                  }
 
                   return (
                     <button

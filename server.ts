@@ -1949,6 +1949,7 @@ async function loadAccountSettingsPayload() {
           ['account_ownership', backupData.ownership],
           ['account_ownership_colors', backupData.ownershipColors],
           ['show_zakat_tab', backupData.showZakatTab !== undefined && backupData.showZakatTab !== null ? String(backupData.showZakatTab) : null],
+          ['hidden_tabs', backupData.hiddenTabs],
           ['zakat_settings', backupData.zakatSettings],
           ['goals_plan', backupData.goalsPlan],
           ['rental_properties', backupData.rentalProperties],
@@ -1987,6 +1988,7 @@ async function loadAccountSettingsPayload() {
     ownership: safeJsonParse(settingsMap['account_ownership'], {}),
     ownershipColors: safeJsonParse(settingsMap['account_ownership_colors'], null),
     showZakatTab: settingsMap['show_zakat_tab'] ? settingsMap['show_zakat_tab'] === 'true' : null,
+    hiddenTabs: safeJsonParse(settingsMap['hidden_tabs'], null),
     zakatSettings: safeJsonParse(settingsMap['zakat_settings'], null),
     goalsPlan: safeJsonParse(settingsMap['goals_plan'], null),
     rentalProperties: safeJsonParse(settingsMap['rental_properties'], null),
@@ -2140,6 +2142,7 @@ app.post('/api/account-settings', async (req, res) => {
       ownership,
       ownershipColors,
       showZakatTab,
+      hiddenTabs,
       zakatSettings,
       goalsPlan,
       rentalProperties,
@@ -2198,6 +2201,13 @@ app.post('/api/account-settings', async (req, res) => {
           key: 'show_zakat_tab',
           value: String(showZakatTab),
         }).onConflictDoUpdate({ target: appSettings.key, set: { value: String(showZakatTab) } });
+      }
+
+      if (Array.isArray(hiddenTabs)) {
+        await txDb.insert(appSettings).values({
+          key: 'hidden_tabs',
+          value: JSON.stringify(hiddenTabs),
+        }).onConflictDoUpdate({ target: appSettings.key, set: { value: JSON.stringify(hiddenTabs) } });
       }
 
       if (zakatSettings && typeof zakatSettings === 'object') {
@@ -2305,6 +2315,7 @@ app.post('/api/account-settings', async (req, res) => {
         ownership: ownership !== undefined ? ownership : existingBackup.ownership,
         ownershipColors: ownershipColors !== undefined ? ownershipColors : existingBackup.ownershipColors,
         showZakatTab: showZakatTab !== undefined ? showZakatTab : existingBackup.showZakatTab,
+        hiddenTabs: hiddenTabs !== undefined ? hiddenTabs : existingBackup.hiddenTabs,
         zakatSettings: zakatSettings !== undefined ? zakatSettings : existingBackup.zakatSettings,
         goalsPlan: goalsPlan !== undefined ? goalsPlan : existingBackup.goalsPlan,
         rentalProperties: rentalProperties !== undefined ? rentalProperties : existingBackup.rentalProperties,

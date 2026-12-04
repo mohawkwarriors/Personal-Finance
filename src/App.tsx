@@ -410,9 +410,29 @@ export default function App() {
     return () => mq.removeEventListener('change', onChange);
   }, []);
 
-  const [showZakatTab, setShowZakatTab] = useState<boolean>(() => {
-    if (parseTabFromHash() === 'zakat') return true;
-    return localStorage.getItem('finance_show_zakat_tab') === 'true'; // false by default
+  const [hiddenTabs, setHiddenTabs] = useState<ValidTabId[]>(() => {
+    const hashTab = parseTabFromHash();
+    let initial: ValidTabId[] = ['zakat'];
+    if (typeof window !== 'undefined' && window.localStorage) {
+      const savedHidden = localStorage.getItem('finance_hidden_tabs_v1');
+      if (savedHidden !== null) {
+        try {
+          const parsed = JSON.parse(savedHidden);
+          if (Array.isArray(parsed)) {
+            const valid = parsed.filter((id): id is ValidTabId => typeof id === 'string' && VALID_TAB_IDS.has(id));
+            // Guarantee at least one tab remains visible
+            initial = valid.length < SECTION_TABS.length ? valid : ['zakat'];
+          }
+        } catch {}
+      } else {
+        const legacyShowZakat = localStorage.getItem('finance_show_zakat_tab') === 'true';
+        initial = legacyShowZakat ? [] : ['zakat'];
+      }
+    }
+    if (hashTab && initial.includes(hashTab)) {
+      return initial.filter((t) => t !== hashTab);
+    }
+    return initial;
   });
 
   const [activeTab, setActiveTabState] = useState<ValidTabId>(() => {
@@ -466,8 +486,9 @@ export default function App() {
   const [lruMountedTabs, setLruMountedTabs] = useState<ValidTabId[]>(() => [activeTab]);
   useEffect(() => {
     const maxMounted = isMobile ? 4 : 9;
+    const hiddenSet = new Set<ValidTabId>(hiddenTabs);
     setLruMountedTabs((prev) => {
-      const filtered = prev.filter((t) => t !== activeTab && (showZakatTab || t !== 'zakat'));
+      const filtered = prev.filter((t) => t !== activeTab && !hiddenSet.has(t));
       const next = [...filtered, activeTab];
       const capped = next.length > maxMounted ? next.slice(next.length - maxMounted) : next;
       if (capped.length === prev.length && capped.every((t, i) => t === prev[i])) {
@@ -475,7 +496,7 @@ export default function App() {
       }
       return capped;
     });
-  }, [activeTab, isMobile, showZakatTab]);
+  }, [activeTab, isMobile, hiddenTabs]);
 
   const stableMountedTabs = useMemo(() => {
     const mountedSet = new Set<ValidTabId>(lruMountedTabs);
@@ -498,7 +519,7 @@ export default function App() {
     if (typeof window === 'undefined') return;
     const onHashChange = () => {
       const hashTab = parseTabFromHash() ?? 'overview';
-      if (hashTab === 'zakat') setShowZakatTab(true);
+      setHiddenTabs((prev) => (prev.includes(hashTab) ? prev.filter((t) => t !== hashTab) : prev));
       handleSelectTab(hashTab, { pushHistory: false });
     };
     window.addEventListener('hashchange', onHashChange);
@@ -610,36 +631,46 @@ export default function App() {
     }
   };
 
-  const handleToggleZakatTab = useCallback((show: boolean) => {
-    setShowZakatTab(show);
-    localStorage.setItem('finance_show_zakat_tab', String(show));
-    fetch('/api/account-settings', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ showZakatTab: show }),
-    }).catch(() => {});
-    if (!show && displayTabRef.current === 'zakat') {
-      handleSelectTab('overview');
-    }
-  }, [handleSelectTab]);
+  const allTabs = React.useMemo(
+    () => SECTION_TABS.map((t) => ({ id: t.id, label: t.label })),
+    []
+  );
 
   const visibleTabs = React.useMemo(() => {
-    const tabs: { id: ValidTabId; label: string }[] = [
-      { id: 'overview', label: 'Overview' },
-      { id: 'networth', label: 'Net Worth' },
-      { id: 'cash', label: 'Cash' },
-      { id: 'investments', label: 'Investments' },
-      { id: 'retirement', label: 'Retirement' },
-      { id: 'spending', label: 'Spending' },
-      { id: 'income', label: 'Income' },
-      { id: 'rentals', label: 'Rental Property' },
-      { id: 'goals', label: 'Goals' },
-    ];
-    if (showZakatTab) {
-      tabs.push({ id: 'zakat', label: 'Zakat' });
-    }
-    return tabs;
-  }, [showZakatTab]);
+    const hiddenSet = new Set<ValidTabId>(hiddenTabs);
+    return allTabs.filter((t) => !hiddenSet.has(t.id));
+  }, [allTabs, hiddenTabs]);
+
+  const handleToggleTabVisibility = useCallback((tabId: ValidTabId) => {
+    setHiddenTabs((prev) => {
+      const isCurrentlyHidden = prev.includes(tabId);
+      let next: ValidTabId[];
+      if (isCurrentlyHidden) {
+        next = prev.filter((id) => id !== tabId);
+      } else {
+        if (SECTION_TABS.length - prev.length <= 1) {
+          return prev;
+        }
+        next = [...prev, tabId];
+        if (displayTabRef.current === tabId) {
+          const nextHiddenSet = new Set<ValidTabId>(next);
+          const fallback = SECTION_TABS.find((t) => !nextHiddenSet.has(t.id))?.id || 'overview';
+          handleSelectTab(fallback);
+        }
+      }
+      const zakatVisible = !next.includes('zakat');
+      try {
+        localStorage.setItem('finance_hidden_tabs_v1', JSON.stringify(next));
+        localStorage.setItem('finance_show_zakat_tab', String(zakatVisible));
+      } catch {}
+      fetch('/api/account-settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ hiddenTabs: next, showZakatTab: zakatVisible }),
+      }).catch(() => {});
+      return next;
+    });
+  }, [handleSelectTab]);
 
   const handleTouchStart = useCallback((e: React.TouchEvent) => {
     const target = e.target as HTMLElement | null;
@@ -922,7 +953,7 @@ export default function App() {
     (window as any).__PF_AUDIT__ = {
       setLayout: (next: LayoutConfig) => setLayoutConfig(next),
       setTab: (tab: ValidTabId) => {
-        if (tab === 'zakat') setShowZakatTab(true);
+        setHiddenTabs((prev) => (prev.includes(tab) ? prev.filter((t) => t !== tab) : prev));
         handleSelectTab(tab);
       },
       setTheme: (mode: ColorMode) => setColorMode(mode),
@@ -1263,13 +1294,38 @@ export default function App() {
       pushPayload.ownershipColors = loadAccountOwnershipColors();
     }
 
-    // Sync showZakatTab
-    if (typeof data.showZakatTab === 'boolean') {
-      setShowZakatTab(data.showZakatTab);
-      try { localStorage.setItem('finance_show_zakat_tab', String(data.showZakatTab)); } catch {}
+    // Sync hiddenTabs (with seamless migration from legacy showZakatTab)
+    if (Array.isArray(data.hiddenTabs)) {
+      const validHidden = data.hiddenTabs.filter(
+        (id: unknown): id is ValidTabId => typeof id === 'string' && VALID_TAB_IDS.has(id)
+      );
+      const safeHidden: ValidTabId[] = validHidden.length < SECTION_TABS.length ? validHidden : ['zakat'];
+      setHiddenTabs(safeHidden);
+      try {
+        localStorage.setItem('finance_hidden_tabs_v1', JSON.stringify(safeHidden));
+        localStorage.setItem('finance_show_zakat_tab', String(!safeHidden.includes('zakat')));
+      } catch {}
+    } else if (typeof data.showZakatTab === 'boolean') {
+      const migrated: ValidTabId[] = data.showZakatTab ? [] : ['zakat'];
+      setHiddenTabs(migrated);
+      try {
+        localStorage.setItem('finance_hidden_tabs_v1', JSON.stringify(migrated));
+        localStorage.setItem('finance_show_zakat_tab', String(data.showZakatTab));
+      } catch {}
+    } else if (localStorage.getItem('finance_hidden_tabs_v1') !== null) {
+      try {
+        const localHidden = JSON.parse(localStorage.getItem('finance_hidden_tabs_v1') || '[]');
+        if (Array.isArray(localHidden)) {
+          needsServerPush = true;
+          pushPayload.hiddenTabs = localHidden;
+          pushPayload.showZakatTab = !localHidden.includes('zakat');
+        }
+      } catch {}
     } else if (localStorage.getItem('finance_show_zakat_tab') !== null) {
+      const legacyShow = localStorage.getItem('finance_show_zakat_tab') === 'true';
       needsServerPush = true;
-      pushPayload.showZakatTab = localStorage.getItem('finance_show_zakat_tab') === 'true';
+      pushPayload.showZakatTab = legacyShow;
+      pushPayload.hiddenTabs = legacyShow ? [] : ['zakat'];
     }
 
     // Sync Zakat settings
@@ -2600,8 +2656,8 @@ export default function App() {
   }, [computedRollups, rentalProperties.length, goalsSimulation.effectiveMonthlyIncome, goalsSimulation.effectiveMonthlySurplus, goalsPlan.goals.length]);
 
   const activeTabLabel = useMemo(
-    () => visibleTabs.find((t) => t.id === displayTab)?.label || 'Overview',
-    [visibleTabs, displayTab]
+    () => allTabs.find((t) => t.id === displayTab)?.label || 'Overview',
+    [allTabs, displayTab]
   );
 
   const headerSyncInfo = useMemo(
@@ -2627,6 +2683,9 @@ export default function App() {
       <DesktopSidebar
         activeTab={displayTab}
         visibleTabs={visibleTabs}
+        allTabs={allTabs}
+        hiddenTabs={hiddenTabs}
+        onToggleTabVisibility={handleToggleTabVisibility}
         tabBalances={sidebarTabBalances}
         showLiveBalances={true}
         collapsed={sidebarCollapsed}
@@ -2735,25 +2794,6 @@ export default function App() {
                 </span>
               </p>
             </div>
-
-            {/* Header Quick Controls */}
-            <div className="flex items-center gap-1.5 shrink-0">
-              <button
-                type="button"
-                onClick={handleToggleEditModeCallback}
-                aria-label={isEditLayoutMode ? "Exit Edit Mode" : "Customize layout"}
-                title={isEditLayoutMode ? "Exit layout customization" : "Customize cards & layout"}
-                className={clsx(
-                  "pf-pressable px-3 py-2 min-h-[44px] sm:min-h-0 sm:px-2.5 sm:py-1.5 rounded-[6px] border text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer",
-                  isEditLayoutMode
-                    ? "bg-[var(--pf-accent)] border-[var(--pf-accent)] text-white"
-                    : "bg-[var(--pf-surface)] border-[var(--pf-border)] text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)]"
-                )}
-              >
-                <Sliders className="w-3.5 h-3.5" />
-                <span>{isEditLayoutMode ? 'Editing' : 'Customize'}</span>
-              </button>
-            </div>
           </div>
 
           {/* Lazy-Mounted Keep-Alive LRU Tab Host (gated on first-visit bootstrap for CLS = 0.000) */}
@@ -2807,8 +2847,9 @@ export default function App() {
           setHasOpenedSmartRulesModal(true);
           setIsSmartRulesModalOpen(true);
         }}
-        showZakatTab={showZakatTab}
-        onToggleZakatTab={handleToggleZakatTab}
+        allTabs={allTabs}
+        hiddenTabs={hiddenTabs}
+        onToggleTabVisibility={handleToggleTabVisibility}
         onMatchAllIconsToApp={handleMatchAllIconsToApp}
         onDone={() => handleToggleEditLayoutMode(false)}
         sidebarCollapsed={sidebarCollapsed}
