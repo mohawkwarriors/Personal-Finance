@@ -1950,6 +1950,7 @@ async function loadAccountSettingsPayload() {
           ['account_ownership_colors', backupData.ownershipColors],
           ['show_zakat_tab', backupData.showZakatTab !== undefined && backupData.showZakatTab !== null ? String(backupData.showZakatTab) : null],
           ['hidden_tabs', backupData.hiddenTabs],
+          ['sidebar_nav_groups', backupData.sidebarNavGroups],
           ['zakat_settings', backupData.zakatSettings],
           ['goals_plan', backupData.goalsPlan],
           ['rental_properties', backupData.rentalProperties],
@@ -1989,6 +1990,7 @@ async function loadAccountSettingsPayload() {
     ownershipColors: safeJsonParse(settingsMap['account_ownership_colors'], null),
     showZakatTab: settingsMap['show_zakat_tab'] ? settingsMap['show_zakat_tab'] === 'true' : null,
     hiddenTabs: safeJsonParse(settingsMap['hidden_tabs'], null),
+    sidebarNavGroups: safeJsonParse(settingsMap['sidebar_nav_groups'], null),
     zakatSettings: safeJsonParse(settingsMap['zakat_settings'], null),
     goalsPlan: safeJsonParse(settingsMap['goals_plan'], null),
     rentalProperties: safeJsonParse(settingsMap['rental_properties'], null),
@@ -2143,6 +2145,7 @@ app.post('/api/account-settings', async (req, res) => {
       ownershipColors,
       showZakatTab,
       hiddenTabs,
+      sidebarNavGroups,
       zakatSettings,
       goalsPlan,
       rentalProperties,
@@ -2208,6 +2211,13 @@ app.post('/api/account-settings', async (req, res) => {
           key: 'hidden_tabs',
           value: JSON.stringify(hiddenTabs),
         }).onConflictDoUpdate({ target: appSettings.key, set: { value: JSON.stringify(hiddenTabs) } });
+      }
+
+      if (Array.isArray(sidebarNavGroups)) {
+        await txDb.insert(appSettings).values({
+          key: 'sidebar_nav_groups',
+          value: JSON.stringify(sidebarNavGroups),
+        }).onConflictDoUpdate({ target: appSettings.key, set: { value: JSON.stringify(sidebarNavGroups) } });
       }
 
       if (zakatSettings && typeof zakatSettings === 'object') {
@@ -2316,6 +2326,7 @@ app.post('/api/account-settings', async (req, res) => {
         ownershipColors: ownershipColors !== undefined ? ownershipColors : existingBackup.ownershipColors,
         showZakatTab: showZakatTab !== undefined ? showZakatTab : existingBackup.showZakatTab,
         hiddenTabs: hiddenTabs !== undefined ? hiddenTabs : existingBackup.hiddenTabs,
+        sidebarNavGroups: sidebarNavGroups !== undefined ? sidebarNavGroups : existingBackup.sidebarNavGroups,
         zakatSettings: zakatSettings !== undefined ? zakatSettings : existingBackup.zakatSettings,
         goalsPlan: goalsPlan !== undefined ? goalsPlan : existingBackup.goalsPlan,
         rentalProperties: rentalProperties !== undefined ? rentalProperties : existingBackup.rentalProperties,

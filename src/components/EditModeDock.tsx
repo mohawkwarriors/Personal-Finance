@@ -1,7 +1,21 @@
 import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Layers, Sliders, Sparkles, Check, Eye, EyeOff, LayoutList, X } from 'lucide-react';
+import {
+  Layers,
+  Sliders,
+  Sparkles,
+  Check,
+  Eye,
+  EyeOff,
+  LayoutList,
+  X,
+  ArrowUp,
+  ArrowDown,
+  Plus,
+  Trash2,
+  RotateCcw,
+} from 'lucide-react';
 import clsx from 'clsx';
 import { DisplayDensity } from '../layoutConfig';
 import { AppTabId } from '../types';
@@ -10,6 +24,12 @@ import { BrandIcon } from './BrandIcon';
 import { renderNavTabIcon } from './DesktopSidebar';
 import { SPRING_SNAPPY, EXIT_FAST } from '../lib/motionConfig';
 import { useModalBehavior } from '../hooks/useModalBehavior';
+import {
+  DEFAULT_SIDEBAR_NAV_GROUPS,
+  SidebarNavGroup,
+  moveNavGroup,
+  stepTabInNavGroups,
+} from '../lib/sidebarNavConfig';
 
 interface EditModeDockProps {
   isOpen: boolean;
@@ -23,6 +43,9 @@ interface EditModeDockProps {
   allTabs: { id: AppTabId; label: string }[];
   hiddenTabs: AppTabId[];
   onToggleTabVisibility: (tab: AppTabId) => void;
+  navGroups?: SidebarNavGroup[];
+  onChangeNavGroups?: (updater: (prev: SidebarNavGroup[]) => SidebarNavGroup[]) => void;
+  onResetNavGroups?: () => void;
   onMatchAllIconsToApp: () => void;
   onDone: () => void;
   sidebarCollapsed?: boolean;
@@ -45,6 +68,9 @@ export const EditModeDock: React.FC<EditModeDockProps> = ({
   allTabs,
   hiddenTabs,
   onToggleTabVisibility,
+  navGroups = DEFAULT_SIDEBAR_NAV_GROUPS,
+  onChangeNavGroups,
+  onResetNavGroups,
   onMatchAllIconsToApp,
   onDone,
   sidebarCollapsed = false,
@@ -52,6 +78,11 @@ export const EditModeDock: React.FC<EditModeDockProps> = ({
   const [isTabsModalOpen, setIsTabsModalOpen] = useState(false);
   const tabsModalRef = useModalBehavior(isTabsModalOpen, () => setIsTabsModalOpen(false));
   const hiddenSet = React.useMemo(() => new Set<AppTabId>(hiddenTabs), [hiddenTabs]);
+  const tabLabelMap = React.useMemo(() => {
+    const m = new Map<AppTabId, string>();
+    allTabs.forEach((t) => m.set(t.id, t.label));
+    return m;
+  }, [allTabs]);
   const visibleCount = Math.max(0, allTabs.length - hiddenTabs.length);
 
   return (
@@ -138,12 +169,12 @@ export const EditModeDock: React.FC<EditModeDockProps> = ({
                 <span>Rules</span>
               </button>
 
-              {/* Tab Visibility Drawer Trigger (useful on mobile & collapsed sidebar) */}
+              {/* Tab Visibility & Group Order Modal Trigger (mobile & collapsed sidebar parity) */}
               <button
                 type="button"
                 onClick={() => setIsTabsModalOpen(true)}
                 className="pf-pressable px-3 py-1.5 min-h-[44px] md:min-h-0 md:px-2.5 rounded-[6px] text-[11px] font-medium border border-[var(--pf-border)] bg-[var(--pf-surface-alt)] hover:border-[var(--pf-border-strong)] text-[var(--pf-ink)] transition-colors flex items-center gap-1.5 shrink-0 cursor-pointer"
-                title="Show or hide navigation tabs"
+                title="Show, hide, rename groups, or reorder navigation tabs"
               >
                 <LayoutList className="w-3.5 h-3.5 text-[var(--pf-ink-muted)]" />
                 <span>Tabs</span>
@@ -181,7 +212,7 @@ export const EditModeDock: React.FC<EditModeDockProps> = ({
         )}
       </AnimatePresence>
 
-      {/* Portaled Visible Tabs Manager Modal */}
+      {/* Portaled Navigation Groups & Visible Tabs Manager Modal */}
       {isTabsModalOpen &&
         typeof document !== 'undefined' &&
         createPortal(
@@ -195,14 +226,14 @@ export const EditModeDock: React.FC<EditModeDockProps> = ({
               ref={tabsModalRef}
               role="dialog"
               aria-modal="true"
-              aria-label="Manage Visible Tabs"
-              className="w-full max-w-sm rounded-[12px] bg-[var(--pf-surface)] border border-[var(--pf-border-strong)] shadow-2xl overflow-hidden text-[var(--pf-ink)]"
+              aria-label="Manage Navigation Groups and Visible Tabs"
+              className="w-full max-w-md rounded-[12px] bg-[var(--pf-surface)] border border-[var(--pf-border-strong)] shadow-2xl overflow-hidden text-[var(--pf-ink)] flex flex-col max-h-[85vh]"
             >
-              <div className="px-4 py-3 border-b border-[var(--pf-border)] flex items-center justify-between gap-2">
+              <div className="px-4 py-3 border-b border-[var(--pf-border)] flex items-center justify-between gap-2 shrink-0">
                 <div>
-                  <h3 className="text-sm font-semibold text-[var(--pf-ink)]">Visible Navigation Tabs</h3>
+                  <h3 className="text-sm font-semibold text-[var(--pf-ink)]">Navigation Groups &amp; Tabs</h3>
                   <p className="text-[11px] text-[var(--pf-ink-muted)] mt-0.5">
-                    Hide or show any tab across sidebar and mobile nav.
+                    Rename groups, reorder tabs across groups, or show/hide tabs.
                   </p>
                 </div>
                 <button
@@ -214,46 +245,175 @@ export const EditModeDock: React.FC<EditModeDockProps> = ({
                   <X className="w-4 h-4" />
                 </button>
               </div>
-              <div className="p-3 space-y-1.5 max-h-[65vh] overflow-y-auto">
-                {allTabs.map((tab) => {
-                  const isHidden = hiddenSet.has(tab.id);
-                  const canToggle = isHidden || visibleCount > 1;
-                  return (
-                    <button
-                      key={tab.id}
-                      type="button"
-                      disabled={!canToggle}
-                      onClick={() => onToggleTabVisibility(tab.id)}
-                      className={clsx(
-                        'w-full px-3 py-2 rounded-[8px] border flex items-center justify-between gap-2 text-xs font-medium transition-colors',
-                        !canToggle
-                          ? 'opacity-50 cursor-not-allowed bg-[var(--pf-surface-alt)]/40 border-[var(--pf-border)]'
-                          : isHidden
-                            ? 'bg-[var(--pf-surface-alt)]/30 border-dashed border-[var(--pf-border-strong)] text-[var(--pf-ink-muted)] hover:text-[var(--pf-ink)] cursor-pointer'
-                            : 'bg-[var(--pf-surface-alt)]/70 border-[var(--pf-border)] text-[var(--pf-ink)] hover:border-[var(--pf-border-strong)] cursor-pointer'
+
+              <div className="p-3 space-y-3 overflow-y-auto flex-1">
+                {navGroups.map((group, groupIdx) => (
+                  <div
+                    key={group.id}
+                    className="p-2.5 rounded-[9px] bg-[var(--pf-surface-alt)]/40 border border-[var(--pf-border)] space-y-2"
+                  >
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        type="text"
+                        value={group.label}
+                        maxLength={28}
+                        aria-label={`Group ${groupIdx + 1} name`}
+                        onChange={(e) => {
+                          if (!onChangeNavGroups) return;
+                          const val = e.target.value;
+                          onChangeNavGroups((prev) =>
+                            prev.map((g) => (g.id === group.id ? { ...g, label: val } : g))
+                          );
+                        }}
+                        onBlur={() => {
+                          if (!onChangeNavGroups) return;
+                          onChangeNavGroups((prev) =>
+                            prev.map((g) =>
+                              g.id === group.id ? { ...g, label: g.label.trim() || `Group ${groupIdx + 1}` } : g
+                            )
+                          );
+                        }}
+                        className="flex-1 min-w-0 h-7 px-2 rounded-[5px] bg-[var(--pf-surface)] border border-[var(--pf-border-strong)] text-xs font-semibold uppercase tracking-[0.04em] text-[var(--pf-ink)] focus:outline-none focus:border-[var(--pf-accent)]"
+                      />
+                      {onChangeNavGroups && (
+                        <>
+                          <button
+                            type="button"
+                            disabled={groupIdx === 0}
+                            onClick={() => onChangeNavGroups((prev) => moveNavGroup(prev, group.id, groupIdx - 1))}
+                            aria-label={`Move ${group.label} group up`}
+                            className="w-7 h-7 rounded-[5px] border border-[var(--pf-border)] bg-[var(--pf-surface)] disabled:opacity-30 flex items-center justify-center text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] cursor-pointer disabled:cursor-not-allowed"
+                          >
+                            <ArrowUp className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={groupIdx >= navGroups.length - 1}
+                            onClick={() => onChangeNavGroups((prev) => moveNavGroup(prev, group.id, groupIdx + 1))}
+                            aria-label={`Move ${group.label} group down`}
+                            className="w-7 h-7 rounded-[5px] border border-[var(--pf-border)] bg-[var(--pf-surface)] disabled:opacity-30 flex items-center justify-center text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] cursor-pointer disabled:cursor-not-allowed"
+                          >
+                            <ArrowDown className="w-3.5 h-3.5" />
+                          </button>
+                          {group.ids.length === 0 && navGroups.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onChangeNavGroups((prev) => prev.filter((g) => g.id !== group.id))
+                              }
+                              aria-label={`Delete empty ${group.label} group`}
+                              className="w-7 h-7 rounded-[5px] border border-[var(--pf-border)] bg-[var(--pf-surface)] hover:bg-[var(--pf-neg-bg)] text-[var(--pf-ink-muted)] hover:text-[var(--pf-neg-ink)] flex items-center justify-center cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </>
                       )}
-                    >
-                      <span className="flex items-center gap-2.5 min-w-0">
-                        <span className={isHidden ? 'text-[var(--pf-ink-muted)]' : 'text-[var(--pf-accent-ink)]'}>
-                          {renderNavTabIcon(tab.id, 'w-4 h-4')}
-                        </span>
-                        <span className={clsx('truncate', isHidden && 'line-through')}>{tab.label}</span>
-                      </span>
-                      <span
-                        className={clsx(
-                          'inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-[5px] border shrink-0',
-                          isHidden
-                            ? 'bg-[var(--pf-surface)] border-[var(--pf-border)] text-[var(--pf-ink-muted)]'
-                            : 'bg-[var(--pf-pos-bg)] border-[var(--pf-pos)]/30 text-[var(--pf-pos-ink)]'
-                        )}
-                      >
-                        {isHidden ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
-                        {isHidden ? 'Hidden' : 'Visible'}
-                      </span>
-                    </button>
-                  );
-                })}
+                    </div>
+
+                    {group.ids.length === 0 ? (
+                      <div className="text-[11px] text-[var(--pf-ink-muted)] text-center py-1.5 border border-dashed border-[var(--pf-border-strong)] rounded-[6px]">
+                        No tabs in this group — move a tab with arrows or drag in sidebar
+                      </div>
+                    ) : (
+                      <div className="space-y-1">
+                        {group.ids.map((tabId, tabIdx) => {
+                          const label = tabLabelMap.get(tabId) || tabId;
+                          const isHidden = hiddenSet.has(tabId);
+                          const canToggle = isHidden || visibleCount > 1;
+                          const isFirstOverall = groupIdx === 0 && tabIdx === 0;
+                          const isLastOverall =
+                            groupIdx === navGroups.length - 1 && tabIdx === group.ids.length - 1;
+                          return (
+                            <div
+                              key={tabId}
+                              className={clsx(
+                                'px-2.5 py-1.5 rounded-[7px] border flex items-center justify-between gap-2 text-xs font-medium',
+                                isHidden
+                                  ? 'bg-[var(--pf-surface)]/40 border-dashed border-[var(--pf-border-strong)] text-[var(--pf-ink-muted)]'
+                                  : 'bg-[var(--pf-surface)] border-[var(--pf-border)] text-[var(--pf-ink)]'
+                              )}
+                            >
+                              <span className="flex items-center gap-2 min-w-0">
+                                <span className={isHidden ? 'text-[var(--pf-ink-muted)]' : 'text-[var(--pf-accent-ink)]'}>
+                                  {renderNavTabIcon(tabId, 'w-4 h-4')}
+                                </span>
+                                <span className={clsx('truncate', isHidden && 'line-through')}>{label}</span>
+                              </span>
+                              <div className="flex items-center gap-1 shrink-0">
+                                {onChangeNavGroups && (
+                                  <>
+                                    <button
+                                      type="button"
+                                      disabled={isFirstOverall}
+                                      onClick={() => onChangeNavGroups((prev) => stepTabInNavGroups(prev, tabId, -1))}
+                                      aria-label={`Move ${label} up`}
+                                      className="w-6 h-6 rounded-[5px] hover:bg-[var(--pf-surface-alt)] disabled:opacity-25 text-[var(--pf-ink-muted)] hover:text-[var(--pf-ink)] flex items-center justify-center cursor-pointer disabled:cursor-not-allowed"
+                                    >
+                                      <ArrowUp className="w-3 h-3" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={isLastOverall}
+                                      onClick={() => onChangeNavGroups((prev) => stepTabInNavGroups(prev, tabId, 1))}
+                                      aria-label={`Move ${label} down`}
+                                      className="w-6 h-6 rounded-[5px] hover:bg-[var(--pf-surface-alt)] disabled:opacity-25 text-[var(--pf-ink-muted)] hover:text-[var(--pf-ink)] flex items-center justify-center cursor-pointer disabled:cursor-not-allowed"
+                                    >
+                                      <ArrowDown className="w-3 h-3" />
+                                    </button>
+                                  </>
+                                )}
+                                <button
+                                  type="button"
+                                  disabled={!canToggle}
+                                  onClick={() => onToggleTabVisibility(tabId)}
+                                  className={clsx(
+                                    'inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-1 rounded-[5px] border shrink-0',
+                                    !canToggle
+                                      ? 'opacity-40 cursor-not-allowed border-[var(--pf-border)] text-[var(--pf-ink-muted)]'
+                                      : isHidden
+                                        ? 'bg-[var(--pf-surface-alt)] border-[var(--pf-border)] text-[var(--pf-ink-muted)] hover:text-[var(--pf-ink)] cursor-pointer'
+                                        : 'bg-[var(--pf-pos-bg)] border-[var(--pf-pos)]/30 text-[var(--pf-pos-ink)] cursor-pointer'
+                                  )}
+                                >
+                                  {isHidden ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
+                                  <span>{isHidden ? 'Hidden' : 'Visible'}</span>
+                                </button>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                ))}
               </div>
+
+              {onChangeNavGroups && (
+                <div className="px-4 py-2.5 border-t border-[var(--pf-border)] bg-[var(--pf-surface-alt)]/30 flex items-center justify-between gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onChangeNavGroups((prev) => [
+                        ...prev,
+                        { id: `group_${Date.now()}`, label: 'New Group', ids: [] },
+                      ])
+                    }
+                    className="px-2.5 py-1.5 rounded-[6px] text-xs font-medium bg-[var(--pf-accent-bg)] text-[var(--pf-accent-ink)] border border-[var(--pf-accent)]/30 inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" /> Add Group
+                  </button>
+                  {onResetNavGroups && (
+                    <button
+                      type="button"
+                      onClick={onResetNavGroups}
+                      className="px-2.5 py-1.5 rounded-[6px] text-xs font-medium bg-[var(--pf-surface)] text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] border border-[var(--pf-border-strong)] inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" /> Reset Defaults
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
           </div>,
           document.body

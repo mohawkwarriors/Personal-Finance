@@ -100,6 +100,14 @@ import {
   runScenarioComparison,
 } from './lib/goalsEngine';
 import {
+  SidebarNavGroup,
+  cloneDefaultSidebarNavGroups,
+  flattenSidebarTabOrder,
+  loadSidebarNavGroups,
+  sanitizeSidebarNavGroups,
+  saveSidebarNavGroups,
+} from './lib/sidebarNavConfig';
+import {
   loadFinanceTrackerData,
 } from './hooks/useFinanceData';
 import { useSystemUpdater } from './hooks/useSystemUpdater';
@@ -631,10 +639,29 @@ export default function App() {
     }
   };
 
-  const allTabs = React.useMemo(
-    () => SECTION_TABS.map((t) => ({ id: t.id, label: t.label })),
+  const [sidebarNavGroups, setSidebarNavGroups] = useState<SidebarNavGroup[]>(() =>
+    loadSidebarNavGroups()
+  );
+
+  const handleChangeNavGroups = useCallback(
+    (updater: (prev: SidebarNavGroup[]) => SidebarNavGroup[]) => {
+      setSidebarNavGroups((prev) => saveSidebarNavGroups(updater(prev)));
+    },
     []
   );
+
+  const handleResetNavGroups = useCallback(() => {
+    setSidebarNavGroups(saveSidebarNavGroups(cloneDefaultSidebarNavGroups()));
+    pushToast('Reset sidebar groups & order to defaults', 'info');
+  }, [pushToast]);
+
+  const allTabs = React.useMemo(() => {
+    const labelById = new Map<ValidTabId, string>(SECTION_TABS.map((t) => [t.id, t.label]));
+    const orderedIds = flattenSidebarTabOrder(sidebarNavGroups);
+    return orderedIds
+      .filter((id): id is ValidTabId => labelById.has(id as ValidTabId))
+      .map((id) => ({ id, label: labelById.get(id) || id }));
+  }, [sidebarNavGroups]);
 
   const visibleTabs = React.useMemo(() => {
     const hiddenSet = new Set<ValidTabId>(hiddenTabs);
@@ -1326,6 +1353,18 @@ export default function App() {
       needsServerPush = true;
       pushPayload.showZakatTab = legacyShow;
       pushPayload.hiddenTabs = legacyShow ? [] : ['zakat'];
+    }
+
+    // Sync sidebarNavGroups (custom group names, ordering, and tab grouping)
+    if (Array.isArray(data.sidebarNavGroups) && data.sidebarNavGroups.length > 0) {
+      const sanitizedGroups = sanitizeSidebarNavGroups(data.sidebarNavGroups);
+      setSidebarNavGroups(sanitizedGroups);
+      try {
+        localStorage.setItem('finance_sidebar_nav_groups_v1', JSON.stringify(sanitizedGroups));
+      } catch {}
+    } else if (localStorage.getItem('finance_sidebar_nav_groups_v1') !== null) {
+      needsServerPush = true;
+      pushPayload.sidebarNavGroups = loadSidebarNavGroups();
     }
 
     // Sync Zakat settings
@@ -2686,6 +2725,9 @@ export default function App() {
         allTabs={allTabs}
         hiddenTabs={hiddenTabs}
         onToggleTabVisibility={handleToggleTabVisibility}
+        navGroups={sidebarNavGroups}
+        onChangeNavGroups={handleChangeNavGroups}
+        onResetNavGroups={handleResetNavGroups}
         tabBalances={sidebarTabBalances}
         showLiveBalances={true}
         collapsed={sidebarCollapsed}
@@ -2850,6 +2892,9 @@ export default function App() {
         allTabs={allTabs}
         hiddenTabs={hiddenTabs}
         onToggleTabVisibility={handleToggleTabVisibility}
+        navGroups={sidebarNavGroups}
+        onChangeNavGroups={handleChangeNavGroups}
+        onResetNavGroups={handleResetNavGroups}
         onMatchAllIconsToApp={handleMatchAllIconsToApp}
         onDone={() => handleToggleEditLayoutMode(false)}
         sidebarCollapsed={sidebarCollapsed}
