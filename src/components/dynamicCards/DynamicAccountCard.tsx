@@ -7,9 +7,10 @@ import {
 import clsx from 'clsx';
 import { CARD_DESIGN_RULES, CardHeight, CardSize, getCardPadding, getKpiAmountOffsetClass, getKpiHeroSizeClass } from '../../layoutConfig';
 import { cleanTransactionName, formatSmartDate, isTransactionMatchForAccount } from '../../lib/transactionUtils';
-import { AccountClassificationMap, AccountOwnership, OWNERSHIP_CONFIG, getAccountCategory } from '../../lib/accountClassification';
+import { AccountClassificationMap, AccountOwnership, getAccountCategory } from '../../lib/accountClassification';
 import { ContainerIcon } from '../ContainerIcon';
 import { CurrencyDisplay } from '../CurrencyDisplay';
+import { OwnerBadge } from '../cards/CardPrimitives';
 
 const ORG_STOP_WORDS = new Set([
   'bank', 'banking', 'investments', 'investment', 'financial', 'finance',
@@ -147,7 +148,7 @@ export const DynamicAccountCard: React.FC<DynamicAccountCardProps> = React.memo(
       )}
     >
       {/* Band 1: Single-line Header */}
-      <div className="h-5 sm:h-6 flex items-center justify-between gap-1.5 sm:gap-2 shrink-0">
+      <div className="min-h-[28px] flex items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
           <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-[6px] bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] flex items-center justify-center shrink-0">
             <ContainerIcon
@@ -162,14 +163,7 @@ export const DynamicAccountCard: React.FC<DynamicAccountCardProps> = React.memo(
         </div>
         <div className="flex items-center gap-1.5 shrink-0">
           {(account.ownership === 'saahir' || account.ownership === 'yasmeen' || account.ownership === 'joint') && (
-            <span
-              className={clsx(
-                "text-[10px] sm:text-[11px] font-medium px-1.5 sm:px-2 py-0.5 rounded-full border shrink-0 transition-colors",
-                OWNERSHIP_CONFIG[account.ownership as AccountOwnership].badge
-              )}
-            >
-              {OWNERSHIP_CONFIG[account.ownership as AccountOwnership].label}
-            </span>
+            <OwnerBadge owner={account.ownership as AccountOwnership} />
           )}
         </div>
       </div>

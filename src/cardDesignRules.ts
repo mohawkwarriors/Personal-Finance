@@ -119,6 +119,24 @@ export const CARD_DESIGN_RULES = {
   },
 
   /**
+   * Account ownership tag rules (`OwnerBadge` in `CardPrimitives.tsx`, used across
+   * `DynamicAccountCard`, `AccountHistoryDeepDiveCard`, `AssetsLiabilitiesBreakdownCards`,
+   * and `AccountsModal`).
+   * - Option D (Soft Borderless Tonal Wash): Larger `28px` (`h-7`) borderless matte tonal chip
+   *   with `7px` radius and `12.5px` semibold Nordic owner ink (`22px` compact on dense list rows)
+   *   so tags feel cohesive with the dashboard's `28px` soft-tonal graph controls and `6px` icon boxes.
+   * - `forbidPillBorder: true`: Never render cramped `rounded-full border` 10px oval stickers.
+   */
+  ownerBadge: {
+    style: 'soft-borderless-tonal' as const,
+    heightPx: 28,
+    compactHeightPx: 22,
+    radiusPx: 7,
+    fontSizePx: 12.5,
+    forbidPillBorder: true,
+  },
+
+  /**
    * Inline zero-popup transaction tagging rules (`InlineCategoryPillRail` & `SpendRecentExpensesCard`).
    * - `mode: 'inline-wrapping-grid'`: Clicking a transaction row or category badge morphs that row's
    *   metadata sub-line in place into a responsive wrapping grid (zero horizontal scrolling, zero popups):

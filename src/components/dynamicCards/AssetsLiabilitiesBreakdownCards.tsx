@@ -11,7 +11,7 @@ import {
 import clsx from 'clsx';
 import { CardHeight, CardSize, getCardPadding, getKpiAmountOffsetClass, getKpiHeroSizeClass, normalizeDensity } from '../../layoutConfig';
 import { shouldRenderCategoryPieChart } from '../../cardDesignRules';
-import { CardMetricStrip, GraphToggleChip, SegmentedPillControl } from '../cards/CardPrimitives';
+import { CardMetricStrip, GraphToggleChip, OwnerBadge, SegmentedPillControl } from '../cards/CardPrimitives';
 import { CardCategoryBreakdown, CategoryBreakdownItem } from '../cards/CardCategoryBreakdown';
 import { CurrencyDisplay } from '../CurrencyDisplay';
 import { getAccountCategory, isAssetAccount, isLiabilityAccount, CATEGORY_LABELS, OWNERSHIP_CONFIG, AccountOwnership, AccountClassificationMap } from '../../lib/accountClassification';
@@ -233,9 +233,12 @@ export const TotalAssetsBreakdownCard: React.FC<CardProps> = ({
                     <div className="flex items-center gap-1.5 min-w-0">
                       <span className="font-medium text-[#F4F4F5] truncate">{acc.name}</span>
                       {acc.ownership && (
-                        <span className="hidden @card-std:inline text-[9px] px-1.5 py-0.5 rounded border font-medium shrink-0 bg-zinc-800/70 text-zinc-300 border-white/[0.06]">
-                          {ownConfig.label}
-                        </span>
+                        <OwnerBadge
+                          owner={own}
+                          size="compact"
+                          label={ownConfig.label}
+                          className="hidden @card-std:inline-flex"
+                        />
                       )}
                     </div>
                     <div className="text-[10.5px] text-zinc-400 truncate flex items-center gap-1.5 mt-0.5">
@@ -368,9 +371,7 @@ export const TotalAssetsBreakdownCard: React.FC<CardProps> = ({
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-2 mb-1">
                           <span className="font-semibold text-sm text-[#F4F4F5] truncate">{acc.name}</span>
-                          <span className="text-[10px] px-2 py-0.5 rounded border font-medium shrink-0 bg-zinc-800/70 text-zinc-300 border-white/[0.06]">
-                            {ownConfig.label}
-                          </span>
+                          <OwnerBadge owner={own} size="compact" label={ownConfig.label} />
                         </div>
                         <div className="flex items-center gap-2 text-zinc-400 text-[11px]">
                           {acc.orgName && <span>{acc.orgName}</span>}
@@ -602,9 +603,12 @@ export const TotalLiabilitiesBreakdownCard: React.FC<CardProps> = ({
                     <div className="flex items-center gap-1.5 min-w-0">
                       <span className="font-medium text-[#F4F4F5] truncate">{acc.name}</span>
                       {acc.ownership && (
-                        <span className="hidden @card-std:inline text-[9px] px-1.5 py-0.5 rounded border font-medium shrink-0 bg-zinc-800/70 text-zinc-300 border-white/[0.06]">
-                          {ownConfig.label}
-                        </span>
+                        <OwnerBadge
+                          owner={own}
+                          size="compact"
+                          label={ownConfig.label}
+                          className="hidden @card-std:inline-flex"
+                        />
                       )}
                     </div>
                     <div className="text-[10.5px] text-zinc-400 truncate flex items-center gap-1.5 mt-0.5">
@@ -730,9 +734,7 @@ export const TotalLiabilitiesBreakdownCard: React.FC<CardProps> = ({
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-2 mb-1">
                           <span className="font-semibold text-sm text-[#F4F4F5] truncate">{acc.name}</span>
-                          <span className="text-[10px] px-2 py-0.5 rounded border font-medium shrink-0 bg-zinc-800/70 text-zinc-300 border-white/[0.06]">
-                            {ownConfig.label}
-                          </span>
+                          <OwnerBadge owner={own} size="compact" label={ownConfig.label} />
                         </div>
                         <div className="flex items-center gap-2 text-zinc-400 text-[11px]">
                           {acc.orgName && <span>{acc.orgName}</span>}

@@ -524,6 +524,54 @@ export const CardProgressBar: React.FC<CardProgressBarProps> = ({
   );
 };
 
+export interface OwnerBadgeProps {
+  owner: 'saahir' | 'yasmeen' | 'joint';
+  /** 'default' = 28px (h-7) card header chip; 'compact' = 22px inline list row tag */
+  size?: 'default' | 'compact';
+  label?: string;
+  className?: string;
+}
+
+const OWNER_DEFAULT_LABELS: Record<'saahir' | 'yasmeen' | 'joint', string> = {
+  saahir: 'Saahir',
+  yasmeen: 'Yasmeen',
+  joint: 'Joint',
+};
+
+const OWNER_TONAL_CLASSES: Record<'saahir' | 'yasmeen' | 'joint', string> = {
+  saahir: 'bg-[var(--pf-owner-saahir-bg)] text-[var(--pf-owner-saahir-ink)]',
+  yasmeen: 'bg-[var(--pf-owner-yasmeen-bg)] text-[var(--pf-owner-yasmeen-ink)]',
+  joint: 'bg-[var(--pf-owner-joint-bg)] text-[var(--pf-owner-joint-ink)]',
+};
+
+/**
+ * Canonical Account Ownership Tag (`CARD_DESIGN_RULES.ownerBadge` — Option D Soft Borderless Tonal Wash).
+ * Matches the dashboard's 28px soft-tonal graph controls and 6–7px architectural geometry with zero pill outline glare.
+ */
+export const OwnerBadge: React.FC<OwnerBadgeProps> = ({
+  owner,
+  size = 'default',
+  label,
+  className,
+}) => {
+  const displayLabel = label ?? OWNER_DEFAULT_LABELS[owner];
+  return (
+    <span
+      data-owner-badge={owner}
+      className={clsx(
+        'inline-flex items-center justify-center font-semibold tracking-[-0.01em] leading-none shrink-0 whitespace-nowrap select-none transition-colors',
+        size === 'compact'
+          ? 'h-[22px] px-2 rounded-[6px] text-[11px]'
+          : 'h-7 px-3 rounded-[7px] text-[12.5px]',
+        OWNER_TONAL_CLASSES[owner],
+        className
+      )}
+    >
+      {displayLabel}
+    </span>
+  );
+};
+
 export {
   SegmentedPillControl,
   GraphToggleChip,

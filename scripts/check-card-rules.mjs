@@ -345,6 +345,19 @@ if (hasProportionalBarGeometry) {
       'Donut center labels in CardRegistry.tsx and CardCategoryBreakdown.tsx must apply .pf-donut-center-label so mobile micro-font lifts never clip labels into the ring.'
     );
   }
+  const hasOwnerBadgeRule = /ownerBadge:\s*\{/.test(rulesSrc);
+  if (hasOwnerBadgeRule) {
+    const dynamicAccountFile = path.join(DYNAMIC_DIR, 'DynamicAccountCard.tsx');
+    const dynamicAccountSrc = fs.readFileSync(dynamicAccountFile, 'utf8');
+    if (!primitivesSrc.includes('export const OwnerBadge') || !dynamicAccountSrc.includes('<OwnerBadge')) {
+      addViolation(
+        dynamicAccountFile,
+        1,
+        'UNIFIED_OWNER_BADGE_CONTRACT',
+        'Account ownership tags must render via Option D borderless <OwnerBadge> from CardPrimitives.tsx (CARD_DESIGN_RULES.ownerBadge).'
+      );
+    }
+  }
 }
 
 // Rule P: Verify Unified Motion Contract (`CARD_DESIGN_RULES.motion`)

@@ -41,6 +41,7 @@ import {
   isAccountHidden,
   getAccountOwnership,
 } from '../lib/accountClassification';
+import { OwnerBadge } from './cards/CardPrimitives';
 
 export interface SyncTimestampInfo {
   formatted: string;
@@ -742,14 +743,7 @@ export const AccountsModal: React.FC<AccountsModalProps> = ({
                           </div>
 
                           <div className="flex items-center gap-2 sm:gap-3 shrink-0">
-                            <span
-                              className={clsx(
-                                'px-2 py-0.5 rounded-full border text-[10.5px] font-medium whitespace-nowrap',
-                                ownerCfg.badge
-                              )}
-                            >
-                              {ownerCfg.label}
-                            </span>
+                            <OwnerBadge owner={currentOwner} size="compact" label={ownerCfg.label} />
 
                             <span className="hidden sm:inline text-[11px] text-[var(--pf-ink-muted)] w-20 text-right truncate">
                               {catShort}

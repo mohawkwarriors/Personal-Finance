@@ -20,6 +20,7 @@ import {
 } from '../../lib/chartPlottingUtils';
 import { getAccountCategory, getAccountOwnership, AccountClassificationMap, AccountOwnershipMap } from '../../lib/accountClassification';
 import { SegmentedPillControl } from '../SegmentedPillControl';
+import { OwnerBadge } from '../cards/CardPrimitives';
 import { CurrencyDisplay } from '../CurrencyDisplay';
 import { useChartReplayWave } from '../../lib/motionConfig';
 
@@ -525,10 +526,8 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
                 </span>
               </button>
             )}
-            {ownerLabel && !isH2 && (
-              <span className="text-[10px] font-medium px-2 py-0.5 rounded-full border border-[var(--pf-border)] bg-[var(--pf-surface-alt)] text-[var(--pf-ink-sec)]">
-                {ownerLabel}
-              </span>
+            {owner && !isH2 && (
+              <OwnerBadge owner={owner} size="compact" />
             )}
             {!isH2 && (
               <span className="hidden @card-wide:inline-block text-[10px] font-medium px-2 py-0.5 rounded-full border border-[var(--pf-border)] bg-[var(--pf-surface-alt)] text-[var(--pf-ink-muted)]">
