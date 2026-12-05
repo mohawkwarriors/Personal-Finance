@@ -44,7 +44,7 @@ import { CardHeight, CardSize, getCardPadding as getGlobalCardPadding, getKpiAmo
 import { getAccountCategory, getAccountOwnership, isAssetAccount, isLiabilityAccount, AccountClassificationMap, AccountOwnershipMap } from '../lib/accountClassification';
 import { aggregateAccountSnapshots, makeCurrencyAxisFormatter } from '../lib/chartPlottingUtils';
 import { GraphToggleChip, SegmentedPillControl } from './SegmentedPillControl';
-import { CardMetricStrip, CardSegmentedBar, UNIFIED_CHART_GRID_PROPS, UnifiedChartTooltip } from './cards/CardPrimitives';
+import { CardMetricStrip, CardSegmentedBar, UNIFIED_CHART_GRID_PROPS } from './cards/CardPrimitives';
 import { InlineCategoryPillRail, getShortCategoryLabel } from './cards/InlineCategoryPillRail';
 import { useChartReplayWave } from '../lib/motionConfig';
 import { useScrollEdgeMask } from '../hooks/useScrollEdgeMask';
@@ -1929,7 +1929,7 @@ const SpendCategoryBreakdownCardComponent: React.FC<{
   const [hoveredCategory, setHoveredCategory] = React.useState<string | null>(null);
   const [isMobileExpanded, setIsMobileExpanded] = React.useState(false);
   const allAvailableCategories = React.useMemo(() => {
-    return APP_CATEGORIES.filter((c) => c !== 'Transfers' && c !== 'Rental Property Expenses');
+    return APP_CATEGORIES.filter((c) => c !== 'Transfers' && c !== 'Rental Property Expenses' && c !== 'Investment');
   }, []);
   const isH1 = cardHeight === 1;
   const isH2 = cardHeight === 2;
@@ -2641,6 +2641,257 @@ export interface CardRegistryComputedMetrics {
   realInflow: number;
   realSpending: number;
 }
+
+interface PayrollEarnerChartDatum {
+  month: string;
+  fullLabel: string;
+  amount: number;
+}
+
+const PayrollEarnerInflowsCard: React.FC<{
+  cardId: string;
+  cardTitle: string;
+  orgName: string;
+  earnerName: string;
+  isSaahir: boolean;
+  themeColor: string;
+  badgeClass: string;
+  textAccent: string;
+  padding: string;
+  amountOffset: string;
+  heroSizeClass: string;
+  isH1: boolean;
+  isH2: boolean;
+  monthlyAvg: number;
+  ytdAmount: number;
+  chartData: PayrollEarnerChartDatum[];
+  salaryYAxisFormatter: (value: number) => string;
+  recentTxDate: string | null;
+}> = ({
+  cardId,
+  cardTitle,
+  orgName,
+  earnerName,
+  isSaahir,
+  themeColor,
+  badgeClass,
+  textAccent,
+  padding,
+  amountOffset,
+  heroSizeClass,
+  isH1,
+  isH2,
+  monthlyAvg,
+  ytdAmount,
+  chartData,
+  salaryYAxisFormatter,
+  recentTxDate,
+}) => {
+  const [hoveredIdx, setHoveredIdx] = React.useState<number | null>(null);
+  const [pinnedIdx, setPinnedIdx] = React.useState<number | null>(null);
+
+  const activeIdx = hoveredIdx !== null ? hoveredIdx : pinnedIdx;
+  const activeDatum =
+    activeIdx !== null && activeIdx >= 0 && activeIdx < chartData.length
+      ? chartData[activeIdx]
+      : null;
+
+  const pillBg = isSaahir ? 'var(--pf-pos-bg)' : 'var(--pf-owner-yasmeen-bg)';
+  const pillInk = isSaahir ? 'var(--pf-pos-ink)' : 'var(--pf-owner-yasmeen-ink)';
+
+  const handleChartMouseMove = React.useCallback((state: any) => {
+    const idx = state?.activeTooltipIndex;
+    if (typeof idx === 'number' && Number.isFinite(idx) && idx >= 0 && idx < chartData.length) {
+      setHoveredIdx(idx);
+    }
+  }, [chartData.length]);
+
+  const handleChartMouseLeave = React.useCallback(() => {
+    setHoveredIdx(null);
+  }, []);
+
+  const handleBarClick = React.useCallback((_data: any, idx: number) => {
+    if (typeof idx !== 'number') return;
+    setPinnedIdx((prev) => (prev === idx ? null : idx));
+  }, []);
+
+  return (
+    <div key={cardId} className={clsx("w-full h-full flex flex-col select-text min-w-0", padding)}>
+      {/* Band 1: Single-line Header */}
+      <div className="h-5 sm:h-6 flex items-center justify-between gap-1.5 sm:gap-2 shrink-0 min-w-0">
+        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1">
+          <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-[6px] bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] flex items-center justify-center shrink-0">
+            <Briefcase className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[var(--pf-ink-muted)]" />
+          </div>
+          <span className="text-[11px] sm:text-xs md:text-sm font-medium truncate whitespace-nowrap text-[var(--pf-ink-sec)]">
+            {cardTitle}
+          </span>
+        </div>
+        <span className={clsx("hidden @card-std:inline-block text-[10px] font-medium px-2 py-0.5 rounded-full border shrink-0 whitespace-nowrap", badgeClass)}>
+          {orgName}
+        </span>
+      </div>
+
+      {/* Band 2: Hero Salary & Live Header Scrub Readout (Option A — zero floating tooltip overlap) */}
+      <div className={clsx(amountOffset, "flex items-baseline justify-between gap-2 min-w-0 shrink-0")}>
+        <div className="inline-flex items-baseline min-w-0">
+          {activeDatum ? (
+            <CurrencyDisplay
+              value={activeDatum.amount}
+              showSign="always"
+              showCents={false}
+              animate={false}
+              compactLargeOnMobile={false}
+              className={clsx(heroSizeClass, "font-semibold text-[var(--pf-ink)]")}
+            />
+          ) : (
+            <>
+              <CurrencyDisplay
+                value={monthlyAvg}
+                showSign="always"
+                animate
+                compactLargeOnMobile={false}
+                className={clsx(heroSizeClass, "font-semibold text-[var(--pf-ink)]")}
+              />
+              <span className="text-[11px] sm:text-xs font-normal text-[var(--pf-ink-muted)] ml-0.5 shrink-0">/mo</span>
+            </>
+          )}
+        </div>
+
+        {activeDatum ? (
+          <span
+            className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-[7px] text-[11px] sm:text-xs font-semibold tabular-nums shrink-0 whitespace-nowrap transition-opacity duration-150"
+            style={{ backgroundColor: pillBg, color: pillInk }}
+          >
+            <span
+              className="w-1.5 h-1.5 rounded-full shrink-0"
+              style={{ backgroundColor: themeColor }}
+            />
+            {activeDatum.fullLabel}
+          </span>
+        ) : (
+          <span className={clsx("hidden @card-std:inline text-[11px] sm:text-xs font-medium tabular-nums truncate shrink-0", textAccent)}>
+            +${ytdAmount.toLocaleString(undefined, { maximumFractionDigits: 0 })} YTD
+          </span>
+        )}
+      </div>
+
+      {/* Band 3: Graphical Inflow Trend (Zero floating tooltip — scrubs cleanly into Band 2) */}
+      {!isH1 && (
+        <div
+          className={clsx("w-full md:h-auto md:flex-1 relative min-w-0", isH2 ? "h-[110px] md:min-h-[48px] my-1" : "h-[150px] md:min-h-[65px] my-2")}
+          onMouseLeave={handleChartMouseLeave}
+        >
+          <ResponsiveContainer width="100%" height="100%" debounce={60}>
+            <BarChart
+              data={chartData}
+              margin={{ top: 6, right: 6, left: 0, bottom: 0 }}
+              onMouseMove={handleChartMouseMove}
+              onMouseLeave={handleChartMouseLeave}
+            >
+              <CartesianGrid {...UNIFIED_CHART_GRID_PROPS} />
+              <XAxis
+                dataKey="month"
+                stroke="var(--pf-border)"
+                axisLine={false}
+                tickLine={false}
+                tick={(tickProps: any) => {
+                  const { x, y, payload, index } = tickProps;
+                  const isTickActive = activeIdx === index;
+                  return (
+                    <text
+                      x={x}
+                      y={y + 11}
+                      textAnchor="middle"
+                      fontSize={10}
+                      fontWeight={isTickActive ? 600 : 400}
+                      fill={isTickActive ? 'var(--pf-ink)' : 'var(--pf-ink-muted)'}
+                    >
+                      {payload?.value}
+                    </text>
+                  );
+                }}
+              />
+              <YAxis
+                width={42}
+                tickCount={4}
+                stroke="var(--pf-border)"
+                tick={{ fill: 'var(--pf-ink-muted)', fontSize: 9 }}
+                tickFormatter={salaryYAxisFormatter}
+                axisLine={false}
+                tickLine={false}
+              />
+              {/* Silent tooltip keeps Recharts column hit-tracking active without rendering any floating box over the cursor */}
+              <Tooltip
+                cursor={false}
+                content={() => null}
+                wrapperStyle={{ display: 'none', pointerEvents: 'none' }}
+              />
+              <Bar
+                dataKey="amount"
+                name={`${earnerName} Inflow`}
+                fill={themeColor}
+                radius={UNIFIED_BAR_RADIUS_TUPLE}
+                isAnimationActive={false}
+                onClick={handleBarClick}
+              >
+                {chartData.map((entry, idx) => {
+                  const isBarActive = activeIdx === idx;
+                  const isDimmed = activeIdx !== null && !isBarActive;
+                  return (
+                    <Cell
+                      key={`${cardId}_bar_${entry.month}_${idx}`}
+                      fill={themeColor}
+                      fillOpacity={isDimmed ? 0.34 : 1}
+                      stroke={isBarActive ? 'var(--pf-bar-active-stroke)' : 'none'}
+                      strokeWidth={isBarActive ? 1 : 0}
+                      style={{
+                        cursor: 'pointer',
+                        transition: 'fill-opacity 140ms var(--pf-ease-expressive)',
+                      }}
+                      onMouseEnter={() => setHoveredIdx(idx)}
+                    />
+                  );
+                })}
+              </Bar>
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
+      )}
+
+      {/* Band 4: Footer Metrics */}
+      {isH1 ? (
+        <div className="mt-auto pt-0.5 text-[10.5px] sm:text-[11px] leading-tight text-[var(--pf-ink-muted)] flex items-center justify-between gap-2 shrink-0 min-w-0">
+          <span className="truncate">{orgName} Direct Deposit</span>
+          <span className="hidden @card-std:inline font-medium text-[var(--pf-ink-sec)] shrink-0 whitespace-nowrap">Bi-weekly</span>
+        </div>
+      ) : (
+        <CardMetricStrip
+          className="mt-auto shrink-0"
+          columns={3}
+          compact
+          items={[
+            {
+              label: 'Schedule',
+              value: 'Bi-weekly',
+              valueClassName: 'text-zinc-300',
+            },
+            {
+              label: 'Annual',
+              value: `+$${Math.round(monthlyAvg * 12).toLocaleString()}`,
+              valueClassName: textAccent,
+            },
+            {
+              label: 'Last',
+              value: recentTxDate ? recentTxDate.slice(5) : '24x/yr',
+              valueClassName: 'text-zinc-300',
+            },
+          ]}
+        />
+      )}
+    </div>
+  );
+};
 
 export function computeCardRegistryMetrics(props: CardRenderProps): CardRegistryComputedMetrics {
   const accountsList = props.accounts || [];
@@ -4369,14 +4620,15 @@ export function renderCardComponent(
       const cardTitle = getTitle(cardId, `${earnerName}'s Payroll Inflows`);
 
       // Generate 6-month monthly trend data for this earner
-      const monthlyDataMap: Record<string, { month: string; amount: number }> = {};
+      const monthlyDataMap: Record<string, { month: string; fullLabel: string; amount: number }> = {};
       const last6Months: string[] = [];
       const tempDate = new Date();
       for (let i = 5; i >= 0; i--) {
         const d = new Date(tempDate.getFullYear(), tempDate.getMonth() - i, 1);
         const monthKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
         const monthName = d.toLocaleDateString('en-US', { month: 'short' });
-        monthlyDataMap[monthKey] = { month: monthName, amount: 0 };
+        const fullLabel = `${monthName} ${d.getFullYear()}`;
+        monthlyDataMap[monthKey] = { month: monthName, fullLabel, amount: 0 };
         last6Months.push(monthKey);
       }
 
@@ -4393,6 +4645,7 @@ export function renderCardComponent(
         if (data.amount === 0 && !isSimpleFinConnected) {
           return {
             month: data.month,
+            fullLabel: data.fullLabel,
             amount: isSaahir ? 5800 : 5300
           };
         }
@@ -4404,93 +4657,27 @@ export function renderCardComponent(
       const recentEarnerTx = earnerTxs.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())[0];
 
       return (
-        <div key={cardId} className={clsx("w-full h-full flex flex-col select-text min-w-0", padding)}>
-          {/* Band 1: Single-line Header */}
-          <div className="h-5 sm:h-6 flex items-center justify-between gap-1.5 sm:gap-2 shrink-0 min-w-0">
-            <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1">
-              <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-[6px] bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] flex items-center justify-center shrink-0">
-                <Briefcase className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[var(--pf-ink-muted)]" />
-              </div>
-              <span className="text-[11px] sm:text-xs md:text-sm font-medium truncate whitespace-nowrap text-[var(--pf-ink-sec)]">
-                {cardTitle}
-              </span>
-            </div>
-            <span className={clsx("hidden @card-std:inline-block text-[10px] font-medium px-2 py-0.5 rounded-full border shrink-0 whitespace-nowrap", badgeClass)}>
-              {orgName}
-            </span>
-          </div>
-
-          {/* Band 2: Hero Salary & YTD */}
-          <div className={clsx(amountOffset, "flex items-baseline justify-between gap-2 min-w-0 shrink-0")}>
-            <div className="inline-flex items-baseline min-w-0">
-              <CurrencyDisplay
-                value={monthlyAvg}
-                showSign="always"
-                animate
-                compactLargeOnMobile={false}
-                className={clsx(heroSizeClass, "font-semibold text-[var(--pf-ink)]")}
-              />
-              <span className="text-[11px] sm:text-xs font-normal text-[var(--pf-ink-muted)] ml-0.5 shrink-0">/mo</span>
-            </div>
-            <span className={clsx("hidden @card-std:inline text-[11px] sm:text-xs font-medium tabular-nums truncate shrink-0", textAccent)}>
-              +${ytdAmount.toLocaleString(undefined, { maximumFractionDigits: 0 })} YTD
-            </span>
-          </div>
-
-          {/* Graphical Inflow Trend */}
-          {!isH1 && (
-            <div className={clsx("w-full md:h-auto md:flex-1 relative min-w-0", isH2 ? "h-[110px] md:min-h-[48px] my-1" : "h-[150px] md:min-h-[65px] my-2")}>
-              <ResponsiveContainer width="100%" height="100%" debounce={60}>
-                <BarChart data={chartData} margin={{ top: 6, right: 6, left: 0, bottom: 0 }}>
-                  <CartesianGrid {...UNIFIED_CHART_GRID_PROPS} />
-                  <XAxis dataKey="month" stroke="var(--pf-border)" tick={{ fill: 'var(--pf-ink-muted)', fontSize: 10 }} axisLine={false} tickLine={false} />
-                  <YAxis width={42} tickCount={4} stroke="var(--pf-border)" tick={{ fill: 'var(--pf-ink-muted)', fontSize: 9 }} tickFormatter={salaryYAxisFormatter} axisLine={false} tickLine={false} />
-                  <Tooltip
-                    cursor={false}
-                    content={
-                      <UnifiedChartTooltip
-                        nameFormatter={() => `${earnerName} Inflow`}
-                        valueFormatter={(val) => `$${Math.round(val).toLocaleString()}`}
-                      />
-                    }
-                  />
-                  <Bar dataKey="amount" name={`${earnerName} Inflow`} fill={themeColor} radius={UNIFIED_BAR_RADIUS_TUPLE} activeBar isAnimationActive={false} />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-          )}
-
-          {/* Footer Metrics */}
-          {isH1 ? (
-            <div className="mt-auto pt-0.5 text-[10.5px] sm:text-[11px] leading-tight text-[var(--pf-ink-muted)] flex items-center justify-between gap-2 shrink-0 min-w-0">
-              <span className="truncate">{orgName} Direct Deposit</span>
-              <span className="hidden @card-std:inline font-medium text-[var(--pf-ink-sec)] shrink-0 whitespace-nowrap">Bi-weekly</span>
-            </div>
-          ) : (
-            <CardMetricStrip
-              className="mt-auto shrink-0"
-              columns={3}
-              compact
-              items={[
-                {
-                  label: 'Schedule',
-                  value: 'Bi-weekly',
-                  valueClassName: 'text-zinc-300',
-                },
-                {
-                  label: 'Annual',
-                  value: `+$${Math.round(monthlyAvg * 12).toLocaleString()}`,
-                  valueClassName: textAccent,
-                },
-                {
-                  label: 'Last',
-                  value: recentEarnerTx ? recentEarnerTx.date.slice(5) : '24x/yr',
-                  valueClassName: 'text-zinc-300',
-                },
-              ]}
-            />
-          )}
-        </div>
+        <PayrollEarnerInflowsCard
+          key={cardId}
+          cardId={cardId}
+          cardTitle={cardTitle}
+          orgName={orgName}
+          earnerName={earnerName}
+          isSaahir={isSaahir}
+          themeColor={themeColor}
+          badgeClass={badgeClass}
+          textAccent={textAccent}
+          padding={padding}
+          amountOffset={amountOffset}
+          heroSizeClass={heroSizeClass}
+          isH1={isH1}
+          isH2={isH2}
+          monthlyAvg={monthlyAvg}
+          ytdAmount={ytdAmount}
+          chartData={chartData}
+          salaryYAxisFormatter={salaryYAxisFormatter}
+          recentTxDate={recentEarnerTx?.date || null}
+        />
       );
     }
 

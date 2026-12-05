@@ -48,7 +48,6 @@ import {
 } from '../../layoutConfig';
 import {
   CARD_DESIGN_RULES,
-  getBarSegmentRadiusPx,
   getCardRowBudget,
   NORDIC_AREA_CURSOR,
   getNordicActiveDot,
@@ -60,6 +59,7 @@ import {
   CardHeader,
   CardHeroMetric,
   CardMetricStrip,
+  CardProgressBar,
   ChartEdgeMinMaxTicks,
   GraphToggleChip,
   SegmentedPillControl,
@@ -318,21 +318,18 @@ export const GoalsNextMilestoneStatCard: React.FC<GoalsCardSharedProps> = ({
           {cardHeight >= 2 && (
             <>
               <div className="my-auto space-y-1.5">
-                <div className="w-full h-2 rounded-full bg-[var(--pf-surface-alt)] overflow-hidden">
-                  <div
-                    className="h-full transition-all duration-300"
-                    style={{
-                      width: `${Math.min(100, Math.max(0, nextGoal.progressPct))}%`,
-                      borderRadius: `${getBarSegmentRadiusPx(8)}px`,
-                      backgroundColor:
-                        nextGoal.status === 'behind' || nextGoal.status === 'past_due'
-                          ? 'var(--pf-ochre)'
-                          : nextGoal.status === 'unreachable'
-                            ? 'var(--pf-neg)'
-                            : 'var(--pf-accent)',
-                    }}
-                  />
-                </div>
+                <CardProgressBar
+                  pct={Math.min(100, Math.max(0, nextGoal.progressPct))}
+                  color={
+                    nextGoal.status === 'behind' || nextGoal.status === 'past_due'
+                      ? 'var(--pf-ochre)'
+                      : nextGoal.status === 'unreachable'
+                        ? 'var(--pf-neg)'
+                        : 'var(--pf-accent)'
+                  }
+                  size="standard"
+                  ariaLabel={`${nextGoal.title} funding progress`}
+                />
                 <CardMetricStrip
                   columns={2}
                   compact
@@ -561,21 +558,20 @@ export const GoalsMilestoneRoadmapCard: React.FC<GoalsCardSharedProps> = ({
             </div>
 
             <div className="flex items-center gap-2 mt-1 min-w-0">
-              <div className="flex-1 max-w-[180px] h-1.5 rounded-full bg-[var(--pf-surface)] overflow-hidden">
-                <div
-                  className="h-full transition-all duration-300"
-                  style={{
-                    width: `${Math.min(100, Math.max(0, res.progressPct))}%`,
-                    borderRadius: `${getBarSegmentRadiusPx(6)}px`,
-                    backgroundColor:
-                      res.status === 'completed' || res.status === 'on_track' || res.status === 'ahead'
-                        ? 'var(--pf-pos)'
-                        : res.status === 'behind' || res.status === 'past_due'
-                          ? 'var(--pf-ochre)'
-                          : res.status === 'unreachable'
-                            ? 'var(--pf-neg)'
-                            : 'var(--pf-accent)',
-                  }}
+              <div className="flex-1 max-w-[180px]">
+                <CardProgressBar
+                  pct={Math.min(100, Math.max(0, res.progressPct))}
+                  color={
+                    res.status === 'completed' || res.status === 'on_track' || res.status === 'ahead'
+                      ? 'var(--pf-pos)'
+                      : res.status === 'behind' || res.status === 'past_due'
+                        ? 'var(--pf-ochre)'
+                        : res.status === 'unreachable'
+                          ? 'var(--pf-neg)'
+                          : 'var(--pf-accent)'
+                  }
+                  size="micro"
+                  ariaLabel={`${res.title} funding progress`}
                 />
               </div>
               <span className="text-[10px] text-[var(--pf-ink-muted)] tabular-nums truncate">

@@ -127,10 +127,10 @@ export const DebtPayoffSnowballCard: React.FC<CardProps> = ({ cardHeight, layout
           ariaLabel="Debt payoff progress"
         />
         {!isH1 && (
-          <div className="flex justify-between text-[10px] text-[#71717A]">
-            <span>{hasDebt ? "Synced from Banks" : "Zero liabilities detected"}</span>
+          <div className="flex justify-between text-[10px] text-[#71717A] tabular-nums">
+            <span>{hasDebt ? "Credit line utilization" : "Zero liabilities detected"}</span>
             <span className={hasDebt ? "text-rose-400" : "text-emerald-400"}>
-              {hasDebt ? "Active" : "Optimal"}
+              {hasDebt ? `${Math.round((totalDebt / Math.max(1, estimatedCreditLine)) * 100)}% used` : "Optimal"}
             </span>
           </div>
         )}
@@ -597,31 +597,76 @@ export const EmergencyRunwayCard: React.FC<CardProps> = ({ cardHeight, layoutDen
         document.body
       )}
 
-      {/* Progress Bar and Goal Visual */}
-      <div className={clsx(isH1 ? "mt-auto shrink-0 space-y-0.5" : "space-y-1.5 my-auto")}>
-        <div className={clsx("flex items-center justify-between gap-2 min-w-0 text-[#A1A1AA]", isH1 ? "text-[10px] leading-tight" : "text-[11px]")}>
-          <span className="font-medium text-zinc-300 truncate">
-            ${(emergencyFundBalance / 1000).toFixed(1)}k<span className="hidden @card-std:inline"> {isSingleAccountMode ? `in ${selectedAccount!.name}` : 'Emergency Cash'}</span>
-          </span>
-          <span className="shrink-0 text-zinc-400 tabular-nums">
-            Goal ${(targetCushionRequired / 1000).toFixed(0)}k<span className="hidden @card-std:inline"> ({targetMonths} Mo)</span>
-          </span>
-        </div>
-        <CardProgressBar
-          pct={Math.min(100, Math.max(3, (runwayMonthsExact / targetMonths) * 100))}
-          color="var(--pf-pos)"
-          size={isH1 ? 'micro' : 'standard'}
-          ariaLabel="Emergency fund runway progress"
-        />
-        {!isH1 && (
-          <div className="flex justify-between text-[10px] text-zinc-500">
-            <span>0M</span>
-            <span>3M</span>
-            <span className="text-emerald-400 font-semibold">{targetMonths}M Target</span>
-            <span>12M+</span>
+      {/* Progress Bar and Goal Visual (true linear 0..scaleMaxMonths scale so bar fill matches tick labels 1:1) */}
+      {(() => {
+        const scaleMaxMonths = Math.max(12, targetMonths);
+        const runwayScalePct =
+          runwayMonthsExact > 0
+            ? Math.min(100, Math.max(2, (runwayMonthsExact / scaleMaxMonths) * 100))
+            : 0;
+        const targetMarkerPct = Math.min(100, Math.max(0, (targetMonths / scaleMaxMonths) * 100));
+        const standardTicks = [3, 6, 9].filter((m) => m < scaleMaxMonths && m !== targetMonths);
+
+        return (
+          <div className={clsx(isH1 ? "mt-auto shrink-0 space-y-0.5" : "space-y-1.5 my-auto")}>
+            <div className={clsx("flex items-center justify-between gap-2 min-w-0 text-[#A1A1AA]", isH1 ? "text-[10px] leading-tight" : "text-[11px]")}>
+              <span className="font-medium text-zinc-300 truncate">
+                ${(emergencyFundBalance / 1000).toFixed(1)}k<span className="hidden @card-std:inline"> {isSingleAccountMode ? `in ${selectedAccount!.name}` : 'Emergency Cash'}</span>
+              </span>
+              <span className="shrink-0 text-zinc-400 tabular-nums">
+                Goal ${(targetCushionRequired / 1000).toFixed(0)}k<span className="hidden @card-std:inline"> ({targetMonths} Mo)</span>
+              </span>
+            </div>
+            <div className="relative">
+              <CardProgressBar
+                pct={runwayScalePct}
+                color="var(--pf-pos)"
+                size={isH1 ? 'micro' : 'standard'}
+                ariaLabel="Emergency fund runway progress"
+              />
+              {targetMarkerPct > 0 && targetMarkerPct < 100 && (
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute top-[-2px] bottom-[-2px] w-[1.5px] rounded-full bg-[var(--pf-ink-sec)]/70"
+                  style={{ left: `${targetMarkerPct}%`, transform: 'translateX(-50%)' }}
+                />
+              )}
+            </div>
+            {!isH1 && (
+              <div className="relative h-4 text-[10px] text-zinc-500 tabular-nums select-none">
+                <span className="absolute left-0 top-0">0M</span>
+                {standardTicks.map((m) => {
+                  const pct = (m / scaleMaxMonths) * 100;
+                  return (
+                    <span
+                      key={m}
+                      className={clsx(
+                        'absolute top-0 -translate-x-1/2 whitespace-nowrap',
+                        m === 9 && 'hidden @card-std:inline'
+                      )}
+                      style={{ left: `${pct}%` }}
+                    >
+                      {m}M
+                    </span>
+                  );
+                })}
+                <span
+                  className={clsx(
+                    'absolute top-0 text-emerald-400 font-semibold whitespace-nowrap',
+                    targetMarkerPct >= 95 ? 'right-0' : '-translate-x-1/2'
+                  )}
+                  style={targetMarkerPct >= 95 ? undefined : { left: `${targetMarkerPct}%` }}
+                >
+                  {targetMonths}M Target
+                </span>
+                {targetMonths < scaleMaxMonths && (
+                  <span className="absolute right-0 top-0 whitespace-nowrap">{scaleMaxMonths}M+</span>
+                )}
+              </div>
+            )}
           </div>
-        )}
-      </div>
+        );
+      })()}
 
       {!isH1 && (
         <CardFooter

@@ -268,7 +268,10 @@ export const BudgetPacingMeterCard: React.FC<CardProps> = ({
     : 5000;
   const targetBudget = Math.round(targetBudgetExact);
   const spendProgressExact = targetBudgetExact > 0 ? (currentSpend / targetBudgetExact) * 100 : 0;
-  const spendProgress = Math.min(100, Math.round(spendProgressExact));
+  const spendProgressDisplay = Math.max(0, Math.round(spendProgressExact));
+  const spendProgress = Math.min(100, spendProgressDisplay);
+  const isOverBudget = spendProgressDisplay > 100;
+  const isOverPace = spendProgressDisplay > monthProgress;
   const remainingAllowance = Math.max(0, targetBudgetExact - currentSpend);
   const daysLeft = Math.max(1, daysInMonth - dayOfMonth);
   const dailyLeft = remainingAllowance / daysLeft;
@@ -315,19 +318,28 @@ export const BudgetPacingMeterCard: React.FC<CardProps> = ({
             )}
           </div>
         </div>
-        <span className="text-[10px] @card-std:text-xs font-semibold px-1.5 @card-std:px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 shrink-0 whitespace-nowrap">
-          {spendProgress <= monthProgress ? 'Safe Pace' : 'Alert'}
+        <span
+          className={clsx(
+            "text-[10px] @card-std:text-xs font-semibold px-1.5 @card-std:px-2 py-0.5 rounded-full border shrink-0 whitespace-nowrap",
+            isOverBudget
+              ? "bg-rose-500/10 text-rose-400 border-rose-500/20"
+              : isOverPace
+                ? "bg-amber-500/10 text-amber-400 border-amber-500/20"
+                : "bg-emerald-500/10 text-emerald-400 border-emerald-500/20"
+          )}
+        >
+          {isOverBudget ? 'Over Budget' : isOverPace ? 'Over Pace' : 'Safe Pace'}
         </span>
       </div>
 
       {isH1 && (
         <div className="space-y-1 my-auto min-w-0">
           <div className="relative w-full">
-            <CardProgressBar pct={spendProgress} color="#9B82C9" size="micro" ariaLabel="Monthly budget pacing" />
+            <CardProgressBar pct={spendProgress} color={isOverBudget ? 'var(--pf-neg)' : '#9B82C9'} size="micro" ariaLabel="Monthly budget pacing" />
             <div className="absolute top-0 bottom-0 w-0.5 bg-[var(--pf-ochre)] z-10 pointer-events-none" style={{ left: `${monthProgress}%` }} />
           </div>
           <div className="flex justify-between gap-1.5 text-[10px] text-[#A1A1AA] min-w-0 tabular-nums">
-            <span className="truncate">${currentSpend.toLocaleString(undefined, { maximumFractionDigits: 0 })} ({spendProgress}%)</span>
+            <span className="truncate">${currentSpend.toLocaleString(undefined, { maximumFractionDigits: 0 })} ({spendProgressDisplay}%)</span>
             <span className="text-[#F4F4F5] shrink-0 whitespace-nowrap">${remainingAllowance.toLocaleString(undefined, { maximumFractionDigits: 0 })} left</span>
           </div>
         </div>
@@ -340,11 +352,11 @@ export const BudgetPacingMeterCard: React.FC<CardProps> = ({
             <span className="text-[#A1A1AA] shrink-0 whitespace-nowrap">Target: <strong className="text-[#F4F4F5]">${targetBudget.toLocaleString(undefined, { maximumFractionDigits: 0 })}</strong></span>
           </div>
           <div className="relative w-full">
-            <CardProgressBar pct={spendProgress} color="#9B82C9" size="standard" ariaLabel="Monthly budget pacing" />
+            <CardProgressBar pct={spendProgress} color={isOverBudget ? 'var(--pf-neg)' : '#9B82C9'} size="standard" ariaLabel="Monthly budget pacing" />
             <div className="absolute top-0 bottom-0 w-0.5 bg-[var(--pf-ochre)] z-10 pointer-events-none" style={{ left: `${monthProgress}%` }} />
           </div>
           <div className="flex justify-between gap-2 text-[10px] text-[#71717A] min-w-0">
-            <span className="truncate">{spendProgress}% consumed</span>
+            <span className="truncate">{spendProgressDisplay}% consumed</span>
             <span className="text-amber-400/90 shrink-0 whitespace-nowrap">{monthProgress}% elapsed</span>
           </div>
         </div>

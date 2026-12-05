@@ -317,6 +317,8 @@ export const CARD_DESIGN_RULES = {
     areaTopOpacity: 0.26,
     areaBottomOpacity: 0.01,
     yAxisTickCount: 4,
+    /** Compact bar cards (e.g. Payroll Inflows) scrub directly into the card header row with zero floating tooltip box so cursors and bars are never obscured. */
+    compactBarHeaderScrub: true,
   },
 
   /**

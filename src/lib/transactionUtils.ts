@@ -935,6 +935,66 @@ export function isInvestmentTransferOrTrade(
   return false;
 }
 
+const REAL_ESTATE_CAPITAL_PATTERNS = [
+  /\bescrow\b/i,
+  /\btitle\s+(?:co|company|ins(?:urance)?|agency|services?|group|corp|guaranty|guarantee|abstract|settlement)\b/i,
+  /\b(?:fidelity\s+national|first\s+american|chicago|old\s+republic|stewart|ticor|lawyers|commonwealth\s+land|wfg\s+national|north\s+american|amtrust|security|orange\s+coast|westcor|doma|states|american\s+guaranty)\s+title\b/i,
+  /\b(?:home|house|property|real\s+estate)\s+(?:purchase|closing|down\s*payment|settlement)\b/i,
+  /\b(?:down\s*payment|earnest\s+money|closing\s+(?:funds|costs?|wire|disbursement)|settlement\s+(?:funds|wire|agent|services?))\b/i,
+];
+
+const NON_CAPITAL_SPEND_EXEMPT_PATTERNS =
+  /\b(?:irs|internal\s+revenue|ftb|franchise\s+tax|property\s+tax|county\s+tax|state\s+tax|federal\s+tax|estimated\s+tax|tax\s+payment|tax\s+collector|charity|zakat|sadaqah|donation|masjid|mosque|islamic\s+relief|nonprofit|non-profit|monthly\s+mortgage|mortgage\s+payment|mortgage\s+pmt|rentpayment)\b/i;
+
+/**
+ * Determines if a depository outflow is a capital real-estate / home purchase, escrow/title closing,
+ * or large capital wire/cashier's check (balance-sheet asset conversion, NOT consumer monthly spending).
+ */
+export function isRealEstatePurchaseOrEscrowTransfer(
+  tx: any,
+  accounts: any[] = [],
+  classifications: Record<string, string> = {}
+): boolean {
+  if (!tx) return false;
+  if (isTransactionOnCreditCardAccount(tx, accounts, classifications)) {
+    return false;
+  }
+
+  const desc = (tx.description || tx.name || '').toLowerCase();
+  if (NON_CAPITAL_SPEND_EXEMPT_PATTERNS.test(desc)) {
+    return false;
+  }
+
+  // 1. Explicit real-estate closing, escrow, title company, down payment, or earnest money
+  for (let i = 0; i < REAL_ESTATE_CAPITAL_PATTERNS.length; i++) {
+    if (REAL_ESTATE_CAPITAL_PATTERNS[i].test(desc)) {
+      return true;
+    }
+  }
+
+  const amt = Number(tx.amount);
+  const absAmt = Number.isFinite(amt) ? Math.abs(amt) : 0;
+  const isOutflow = Number.isFinite(amt) && amt < 0;
+
+  // 2. Large outgoing capital wires / cashier's checks / official checks ($25k+)
+  if (
+    isOutflow &&
+    absAmt >= 25000 &&
+    /\b(?:wire|fedwire|wire\s+out|wire\s+transfer|wire\s+debit|outgoing\s+wire|domestic\s+wire|international\s+wire|cashier'?s?\s+check|official\s+check|bank\s+check|certified\s+check|closing|settlement|title|escrow|realtor|realty)\b/i.test(
+      desc
+    )
+  ) {
+    return true;
+  }
+
+  // 3. Single non-tax, non-charity depository outflow >= $50k (e.g. home purchase / down payment where bank memo omits "escrow"/"wire")
+  if (isOutflow && absAmt >= 50000) {
+    return true;
+  }
+
+  return false;
+}
+
 /**
  * Determines if a positive transaction (amt > 0) is a genuine merchant purchase refund/return/cashback
  * (which legitimately offsets category spending), as opposed to a credit card bill payment,
@@ -2920,6 +2980,7 @@ export const APP_CATEGORIES = [
   'Travel',
   'Shopping',
   'Health / Beauty',
+  'Investment',
   'Transfers',
   'Utilities',
   'Taxes',
@@ -2981,6 +3042,9 @@ export function normalizeCategory(cat: string | null | undefined): AppCategory {
 
   // 12. Taxes
   if (c.includes('tax') || c.includes('irs') || c.includes('ftb') || c.includes('turbotax') || c.includes('h&r block')) return 'Taxes';
+
+  // 12.5. Investment (brokerage contributions, home/property capital purchases, asset acquisitions)
+  if (c === 'investment' || c === 'investments' || c === 'capital investment' || c === 'home purchase' || c === 'real estate purchase') return 'Investment';
 
   // 13. Transfers
   if (c.includes('transfer') || c === 'zelle' || c === 'venmo' || c === 'paypal' || c === 'p2p' || c === 'cash app') return 'Transfers';
@@ -3233,7 +3297,23 @@ export function isEligibleSpendTransaction(
     return false;
   }
 
+  // 2.25. Exclude home purchases, title/escrow closing wires, and capital asset outflows unless explicitly overridden by the user
+  const txIdForOverride = tx.id || tx.transaction_id;
+  const manualOverrideCat = txIdForOverride ? getCachedOverrides()[String(txIdForOverride)] : undefined;
+  const normalizedOverride = manualOverrideCat ? normalizeCategory(manualOverrideCat) : null;
+  const hasManualConsumerOverride = Boolean(
+    normalizedOverride && normalizedOverride !== 'Transfers' && normalizedOverride !== 'Investment'
+  );
+  if (!hasManualConsumerOverride && isRealEstatePurchaseOrEscrowTransfer(tx, accounts, classifications)) {
+    return false;
+  }
+
   const resolvedCat = resolveTransactionCategory(tx);
+
+  // 2.4. Exclude transactions categorized as Investment (home/property purchases, asset acquisitions, capital contributions)
+  if (resolvedCat === 'Investment') {
+    return false;
+  }
 
   // 2.5. Route Rental Property Expenses to the Rentals tab (excluded from personal Spending unless explicitly opted in)
   if (resolvedCat === 'Rental Property Expenses' && !options?.includeRentalPropertyExpenses) {
@@ -3619,6 +3699,8 @@ export function getCategoryStyle(category: string | null | undefined): {
     case 'Health / Beauty':
     case 'Health' as any:
       return { ...neutralBadge, dot: '#5CA99C' };
+    case 'Investment':
+      return { ...neutralBadge, dot: '#5C9CE6' };
     case 'Transfers':
       return { ...neutralBadge, dot: '#8E959C' };
     case 'Utilities':

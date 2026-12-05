@@ -252,6 +252,7 @@ export const BudgetRule503020Card: React.FC<CardProps> = ({
   cardWidth,
   layoutDensity,
   THEME,
+  accounts = [],
   transactions = [],
   isSimpleFinConnected = false,
 }) => {
@@ -263,13 +264,13 @@ export const BudgetRule503020Card: React.FC<CardProps> = ({
 
   const [unitMode, setUnitMode] = useState<'percent' | 'dollar'>('percent');
 
-  const incomeTxs = transactions.filter(t => isTrueIncomeTransaction(t));
+  const incomeTxs = transactions.filter(t => isTrueIncomeTransaction(t, accounts));
   const incomeMonths = Math.max(1, new Set(incomeTxs.map(t => String(t.date || '').slice(0, 7)).filter(Boolean)).size);
   const totalInflow = incomeTxs.reduce((sum, t) => sum + Number(t.amount), 0) / incomeMonths;
-  let activeCatSpend = calculateCategorySpending(transactions, 'current_month');
+  let activeCatSpend = calculateCategorySpending(transactions, 'current_month', {}, accounts);
   let spendMonths = 1;
   if (activeCatSpend.length === 0 && (transactions || []).some((t: any) => Number(t.amount) < 0)) {
-    activeCatSpend = calculateCategorySpending(transactions, 'all');
+    activeCatSpend = calculateCategorySpending(transactions, 'all', {}, accounts);
     spendMonths = Math.max(1, new Set(transactions.filter(t => Number(t.amount) < 0).map(t => String(t.date || '').slice(0, 7)).filter(Boolean)).size);
   }
   const NEEDS_SET = new Set(['Rent', 'Groceries', 'Utilities', 'Transportation', 'Car', 'Health / Beauty', 'Taxes', 'Rental Property Expenses']);
@@ -301,6 +302,15 @@ export const BudgetRule503020Card: React.FC<CardProps> = ({
     { label: 'Savings', targetPct: 20, actualPct: savePct, actualAmt: saveAmt, color: 'var(--pf-pos-ink)' },
   ];
 
+  const ruleBadge =
+    savePct >= 20
+      ? { label: 'Grade: A', cls: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30' }
+      : savePct >= 10
+        ? { label: 'Balanced', cls: 'bg-blue-500/10 text-blue-400 border-blue-500/30' }
+        : savePct > 0
+          ? { label: 'Tight', cls: 'bg-amber-500/10 text-amber-400 border-amber-500/30' }
+          : { label: 'Overspent', cls: 'bg-rose-500/10 text-rose-400 border-rose-500/30' };
+
   return (
     <div className={clsx("w-full h-full flex flex-col justify-between select-text min-w-0", padding)}>
       <div className="flex items-center justify-between gap-1.5 shrink-0 min-w-0">
@@ -311,8 +321,8 @@ export const BudgetRule503020Card: React.FC<CardProps> = ({
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5 min-w-0">
               <span className="text-xs md:text-sm font-semibold text-[#F4F4F5] truncate">50 / 30 / 20 Diagnostic</span>
-              <span className="hidden @card-std:inline-block text-[10px] px-1.5 py-0.5 rounded font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 shrink-0 whitespace-nowrap">
-                {savePct >= 20 ? 'Grade: A' : 'Balanced'}
+              <span className={clsx("hidden @card-std:inline-block text-[10px] px-1.5 py-0.5 rounded font-medium border shrink-0 whitespace-nowrap", ruleBadge.cls)}>
+                {ruleBadge.label}
               </span>
             </div>
             {!isH1 && (
@@ -582,7 +592,7 @@ export const SinkingFundsPlannerCard: React.FC<CardProps> = ({
         />
         <div className="flex justify-between gap-2 text-[10px] @card-std:text-[11px] text-[#A1A1AA] min-w-0 tabular-nums">
           <span className="truncate">${displaySaved.toLocaleString()} saved</span>
-          <span className="shrink-0 whitespace-nowrap">${Math.max(0, targetTotal - displaySaved).toLocaleString()} target</span>
+          <span className="shrink-0 whitespace-nowrap">${Math.max(0, targetTotal - displaySaved).toLocaleString()} to go</span>
         </div>
       </div>
 

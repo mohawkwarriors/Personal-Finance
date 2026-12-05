@@ -76,7 +76,7 @@ export const AssetAllocationTargetsCard: React.FC<CardProps> = ({
 
   const usEqPct = isSimpleFinConnected ? (totalAssets > 0 ? Math.round(((investTotal * 0.8) / totalAssets) * 100) : 0) : 72;
   const intlPct = isSimpleFinConnected ? (totalAssets > 0 ? Math.round(((investTotal * 0.2) / totalAssets) * 100) : 0) : 18;
-  const cashPct = isSimpleFinConnected ? (totalAssets > 0 ? Math.round((cashTotal / totalAssets) * 100) : 0) : 10;
+  const cashPct = isSimpleFinConnected ? (totalAssets > 0 ? Math.max(0, 100 - usEqPct - intlPct) : 0) : 10;
 
   const compareData = [
     { cat: 'US Equities', actual: usEqPct, target: 70 },
@@ -123,23 +123,32 @@ export const AssetAllocationTargetsCard: React.FC<CardProps> = ({
           <div className="space-y-1">
             <div className="flex justify-between text-xs">
               <span className="text-[#A1A1AA]">US Equities</span>
-              <span className="text-emerald-400 font-medium">{usEqPct}% <span className="text-[#71717A]">(Tgt: 70%)</span></span>
+              <span className="text-emerald-400 font-medium tabular-nums">{usEqPct}% <span className="text-[#71717A]">(Tgt: 70%)</span></span>
             </div>
-            <CardProgressBar pct={usEqPct} color="var(--pf-pos)" size="micro" ariaLabel="US Equities allocation" />
+            <div className="relative">
+              <CardProgressBar pct={usEqPct} color="var(--pf-pos)" size="micro" ariaLabel="US Equities allocation" />
+              <span aria-hidden="true" className="pointer-events-none absolute top-[-2px] bottom-[-2px] w-[1.5px] rounded-full bg-[var(--pf-ink-sec)]/70" style={{ left: '70%', transform: 'translateX(-50%)' }} />
+            </div>
           </div>
           <div className="space-y-1">
             <div className="flex justify-between text-xs">
               <span className="text-[#A1A1AA]">International Equities</span>
-              <span className="text-blue-400 font-medium">{intlPct}% <span className="text-[#71717A]">(Tgt: 20%)</span></span>
+              <span className="text-blue-400 font-medium tabular-nums">{intlPct}% <span className="text-[#71717A]">(Tgt: 20%)</span></span>
             </div>
-            <CardProgressBar pct={intlPct} color="var(--pf-accent)" size="micro" ariaLabel="International Equities allocation" />
+            <div className="relative">
+              <CardProgressBar pct={intlPct} color="var(--pf-accent)" size="micro" ariaLabel="International Equities allocation" />
+              <span aria-hidden="true" className="pointer-events-none absolute top-[-2px] bottom-[-2px] w-[1.5px] rounded-full bg-[var(--pf-ink-sec)]/70" style={{ left: '20%', transform: 'translateX(-50%)' }} />
+            </div>
           </div>
           <div className="space-y-1">
             <div className="flex justify-between text-xs">
               <span className="text-[#A1A1AA]">Cash & Liquidity</span>
-              <span className="text-purple-400 font-medium">{cashPct}% <span className="text-[#71717A]">(Tgt: 10%)</span></span>
+              <span className="text-purple-400 font-medium tabular-nums">{cashPct}% <span className="text-[#71717A]">(Tgt: 10%)</span></span>
             </div>
-            <CardProgressBar pct={cashPct} color="#9B82C9" size="micro" ariaLabel="Cash and Liquidity allocation" />
+            <div className="relative">
+              <CardProgressBar pct={cashPct} color="#9B82C9" size="micro" ariaLabel="Cash and Liquidity allocation" />
+              <span aria-hidden="true" className="pointer-events-none absolute top-[-2px] bottom-[-2px] w-[1.5px] rounded-full bg-[var(--pf-ink-sec)]/70" style={{ left: '10%', transform: 'translateX(-50%)' }} />
+            </div>
           </div>
         </div>
       )}
@@ -775,22 +784,25 @@ export const TaxWithholdingTrackerCard: React.FC<CardProps> = ({
         </div>
       )}
 
-      {(isH3 || isH4) && (
-        <div className="my-auto space-y-2 py-1 text-xs min-w-0">
-          <div className="space-y-1">
-            <div className="flex justify-between gap-2 text-xs min-w-0">
-              <span className="text-[#A1A1AA] truncate">Net Deposited (${displayNet.toLocaleString(undefined, { maximumFractionDigits: 0 })})</span>
-              <span className="text-emerald-400 font-semibold shrink-0">77.3% Take-Home</span>
+      {(isH3 || isH4) && (() => {
+        const takeHomePct = displayNet > 0 ? 77.3 : 0;
+        return (
+          <div className="my-auto space-y-2 py-1 text-xs min-w-0">
+            <div className="space-y-1">
+              <div className="flex justify-between gap-2 text-xs min-w-0">
+                <span className="text-[#A1A1AA] truncate">Net Deposited (${displayNet.toLocaleString(undefined, { maximumFractionDigits: 0 })})</span>
+                <span className="text-emerald-400 font-semibold shrink-0 tabular-nums">{takeHomePct}% Take-Home</span>
+              </div>
+              <CardProgressBar
+                pct={takeHomePct}
+                color="var(--pf-pos)"
+                size="standard"
+                ariaLabel="Net paycheck take-home share"
+              />
             </div>
-            <CardProgressBar
-              pct={77.3}
-              color="var(--pf-pos)"
-              size="standard"
-              ariaLabel="Net paycheck take-home share"
-            />
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {!isH1 && (
         <div className="pt-1.5 border-t border-[#27272A]/80 text-[11px] text-[#A1A1AA] flex items-center justify-between gap-2 shrink-0 min-w-0">
@@ -971,8 +983,19 @@ export const PaycheckSplitterCard: React.FC<CardProps> = ({
             )}
           </div>
         </div>
-        <span className="text-[10px] font-semibold px-1.5 @card-std:px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 shrink-0 whitespace-nowrap">
-          {savePct >= 20 ? 'Grade: A+' : 'Balanced'}
+        <span
+          className={clsx(
+            "text-[10px] font-semibold px-1.5 @card-std:px-2 py-0.5 rounded-full border shrink-0 whitespace-nowrap",
+            savePct >= 20
+              ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/20"
+              : savePct >= 10
+                ? "bg-blue-500/10 text-blue-400 border-blue-500/20"
+                : savePct > 0
+                  ? "bg-amber-500/10 text-amber-400 border-amber-500/20"
+                  : "bg-rose-500/10 text-rose-400 border-rose-500/20"
+          )}
+        >
+          {savePct >= 20 ? 'Grade: A+' : savePct >= 10 ? 'Balanced' : savePct > 0 ? 'Tight' : 'Overspent'}
         </span>
       </div>
 

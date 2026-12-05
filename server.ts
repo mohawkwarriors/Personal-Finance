@@ -15,6 +15,7 @@ import {
   isCreditCardPaymentTransaction,
   isSelfTransferOrSelfZelle,
   isInvestmentTransferOrTrade,
+  isRealEstatePurchaseOrEscrowTransfer,
   cleanTransactionName,
 } from './src/lib/transactionUtils';
 import { eq, desc, like, or, inArray } from 'drizzle-orm';
@@ -429,6 +430,14 @@ async function applyStoredRulesAndOverridesToDatabase() {
         continue;
       }
 
+      // Priority 0 safeguard: real-estate / home purchases, escrow/title closings, and large capital wires -> Investment (excluded from Spending)
+      if (isRealEstatePurchaseOrEscrowTransfer(tx)) {
+        if (tx.category !== 'Investment') {
+          updates.push({ id: tx.id, category: 'Investment' });
+        }
+        continue;
+      }
+
       // Check explicit user-learned rules first (always honor user-trained rules)
       const matchedUserRule = sortedRules.find((r) => r.keyword && matchesMerchantKeyword(tx.description, r.keyword));
       if (matchedUserRule) {
@@ -439,8 +448,11 @@ async function applyStoredRulesAndOverridesToDatabase() {
         continue;
       }
 
-      const ruleCat = categorizeTransactionWithRules(tx.description, rules);
-      if (ruleCat && ruleCat !== 'Other' && ruleCat !== 'Needs Review' && tx.category !== ruleCat) {
+      const ruleCat = categorizeTransactionWithRules(tx.description, rules, tx.amount);
+      if (tx.category === 'Travel' && ruleCat && ruleCat !== 'Travel') {
+        // Repair transactions previously misclassified as Travel by unbounded substring regexes (e.g. 'avis' in Davis/Travis)
+        updates.push({ id: tx.id, category: ruleCat });
+      } else if (ruleCat && ruleCat !== 'Other' && ruleCat !== 'Needs Review' && tx.category !== ruleCat) {
         if (!tx.category || tx.category === 'Needs Review' || tx.category === 'uncategorized' || tx.category === 'unsure') {
           updates.push({ id: tx.id, category: ruleCat });
         }
@@ -906,6 +918,7 @@ function normalizeCategory(cat: string | null | undefined): string {
     c === 'philanthropy' ||
     c === 'tithe'
   ) return 'Charity';
+  if (c === 'investment' || c === 'investments' || c === 'capital investment' || c === 'home purchase' || c === 'real estate purchase') return 'Investment';
   if (c === 'transfers' || c === 'transfer' || c === 'zelle' || c === 'venmo' || c === 'p2p') return 'Transfers';
   if (c === 'income' || c === 'payroll' || c === 'salary' || c === 'paycheck' || c === 'dividend' || c === 'dividends' || c === 'interest') return 'Income';
   if (c === 'other' || c === 'cpa' || c === 'accounting' || c === 'legal' || c === 'consulting' || c === 'misc' || c === 'miscellaneous') return 'Other';
@@ -913,10 +926,15 @@ function normalizeCategory(cat: string | null | undefined): string {
   return cat.split(/\s+/).map(w => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join(' ');
 }
 
-function categorizeTransactionWithRules(description: string, learnedRules: LearnedCategoryRule[] = []): string {
+function categorizeTransactionWithRules(description: string, learnedRules: LearnedCategoryRule[] = [], amount?: number): string {
   const desc = (description || '').toLowerCase();
 
-  // Priority 0: Hard Safeguard — Credit card bill payments, self-Zelles, investment transfers, and bank-to-bank transfers
+  // Priority 0a: Real-estate / home purchases, escrow/title closings, and large capital wires -> Investment (never consumer spending)
+  if (isRealEstatePurchaseOrEscrowTransfer({ description, amount })) {
+    return 'Investment';
+  }
+
+  // Priority 0b: Hard Safeguard — Credit card bill payments, self-Zelles, investment transfers, and bank-to-bank transfers
   // Always classify as 'Transfers' before learned rules or merchant heuristics so they are never double-counted as spending or income
   if (
     isCreditCardPaymentTransaction({ description }) ||
@@ -992,8 +1010,8 @@ function categorizeTransactionWithRules(description: string, learnedRules: Learn
   // Transportation
   if (/(uber\b|lyft\b|gas|shell|chevron|exxon|\bmobil\b|bp\b|speedway|valero|arco|parking|toll|ezpass|dmv|auto repair|oil change|jiffy lube|tesla supercharg|car wash|toyota|honda|ford|mechanic)/.test(desc)) return 'Transportation';
 
-  // Travel
-  if (/(airline|air lines|delta|united airlines|american airlines|southwest|jetblue|alaska air|hotel|marriott|hilton|hyatt|airbnb|vrbo|expedia|booking\.com|kayak|hertz|avis|enterprise rent|car rental|resort|flight)/.test(desc)) return 'Travel';
+  // Travel (word-bounded so substrings like 'avis' in Davis/Travis or 'delta'/'southwest' in title/utility companies never false-match)
+  if (/\b(?:airline|air\s+lines|delta\s+air|united\s+airlines|american\s+airlines|southwest\s+air|jetblue|alaska\s+air|spirit\s+air|frontier\s+air|hotel|marriott|hilton|hyatt|airbnb|vrbo|expedia|booking\.com|kayak|hertz|avis|enterprise\s+rent|car\s+rental|resort|flight)\b/i.test(desc)) return 'Travel';
 
   // Shopping
   if (/(amazon|amzn|best buy|apple store|target|walmart\.com|shopping|mall|clothing|nordstrom|nike|adidas|gap|zara|home depot|lowes|ikea|ebay|etsy)/.test(desc)) return 'Shopping';
@@ -1317,9 +1335,9 @@ app.post('/api/categories/apply-rules', async (req, res) => {
           }
           continue;
         }
-        const newCat = categorizeTransactionWithRules(tx.description, rules);
-        // Do not overwrite an already-assigned specific category with 'Needs Review'
-        if (newCat === 'Needs Review' && tx.category && tx.category !== 'Needs Review' && tx.category !== 'Transfers') {
+        const newCat = categorizeTransactionWithRules(tx.description, rules, tx.amount);
+        // Do not overwrite an already-assigned specific category with 'Needs Review' (except fixing false Travel matches)
+        if (newCat === 'Needs Review' && tx.category && tx.category !== 'Needs Review' && tx.category !== 'Transfers' && tx.category !== 'Travel') {
           continue;
         }
         if (newCat !== tx.category) {
@@ -1624,7 +1642,7 @@ async function processTransactions(incomingTxs: any[]) {
   await db.transaction(async (txDb) => {
     for (const tx of incomingTxs) {
       const manualOverride = overrides[tx.id] ? normalizeCategory(overrides[tx.id]) : null;
-      const smartCategory = categorizeTransactionWithRules(tx.description, learnedRules);
+      const smartCategory = categorizeTransactionWithRules(tx.description, learnedRules, tx.amount);
       const category = manualOverride || ((smartCategory && smartCategory !== 'Other') ? smartCategory : (normalizeCategory(tx.category) || 'Other'));
 
       await txDb.insert(transactions).values({

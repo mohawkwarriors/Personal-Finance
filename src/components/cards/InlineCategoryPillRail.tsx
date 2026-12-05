@@ -30,6 +30,7 @@ const EVERYDAY_CATEGORY_ORDER: AppCategory[] = [
   'Rent',
   'Taxes',
   'Charity',
+  'Investment',
   'Transfers',
   'Other',
 ];
@@ -44,6 +45,7 @@ const CATEGORY_SWAP_HINTS: Partial<Record<AppCategory, AppCategory[]>> = {
   Transportation: ['Travel', 'Dining', 'Shopping'],
   Travel: ['Dining', 'Transportation', 'Entertainment'],
   'Health / Beauty': ['Shopping', 'Groceries', 'Dining'],
+  Investment: ['Transfers', 'Rental Property Expenses', 'Other'],
   Other: ['Shopping', 'Rental Property Expenses', 'Groceries', 'Dining'],
 };
 
@@ -68,8 +70,12 @@ export function getSmartQuickCategories(
     if (!ordered.includes(cat)) ordered.push(cat);
   };
 
-  // 1. Merchant keyword hints (e.g. hardware/plumbing -> Rental Prop., markets -> Groceries, restaurants -> Dining)
-  if (/(home depot|lowe'?s|ace hardware|hardware|plumb|electric|hvac|roof|handyman|hoa|property|landlord|tenant|contractor|fence|gutter|flooring|locksmith|repair|landscap|paint)/i.test(text)) {
+  // 1. Merchant keyword hints (e.g. escrow/title -> Investment, hardware/plumbing -> Rental Prop., markets -> Groceries)
+  if (/(escrow|title\s+co|title\s+company|national\s+title|american\s+title|closing\s+funds|down\s*payment|earnest\s+money|home\s+purchase)/i.test(text)) {
+    pushUnique('Investment');
+    pushUnique('Transfers');
+    pushUnique('Rental Property Expenses');
+  } else if (/(home depot|lowe'?s|ace hardware|hardware|plumb|electric|hvac|roof|handyman|hoa|property|landlord|tenant|contractor|fence|gutter|flooring|locksmith|repair|landscap|paint)/i.test(text)) {
     pushUnique('Rental Property Expenses');
     pushUnique('Shopping');
     pushUnique('Utilities');
@@ -84,7 +90,7 @@ export function getSmartQuickCategories(
   } else if (/(uber|lyft|shell|chevron|exxon|arco|fuel|gas|parking|fastrak|bart|caltrain|toll|auto|smog)/i.test(text)) {
     pushUnique('Transportation');
     pushUnique('Travel');
-  } else if (/(airline|delta|united|american air|southwest|alaska|marriott|hilton|hyatt|airbnb|hotel|expedia)/i.test(text)) {
+  } else if (/\b(airline|delta\s+air|united\s+air|american\s+air|southwest\s+air|alaska\s+air|marriott|hilton|hyatt|airbnb|hotel|expedia)\b/i.test(text)) {
     pushUnique('Travel');
     pushUnique('Dining');
     pushUnique('Transportation');
