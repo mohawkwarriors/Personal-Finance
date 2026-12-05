@@ -136,9 +136,7 @@ export const DynamicAccountCard: React.FC<DynamicAccountCardProps> = React.memo(
   const displayBalance = isLiability && balance > 0 ? -balance : balance;
   const amountOffset = getKpiAmountOffsetClass(layoutDensity);
   const hasFooterMeta = showUninvestedCash || showOrgSubtitle;
-  const heroSizeClass = getKpiHeroSizeClass(effectiveHeight, {
-    standalone: isH1 && !hasFooterMeta,
-  });
+  const heroSizeClass = getKpiHeroSizeClass(effectiveHeight, { tier: 'account' });
 
   return (
     <div
@@ -168,14 +166,8 @@ export const DynamicAccountCard: React.FC<DynamicAccountCardProps> = React.memo(
         </div>
       </div>
 
-      {/* Band 2: Hero Balance (Vertically centered in empty H1 space when no footer metadata) */}
-      <div
-        className={clsx(
-          isH1 && !hasFooterMeta
-            ? "flex-1 flex items-center min-w-0 pt-1"
-            : clsx(amountOffset, "flex items-baseline shrink-0 min-w-0")
-        )}
-      >
+      {/* Band 2: Hero Balance (Uniform Tier 2 26px & locked Band 2 baseline across all account cards) */}
+      <div className={clsx(amountOffset, "flex items-baseline shrink-0 min-w-0")}>
         <CurrencyDisplay
           value={displayBalance}
           animate

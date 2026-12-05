@@ -149,7 +149,7 @@ export const TotalAssetsBreakdownCard: React.FC<CardProps> = ({
               value={totalAssets}
               animate
               compactLargeOnMobile={false}
-              className={clsx(getKpiHeroSizeClass(cardHeight), "font-semibold text-[var(--pf-ink)]")}
+              className={clsx(getKpiHeroSizeClass(cardHeight, { tier: 'summary' }), "font-semibold text-[var(--pf-ink)]")}
             />
           </div>
         </div>
@@ -514,7 +514,7 @@ export const TotalLiabilitiesBreakdownCard: React.FC<CardProps> = ({
               value={totalLiabilities > 0 ? -totalLiabilities : 0}
               animate
               compactLargeOnMobile={false}
-              className={clsx(getKpiHeroSizeClass(cardHeight), "font-semibold text-[var(--pf-ink)]")}
+              className={clsx(getKpiHeroSizeClass(cardHeight, { tier: 'summary' }), "font-semibold text-[var(--pf-ink)]")}
             />
           </div>
         </div>

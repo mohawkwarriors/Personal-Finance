@@ -496,7 +496,33 @@ if (hasChartElementsRule) {
   }
 }
 
-console.log(`\nCard Rules Check (${files.length} files scanned | showDots=${statStripShowDots} | mobileSingleColumn=${mobileSingleColumn} | categoryPieMinH=${categoryPieMinHeight} | accountAvail=${showAccountAvailableBalance} | inlineTagging=${forbidTxRowDetailPopup} | txScroll=${allowScrollableTxMonthList} | uniformGraphControls=${forbidAdHocSolidTogglePill} | sankeyNoStretch=${forbidStretchedSankeyAspectRatio} | spendTrendSpotlight=${enableSpendTrendSpotlight} | barGeometry=${hasProportionalBarGeometry} | chartPalette=${hasChartPalette} | chartElements=${hasChartElementsRule} | motion=${hasMotionRules})`);
+// Rule R: Verify 2-Tier Value Font Typography Scale (`CARD_DESIGN_RULES.typography`)
+const hasTypographyScaleRule = /typography:\s*\{/.test(rulesSrc);
+if (hasTypographyScaleRule) {
+  const dynamicAccountFile = path.join(DYNAMIC_DIR, 'DynamicAccountCard.tsx');
+  const dynamicAccountSrc = fs.readFileSync(dynamicAccountFile, 'utf8');
+  const wealthStatFile = path.join(DYNAMIC_DIR, 'WealthStatTelemetryCard.tsx');
+  const wealthStatSrc = fs.readFileSync(wealthStatFile, 'utf8');
+
+  if (/forbidFooterDrivenSizeJump:\s*true/.test(rulesSrc) && /standalone\s*:/.test(dynamicAccountSrc)) {
+    addViolation(
+      dynamicAccountFile,
+      1,
+      'NO_FOOTER_DRIVEN_VALUE_SIZE_JUMP',
+      'DynamicAccountCard.tsx must lock all account values to Tier 2 (`tier: "account"`) and never toggle `standalone:` based on footer presence.'
+    );
+  }
+  if (!wealthStatSrc.includes("tier: 'summary'")) {
+    addViolation(
+      wealthStatFile,
+      1,
+      'TIER1_SUMMARY_HERO_SCALE',
+      'WealthStatTelemetryCard.tsx must use `getKpiHeroSizeClass(cardHeight, { tier: "summary" })` so Category/Overview totals consistently lead at Tier 1.'
+    );
+  }
+}
+
+console.log(`\nCard Rules Check (${files.length} files scanned | showDots=${statStripShowDots} | mobileSingleColumn=${mobileSingleColumn} | categoryPieMinH=${categoryPieMinHeight} | accountAvail=${showAccountAvailableBalance} | inlineTagging=${forbidTxRowDetailPopup} | txScroll=${allowScrollableTxMonthList} | uniformGraphControls=${forbidAdHocSolidTogglePill} | sankeyNoStretch=${forbidStretchedSankeyAspectRatio} | spendTrendSpotlight=${enableSpendTrendSpotlight} | barGeometry=${hasProportionalBarGeometry} | chartPalette=${hasChartPalette} | chartElements=${hasChartElementsRule} | twoTierType=${hasTypographyScaleRule} | motion=${hasMotionRules})`);
 console.log(`  Violations: ${violations.length}`);
 if (warnings.length > 0) {
   console.log(`  Warnings:   ${warnings.length}`);

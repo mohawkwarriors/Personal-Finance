@@ -3073,7 +3073,7 @@ export function renderCardComponent(
 
     case 'ov_stat_inflow': {
       const inflowVal = realInflow;
-      const standaloneHeroClass = getKpiHeroSizeClass(cardHeight, { standalone: cardHeight === 1 });
+      const summaryHeroClass = getKpiHeroSizeClass(cardHeight, { tier: 'summary' });
 
       return (
         <div key="ov_stat_inflow" className={clsx("w-full h-full flex flex-col select-text", padding)}>
@@ -3091,7 +3091,7 @@ export function renderCardComponent(
               value={inflowVal}
               showSign="always"
               animate
-              className={clsx(standaloneHeroClass, "font-semibold text-[var(--pf-ink)] leading-none")}
+              className={clsx(summaryHeroClass, "font-semibold text-[var(--pf-ink)] leading-none")}
             />
           </div>
         </div>
@@ -3099,7 +3099,7 @@ export function renderCardComponent(
     }
 
     case 'ov_stat_spending': {
-      const standaloneHeroClass = getKpiHeroSizeClass(cardHeight, { standalone: cardHeight === 1 });
+      const summaryHeroClass = getKpiHeroSizeClass(cardHeight, { tier: 'summary' });
       return (
         <div key="ov_stat_spending" className={clsx("w-full h-full flex flex-col select-text", padding)}>
           <div className="h-5 sm:h-6 flex items-center gap-1.5 sm:gap-2 min-w-0 shrink-0">
@@ -3115,7 +3115,7 @@ export function renderCardComponent(
             <CurrencyDisplay
               value={realSpending > 0 ? -Math.abs(realSpending) : 0}
               animate
-              className={clsx(standaloneHeroClass, "font-semibold text-[var(--pf-ink)] leading-none")}
+              className={clsx(summaryHeroClass, "font-semibold text-[var(--pf-ink)] leading-none")}
             />
           </div>
         </div>

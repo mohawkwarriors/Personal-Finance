@@ -304,7 +304,7 @@ export const GoalsNextMilestoneStatCard: React.FC<GoalsCardSharedProps> = ({
               cardHeight === 1 ? 'mt-auto' : 'mt-2'
             )}
           >
-            <div className={clsx(cardHeight === 1 ? 'text-[22px] sm:text-[24px] md:text-[26px] leading-tight' : getKpiHeroSizeClass(cardHeight), 'font-semibold text-[var(--pf-ink)] truncate group-hover:text-[var(--pf-accent-ink)] transition-colors')}>
+            <div className={clsx(getKpiHeroSizeClass(cardHeight), 'leading-tight font-semibold text-[var(--pf-ink)] truncate group-hover:text-[var(--pf-accent-ink)] transition-colors')}>
               {etaDisplay}
             </div>
             <div className="text-[11px] leading-snug text-[var(--pf-ink-muted)] truncate mt-0.5">
@@ -1825,7 +1825,7 @@ export const GoalsOverviewStatCard: React.FC<GoalsCardSharedProps> = ({
         onClick={onJumpToGoalsTab}
         className="mt-auto text-left min-w-0 cursor-pointer group"
       >
-        <div className={clsx(getKpiHeroSizeClass(cardHeight, { standalone: cardHeight === 1 }), 'font-semibold text-[var(--pf-ink)] truncate group-hover:text-[var(--pf-accent-ink)] transition-colors')}>
+        <div className={clsx(getKpiHeroSizeClass(cardHeight), 'font-semibold text-[var(--pf-ink)] truncate group-hover:text-[var(--pf-accent-ink)] transition-colors')}>
           {nextGoal
             ? formatMonthKeyLabel(nextGoal.projectedCompletionMonth || nextGoal.targetDate)
             : `${formatCompactMoney(lt.projectedMonthlyPassiveDisplay)}/mo`}

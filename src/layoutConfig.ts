@@ -68,18 +68,23 @@ export function getKpiAmountOffsetClass(densityInput?: string): string {
   return 'mt-2 sm:mt-2.5';
 }
 
+export type KpiHeroTier = 'summary' | 'account';
+
 /**
- * Shared canonical hero amount typography scale across all card heights (H1-H4).
- * Pass `{ standalone: true }` for pure title+amount H1 KPI cards (e.g. Retirement, Net Worth)
- * so the figure commands the available vertical/horizontal card space cleanly.
+ * Shared canonical 2-tier hero amount typography scale across all card heights (H1–H4):
+ * - `{ tier: 'summary' }` (Tier 1): `30px` mobile / `32px` desktop for flagship category/overview totals
+ *   (Investments, Net Worth, Cash, Retirement, Monthly Inflow/Spending, Total Assets/Liabilities).
+ * - Default / `{ tier: 'account' }` (Tier 2): locked `26px` across ALL individual account cards
+ *   and secondary KPI/detail cards, regardless of footer metadata presence.
  */
 export function getKpiHeroSizeClass(
   _height?: CardHeight,
-  options?: { standalone?: boolean }
+  options?: { tier?: KpiHeroTier; standalone?: boolean }
 ): string {
-  return options?.standalone
-    ? CARD_DESIGN_RULES.mobile.standaloneHeroSizeClass
-    : CARD_DESIGN_RULES.mobile.heroSizeClass;
+  if (options?.tier === 'summary' || options?.standalone) {
+    return CARD_DESIGN_RULES.typography.summaryHeroSizeClass;
+  }
+  return CARD_DESIGN_RULES.typography.accountHeroSizeClass;
 }
 
 export {

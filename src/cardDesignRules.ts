@@ -43,21 +43,42 @@ export const CARD_DESIGN_RULES = {
   },
 
   /**
+   * Canonical 2-Tier Value Font Scale (Modified Option B — Clean 2-Tier Hierarchy).
+   * - Tier 1 (`summaryHeroSizeClass`): `30px` mobile / `32px` desktop (`-0.028em`) for flagship
+   *   Category & Overview Totals (`Investments`, `Net Worth`, `Cash`, `Retirement`, `Monthly Inflow`,
+   *   `Monthly Spending`, `Total Assets`, `Total Liabilities`) across ALL heights (H1–H4).
+   * - Tier 2 (`accountHeroSizeClass`): Locked `26px` (`-0.022em`) across ALL individual account cards
+   *   (`DynamicAccountCard`), group cards, and detail KPI cards on both mobile and desktop.
+   * - `forbidFooterDrivenSizeJump: true`: Account cards MUST NEVER bump or shrink value font size
+   *   (or shift Band 2 vertical alignment) based on whether `Uninvested cash` or institution metadata
+   *   is present.
+   */
+  typography: {
+    mode: 'two-tier-hierarchy' as const,
+    summaryHeroSizeClass: 'text-[30px] md:text-[32px] tracking-[-0.028em]',
+    accountHeroSizeClass: 'text-[26px] tracking-[-0.022em]',
+    summaryMobilePx: 30,
+    summaryDesktopPx: 32,
+    accountMobilePx: 26,
+    accountDesktopPx: 26,
+    forbidFooterDrivenSizeJump: true,
+  },
+
+  /**
    * Mobile-only (< 768px) Option A Readability & Uniformity Rules.
    * Desktop (>= 768px) layouts remain completely untouched.
    * - `singleColumnStack: true`: Every card (`small`, `medium`, `large`) spans full width
    *   (`col-span-12`) below `md:` so mobile never squeezes cards into ~170px 2-up tiles.
    * - `compactLargeCurrency: false`: Preserves full decimal precision (e.g. `.70`) on
    *   single-column mobile cards so balances match desktop formatting uniformly.
-   * - `heroSizeClass`: Lifts mobile hero balances to `24px` while preserving `27.6px` on desktop.
+   * - `heroSizeClass` / `standaloneHeroSizeClass`: Mirror `CARD_DESIGN_RULES.typography` Tier 2
+   *   (`26px` locked) and Tier 1 (`30px` mobile / `32px` desktop).
    */
   mobile: {
     singleColumnStack: true,
     compactLargeCurrency: false,
-    heroSizeClass: 'text-[24px] sm:text-[25px] md:text-[27.6px]',
-    /** Larger proportional hero scale for standalone title-only H1 KPI cards (e.g. Net Worth, Retirement, Cash, Investments) that have no Band 3 footer */
-    standaloneHeroSizeClass:
-      'text-[32px] sm:text-[34px] md:text-[28px] @card-std:text-[32px] @card-wide:text-[34px] tracking-[-0.025em]',
+    heroSizeClass: 'text-[26px] tracking-[-0.022em]',
+    standaloneHeroSizeClass: 'text-[30px] md:text-[32px] tracking-[-0.028em]',
     sankeyOrientation: 'left-to-right' as const,
     forbidStretchedSankeyAspectRatio: true,
     h1MinHeightPx: {

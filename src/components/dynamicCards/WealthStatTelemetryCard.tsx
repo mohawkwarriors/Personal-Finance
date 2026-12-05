@@ -164,7 +164,7 @@ export const WealthStatTelemetryCard: React.FC<WealthStatTelemetryCardProps> = R
     const isCompact = density === 'compact';
     const padding = getCardPadding(cardHeight, layoutDensity);
     const amountOffset = getKpiAmountOffsetClass(layoutDensity);
-    const heroSizeClass = getKpiHeroSizeClass(cardHeight);
+    const heroSizeClass = getKpiHeroSizeClass(cardHeight, { tier: 'summary' });
     const isH1 = cardHeight === 1;
     const isH2 = cardHeight === 2;
     const isH3 = cardHeight === 3;
@@ -284,9 +284,8 @@ export const WealthStatTelemetryCard: React.FC<WealthStatTelemetryCardProps> = R
       setHoverIdx(null);
     }, []);
 
-    // Height 1: Standalone title+amount KPI tile — scale hero figure up cleanly to command available card space
+    // Height 1: Tier 1 Summary KPI tile (consistent 30px mobile / 32px desktop across H1–H4)
     if (isH1) {
-      const standaloneHeroClass = getKpiHeroSizeClass(cardHeight, { standalone: true });
       return (
         <div key={cardId} className={clsx('w-full h-full flex flex-col select-text', padding)}>
           <div className="h-5 sm:h-6 flex items-center gap-1.5 sm:gap-2 min-w-0 shrink-0">
@@ -302,7 +301,7 @@ export const WealthStatTelemetryCard: React.FC<WealthStatTelemetryCardProps> = R
             <CurrencyDisplay
               value={value}
               animate
-              className={clsx(standaloneHeroClass, 'font-semibold text-[var(--pf-ink)] leading-none')}
+              className={clsx(heroSizeClass, 'font-semibold text-[var(--pf-ink)] leading-none')}
             />
           </div>
         </div>
