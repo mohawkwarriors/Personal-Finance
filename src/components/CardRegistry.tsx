@@ -4330,8 +4330,37 @@ export function renderCardComponent(
       let ytdAmount = monthlyAvg * activeMonthsCount;
 
       if (earnerTxs.length > 0) {
-        const monthsWithPay = Math.max(1, new Set(earnerTxs.map(t => t.date ? t.date.slice(0, 7) : '')).size);
-        monthlyAvg = earnerTxs.reduce((sum, t) => sum + Number(t.amount), 0) / monthsWithPay;
+        const currentMonthKey = `${currentYear}-${String(currentMonthIndex + 1).padStart(2, '0')}`;
+        const monthlyGroups = new Map<string, { total: number; count: number }>();
+        earnerTxs.forEach((t: any) => {
+          const mk = t.date ? String(t.date).slice(0, 7) : '';
+          if (!mk) return;
+          const prev = monthlyGroups.get(mk) || { total: 0, count: 0 };
+          prev.total += Number(t.amount) || 0;
+          prev.count += 1;
+          monthlyGroups.set(mk, prev);
+        });
+
+        const sortedMonthKeys = Array.from(monthlyGroups.keys()).sort();
+        const counts = sortedMonthKeys.map((k) => monthlyGroups.get(k)!.count).sort((a, b) => a - b);
+        const typicalPaychecksPerMonth = counts.length > 0 ? counts[Math.floor(counts.length / 2)] : 1;
+        const earliestMonthKey = sortedMonthKeys[0];
+
+        // Exclude partial boundary months (e.g. first synced month capturing 1 of 2 bi-weekly paychecks,
+        // or the in-progress current month before all paychecks land) when at least one complete month exists.
+        const completeMonthKeys =
+          sortedMonthKeys.length >= 2 && typicalPaychecksPerMonth >= 2
+            ? sortedMonthKeys.filter((mk) => {
+                const count = monthlyGroups.get(mk)!.count;
+                const isBoundary = mk === earliestMonthKey || mk === currentMonthKey;
+                return !(isBoundary && count < typicalPaychecksPerMonth);
+              })
+            : sortedMonthKeys;
+
+        const avgMonthKeys = completeMonthKeys.length > 0 ? completeMonthKeys : sortedMonthKeys;
+        const avgTotal = avgMonthKeys.reduce((sum, mk) => sum + (monthlyGroups.get(mk)?.total || 0), 0);
+        monthlyAvg = avgMonthKeys.length > 0 ? avgTotal / avgMonthKeys.length : 0;
+
         ytdAmount = earnerYtdTxs.length > 0
           ? earnerYtdTxs.reduce((sum, t) => sum + Number(t.amount), 0)
           : monthlyAvg * activeMonthsCount;

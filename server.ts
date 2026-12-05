@@ -1435,14 +1435,36 @@ async function claimSimpleFinSetupToken(tokenOrClaimUrl: string): Promise<string
   return accessUrl;
 }
 
-async function fetchFromSimpleFin(accessUrl: string): Promise<{ transactions: any[]; accounts: any[]; accountsCount: number }> {
+interface SimpleFinFetchOptions {
+  startDateSec?: number;
+  endDateSec?: number;
+}
+
+interface SimpleFinFetchResult {
+  transactions: any[];
+  accounts: any[];
+  accountsCount: number;
+  errors: string[];
+}
+
+async function fetchFromSimpleFin(
+  accessUrl: string,
+  options: SimpleFinFetchOptions = {}
+): Promise<SimpleFinFetchResult> {
   const baseUrl = accessUrl.replace(/\/+$/, '');
   const targetUrl = new URL(`${baseUrl}/accounts`);
 
-  // SimpleFIN recommends fetching historical data by specifying start-date (unix epoch seconds)
-  // Safely use 40 days ago to avoid triggering the strict 45-day HTTP 403 cap limits on beta-bridge
-  const fortyDaysAgo = Math.floor((Date.now() - 40 * 24 * 60 * 60 * 1000) / 1000);
-  targetUrl.searchParams.set('start-date', String(fortyDaysAgo));
+  // SimpleFIN Bridge caps each /accounts request window at 90 days (start-date .. end-date).
+  // Regular sync defaults to the past 40 days; historical backfills pass explicit chunk bounds.
+  const startDateSec =
+    typeof options.startDateSec === 'number' && Number.isFinite(options.startDateSec)
+      ? Math.floor(options.startDateSec)
+      : Math.floor((Date.now() - 40 * 24 * 60 * 60 * 1000) / 1000);
+  targetUrl.searchParams.set('start-date', String(startDateSec));
+
+  if (typeof options.endDateSec === 'number' && Number.isFinite(options.endDateSec)) {
+    targetUrl.searchParams.set('end-date', String(Math.floor(options.endDateSec)));
+  }
 
   const headers: Record<string, string> = {
     'Accept': 'application/json',
@@ -1456,7 +1478,12 @@ async function fetchFromSimpleFin(accessUrl: string): Promise<{ transactions: an
     targetUrl.password = '';
   }
 
-  console.log(`Polling SimpleFIN Bridge: ${targetUrl.origin}${targetUrl.pathname}`);
+  const startIso = new Date(startDateSec * 1000).toISOString().slice(0, 10);
+  const endIso =
+    typeof options.endDateSec === 'number' && Number.isFinite(options.endDateSec)
+      ? new Date(Math.floor(options.endDateSec) * 1000).toISOString().slice(0, 10)
+      : 'now';
+  console.log(`Polling SimpleFIN Bridge: ${targetUrl.origin}${targetUrl.pathname} (${startIso} -> ${endIso})`);
   const response = await fetch(targetUrl.toString(), { headers });
   if (!response.ok) {
     const errText = await response.text();
@@ -1466,8 +1493,11 @@ async function fetchFromSimpleFin(accessUrl: string): Promise<{ transactions: an
   }
 
   const payload = await response.json();
-  if (payload.errors && payload.errors.length > 0) {
-    console.warn('SimpleFIN Bridge returned warnings:', payload.errors);
+  const payloadErrors: string[] = Array.isArray(payload.errors)
+    ? payload.errors.map((e: any) => String(e))
+    : [];
+  if (payloadErrors.length > 0) {
+    console.warn('SimpleFIN Bridge returned warnings:', payloadErrors);
   }
 
   const rawAccounts = payload.accounts || [];
@@ -1505,12 +1535,19 @@ async function fetchFromSimpleFin(accessUrl: string): Promise<{ transactions: an
     for (const tx of txList) {
       const parsedAmount = typeof tx.amount === 'string' ? parseFloat(tx.amount) : Number(tx.amount);
       const postedSec = typeof tx.posted === 'number' ? tx.posted : parseInt(tx.posted, 10);
-      const dateStr = !isNaN(postedSec) && postedSec > 0
-        ? new Date(postedSec * 1000).toISOString().split('T')[0]
+      const transactedSec = typeof tx.transacted_at === 'number' ? tx.transacted_at : parseInt(tx.transacted_at, 10);
+      const effectiveSec =
+        !isNaN(postedSec) && postedSec > 0
+          ? postedSec
+          : !isNaN(transactedSec) && transactedSec > 0
+            ? transactedSec
+            : NaN;
+      const dateStr = !isNaN(effectiveSec)
+        ? new Date(effectiveSec * 1000).toISOString().split('T')[0]
         : new Date().toISOString().split('T')[0];
 
       normalizedTransactions.push({
-        id: String(tx.id || `sfin_${account.id}_${tx.posted}_${tx.amount}`),
+        id: String(tx.id || `sfin_${account.id}_${tx.posted || tx.transacted_at || dateStr}_${tx.amount}`),
         date: dateStr,
         amount: isNaN(parsedAmount) ? 0 : parsedAmount,
         description: tx.description || tx.payee || tx.memo || 'Bank Transaction',
@@ -1521,7 +1558,12 @@ async function fetchFromSimpleFin(accessUrl: string): Promise<{ transactions: an
     }
   }
 
-  return { transactions: normalizedTransactions, accounts: normalizedAccounts, accountsCount: rawAccounts.length };
+  return {
+    transactions: normalizedTransactions,
+    accounts: normalizedAccounts,
+    accountsCount: rawAccounts.length,
+    errors: payloadErrors,
+  };
 }
 
 // --- 4. Smart Transaction & Account Ingestion ---
@@ -1662,6 +1704,290 @@ async function recordSyncTimestamp(): Promise<number> {
   return now;
 }
 
+interface SimpleFinBackfillMeta {
+  completedAt: number;
+  months: number;
+  syncedCount: number;
+  accountsCount: number;
+  chunksFetched: number;
+  oldestDate: string | null;
+  newestDate: string | null;
+  partial: boolean;
+  warnings: string[];
+}
+
+interface SimpleFinBackfillResult extends SimpleFinBackfillMeta {
+  success: boolean;
+  message: string;
+  lastSyncedAt: number;
+  mode: 'live' | 'disconnected';
+}
+
+const SIMPLEFIN_DEFAULT_BACKFILL_MONTHS = 18;
+let activeHistoryBackfillPromise: Promise<SimpleFinBackfillResult> | null = null;
+let activeHistoryBackfillMonths = SIMPLEFIN_DEFAULT_BACKFILL_MONTHS;
+
+function isSimpleFinRateLimitWarning(errors: string[] = []): boolean {
+  return errors.some((e) =>
+    /rate\s*limit|too\s+many\s+requests|quota|slow\s+down|exceeded|throttl/i.test(String(e || ''))
+  );
+}
+
+function sleepMs(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function getStoredBackfillMeta(): Promise<SimpleFinBackfillMeta | null> {
+  try {
+    const saved = await db
+      .select()
+      .from(appSettings)
+      .where(eq(appSettings.key, 'simplefin_history_backfill_meta'))
+      .limit(1);
+    if (saved.length > 0 && saved[0].value) {
+      return JSON.parse(saved[0].value) as SimpleFinBackfillMeta;
+    }
+  } catch {}
+  return null;
+}
+
+async function saveBackfillMeta(meta: SimpleFinBackfillMeta): Promise<void> {
+  try {
+    await db.insert(appSettings).values({
+      key: 'simplefin_history_backfill_meta',
+      value: JSON.stringify(meta),
+    }).onConflictDoUpdate({
+      target: appSettings.key,
+      set: { value: JSON.stringify(meta) },
+    });
+    if (!meta.partial && meta.months >= 18) {
+      await db.insert(appSettings).values({
+        key: 'simplefin_18m_backfill_completed_at',
+        value: String(meta.completedAt),
+      }).onConflictDoUpdate({
+        target: appSettings.key,
+        set: { value: String(meta.completedAt) },
+      });
+    }
+  } catch (e) {
+    console.warn('[SimpleFIN Backfill] Failed to persist backfill metadata:', e);
+  }
+}
+
+async function fetchHistoricalChunkWithFallback(
+  accessUrl: string,
+  startDateSec: number,
+  endDateSec: number
+): Promise<{ transactions: any[]; errors: string[]; requestsUsed: number }> {
+  const DAY_SEC = 24 * 60 * 60;
+  try {
+    const res = await fetchFromSimpleFin(accessUrl, { startDateSec, endDateSec });
+    return { transactions: res.transactions, errors: res.errors, requestsUsed: 1 };
+  } catch (err: any) {
+    const status = err?.status;
+    const spanSec = endDateSec - startDateSec;
+    // If SimpleFIN rejects an 80-day window due to a stricter bridge/institution cap, retry in <=40-day sub-chunks
+    if ((status === 400 || status === 403) && spanSec > 45 * DAY_SEC) {
+      console.warn(
+        `[SimpleFIN Backfill] Window of ${Math.round(spanSec / DAY_SEC)}d returned HTTP ${status}; retrying in 40-day sub-chunks.`
+      );
+      const midSec = Math.floor((startDateSec + endDateSec) / 2);
+      const overlapSec = 3 * DAY_SEC;
+      const newerEnd = endDateSec;
+      const newerStart = Math.max(startDateSec, midSec - overlapSec);
+      const olderEnd = Math.min(endDateSec, midSec + overlapSec);
+      const olderStart = startDateSec;
+
+      const combinedTxs: any[] = [];
+      const combinedErrors: string[] = [];
+      let requestsUsed = 0;
+
+      const subWindows: [number, number][] = [
+        [newerStart, newerEnd],
+        [olderStart, olderEnd],
+      ];
+
+      for (const [subStart, subEnd] of subWindows) {
+        if (requestsUsed > 0) await sleepMs(450);
+        const subRes = await fetchFromSimpleFin(accessUrl, {
+          startDateSec: subStart,
+          endDateSec: subEnd,
+        });
+        requestsUsed += 1;
+        combinedTxs.push(...subRes.transactions);
+        combinedErrors.push(...subRes.errors);
+        if (isSimpleFinRateLimitWarning(subRes.errors)) break;
+      }
+
+      return { transactions: combinedTxs, errors: combinedErrors, requestsUsed };
+    }
+    throw err;
+  }
+}
+
+async function runSimpleFinHistoricalBackfill(
+  accessUrl: string,
+  requestedMonths: number = SIMPLEFIN_DEFAULT_BACKFILL_MONTHS,
+  options: { skipFirstChunk?: boolean; initialResult?: SimpleFinFetchResult } = {}
+): Promise<SimpleFinBackfillResult> {
+  if (activeHistoryBackfillPromise) {
+    return activeHistoryBackfillPromise;
+  }
+
+  const months = Math.max(1, Math.min(24, Math.round(Number(requestedMonths) || SIMPLEFIN_DEFAULT_BACKFILL_MONTHS)));
+  activeHistoryBackfillMonths = months;
+
+  const task = (async (): Promise<SimpleFinBackfillResult> => {
+    const DAY_SEC = 24 * 60 * 60;
+    const RECENT_WINDOW_DAYS = 40;
+    const CHUNK_WINDOW_DAYS = 80; // Safely within SimpleFIN Bridge's 90-day per-request cap
+    const OVERLAP_DAYS = 5;       // Recommended 5-day boundary overlap so no posted tx is missed
+
+    const nowMs = Date.now();
+    const nowSec = Math.floor(nowMs / 1000);
+    const targetStartDate = new Date(nowMs);
+    targetStartDate.setMonth(targetStartDate.getMonth() - months);
+    const targetStartSec = Math.floor(targetStartDate.getTime() / 1000);
+
+    const seenTxIds = new Set<string>();
+    const warnings: string[] = [];
+    let oldestDate: string | null = null;
+    let newestDate: string | null = null;
+    let chunksFetched = 0;
+    let accountsCount = 0;
+    let partial = false;
+
+    const trackTransactions = (txs: any[]) => {
+      for (const tx of txs) {
+        if (tx?.id) seenTxIds.add(String(tx.id));
+        const d = typeof tx?.date === 'string' ? tx.date.slice(0, 10) : '';
+        if (d && /^\d{4}-\d{2}-\d{2}$/.test(d)) {
+          if (!oldestDate || d < oldestDate) oldestDate = d;
+          if (!newestDate || d > newestDate) newestDate = d;
+        }
+      }
+    };
+
+    const firstStartSec = Math.max(targetStartSec, nowSec - RECENT_WINDOW_DAYS * DAY_SEC);
+
+    // Chunk 1: Most recent 40 days (validates credentials and updates fresh balances/snapshots)
+    let firstResult: SimpleFinFetchResult;
+    if (options.skipFirstChunk && options.initialResult) {
+      firstResult = options.initialResult;
+      chunksFetched += 1;
+      accountsCount = firstResult.accountsCount;
+      trackTransactions(firstResult.transactions);
+      if (firstResult.errors.length > 0) warnings.push(...firstResult.errors);
+    } else {
+      firstResult = await fetchFromSimpleFin(accessUrl, { startDateSec: firstStartSec });
+      chunksFetched += 1;
+      accountsCount = firstResult.accountsCount;
+      if (firstResult.accounts.length > 0) {
+        await processAccounts(firstResult.accounts);
+      }
+      if (firstResult.transactions.length > 0) {
+        await processTransactions(firstResult.transactions);
+      }
+      trackTransactions(firstResult.transactions);
+      if (firstResult.errors.length > 0) warnings.push(...firstResult.errors);
+    }
+
+    if (isSimpleFinRateLimitWarning(firstResult.errors)) {
+      partial = true;
+    }
+
+    // Subsequent historical chunks walking backward to targetStartSec
+    let cursorEndSec = firstStartSec + OVERLAP_DAYS * DAY_SEC;
+    let consecutiveEmptyChunks = 0;
+
+    while (!partial && cursorEndSec > targetStartSec) {
+      const chunkStartSec = Math.max(targetStartSec, cursorEndSec - CHUNK_WINDOW_DAYS * DAY_SEC);
+      const chunkEndSec = cursorEndSec;
+
+      await sleepMs(450);
+
+      try {
+        const chunkRes = await fetchHistoricalChunkWithFallback(accessUrl, chunkStartSec, chunkEndSec);
+        chunksFetched += chunkRes.requestsUsed;
+
+        if (chunkRes.errors.length > 0) {
+          warnings.push(...chunkRes.errors);
+        }
+
+        if (chunkRes.transactions.length > 0) {
+          await processTransactions(chunkRes.transactions);
+          trackTransactions(chunkRes.transactions);
+          consecutiveEmptyChunks = 0;
+        } else {
+          consecutiveEmptyChunks += 1;
+        }
+
+        if (isSimpleFinRateLimitWarning(chunkRes.errors)) {
+          partial = true;
+          console.warn('[SimpleFIN Backfill] Rate-limit warning received; stopping gracefully with fetched history saved.');
+          break;
+        }
+
+        // Two consecutive empty 80-day windows (~5 months) across all accounts means banks have no older history
+        if (consecutiveEmptyChunks >= 2) {
+          console.log('[SimpleFIN Backfill] Reached institution history boundary (2 consecutive empty windows). Stopping early.');
+          break;
+        }
+      } catch (chunkErr: any) {
+        partial = true;
+        const msg = chunkErr?.message || 'Historical window fetch interrupted';
+        warnings.push(msg);
+        console.warn('[SimpleFIN Backfill] Stopping historical backfill after chunk error (recent data preserved):', msg);
+        break;
+      }
+
+      if (chunkStartSec <= targetStartSec) {
+        break;
+      }
+      cursorEndSec = chunkStartSec + OVERLAP_DAYS * DAY_SEC;
+    }
+
+    const lastSyncedAt = await recordSyncTimestamp();
+    const dedupedWarnings = Array.from(new Set(warnings)).slice(0, 5);
+    const meta: SimpleFinBackfillMeta = {
+      completedAt: Date.now(),
+      months,
+      syncedCount: seenTxIds.size,
+      accountsCount,
+      chunksFetched,
+      oldestDate,
+      newestDate,
+      partial,
+      warnings: dedupedWarnings,
+    };
+    await saveBackfillMeta(meta);
+
+    const rangeLabel = oldestDate && newestDate ? ` (${oldestDate} to ${newestDate})` : '';
+    const message = partial
+      ? `Pulled ${seenTxIds.size} transactions${rangeLabel} across ${chunksFetched} windows before hitting a SimpleFIN limit.`
+      : `Pulled ${seenTxIds.size} transactions${rangeLabel} across ${chunksFetched} windows (past ${months} months).`;
+
+    console.log(`[SimpleFIN Backfill] ${message}`);
+
+    return {
+      success: true,
+      mode: 'live',
+      message,
+      lastSyncedAt,
+      ...meta,
+    };
+  })();
+
+  activeHistoryBackfillPromise = task;
+  try {
+    return await task;
+  } finally {
+    if (activeHistoryBackfillPromise === task) {
+      activeHistoryBackfillPromise = null;
+    }
+  }
+}
+
 app.get('/api/simplefin/status', async (req, res) => {
   try {
     const accessUrl = await getStoredSimpleFinAccessUrl();
@@ -1687,11 +2013,16 @@ app.get('/api/simplefin/status', async (req, res) => {
       console.error('Error fetching simplefin_last_synced_at from db', e);
     }
 
+    const lastBackfill = await getStoredBackfillMeta();
+
     res.json({
       connected: isLive,
       mode: isLive ? 'live' : 'disconnected',
       maskedUrl,
       lastSyncedAt,
+      backfillInProgress: Boolean(activeHistoryBackfillPromise),
+      backfillTargetMonths: activeHistoryBackfillPromise ? activeHistoryBackfillMonths : null,
+      lastBackfill,
     });
   } catch (error: any) {
     res.status(500).json({ error: error.message });
@@ -1722,7 +2053,7 @@ app.post('/api/simplefin/setup', async (req, res) => {
       accessUrl = await claimSimpleFinSetupToken(accessUrl);
     }
 
-    // Test connection by fetching accounts
+    // Test connection by fetching recent accounts & transactions
     const testResult = await fetchFromSimpleFin(accessUrl);
 
     // Save to persistent database setting
@@ -1746,16 +2077,67 @@ app.post('/api/simplefin/setup', async (req, res) => {
 
     const lastSyncedAt = await recordSyncTimestamp();
 
+    // Kick off 18-month historical backfill in the background right after initial connect
+    void runSimpleFinHistoricalBackfill(accessUrl, SIMPLEFIN_DEFAULT_BACKFILL_MONTHS, {
+      skipFirstChunk: true,
+      initialResult: testResult,
+    }).catch((err: any) => {
+      console.warn('[SimpleFIN Setup] Background 18-month backfill notice:', err?.message || err);
+    });
+
     res.json({
       success: true,
-      message: `Connected to SimpleFIN Bridge! Found ${testResult.accountsCount} accounts and ${testResult.transactions.length} transactions.`,
+      message: `Connected to SimpleFIN Bridge! Found ${testResult.accountsCount} accounts and ${testResult.transactions.length} recent transactions. Pulling past 18 months of history in the background…`,
       accountsCount: testResult.accountsCount,
       transactionsCount: testResult.transactions.length,
       lastSyncedAt,
+      backfillStarted: true,
     });
   } catch (error: any) {
     console.warn('SimpleFIN Setup Error:', error.message);
     res.status(400).json({ error: error.message });
+  }
+});
+
+app.post('/api/sync/backfill', async (req, res) => {
+  try {
+    const accessUrl = await getStoredSimpleFinAccessUrl();
+    if (!accessUrl) {
+      return res.json({
+        success: false,
+        error: "SimpleFIN Bridge is not connected. Add your SimpleFIN Setup Token in Settings to sync live bank data.",
+        mode: 'disconnected',
+      });
+    }
+
+    const requestedMonths = Number(req.body?.months) || SIMPLEFIN_DEFAULT_BACKFILL_MONTHS;
+    try {
+      const result = await runSimpleFinHistoricalBackfill(accessUrl, requestedMonths);
+      return res.json(result);
+    } catch (bridgeErr: any) {
+      const isAuthError = bridgeErr.status === 401 || bridgeErr.status === 403 ||
+        String(bridgeErr.message).includes('403') || String(bridgeErr.message).includes('Forbidden');
+
+      if (isAuthError) {
+        console.warn('[SimpleFIN Backfill] Connection credentials expired/forbidden (HTTP 403). Clearing invalid access url.');
+        await markSimpleFinInvalid();
+        return res.json({
+          success: false,
+          mode: 'disconnected',
+          error: "Your SimpleFIN Bridge authorization has expired or is forbidden (HTTP 403). Please reconnect your SimpleFIN Bridge token.",
+        });
+      }
+
+      console.warn('[SimpleFIN Backfill Notice]:', bridgeErr.message);
+      return res.json({
+        success: false,
+        error: bridgeErr.message,
+        mode: 'live',
+      });
+    }
+  } catch (error: any) {
+    console.warn('Backfill handler notice:', error.message);
+    res.json({ success: false, error: error.message, mode: 'disconnected' });
   }
 });
 
@@ -1764,6 +2146,27 @@ app.post('/api/sync', async (req, res) => {
     const accessUrl = await getStoredSimpleFinAccessUrl();
 
     if (accessUrl) {
+      const requestedMonths = Number(req.body?.months);
+      if (Number.isFinite(requestedMonths) && requestedMonths >= 2) {
+        console.log(`Connecting to live SimpleFIN Bridge for ${requestedMonths}-month historical backfill...`);
+        try {
+          const backfillRes = await runSimpleFinHistoricalBackfill(accessUrl, requestedMonths);
+          return res.json(backfillRes);
+        } catch (bridgeErr: any) {
+          const isAuthError = bridgeErr.status === 401 || bridgeErr.status === 403 ||
+            String(bridgeErr.message).includes('403') || String(bridgeErr.message).includes('Forbidden');
+          if (isAuthError) {
+            await markSimpleFinInvalid();
+            return res.json({
+              success: false,
+              mode: 'disconnected',
+              error: "Your SimpleFIN Bridge authorization has expired or is forbidden (HTTP 403). Please reconnect your SimpleFIN Bridge token.",
+            });
+          }
+          return res.json({ success: false, error: bridgeErr.message, mode: 'live' });
+        }
+      }
+
       console.log("Connecting to live SimpleFIN Bridge...");
       try {
         const result = await fetchFromSimpleFin(accessUrl);
@@ -1823,6 +2226,10 @@ app.post('/api/sync', async (req, res) => {
 // Auto-sync background cron: sync accounts every 1 hour (3,600,000 ms)
 setInterval(async () => {
   try {
+    if (activeHistoryBackfillPromise) {
+      console.log('[Auto-Sync] Skipping hourly tick while 18-month historical backfill is in progress.');
+      return;
+    }
     const accessUrl = await getStoredSimpleFinAccessUrl();
     if (accessUrl && accessUrl.startsWith('http')) {
       console.log('[Auto-Sync] Initiating hourly automated bank sync...');
@@ -2897,6 +3304,26 @@ app.get(['/icon.svg', '/api/icon.svg', '/logo.svg', '/api/logo.svg', '/favicon.s
 
   activeHttpServer = app.listen(PORT, "0.0.0.0", () => {
     console.log(`Server running on port ${PORT}`);
+
+    // One-time automatic 18-month historical backfill for connected SimpleFIN instances
+    setTimeout(async () => {
+      try {
+        const done = await db
+          .select()
+          .from(appSettings)
+          .where(eq(appSettings.key, 'simplefin_18m_backfill_completed_at'))
+          .limit(1);
+        if (done.length > 0 && done[0].value) return;
+
+        const accessUrl = await getStoredSimpleFinAccessUrl();
+        if (!accessUrl || !accessUrl.startsWith('http')) return;
+
+        console.log('[SimpleFIN Backfill] Running one-time automatic 18-month historical pull...');
+        await runSimpleFinHistoricalBackfill(accessUrl, SIMPLEFIN_DEFAULT_BACKFILL_MONTHS);
+      } catch (err: any) {
+        console.warn('[SimpleFIN Backfill] Automatic startup 18-month backfill notice:', err?.message || err);
+      }
+    }, 8000);
   });
 }
 

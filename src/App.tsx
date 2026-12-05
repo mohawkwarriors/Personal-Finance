@@ -1224,7 +1224,21 @@ export default function App() {
     mode: 'live' | 'disconnected';
     maskedUrl?: string | null;
     lastSyncedAt?: number | null;
+    backfillInProgress?: boolean;
+    backfillTargetMonths?: number | null;
+    lastBackfill?: {
+      completedAt: number;
+      months: number;
+      syncedCount: number;
+      accountsCount: number;
+      chunksFetched: number;
+      oldestDate: string | null;
+      newestDate: string | null;
+      partial: boolean;
+      warnings: string[];
+    } | null;
   } | null>(null);
+  const [isBackfillingHistory, setIsBackfillingHistory] = useState(false);
   const [isConfigModalOpen, setIsConfigModalOpen] = useState(false);
   useEffect(() => {
     if (isConfigModalOpen) setHasOpenedAccountsModal(true);
@@ -1817,6 +1831,74 @@ export default function App() {
       syncTimersRef.current.push(setTimeout(() => setSyncFeedback(null), 4000));
     }
   };
+
+  const handleBackfillHistory = async (months: number = 18) => {
+    if (isBackfillingHistory || simpleFinStatus?.backfillInProgress) return;
+    syncTimersRef.current.forEach((t) => clearTimeout(t));
+    syncTimersRef.current = [];
+    setIsBackfillingHistory(true);
+    setSyncFeedback({
+      message: `Pulling past ${months} months from SimpleFIN (in 80-day windows)…`,
+      isError: false,
+    });
+    try {
+      const res = await fetch('/api/sync/backfill', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ months }),
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        await fetchTransactions();
+        await fetchAccounts();
+        await fetchAccountSnapshots();
+        await fetchSimpleFinStatus();
+        setSyncFeedback({
+          message: data.message || `Pulled past ${months} months of transactions`,
+          isError: false,
+        });
+      } else {
+        setSyncFeedback({
+          message: data?.error || 'Historical backfill failed',
+          isError: true,
+        });
+      }
+    } catch (e) {
+      console.warn('Historical backfill connection warning', e);
+      setSyncFeedback({
+        message: 'Historical backfill connection error',
+        isError: true,
+      });
+    } finally {
+      setIsBackfillingHistory(false);
+      syncTimersRef.current.push(setTimeout(() => setSyncFeedback(null), 8000));
+    }
+  };
+
+  // If a server-side background 18M backfill is active (e.g. startup or post-setup), refresh transactions when it finishes
+  useEffect(() => {
+    if (!simpleFinStatus?.backfillInProgress) return;
+    let cancelled = false;
+    const pollId = window.setInterval(async () => {
+      try {
+        const res = await fetch('/api/simplefin/status', { headers: { 'Accept': 'application/json' } });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (cancelled) return;
+        setSimpleFinStatus(data);
+        if (!data?.backfillInProgress) {
+          window.clearInterval(pollId);
+          await fetchTransactions();
+          await fetchAccounts();
+          await fetchAccountSnapshots();
+        }
+      } catch {}
+    }, 4000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(pollId);
+    };
+  }, [simpleFinStatus?.backfillInProgress, fetchTransactions]);
 
   const generateProjectionData = () => {
     const realBankAssets = activeVisibleAccounts
@@ -2961,6 +3043,9 @@ export default function App() {
             syncInfo={getSyncTimestampInfo(simpleFinStatus?.lastSyncedAt)}
             isSyncing={isSyncing}
             onSync={handleSync}
+            isBackfillingHistory={Boolean(isBackfillingHistory || simpleFinStatus?.backfillInProgress)}
+            onBackfillHistory={() => handleBackfillHistory(18)}
+            lastBackfill={simpleFinStatus?.lastBackfill ?? null}
             syncFeedback={syncFeedback}
             tokenInput={tokenInput}
             onTokenInputChange={setTokenInput}

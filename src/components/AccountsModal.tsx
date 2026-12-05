@@ -20,6 +20,7 @@ import {
   Search,
   GitBranch,
   Download,
+  History,
 } from 'lucide-react';
 import clsx from 'clsx';
 import { SPRING_MODAL, BACKDROP_ENTER, EXIT_FAST } from '../lib/motionConfig';
@@ -50,6 +51,18 @@ export interface SyncTimestampInfo {
   isStale?: boolean;
 }
 
+export interface SimpleFinBackfillSummary {
+  completedAt: number;
+  months: number;
+  syncedCount: number;
+  accountsCount: number;
+  chunksFetched: number;
+  oldestDate: string | null;
+  newestDate: string | null;
+  partial: boolean;
+  warnings: string[];
+}
+
 export interface AccountsModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -71,6 +84,9 @@ export interface AccountsModalProps {
   syncInfo: SyncTimestampInfo;
   isSyncing: boolean;
   onSync: () => void;
+  isBackfillingHistory?: boolean;
+  onBackfillHistory?: () => void;
+  lastBackfill?: SimpleFinBackfillSummary | null;
   syncFeedback: { message: string; isError?: boolean } | null;
   tokenInput: string;
   onTokenInputChange: (val: string) => void;
@@ -119,6 +135,9 @@ export const AccountsModal: React.FC<AccountsModalProps> = ({
   syncInfo,
   isSyncing,
   onSync,
+  isBackfillingHistory = false,
+  onBackfillHistory,
+  lastBackfill = null,
   syncFeedback,
   tokenInput,
   onTokenInputChange,
@@ -316,18 +335,38 @@ export const AccountsModal: React.FC<AccountsModalProps> = ({
                     type="button"
                     id="modal-sync-btn"
                     onClick={onSync}
-                    disabled={isSyncing}
+                    disabled={isSyncing || isBackfillingHistory}
                     title={`Last synced: ${syncInfo.formatted} · Auto-syncs hourly`}
                     className={clsx(
                       'px-2.5 py-1.5 rounded-[6px] text-xs font-medium border inline-flex items-center gap-1.5 transition-colors cursor-pointer',
                       isSyncing
                         ? 'border-[var(--pf-pos)]/40 bg-[var(--pf-pos-bg)] text-[var(--pf-pos-ink)] cursor-wait'
-                        : 'border-[var(--pf-border-strong)] text-[var(--pf-ink)] bg-[var(--pf-surface-alt)] hover:bg-[var(--pf-active-bg)]'
+                        : 'border-[var(--pf-border-strong)] text-[var(--pf-ink)] bg-[var(--pf-surface-alt)] hover:bg-[var(--pf-active-bg)] disabled:opacity-50'
                     )}
                   >
                     <RefreshCw className={clsx('w-3.5 h-3.5', isSyncing && 'animate-spin text-[var(--pf-pos-ink)]')} />
                     <span>{isSyncing ? 'Syncing…' : 'Sync'}</span>
                   </button>
+
+                  {isSimpleFinConnected && onBackfillHistory && (
+                    <button
+                      type="button"
+                      id="modal-backfill-18m-btn"
+                      onClick={onBackfillHistory}
+                      disabled={isSyncing || isBackfillingHistory}
+                      title="Pull past 18 months of transaction history from SimpleFIN (in 80-day windows)"
+                      className={clsx(
+                        'px-2.5 py-1.5 rounded-[6px] text-xs font-medium border inline-flex items-center gap-1.5 transition-colors cursor-pointer',
+                        isBackfillingHistory
+                          ? 'border-[var(--pf-accent)]/40 bg-[var(--pf-accent-bg)] text-[var(--pf-accent-ink)] cursor-wait'
+                          : 'border-[var(--pf-border)] text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] hover:bg-[var(--pf-surface-alt)] disabled:opacity-50'
+                      )}
+                    >
+                      <History className={clsx('w-3.5 h-3.5', isBackfillingHistory && 'animate-spin text-[var(--pf-accent-ink)]')} />
+                      <span className="hidden sm:inline">{isBackfillingHistory ? 'Pulling 18M…' : '18M History'}</span>
+                      <span className="sm:hidden">{isBackfillingHistory ? '18M…' : '18M'}</span>
+                    </button>
+                  )}
 
                   <button
                     type="button"
@@ -558,6 +597,36 @@ export const AccountsModal: React.FC<AccountsModalProps> = ({
                     <div className="p-2.5 rounded-[6px] bg-[var(--pf-pos-bg)] border border-[var(--pf-pos)]/30 text-[var(--pf-pos-ink)] text-xs flex items-center gap-2">
                       <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
                       <span>{configSuccess}</span>
+                    </div>
+                  )}
+                  {isSimpleFinConnected && onBackfillHistory && (
+                    <div className="pt-2.5 border-t border-[var(--pf-border)] flex flex-wrap items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="text-xs font-medium text-[var(--pf-ink)]">
+                          Historical Transaction Backfill (18 Months)
+                        </div>
+                        <div className="text-[11px] text-[var(--pf-ink-muted)] mt-0.5">
+                          {isBackfillingHistory
+                            ? 'Fetching 80-day windows from SimpleFIN Bridge…'
+                            : lastBackfill?.oldestDate && lastBackfill?.newestDate
+                              ? `Last pull: ${lastBackfill.syncedCount.toLocaleString()} txs (${lastBackfill.oldestDate} → ${lastBackfill.newestDate})`
+                              : 'Fetches up to 18 months of bank history in 80-day SimpleFIN windows.'}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={onBackfillHistory}
+                        disabled={isSyncing || isBackfillingHistory}
+                        className={clsx(
+                          'px-3 py-1.5 rounded-[6px] text-xs font-medium border inline-flex items-center gap-1.5 shrink-0 transition-colors cursor-pointer',
+                          isBackfillingHistory
+                            ? 'border-[var(--pf-accent)]/40 bg-[var(--pf-accent-bg)] text-[var(--pf-accent-ink)] cursor-wait'
+                            : 'border-[var(--pf-border-strong)] bg-[var(--pf-surface)] hover:bg-[var(--pf-active-bg)] text-[var(--pf-ink)] disabled:opacity-50'
+                        )}
+                      >
+                        <History className={clsx('w-3.5 h-3.5', isBackfillingHistory && 'animate-spin')} />
+                        <span>{isBackfillingHistory ? 'Pulling 18M…' : 'Pull Past 18 Months'}</span>
+                      </button>
                     </div>
                   )}
                 </div>
