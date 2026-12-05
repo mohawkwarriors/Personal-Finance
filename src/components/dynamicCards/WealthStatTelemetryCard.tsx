@@ -2,6 +2,11 @@ import React, { useCallback, useMemo, useState } from 'react';
 import clsx from 'clsx';
 import { ArrowDownRight, ArrowUpRight } from 'lucide-react';
 import {
+  CARD_DESIGN_RULES,
+  STANDARD_TREND_TIMEFRAME_OPTIONS,
+  StandardTrendTimeframe,
+} from '../../cardDesignRules';
+import {
   CardHeight,
   CardSize,
   getCardPadding,
@@ -61,13 +66,9 @@ export interface WealthStatTelemetryCardProps {
   accentColorToken?: string;
 }
 
-type SparkTimeframe = 'YTD' | '1Y' | 'ALL';
+type SparkTimeframe = StandardTrendTimeframe;
 
-const SPARK_TF_OPTIONS = [
-  { id: 'YTD' as const, label: 'YTD' },
-  { id: '1Y' as const, label: '1Y' },
-  { id: 'ALL' as const, label: 'ALL' },
-] as const;
+const SPARK_TF_OPTIONS = STANDARD_TREND_TIMEFRAME_OPTIONS;
 
 function formatCompactMoney(val: number): string {
   const safe = Number.isFinite(val) ? val : 0;
@@ -435,8 +436,20 @@ export const WealthStatTelemetryCard: React.FC<WealthStatTelemetryCardProps> = R
           >
             <defs>
               <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" style={{ stopColor: strokeToken, stopOpacity: isRealData ? 0.22 : 0.08 }} />
-                <stop offset="100%" style={{ stopColor: strokeToken, stopOpacity: 0 }} />
+                <stop
+                  offset="0%"
+                  style={{
+                    stopColor: strokeToken,
+                    stopOpacity: isRealData ? CARD_DESIGN_RULES.areaChart.gradientTopOpacity : 0.06,
+                  }}
+                />
+                <stop
+                  offset="100%"
+                  style={{
+                    stopColor: strokeToken,
+                    stopOpacity: CARD_DESIGN_RULES.areaChart.gradientBottomOpacity,
+                  }}
+                />
               </linearGradient>
             </defs>
             <g className="pf-sankey-flow">
@@ -446,7 +459,7 @@ export const WealthStatTelemetryCard: React.FC<WealthStatTelemetryCardProps> = R
                   d={linePath}
                   fill="none"
                   style={{ stroke: strokeToken }}
-                  strokeWidth={isRealData ? 2 : 1.5}
+                  strokeWidth={isRealData ? CARD_DESIGN_RULES.areaChart.primaryStrokeWidthPx : CARD_DESIGN_RULES.areaChart.secondaryStrokeWidthPx}
                   strokeDasharray={isRealData ? undefined : '4 4'}
                   strokeOpacity={isRealData ? 1 : 0.55}
                   strokeLinecap="round"
@@ -465,7 +478,7 @@ export const WealthStatTelemetryCard: React.FC<WealthStatTelemetryCardProps> = R
             />
           )}
 
-          {/* True 1:1 Circular Endpoint / Active Scrub Pin (never warped into an oval by preserveAspectRatio="none") */}
+          {/* True 1:1 Circular Endpoint / Active Scrub Pin (7px solid ink core + 2px surface halo, identical to Recharts getNordicActiveDot) */}
           <div
             aria-hidden="true"
             style={{
@@ -474,10 +487,21 @@ export const WealthStatTelemetryCard: React.FC<WealthStatTelemetryCardProps> = R
               backgroundColor: strokeToken,
             }}
             className={clsx(
-              'pointer-events-none absolute rounded-full -translate-x-1/2 -translate-y-1/2 ring-2 ring-[var(--pf-surface)]',
-              hoveredCoord ? 'w-2 h-2' : 'w-1.5 h-1.5'
+              'pointer-events-none absolute rounded-full -translate-x-1/2 -translate-y-1/2 ring-2 ring-[var(--pf-surface)] transition-[width,height] duration-150',
+              hoveredCoord ? 'w-[7px] h-[7px]' : 'w-1.5 h-1.5'
             )}
           />
+
+          {/* Option D Whisper Date Chip anchored cleanly at bottom of crosshair during scrub */}
+          {hoveredPoint && hoveredCoord && (
+            <div
+              aria-hidden="true"
+              style={{ left: `${Math.max(10, Math.min(90, activePinLeftPct))}%` }}
+              className="pointer-events-none absolute -bottom-0.5 -translate-x-1/2 px-1.5 py-0.5 rounded-[4px] bg-[var(--pf-surface)] border border-[var(--pf-border)] text-[9.5px] leading-none font-medium tabular-nums text-[var(--pf-ink-muted)] shadow-sm whitespace-nowrap"
+            >
+              {hoveredPoint.label}
+            </div>
+          )}
         </div>
 
         {/* Band 4: Canonical Segmented Allocation Bar + 2-Item Legend */}

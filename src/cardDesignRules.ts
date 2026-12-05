@@ -193,12 +193,10 @@ export const CARD_DESIGN_RULES = {
   },
 
   /**
-   * Uniform graph toggle & segmented slider rules (Option D — Soft Tonal Tint).
+   * Uniform graph toggle & segmented slider rules (Option D — Minimalist Nordic Monochrome Elevated).
    * Applied globally across all chart cards via `<SegmentedPillControl>` and `<GraphToggleChip>`.
-   * - `style: 'soft-tonal-tint'`: Borderless ghost track (`--pf-control-track`) with a
-   *   color-matched translucent sliding thumb (`--pf-tone-bg` / `--pf-tone-border` / `--pf-tone-ink`).
-   * - `matchGraphPrimaryColor: true`: Every graph control MUST pass `tone` or `accentColor`
-   *   matching its chart's primary series color (emerald, blue, indigo, purple, rose, amber).
+   * - `style: 'monochrome-elevated-hairline'`: Borderless ghost track (`--pf-control-track`) with a
+   *   crisp elevated monochrome surface thumb (`--pf-surface` / `--pf-border-strong` / `--pf-ink`).
    * - `heightDesktopPx: 28` / `heightMobilePx: 32`: Single locked height across segmented strips
    *   and adjacent boolean toggle chips (`Average`, `Options`, `Sliders`) so neighboring controls
    *   always align on the exact same baseline.
@@ -206,13 +204,43 @@ export const CARD_DESIGN_RULES = {
    *   or dark-only `bg-[#18181B]` toggle bars inside chart cards.
    */
   graphControls: {
-    style: 'soft-tonal-tint' as const,
-    matchGraphPrimaryColor: true,
+    style: 'monochrome-elevated-hairline' as const,
+    matchGraphPrimaryColor: false,
     heightDesktopPx: 28,
     heightMobilePx: 32,
     trackRadiusPx: 8,
     thumbRadiusPx: 6,
     forbidAdHocSolidPill: true,
+  },
+
+  /**
+   * Unified Area / Line / Sparkline Chart Contract (Option D — Minimalist Nordic Hairline).
+   * Guarantees KPI sparklines (`WealthStatTelemetryCard`) and full trend charts (`TrendChartCards`,
+   * `AccountHistoryDeepDiveCard`, `AssetsLiabilitiesBreakdownCards`, `RentalPropertyCards`,
+   * `GoalsPlanningCards`, `OverviewDynamicCards`) share one cohesive visual language across
+   * Desktop & Mobile, Dark & Light modes:
+   * - `primaryStrokeWidthPx: 1.75` / `secondaryStrokeWidthPx: 1.5`: Crisp editorial line weight.
+   * - `gradientTopOpacity: 0.12` -> `0`: Subtle whisper wash instead of heavy gradient puddles.
+   * - `showGridlines: false` + `edgeMinMaxTicks: true`: Zero background `<CartesianGrid>` clutter;
+   *   full-bleed horizontal plot area with floating right-edge min/max ticks (`<ChartEdgeMinMaxTicks>`).
+   * - `activePinRadiusPx: 3.5` + `2px` `--pf-surface` halo: Solid ink-core active dot on every chart.
+   * - `cursorStroke: 'var(--pf-border-strong)'` + `'3 3'` dashed vertical scrub hairline.
+   * - `standardTimeframes: ['3M', '6M', 'YTD', '1Y']`: Identical chronological timeframe pills.
+   */
+  areaChart: {
+    style: 'minimalist-nordic-hairline' as const,
+    primaryStrokeWidthPx: 1.75,
+    secondaryStrokeWidthPx: 1.5,
+    gradientTopOpacity: 0.12,
+    gradientBottomOpacity: 0,
+    showGridlines: false,
+    edgeMinMaxTicks: true,
+    activePinRadiusPx: 3.5,
+    activePinHaloWidthPx: 2,
+    activePinHaloColor: 'var(--pf-surface)',
+    cursorStroke: 'var(--pf-border-strong)',
+    cursorDasharray: '3 3',
+    standardTimeframes: ['3M', '6M', 'YTD', '1Y'] as const,
   },
 
   /**
@@ -574,8 +602,7 @@ export function getPieSliceCornerRadiusPx(
 }
 
 /**
- * Shared dashed vertical crosshair cursor for ALL Recharts AreaChart / LineChart / ComposedChart tooltips.
- * Prevents Recharts from falling back to a harsh solid grey vertical line.
+ * Shared dashed vertical crosshair cursor for Recharts bar/composed tooltips.
  */
 export const UNIFIED_CHART_CURSOR = {
   stroke: CARD_DESIGN_RULES.chartElements.cursorStroke,
@@ -584,7 +611,7 @@ export const UNIFIED_CHART_CURSOR = {
 } as const;
 
 /**
- * Shared horizontal-only dashed gridlines for ALL Recharts cards.
+ * Shared horizontal-only dashed gridlines for Recharts BarCharts (`CardRegistry`, `InvestSpendIncomeCards`, `RentalPropertyCards`).
  */
 export const UNIFIED_CHART_GRID_PROPS = {
   stroke: CARD_DESIGN_RULES.chartElements.gridStroke,
@@ -593,17 +620,73 @@ export const UNIFIED_CHART_GRID_PROPS = {
   vertical: false,
 } as const;
 
+export type StandardTrendTimeframe = (typeof CARD_DESIGN_RULES.areaChart.standardTimeframes)[number];
+
 /**
- * Shared hollow-ring active hover dot for ALL Recharts `<Area>` and `<Line>` series.
- * Guarantees zero mismatch between solid filled dots and hollow ringed dots across cards.
+ * Canonical chronological timeframe selector options (`3M | 6M | YTD | 1Y`) shared across
+ * KPI sparklines (`WealthStatTelemetryCard`), full trend cards (`TrendChartCards`), and
+ * `AccountHistoryDeepDiveCard`.
  */
-export function getUnifiedActiveDot(strokeColor: string) {
+export const STANDARD_TREND_TIMEFRAME_OPTIONS: readonly {
+  id: StandardTrendTimeframe;
+  label: StandardTrendTimeframe;
+}[] = [
+  { id: '3M', label: '3M' },
+  { id: '6M', label: '6M' },
+  { id: 'YTD', label: 'YTD' },
+  { id: '1Y', label: '1Y' },
+];
+
+/**
+ * Canonical Option D dashed hairline vertical scrub cursor for Recharts `<Tooltip cursor={...} />`.
+ */
+export const NORDIC_AREA_CURSOR = {
+  stroke: CARD_DESIGN_RULES.areaChart.cursorStroke,
+  strokeWidth: 1,
+  strokeDasharray: CARD_DESIGN_RULES.areaChart.cursorDasharray,
+} as const;
+
+/**
+ * Canonical Option D solid ink-core active dot with crisp surface cutout halo
+ * (`7px` diameter / `r=3.5` + `2px` `--pf-surface` ring), matching `WealthStatTelemetryCard`.
+ */
+export function getNordicActiveDot(
+  color: string,
+  radius = CARD_DESIGN_RULES.areaChart.activePinRadiusPx
+) {
   return {
-    r: CARD_DESIGN_RULES.chartElements.activeDotRadius,
-    stroke: strokeColor,
-    strokeWidth: CARD_DESIGN_RULES.chartElements.activeDotStrokeWidth,
-    fill: CARD_DESIGN_RULES.chartElements.activeDotFill,
+    r: radius,
+    fill: color,
+    stroke: CARD_DESIGN_RULES.areaChart.activePinHaloColor,
+    strokeWidth: CARD_DESIGN_RULES.areaChart.activePinHaloWidthPx,
   };
 }
 
+/** Backwards-compatible alias delegating to Option D `getNordicActiveDot`. */
+export function getUnifiedActiveDot(strokeColor: string) {
+  return getNordicActiveDot(strokeColor);
+}
 
+/**
+ * Computes formatted min/max edge tick strings for `<ChartEdgeMinMaxTicks>` from any series array.
+ */
+export function getEdgeMinMaxLabels(
+  values: readonly (number | null | undefined)[],
+  formatter: (val: number) => string
+): { minLabel: string | null; maxLabel: string | null } {
+  let minVal = Infinity;
+  let maxVal = -Infinity;
+  for (const raw of values) {
+    if (typeof raw === 'number' && Number.isFinite(raw)) {
+      if (raw < minVal) minVal = raw;
+      if (raw > maxVal) maxVal = raw;
+    }
+  }
+  if (!Number.isFinite(minVal) || !Number.isFinite(maxVal)) {
+    return { minLabel: null, maxLabel: null };
+  }
+  return {
+    minLabel: formatter(minVal),
+    maxLabel: formatter(maxVal),
+  };
+}

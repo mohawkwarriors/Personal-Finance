@@ -119,7 +119,7 @@ function SegmentedPillControlInner<T extends string>({
       <span
         ref={indicatorRef}
         aria-hidden="true"
-        className="absolute top-0.5 bottom-0.5 left-0 pointer-events-none z-0 rounded-[6px] bg-[var(--pf-tone-bg)] border border-[var(--pf-tone-border)]"
+        className="absolute top-0.5 bottom-0.5 left-0 pointer-events-none z-0 rounded-[6px] bg-[var(--pf-surface)] border border-[var(--pf-border-strong)] shadow-[0_1px_2px_rgba(0,0,0,0.14)]"
         style={{ opacity: 0 }}
       />
 
@@ -141,7 +141,7 @@ function SegmentedPillControlInner<T extends string>({
             className={clsx(
               'pf-pressable relative z-10 h-7 sm:h-6 px-2 sm:px-2.5 inline-flex items-center justify-center gap-1 rounded-[6px] text-[11px] sm:text-[11.5px] leading-none font-medium whitespace-nowrap cursor-pointer tabular-nums transition-colors duration-150 disabled:opacity-40 disabled:cursor-not-allowed',
               isActive
-                ? 'text-[var(--pf-tone-ink)] font-semibold'
+                ? 'text-[var(--pf-ink)] font-semibold'
                 : 'text-[var(--pf-ink-muted)] hover:text-[var(--pf-ink)]',
               buttonClassName
             )}
@@ -181,8 +181,8 @@ export interface GraphToggleChipProps {
 
 /**
  * Companion Boolean Toggle Chip for Graph Headers (e.g. `Average`, `Options`, `Tune`).
- * Locked to the exact same `h-8 sm:h-7` height, `8px` radius, and Option D Soft Tonal Tint
- * color system as `SegmentedPillControl` so adjacent controls align seamlessly.
+ * Locked to the exact same `h-8 sm:h-7` height, `8px` radius, and Option D Monochrome Elevated
+ * surface system as `SegmentedPillControl` so adjacent controls align seamlessly.
  */
 export const GraphToggleChip: React.FC<GraphToggleChipProps> = React.memo(function GraphToggleChip({
   pressed,
@@ -213,7 +213,7 @@ export const GraphToggleChip: React.FC<GraphToggleChipProps> = React.memo(functi
         'pf-pressable h-8 sm:h-7 rounded-[8px] inline-flex items-center justify-center gap-1.5 text-[11px] sm:text-[11.5px] leading-none whitespace-nowrap cursor-pointer select-none shrink-0 border transition-colors duration-150',
         iconOnly ? 'w-8 sm:w-7 px-0' : 'px-2.5',
         pressed
-          ? 'bg-[var(--pf-tone-bg)] border-[var(--pf-tone-border)] text-[var(--pf-tone-ink)] font-semibold'
+          ? 'bg-[var(--pf-surface)] border-[var(--pf-border-strong)] text-[var(--pf-ink)] font-semibold shadow-[0_1px_2px_rgba(0,0,0,0.14)]'
           : 'bg-[var(--pf-control-track)] border-transparent text-[var(--pf-ink-muted)] hover:text-[var(--pf-ink)] font-medium',
         className
       )}

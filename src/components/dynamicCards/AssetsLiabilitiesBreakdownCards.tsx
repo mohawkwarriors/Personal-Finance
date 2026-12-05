@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from 'recharts';
+import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts';
 import {
   Wallet, CreditCard, Building2, PieChart, ChevronDown, ChevronUp,
   ExternalLink, ShieldCheck, PiggyBank, LineChart, Landmark, Users, User,
@@ -10,17 +10,14 @@ import {
 } from 'lucide-react';
 import clsx from 'clsx';
 import { CardHeight, CardSize, getCardPadding, getKpiAmountOffsetClass, getKpiHeroSizeClass, normalizeDensity } from '../../layoutConfig';
-import { shouldRenderCategoryPieChart } from '../../cardDesignRules';
 import {
-  CardMetricStrip,
-  GraphToggleChip,
-  OwnerBadge,
-  SegmentedPillControl,
-  UNIFIED_CHART_CURSOR,
-  UNIFIED_CHART_GRID_PROPS,
-  UnifiedChartTooltip,
-  getUnifiedActiveDot,
-} from '../cards/CardPrimitives';
+  CARD_DESIGN_RULES,
+  shouldRenderCategoryPieChart,
+  NORDIC_AREA_CURSOR,
+  getNordicActiveDot,
+  getEdgeMinMaxLabels,
+} from '../../cardDesignRules';
+import { CardMetricStrip, ChartEdgeMinMaxTicks, GraphToggleChip, OwnerBadge, SegmentedPillControl } from '../cards/CardPrimitives';
 import { CardCategoryBreakdown, CategoryBreakdownItem } from '../cards/CardCategoryBreakdown';
 import { CurrencyDisplay } from '../CurrencyDisplay';
 import { getAccountCategory, isAssetAccount, isLiabilityAccount, CATEGORY_LABELS, OWNERSHIP_CONFIG, AccountOwnership, AccountClassificationMap } from '../../lib/accountClassification';
@@ -1005,60 +1002,57 @@ export const NetWorthProjectionCard: React.FC<NetWorthProjectionCardProps> = ({
         />
       ) : (
         <div className="w-full flex-1 min-h-0 flex flex-col justify-between gap-1">
-          <div data-chart-wave={chartReplayWave} className="w-full flex-1 min-h-[80px] relative">
-            <ResponsiveContainer width="100%" height="100%" debounce={60}>
-              <AreaChart data={dynamicProjectionData} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
-                <defs>
-                  <linearGradient id={nwProjGradId} x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="var(--pf-pos)" stopOpacity={0.32} />
-                    <stop offset="95%" stopColor="var(--pf-pos)" stopOpacity={0.02} />
-                  </linearGradient>
-                </defs>
-                <CartesianGrid {...UNIFIED_CHART_GRID_PROPS} />
-                <XAxis
-                  dataKey="year"
-                  stroke="var(--pf-border)"
-                  tick={{ fill: 'var(--pf-ink-muted)', fontSize: 11 }}
-                  axisLine={false}
-                  tickLine={false}
-                  minTickGap={24}
-                />
-                <YAxis
-                  width={48}
-                  tickCount={4}
-                  stroke="var(--pf-border)"
-                  tick={{ fill: 'var(--pf-ink-muted)', fontSize: 10 }}
-                  tickFormatter={makeCurrencyAxisFormatter(dynamicProjectionData.map((d: any) => d.value))}
-                  axisLine={false}
-                  tickLine={false}
-                />
-                <Tooltip
-                  cursor={UNIFIED_CHART_CURSOR}
-                  content={
-                    <UnifiedChartTooltip
-                      labelFormatter={(label) =>
-                        `Year ${label} (${Number(label) - currentYear === 0 ? 'Current' : `+${Number(label) - currentYear} yrs`})`
-                      }
-                      nameFormatter={() => 'Projected Net Worth'}
-                      valueFormatter={(val) => `$${Math.round(val).toLocaleString()}`}
+          {(() => {
+            const projValues = dynamicProjectionData.map((d: any) => Number(d.value) || 0);
+            const projFormatter = makeCurrencyAxisFormatter(projValues);
+            const edgeTicks = getEdgeMinMaxLabels(projValues, projFormatter);
+            return (
+              <div data-chart-wave={chartReplayWave} className="w-full flex-1 min-h-[80px] relative">
+                <ChartEdgeMinMaxTicks minLabel={edgeTicks.minLabel} maxLabel={edgeTicks.maxLabel} />
+                <ResponsiveContainer width="100%" height="100%" debounce={60}>
+                  <AreaChart data={dynamicProjectionData} margin={{ top: 8, right: 2, left: 2, bottom: 0 }}>
+                    <defs>
+                      <linearGradient id={nwProjGradId} x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stopColor="var(--pf-pos)" stopOpacity={CARD_DESIGN_RULES.areaChart.gradientTopOpacity} />
+                        <stop offset="100%" stopColor="var(--pf-pos)" stopOpacity={CARD_DESIGN_RULES.areaChart.gradientBottomOpacity} />
+                      </linearGradient>
+                    </defs>
+                    <XAxis
+                      dataKey="year"
+                      stroke="var(--pf-border)"
+                      tick={{ fill: 'var(--pf-ink-muted)', fontSize: 10 }}
+                      axisLine={false}
+                      tickLine={false}
+                      minTickGap={24}
                     />
-                  }
-                />
-                <Area
-                  isAnimationActive={false}
-                  type="monotone"
-                  dataKey="value"
-                  name="Net Worth"
-                  stroke="var(--pf-pos)"
-                  strokeWidth={2.25}
-                  fillOpacity={1}
-                  fill={`url(#${nwProjGradId})`}
-                  dot={false}
-                  activeDot={getUnifiedActiveDot('var(--pf-pos)')}
-                />
-              </AreaChart>
-            </ResponsiveContainer>
-          </div>
+                    <YAxis hide />
+                    <Tooltip
+                      cursor={NORDIC_AREA_CURSOR}
+                      contentStyle={{ backgroundColor: 'var(--pf-surface)', border: '1px solid var(--pf-border-strong)', borderRadius: '8px', color: 'var(--pf-ink)', fontSize: '11.5px' }}
+                      itemStyle={{ color: 'var(--pf-pos-ink)' }}
+                      formatter={(value: number, name: string, item: any) => [
+                        `$${value.toLocaleString()} (+${item.payload.gain > 0 ? '$' + item.payload.gain.toLocaleString() : '$0'} growth)`,
+                        'Projected Net Worth'
+                      ]}
+                      labelFormatter={(label) => `Year ${label} (${Number(label) - currentYear === 0 ? 'Current Baseline' : `${Number(label) - currentYear} yrs from now`})`}
+                    />
+                    <Area
+                      isAnimationActive={false}
+                      type="monotone"
+                      dataKey="value"
+                      name="Net Worth"
+                      stroke="var(--pf-pos)"
+                      strokeWidth={CARD_DESIGN_RULES.areaChart.primaryStrokeWidthPx}
+                      fillOpacity={1}
+                      fill={`url(#${nwProjGradId})`}
+                      dot={false}
+                      activeDot={getNordicActiveDot('var(--pf-pos)')}
+                    />
+                  </AreaChart>
+                </ResponsiveContainer>
+              </div>
+            );
+          })()}
 
           {/* Milestone Footer */}
           <div className="pt-1.5 border-t border-[var(--pf-border)] shrink-0 mt-0.5">

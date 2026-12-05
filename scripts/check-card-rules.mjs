@@ -471,26 +471,51 @@ if (hasMotionRules) {
   }
 }
 
-// Rule Q: Verify Unified Chart Design Elements (`CARD_DESIGN_RULES.chartElements`)
-const hasChartElementsRule = /chartElements:\s*\{/.test(rulesSrc);
-if (hasChartElementsRule) {
-  const chartFiles = [
-    'TrendChartCards.tsx',
-    'AccountHistoryDeepDiveCard.tsx',
-    'GoalsPlanningCards.tsx',
-    'AssetsLiabilitiesBreakdownCards.tsx',
-    'RentalPropertyCards.tsx',
-    'OverviewDynamicCards.tsx',
+// Rule Q: Verify Unified Area & Sparkline Charts (`CARD_DESIGN_RULES.areaChart` — Option D Minimalist Nordic Hairline)
+const hasAreaChartRules = /areaChart:\s*\{/.test(rulesSrc);
+if (hasAreaChartRules) {
+  const areaFiles = [
+    { name: 'WealthStatTelemetryCard.tsx', requireTimeframes: true, requireRechartsPrimitives: false },
+    { name: 'TrendChartCards.tsx', requireTimeframes: true, requireRechartsPrimitives: true },
+    { name: 'AccountHistoryDeepDiveCard.tsx', requireTimeframes: true, requireRechartsPrimitives: true },
+    { name: 'AssetsLiabilitiesBreakdownCards.tsx', requireTimeframes: false, requireRechartsPrimitives: true },
+    { name: 'OverviewDynamicCards.tsx', requireTimeframes: false, requireRechartsPrimitives: true },
+    { name: 'RentalPropertyCards.tsx', requireTimeframes: false, requireRechartsPrimitives: true },
+    { name: 'GoalsPlanningCards.tsx', requireTimeframes: false, requireRechartsPrimitives: true },
   ];
-  for (const name of chartFiles) {
-    const filePath = path.join(DYNAMIC_DIR, name);
+  for (const spec of areaFiles) {
+    const filePath = path.join(DYNAMIC_DIR, spec.name);
     const src = fs.readFileSync(filePath, 'utf8');
-    if (!src.includes('UNIFIED_CHART_CURSOR') || !src.includes('getUnifiedActiveDot') || !src.includes('UNIFIED_CHART_GRID_PROPS')) {
+    if (!src.includes('CARD_DESIGN_RULES.areaChart')) {
       addViolation(
         filePath,
         1,
-        'UNIFIED_CHART_ELEMENTS_CONTRACT',
-        `${name} must wire UNIFIED_CHART_CURSOR, UNIFIED_CHART_GRID_PROPS, and getUnifiedActiveDot() from CardPrimitives.tsx (CARD_DESIGN_RULES.chartElements).`
+        'NORDIC_AREA_CHART_CONTRACT',
+        `${spec.name} must read stroke widths and gradient wash opacities from CARD_DESIGN_RULES.areaChart.`
+      );
+    }
+    if (spec.requireTimeframes && !src.includes('STANDARD_TREND_TIMEFRAME_OPTIONS')) {
+      addViolation(
+        filePath,
+        1,
+        'UNIFORM_TREND_TIMEFRAMES',
+        `${spec.name} must use STANDARD_TREND_TIMEFRAME_OPTIONS (3M | 6M | YTD | 1Y) from cardDesignRules.ts.`
+      );
+    }
+    if (spec.requireRechartsPrimitives && (!src.includes('getNordicActiveDot') || !src.includes('ChartEdgeMinMaxTicks'))) {
+      addViolation(
+        filePath,
+        1,
+        'NORDIC_AREA_CHART_PRIMITIVES',
+        `${spec.name} must render area/line charts with getNordicActiveDot() and <ChartEdgeMinMaxTicks>.`
+      );
+    }
+    if (/activeDot=\{\{[^}]*#09090B/i.test(src)) {
+      addViolation(
+        filePath,
+        1,
+        'NO_HARDCODED_ACTIVE_DOT_FILL',
+        `${spec.name} must not hardcode dark #09090B in activeDot; use getNordicActiveDot().`
       );
     }
   }
@@ -522,7 +547,7 @@ if (hasTypographyScaleRule) {
   }
 }
 
-console.log(`\nCard Rules Check (${files.length} files scanned | showDots=${statStripShowDots} | mobileSingleColumn=${mobileSingleColumn} | categoryPieMinH=${categoryPieMinHeight} | accountAvail=${showAccountAvailableBalance} | inlineTagging=${forbidTxRowDetailPopup} | txScroll=${allowScrollableTxMonthList} | uniformGraphControls=${forbidAdHocSolidTogglePill} | sankeyNoStretch=${forbidStretchedSankeyAspectRatio} | spendTrendSpotlight=${enableSpendTrendSpotlight} | barGeometry=${hasProportionalBarGeometry} | chartPalette=${hasChartPalette} | chartElements=${hasChartElementsRule} | twoTierType=${hasTypographyScaleRule} | motion=${hasMotionRules})`);
+console.log(`\nCard Rules Check (${files.length} files scanned | showDots=${statStripShowDots} | mobileSingleColumn=${mobileSingleColumn} | categoryPieMinH=${categoryPieMinHeight} | accountAvail=${showAccountAvailableBalance} | inlineTagging=${forbidTxRowDetailPopup} | txScroll=${allowScrollableTxMonthList} | uniformGraphControls=${forbidAdHocSolidTogglePill} | sankeyNoStretch=${forbidStretchedSankeyAspectRatio} | spendTrendSpotlight=${enableSpendTrendSpotlight} | barGeometry=${hasProportionalBarGeometry} | chartPalette=${hasChartPalette} | areaChart=${hasAreaChartRules} | twoTierType=${hasTypographyScaleRule} | motion=${hasMotionRules})`);
 console.log(`  Violations: ${violations.length}`);
 if (warnings.length > 0) {
   console.log(`  Warnings:   ${warnings.length}`);

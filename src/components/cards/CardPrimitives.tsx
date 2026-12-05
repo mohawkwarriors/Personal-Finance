@@ -593,9 +593,7 @@ export interface UnifiedChartTooltipProps {
 }
 
 /**
- * Canonical Frosted Chart Tooltip (Option A — Unified Bento Telemetry).
- * Replaces clunky default Recharts tooltips (`Name : Value`) with a crisp, theme-aware popover
- * featuring colored series dots, clean alignment, and tabular numerals.
+ * Canonical Multi-Series Chart Tooltip with colored series dots, clean alignment, and tabular numerals.
  */
 export const UnifiedChartTooltip: React.FC<UnifiedChartTooltipProps> = ({
   active,
@@ -655,6 +653,65 @@ export const UnifiedChartTooltip: React.FC<UnifiedChartTooltipProps> = ({
           );
         })}
       </div>
+    </div>
+  );
+};
+
+/**
+ * Canonical Option D Right-Edge Floating Min/Max Axis Labels (`CARD_DESIGN_RULES.areaChart.edgeMinMaxTicks`).
+ * Keeps full-bleed AreaCharts visually aligned with KPI sparklines across Desktop & Mobile without
+ * wasting 48px on a left Y-axis column or cluttered horizontal gridlines.
+ */
+export const ChartEdgeMinMaxTicks: React.FC<{
+  minLabel?: string | null;
+  maxLabel?: string | null;
+  bottomOffsetClass?: string;
+  className?: string;
+}> = ({ minLabel, maxLabel, bottomOffsetClass = 'bottom-6', className }) => {
+  if (!maxLabel && !minLabel) return null;
+  return (
+    <div
+      data-edge-minmax-ticks="true"
+      aria-hidden="true"
+      className={clsx('pointer-events-none absolute inset-0 z-10', className)}
+    >
+      {maxLabel && (
+        <span className="absolute right-0.5 top-1 text-[10px] leading-none font-medium tabular-nums px-1 py-0.5 rounded-[4px] bg-[var(--pf-surface)]/85 text-[var(--pf-ink-muted)]">
+          {maxLabel}
+        </span>
+      )}
+      {minLabel && minLabel !== maxLabel && (
+        <span
+          className={clsx(
+            'absolute right-0.5 text-[10px] leading-none font-medium tabular-nums px-1 py-0.5 rounded-[4px] bg-[var(--pf-surface)]/85 text-[var(--pf-ink-muted)]',
+            bottomOffsetClass
+          )}
+        >
+          {minLabel}
+        </span>
+      )}
+    </div>
+  );
+};
+
+/**
+ * Canonical Option D Minimalist Whisper Date Chip Tooltip for single-series inline-scrubbing AreaCharts.
+ * Keeps the curve unobstructed while the card header displays the exact scrubbed balance.
+ */
+export const NordicDateChipTooltip: React.FC<{
+  active?: boolean;
+  label?: string | number;
+  payload?: any[];
+}> = ({ active, label, payload }) => {
+  if (!active || !payload || payload.length === 0) return null;
+  const text = label != null && String(label).trim() !== '' ? String(label) : '';
+  if (!text) return null;
+  return (
+    <div
+      data-nordic-date-chip="true"
+      className="px-1.5 py-0.5 rounded-[4px] bg-[var(--pf-surface)] border border-[var(--pf-border)] text-[10px] leading-tight font-medium tabular-nums text-[var(--pf-ink-muted)] shadow-sm"
+    >
+      {text}
     </div>
   );
 };

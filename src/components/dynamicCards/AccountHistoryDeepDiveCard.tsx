@@ -4,9 +4,15 @@ import {
   ChevronDown, ArrowUpRight, ArrowDownRight,
   Sparkles, Check, Building2
 } from 'lucide-react';
-import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip, CartesianGrid } from 'recharts';
+import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip } from 'recharts';
 import clsx from 'clsx';
 import { CARD_DESIGN_RULES, CardHeight, CardSize, getCardPadding, getKpiAmountOffsetClass, getKpiHeroSizeClass } from '../../layoutConfig';
+import {
+  STANDARD_TREND_TIMEFRAME_OPTIONS,
+  NORDIC_AREA_CURSOR,
+  getNordicActiveDot,
+  getEdgeMinMaxLabels,
+} from '../../cardDesignRules';
 import {
   PlotGranularity,
   PlotGranularityBar,
@@ -20,22 +26,11 @@ import {
 } from '../../lib/chartPlottingUtils';
 import { getAccountCategory, getAccountOwnership, AccountClassificationMap, AccountOwnershipMap } from '../../lib/accountClassification';
 import { SegmentedPillControl } from '../SegmentedPillControl';
-import {
-  OwnerBadge,
-  UNIFIED_CHART_CURSOR,
-  UNIFIED_CHART_GRID_PROPS,
-  UnifiedChartTooltip,
-  getUnifiedActiveDot,
-} from '../cards/CardPrimitives';
+import { OwnerBadge, ChartEdgeMinMaxTicks, NordicDateChipTooltip } from '../cards/CardPrimitives';
 import { CurrencyDisplay } from '../CurrencyDisplay';
 import { useChartReplayWave } from '../../lib/motionConfig';
 
-const DEEP_DIVE_TF_OPTIONS = [
-  { id: 'YTD' as const, label: 'YTD' },
-  { id: '3M' as const, label: '3M' },
-  { id: '6M' as const, label: '6M' },
-  { id: '1Y' as const, label: '1Y' },
-];
+const DEEP_DIVE_TF_OPTIONS = STANDARD_TREND_TIMEFRAME_OPTIONS;
 
 export interface AccountHistoryDeepDiveCardProps {
   cardId: string;
@@ -544,85 +539,75 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
         )}
       </div>
 
-      {/* Chart Canvas: CLEAN AREA CHART with live scrubbing */}
-      {!isH1 && (
-        <div
-          data-chart-wave={chartReplayWave}
-          className={clsx(
-            "w-full flex-1 min-h-0 relative",
-            isH2 ? "min-h-[72px]" : "min-h-[120px]"
-          )}
-        >
-          <ResponsiveContainer width="100%" height="100%" debounce={60}>
-            <AreaChart
-              data={trajectoryData}
-              margin={{ top: 8, right: 10, left: 0, bottom: 0 }}
-              onMouseMove={(state: any) => {
-                if (!state || state.isTooltipActive === false) return;
-                const rawIdx = state.activeTooltipIndex;
-                const idx = typeof rawIdx === 'number' ? rawIdx : Number(rawIdx);
-                const pt =
-                  state.activePayload?.[0]?.payload ??
-                  (Number.isInteger(idx) && idx >= 0 && idx < trajectoryData.length
-                    ? trajectoryData[idx]
-                    : trajectoryData.find((d) => String(d.label) === String(state.activeLabel ?? '')));
-                if (pt && typeof pt.amount === 'number') {
-                  setScrubPoint({ label: String(pt.label ?? ''), amount: pt.amount });
-                }
-              }}
-              onMouseLeave={() => setScrubPoint(null)}
-            >
-              <defs>
-                <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor={themeStroke} stopOpacity={0.26} />
-                  <stop offset="95%" stopColor={themeStroke} stopOpacity={0.0} />
-                </linearGradient>
-              </defs>
-              <CartesianGrid {...UNIFIED_CHART_GRID_PROPS} />
-              <XAxis
-                dataKey="label"
-                stroke="var(--pf-border)"
-                tick={{ fill: 'var(--pf-ink-muted)', fontSize: 10 }}
-                axisLine={false}
-                tickLine={false}
-                minTickGap={20}
-              />
-              <YAxis
-                width={48}
-                tickCount={4}
-                stroke="var(--pf-border)"
-                tick={{ fill: 'var(--pf-ink-muted)', fontSize: 10 }}
-                tickFormatter={yAxisTickFormatter}
-                axisLine={false}
-                tickLine={false}
-                domain={['auto', 'auto']}
-              />
-              <Tooltip
-                cursor={UNIFIED_CHART_CURSOR}
-                content={
-                  <UnifiedChartTooltip
-                    nameFormatter={() => 'Balance'}
-                    valueFormatter={(val) =>
-                      `$${val.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-                    }
-                  />
-                }
-              />
-              <Area
-                isAnimationActive={false}
-                type="monotone"
-                dataKey="amount"
-                stroke={themeStroke}
-                strokeWidth={2.25}
-                fillOpacity={1}
-                fill={`url(#${gradientId})`}
-                dot={false}
-                activeDot={getUnifiedActiveDot(themeStroke)}
-              />
-            </AreaChart>
-          </ResponsiveContainer>
-        </div>
-      )}
+      {/* Chart Canvas: Option D Minimalist Nordic Hairline with live inline scrubbing */}
+      {!isH1 && (() => {
+        const edgeTicks = getEdgeMinMaxLabels(
+          trajectoryData.map((d) => d.amount),
+          yAxisTickFormatter
+        );
+        return (
+          <div
+            data-chart-wave={chartReplayWave}
+            className={clsx(
+              "w-full flex-1 min-h-0 relative",
+              isH2 ? "min-h-[72px]" : "min-h-[120px]"
+            )}
+          >
+            <ChartEdgeMinMaxTicks minLabel={edgeTicks.minLabel} maxLabel={edgeTicks.maxLabel} />
+            <ResponsiveContainer width="100%" height="100%" debounce={60}>
+              <AreaChart
+                data={trajectoryData}
+                margin={{ top: 8, right: 2, left: 2, bottom: 0 }}
+                onMouseMove={(state: any) => {
+                  if (!state || state.isTooltipActive === false) return;
+                  const rawIdx = state.activeTooltipIndex;
+                  const idx = typeof rawIdx === 'number' ? rawIdx : Number(rawIdx);
+                  const pt =
+                    state.activePayload?.[0]?.payload ??
+                    (Number.isInteger(idx) && idx >= 0 && idx < trajectoryData.length
+                      ? trajectoryData[idx]
+                      : trajectoryData.find((d) => String(d.label) === String(state.activeLabel ?? '')));
+                  if (pt && typeof pt.amount === 'number') {
+                    setScrubPoint({ label: String(pt.label ?? ''), amount: pt.amount });
+                  }
+                }}
+                onMouseLeave={() => setScrubPoint(null)}
+              >
+                <defs>
+                  <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor={themeStroke} stopOpacity={CARD_DESIGN_RULES.areaChart.gradientTopOpacity} />
+                    <stop offset="100%" stopColor={themeStroke} stopOpacity={CARD_DESIGN_RULES.areaChart.gradientBottomOpacity} />
+                  </linearGradient>
+                </defs>
+                <XAxis
+                  dataKey="label"
+                  stroke="var(--pf-border)"
+                  tick={{ fill: 'var(--pf-ink-muted)', fontSize: 10 }}
+                  axisLine={false}
+                  tickLine={false}
+                  minTickGap={22}
+                />
+                <YAxis hide domain={['auto', 'auto']} />
+                <Tooltip
+                  cursor={NORDIC_AREA_CURSOR}
+                  content={<NordicDateChipTooltip />}
+                />
+                <Area
+                  isAnimationActive={false}
+                  type="monotone"
+                  dataKey="amount"
+                  stroke={themeStroke}
+                  strokeWidth={CARD_DESIGN_RULES.areaChart.primaryStrokeWidthPx}
+                  fillOpacity={1}
+                  fill={`url(#${gradientId})`}
+                  dot={false}
+                  activeDot={getNordicActiveDot(themeStroke)}
+                />
+              </AreaChart>
+            </ResponsiveContainer>
+          </div>
+        );
+      })()}
     </div>
   );
 });

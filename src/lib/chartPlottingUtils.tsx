@@ -484,7 +484,7 @@ export function buildRealBalanceSparklineSeries({
   baselineOffset = 0,
 }: {
   currentBalance: number;
-  timeframe: 'YTD' | '1Y' | 'ALL';
+  timeframe: '3M' | '6M' | 'YTD' | '1Y' | 'ALL';
   snapshots?: AccountSnapshotPoint[];
   transactions?: any[];
   reconstructFromTransactions?: boolean;
@@ -579,7 +579,11 @@ export function buildRealBalanceSparklineSeries({
 
   // Target window start date based on user-selected timeframe
   let targetStartKey = earliestRealDate;
-  if (timeframe === 'YTD') {
+  if (timeframe === '3M') {
+    targetStartKey = toDayKeyFast(subMonths(now, 3));
+  } else if (timeframe === '6M') {
+    targetStartKey = toDayKeyFast(subMonths(now, 6));
+  } else if (timeframe === 'YTD') {
     targetStartKey = toDayKeyFast(startOfYear(now));
   } else if (timeframe === '1Y') {
     targetStartKey = toDayKeyFast(subMonths(now, 12));

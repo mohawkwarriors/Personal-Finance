@@ -3,7 +3,6 @@ import { createPortal } from 'react-dom';
 import {
   Area,
   AreaChart,
-  CartesianGrid,
   ComposedChart,
   Line,
   ReferenceLine,
@@ -48,8 +47,12 @@ import {
   normalizeDensity,
 } from '../../layoutConfig';
 import {
+  CARD_DESIGN_RULES,
   getBarSegmentRadiusPx,
   getCardRowBudget,
+  NORDIC_AREA_CURSOR,
+  getNordicActiveDot,
+  getEdgeMinMaxLabels,
 } from '../../cardDesignRules';
 import {
   CardFooter,
@@ -57,12 +60,9 @@ import {
   CardHeader,
   CardHeroMetric,
   CardMetricStrip,
+  ChartEdgeMinMaxTicks,
   GraphToggleChip,
   SegmentedPillControl,
-  UNIFIED_CHART_CURSOR,
-  UNIFIED_CHART_GRID_PROPS,
-  UnifiedChartTooltip,
-  getUnifiedActiveDot,
 } from '../cards/CardPrimitives';
 import {
   CardCategoryBreakdown,
@@ -960,84 +960,83 @@ export const GoalsFreedomTargetCard: React.FC<GoalsCardSharedProps> = ({
             ]}
           />
 
-          {cardHeight >= 3 && (
-            <div className="flex-1 min-h-[110px] w-full mt-2">
-              <ResponsiveContainer width="100%" height="100%" debounce={60}>
-                <ComposedChart data={chartData} margin={{ top: 8, right: 10, left: 2, bottom: 0 }}>
-                  <defs>
-                    <linearGradient id={bridgeGradId} x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="var(--pf-pos)" stopOpacity={0.26} />
-                      <stop offset="95%" stopColor="var(--pf-pos)" stopOpacity={0.01} />
-                    </linearGradient>
-                  </defs>
-                  <CartesianGrid {...UNIFIED_CHART_GRID_PROPS} />
-                  <XAxis
-                    dataKey="label"
-                    tick={{ fill: 'var(--pf-ink-muted)', fontSize: 10 }}
-                    axisLine={false}
-                    tickLine={false}
-                    minTickGap={24}
-                  />
-                  <YAxis
-                    tick={{ fill: 'var(--pf-ink-muted)', fontSize: 10 }}
-                    tickCount={4}
-                    axisLine={false}
-                    tickLine={false}
-                    tickFormatter={(v) => formatCompactMoney(Number(v))}
-                    width={58}
-                  />
-                  <Tooltip
-                    cursor={UNIFIED_CHART_CURSOR}
-                    content={
-                      <UnifiedChartTooltip
-                        nameFormatter={(name) =>
-                          name === 'projected'
-                            ? 'Projected Investable'
-                            : name === 'targetLine'
-                              ? 'Target Corpus'
-                              : 'Est. Monthly Passive'
-                        }
-                        valueFormatter={(value, name) =>
-                          name === 'passiveMo'
-                            ? `${formatCompactMoney(Number(value))}/mo`
-                            : formatCompactMoney(Number(value))
-                        }
-                      />
-                    }
-                  />
-                  <ReferenceLine
-                    y={Math.round(lt.requiredCorpusDisplay)}
-                    stroke="var(--pf-ochre)"
-                    strokeDasharray="5 4"
-                    strokeWidth={1.5}
-                  />
-                  {simulation.milestoneMarkers.slice(0, 4).map((mk) => {
-                    const mkLabel = lt.horizonMode === 'by_age' ? `Age ${Math.round(mk.age)}` : `${mk.year}`;
-                    return (
-                      <ReferenceLine
-                        key={`${mk.monthKey}_${mk.label}`}
-                        x={mkLabel}
-                        stroke="var(--pf-accent)"
-                        strokeDasharray="2 3"
-                        strokeOpacity={0.65}
-                      />
-                    );
-                  })}
-                  <Area
-                    type="monotone"
-                    dataKey="projected"
-                    name="projected"
-                    stroke="var(--pf-pos)"
-                    strokeWidth={2.25}
-                    fill={`url(#${bridgeGradId})`}
-                    dot={false}
-                    activeDot={getUnifiedActiveDot('var(--pf-pos)')}
-                    isAnimationActive={false}
-                  />
-                </ComposedChart>
-              </ResponsiveContainer>
-            </div>
-          )}
+          {cardHeight >= 3 && (() => {
+            const bridgeEdgeTicks = getEdgeMinMaxLabels(
+              chartData.map((d) => d.projected),
+              (v) => formatCompactMoney(v)
+            );
+            return (
+              <div className="flex-1 min-h-[110px] w-full mt-2 relative">
+                <ChartEdgeMinMaxTicks minLabel={bridgeEdgeTicks.minLabel} maxLabel={bridgeEdgeTicks.maxLabel} />
+                <ResponsiveContainer width="100%" height="100%" debounce={60}>
+                  <ComposedChart data={chartData} margin={{ top: 8, right: 2, left: 2, bottom: 0 }}>
+                    <defs>
+                      <linearGradient id={bridgeGradId} x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stopColor="var(--pf-pos)" stopOpacity={CARD_DESIGN_RULES.areaChart.gradientTopOpacity} />
+                        <stop offset="100%" stopColor="var(--pf-pos)" stopOpacity={CARD_DESIGN_RULES.areaChart.gradientBottomOpacity} />
+                      </linearGradient>
+                    </defs>
+                    <XAxis
+                      dataKey="label"
+                      tick={{ fill: 'var(--pf-ink-muted)', fontSize: 10 }}
+                      axisLine={false}
+                      tickLine={false}
+                      minTickGap={24}
+                    />
+                    <YAxis hide />
+                    <Tooltip
+                      cursor={NORDIC_AREA_CURSOR}
+                      contentStyle={{
+                        backgroundColor: 'var(--pf-surface)',
+                        border: '1px solid var(--pf-border-strong)',
+                        borderRadius: '8px',
+                        fontSize: '11px',
+                        color: 'var(--pf-ink)',
+                      }}
+                      formatter={(value: any, name: any) => [
+                        name === 'passiveMo'
+                          ? `${formatCompactMoney(Number(value))}/mo`
+                          : formatCompactMoney(Number(value)),
+                        name === 'projected'
+                          ? 'Projected Investable'
+                          : name === 'targetLine'
+                            ? 'Target Corpus'
+                            : 'Est. Monthly Passive',
+                      ]}
+                    />
+                    <ReferenceLine
+                      y={Math.round(lt.requiredCorpusDisplay)}
+                      stroke="var(--pf-ochre)"
+                      strokeDasharray="5 4"
+                      strokeWidth={1.5}
+                    />
+                    {simulation.milestoneMarkers.slice(0, 4).map((mk) => {
+                      const mkLabel = lt.horizonMode === 'by_age' ? `Age ${Math.round(mk.age)}` : `${mk.year}`;
+                      return (
+                        <ReferenceLine
+                          key={`${mk.monthKey}_${mk.label}`}
+                          x={mkLabel}
+                          stroke="var(--pf-accent)"
+                          strokeDasharray="2 3"
+                          strokeOpacity={0.65}
+                        />
+                      );
+                    })}
+                    <Area
+                      type="monotone"
+                      dataKey="projected"
+                      stroke="var(--pf-pos)"
+                      strokeWidth={CARD_DESIGN_RULES.areaChart.primaryStrokeWidthPx}
+                      fill={`url(#${bridgeGradId})`}
+                      dot={false}
+                      activeDot={getNordicActiveDot('var(--pf-pos)')}
+                      isAnimationActive={false}
+                    />
+                  </ComposedChart>
+                </ResponsiveContainer>
+              </div>
+            );
+          })()}
 
           <CardFooter
             density={layoutDensity}
@@ -1160,75 +1159,102 @@ export const GoalsProjectionTrajectoryCard: React.FC<GoalsCardSharedProps> = ({
         </div>
       ) : (
         <>
-          <div className="flex-1 min-h-[110px] w-full mt-2">
-            <ResponsiveContainer width="100%" height="100%" debounce={60}>
-              {mode === 'wealth' ? (
-                <AreaChart data={chartData} margin={{ top: 6, right: 8, left: 2, bottom: 0 }}>
-                  <CartesianGrid {...UNIFIED_CHART_GRID_PROPS} />
-                  <XAxis dataKey="label" tick={{ fill: 'var(--pf-ink-muted)', fontSize: 10 }} axisLine={false} tickLine={false} minTickGap={24} />
-                  <YAxis tick={{ fill: 'var(--pf-ink-muted)', fontSize: 10 }} tickCount={4} axisLine={false} tickLine={false} tickFormatter={(v) => formatCompactMoney(Number(v))} width={56} />
-                  <Tooltip
-                    cursor={UNIFIED_CHART_CURSOR}
-                    content={
-                      <UnifiedChartTooltip
-                        nameFormatter={(name) =>
-                          name === 'cash' ? 'Cash / HYSA' : name === 'taxable' ? 'Taxable' : 'Retirement'
-                        }
-                        valueFormatter={(value) => formatCompactMoney(Number(value))}
+          {(() => {
+            const trajVals =
+              mode === 'wealth'
+                ? chartData.map((d) => (Number(d.cash) || 0) + (Number(d.taxable) || 0) + (Number(d.retirement) || 0))
+                : mode === 'cashflow'
+                  ? chartData.flatMap((d) => [Number(d.income) || 0, Number(d.expenses) || 0])
+                  : chartData.flatMap((d) => [
+                      Number(d.conservative) || 0,
+                      Number(d.baseline) || 0,
+                      Number(d.stretch) || 0,
+                      Number(d.active) || 0,
+                    ]);
+            const trajTicks = getEdgeMinMaxLabels(trajVals, (v) =>
+              mode === 'cashflow' ? `${formatCompactMoney(v)}/mo` : formatCompactMoney(v)
+            );
+            return (
+              <div className="flex-1 min-h-[110px] w-full mt-2 relative">
+                <ChartEdgeMinMaxTicks minLabel={trajTicks.minLabel} maxLabel={trajTicks.maxLabel} />
+                <ResponsiveContainer width="100%" height="100%" debounce={60}>
+                  {mode === 'wealth' ? (
+                    <AreaChart data={chartData} margin={{ top: 8, right: 2, left: 2, bottom: 0 }}>
+                      <XAxis dataKey="label" tick={{ fill: 'var(--pf-ink-muted)', fontSize: 10 }} axisLine={false} tickLine={false} minTickGap={24} />
+                      <YAxis hide />
+                      <Tooltip
+                        cursor={NORDIC_AREA_CURSOR}
+                        contentStyle={{
+                          backgroundColor: 'var(--pf-surface)',
+                          border: '1px solid var(--pf-border-strong)',
+                          borderRadius: '8px',
+                          fontSize: '11px',
+                          color: 'var(--pf-ink)',
+                        }}
+                        formatter={(value: any, name: any) => [
+                          formatCompactMoney(Number(value)),
+                          name === 'cash' ? 'Cash / HYSA' : name === 'taxable' ? 'Taxable' : 'Retirement',
+                        ]}
                       />
-                    }
-                  />
-                  <Area type="monotone" dataKey="cash" name="cash" stackId="1" stroke="#64B88E" strokeWidth={2} fill="#64B88E" fillOpacity={0.28} dot={false} activeDot={getUnifiedActiveDot('#64B88E')} isAnimationActive={false} />
-                  <Area type="monotone" dataKey="taxable" name="taxable" stackId="1" stroke="#5C9CE6" strokeWidth={2} fill="#5C9CE6" fillOpacity={0.28} dot={false} activeDot={getUnifiedActiveDot('#5C9CE6')} isAnimationActive={false} />
-                  <Area type="monotone" dataKey="retirement" name="retirement" stackId="1" stroke="#9B82C9" strokeWidth={2} fill="#9B82C9" fillOpacity={0.28} dot={false} activeDot={getUnifiedActiveDot('#9B82C9')} isAnimationActive={false} />
-                </AreaChart>
-              ) : mode === 'cashflow' ? (
-                <ComposedChart data={chartData} margin={{ top: 6, right: 8, left: 2, bottom: 0 }}>
-                  <CartesianGrid {...UNIFIED_CHART_GRID_PROPS} />
-                  <XAxis dataKey="label" tick={{ fill: 'var(--pf-ink-muted)', fontSize: 10 }} axisLine={false} tickLine={false} minTickGap={24} />
-                  <YAxis tick={{ fill: 'var(--pf-ink-muted)', fontSize: 10 }} tickCount={4} axisLine={false} tickLine={false} tickFormatter={(v) => formatCompactMoney(Number(v))} width={56} />
-                  <Tooltip
-                    cursor={UNIFIED_CHART_CURSOR}
-                    content={
-                      <UnifiedChartTooltip
-                        nameFormatter={(name) => (name === 'income' ? 'Projected Income' : 'Projected Spend')}
-                        valueFormatter={(value) => `${formatCompactMoney(Number(value))}/mo`}
+                      <Area type="monotone" dataKey="cash" stackId="1" stroke="#64B88E" strokeWidth={CARD_DESIGN_RULES.areaChart.secondaryStrokeWidthPx} fill="#64B88E" fillOpacity={CARD_DESIGN_RULES.areaChart.gradientTopOpacity} dot={false} activeDot={getNordicActiveDot('#64B88E')} isAnimationActive={false} />
+                      <Area type="monotone" dataKey="taxable" stackId="1" stroke="#5C9CE6" strokeWidth={CARD_DESIGN_RULES.areaChart.secondaryStrokeWidthPx} fill="#5C9CE6" fillOpacity={CARD_DESIGN_RULES.areaChart.gradientTopOpacity} dot={false} activeDot={getNordicActiveDot('#5C9CE6')} isAnimationActive={false} />
+                      <Area type="monotone" dataKey="retirement" stackId="1" stroke="#9B82C9" strokeWidth={CARD_DESIGN_RULES.areaChart.secondaryStrokeWidthPx} fill="#9B82C9" fillOpacity={CARD_DESIGN_RULES.areaChart.gradientTopOpacity} dot={false} activeDot={getNordicActiveDot('#9B82C9')} isAnimationActive={false} />
+                    </AreaChart>
+                  ) : mode === 'cashflow' ? (
+                    <ComposedChart data={chartData} margin={{ top: 8, right: 2, left: 2, bottom: 0 }}>
+                      <XAxis dataKey="label" tick={{ fill: 'var(--pf-ink-muted)', fontSize: 10 }} axisLine={false} tickLine={false} minTickGap={24} />
+                      <YAxis hide />
+                      <Tooltip
+                        cursor={NORDIC_AREA_CURSOR}
+                        contentStyle={{
+                          backgroundColor: 'var(--pf-surface)',
+                          border: '1px solid var(--pf-border-strong)',
+                          borderRadius: '8px',
+                          fontSize: '11px',
+                          color: 'var(--pf-ink)',
+                        }}
+                        formatter={(value: any, name: any) => [
+                          `${formatCompactMoney(Number(value))}/mo`,
+                          name === 'income' ? 'Projected Income' : 'Projected Spend',
+                        ]}
                       />
-                    }
-                  />
-                  <Area type="monotone" dataKey="income" name="income" stroke="var(--pf-pos)" fill="var(--pf-pos)" fillOpacity={0.14} strokeWidth={2.25} dot={false} activeDot={getUnifiedActiveDot('var(--pf-pos)')} isAnimationActive={false} />
-                  <Line type="monotone" dataKey="expenses" name="expenses" stroke="var(--pf-neg)" strokeWidth={2} dot={false} activeDot={getUnifiedActiveDot('var(--pf-neg)')} isAnimationActive={false} />
-                </ComposedChart>
-              ) : (
-                <ComposedChart data={chartData} margin={{ top: 6, right: 8, left: 2, bottom: 0 }}>
-                  <CartesianGrid {...UNIFIED_CHART_GRID_PROPS} />
-                  <XAxis dataKey="label" tick={{ fill: 'var(--pf-ink-muted)', fontSize: 10 }} axisLine={false} tickLine={false} minTickGap={24} />
-                  <YAxis tick={{ fill: 'var(--pf-ink-muted)', fontSize: 10 }} tickCount={4} axisLine={false} tickLine={false} tickFormatter={(v) => formatCompactMoney(Number(v))} width={56} />
-                  <Tooltip
-                    cursor={UNIFIED_CHART_CURSOR}
-                    content={
-                      <UnifiedChartTooltip
-                        nameFormatter={(name) =>
+                      <Area type="monotone" dataKey="income" stroke="var(--pf-pos)" fill="var(--pf-pos)" fillOpacity={CARD_DESIGN_RULES.areaChart.gradientTopOpacity} strokeWidth={CARD_DESIGN_RULES.areaChart.primaryStrokeWidthPx} dot={false} activeDot={getNordicActiveDot('var(--pf-pos)')} isAnimationActive={false} />
+                      <Line type="monotone" dataKey="expenses" stroke="var(--pf-neg)" strokeWidth={CARD_DESIGN_RULES.areaChart.primaryStrokeWidthPx} dot={false} activeDot={getNordicActiveDot('var(--pf-neg)')} isAnimationActive={false} />
+                    </ComposedChart>
+                  ) : (
+                    <ComposedChart data={chartData} margin={{ top: 8, right: 2, left: 2, bottom: 0 }}>
+                      <XAxis dataKey="label" tick={{ fill: 'var(--pf-ink-muted)', fontSize: 10 }} axisLine={false} tickLine={false} minTickGap={24} />
+                      <YAxis hide />
+                      <Tooltip
+                        cursor={NORDIC_AREA_CURSOR}
+                        contentStyle={{
+                          backgroundColor: 'var(--pf-surface)',
+                          border: '1px solid var(--pf-border-strong)',
+                          borderRadius: '8px',
+                          fontSize: '11px',
+                          color: 'var(--pf-ink)',
+                        }}
+                        formatter={(value: any, name: any) => [
+                          formatCompactMoney(Number(value)),
                           name === 'conservative'
                             ? 'Conservative'
                             : name === 'baseline'
                               ? 'Baseline'
                               : name === 'stretch'
                                 ? 'Stretch'
-                                : 'Active What-If'
-                        }
-                        valueFormatter={(value) => formatCompactMoney(Number(value))}
+                                : 'Active What-If',
+                        ]}
                       />
-                    }
-                  />
-                  <Line type="monotone" dataKey="conservative" name="conservative" stroke="var(--pf-ochre)" strokeWidth={1.5} strokeDasharray="4 3" dot={false} activeDot={getUnifiedActiveDot('var(--pf-ochre)')} isAnimationActive={false} />
-                  <Line type="monotone" dataKey="baseline" name="baseline" stroke="var(--pf-ink-muted)" strokeWidth={1.5} dot={false} activeDot={getUnifiedActiveDot('var(--pf-ink-muted)')} isAnimationActive={false} />
-                  <Line type="monotone" dataKey="stretch" name="stretch" stroke="var(--pf-pos)" strokeWidth={1.5} strokeDasharray="4 3" dot={false} activeDot={getUnifiedActiveDot('var(--pf-pos)')} isAnimationActive={false} />
-                  <Line type="monotone" dataKey="active" name="active" stroke="var(--pf-accent)" strokeWidth={2.25} dot={false} activeDot={getUnifiedActiveDot('var(--pf-accent)')} isAnimationActive={false} />
-                </ComposedChart>
-              )}
-            </ResponsiveContainer>
-          </div>
+                      <Line type="monotone" dataKey="conservative" stroke="var(--pf-ochre)" strokeWidth={CARD_DESIGN_RULES.areaChart.secondaryStrokeWidthPx} strokeDasharray="4 3" dot={false} activeDot={getNordicActiveDot('var(--pf-ochre)')} isAnimationActive={false} />
+                      <Line type="monotone" dataKey="baseline" stroke="var(--pf-ink-muted)" strokeWidth={CARD_DESIGN_RULES.areaChart.secondaryStrokeWidthPx} dot={false} activeDot={getNordicActiveDot('var(--pf-ink-muted)')} isAnimationActive={false} />
+                      <Line type="monotone" dataKey="stretch" stroke="var(--pf-pos)" strokeWidth={CARD_DESIGN_RULES.areaChart.secondaryStrokeWidthPx} strokeDasharray="4 3" dot={false} activeDot={getNordicActiveDot('var(--pf-pos)')} isAnimationActive={false} />
+                      <Line type="monotone" dataKey="active" stroke="var(--pf-accent)" strokeWidth={CARD_DESIGN_RULES.areaChart.primaryStrokeWidthPx} dot={false} activeDot={getNordicActiveDot('var(--pf-accent)')} isAnimationActive={false} />
+                    </ComposedChart>
+                  )}
+                </ResponsiveContainer>
+              </div>
+            );
+          })()}
           <CardFooter
             density={layoutDensity}
             left={

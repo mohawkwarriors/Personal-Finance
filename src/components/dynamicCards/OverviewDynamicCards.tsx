@@ -3,7 +3,7 @@ import {
   HeartPulse, Gauge, Percent, Flame, ShieldCheck,
   CheckCircle2, ArrowUpRight
 } from 'lucide-react';
-import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, BarChart, Bar, CartesianGrid } from 'recharts';
+import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, BarChart, Bar } from 'recharts';
 import clsx from 'clsx';
 import { CardHeight, CardSize, getCardPadding } from '../../layoutConfig';
 import { loadRentalProperties } from '../../lib/rentalStorage';
@@ -15,13 +15,14 @@ import {
 } from '../../lib/transactionUtils';
 import { getAccountCategory, isAssetAccount, isLiabilityAccount, getRealBankAssets, getRealBankLiabilities } from '../../lib/accountClassification';
 import { makeCurrencyAxisFormatter } from '../../lib/chartPlottingUtils';
-import { UNIFIED_BAR_RADIUS_TUPLE } from '../../cardDesignRules';
 import {
-  CardProgressBar,
-  UNIFIED_CHART_CURSOR,
-  UNIFIED_CHART_GRID_PROPS,
-  getUnifiedActiveDot,
-} from '../cards/CardPrimitives';
+  CARD_DESIGN_RULES,
+  UNIFIED_BAR_RADIUS_TUPLE,
+  NORDIC_AREA_CURSOR,
+  getNordicActiveDot,
+  getEdgeMinMaxLabels,
+} from '../../cardDesignRules';
+import { CardProgressBar, ChartEdgeMinMaxTicks } from '../cards/CardPrimitives';
 
 interface CardProps {
   cardHeight: CardHeight;
@@ -190,9 +191,8 @@ export const FinancialHealthScoreCard: React.FC<CardProps> = ({
           <div className="w-full h-[155px] md:h-auto md:flex-1 md:min-h-[100px] relative">
             <ResponsiveContainer width="100%" height="100%" debounce={60}>
               <BarChart data={pillarData} margin={{ top: 5, right: 5, bottom: 0, left: 0 }}>
-                <CartesianGrid {...UNIFIED_CHART_GRID_PROPS} />
-                <XAxis dataKey="name" tick={{ fill: 'var(--pf-ink-muted)', fontSize: 10 }} axisLine={false} tickLine={false} />
-                <YAxis width={36} tickCount={4} domain={[0, 100]} tick={{ fill: 'var(--pf-ink-muted)', fontSize: 9 }} axisLine={false} tickLine={false} />
+                <XAxis dataKey="name" tick={{ fill: '#A1A1AA', fontSize: 10 }} axisLine={false} tickLine={false} />
+                <YAxis width={36} domain={[0, 100]} tick={{ fill: '#71717A', fontSize: 9 }} axisLine={false} tickLine={false} />
                 <Tooltip cursor={false} content={<CustomTooltip suffix="/100" />} />
                 <Bar dataKey="score" name="Score" fill="var(--pf-pos)" radius={UNIFIED_BAR_RADIUS_TUPLE} activeBar isAnimationActive={false} />
                 <Bar dataKey="benchmark" name="Benchmark" fill="var(--pf-chart-benchmark)" radius={UNIFIED_BAR_RADIUS_TUPLE} activeBar isAnimationActive={false} />
@@ -356,18 +356,26 @@ export const BudgetPacingMeterCard: React.FC<CardProps> = ({
             <span className="truncate">Spend Pacing vs Linear Timeline</span>
             <span className="text-emerald-400 font-semibold shrink-0">${remainingAllowance.toLocaleString(undefined, { maximumFractionDigits: 0 })} left</span>
           </div>
-          <div className="w-full h-[155px] md:h-auto md:flex-1 md:min-h-[100px] relative">
-            <ResponsiveContainer width="100%" height="100%" debounce={60}>
-              <AreaChart data={pacingData} margin={{ top: 5, right: 5, bottom: 0, left: 0 }}>
-                <CartesianGrid {...UNIFIED_CHART_GRID_PROPS} />
-                <XAxis dataKey="day" tick={{ fill: 'var(--pf-ink-muted)', fontSize: 10 }} axisLine={false} tickLine={false} />
-                <YAxis width={44} tickCount={4} tick={{ fill: 'var(--pf-ink-muted)', fontSize: 9 }} tickFormatter={pacingYAxisFormatter} axisLine={false} tickLine={false} />
-                <Tooltip cursor={UNIFIED_CHART_CURSOR} content={<CustomTooltip prefix="$" />} />
-                <Area type="monotone" dataKey="budget" name="Budget Pace" stroke="var(--pf-ink-muted)" strokeDasharray="3 3" strokeWidth={1.5} fill="transparent" dot={false} activeDot={getUnifiedActiveDot('var(--pf-ink-muted)')} isAnimationActive={false} />
-                <Area type="monotone" dataKey="spend" name="Actual Spend" stroke="#9B82C9" strokeWidth={2.25} fill="#9B82C9" fillOpacity={0.2} dot={false} activeDot={getUnifiedActiveDot('#9B82C9')} isAnimationActive={false} />
-              </AreaChart>
-            </ResponsiveContainer>
-          </div>
+          {(() => {
+            const edgeTicks = getEdgeMinMaxLabels(
+              pacingData.flatMap((d) => [d.spend, d.budget]),
+              pacingYAxisFormatter
+            );
+            return (
+              <div className="w-full h-[155px] md:h-auto md:flex-1 md:min-h-[100px] relative">
+                <ChartEdgeMinMaxTicks minLabel={edgeTicks.minLabel} maxLabel={edgeTicks.maxLabel} />
+                <ResponsiveContainer width="100%" height="100%" debounce={60}>
+                  <AreaChart data={pacingData} margin={{ top: 8, right: 2, bottom: 0, left: 2 }}>
+                    <XAxis dataKey="day" tick={{ fill: 'var(--pf-ink-muted)', fontSize: 10 }} axisLine={false} tickLine={false} />
+                    <YAxis hide />
+                    <Tooltip cursor={NORDIC_AREA_CURSOR} content={<CustomTooltip prefix="$" />} />
+                    <Area type="monotone" dataKey="budget" name="Budget Pace" stroke="var(--pf-ink-muted)" strokeWidth={CARD_DESIGN_RULES.areaChart.secondaryStrokeWidthPx} strokeDasharray="3 3" fill="transparent" dot={false} isAnimationActive={false} />
+                    <Area type="monotone" dataKey="spend" name="Actual Spend" stroke="#9B82C9" strokeWidth={CARD_DESIGN_RULES.areaChart.primaryStrokeWidthPx} fill="#9B82C9" fillOpacity={CARD_DESIGN_RULES.areaChart.gradientTopOpacity} dot={false} activeDot={getNordicActiveDot('#9B82C9')} isAnimationActive={false} />
+                  </AreaChart>
+                </ResponsiveContainer>
+              </div>
+            );
+          })()}
         </div>
       )}
 

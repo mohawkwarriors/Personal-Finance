@@ -21,16 +21,14 @@ import {
 } from 'recharts';
 import clsx from 'clsx';
 import { CardHeight, CardSize, getCardPadding, getKpiAmountOffsetClass, getKpiHeroSizeClass, normalizeDensity } from '../../layoutConfig';
-import { UNIFIED_BAR_RADIUS_TUPLE } from '../../cardDesignRules';
 import {
-  CardMetricStrip,
-  CardProgressBar,
-  SegmentedPillControl,
-  UNIFIED_CHART_CURSOR,
-  UNIFIED_CHART_GRID_PROPS,
-  UnifiedChartTooltip,
-  getUnifiedActiveDot,
-} from '../cards/CardPrimitives';
+  CARD_DESIGN_RULES,
+  UNIFIED_BAR_RADIUS_TUPLE,
+  NORDIC_AREA_CURSOR,
+  getNordicActiveDot,
+  getEdgeMinMaxLabels,
+} from '../../cardDesignRules';
+import { CardMetricStrip, CardProgressBar, ChartEdgeMinMaxTicks, SegmentedPillControl } from '../cards/CardPrimitives';
 import { CurrencyDisplay } from '../CurrencyDisplay';
 import { RentalProperty, MaintenanceExpense, PropertyUpgrade, RentalCalculations } from '../../types/rental';
 import { calculateRentalMetrics } from '../../lib/rentalStorage';
@@ -1833,36 +1831,36 @@ export function RentalCashflowTrendCard({
 
       {/* Responsive Graph Container */}
       <div data-chart-wave={cashflowChartWave} className="w-full flex-1 min-h-[84px] md:min-h-[72px] mt-1 relative">
+        {chartType === 'area' && (() => {
+          const cfVals = chartData.map((d) => d.netCashFlow);
+          const cfFormatter = makeCurrencyAxisFormatter(cfVals);
+          const edgeTicks = getEdgeMinMaxLabels(cfVals, cfFormatter);
+          return <ChartEdgeMinMaxTicks minLabel={edgeTicks.minLabel} maxLabel={edgeTicks.maxLabel} />;
+        })()}
         <ResponsiveContainer width="100%" height="100%" debounce={60}>
           {chartType === 'area' ? (
-            <AreaChart data={chartData} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+            <AreaChart data={chartData} margin={{ top: 8, right: 2, left: 2, bottom: 0 }}>
               <defs>
                 <linearGradient id={cashflowGradId} x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="var(--pf-pos)" stopOpacity={0.35} />
-                  <stop offset="95%" stopColor="var(--pf-pos)" stopOpacity={0.0} />
+                  <stop offset="0%" stopColor="var(--pf-pos)" stopOpacity={CARD_DESIGN_RULES.areaChart.gradientTopOpacity} />
+                  <stop offset="100%" stopColor="var(--pf-pos)" stopOpacity={CARD_DESIGN_RULES.areaChart.gradientBottomOpacity} />
                 </linearGradient>
               </defs>
-              <CartesianGrid {...UNIFIED_CHART_GRID_PROPS} />
               <XAxis dataKey="month" stroke="var(--pf-ink-muted)" fontSize={10} tickLine={false} axisLine={false} minTickGap={22} />
-              <YAxis
-                width={48}
-                tickCount={4}
-                stroke="var(--pf-ink-muted)"
-                fontSize={10}
-                tickLine={false}
-                axisLine={false}
-                tickFormatter={makeCurrencyAxisFormatter(chartData.map(d => d.netCashFlow))}
-              />
+              <YAxis hide />
               <Tooltip
-                cursor={UNIFIED_CHART_CURSOR}
-                content={
-                  <UnifiedChartTooltip
-                    nameFormatter={(name) =>
-                      name === 'netCashFlow' ? 'Net Cash Flow' : name === 'grossRent' ? 'Gross Rent' : 'Expenses'
-                    }
-                    valueFormatter={(val) => `$${Math.round(val).toLocaleString()}`}
-                  />
-                }
+                cursor={NORDIC_AREA_CURSOR}
+                contentStyle={{
+                  backgroundColor: 'var(--pf-surface)',
+                  borderRadius: '8px',
+                  border: '1px solid var(--pf-border-strong)',
+                  color: 'var(--pf-ink)',
+                  fontSize: '11.5px',
+                }}
+                formatter={(value: number, name: string) => [
+                  `$${value.toLocaleString()}`,
+                  name === 'netCashFlow' ? 'Net Cash Flow' : name === 'grossRent' ? 'Gross Rent' : 'Expenses',
+                ]}
               />
               <Area
                 isAnimationActive={false}
@@ -1870,20 +1868,19 @@ export function RentalCashflowTrendCard({
                 dataKey="netCashFlow"
                 name="Net Cash Flow"
                 stroke="var(--pf-pos)"
-                strokeWidth={2.25}
+                strokeWidth={CARD_DESIGN_RULES.areaChart.primaryStrokeWidthPx}
                 fillOpacity={1}
                 fill={`url(#${cashflowGradId})`}
                 dot={false}
-                activeDot={getUnifiedActiveDot('var(--pf-pos)')}
+                activeDot={getNordicActiveDot('var(--pf-pos)')}
               />
             </AreaChart>
           ) : (
             <BarChart data={chartData} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-              <CartesianGrid {...UNIFIED_CHART_GRID_PROPS} />
+              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--pf-border)" />
               <XAxis dataKey="month" stroke="var(--pf-ink-muted)" fontSize={10} tickLine={false} axisLine={false} minTickGap={22} />
               <YAxis
                 width={48}
-                tickCount={4}
                 stroke="var(--pf-ink-muted)"
                 fontSize={10}
                 tickLine={false}
@@ -1892,11 +1889,14 @@ export function RentalCashflowTrendCard({
               />
               <Tooltip
                 cursor={false}
-                content={
-                  <UnifiedChartTooltip
-                    valueFormatter={(val) => `$${Math.round(val).toLocaleString()}`}
-                  />
-                }
+                contentStyle={{
+                  backgroundColor: 'var(--pf-surface)',
+                  borderRadius: '10px',
+                  border: '1px solid var(--pf-border-strong)',
+                  color: 'var(--pf-ink)',
+                  fontSize: '12px',
+                }}
+                formatter={(value: number) => [`$${value.toLocaleString()}`]}
               />
               <Bar dataKey="grossRent" name="Gross Rent" fill="var(--pf-pos)" radius={UNIFIED_BAR_RADIUS_TUPLE} maxBarSize={14} activeBar isAnimationActive={false} />
               <Bar dataKey="expenses" name="Expenses" fill="var(--pf-neg)" radius={UNIFIED_BAR_RADIUS_TUPLE} maxBarSize={14} activeBar isAnimationActive={false} />
@@ -2097,77 +2097,78 @@ export function RentalEquityOverTimeCard({
       )}
 
       {/* Chart Canvas */}
-      <div data-chart-wave={equityChartWave} className="w-full flex-1 min-h-[84px] md:min-h-[72px] mt-1 relative">
-        <ResponsiveContainer width="100%" height="100%" debounce={60}>
-          <AreaChart data={projectionData} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-            <defs>
-              <linearGradient id={equityGradId} x1="0" y1="0" x2="0" y2="1">
-                <stop offset="5%" stopColor="var(--pf-accent)" stopOpacity={0.26} />
-                <stop offset="95%" stopColor="var(--pf-accent)" stopOpacity={0.01} />
-              </linearGradient>
-              <linearGradient id={loanGradId} x1="0" y1="0" x2="0" y2="1">
-                <stop offset="5%" stopColor="var(--pf-neg)" stopOpacity={0.22} />
-                <stop offset="95%" stopColor="var(--pf-neg)" stopOpacity={0.01} />
-              </linearGradient>
-            </defs>
-            <CartesianGrid {...UNIFIED_CHART_GRID_PROPS} />
-            <XAxis dataKey="year" stroke="var(--pf-border)" tick={{ fill: 'var(--pf-ink-muted)', fontSize: 10 }} tickLine={false} axisLine={false} minTickGap={24} />
-            <YAxis
-              width={48}
-              tickCount={4}
-              stroke="var(--pf-border)"
-              tick={{ fill: 'var(--pf-ink-muted)', fontSize: 10 }}
-              tickLine={false}
-              axisLine={false}
-              tickFormatter={equityYAxisFormatter}
-            />
-            <Tooltip
-              cursor={UNIFIED_CHART_CURSOR}
-              content={
-                <UnifiedChartTooltip
-                  nameFormatter={(name) =>
+      {(() => {
+        const eqVals = projectionData.flatMap((d) =>
+          !isCash && currentLoan > 0 ? [d.equity, d.loanBalance] : [d.equity]
+        );
+        const edgeTicks = getEdgeMinMaxLabels(eqVals, equityYAxisFormatter);
+        return (
+          <div data-chart-wave={equityChartWave} className="w-full flex-1 min-h-[84px] md:min-h-[72px] mt-1 relative">
+            <ChartEdgeMinMaxTicks minLabel={edgeTicks.minLabel} maxLabel={edgeTicks.maxLabel} />
+            <ResponsiveContainer width="100%" height="100%" debounce={60}>
+              <AreaChart data={projectionData} margin={{ top: 8, right: 2, left: 2, bottom: 0 }}>
+                <defs>
+                  <linearGradient id={equityGradId} x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="var(--pf-accent)" stopOpacity={CARD_DESIGN_RULES.areaChart.gradientTopOpacity} />
+                    <stop offset="100%" stopColor="var(--pf-accent)" stopOpacity={CARD_DESIGN_RULES.areaChart.gradientBottomOpacity} />
+                  </linearGradient>
+                  <linearGradient id={loanGradId} x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="var(--pf-neg)" stopOpacity={CARD_DESIGN_RULES.areaChart.gradientTopOpacity} />
+                    <stop offset="100%" stopColor="var(--pf-neg)" stopOpacity={CARD_DESIGN_RULES.areaChart.gradientBottomOpacity} />
+                  </linearGradient>
+                </defs>
+                <XAxis dataKey="year" stroke="var(--pf-ink-muted)" fontSize={10} tickLine={false} axisLine={false} minTickGap={24} />
+                <YAxis hide />
+                <Tooltip
+                  cursor={NORDIC_AREA_CURSOR}
+                  contentStyle={{
+                    backgroundColor: 'var(--pf-surface)',
+                    borderRadius: '8px',
+                    border: '1px solid var(--pf-border-strong)',
+                    color: 'var(--pf-ink)',
+                    fontSize: '11.5px',
+                  }}
+                  formatter={(value: number, name: string) => [
+                    `$${value.toLocaleString()}`,
                     name === 'equity'
                       ? 'Net Equity'
                       : name === 'propertyValue'
                       ? 'Property Valuation'
-                      : name === 'loanBalance'
-                      ? 'Mortgage Debt'
-                      : name
-                  }
-                  valueFormatter={(value) => `$${Math.round(value).toLocaleString()}`}
+                      : 'Mortgage Debt',
+                  ]}
                 />
-              }
-            />
-            <Area
-              isAnimationActive={false}
-              type="monotone"
-              dataKey="equity"
-              name="Net Equity"
-              stroke="var(--pf-accent)"
-              strokeWidth={2.25}
-              fillOpacity={1}
-              fill={`url(#${equityGradId})`}
-              dot={false}
-              activeDot={getUnifiedActiveDot('var(--pf-accent)')}
-            />
-            {!isCash && currentLoan > 0 && (
-              <Area
-                isAnimationActive={false}
-                type="monotone"
-                dataKey="loanBalance"
-                name="Mortgage Debt"
-                stroke="var(--pf-neg)"
-                strokeWidth={1.75}
-                strokeDasharray="4 4"
-                fillOpacity={1}
-                fill={`url(#${loanGradId})`}
-                dot={false}
-                activeDot={getUnifiedActiveDot('var(--pf-neg)')}
-              />
-            )}
-          </AreaChart>
-        </ResponsiveContainer>
-      </div>
+                <Area
+                  isAnimationActive={false}
+                  type="monotone"
+                  dataKey="equity"
+                  name="Net Equity"
+                  stroke="var(--pf-accent)"
+                  strokeWidth={CARD_DESIGN_RULES.areaChart.primaryStrokeWidthPx}
+                  fillOpacity={1}
+                  fill={`url(#${equityGradId})`}
+                  dot={false}
+                  activeDot={getNordicActiveDot('var(--pf-accent)')}
+                />
+                {!isCash && currentLoan > 0 && (
+                  <Area
+                    isAnimationActive={false}
+                    type="monotone"
+                    dataKey="loanBalance"
+                    name="Mortgage Debt"
+                    stroke="var(--pf-neg)"
+                    strokeWidth={CARD_DESIGN_RULES.areaChart.secondaryStrokeWidthPx}
+                    strokeDasharray="4 4"
+                    fillOpacity={1}
+                    fill={`url(#${loanGradId})`}
+                    dot={false}
+                    activeDot={getNordicActiveDot('var(--pf-neg)')}
+                  />
+                )}
+              </AreaChart>
+            </ResponsiveContainer>
+          </div>
+        );
+      })()}
 
       {/* Legend & Details */}
       <div className="mt-2 pt-2 border-t border-[#27272A] flex items-center justify-between text-[11px] text-[#A1A1AA] shrink-0">
