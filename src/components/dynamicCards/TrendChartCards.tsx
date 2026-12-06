@@ -85,7 +85,7 @@ const GraphAccountFilterPortal: React.FC<{
       <button
         type="button"
         onClick={() => setIsOpen(!isOpen)}
-        className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-[6px] text-[11px] text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] hover:border-[var(--pf-border-strong)] transition-colors cursor-pointer font-medium"
+        className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] hover:border-[var(--pf-border-strong)] transition-colors cursor-pointer font-medium"
         title={buttonTitle}
       >
         <span>Accounts ({selectedIds.length}/{candidateAccounts.length})</span>
@@ -102,7 +102,7 @@ const GraphAccountFilterPortal: React.FC<{
           aria-label={title || 'Filter chart accounts'}
         >
           <div
-            className="w-full max-w-sm bg-[var(--pf-surface)] border border-[var(--pf-border-strong)] rounded-[10px] shadow-2xl p-4 flex flex-col gap-2.5 text-[var(--pf-ink)]"
+            className="w-full max-w-sm bg-[var(--pf-surface)] border border-[var(--pf-border-strong)] rounded-[14px] shadow-2xl p-4 flex flex-col gap-2.5 text-[var(--pf-ink)]"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between border-b border-[var(--pf-border)] pb-2.5">
@@ -1428,7 +1428,7 @@ export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProp
               />
             )}
 
-            <span className="hidden @card-wide:inline-flex text-[10px] font-medium px-2 py-0.5 rounded-[6px] border border-[var(--pf-border)] bg-[var(--pf-surface-alt)] text-[var(--pf-ink-sec)] shrink-0">
+            <span className="hidden @card-wide:inline-flex text-[10px] font-medium px-2 py-0.5 rounded-full border border-[var(--pf-border)] bg-[var(--pf-surface-alt)] text-[var(--pf-ink-sec)] shrink-0">
               Tax-Advantaged
             </span>
           </div>
@@ -1671,7 +1671,7 @@ export const RetirementProjectionCard: React.FC<RetirementProjectionCardProps> =
             <h2 className={getCardHeaderTitleClass(cardHeight)}>Retirement Projection</h2>
             <span className={clsx(
               isH1 ? "hidden @card-narrow:inline-flex" : "hidden @card-wide:inline-flex",
-              "text-[10px] font-medium px-2 py-0.5 rounded-[6px] bg-[var(--pf-surface-alt)] text-[var(--pf-ink-sec)] border border-[var(--pf-border)] tabular-nums shrink-0"
+              "text-[10px] font-medium px-2 py-0.5 rounded-full bg-[var(--pf-surface-alt)] text-[var(--pf-ink-sec)] border border-[var(--pf-border)] tabular-nums shrink-0"
             )}>
               {yearsRemaining} yrs left
             </span>
@@ -1708,7 +1708,7 @@ export const RetirementProjectionCard: React.FC<RetirementProjectionCardProps> =
               Target: <span className="text-[var(--pf-ink)] font-semibold">${(terminalBalance / 1000000).toFixed(2)}M</span>
               <span className="hidden @card-std:inline"> · 4%: <span className="text-[var(--pf-pos-ink)] font-semibold">+${Math.round(monthlySafeWithdrawal).toLocaleString()}/mo</span></span>
             </p>
-            <span className="inline-flex @card-wide:hidden text-[10px] font-medium px-2 py-0.5 rounded-[6px] bg-[var(--pf-surface-alt)] text-[var(--pf-ink-sec)] border border-[var(--pf-border)] tabular-nums shrink-0">
+            <span className="inline-flex @card-wide:hidden text-[10px] font-medium px-2 py-0.5 rounded-full bg-[var(--pf-surface-alt)] text-[var(--pf-ink-sec)] border border-[var(--pf-border)] tabular-nums shrink-0">
               {yearsRemaining} yrs left
             </span>
           </div>
@@ -1721,7 +1721,7 @@ export const RetirementProjectionCard: React.FC<RetirementProjectionCardProps> =
           {/* Fine Tuning Exact Year */}
           <div className="flex items-center gap-2">
             <span className="text-[var(--pf-ink-muted)] text-[11px] font-medium">Exact Year:</span>
-            <div className="flex items-center bg-[var(--pf-control-track)] rounded-[8px] border border-[var(--pf-border)] overflow-hidden text-xs h-8 sm:h-7">
+            <div className="flex items-center bg-[var(--pf-control-track)] rounded-full border border-[var(--pf-border)] overflow-hidden text-xs h-8 sm:h-7">
               <button
                 type="button"
                 onClick={() => props.setRetirementTargetYear(Math.max(currentYear + 1, targetYear - 1))}

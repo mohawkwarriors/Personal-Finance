@@ -84,7 +84,7 @@ export const DebtPayoffSnowballCard: React.FC<CardProps> = ({ cardHeight, layout
       {/* Band 1: Single-line Header */}
       <div className="h-5 sm:h-6 flex items-center justify-between gap-1.5 sm:gap-2 shrink-0">
         <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
-          <div className={clsx("w-5 h-5 sm:w-6 sm:h-6 rounded-[6px] flex items-center justify-center shrink-0", hasDebt ? "bg-rose-500/10" : "bg-emerald-500/10")}>
+          <div className={clsx("w-5 h-5 sm:w-6 sm:h-6 rounded-full flex items-center justify-center shrink-0", hasDebt ? "bg-rose-500/10" : "bg-emerald-500/10")}>
             <Flame className={clsx("w-3 h-3 sm:w-3.5 sm:h-3.5", hasDebt ? "text-rose-400" : "text-emerald-400")} />
           </div>
           <span className="text-[11px] sm:text-xs md:text-sm font-medium truncate whitespace-nowrap text-[var(--pf-ink-sec)]">Debt Payoff Plan</span>
@@ -171,7 +171,7 @@ export const LiquidVsIlliquidRatioCard: React.FC<CardProps> = ({ cardHeight, car
       {/* Band 1: Single-line Header */}
       <div className="h-5 sm:h-6 flex items-center justify-between gap-1.5 sm:gap-2 shrink-0 min-w-0">
         <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
-          <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-[6px] bg-cyan-500/10 flex items-center justify-center shrink-0">
+          <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-cyan-500/10 flex items-center justify-center shrink-0">
             <Layers className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-cyan-400" />
           </div>
           <span className="text-[11px] sm:text-xs md:text-sm font-medium truncate whitespace-nowrap text-[var(--pf-ink-sec)]">Liquidity Distribution</span>
@@ -263,7 +263,7 @@ export const NetWorthVelocityCard: React.FC<CardProps> = ({ cardHeight, layoutDe
       {/* Band 1: Single-line Header */}
       <div className="h-5 sm:h-6 flex items-center justify-between gap-1.5 sm:gap-2 shrink-0">
         <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
-          <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-[6px] bg-emerald-500/10 flex items-center justify-center shrink-0">
+          <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-emerald-500/10 flex items-center justify-center shrink-0">
             <TrendingUp className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-emerald-400" />
           </div>
           <span className="text-[11px] sm:text-xs md:text-sm font-medium truncate whitespace-nowrap text-[var(--pf-ink-sec)]">Net Worth Velocity</span>
@@ -409,7 +409,7 @@ export const EmergencyRunwayCard: React.FC<CardProps> = ({ cardHeight, layoutDen
       {/* Band 1: Single-line Header */}
       <div className="h-5 sm:h-6 flex items-center justify-between gap-1.5 sm:gap-2 shrink-0">
         <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
-          <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-[6px] bg-emerald-500/10 flex items-center justify-center shrink-0">
+          <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-emerald-500/10 flex items-center justify-center shrink-0">
             <ShieldCheck className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-emerald-400" />
           </div>
           <span className="text-[11px] sm:text-xs md:text-sm font-medium truncate whitespace-nowrap text-[var(--pf-ink-sec)]">
@@ -465,7 +465,7 @@ export const EmergencyRunwayCard: React.FC<CardProps> = ({ cardHeight, layoutDen
             <div className="space-y-3">
               <div className="flex items-center justify-between pb-2 border-b border-[#27272A]">
                 <div className="flex items-center gap-2 min-w-0">
-                  <div className="w-6 h-6 rounded-lg bg-emerald-500/10 flex items-center justify-center shrink-0">
+                  <div className="w-6 h-6 rounded-full bg-emerald-500/10 flex items-center justify-center shrink-0">
                     <SlidersHorizontal className="w-3.5 h-3.5 text-emerald-400" />
                   </div>
                   <div>
@@ -519,7 +519,7 @@ export const EmergencyRunwayCard: React.FC<CardProps> = ({ cardHeight, layoutDen
                   )}
                 >
                   <div className="flex items-center gap-2 min-w-0">
-                    <div className="w-6 h-6 rounded-lg bg-emerald-500/10 flex items-center justify-center shrink-0">
+                    <div className="w-6 h-6 rounded-full bg-emerald-500/10 flex items-center justify-center shrink-0">
                       <Landmark className="w-3.5 h-3.5 text-emerald-400" />
                     </div>
                     <div className="truncate">
@@ -556,7 +556,7 @@ export const EmergencyRunwayCard: React.FC<CardProps> = ({ cardHeight, layoutDen
                       )}
                     >
                       <div className="flex items-center gap-2 min-w-0">
-                        <div className="w-6 h-6 rounded-lg bg-blue-500/10 flex items-center justify-center shrink-0">
+                        <div className="w-6 h-6 rounded-full bg-blue-500/10 flex items-center justify-center shrink-0">
                           <PiggyBank className="w-3.5 h-3.5 text-blue-400" />
                         </div>
                         <div className="truncate">
@@ -700,7 +700,7 @@ export const NetCashVelocityCard: React.FC<CardProps> = ({ cardHeight, layoutDen
     <div className={clsx("w-full h-full flex flex-col justify-between min-h-0 overflow-hidden select-text", padding)}>
       <div className="flex items-center justify-between gap-2 shrink-0 min-w-0">
         <div className="flex items-center gap-2 min-w-0 flex-1">
-          <div className={clsx("rounded-lg bg-blue-500/10 flex items-center justify-center shrink-0", isH1 ? "w-6 h-6" : "w-7 h-7")}>
+          <div className={clsx("rounded-full bg-blue-500/10 flex items-center justify-center shrink-0", isH1 ? "w-6 h-6" : "w-7 h-7")}>
             <ArrowRightLeft className="w-3.5 h-3.5 text-blue-400" />
           </div>
           <span className={clsx("text-xs md:text-sm font-medium truncate", THEME.textSecondary)}>Net Cash Velocity</span>
@@ -775,7 +775,7 @@ export const HysaYieldCalculatorCard: React.FC<CardProps> = ({ cardHeight, layou
     <div className={clsx("w-full h-full flex flex-col justify-between min-h-0 overflow-hidden select-text", padding)}>
       <div className="flex items-center justify-between gap-2 shrink-0 min-w-0">
         <div className="flex items-center gap-2 min-w-0 flex-1">
-          <div className={clsx("rounded-lg bg-teal-500/10 flex items-center justify-center shrink-0", isH1 ? "w-6 h-6" : "w-7 h-7")}>
+          <div className={clsx("rounded-full bg-teal-500/10 flex items-center justify-center shrink-0", isH1 ? "w-6 h-6" : "w-7 h-7")}>
             <Banknote className="w-3.5 h-3.5 text-teal-400" />
           </div>
           <div className="min-w-0 flex-1">
@@ -907,7 +907,7 @@ export const CashBurnBreakdownDetailCard: React.FC<CardProps & { setActiveTab?: 
       {/* Band 1: Single-line Header */}
       <div className="h-5 sm:h-6 flex items-center justify-between gap-1.5 sm:gap-2 shrink-0">
         <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
-          <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-[6px] bg-[var(--pf-ochre-bg)] flex items-center justify-center shrink-0">
+          <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-[var(--pf-ochre-bg)] flex items-center justify-center shrink-0">
             <Flame className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[var(--pf-ochre-ink)]" />
           </div>
           <h2 className="text-[11px] sm:text-xs md:text-sm font-medium text-[var(--pf-ink-sec)] truncate whitespace-nowrap">

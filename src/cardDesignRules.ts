@@ -28,6 +28,27 @@ export const CARD_DESIGN_RULES = {
   },
 
   /**
+   * Canonical Card & Nested Control Corner Radius System (Option D2 — Modern Crisp + Full Capsules).
+   * - `cardPx: 16`: Crisp, structured 16px bento card corners (`--pf-radius-card: 16px`).
+   * - `9999` full-capsule (`rounded-full`) segmented tracks, sliding thumbs, toggle chips,
+   *   borderless `<OwnerBadge>` tags, circular card header icon badges (`getCardIconBadgeClass`),
+   *   and compact inline dropdown triggers.
+   * - `popoverMenuPx: 14` / `popoverItemPx: 10`: Portaled dropdown menus nest concentrically
+   *   (`14px - 4px padding = 10px` option rows).
+   */
+  radius: {
+    style: 'crisp-card-full-capsule' as const,
+    cardPx: 16,
+    controlPx: 9999,
+    thumbPx: 9999,
+    badgePx: 9999,
+    iconBadgePx: 9999,
+    dropdownTriggerPx: 9999,
+    popoverMenuPx: 14,
+    popoverItemPx: 10,
+  },
+
+  /**
    * Stat-strip / legend sub-section rules (applied globally across Breakdown & Summary cards).
    * - `showDots: false` matches the clean centered stat strip aesthetic (no category dots).
    * - `align: 'center'` centers labels, percentages, and values inside each grid cell.
@@ -97,8 +118,8 @@ export const CARD_DESIGN_RULES = {
     requireSemanticH2Title: true,
     titleClassH1: 'text-[14.5px] md:text-[13px] font-medium text-[var(--pf-ink-sec)] leading-tight truncate',
     titleClassDefault: 'text-[14.5px] md:text-[13px] font-medium text-[var(--pf-ink-sec)] leading-tight truncate',
-    iconBadgeH1: 'w-6 h-6 rounded-[6px]',
-    iconBadgeDefault: 'w-6 h-6 rounded-[6px]',
+    iconBadgeH1: 'w-6 h-6 rounded-full',
+    iconBadgeDefault: 'w-6 h-6 rounded-full',
   },
 
   /**
@@ -144,16 +165,16 @@ export const CARD_DESIGN_RULES = {
    * Account ownership tag rules (`OwnerBadge` in `CardPrimitives.tsx`, used across
    * `DynamicAccountCard`, `AccountHistoryDeepDiveCard`, `AssetsLiabilitiesBreakdownCards`,
    * and `AccountsModal`).
-   * - Option D (Soft Borderless Tonal Wash): Larger `28px` (`h-7`) borderless matte tonal chip
-   *   with `7px` radius and `12.5px` semibold Nordic owner ink (`22px` compact on dense list rows)
-   *   so tags feel cohesive with the dashboard's `28px` soft-tonal graph controls and `6px` icon boxes.
-   * - `forbidPillBorder: true`: Never render cramped `rounded-full border` 10px oval stickers.
+   * - Option D2 (Soft Borderless Tonal Capsule): Larger `28px` (`h-7`) borderless matte tonal
+   *   capsule (`rounded-full`, `9999px`) with `12.5px` semibold Nordic owner ink (`22px` compact on
+   *   dense list rows) matching the dashboard's `28px` capsule graph controls and circular icon boxes.
+   * - `forbidPillBorder: true`: Never render cramped bordered 10px oval stickers.
    */
   ownerBadge: {
     style: 'soft-borderless-tonal' as const,
     heightPx: 28,
     compactHeightPx: 22,
-    radiusPx: 7,
+    radiusPx: 9999,
     fontSizePx: 12.5,
     forbidPillBorder: true,
   },
@@ -194,10 +215,10 @@ export const CARD_DESIGN_RULES = {
   },
 
   /**
-   * Uniform graph toggle & segmented slider rules (Option D — Minimalist Nordic Monochrome Elevated).
+   * Uniform graph toggle & segmented slider rules (Option D2 — Monochrome Elevated Capsule).
    * Applied globally across all chart cards via `<SegmentedPillControl>` and `<GraphToggleChip>`.
-   * - `style: 'monochrome-elevated-hairline'`: Borderless ghost track (`--pf-control-track`) with a
-   *   crisp elevated monochrome surface thumb (`--pf-surface` / `--pf-border-strong` / `--pf-ink`).
+   * - `style: 'monochrome-elevated-hairline'`: Borderless ghost capsule track (`--pf-control-track`)
+   *   with a crisp elevated monochrome capsule thumb (`--pf-surface` / `--pf-border-strong` / `--pf-ink`).
    * - `heightDesktopPx: 28` / `heightMobilePx: 32`: Single locked height across segmented strips
    *   and adjacent boolean toggle chips (`Average`, `Options`, `Sliders`) so neighboring controls
    *   always align on the exact same baseline.
@@ -205,8 +226,8 @@ export const CARD_DESIGN_RULES = {
    *   `2055 | 2060 | 2065`, `5Y | 10Y | 15Y | 20Y`, `6M | 1Y`, `Live (1M) | 12M Avg | 12M Total`, `Monthly | Annual`)
    *   stay pinned at the top-right of Band 1 (Header Row 1) across all card widths — never wrapping below
    *   the title onto the left edge.
-   * - `maxInlineSelectWidthPx: 220`: Inline account/scope dropdown triggers hug their active label and
-   *   cap width at `220px` with portaled option menus.
+   * - `maxInlineSelectWidthPx: 220`: Inline account/scope dropdown triggers use `rounded-full` capsules,
+   *   hug their active label, cap width at `220px`, and open `14px` portaled option menus.
    * - `forbidAdHocSolidPill: true`: Never render high-glare solid pills (e.g. `bg-emerald-500 text-black`)
    *   or dark-only `bg-[#18181B]` toggle bars inside chart cards.
    */
@@ -217,8 +238,10 @@ export const CARD_DESIGN_RULES = {
     maxInlineSelectWidthPx: 220,
     heightDesktopPx: 28,
     heightMobilePx: 32,
-    trackRadiusPx: 8,
-    thumbRadiusPx: 6,
+    trackRadiusPx: 9999,
+    thumbRadiusPx: 9999,
+    dropdownTriggerRadiusPx: 9999,
+    popoverMenuRadiusPx: 14,
     forbidAdHocSolidPill: true,
   },
 

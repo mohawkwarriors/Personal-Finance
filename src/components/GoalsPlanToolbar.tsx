@@ -69,10 +69,10 @@ export const GoalsPlanToolbar: React.FC<GoalsPlanToolbarProps> = ({
         }`;
 
   return (
-    <div className="mb-5 p-3.5 sm:p-4 rounded-[10px] bg-[var(--pf-surface)] border border-[var(--pf-border)] flex flex-col lg:flex-row lg:items-center justify-between gap-3.5 shadow-sm">
+    <div className="mb-5 p-3.5 sm:p-4 rounded-[var(--pf-radius-card)] bg-[var(--pf-surface)] border border-[var(--pf-border)] flex flex-col lg:flex-row lg:items-center justify-between gap-3.5 shadow-sm">
       {/* Left: Plan Identity & Live Sync Summary */}
       <div className="flex items-center gap-3 min-w-0">
-        <div className="w-9 h-9 rounded-[6px] bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] flex items-center justify-center text-[var(--pf-accent-ink)] shrink-0">
+        <div className="w-9 h-9 rounded-full bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] flex items-center justify-center text-[var(--pf-accent-ink)] shrink-0">
           <Target className="w-4 h-4" />
         </div>
         <div className="min-w-0">
@@ -82,7 +82,7 @@ export const GoalsPlanToolbar: React.FC<GoalsPlanToolbarProps> = ({
             </span>
             <span
               className={clsx(
-                'inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-[4px] font-medium border whitespace-nowrap shrink-0',
+                'inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full font-medium border whitespace-nowrap shrink-0',
                 syncBadgeClass
               )}
             >
@@ -148,7 +148,7 @@ export const GoalsPlanToolbar: React.FC<GoalsPlanToolbarProps> = ({
         <button
           type="button"
           onClick={() => onOpenAssumptions('cashflow')}
-          className="pf-pressable px-3 h-[32px] md:h-[28px] rounded-[7px] text-xs font-medium bg-[var(--pf-surface-alt)] hover:bg-[var(--pf-active-bg)] text-[var(--pf-ink)] border border-[var(--pf-border-strong)] transition flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+          className="pf-pressable px-3 h-[32px] md:h-[28px] rounded-full text-xs font-medium bg-[var(--pf-surface-alt)] hover:bg-[var(--pf-active-bg)] text-[var(--pf-ink)] border border-[var(--pf-border-strong)] transition flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
         >
           <SlidersHorizontal className="w-3.5 h-3.5 text-[var(--pf-ink-sec)]" />
           <span>Assumptions</span>
@@ -157,7 +157,7 @@ export const GoalsPlanToolbar: React.FC<GoalsPlanToolbarProps> = ({
         <button
           type="button"
           onClick={onOpenAddGoal}
-          className="pf-pressable px-3 h-[32px] md:h-[28px] rounded-[7px] text-xs font-semibold bg-[var(--pf-accent)] hover:opacity-90 text-[var(--pf-on-accent)] transition flex items-center gap-1.5 cursor-pointer whitespace-nowrap shadow-sm"
+          className="pf-pressable px-3 h-[32px] md:h-[28px] rounded-full text-xs font-semibold bg-[var(--pf-accent)] hover:opacity-90 text-[var(--pf-on-accent)] transition flex items-center gap-1.5 cursor-pointer whitespace-nowrap shadow-sm"
         >
           <Plus className="w-3.5 h-3.5" />
           <span>Add Goal</span>

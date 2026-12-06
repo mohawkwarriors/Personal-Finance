@@ -143,7 +143,7 @@ export const CategoryBudgetGuardCard: React.FC<CardProps> = ({
       {/* Header */}
       <div className="flex items-center justify-between gap-1.5 shrink-0 min-w-0">
         <div className="flex items-center gap-2 min-w-0 flex-1">
-          <div className="w-7 h-7 rounded-lg bg-orange-500/10 flex items-center justify-center shrink-0">
+          <div className="w-7 h-7 rounded-full bg-orange-500/10 flex items-center justify-center shrink-0">
             <Gauge className="w-4 h-4 text-orange-400" />
           </div>
           <div className="min-w-0 flex-1">
@@ -315,7 +315,7 @@ export const BudgetRule503020Card: React.FC<CardProps> = ({
     <div className={clsx("w-full h-full flex flex-col justify-between select-text min-w-0", padding)}>
       <div className="flex items-center justify-between gap-1.5 shrink-0 min-w-0">
         <div className="flex items-center gap-2 min-w-0 flex-1">
-          <div className="w-7 h-7 rounded-lg bg-blue-500/10 flex items-center justify-center shrink-0">
+          <div className="w-7 h-7 rounded-full bg-blue-500/10 flex items-center justify-center shrink-0">
             <PieChart className="w-4 h-4 text-blue-400" />
           </div>
           <div className="min-w-0 flex-1">
@@ -451,7 +451,7 @@ export const MicroTransactionsRadarCard: React.FC<CardProps> = ({
     <div className={clsx("w-full h-full flex flex-col justify-between select-text min-w-0", padding)}>
       <div className="flex items-center justify-between gap-1.5 shrink-0 min-w-0">
         <div className="flex items-center gap-2 min-w-0 flex-1">
-          <div className="w-7 h-7 rounded-lg bg-rose-500/10 flex items-center justify-center shrink-0">
+          <div className="w-7 h-7 rounded-full bg-rose-500/10 flex items-center justify-center shrink-0">
             <ShieldAlert className="w-4 h-4 text-rose-400" />
           </div>
           <div className="min-w-0 flex-1">
@@ -559,7 +559,7 @@ export const SinkingFundsPlannerCard: React.FC<CardProps> = ({
     <div className={clsx("w-full h-full flex flex-col justify-between select-text min-w-0", padding)}>
       <div className="flex items-center justify-between gap-2 shrink-0 min-w-0">
         <div className="flex items-center gap-2 min-w-0 flex-1">
-          <div className="w-7 h-7 rounded-lg bg-emerald-500/10 flex items-center justify-center shrink-0">
+          <div className="w-7 h-7 rounded-full bg-emerald-500/10 flex items-center justify-center shrink-0">
             <PiggyBank className="w-4 h-4 text-emerald-400" />
           </div>
           <div className="min-w-0 flex-1">
@@ -652,7 +652,7 @@ export const WeekendVelocityMeterCard: React.FC<CardProps> = ({
     <div className={clsx("w-full h-full flex flex-col justify-between select-text min-w-0", padding)}>
       <div className="flex items-center justify-between gap-2 shrink-0 min-w-0">
         <div className="flex items-center gap-2 min-w-0 flex-1">
-          <div className="w-7 h-7 rounded-lg bg-indigo-500/10 flex items-center justify-center shrink-0">
+          <div className="w-7 h-7 rounded-full bg-indigo-500/10 flex items-center justify-center shrink-0">
             <CalendarClock className="w-4 h-4 text-indigo-400" />
           </div>
           <div className="min-w-0 flex-1">

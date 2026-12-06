@@ -94,7 +94,7 @@ export function RentalPropertyOverviewCard({
     return (
       <div className={clsx("w-full h-full flex items-center justify-between select-text gap-2", padding)}>
         <div className="flex items-center gap-2.5 min-w-0">
-          <div className="w-8 h-8 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400 shrink-0">
+          <div className="w-8 h-8 rounded-full bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400 shrink-0">
             <Home className="w-4 h-4" />
           </div>
           <div className="min-w-0">
@@ -126,7 +126,7 @@ export function RentalPropertyOverviewCard({
       {/* Header */}
       <div className="flex items-center justify-between gap-2 shrink-0 mb-2 sm:mb-3">
         <div className="flex items-center gap-2.5 min-w-0">
-          <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400 shrink-0">
+          <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400 shrink-0">
             <Building className="w-4 h-4" />
           </div>
           <div className="min-w-0">
@@ -634,7 +634,7 @@ export function RentalCashflowPnlCard({
     return (
       <div className={clsx("w-full h-full flex items-center justify-between select-text gap-2 min-w-0", padding)}>
         <div className="flex items-center gap-2 min-w-0 flex-1">
-          <div className="w-7 h-7 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400 shrink-0">
+          <div className="w-7 h-7 rounded-full bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400 shrink-0">
             <DollarSign className="w-3.5 h-3.5" />
           </div>
           <div className="min-w-0 flex-1">
@@ -666,7 +666,7 @@ export function RentalCashflowPnlCard({
       {/* Header */}
       <div className={clsx("flex items-center justify-between gap-2 shrink-0 min-w-0", (isH2 || height === 3) ? "mb-1.5" : "mb-2 sm:mb-3")}>
         <div className="flex items-center gap-2 min-w-0 flex-1">
-          <div className="w-8 h-8 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400 shrink-0">
+          <div className="w-8 h-8 rounded-full bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400 shrink-0">
             <DollarSign className="w-4 h-4" />
           </div>
           <div className="min-w-0 flex-1">
@@ -841,7 +841,7 @@ export function RentalInvestmentMetricsCard({
     return (
       <div className={clsx("w-full h-full flex items-center justify-between min-h-0 overflow-hidden select-text gap-2", padding)}>
         <div className="flex items-center gap-2 min-w-0 flex-1">
-          <div className="w-6 h-6 rounded-lg bg-blue-500/10 border border-blue-500/20 flex items-center justify-center text-blue-400 shrink-0">
+          <div className="w-6 h-6 rounded-full bg-blue-500/10 border border-blue-500/20 flex items-center justify-center text-blue-400 shrink-0">
             <Percent className="w-3.5 h-3.5" />
           </div>
           <div className="min-w-0 flex-1">
@@ -879,7 +879,7 @@ export function RentalInvestmentMetricsCard({
       <div className={clsx("flex items-center justify-between gap-2 shrink-0 min-w-0", isTightH2 ? "mb-1" : isH2 ? "mb-1.5" : "mb-2 sm:mb-3")}>
         <div className="flex items-center gap-2 min-w-0">
           <div className={clsx(
-            "rounded-xl bg-blue-500/10 border border-blue-500/20 flex items-center justify-center text-blue-400 shrink-0",
+            "rounded-full bg-blue-500/10 border border-blue-500/20 flex items-center justify-center text-blue-400 shrink-0",
             isH2 ? "w-6 h-6" : "w-8 h-8"
           )}>
             <Percent className="w-3.5 h-3.5" />
@@ -1017,7 +1017,7 @@ export function RentalTenantLeasesCard({
     return (
       <div className={clsx("w-full h-full flex items-center justify-between min-h-0 overflow-hidden select-text gap-2", padding)}>
         <div className="flex items-center gap-2 min-w-0 flex-1">
-          <div className="w-6 h-6 rounded-lg bg-purple-500/10 border border-purple-500/20 flex items-center justify-center text-purple-400 shrink-0">
+          <div className="w-6 h-6 rounded-full bg-purple-500/10 border border-purple-500/20 flex items-center justify-center text-purple-400 shrink-0">
             <Users className="w-3.5 h-3.5" />
           </div>
           <div className="min-w-0 flex-1">
@@ -1055,7 +1055,7 @@ export function RentalTenantLeasesCard({
       {/* Header */}
       <div className={clsx("flex items-center justify-between gap-2 shrink-0 min-w-0", isH2 ? "mb-1.5" : "mb-2 sm:mb-3")}>
         <div className="flex items-center gap-2 min-w-0">
-          <div className={clsx("rounded-xl bg-purple-500/10 border border-purple-500/20 flex items-center justify-center text-purple-400 shrink-0", isH2 ? "w-6 h-6" : "w-8 h-8")}>
+          <div className={clsx("rounded-full bg-purple-500/10 border border-purple-500/20 flex items-center justify-center text-purple-400 shrink-0", isH2 ? "w-6 h-6" : "w-8 h-8")}>
             <Users className="w-3.5 h-3.5" />
           </div>
           <div className="min-w-0">
@@ -1188,7 +1188,7 @@ export function RentalMaintenanceCapexCard({
     return (
       <div className={clsx("w-full h-full flex items-center justify-between select-text gap-2", padding)}>
         <div className="flex items-center gap-2.5 min-w-0">
-          <div className="w-8 h-8 rounded-xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-400 shrink-0">
+          <div className="w-8 h-8 rounded-full bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-400 shrink-0">
             <Wrench className="w-4 h-4" />
           </div>
           <div className="min-w-0">
@@ -1220,7 +1220,7 @@ export function RentalMaintenanceCapexCard({
       {/* Header */}
       <div className={clsx("flex items-center justify-between gap-2 shrink-0", (isH2 || height === 3) ? "mb-1.5" : "mb-2 sm:mb-3")}>
         <div className="flex items-center gap-2 min-w-0">
-          <div className="w-8 h-8 rounded-xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-400 shrink-0">
+          <div className="w-8 h-8 rounded-full bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-400 shrink-0">
             <Wrench className="w-4 h-4" />
           </div>
           <div className="min-w-0">
@@ -1435,7 +1435,7 @@ export function RentalTaxDepreciationCard({
     return (
       <div className={clsx("w-full h-full flex items-center justify-between select-text gap-2 min-w-0", padding)}>
         <div className="flex items-center gap-2 min-w-0 flex-1">
-          <div className="w-7 h-7 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400 shrink-0">
+          <div className="w-7 h-7 rounded-full bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400 shrink-0">
             <FileText className="w-3.5 h-3.5" />
           </div>
           <div className="min-w-0 flex-1">
@@ -1460,7 +1460,7 @@ export function RentalTaxDepreciationCard({
       {/* Header */}
       <div className={clsx("flex items-center justify-between gap-2 shrink-0 min-w-0", (isH2 || height === 3) ? "mb-1" : "mb-2 sm:mb-3")}>
         <div className="flex items-center gap-2 min-w-0 flex-1">
-          <div className="w-7 h-7 @card-std:w-8 @card-std:h-8 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400 shrink-0">
+          <div className="w-7 h-7 @card-std:w-8 @card-std:h-8 rounded-full bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400 shrink-0">
             <FileText className="w-3.5 h-3.5 @card-std:w-4 @card-std:h-4" />
           </div>
           <div className="min-w-0 flex-1">
@@ -1544,7 +1544,7 @@ export function RentalStatCashflowCard({ property, upgrades, maintenanceExpenses
     <div className={clsx("w-full h-full flex flex-col select-text min-w-0", padding)}>
       <div className="h-5 sm:h-6 flex items-center justify-between gap-1.5 sm:gap-2 min-w-0 shrink-0">
         <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
-          <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-[6px] bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400 shrink-0">
+          <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400 shrink-0">
             <DollarSign className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
           </div>
           <span className="text-[11px] sm:text-xs md:text-sm font-medium text-[var(--pf-ink-sec)] truncate whitespace-nowrap">
@@ -1583,7 +1583,7 @@ export function RentalStatEquityCard({ property, upgrades, maintenanceExpenses, 
     <div className={clsx("w-full h-full flex flex-col select-text min-w-0", padding)}>
       <div className="h-5 sm:h-6 flex items-center justify-between gap-1.5 sm:gap-2 min-w-0 shrink-0">
         <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
-          <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-[6px] bg-blue-500/10 border border-blue-500/20 flex items-center justify-center text-blue-400 shrink-0">
+          <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-blue-500/10 border border-blue-500/20 flex items-center justify-center text-blue-400 shrink-0">
             <Home className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
           </div>
           <span className="text-[11px] sm:text-xs md:text-sm font-medium text-[var(--pf-ink-sec)] truncate whitespace-nowrap">
@@ -1620,7 +1620,7 @@ export function RentalStatOccupancyCard({ property, upgrades, maintenanceExpense
     <div className={clsx("w-full h-full flex flex-col select-text min-w-0", padding)}>
       <div className="h-5 sm:h-6 flex items-center justify-between gap-1.5 sm:gap-2 min-w-0 shrink-0">
         <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
-          <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-[6px] bg-purple-500/10 border border-purple-500/20 flex items-center justify-center text-purple-400 shrink-0">
+          <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-purple-500/10 border border-purple-500/20 flex items-center justify-center text-purple-400 shrink-0">
             <Users className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
           </div>
           <span className="text-[11px] sm:text-xs md:text-sm font-medium text-[var(--pf-ink-sec)] truncate whitespace-nowrap">
@@ -1652,7 +1652,7 @@ export function RentalStatGrossIncomeCard({ property, upgrades, maintenanceExpen
     <div className={clsx("w-full h-full flex flex-col select-text min-w-0", padding)}>
       <div className="h-5 sm:h-6 flex items-center justify-between gap-1.5 sm:gap-2 min-w-0 shrink-0">
         <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
-          <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-[6px] bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-400 shrink-0">
+          <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-400 shrink-0">
             <Building className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
           </div>
           <span className="text-[11px] sm:text-xs md:text-sm font-medium text-[var(--pf-ink-sec)] truncate whitespace-nowrap">
@@ -1745,7 +1745,7 @@ export function RentalCashflowTrendCard({
     return (
       <div className={clsx("w-full h-full flex items-center justify-between select-text gap-2 min-w-0", padding)}>
         <div className="flex items-center gap-2 min-w-0 flex-1">
-          <div className="w-7 h-7 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400 shrink-0">
+          <div className="w-7 h-7 rounded-full bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400 shrink-0">
             <TrendingUp className="w-3.5 h-3.5" />
           </div>
           <div className="min-w-0 flex-1">
@@ -1771,7 +1771,7 @@ export function RentalCashflowTrendCard({
       {/* Header */}
       <div className={clsx("flex items-center justify-between gap-2 shrink-0 min-w-0", isH2 ? "mb-1" : "mb-2 sm:mb-3")}>
         <div className="flex items-center gap-2 min-w-0 flex-1">
-          <div className="w-7 h-7 @card-std:w-8 @card-std:h-8 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400 shrink-0">
+          <div className="w-7 h-7 @card-std:w-8 @card-std:h-8 rounded-full bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400 shrink-0">
             <TrendingUp className="w-3.5 h-3.5 @card-std:w-4 @card-std:h-4" />
           </div>
           <div className="min-w-0 flex-1">
@@ -2007,7 +2007,7 @@ export function RentalEquityOverTimeCard({
     return (
       <div className={clsx("w-full h-full flex items-center justify-between select-text gap-2 min-w-0", padding)}>
         <div className="flex items-center gap-2 min-w-0 flex-1">
-          <div className="w-7 h-7 rounded-xl bg-blue-500/10 border border-blue-500/20 flex items-center justify-center text-blue-400 shrink-0">
+          <div className="w-7 h-7 rounded-full bg-blue-500/10 border border-blue-500/20 flex items-center justify-center text-blue-400 shrink-0">
             <Building className="w-3.5 h-3.5" />
           </div>
           <div className="min-w-0 flex-1">
@@ -2034,7 +2034,7 @@ export function RentalEquityOverTimeCard({
       {/* Header */}
       <div className={clsx("flex items-center justify-between gap-2 shrink-0 min-w-0", isH2 ? "mb-1" : "mb-2 sm:mb-3")}>
         <div className="flex items-center gap-2 min-w-0 flex-1">
-          <div className="w-7 h-7 @card-std:w-8 @card-std:h-8 rounded-xl bg-blue-500/10 border border-blue-500/20 flex items-center justify-center text-blue-400 shrink-0">
+          <div className="w-7 h-7 @card-std:w-8 @card-std:h-8 rounded-full bg-blue-500/10 border border-blue-500/20 flex items-center justify-center text-blue-400 shrink-0">
             <Building className="w-3.5 h-3.5 @card-std:w-4 @card-std:h-4" />
           </div>
           <div className="min-w-0 flex-1">

@@ -113,7 +113,7 @@ export const ZakatStatObligationCard: React.FC<CardProps> = ({
     <div key="zakat_stat_obligation" className={clsx("w-full h-full flex flex-col select-text", padding)}>
       <div className="h-5 sm:h-6 flex items-center justify-between gap-1.5 sm:gap-2 shrink-0">
         <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
-          <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-[6px] bg-emerald-500/10 flex items-center justify-center shrink-0">
+          <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-emerald-500/10 flex items-center justify-center shrink-0">
             <Scale className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-emerald-400" />
           </div>
           <span className="text-[11px] sm:text-xs md:text-sm font-medium truncate whitespace-nowrap text-[var(--pf-ink-sec)]">
@@ -199,7 +199,7 @@ export const ZakatStatNetZakatableCard: React.FC<CardProps> = ({
     <div key="zakat_stat_net_zakatable" className={clsx("w-full h-full flex flex-col select-text", padding)}>
       <div className="h-5 sm:h-6 flex items-center justify-between gap-1.5 sm:gap-2 shrink-0">
         <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
-          <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-[6px] bg-cyan-500/10 flex items-center justify-center shrink-0">
+          <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-cyan-500/10 flex items-center justify-center shrink-0">
             <Coins className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-cyan-400" />
           </div>
           <span className="text-[11px] sm:text-xs md:text-sm font-medium truncate whitespace-nowrap text-[var(--pf-ink-sec)]">
@@ -284,7 +284,7 @@ export const ZakatStatNisabCard: React.FC<CardProps> = ({
     <div key="zakat_stat_nisab" className={clsx("w-full h-full flex flex-col select-text", padding)}>
       <div className="h-5 sm:h-6 flex items-center justify-between gap-1.5 sm:gap-2 shrink-0">
         <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
-          <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-[6px] bg-amber-500/10 flex items-center justify-center shrink-0">
+          <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-amber-500/10 flex items-center justify-center shrink-0">
             <ShieldCheck className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-amber-400" />
           </div>
           <span className="text-[11px] sm:text-xs md:text-sm font-medium truncate whitespace-nowrap text-[var(--pf-ink-sec)]">
@@ -373,7 +373,7 @@ export const ZakatStatPacingCard: React.FC<CardProps> = ({
     <div key="zakat_stat_pacing" className={clsx("w-full h-full flex flex-col select-text", padding)}>
       <div className="h-5 sm:h-6 flex items-center justify-between gap-1.5 sm:gap-2 shrink-0">
         <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
-          <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-[6px] bg-indigo-500/10 flex items-center justify-center shrink-0">
+          <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-indigo-500/10 flex items-center justify-center shrink-0">
             <Calendar className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-indigo-400" />
           </div>
           <span className="text-[11px] sm:text-xs md:text-sm font-medium truncate whitespace-nowrap text-[var(--pf-ink-sec)]">
@@ -1569,7 +1569,7 @@ export const OverviewStatZakatCard: React.FC<CardProps> = ({
     <div key="ov_stat_zakat" className={clsx("w-full h-full flex flex-col select-text", padding)}>
       <div className="h-5 sm:h-6 flex items-center justify-between gap-1.5 sm:gap-2 shrink-0">
         <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
-          <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-[6px] bg-emerald-500/10 flex items-center justify-center shrink-0">
+          <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-emerald-500/10 flex items-center justify-center shrink-0">
             <Scale className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-emerald-400" />
           </div>
           <span className="text-[11px] sm:text-xs md:text-sm font-medium truncate whitespace-nowrap text-[var(--pf-ink-sec)]">

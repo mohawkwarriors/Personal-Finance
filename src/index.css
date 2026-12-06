@@ -18,7 +18,7 @@
   /* =========================================================================
      Canonical Semantic Design Tokens
      Dark Mode: Option H Matte Slate Surfaces + Nordic Palette
-     Shapes: Option A Crisp 10px Cards / 6px Controls
+     Shapes: Option D2 Modern Crisp 16px Cards + Full-Capsule (9999px) Controls, Tags & Icons
      ========================================================================= */
   color-scheme: dark;
   --pf-canvas: #16181A;
@@ -77,8 +77,13 @@
   --pf-bar-active-stroke: rgba(255, 255, 255, 0.28);
   --pf-bar-other: #343942;
   --pf-bar-ghost: rgba(255, 255, 255, 0.08);
-  --pf-radius-card: 10px;
-  --pf-radius-sm: 6px;
+  --pf-radius-card: 16px;
+  --pf-radius-control: 9999px;
+  --pf-radius-thumb: 9999px;
+  --pf-radius-badge: 9999px;
+  --pf-radius-icon: 9999px;
+  --pf-radius-menu: 14px;
+  --pf-radius-sm: 10px;
 
   /* Uniform Graph Controls (Option D — Soft Tonal Tint, matched to graph primary color) */
   --pf-control-track: rgba(255, 255, 255, 0.04);
@@ -341,7 +346,7 @@ th,
   border-radius: var(--pf-radius-card);
   background-color: var(--pf-surface);
   border-color: var(--pf-border);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.28);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.045), 0 1px 2px rgba(0, 0, 0, 0.28);
   transition: border-color var(--pf-dur-micro) var(--pf-ease-expressive), box-shadow var(--pf-dur-reveal) var(--pf-ease-expressive), background-color var(--pf-dur-micro) ease;
 }
 .bento-card:hover {

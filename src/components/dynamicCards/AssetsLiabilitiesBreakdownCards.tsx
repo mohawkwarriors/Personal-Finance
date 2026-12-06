@@ -135,7 +135,7 @@ export const TotalAssetsBreakdownCard: React.FC<CardProps> = ({
             <button
               onClick={() => setIsModalOpen(true)}
               aria-label="Inspect itemized asset breakdown"
-              className="h-[28px] px-2.5 rounded-[8px] bg-[var(--pf-control-track)] hover:bg-[var(--pf-surface-alt)] text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] border border-transparent hover:border-[var(--pf-border)] text-[11px] font-medium transition-colors flex items-center gap-1.5 shrink-0 cursor-pointer"
+              className="h-[28px] px-3 rounded-full bg-[var(--pf-control-track)] hover:bg-[var(--pf-surface-alt)] text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] border border-transparent hover:border-[var(--pf-border)] text-[11px] font-medium transition-colors flex items-center gap-1.5 shrink-0 cursor-pointer"
               title="Inspect itemized asset breakdown"
             >
               <Eye className="w-3 h-3 opacity-80" />
@@ -500,7 +500,7 @@ export const TotalLiabilitiesBreakdownCard: React.FC<CardProps> = ({
             <button
               onClick={() => setIsModalOpen(true)}
               aria-label="Inspect itemized liabilities breakdown"
-              className="h-[28px] px-2.5 rounded-[8px] bg-[var(--pf-control-track)] hover:bg-[var(--pf-surface-alt)] text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] border border-transparent hover:border-[var(--pf-border)] text-[11px] font-medium transition-colors flex items-center gap-1.5 shrink-0 cursor-pointer"
+              className="h-[28px] px-3 rounded-full bg-[var(--pf-control-track)] hover:bg-[var(--pf-surface-alt)] text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] border border-transparent hover:border-[var(--pf-border)] text-[11px] font-medium transition-colors flex items-center gap-1.5 shrink-0 cursor-pointer"
               title="Inspect itemized liabilities breakdown"
             >
               <Eye className="w-3 h-3 opacity-80" />

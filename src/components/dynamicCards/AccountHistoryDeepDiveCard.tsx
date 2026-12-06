@@ -430,8 +430,8 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
       title={accountTriggerLabel}
       style={{ maxWidth: isH2 ? 180 : CARD_DESIGN_RULES.graphControls.maxInlineSelectWidthPx }}
       className={clsx(
-        "inline-flex items-center gap-1.5 rounded-[7px] bg-[var(--pf-surface-alt)] hover:bg-[var(--pf-surface-alt)]/80 border border-[var(--pf-border)] hover:border-[var(--pf-border-strong)] text-[var(--pf-ink)] font-medium transition-colors cursor-pointer min-w-0 max-w-full",
-        isH2 ? "h-6 px-2 text-[11px]" : "h-7 px-2.5 text-xs"
+        "inline-flex items-center gap-1.5 rounded-full bg-[var(--pf-surface-alt)] hover:bg-[var(--pf-surface-alt)]/80 border border-[var(--pf-border)] hover:border-[var(--pf-border-strong)] text-[var(--pf-ink)] font-medium transition-colors cursor-pointer min-w-0 max-w-full",
+        isH2 ? "h-6 px-2.5 text-[11px]" : "h-7 px-3 text-xs"
       )}
     >
       <span className="truncate">{accountTriggerLabel}</span>
@@ -464,7 +464,7 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
         </div>
 
         {isH1 ? (
-          <span className="hidden @card-narrow:inline-flex text-[10px] font-medium px-1.5 py-0.5 rounded-[4px] bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] text-[var(--pf-ink-muted)] shrink-0">
+          <span className="hidden @card-narrow:inline-flex text-[10px] font-medium px-2 py-0.5 rounded-full bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] text-[var(--pf-ink-muted)] shrink-0">
             {timeframe}
           </span>
         ) : (
@@ -492,7 +492,7 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
             width: menuPos.width,
             transform: menuPos.openUp ? 'translateY(-100%)' : undefined,
           }}
-          className="fixed z-50 rounded-[10px] bg-[var(--pf-surface)] border border-[var(--pf-border-strong)] shadow-xl p-1 text-[var(--pf-ink)]"
+          className="fixed z-50 rounded-[14px] bg-[var(--pf-surface)] border border-[var(--pf-border-strong)] shadow-xl p-1 text-[var(--pf-ink)]"
         >
           <div className="max-h-64 overflow-y-auto card-scroll-container space-y-0.5">
             <button
@@ -501,7 +501,7 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
               aria-selected={isAllAccounts}
               onClick={() => handleSelectAccount('all')}
               className={clsx(
-                "w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-[7px] text-left transition-colors cursor-pointer",
+                "w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-[10px] text-left transition-colors cursor-pointer",
                 isAllAccounts
                   ? "bg-[var(--pf-surface-alt)] text-[var(--pf-ink)]"
                   : "hover:bg-[var(--pf-surface-alt)]/70 text-[var(--pf-ink-sec)]"
@@ -535,7 +535,7 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
                   aria-selected={isSelected}
                   onClick={() => handleSelectAccount(a.id)}
                   className={clsx(
-                    "w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-[7px] text-left transition-colors cursor-pointer",
+                    "w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-[10px] text-left transition-colors cursor-pointer",
                     isSelected
                       ? "bg-[var(--pf-surface-alt)] text-[var(--pf-ink)]"
                       : "hover:bg-[var(--pf-surface-alt)]/70 text-[var(--pf-ink-sec)]"

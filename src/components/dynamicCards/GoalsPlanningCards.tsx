@@ -289,7 +289,7 @@ export const GoalsNextMilestoneStatCard: React.FC<GoalsCardSharedProps> = ({
           <button
             type="button"
             onClick={() => onOpenAddGoal()}
-            className="px-2 py-1 rounded-[6px] text-[11px] font-medium bg-[var(--pf-accent-bg)] text-[var(--pf-accent-ink)] border border-[var(--pf-accent)]/30 shrink-0 cursor-pointer"
+            className="px-2.5 py-1 rounded-full text-[11px] font-medium bg-[var(--pf-accent-bg)] text-[var(--pf-accent-ink)] border border-[var(--pf-accent)]/30 shrink-0 cursor-pointer"
           >
             + Add
           </button>
@@ -1547,7 +1547,7 @@ export const GoalsGoalBreakdownCard: React.FC<GoalsCardSharedProps> = ({
                   aria-label="Select goal to inspect"
                   value={activeGoal.id}
                   onChange={(e) => onSelectGoalId?.(e.target.value)}
-                  className="max-w-[130px] @card-std:max-w-[170px] h-[28px] px-2 rounded-[6px] bg-[var(--pf-surface-alt)] border border-[var(--pf-border-strong)] text-[11px] font-medium text-[var(--pf-ink)] truncate cursor-pointer focus:outline-none focus:border-[var(--pf-accent)]"
+                  className="max-w-[130px] @card-std:max-w-[170px] h-[28px] px-3 rounded-full bg-[var(--pf-surface-alt)] border border-[var(--pf-border-strong)] text-[11px] font-medium text-[var(--pf-ink)] truncate cursor-pointer focus:outline-none focus:border-[var(--pf-accent)]"
                 >
                   {plan.goals.map((g) => (
                     <option key={g.id} value={g.id}>
@@ -1576,7 +1576,7 @@ export const GoalsGoalBreakdownCard: React.FC<GoalsCardSharedProps> = ({
             <button
               type="button"
               onClick={() => onOpenAddGoal()}
-              className="px-2 py-0.5 rounded-[6px] text-[11px] font-medium bg-[var(--pf-accent-bg)] text-[var(--pf-accent-ink)] border border-[var(--pf-accent)]/35 shrink-0 cursor-pointer"
+              className="px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-[var(--pf-accent-bg)] text-[var(--pf-accent-ink)] border border-[var(--pf-accent)]/35 shrink-0 cursor-pointer"
             >
               + Add
             </button>
@@ -1589,7 +1589,7 @@ export const GoalsGoalBreakdownCard: React.FC<GoalsCardSharedProps> = ({
             <button
               type="button"
               onClick={() => onOpenAddGoal()}
-              className="px-3 py-1.5 rounded-[7px] text-xs font-medium bg-[var(--pf-accent-bg)] text-[var(--pf-accent-ink)] border border-[var(--pf-accent)]/35 cursor-pointer shrink-0"
+              className="px-3.5 py-1.5 rounded-full text-xs font-medium bg-[var(--pf-accent-bg)] text-[var(--pf-accent-ink)] border border-[var(--pf-accent)]/35 cursor-pointer shrink-0"
             >
               + Add Goal
             </button>

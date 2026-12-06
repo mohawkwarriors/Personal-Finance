@@ -267,7 +267,7 @@ export const RentalTaggedExpensesCard: React.FC<RentalTaggedExpensesCardProps> =
       <div ref={cardRootRef} className={clsx('w-full h-full flex flex-col select-text min-w-0', padding)}>
         <div className="h-5 sm:h-6 flex items-center justify-between gap-2 min-w-0 shrink-0">
           <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
-            <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-[6px] bg-indigo-500/15 border border-indigo-400/25 flex items-center justify-center text-indigo-400 shrink-0">
+            <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-indigo-500/15 border border-indigo-400/25 flex items-center justify-center text-indigo-400 shrink-0">
               <Building2 className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
             </div>
             <span className="text-[11px] sm:text-xs md:text-sm font-medium text-[var(--pf-ink-sec)] truncate">
@@ -320,7 +320,7 @@ export const RentalTaggedExpensesCard: React.FC<RentalTaggedExpensesCardProps> =
         )}
       >
         <div className="flex items-center gap-2 min-w-0 flex-1">
-          <div className="w-7 h-7 rounded-[7px] bg-indigo-500/15 border border-indigo-400/25 flex items-center justify-center text-indigo-400 shrink-0">
+          <div className="w-7 h-7 rounded-full bg-indigo-500/15 border border-indigo-400/25 flex items-center justify-center text-indigo-400 shrink-0">
             <Building2 className="w-3.5 h-3.5" />
           </div>
           <div className="min-w-0 flex-1">

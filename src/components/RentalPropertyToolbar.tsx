@@ -49,10 +49,10 @@ export function RentalPropertyToolbar({
 
   return (
     <>
-      <div className="mb-5 p-4 rounded-[10px] bg-[var(--pf-surface)] border border-[var(--pf-border)] flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-sm">
+      <div className="mb-5 p-4 rounded-[var(--pf-radius-card)] bg-[var(--pf-surface)] border border-[var(--pf-border)] flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-sm">
         {/* Left: Property Selector */}
         <div className="flex items-center gap-3 min-w-0">
-          <div className="w-9 h-9 rounded-[6px] bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] flex items-center justify-center text-[var(--pf-accent-ink)] shrink-0">
+          <div className="w-9 h-9 rounded-full bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] flex items-center justify-center text-[var(--pf-accent-ink)] shrink-0">
             <Building className="w-4 h-4" />
           </div>
           <div className="min-w-0">

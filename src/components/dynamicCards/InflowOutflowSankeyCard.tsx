@@ -1106,7 +1106,7 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
         <div className={clsx('flex flex-col gap-1 shrink-0 min-w-0', !isH1 && 'mb-1')}>
           <div className="flex items-center justify-between gap-2 min-w-0">
             <div className="flex items-center gap-2 min-w-0 flex-1">
-              <div className="w-6 h-6 rounded-[6px] bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center shrink-0">
+              <div className="w-6 h-6 rounded-full bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center shrink-0">
                 <GitFork className="w-3.5 h-3.5 text-[var(--pf-pos-ink)] rotate-90" />
               </div>
               <h2 className={getCardHeaderTitleClass(cardHeight)}>

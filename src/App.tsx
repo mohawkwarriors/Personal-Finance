@@ -2956,14 +2956,14 @@ export default function App() {
                 {[0, 1, 2].map((idx) => (
                   <div
                     key={idx}
-                    className="col-span-12 md:col-span-4 h-[115px] rounded-[10px] border border-[var(--pf-border)] bg-[var(--pf-surface)] p-4 flex flex-col justify-between"
+                    className="col-span-12 md:col-span-4 h-[115px] rounded-[var(--pf-radius-card)] border border-[var(--pf-border)] bg-[var(--pf-surface)] p-4 flex flex-col justify-between"
                   >
                     <div className="skeleton-shimmer h-3 w-24 rounded-[4px]" />
                     <div className="skeleton-shimmer h-7 w-36 rounded-[5px]" />
                     <div className="skeleton-shimmer h-2.5 w-2/3 rounded-[4px]" />
                   </div>
                 ))}
-                <div className="col-span-12 h-[345px] rounded-[10px] border border-[var(--pf-border)] bg-[var(--pf-surface)] p-4 flex flex-col justify-between">
+                <div className="col-span-12 h-[345px] rounded-[var(--pf-radius-card)] border border-[var(--pf-border)] bg-[var(--pf-surface)] p-4 flex flex-col justify-between">
                   <div className="flex items-center justify-between gap-3">
                     <div className="skeleton-shimmer h-3.5 w-36 rounded-[4px]" />
                     <div className="skeleton-shimmer h-6 w-28 rounded-[6px]" />

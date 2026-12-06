@@ -72,7 +72,7 @@ const CardLazyFallback: React.FC = () => (
   <div className="w-full h-full p-4 flex flex-col justify-between" aria-hidden="true">
     <div className="flex items-center justify-between gap-2">
       <div className="skeleton-shimmer h-3.5 w-28 rounded-[4px]" />
-      <div className="skeleton-shimmer h-6 w-6 rounded-[6px]" />
+      <div className="skeleton-shimmer h-6 w-6 rounded-full" />
     </div>
     <div className="skeleton-shimmer h-7 w-36 rounded-[5px] my-auto" />
     <div className="skeleton-shimmer h-3 w-24 rounded-[4px]" />
@@ -492,7 +492,7 @@ const MemoizedCardSlot = React.memo<MemoizedCardSlotProps>(
         onDragEnd={isEditMode ? onDragEnd : undefined}
         className={clsx(
           colSpan,
-          "bento-card @container/card group relative rounded-[10px] border flex flex-col overflow-hidden bg-[var(--pf-surface)]",
+          "bento-card @container/card group relative rounded-[var(--pf-radius-card)] border flex flex-col overflow-hidden bg-[var(--pf-surface)]",
           isEditMode
             ? "border-[var(--pf-accent)]/60 select-none ring-1 ring-[var(--pf-accent)]/30"
             : "border-[var(--pf-border)] hover:border-[var(--pf-border-strong)]",
@@ -1524,7 +1524,7 @@ export const TabCardRenderer = React.memo(function TabCardRenderer({
     <div className="space-y-4 sm:space-y-5">
       {/* Empty State when all cards hidden */}
       {visibleCards.length === 0 ? (
-        <div className="p-12 text-center rounded-[10px] border border-dashed border-[var(--pf-border-strong)] bg-[var(--pf-surface)] flex flex-col items-center justify-center gap-3">
+        <div className="p-12 text-center rounded-[var(--pf-radius-card)] border border-dashed border-[var(--pf-border-strong)] bg-[var(--pf-surface)] flex flex-col items-center justify-center gap-3">
           <div className="w-11 h-11 rounded-[8px] bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] flex items-center justify-center text-[var(--pf-ink-muted)]">
             <LayoutGrid className="w-5 h-5" />
           </div>
@@ -1705,7 +1705,7 @@ export const TabCardRenderer = React.memo(function TabCardRenderer({
               return (
                 <div
                   key={cardId}
-                  className="group relative rounded-[10px] border border-dashed border-[var(--pf-border-strong)] bg-[var(--pf-surface)] hover:border-[var(--pf-accent)]/60 transition-colors duration-150 flex flex-col justify-between p-3.5 gap-3"
+                  className="group relative rounded-[var(--pf-radius-card)] border border-dashed border-[var(--pf-border-strong)] bg-[var(--pf-surface)] hover:border-[var(--pf-accent)]/60 transition-colors duration-150 flex flex-col justify-between p-3.5 gap-3"
                 >
                   <div className="flex items-start justify-between gap-2.5">
                     <div className="flex items-start gap-2.5 min-w-0 flex-1">
@@ -1769,7 +1769,7 @@ export const TabCardRenderer = React.memo(function TabCardRenderer({
                   top: `${Math.max(8, activePicker.top)}px`,
                   left: `${Math.max(8, activePicker.left)}px`,
                 }}
-                className="fixed z-[121] min-w-[144px] max-w-[210px] max-h-[240px] overflow-y-auto rounded-[8px] border border-[var(--pf-border-strong)] bg-[var(--pf-surface)] shadow-2xl p-1"
+                className="fixed z-[121] min-w-[144px] max-w-[210px] max-h-[240px] overflow-y-auto rounded-[14px] border border-[var(--pf-border-strong)] bg-[var(--pf-surface)] shadow-2xl p-1"
               >
                 {activePicker.type === 'position' ? (
                   Array.from({ length: visibleCards.length }, (_, pIdx) => (

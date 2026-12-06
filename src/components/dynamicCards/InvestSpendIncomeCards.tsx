@@ -88,7 +88,7 @@ export const AssetAllocationTargetsCard: React.FC<CardProps> = ({
     <div className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
-          <div className="w-7 h-7 rounded-lg bg-emerald-500/10 flex items-center justify-center shrink-0">
+          <div className="w-7 h-7 rounded-full bg-emerald-500/10 flex items-center justify-center shrink-0">
             <Target className="w-4 h-4 text-emerald-400" />
           </div>
           <span className={clsx("text-xs md:text-sm font-medium truncate", THEME.textSecondary)}>Target Asset Allocation</span>
@@ -231,7 +231,7 @@ export const DividendCalendarCard: React.FC<CardProps> = ({
     <div className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
-          <div className="w-7 h-7 rounded-lg bg-amber-500/10 flex items-center justify-center shrink-0">
+          <div className="w-7 h-7 rounded-full bg-amber-500/10 flex items-center justify-center shrink-0">
             <Calendar className="w-4 h-4 text-amber-400" />
           </div>
           <div>
@@ -319,7 +319,7 @@ export const CapitalGainsTaxLossCard: React.FC<CardProps> = ({
     <div className={clsx("w-full h-full flex flex-col justify-between select-text min-w-0", padding)}>
       <div className="flex items-center justify-between gap-2 shrink-0 min-w-0">
         <div className="flex items-center gap-2 min-w-0 flex-1">
-          <div className="w-7 h-7 rounded-lg bg-emerald-500/10 flex items-center justify-center shrink-0">
+          <div className="w-7 h-7 rounded-full bg-emerald-500/10 flex items-center justify-center shrink-0">
             <Scale className="w-4 h-4 text-emerald-400" />
           </div>
           <div className="min-w-0 flex-1">
@@ -414,7 +414,7 @@ export const SubscriptionsOptimizerCard: React.FC<CardProps> = ({
     <div className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
-          <div className="w-7 h-7 rounded-lg bg-purple-500/10 flex items-center justify-center shrink-0">
+          <div className="w-7 h-7 rounded-full bg-purple-500/10 flex items-center justify-center shrink-0">
             <Receipt className="w-4 h-4 text-purple-400" />
           </div>
           <div>
@@ -533,7 +533,7 @@ export const DiscretionaryAllowanceCard: React.FC<CardProps> = ({
     <div className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
-          <div className="w-7 h-7 rounded-lg bg-emerald-500/10 flex items-center justify-center shrink-0">
+          <div className="w-7 h-7 rounded-full bg-emerald-500/10 flex items-center justify-center shrink-0">
             <Compass className="w-4 h-4 text-emerald-400" />
           </div>
           <span className={clsx("text-xs md:text-sm font-medium truncate", THEME.textSecondary)}>Daily Safe-to-Spend</span>
@@ -634,7 +634,7 @@ export const MerchantLeaderboardCard: React.FC<CardProps> = ({
     <div className={clsx("w-full h-full flex flex-col justify-between select-text min-w-0", padding)}>
       <div className="flex items-center justify-between gap-2 shrink-0 min-w-0">
         <div className="flex items-center gap-2 min-w-0 flex-1">
-          <div className="w-7 h-7 rounded-lg bg-orange-500/10 flex items-center justify-center shrink-0">
+          <div className="w-7 h-7 rounded-full bg-orange-500/10 flex items-center justify-center shrink-0">
             <ShoppingBag className="w-4 h-4 text-orange-400" />
           </div>
           <div className="min-w-0 flex-1">
@@ -742,7 +742,7 @@ export const TaxWithholdingTrackerCard: React.FC<CardProps> = ({
     <div className={clsx("w-full h-full flex flex-col justify-between select-text min-w-0", padding)}>
       <div className="flex items-center justify-between gap-2 shrink-0 min-w-0">
         <div className="flex items-center gap-2 min-w-0 flex-1">
-          <div className="w-7 h-7 rounded-lg bg-orange-500/10 flex items-center justify-center shrink-0">
+          <div className="w-7 h-7 rounded-full bg-orange-500/10 flex items-center justify-center shrink-0">
             <Briefcase className="w-4 h-4 text-orange-400" />
           </div>
           <div className="min-w-0 flex-1">
@@ -846,7 +846,7 @@ export const IncomeDiversificationCard: React.FC<CardProps> = ({
     <div className={clsx("w-full h-full flex flex-col justify-between select-text min-w-0", padding)}>
       <div className="flex items-center justify-between gap-2 shrink-0 min-w-0">
         <div className="flex items-center gap-2 min-w-0 flex-1">
-          <div className="w-7 h-7 rounded-lg bg-emerald-500/10 flex items-center justify-center shrink-0">
+          <div className="w-7 h-7 rounded-full bg-emerald-500/10 flex items-center justify-center shrink-0">
             <Award className="w-4 h-4 text-emerald-400" />
           </div>
           <span className={clsx("text-xs md:text-sm font-medium truncate", THEME.textSecondary)}>Income Diversification</span>
@@ -973,7 +973,7 @@ export const PaycheckSplitterCard: React.FC<CardProps> = ({
     <div className={clsx("w-full h-full flex flex-col justify-between select-text min-w-0", padding)}>
       <div className="flex items-center justify-between gap-2 shrink-0 min-w-0">
         <div className="flex items-center gap-2 min-w-0 flex-1">
-          <div className="w-7 h-7 rounded-lg bg-teal-500/10 flex items-center justify-center shrink-0">
+          <div className="w-7 h-7 rounded-full bg-teal-500/10 flex items-center justify-center shrink-0">
             <GitFork className="w-4 h-4 text-teal-400" />
           </div>
           <div className="min-w-0 flex-1">

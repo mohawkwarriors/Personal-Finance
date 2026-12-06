@@ -545,8 +545,8 @@ const OWNER_TONAL_CLASSES: Record<'saahir' | 'yasmeen' | 'joint', string> = {
 };
 
 /**
- * Canonical Account Ownership Tag (`CARD_DESIGN_RULES.ownerBadge` — Option D Soft Borderless Tonal Wash).
- * Matches the dashboard's 28px soft-tonal graph controls and 6–7px architectural geometry with zero pill outline glare.
+ * Canonical Account Ownership Tag (`CARD_DESIGN_RULES.ownerBadge` — Option D2 Soft Borderless Tonal Capsule).
+ * Matches the dashboard's 28px soft-tonal capsule graph controls and circular icon badges with zero pill outline glare.
  */
 export const OwnerBadge: React.FC<OwnerBadgeProps> = ({
   owner,
@@ -561,8 +561,8 @@ export const OwnerBadge: React.FC<OwnerBadgeProps> = ({
       className={clsx(
         'inline-flex items-center justify-center font-semibold tracking-[-0.01em] leading-none shrink-0 whitespace-nowrap select-none transition-colors',
         size === 'compact'
-          ? 'h-[22px] px-2 rounded-[6px] text-[11px]'
-          : 'h-7 px-3 rounded-[7px] text-[12.5px]',
+          ? 'h-[22px] px-2.5 rounded-full text-[11px]'
+          : 'h-7 px-3 rounded-full text-[12.5px]',
         OWNER_TONAL_CLASSES[owner],
         className
       )}
