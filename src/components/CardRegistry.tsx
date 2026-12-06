@@ -34,7 +34,13 @@ import {
   getCategoryEmoji,
   getLocalYearMonth,
 } from '../lib/transactionUtils';
-import { CARD_DESIGN_RULES, UNIFIED_BAR_RADIUS_TUPLE, getBarSegmentRadiusPx, getPieSliceCornerRadiusPx } from '../cardDesignRules';
+import {
+  CARD_DESIGN_RULES,
+  UNIFIED_BAR_RADIUS_TUPLE,
+  getBarSegmentRadiusPx,
+  getCardHeaderTitleClass,
+  getPieSliceCornerRadiusPx,
+} from '../cardDesignRules';
 import { useModalBehavior } from '../hooks/useModalBehavior';
 import type { LearnedCategoryRule } from './modals/MonthlyExpenseTaggingModal';
 const MonthlyExpenseTaggingModal = React.lazy(() =>
@@ -774,83 +780,79 @@ const SpendTrendOverlaysCard: React.FC<{
 
   return (
     <div className={clsx("w-full h-full flex flex-col justify-between select-text min-w-0", padding)}>
-      <div
-        className={clsx(
-          'shrink-0 min-w-0',
-          isH1
-            ? 'flex items-center justify-between gap-2 mb-1'
-            : 'flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 sm:gap-2 mb-1.5'
-        )}
-      >
-        <div className="min-w-0 flex-1">
-          <h2 className={CARD_DESIGN_RULES.header.titleClassDefault}>{getTitle('spend_trend_overlays', 'Monthly Spending Trend')}</h2>
-          {!isH1 && (
-            spotlightCategory ? (
-              <div className={clsx("flex items-center gap-1.5 text-[11px] @card-std:text-xs mt-0.5 min-w-0 flex-wrap", THEME.textSecondary)}>
-                <span className="inline-flex items-center gap-1.5 font-medium text-[var(--pf-ink)] truncate">
-                  <span
-                    className="w-2 h-2 rounded-full shrink-0"
-                    style={{ backgroundColor: spotlightColor }}
-                  />
-                  <span>{getShortCategoryLabel(spotlightCategory)}:</span>
-                  <span className="tabular-nums">${Math.round(spotlightTotal).toLocaleString()}</span>
-                </span>
-                <span className="tabular-nums text-[var(--pf-ink-muted)] shrink-0">
-                  (${Math.round(spotlightAvg).toLocaleString()} / mo)
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setSpotlightCategory(null)}
-                  className="text-[11px] text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] underline underline-offset-2 cursor-pointer shrink-0"
-                >
-                  Reset
-                </button>
-              </div>
-            ) : activeMonthRow ? (
-              <p className="text-[11px] @card-std:text-xs mt-0.5 truncate tabular-nums text-[var(--pf-ink-muted)]">
-                <span className="font-semibold text-[var(--pf-ink)]">
-                  {activeMonthRow.month}: ${Math.round(Number(activeMonthRow.current) || 0).toLocaleString()}
-                </span>
-                {' · '}
-                {(activeMonthRow.rankedCategories || []).length} {(activeMonthRow.rankedCategories || []).length === 1 ? 'cat' : 'cats'}
-                {(activeMonthRow.rankedCategories || []).length > CARD_DESIGN_RULES.spendingTrendChart.topCategoryCount && (
-                  <span className="text-[var(--pf-pos-ink)]">
-                    {' · +'}{(activeMonthRow.rankedCategories || []).length - CARD_DESIGN_RULES.spendingTrendChart.topCategoryCount} expanded
-                  </span>
-                )}
-              </p>
-            ) : (
-              <p className="text-[11px] @card-std:text-xs mt-0.5 truncate tabular-nums text-[var(--pf-ink-muted)]">
-                Average: <span className="font-semibold text-[var(--pf-ink)]">${Math.round(props.avgMonthlySpend).toLocaleString()}</span> / mo
-              </p>
-            )
-          )}
-        </div>
+      <div className={clsx('flex flex-col gap-1 shrink-0 min-w-0', isH1 ? 'mb-1' : 'mb-1.5')}>
+        <div className="flex items-center justify-between gap-2 min-w-0">
+          <div className="min-w-0 flex-1">
+            <h2 className={getCardHeaderTitleClass(cardHeight)}>{getTitle('spend_trend_overlays', 'Monthly Spending Trend')}</h2>
+          </div>
 
-        <div className="flex items-center justify-between sm:justify-end gap-1.5 shrink-0 min-w-0 max-w-full overflow-x-auto no-scrollbar">
-          {/* Average Line Toggle Chip (locked to same height & rose primary graph tone) */}
-          {!isH1 && (
-            <GraphToggleChip
-              pressed={showAverageLine}
-              onClick={() => setShowAverageLine(!showAverageLine)}
-              tone="rose"
-              icon={<TrendingUp className="w-3 h-3" />}
-              title="Toggle monthly spending average line"
-            >
-              <span>Average</span>
-            </GraphToggleChip>
-          )}
+          <div className="flex items-center gap-1.5 shrink-0 max-w-full overflow-x-auto no-scrollbar">
+            {/* Average Line Toggle Chip (locked to same height & rose primary graph tone) */}
+            {!isH1 && (
+              <GraphToggleChip
+                pressed={showAverageLine}
+                onClick={() => setShowAverageLine(!showAverageLine)}
+                tone="rose"
+                icon={<TrendingUp className="w-3 h-3" />}
+                title="Toggle monthly spending average line"
+              >
+                <span className="hidden @card-std:inline">Average</span>
+              </GraphToggleChip>
+            )}
 
-          <div className={clsx(isH1 && "hidden @card-std:block", "shrink-0")}>
-            <SegmentedPillControl
-              options={SPEND_TF_OPTIONS}
-              value={props.spendingTimeframe}
-              onChange={props.setSpendingTimeframe}
-              tone="rose"
-              ariaLabel="Spending timeframe"
-            />
+            <div className={clsx(isH1 && "hidden @card-std:block", "shrink-0")}>
+              <SegmentedPillControl
+                options={SPEND_TF_OPTIONS}
+                value={props.spendingTimeframe}
+                onChange={props.setSpendingTimeframe}
+                tone="rose"
+                ariaLabel="Spending timeframe"
+              />
+            </div>
           </div>
         </div>
+
+        {!isH1 && (
+          spotlightCategory ? (
+            <div className={clsx("flex items-center gap-1.5 text-[11px] @card-std:text-xs min-w-0 flex-wrap", THEME.textSecondary)}>
+              <span className="inline-flex items-center gap-1.5 font-medium text-[var(--pf-ink)] truncate">
+                <span
+                  className="w-2 h-2 rounded-full shrink-0"
+                  style={{ backgroundColor: spotlightColor }}
+                />
+                <span>{getShortCategoryLabel(spotlightCategory)}:</span>
+                <span className="tabular-nums">${Math.round(spotlightTotal).toLocaleString()}</span>
+              </span>
+              <span className="tabular-nums text-[var(--pf-ink-muted)] shrink-0">
+                (${Math.round(spotlightAvg).toLocaleString()} / mo)
+              </span>
+              <button
+                type="button"
+                onClick={() => setSpotlightCategory(null)}
+                className="text-[11px] text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] underline underline-offset-2 cursor-pointer shrink-0"
+              >
+                Reset
+              </button>
+            </div>
+          ) : activeMonthRow ? (
+            <p className="text-[11px] @card-std:text-xs truncate tabular-nums text-[var(--pf-ink-muted)]">
+              <span className="font-semibold text-[var(--pf-ink)]">
+                {activeMonthRow.month}: ${Math.round(Number(activeMonthRow.current) || 0).toLocaleString()}
+              </span>
+              {' · '}
+              {(activeMonthRow.rankedCategories || []).length} {(activeMonthRow.rankedCategories || []).length === 1 ? 'cat' : 'cats'}
+              {(activeMonthRow.rankedCategories || []).length > CARD_DESIGN_RULES.spendingTrendChart.topCategoryCount && (
+                <span className="text-[var(--pf-pos-ink)]">
+                  {' · +'}{(activeMonthRow.rankedCategories || []).length - CARD_DESIGN_RULES.spendingTrendChart.topCategoryCount} expanded
+                </span>
+              )}
+            </p>
+          ) : (
+            <p className="text-[11px] @card-std:text-xs truncate tabular-nums text-[var(--pf-ink-muted)]">
+              Average: <span className="font-semibold text-[var(--pf-ink)]">${Math.round(props.avgMonthlySpend).toLocaleString()}</span> / mo
+            </p>
+          )
+        )}
       </div>
 
       {isH1 ? (

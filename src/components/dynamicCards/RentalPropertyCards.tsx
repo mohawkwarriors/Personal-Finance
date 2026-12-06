@@ -664,12 +664,12 @@ export function RentalCashflowPnlCard({
   return (
     <div className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
       {/* Header */}
-      <div className={clsx("flex items-center justify-between gap-2 shrink-0 flex-wrap", (isH2 || height === 3) ? "mb-1.5" : "mb-2 sm:mb-3")}>
-        <div className="flex items-center gap-2 min-w-0">
+      <div className={clsx("flex items-center justify-between gap-2 shrink-0 min-w-0", (isH2 || height === 3) ? "mb-1.5" : "mb-2 sm:mb-3")}>
+        <div className="flex items-center gap-2 min-w-0 flex-1">
           <div className="w-8 h-8 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400 shrink-0">
             <DollarSign className="w-4 h-4" />
           </div>
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1">
             <h2 className="font-bold text-xs sm:text-base text-[#F4F4F5] truncate">Rental Cash Flow & P&L</h2>
             <p className="text-[11px] sm:text-xs text-[#A1A1AA] truncate">
               {isCash ? "Gross Operating Income vs. Annualized Property Expenses" : "Operating Income vs. Debt & Annualized Expenses"}
@@ -677,16 +677,18 @@ export function RentalCashflowPnlCard({
           </div>
         </div>
 
-        <SegmentedPillControl
-          options={[
-            { id: 'monthly' as const, label: 'Monthly' },
-            { id: 'annual' as const, label: 'Annual' },
-          ]}
-          value={viewMode}
-          onChange={setViewMode}
-          tone="emerald"
-          ariaLabel="Rental P&L period"
-        />
+        <div className="shrink-0 max-w-full overflow-x-auto no-scrollbar">
+          <SegmentedPillControl
+            options={[
+              { id: 'monthly' as const, label: 'Monthly', shortLabel: 'Mo' },
+              { id: 'annual' as const, label: 'Annual', shortLabel: 'Yr' },
+            ]}
+            value={viewMode}
+            onChange={setViewMode}
+            tone="emerald"
+            ariaLabel="Rental P&L period"
+          />
+        </div>
       </div>
 
       {/* Top Banner KPI */}

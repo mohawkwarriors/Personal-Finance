@@ -16,6 +16,7 @@ import {
   NORDIC_AREA_CURSOR,
   getNordicActiveDot,
   getEdgeMinMaxLabels,
+  getCardHeaderTitleClass,
 } from '../../cardDesignRules';
 import { CardMetricStrip, ChartEdgeMinMaxTicks, GraphToggleChip, OwnerBadge, SegmentedPillControl } from '../cards/CardPrimitives';
 import { CardCategoryBreakdown, CategoryBreakdownItem } from '../cards/CardCategoryBreakdown';
@@ -880,30 +881,24 @@ export const NetWorthProjectionCard: React.FC<NetWorthProjectionCardProps> = ({
 
   return (
     <div className={clsx("w-full h-full flex flex-col justify-between select-text relative", padding)}>
-      {/* Top Header: Clean 2-row layout (1-row at H1) to prevent subtitle squeezing and badge clipping */}
-      <div className={clsx("flex flex-col shrink-0 min-w-0", isH1 ? "gap-0 mb-1" : "gap-1.5 mb-1.5")}>
-        {/* Row 1: Title + Current NW pill | Projected Gain pill */}
+      {/* Top Header: Canonical Top-Right Horizon Slider + Clean Subtitle/Gain Row */}
+      <div className={clsx("flex flex-col shrink-0 min-w-0", isH1 ? "gap-0 mb-1" : "gap-1 mb-1.5")}>
+        {/* Row 1: Title + Current NW pill | Horizon Presets + Tune Button (H2-H4) or Gain pill (H1) */}
         <div className={clsx("flex items-center justify-between gap-2 min-w-0", isH1 && "h-5 sm:h-6")}>
           <div className="flex items-center gap-2 min-w-0 flex-1">
-            <h2 className="font-semibold text-xs sm:text-sm text-[#F4F4F5] truncate">
+            <h2 className={getCardHeaderTitleClass(cardHeight)}>
               {customTitles['nw_projection_10yr'] || `${horizonYears}-Year Net Worth Projection`}
             </h2>
             <span className="hidden @card-wide:inline-flex text-[10px] tabular-nums px-2 py-0.5 rounded-full bg-zinc-800/70 text-zinc-300 border border-white/[0.06] font-medium shrink-0 whitespace-nowrap">
               Now: {formatCompactSignedCurrency(exactNetWorth)}
             </span>
           </div>
-          <span className="text-[11px] px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 tabular-nums font-medium border border-emerald-500/20 shrink-0 whitespace-nowrap">
-            +{totalGainPct}%<span className="hidden @card-std:inline"> (+${(totalGainDollar / 1000).toFixed(0)}k in {horizonYears}y)</span>
-          </span>
-        </div>
 
-        {/* Row 2: CAGR subtitle | Horizon Presets + Tune Button (hidden at H1 to preserve vertical budget) */}
-        {!isH1 && (
-          <div className="flex items-center justify-between gap-2 min-w-0">
-            <p className={clsx("text-xs tabular-nums truncate min-w-0", THEME.textSecondary)}>
-              {(cagrRate * 100).toFixed(0)}% <span className="hidden @card-std:inline">annual </span>CAGR<span className="hidden @card-std:inline"> + ${monthlyContribution.toLocaleString()}/mo</span>
-            </p>
-
+          {isH1 ? (
+            <span className="text-[11px] px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 tabular-nums font-medium border border-emerald-500/20 shrink-0 whitespace-nowrap">
+              +{totalGainPct}%<span className="hidden @card-std:inline"> (+${(totalGainDollar / 1000).toFixed(0)}k in {horizonYears}y)</span>
+            </span>
+          ) : (
             <div className="flex items-center gap-1.5 shrink-0 max-w-full overflow-x-auto no-scrollbar">
               {/* Horizon Presets */}
               <SegmentedPillControl
@@ -929,6 +924,19 @@ export const NetWorthProjectionCard: React.FC<NetWorthProjectionCardProps> = ({
                 icon={<Sliders className="w-3.5 h-3.5" />}
               />
             </div>
+          )}
+        </div>
+
+        {/* Row 2: CAGR subtitle | Projected Gain pill (hidden at H1 to preserve vertical budget) */}
+        {!isH1 && (
+          <div className="flex items-center justify-between gap-2 min-w-0">
+            <p className={clsx("text-xs tabular-nums truncate min-w-0 flex-1", THEME.textSecondary)}>
+              {(cagrRate * 100).toFixed(0)}% <span className="hidden @card-std:inline">annual </span>CAGR<span className="hidden @card-std:inline"> + ${monthlyContribution.toLocaleString()}/mo</span>
+            </p>
+
+            <span className="text-[11px] px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 tabular-nums font-medium border border-emerald-500/20 shrink-0 whitespace-nowrap">
+              +{totalGainPct}%<span className="hidden @card-std:inline"> (+${(totalGainDollar / 1000).toFixed(0)}k in {horizonYears}y)</span>
+            </span>
           </div>
         )}
       </div>

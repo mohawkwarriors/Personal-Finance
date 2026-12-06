@@ -94,6 +94,7 @@ export const CARD_DESIGN_RULES = {
    * and secondary ink contrast while monetary figures lead visually.
    */
   header: {
+    requireSemanticH2Title: true,
     titleClassH1: 'text-[14.5px] md:text-[13px] font-medium text-[var(--pf-ink-sec)] leading-tight truncate',
     titleClassDefault: 'text-[14.5px] md:text-[13px] font-medium text-[var(--pf-ink-sec)] leading-tight truncate',
     iconBadgeH1: 'w-6 h-6 rounded-[6px]',
@@ -200,12 +201,20 @@ export const CARD_DESIGN_RULES = {
    * - `heightDesktopPx: 28` / `heightMobilePx: 32`: Single locked height across segmented strips
    *   and adjacent boolean toggle chips (`Average`, `Options`, `Sliders`) so neighboring controls
    *   always align on the exact same baseline.
+   * - `timeframePlacement: 'top-right'`: ALL timeframe, year, horizon, and period sliders (`3M | 6M | YTD | 1Y`,
+   *   `2055 | 2060 | 2065`, `5Y | 10Y | 15Y | 20Y`, `6M | 1Y`, `Live (1M) | 12M Avg | 12M Total`, `Monthly | Annual`)
+   *   stay pinned at the top-right of Band 1 (Header Row 1) across all card widths — never wrapping below
+   *   the title onto the left edge.
+   * - `maxInlineSelectWidthPx: 220`: Inline account/scope dropdown triggers hug their active label and
+   *   cap width at `220px` with portaled option menus.
    * - `forbidAdHocSolidPill: true`: Never render high-glare solid pills (e.g. `bg-emerald-500 text-black`)
    *   or dark-only `bg-[#18181B]` toggle bars inside chart cards.
    */
   graphControls: {
     style: 'monochrome-elevated-hairline' as const,
     matchGraphPrimaryColor: false,
+    timeframePlacement: 'top-right' as const,
+    maxInlineSelectWidthPx: 220,
     heightDesktopPx: 28,
     heightMobilePx: 32,
     trackRadiusPx: 8,

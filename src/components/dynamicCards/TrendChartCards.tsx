@@ -14,6 +14,7 @@ import {
   NORDIC_AREA_CURSOR,
   getNordicActiveDot,
   getEdgeMinMaxLabels,
+  getCardHeaderTitleClass,
 } from '../../cardDesignRules';
 import { CardMetricStrip, ChartEdgeMinMaxTicks, NordicDateChipTooltip } from '../cards/CardPrimitives';
 import {
@@ -418,11 +419,13 @@ export const AssetsLiabilitiesHistoryCard: React.FC<AssetsLiabilitiesHistoryCard
 
   return (
     <div key="nw_assets_liabilities_history" className={clsx("w-full h-full flex flex-col justify-between min-h-0 overflow-hidden select-text relative", padding || getCardPadding(cardHeight))}>
-      <div className={clsx("flex flex-col @card-wide:flex-row @card-wide:items-center justify-between gap-1.5 shrink-0 min-w-0", !isH1 && "mb-2")}>
-        <div className="min-w-0 flex-1">
-          <h2 className={clsx("font-medium flex items-center gap-1.5 min-w-0", isH1 ? "text-xs sm:text-sm" : "text-sm sm:text-base")}>
-            <span className="truncate">{getTitle('nw_assets_liabilities_history', 'Assets & Liabilities History')}</span>
-            
+      <div className={clsx("flex flex-col gap-1 shrink-0 min-w-0", !isH1 && "mb-2")}>
+        <div className="flex items-center justify-between gap-2 min-w-0">
+          <div className="flex items-center gap-1.5 min-w-0 flex-1">
+            <h2 className={getCardHeaderTitleClass(cardHeight)}>
+              {getTitle('nw_assets_liabilities_history', 'Assets & Liabilities History')}
+            </h2>
+
             {/* Account Settings Overlay Dropdown Select Box (Only visible when Settings is on) */}
             {props.isEditMode && !isH1 && (
               <GraphAccountFilterPortal
@@ -436,30 +439,31 @@ export const AssetsLiabilitiesHistoryCard: React.FC<AssetsLiabilitiesHistoryCard
                 showNegativeColor={true}
               />
             )}
-          </h2>
+          </div>
+
           {!isH1 && (
-            <div className="flex items-center gap-3 mt-0.5 text-xs min-w-0 overflow-hidden">
-              <span className="flex items-center gap-1 truncate">
-                <span className="w-2 h-2 rounded-full bg-[var(--pf-pos)] shrink-0" />
-                <span className="truncate">Assets (${(activeAssetsTotal / 1000).toFixed(1)}k)</span>
-              </span>
-              <span className="flex items-center gap-1 truncate">
-                <span className="w-2 h-2 rounded-full bg-[var(--pf-neg)] shrink-0" />
-                <span className="truncate">Liab (${(activeLiabilitiesTotal / 1000).toFixed(1)}k)</span>
-              </span>
+            <div className="flex items-center gap-1.5 shrink-0 max-w-full overflow-x-auto no-scrollbar">
+              <SegmentedPillControl
+                options={TF_OPTIONS}
+                value={props.netWorthTimeframe}
+                onChange={props.setNetWorthTimeframe}
+                tone="emerald"
+                ariaLabel="Net worth timeframe"
+              />
             </div>
           )}
         </div>
 
         {!isH1 && (
-          <div className="flex items-center gap-1.5 shrink-0 max-w-full overflow-x-auto no-scrollbar self-start @card-wide:self-center">
-            <SegmentedPillControl
-              options={TF_OPTIONS}
-              value={props.netWorthTimeframe}
-              onChange={props.setNetWorthTimeframe}
-              tone="emerald"
-              ariaLabel="Net worth timeframe"
-            />
+          <div className="flex items-center gap-3 text-xs min-w-0 overflow-hidden">
+            <span className="flex items-center gap-1 truncate">
+              <span className="w-2 h-2 rounded-full bg-[var(--pf-pos)] shrink-0" />
+              <span className="truncate">Assets (${(activeAssetsTotal / 1000).toFixed(1)}k)</span>
+            </span>
+            <span className="flex items-center gap-1 truncate">
+              <span className="w-2 h-2 rounded-full bg-[var(--pf-neg)] shrink-0" />
+              <span className="truncate">Liab (${(activeLiabilitiesTotal / 1000).toFixed(1)}k)</span>
+            </span>
           </div>
         )}
       </div>
@@ -658,11 +662,13 @@ export const CashMonthlyTrendCard: React.FC<CashMonthlyTrendCardProps> = React.m
 
   return (
     <div key="cash_monthly_trend" className={clsx("w-full h-full flex flex-col justify-between min-h-0 overflow-hidden select-text relative", padding || getCardPadding(cardHeight))}>
-      <div className={clsx("flex flex-col @card-wide:flex-row @card-wide:items-center justify-between gap-1.5 shrink-0 min-w-0", !isH1 && "mb-2")}>
-        <div className="min-w-0 flex-1">
-          <h2 className={clsx("font-medium flex items-center gap-1.5 min-w-0", isH1 ? "text-xs sm:text-sm" : "text-sm sm:text-base")}>
-            <span className="truncate">{getTitle('cash_monthly_trend', 'Monthly Cash Balance')}</span>
-            
+      <div className={clsx("flex flex-col gap-1 shrink-0 min-w-0", !isH1 && "mb-2")}>
+        <div className="flex items-center justify-between gap-2 min-w-0">
+          <div className="flex items-center gap-1.5 min-w-0 flex-1">
+            <h2 className={getCardHeaderTitleClass(cardHeight)}>
+              {getTitle('cash_monthly_trend', 'Monthly Cash Balance')}
+            </h2>
+
             {/* Account Settings Overlay Dropdown Select Box (Only visible when Settings is on) */}
             {props.isEditMode && !isH1 && (
               <GraphAccountFilterPortal
@@ -675,55 +681,56 @@ export const CashMonthlyTrendCard: React.FC<CashMonthlyTrendCardProps> = React.m
                 selectNone={selectNone}
               />
             )}
-          </h2>
+          </div>
+
           {!isH1 && (
-            <div className="flex items-baseline gap-2 mt-0.5 tabular-nums min-w-0 flex-wrap">
-              <span className="text-[14px] font-semibold text-[var(--pf-ink)] shrink-0">
-                ${activeTotal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-              </span>
-              {scrubPoint ? (
-                <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--pf-ink-sec)] shrink-0 whitespace-nowrap">
-                  <span>{scrubPoint.label}</span>
-                  <span className="text-[var(--pf-ink-muted)]">·</span>
-                  <span className="font-semibold text-[var(--pf-ink)]">
-                    ${scrubPoint.amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                  </span>
-                </span>
-              ) : periodDelta ? (
-                <span
-                  className={clsx(
-                    'inline-flex items-center gap-0.5 text-[11px] font-medium shrink-0 whitespace-nowrap',
-                    periodDelta.diff >= 0 ? 'text-[var(--pf-pos-ink)]' : 'text-[var(--pf-neg-ink)]'
-                  )}
-                >
-                  {periodDelta.diff >= 0 ? (
-                    <ArrowUpRight className="w-3 h-3 shrink-0" aria-hidden="true" />
-                  ) : (
-                    <ArrowDownRight className="w-3 h-3 shrink-0" aria-hidden="true" />
-                  )}
-                  <span>
-                    {periodDelta.diff >= 0 ? '+' : ''}
-                    {formatTrendCompactDelta(periodDelta.diff)} ({periodDelta.diff >= 0 ? '+' : ''}
-                    {periodDelta.pct.toFixed(1)}% {props.cashTimeframe})
-                  </span>
-                </span>
-              ) : null}
+            <div className="flex items-center gap-1.5 shrink-0 max-w-full overflow-x-auto no-scrollbar">
+              <SegmentedPillControl
+                options={TF_OPTIONS}
+                value={props.cashTimeframe}
+                onChange={(tf) => {
+                  setScrubPoint(null);
+                  props.setCashTimeframe(tf);
+                }}
+                tone="emerald"
+                ariaLabel="Cash timeframe"
+              />
             </div>
           )}
         </div>
 
         {!isH1 && (
-          <div className="flex items-center gap-1.5 shrink-0 max-w-full overflow-x-auto no-scrollbar self-start @card-wide:self-center">
-            <SegmentedPillControl
-              options={TF_OPTIONS}
-              value={props.cashTimeframe}
-              onChange={(tf) => {
-                setScrubPoint(null);
-                props.setCashTimeframe(tf);
-              }}
-              tone="emerald"
-              ariaLabel="Cash timeframe"
-            />
+          <div className="flex items-baseline gap-2 tabular-nums min-w-0 flex-wrap">
+            <span className="text-[14px] font-semibold text-[var(--pf-ink)] shrink-0">
+              ${activeTotal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            </span>
+            {scrubPoint ? (
+              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--pf-ink-sec)] shrink-0 whitespace-nowrap">
+                <span>{scrubPoint.label}</span>
+                <span className="text-[var(--pf-ink-muted)]">·</span>
+                <span className="font-semibold text-[var(--pf-ink)]">
+                  ${scrubPoint.amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                </span>
+              </span>
+            ) : periodDelta ? (
+              <span
+                className={clsx(
+                  'inline-flex items-center gap-0.5 text-[11px] font-medium shrink-0 whitespace-nowrap',
+                  periodDelta.diff >= 0 ? 'text-[var(--pf-pos-ink)]' : 'text-[var(--pf-neg-ink)]'
+                )}
+              >
+                {periodDelta.diff >= 0 ? (
+                  <ArrowUpRight className="w-3 h-3 shrink-0" aria-hidden="true" />
+                ) : (
+                  <ArrowDownRight className="w-3 h-3 shrink-0" aria-hidden="true" />
+                )}
+                <span>
+                  {periodDelta.diff >= 0 ? '+' : ''}
+                  {formatTrendCompactDelta(periodDelta.diff)} ({periodDelta.diff >= 0 ? '+' : ''}
+                  {periodDelta.pct.toFixed(1)}% {props.cashTimeframe})
+                </span>
+              </span>
+            ) : null}
           </div>
         )}
       </div>
@@ -973,11 +980,13 @@ export const InvestPortfolioTrendCard: React.FC<InvestPortfolioTrendCardProps> =
 
   return (
     <div key="inv_portfolio_trend" className={clsx("w-full h-full flex flex-col justify-between min-h-0 overflow-hidden select-text relative", padding || getCardPadding(cardHeight))}>
-      <div className={clsx("flex flex-col @card-wide:flex-row @card-wide:items-center justify-between gap-1.5 shrink-0 min-w-0", !isH1 && "mb-2")}>
-        <div className="min-w-0 flex-1">
-          <h2 className={clsx("font-medium flex items-center gap-1.5 min-w-0", isH1 ? "text-xs sm:text-sm" : "text-sm sm:text-base")}>
-            <span className="truncate">{getTitle('inv_portfolio_trend', 'Investments')}</span>
-            
+      <div className={clsx("flex flex-col gap-1 shrink-0 min-w-0", !isH1 && "mb-2")}>
+        <div className="flex items-center justify-between gap-2 min-w-0">
+          <div className="flex items-center gap-1.5 min-w-0 flex-1">
+            <h2 className={getCardHeaderTitleClass(cardHeight)}>
+              {getTitle('inv_portfolio_trend', 'Investments')}
+            </h2>
+
             {/* Account Settings Overlay Dropdown Select Box (Only visible when Settings is on) */}
             {props.isEditMode && !isH1 && (
               <GraphAccountFilterPortal
@@ -990,52 +999,72 @@ export const InvestPortfolioTrendCard: React.FC<InvestPortfolioTrendCardProps> =
                 selectNone={selectNone}
               />
             )}
-          </h2>
+          </div>
+
           {!isH1 && (
-            props.investmentsViewMode === 'total' && scrubPoint ? (
-              <div className="flex items-baseline gap-2 mt-0.5 tabular-nums min-w-0 flex-wrap">
-                <span className="text-[14px] font-semibold text-[var(--pf-ink)] shrink-0">
-                  ${displayTrendTotal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                </span>
-                <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--pf-ink-sec)] shrink-0 whitespace-nowrap">
-                  <span>{scrubPoint.label}</span>
-                  <span className="text-[var(--pf-ink-muted)]">·</span>
-                  <span className="font-semibold text-[var(--pf-ink)]">
-                    ${scrubPoint.amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                  </span>
-                </span>
+            <div className="flex items-center gap-1.5 shrink-0 max-w-full overflow-x-auto no-scrollbar">
+              <div className="hidden @card-wide:inline-flex shrink-0">
+                <SegmentedPillControl
+                  options={VIEW_MODE_OPTIONS}
+                  value={props.investmentsViewMode === 'total' ? 'total' : 'breakout'}
+                  onChange={(mode) => {
+                    setScrubPoint(null);
+                    props.setInvestmentsViewMode(mode);
+                  }}
+                  tone="emerald"
+                  ariaLabel="Investments view mode"
+                />
               </div>
-            ) : (
-              <p className={clsx("text-xs mt-0.5 tabular-nums truncate", THEME.textSecondary)}>
-                {trendSubtitle}
-              </p>
-            )
+
+              <SegmentedPillControl
+                options={TF_OPTIONS}
+                value={props.investmentsTimeframe}
+                onChange={(tf) => {
+                  setScrubPoint(null);
+                  props.setInvestmentsTimeframe(tf);
+                }}
+                tone="emerald"
+                ariaLabel="Investments timeframe"
+              />
+            </div>
           )}
         </div>
 
         {!isH1 && (
-          <div className="flex items-center gap-1.5 shrink-0 max-w-full overflow-x-auto no-scrollbar self-start @card-wide:self-center">
-            <SegmentedPillControl
-              options={VIEW_MODE_OPTIONS}
-              value={props.investmentsViewMode === 'total' ? 'total' : 'breakout'}
-              onChange={(mode) => {
-                setScrubPoint(null);
-                props.setInvestmentsViewMode(mode);
-              }}
-              tone="emerald"
-              ariaLabel="Investments view mode"
-            />
+          <div className="flex items-center justify-between gap-2 min-w-0">
+            <div className="min-w-0 flex-1">
+              {props.investmentsViewMode === 'total' && scrubPoint ? (
+                <div className="flex items-baseline gap-2 tabular-nums min-w-0 flex-wrap">
+                  <span className="text-[14px] font-semibold text-[var(--pf-ink)] shrink-0">
+                    ${displayTrendTotal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  </span>
+                  <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--pf-ink-sec)] shrink-0 whitespace-nowrap">
+                    <span>{scrubPoint.label}</span>
+                    <span className="text-[var(--pf-ink-muted)]">·</span>
+                    <span className="font-semibold text-[var(--pf-ink)]">
+                      ${scrubPoint.amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    </span>
+                  </span>
+                </div>
+              ) : (
+                <p className={clsx("text-xs tabular-nums truncate", THEME.textSecondary)}>
+                  {trendSubtitle}
+                </p>
+              )}
+            </div>
 
-            <SegmentedPillControl
-              options={TF_OPTIONS}
-              value={props.investmentsTimeframe}
-              onChange={(tf) => {
-                setScrubPoint(null);
-                props.setInvestmentsTimeframe(tf);
-              }}
-              tone="emerald"
-              ariaLabel="Investments timeframe"
-            />
+            <div className="inline-flex @card-wide:hidden shrink-0 max-w-full overflow-x-auto no-scrollbar">
+              <SegmentedPillControl
+                options={VIEW_MODE_OPTIONS}
+                value={props.investmentsViewMode === 'total' ? 'total' : 'breakout'}
+                onChange={(mode) => {
+                  setScrubPoint(null);
+                  props.setInvestmentsViewMode(mode);
+                }}
+                tone="emerald"
+                ariaLabel="Investments view mode"
+              />
+            </div>
           </div>
         )}
       </div>
@@ -1378,11 +1407,13 @@ export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProp
 
   return (
     <div key="inv_retirement_bento" className={clsx("w-full h-full flex flex-col justify-between min-h-0 overflow-hidden select-text relative", padding || getCardPadding(cardHeight))}>
-      <div className={clsx("flex flex-col @card-wide:flex-row @card-wide:items-center justify-between gap-1.5 shrink-0 min-w-0", !isH1 && "mb-2")}>
-        <div className="min-w-0 flex-1">
-          <h2 className={clsx("font-medium flex items-center gap-1.5 min-w-0", isH1 ? "text-xs sm:text-sm" : "text-sm sm:text-base")}>
-            <span className="truncate">Retirement</span>
-            
+      <div className={clsx("flex flex-col gap-1 shrink-0 min-w-0", !isH1 && "mb-2")}>
+        <div className="flex items-center justify-between gap-2 min-w-0">
+          <div className="flex items-center gap-1.5 min-w-0 flex-1">
+            <h2 className={getCardHeaderTitleClass(cardHeight)}>
+              Retirement
+            </h2>
+
             {/* Account Settings Overlay Dropdown Select Box (Only visible when Settings is on) */}
             {props.isEditMode && !isH1 && (
               <GraphAccountFilterPortal
@@ -1397,57 +1428,58 @@ export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProp
               />
             )}
 
-            <span className="hidden @card-narrow:inline-flex text-[10px] font-medium px-2 py-0.5 rounded-[6px] border border-[var(--pf-border)] bg-[var(--pf-surface-alt)] text-[var(--pf-ink-sec)] shrink-0">
+            <span className="hidden @card-wide:inline-flex text-[10px] font-medium px-2 py-0.5 rounded-[6px] border border-[var(--pf-border)] bg-[var(--pf-surface-alt)] text-[var(--pf-ink-sec)] shrink-0">
               Tax-Advantaged
             </span>
-          </h2>
+          </div>
+
           {!isH1 && (
-            props.retirementViewMode === 'total' && scrubPoint ? (
-              <div className="flex items-baseline gap-2 mt-0.5 tabular-nums min-w-0 flex-wrap">
-                <span className="text-[14px] font-semibold text-[var(--pf-ink)] shrink-0">
-                  ${activeTotal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                </span>
-                <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--pf-ink-sec)] shrink-0 whitespace-nowrap">
-                  <span>{scrubPoint.label}</span>
-                  <span className="text-[var(--pf-ink-muted)]">·</span>
-                  <span className="font-semibold text-[var(--pf-ink)]">
-                    ${scrubPoint.amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                  </span>
-                </span>
-              </div>
-            ) : (
-              <p className={clsx("text-xs mt-0.5 tabular-nums truncate", THEME.textSecondary)}>
-                Total: ${activeTotal.toLocaleString()} · Monthly: +${cardMonthlyContribution}/mo
-              </p>
-            )
+            <div className="flex items-center gap-1.5 shrink-0 max-w-full overflow-x-auto no-scrollbar">
+              {/* Timeframe Presets (Year / Horizon Buttons) */}
+              <SegmentedPillControl
+                options={TF_OPTIONS}
+                value={props.retirementTimeframe}
+                onChange={(tf) => {
+                  setScrubPoint(null);
+                  props.setRetirementTimeframe(tf);
+                }}
+                tone="purple"
+                ariaLabel="Retirement timeframe"
+              />
+
+              {/* Options Dropdown Toggle Button */}
+              <GraphToggleChip
+                pressed={isOptionsOpen}
+                onClick={() => setIsOptionsOpen(!isOptionsOpen)}
+                tone="purple"
+                ariaLabel="Toggle chart options"
+                ariaExpanded={isOptionsOpen}
+                title="Toggle Options"
+                icon={<ChevronDown className={clsx("w-3.5 h-3.5 transition-transform duration-200", isOptionsOpen && "rotate-180")} />}
+              />
+            </div>
           )}
         </div>
 
         {!isH1 && (
-          <div className="flex items-center gap-1.5 shrink-0 max-w-full overflow-x-auto no-scrollbar self-start @card-wide:self-center">
-            {/* Timeframe Presets (Year / Horizon Buttons) */}
-            <SegmentedPillControl
-              options={TF_OPTIONS}
-              value={props.retirementTimeframe}
-              onChange={(tf) => {
-                setScrubPoint(null);
-                props.setRetirementTimeframe(tf);
-              }}
-              tone="purple"
-              ariaLabel="Retirement timeframe"
-            />
-
-            {/* Options Dropdown Toggle Button */}
-            <GraphToggleChip
-              pressed={isOptionsOpen}
-              onClick={() => setIsOptionsOpen(!isOptionsOpen)}
-              tone="purple"
-              ariaLabel="Toggle chart options"
-              ariaExpanded={isOptionsOpen}
-              title="Toggle Options"
-              icon={<ChevronDown className={clsx("w-3.5 h-3.5 transition-transform duration-200", isOptionsOpen && "rotate-180")} />}
-            />
-          </div>
+          props.retirementViewMode === 'total' && scrubPoint ? (
+            <div className="flex items-baseline gap-2 tabular-nums min-w-0 flex-wrap">
+              <span className="text-[14px] font-semibold text-[var(--pf-ink)] shrink-0">
+                ${activeTotal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              </span>
+              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--pf-ink-sec)] shrink-0 whitespace-nowrap">
+                <span>{scrubPoint.label}</span>
+                <span className="text-[var(--pf-ink-muted)]">·</span>
+                <span className="font-semibold text-[var(--pf-ink)]">
+                  ${scrubPoint.amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                </span>
+              </span>
+            </div>
+          ) : (
+            <p className={clsx("text-xs tabular-nums truncate", THEME.textSecondary)}>
+              Total: ${activeTotal.toLocaleString()} · Monthly: +${cardMonthlyContribution}/mo
+            </p>
+          )
         )}
       </div>
 
@@ -1633,43 +1665,52 @@ export const RetirementProjectionCard: React.FC<RetirementProjectionCardProps> =
   return (
     <div key="inv_retirement_projection" className={clsx("w-full h-full flex flex-col justify-between min-h-0 overflow-hidden select-text relative", padding || getCardPadding(cardHeight))}>
       {/* Header */}
-      <div className={clsx("flex flex-col @card-wide:flex-row @card-wide:items-center justify-between gap-1.5 shrink-0 min-w-0", !isH1 && "mb-2")}>
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2 min-w-0">
-            <h2 className={clsx("font-medium truncate", isH1 ? "text-xs sm:text-sm" : "text-sm sm:text-base")}>Retirement Projection</h2>
-            <span className="hidden @card-narrow:inline-flex text-[10px] font-medium px-2 py-0.5 rounded-[6px] bg-[var(--pf-surface-alt)] text-[var(--pf-ink-sec)] border border-[var(--pf-border)] tabular-nums shrink-0">
+      <div className={clsx("flex flex-col gap-1 shrink-0 min-w-0", !isH1 && "mb-2")}>
+        <div className="flex items-center justify-between gap-2 min-w-0">
+          <div className="flex items-center gap-1.5 min-w-0 flex-1">
+            <h2 className={getCardHeaderTitleClass(cardHeight)}>Retirement Projection</h2>
+            <span className={clsx(
+              isH1 ? "hidden @card-narrow:inline-flex" : "hidden @card-wide:inline-flex",
+              "text-[10px] font-medium px-2 py-0.5 rounded-[6px] bg-[var(--pf-surface-alt)] text-[var(--pf-ink-sec)] border border-[var(--pf-border)] tabular-nums shrink-0"
+            )}>
               {yearsRemaining} yrs left
             </span>
           </div>
+
           {!isH1 && (
-            <p className={clsx("text-xs mt-0.5 tabular-nums truncate", THEME.textSecondary)}>
-              Target: <span className="text-[#F4F4F5] font-semibold">${(terminalBalance / 1000000).toFixed(2)}M</span>
-              <span className="hidden @card-std:inline"> · 4%: <span className="text-emerald-400 font-semibold">+${Math.round(monthlySafeWithdrawal).toLocaleString()}/mo</span></span>
-            </p>
+            <div className="flex items-center gap-1.5 shrink-0 max-w-full overflow-x-auto no-scrollbar">
+              {/* Year Buttons (Only Year shown as buttons as requested) */}
+              <SegmentedPillControl
+                options={TARGET_YEAR_OPTIONS}
+                value={String(targetYear)}
+                onChange={(yr) => props.setRetirementTargetYear(Number(yr))}
+                tone="amber"
+                ariaLabel="Target retirement year"
+              />
+
+              {/* Options Dropdown Toggle Button */}
+              <GraphToggleChip
+                pressed={isOptionsOpen}
+                onClick={() => setIsOptionsOpen(!isOptionsOpen)}
+                tone="amber"
+                ariaLabel="Toggle chart options"
+                ariaExpanded={isOptionsOpen}
+                title="Toggle Options"
+                icon={<ChevronDown className={clsx("w-3.5 h-3.5 transition-transform duration-200", isOptionsOpen && "rotate-180")} />}
+              />
+            </div>
           )}
         </div>
 
         {!isH1 && (
-          <div className="flex items-center gap-1.5 shrink-0 max-w-full overflow-x-auto no-scrollbar self-start @card-wide:self-center">
-            {/* Year Buttons (Only Year shown as buttons as requested) */}
-            <SegmentedPillControl
-              options={TARGET_YEAR_OPTIONS}
-              value={String(targetYear)}
-              onChange={(yr) => props.setRetirementTargetYear(Number(yr))}
-              tone="amber"
-              ariaLabel="Target retirement year"
-            />
-
-            {/* Options Dropdown Toggle Button */}
-            <GraphToggleChip
-              pressed={isOptionsOpen}
-              onClick={() => setIsOptionsOpen(!isOptionsOpen)}
-              tone="amber"
-              ariaLabel="Toggle chart options"
-              ariaExpanded={isOptionsOpen}
-              title="Toggle Options"
-              icon={<ChevronDown className={clsx("w-3.5 h-3.5 transition-transform duration-200", isOptionsOpen && "rotate-180")} />}
-            />
+          <div className="flex items-center justify-between gap-2 min-w-0">
+            <p className={clsx("text-xs tabular-nums truncate min-w-0 flex-1", THEME.textSecondary)}>
+              Target: <span className="text-[var(--pf-ink)] font-semibold">${(terminalBalance / 1000000).toFixed(2)}M</span>
+              <span className="hidden @card-std:inline"> · 4%: <span className="text-[var(--pf-pos-ink)] font-semibold">+${Math.round(monthlySafeWithdrawal).toLocaleString()}/mo</span></span>
+            </p>
+            <span className="inline-flex @card-wide:hidden text-[10px] font-medium px-2 py-0.5 rounded-[6px] bg-[var(--pf-surface-alt)] text-[var(--pf-ink-sec)] border border-[var(--pf-border)] tabular-nums shrink-0">
+              {yearsRemaining} yrs left
+            </span>
           </div>
         )}
       </div>

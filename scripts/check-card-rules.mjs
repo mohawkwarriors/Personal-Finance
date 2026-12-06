@@ -27,6 +27,8 @@ const allowScrollableTxMonthList = /allowScrollableMonthList:\s*true/.test(rules
 const forbidTxPaginationArrows = /forbidPaginationArrows:\s*true/.test(rulesSrc);
 const forbidAdHocSolidTogglePill = /forbidAdHocSolidPill:\s*true/.test(rulesSrc);
 const forbidStretchedSankeyAspectRatio = /forbidStretchedSankeyAspectRatio:\s*true/.test(rulesSrc);
+const topRightTimeframePlacement = /timeframePlacement:\s*['"]top-right['"]/.test(rulesSrc);
+const requireSemanticH2Title = /requireSemanticH2Title:\s*true/.test(rulesSrc);
 
 const CARD_BREAKDOWN_FILE = path.join(ROOT, 'src', 'components', 'cards', 'CardCategoryBreakdown.tsx');
 const INLINE_PILL_RAIL_FILE = path.join(ROOT, 'src', 'components', 'cards', 'InlineCategoryPillRail.tsx');
@@ -547,7 +549,48 @@ if (hasTypographyScaleRule) {
   }
 }
 
-console.log(`\nCard Rules Check (${files.length} files scanned | showDots=${statStripShowDots} | mobileSingleColumn=${mobileSingleColumn} | categoryPieMinH=${categoryPieMinHeight} | accountAvail=${showAccountAvailableBalance} | inlineTagging=${forbidTxRowDetailPopup} | txScroll=${allowScrollableTxMonthList} | uniformGraphControls=${forbidAdHocSolidTogglePill} | sankeyNoStretch=${forbidStretchedSankeyAspectRatio} | spendTrendSpotlight=${enableSpendTrendSpotlight} | barGeometry=${hasProportionalBarGeometry} | chartPalette=${hasChartPalette} | areaChart=${hasAreaChartRules} | twoTierType=${hasTypographyScaleRule} | motion=${hasMotionRules})`);
+// Rule S: Verify top-right timeframe placement (`CARD_DESIGN_RULES.graphControls.timeframePlacement`), semantic h2 titles, and compact portaled account picker
+if (topRightTimeframePlacement) {
+  const topRightFiles = [
+    'TrendChartCards.tsx',
+    'AccountHistoryDeepDiveCard.tsx',
+    'InflowOutflowSankeyCard.tsx',
+    'AssetsLiabilitiesBreakdownCards.tsx',
+  ];
+  for (const fname of topRightFiles) {
+    const fpath = path.join(DYNAMIC_DIR, fname);
+    const fsrc = fs.readFileSync(fpath, 'utf8');
+    if (/flex-col\s+@card-wide:flex-row/.test(fsrc) || /self-start\s+@card-wide:self-center/.test(fsrc)) {
+      addViolation(
+        fpath,
+        1,
+        'TOP_RIGHT_TIMEFRAME_PLACEMENT',
+        `${fname} must keep chart timeframe/year controls pinned at Row 1 top-right instead of dropping below the title via flex-col @card-wide:flex-row.`
+      );
+    }
+  }
+
+  const historyPath = path.join(DYNAMIC_DIR, 'AccountHistoryDeepDiveCard.tsx');
+  const historySrc = fs.readFileSync(historyPath, 'utf8');
+  if (requireSemanticH2Title && (!historySrc.includes('<h2') || !historySrc.includes('getCardHeaderTitleClass'))) {
+    addViolation(
+      historyPath,
+      1,
+      'SEMANTIC_CARD_H2_TITLE',
+      'AccountHistoryDeepDiveCard.tsx must render its card title as a semantic <h2> with getCardHeaderTitleClass().'
+    );
+  }
+  if (!historySrc.includes('maxInlineSelectWidthPx') || !historySrc.includes('createPortal') || /<select\b/.test(historySrc)) {
+    addViolation(
+      historyPath,
+      1,
+      'COMPACT_PORTALED_ACCOUNT_PICKER',
+      'AccountHistoryDeepDiveCard.tsx must use a compact portaled account picker capped by maxInlineSelectWidthPx instead of an uncapped native <select>.'
+    );
+  }
+}
+
+console.log(`\nCard Rules Check (${files.length} files scanned | showDots=${statStripShowDots} | mobileSingleColumn=${mobileSingleColumn} | categoryPieMinH=${categoryPieMinHeight} | accountAvail=${showAccountAvailableBalance} | inlineTagging=${forbidTxRowDetailPopup} | txScroll=${allowScrollableTxMonthList} | uniformGraphControls=${forbidAdHocSolidTogglePill} | sankeyNoStretch=${forbidStretchedSankeyAspectRatio} | spendTrendSpotlight=${enableSpendTrendSpotlight} | barGeometry=${hasProportionalBarGeometry} | chartPalette=${hasChartPalette} | areaChart=${hasAreaChartRules} | twoTierType=${hasTypographyScaleRule} | topRightTimeframes=${topRightTimeframePlacement} | motion=${hasMotionRules})`);
 console.log(`  Violations: ${violations.length}`);
 if (warnings.length > 0) {
   console.log(`  Warnings:   ${warnings.length}`);

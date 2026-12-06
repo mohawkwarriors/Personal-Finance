@@ -1,4 +1,5 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Wallet, Banknote, LineChart, PiggyBank, CreditCard,
   ChevronDown, ArrowUpRight, ArrowDownRight,
@@ -12,6 +13,8 @@ import {
   NORDIC_AREA_CURSOR,
   getNordicActiveDot,
   getEdgeMinMaxLabels,
+  getCardHeaderTitleClass,
+  getCardIconBadgeClass,
 } from '../../cardDesignRules';
 import {
   PlotGranularity,
@@ -188,8 +191,15 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
     }
   }, [filteredCandidateAccounts, cardId, tabKey]);
 
+  const [isAccountMenuOpen, setIsAccountMenuOpen] = useState(false);
+  const [menuPos, setMenuPos] = useState<{ top: number; left: number; width: number; openUp: boolean } | null>(null);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+
   const handleSelectAccount = (id: string) => {
     setSelectedAccountId(id);
+    setIsAccountMenuOpen(false);
+    setScrubPoint(null);
     if (typeof window !== 'undefined' && window.localStorage) {
       localStorage.setItem(`account_deep_dive_selected_${cardId}`, id);
       localStorage.setItem(`account_deep_dive_selected_${tabKey}`, id);
@@ -204,12 +214,16 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
   // Compute balance and meta
   const isAllAccounts = selectedAccountId === 'all' || !selectedAccount;
 
+  const totalCandidateBalance = useMemo(() => {
+    return filteredCandidateAccounts.reduce((sum, a) => sum + (Number(a.balance) || 0), 0);
+  }, [filteredCandidateAccounts]);
+
   const currentBalance = useMemo(() => {
     if (isAllAccounts) {
-      return filteredCandidateAccounts.reduce((sum, a) => sum + (Number(a.balance) || 0), 0);
+      return totalCandidateBalance;
     }
     return Number(selectedAccount.balance) || 0;
-  }, [isAllAccounts, filteredCandidateAccounts, selectedAccount]);
+  }, [isAllAccounts, totalCandidateBalance, selectedAccount]);
 
   // Account categorization & visual styling
   const accCat = selectedAccount ? getAccountCategory(selectedAccount, classifications) : 'cash';
@@ -347,80 +361,114 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
   const cardTitle = getTitle ? getTitle(cardId, defaultTitle) : (customTitles[cardId] || defaultTitle);
 
   const owner = selectedAccount ? getAccountOwnership(selectedAccount, ownership) : null;
-  const ownerLabel = owner === 'saahir' ? 'Saahir' : owner === 'yasmeen' ? 'Yasmeen' : owner === 'joint' ? 'Joint' : null;
   const chartReplayWave = useChartReplayWave(`${timeframe}|${selectedAccountId}|${granularity}`);
 
   const isH2 = effectiveHeight === 2;
 
+  const toggleAccountMenu = useCallback(() => {
+    if (isAccountMenuOpen) {
+      setIsAccountMenuOpen(false);
+      return;
+    }
+    const el = triggerRef.current;
+    if (!el || typeof window === 'undefined') return;
+    const rect = el.getBoundingClientRect();
+    const width = Math.min(340, Math.max(240, window.innerWidth - 24));
+    const left = Math.max(12, Math.min(rect.left, window.innerWidth - width - 12));
+    const openUp = window.innerHeight - rect.bottom < 220 && rect.top > 220;
+    const top = openUp ? rect.top - 6 : rect.bottom + 6;
+    setMenuPos({ top, left, width, openUp });
+    setIsAccountMenuOpen(true);
+  }, [isAccountMenuOpen]);
+
+  useEffect(() => {
+    if (!isAccountMenuOpen) return;
+    const onPointerDown = (e: PointerEvent) => {
+      const target = e.target as Node | null;
+      if (
+        triggerRef.current?.contains(target) ||
+        menuRef.current?.contains(target)
+      ) {
+        return;
+      }
+      setIsAccountMenuOpen(false);
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setIsAccountMenuOpen(false);
+        triggerRef.current?.focus();
+      }
+    };
+    const onWindowChange = (e?: Event) => {
+      if (e && e.target && menuRef.current?.contains(e.target as Node)) return;
+      setIsAccountMenuOpen(false);
+    };
+    window.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('resize', onWindowChange);
+    window.addEventListener('scroll', onWindowChange, true);
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('resize', onWindowChange);
+      window.removeEventListener('scroll', onWindowChange, true);
+    };
+  }, [isAccountMenuOpen]);
+
+  const accountTriggerLabel = selectedAccount
+    ? selectedAccount.name
+    : `All ${categoryLabel} (${filteredCandidateAccounts.length})`;
+
+  const accountPickerTrigger = (
+    <button
+      ref={triggerRef}
+      type="button"
+      onClick={toggleAccountMenu}
+      aria-haspopup="listbox"
+      aria-expanded={isAccountMenuOpen}
+      aria-label="Select account to inspect"
+      title={accountTriggerLabel}
+      style={{ maxWidth: isH2 ? 180 : CARD_DESIGN_RULES.graphControls.maxInlineSelectWidthPx }}
+      className={clsx(
+        "inline-flex items-center gap-1.5 rounded-[7px] bg-[var(--pf-surface-alt)] hover:bg-[var(--pf-surface-alt)]/80 border border-[var(--pf-border)] hover:border-[var(--pf-border-strong)] text-[var(--pf-ink)] font-medium transition-colors cursor-pointer min-w-0 max-w-full",
+        isH2 ? "h-6 px-2 text-[11px]" : "h-7 px-2.5 text-xs"
+      )}
+    >
+      <span className="truncate">{accountTriggerLabel}</span>
+      <ChevronDown
+        className={clsx(
+          "w-3.5 h-3.5 text-[var(--pf-ink-muted)] shrink-0 transition-transform duration-150",
+          isAccountMenuOpen && "rotate-180"
+        )}
+      />
+    </button>
+  );
+
   return (
     <div className={clsx("w-full h-full flex flex-col justify-between min-h-0 overflow-hidden select-text relative", padding)}>
-      {/* Top Header: Compact Band 1 at H1; Account Dropdown & Timeframe Controls at H2-H4 */}
-      {isH1 ? (
-        <div className="flex items-center justify-between gap-2 shrink-0 min-w-0">
-          <div className="flex items-center gap-2 min-w-0 flex-1">
-            <div className="w-6 h-6 rounded-[6px] flex items-center justify-center shrink-0 bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] text-[var(--pf-ink-muted)]">
-              <Icon className="w-3.5 h-3.5" />
-            </div>
-            <span className="text-[11px] sm:text-xs font-medium text-[var(--pf-ink-sec)] truncate">
-              {selectedAccount ? selectedAccount.name : cardTitle}
-            </span>
+      {/* Band 1: Unified Header Row with Canonical Title + Top-Right Timeframe Slider */}
+      <div className={clsx(
+        isH1 ? "min-h-6" : "min-h-8 sm:min-h-7",
+        "flex items-center justify-between gap-2 shrink-0 min-w-0"
+      )}>
+        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1">
+          <div className={clsx(
+            getCardIconBadgeClass(effectiveHeight),
+            "flex items-center justify-center shrink-0 bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] text-[var(--pf-ink-muted)]"
+          )}>
+            <Icon className="w-3.5 h-3.5" />
           </div>
+          <h2 className={getCardHeaderTitleClass(effectiveHeight)}>
+            {isH1 && selectedAccount ? selectedAccount.name : cardTitle}
+          </h2>
+        </div>
+
+        {isH1 ? (
           <span className="hidden @card-narrow:inline-flex text-[10px] font-medium px-1.5 py-0.5 rounded-[4px] bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] text-[var(--pf-ink-muted)] shrink-0">
             {timeframe}
           </span>
-        </div>
-      ) : (
-        <div className={clsx("flex flex-col @card-wide:flex-row @card-wide:items-center justify-between shrink-0 min-w-0", isH2 ? "gap-1.5" : "gap-2")}>
-          <div className="flex items-center gap-2 min-w-0 flex-1">
-            <div className={clsx("rounded-[7px] flex items-center justify-center shrink-0 bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] text-[var(--pf-ink-muted)]", isH2 ? "w-6 h-6" : "w-7 h-7")}>
-              <Icon className="w-3.5 h-3.5" />
-            </div>
-
-            <div className="min-w-0 flex-1">
-              {!isH2 && (
-                <div className="flex items-center gap-2 min-w-0">
-                  <span className="text-[11px] font-medium text-[var(--pf-ink-muted)] truncate">
-                    {cardTitle}
-                  </span>
-                </div>
-              )}
-
-              {/* Account Selector Dropdown */}
-              <div className={clsx("relative inline-block max-w-full", !isH2 && "mt-0.5")}>
-                <select
-                  value={selectedAccountId}
-                  aria-label="Select account to inspect"
-                  onChange={(e) => handleSelectAccount(e.target.value)}
-                  className={clsx(
-                    "w-full max-w-full appearance-none bg-[var(--pf-surface-alt)] hover:bg-[var(--pf-surface-alt)]/80 text-[var(--pf-ink)] font-medium rounded-[6px] pl-2 pr-6 border border-[var(--pf-border)] hover:border-[var(--pf-border-strong)] focus:outline-none transition-colors cursor-pointer truncate",
-                    isH2 ? "text-[11px] py-0.5" : "text-xs sm:text-sm py-1"
-                  )}
-                >
-                  <option value="all">
-                    All {categoryLabel} ({filteredCandidateAccounts.length})
-                  </option>
-                  {filteredCandidateAccounts.map((a) => {
-                    const o = getAccountOwnership(a, ownership);
-                    const oTag = o === 'saahir' ? ' (Saahir)' : o === 'yasmeen' ? ' (Yasmeen)' : o === 'joint' ? ' (Joint)' : '';
-                    const balNum = Number(a.balance || 0);
-                    const formattedBal =
-                      balNum < 0
-                        ? `-$${Math.abs(balNum).toLocaleString(undefined, { maximumFractionDigits: 0 })}`
-                        : `$${balNum.toLocaleString(undefined, { maximumFractionDigits: 0 })}`;
-                    return (
-                      <option key={a.id} value={a.id}>
-                        {a.name}{oTag} · {formattedBal}
-                      </option>
-                    );
-                  })}
-                </select>
-                <ChevronDown className="w-3 h-3 text-[var(--pf-ink-muted)] absolute right-1.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-              </div>
-            </div>
-          </div>
-
-          {/* Standard YTD, 3M, 6M, 1Y Timeframe Buttons (horizontally scrollable on very narrow containers) */}
-          <div className="flex items-center gap-1 shrink-0 max-w-full overflow-x-auto no-scrollbar self-start @card-wide:self-center">
+        ) : (
+          <div className="shrink-0 max-w-full overflow-x-auto no-scrollbar">
             <SegmentedPillControl
               options={DEEP_DIVE_TF_OPTIONS}
               value={timeframe}
@@ -429,7 +477,88 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
               ariaLabel="Account history timeframe"
             />
           </div>
-        </div>
+        )}
+      </div>
+
+      {/* Portaled Compact Account Picker Popover */}
+      {isAccountMenuOpen && menuPos && typeof document !== 'undefined' && createPortal(
+        <div
+          ref={menuRef}
+          role="listbox"
+          aria-label="Select account"
+          style={{
+            top: menuPos.top,
+            left: menuPos.left,
+            width: menuPos.width,
+            transform: menuPos.openUp ? 'translateY(-100%)' : undefined,
+          }}
+          className="fixed z-50 rounded-[10px] bg-[var(--pf-surface)] border border-[var(--pf-border-strong)] shadow-xl p-1 text-[var(--pf-ink)]"
+        >
+          <div className="max-h-64 overflow-y-auto card-scroll-container space-y-0.5">
+            <button
+              type="button"
+              role="option"
+              aria-selected={isAllAccounts}
+              onClick={() => handleSelectAccount('all')}
+              className={clsx(
+                "w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-[7px] text-left transition-colors cursor-pointer",
+                isAllAccounts
+                  ? "bg-[var(--pf-surface-alt)] text-[var(--pf-ink)]"
+                  : "hover:bg-[var(--pf-surface-alt)]/70 text-[var(--pf-ink-sec)]"
+              )}
+            >
+              <span className="text-xs font-medium truncate">
+                All {categoryLabel} ({filteredCandidateAccounts.length})
+              </span>
+              <span className="flex items-center gap-1.5 shrink-0">
+                <span className="text-[11px] font-medium tabular-nums text-[var(--pf-ink-sec)]">
+                  {totalCandidateBalance < 0
+                    ? `-$${Math.abs(totalCandidateBalance).toLocaleString(undefined, { maximumFractionDigits: 0 })}`
+                    : `$${totalCandidateBalance.toLocaleString(undefined, { maximumFractionDigits: 0 })}`}
+                </span>
+                {isAllAccounts && <Check className="w-3.5 h-3.5 text-[var(--pf-ink)]" />}
+              </span>
+            </button>
+            {filteredCandidateAccounts.map((a) => {
+              const isSelected = selectedAccount?.id === a.id && !isAllAccounts;
+              const o = getAccountOwnership(a, ownership);
+              const balNum = Number(a.balance || 0);
+              const formattedBal =
+                balNum < 0
+                  ? `-$${Math.abs(balNum).toLocaleString(undefined, { maximumFractionDigits: 0 })}`
+                  : `$${balNum.toLocaleString(undefined, { maximumFractionDigits: 0 })}`;
+              return (
+                <button
+                  key={a.id}
+                  type="button"
+                  role="option"
+                  aria-selected={isSelected}
+                  onClick={() => handleSelectAccount(a.id)}
+                  className={clsx(
+                    "w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-[7px] text-left transition-colors cursor-pointer",
+                    isSelected
+                      ? "bg-[var(--pf-surface-alt)] text-[var(--pf-ink)]"
+                      : "hover:bg-[var(--pf-surface-alt)]/70 text-[var(--pf-ink-sec)]"
+                  )}
+                >
+                  <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                    <span className="text-xs font-medium truncate text-[var(--pf-ink)]">
+                      {a.name}
+                    </span>
+                    {o && <OwnerBadge owner={o} size="compact" />}
+                  </div>
+                  <span className="flex items-center gap-1.5 shrink-0">
+                    <span className="text-[11px] tabular-nums text-[var(--pf-ink-sec)]">
+                      {formattedBal}
+                    </span>
+                    {isSelected && <Check className="w-3.5 h-3.5 text-[var(--pf-ink)]" />}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>,
+        document.body
       )}
 
       {/* Plotting Resolution Granularity Control (Appears when settings is toggled on) */}
@@ -442,25 +571,58 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
         />
       )}
 
-      {/* Account Balance KPI & Metadata row */}
-      <div className={clsx(
-        "flex items-baseline justify-between gap-1.5 sm:gap-2 shrink-0 min-w-0",
-        isH1 ? "mt-1" : isH2 ? "mt-1 mb-1" : getKpiAmountOffsetClass(layoutDensity),
-        !isH1 && !isH2 && "mb-1.5 sm:mb-2"
-      )}>
-        <div className="min-w-0 flex-1">
-          <div className={clsx("flex items-baseline gap-1.5 sm:gap-2 min-w-0", isH1 ? "flex-nowrap" : "flex-wrap")}>
+      {/* Band 2 & Band 2b: Hero Balance, Period Delta, Compact Account Picker & Metadata */}
+      {isH1 ? (
+        <div className="mt-1 flex items-baseline gap-1.5 sm:gap-2 shrink-0 min-w-0">
+          <CurrencyDisplay
+            value={displayBalance}
+            animate
+            instant={Boolean(scrubPoint)}
+            compactLargeOnMobile
+            className="text-base @card-std:text-xl font-semibold text-[var(--pf-ink)] shrink-0"
+          />
+          <span className={clsx(
+            "text-[11px] sm:text-xs font-medium tabular-nums inline-flex items-center gap-0.5 truncate min-w-0",
+            isPositiveChange ? "text-emerald-400" : "text-rose-400"
+          )}>
+            {isPositiveChange ? <ArrowUpRight className="w-3 h-3 shrink-0" /> : <ArrowDownRight className="w-3 h-3 shrink-0" />}
+            <span className="kpi-value truncate">
+              {isPositiveChange ? '+' : ''}${Math.abs(changeDiff).toLocaleString(undefined, { maximumFractionDigits: 0 })}
+            </span>
+          </span>
+        </div>
+      ) : isH2 ? (
+        <div className="mt-1 mb-1 flex items-center justify-between gap-2 shrink-0 min-w-0">
+          <div className="flex items-baseline gap-1.5 min-w-0 flex-1">
             <CurrencyDisplay
               value={displayBalance}
               animate
               instant={Boolean(scrubPoint)}
-              compactLargeOnMobile={isH1}
-              className={clsx(
-                isH1 ? "text-base @card-std:text-xl" : isH2 ? "text-lg sm:text-xl md:text-2xl" : getKpiHeroSizeClass(effectiveHeight),
-                "font-semibold text-[var(--pf-ink)] shrink-0"
-              )}
+              className="text-lg sm:text-xl md:text-2xl font-semibold text-[var(--pf-ink)] shrink-0"
             />
-
+            <span className={clsx(
+              "hidden @card-std:inline-flex text-[11px] font-medium tabular-nums items-center gap-0.5 truncate min-w-0",
+              isPositiveChange ? "text-emerald-400" : "text-rose-400"
+            )}>
+              {isPositiveChange ? <ArrowUpRight className="w-3 h-3 shrink-0" /> : <ArrowDownRight className="w-3 h-3 shrink-0" />}
+              <span className="kpi-value truncate">
+                {isPositiveChange ? '+' : ''}${Math.abs(changeDiff).toLocaleString(undefined, { maximumFractionDigits: 0 })}
+              </span>
+            </span>
+          </div>
+          <div className="min-w-0 max-w-[46%] @card-std:max-w-[180px] shrink flex justify-end">
+            {accountPickerTrigger}
+          </div>
+        </div>
+      ) : (
+        <>
+          <div className={clsx(getKpiAmountOffsetClass(layoutDensity), "flex items-baseline justify-between gap-2 shrink-0 min-w-0 flex-wrap")}>
+            <CurrencyDisplay
+              value={displayBalance}
+              animate
+              instant={Boolean(scrubPoint)}
+              className={clsx(getKpiHeroSizeClass(effectiveHeight), "font-semibold text-[var(--pf-ink)] shrink-0")}
+            />
             <span className={clsx(
               "text-[11px] sm:text-xs font-medium tabular-nums inline-flex items-center gap-0.5 truncate min-w-0",
               isPositiveChange ? "text-emerald-400" : "text-rose-400"
@@ -475,69 +637,62 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
             </span>
           </div>
 
-          {!isH1 && !isH2 && (
-            <div className="flex items-center gap-2 mt-0.5 text-xs text-[var(--pf-ink-muted)] min-w-0 truncate">
-              {scrubPoint ? (
-                <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-emerald-400 truncate">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse shrink-0" />
-                  <span className="truncate">Viewing {scrubPoint.label}</span>
-                </span>
-              ) : (
-                <>
-                  {selectedAccount?.orgName && (
-                    <span className="flex items-center gap-1 truncate">
-                      <Building2 className="w-3 h-3 text-[var(--pf-ink-muted)] shrink-0" />
-                      <span className="truncate">{selectedAccount.orgName}</span>
+          <div className="mt-1.5 mb-1.5 flex items-center justify-between gap-2 shrink-0 min-w-0">
+            <div className="flex items-center gap-2 min-w-0 flex-1">
+              {accountPickerTrigger}
+              {(scrubPoint || selectedAccount?.orgName || uninvestedCashBalance !== null) && (
+                <div className="hidden @card-std:inline-flex items-center gap-1.5 text-xs text-[var(--pf-ink-muted)] min-w-0 truncate">
+                  {scrubPoint ? (
+                    <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-emerald-400 truncate">
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse shrink-0" />
+                      <span className="truncate">Viewing {scrubPoint.label}</span>
                     </span>
+                  ) : (
+                    <>
+                      {selectedAccount?.orgName && (
+                        <span className="inline-flex items-center gap-1 truncate">
+                          <Building2 className="w-3 h-3 text-[var(--pf-ink-muted)] shrink-0" />
+                          <span className="truncate">{selectedAccount.orgName}</span>
+                        </span>
+                      )}
+                      {uninvestedCashBalance !== null && (
+                        <span className="tabular-nums kpi-value truncate">
+                          {selectedAccount?.orgName ? '· ' : ''}Uninvested cash:{' '}
+                          <span className="font-medium text-[var(--pf-ink-sec)]">
+                            ${uninvestedCashBalance.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                          </span>
+                        </span>
+                      )}
+                    </>
                   )}
-                  {uninvestedCashBalance !== null && (
-                    <span className="tabular-nums kpi-value truncate">
-                      {selectedAccount?.orgName ? '· ' : ''}Uninvested cash:{' '}
-                      <span className="font-medium text-[var(--pf-ink-sec)]">
-                        ${uninvestedCashBalance.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                      </span>
-                    </span>
-                  )}
-                  {isAllAccounts && (
-                    <span className="truncate">
-                      Combined across {filteredCandidateAccounts.length} accounts
-                    </span>
-                  )}
-                </>
+                </div>
               )}
             </div>
-          )}
-        </div>
 
-        {/* Badges & Inspect Action */}
-        {!isH1 && (
-          <div className="hidden @card-std:flex items-center gap-1.5 shrink-0">
-            {selectedAccount && (
-              <button
-                type="button"
-                onClick={() =>
-                  window.dispatchEvent(new CustomEvent('open-account-drawer', { detail: selectedAccount }))
-                }
-                className="group pf-interactive-row pf-pressable text-[10px] font-medium px-2 py-0.5 rounded-full border border-[var(--pf-border)] bg-[var(--pf-surface-alt)] hover:border-[var(--pf-border-strong)] text-[var(--pf-ink)] cursor-pointer inline-flex items-center gap-1"
-                title="Inspect account transactions and activity"
-              >
-                <span>Inspect</span>
-                <span className="pf-nudge-diag">
-                  <ArrowUpRight className="w-3 h-3 opacity-70 group-hover:opacity-100" />
-                </span>
-              </button>
-            )}
-            {owner && !isH2 && (
-              <OwnerBadge owner={owner} size="compact" />
-            )}
-            {!isH2 && (
+            <div className="hidden @card-std:flex items-center gap-1.5 shrink-0">
+              {selectedAccount && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    window.dispatchEvent(new CustomEvent('open-account-drawer', { detail: selectedAccount }))
+                  }
+                  className="group pf-interactive-row pf-pressable text-[10px] font-medium px-2 py-0.5 rounded-full border border-[var(--pf-border)] bg-[var(--pf-surface-alt)] hover:border-[var(--pf-border-strong)] text-[var(--pf-ink)] cursor-pointer inline-flex items-center gap-1"
+                  title="Inspect account transactions and activity"
+                >
+                  <span>Inspect</span>
+                  <span className="pf-nudge-diag">
+                    <ArrowUpRight className="w-3 h-3 opacity-70 group-hover:opacity-100" />
+                  </span>
+                </button>
+              )}
+              {owner && <OwnerBadge owner={owner} size="compact" />}
               <span className="hidden @card-wide:inline-block text-[10px] font-medium px-2 py-0.5 rounded-full border border-[var(--pf-border)] bg-[var(--pf-surface-alt)] text-[var(--pf-ink-muted)]">
                 {granularity.charAt(0).toUpperCase() + granularity.slice(1)} Plot
               </span>
-            )}
+            </div>
           </div>
-        )}
-      </div>
+        </>
+      )}
 
       {/* Chart Canvas: Option D Minimalist Nordic Hairline with live inline scrubbing */}
       {!isH1 && (() => {

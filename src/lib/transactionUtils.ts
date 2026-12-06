@@ -716,6 +716,72 @@ export function isTransactionOnInvestmentAccount(
 }
 
 /**
+ * Helper to determine if a transaction belongs to a tax-sheltered Retirement account
+ * (401k, Roth IRA, Traditional IRA, 403b, 457b, HSA, Pension, TSP).
+ */
+export function isTransactionOnRetirementAccount(
+  tx: any,
+  accounts: any[] = [],
+  classifications: Record<string, string> = {}
+): boolean {
+  if (!tx) return false;
+  const rawAcc = String(tx.accountName || '').toLowerCase();
+
+  if (accounts && accounts.length > 0) {
+    const matchedAccount = findMatchedAccountFast(tx, accounts, classifications);
+    if (matchedAccount) {
+      const explicitClass = String(classifications[matchedAccount.id] || '').toLowerCase();
+      if (explicitClass === 'investment_retirement' || explicitClass === 'retirement_tax_sheltered') {
+        return true;
+      }
+      if (explicitClass === 'cash' || explicitClass === 'credit_card' || explicitClass === 'investment_taxable') {
+        return false;
+      }
+      const accCategory = String(
+        explicitClass || matchedAccount.category || matchedAccount.type || ''
+      ).toLowerCase();
+      const accName = String(matchedAccount.name || '').toLowerCase();
+      if (
+        accCategory === 'investment_retirement' ||
+        accCategory === 'retirement_tax_sheltered' ||
+        accCategory.includes('retire') ||
+        accCategory.includes('401') ||
+        accCategory.includes('403') ||
+        accCategory.includes('457') ||
+        accCategory.includes('pension') ||
+        /\b(?:roth|ira|hsa|tsp)\b/i.test(accCategory) ||
+        accName.includes('retire') ||
+        accName.includes('401k') ||
+        accName.includes('401(k)') ||
+        accName.includes('403b') ||
+        accName.includes('403(b)') ||
+        accName.includes('457b') ||
+        accName.includes('pension') ||
+        accName.includes('thrift savings') ||
+        /\b(?:roth|ira|hsa|tsp)\b/i.test(accName)
+      ) {
+        return true;
+      }
+      if (accCategory === 'cash' || accCategory === 'credit_card' || accCategory === 'investment_taxable') {
+        return false;
+      }
+    }
+  }
+
+  return (
+    rawAcc.includes('retire') ||
+    rawAcc.includes('401k') ||
+    rawAcc.includes('401(k)') ||
+    rawAcc.includes('403b') ||
+    rawAcc.includes('403(b)') ||
+    rawAcc.includes('457b') ||
+    rawAcc.includes('pension') ||
+    rawAcc.includes('thrift savings') ||
+    /\b(?:roth|ira|hsa|tsp)\b/i.test(rawAcc)
+  );
+}
+
+/**
  * Determines if a transaction is a credit card bill payment (either the outbound payment from checking/savings
  * OR the inbound payment credit on the credit card account).
  */
@@ -2297,10 +2363,67 @@ export function calculateCategorySpendingInWindow(
 export interface InvestmentCashflowSummary {
   grossContributions: number;
   grossWithdrawals: number;
+  recurringWithdrawals: number;
+  excludedNonRecurringWithdrawals: number;
+  cashDividendDistributions: number;
   netInvested: number;
   contributionCount: number;
   withdrawalCount: number;
+  recurringWithdrawalCount: number;
   activeMonths: Set<string>;
+  excludedDividendTxs: ReadonlySet<any>;
+}
+
+const PASSIVE_DIVIDEND_DESC_RE =
+  /\b(?:dividend|div\s+dist|cash\s+div|interest\s+paid|interest\s+earned|interest\s+credit|interest\s+payment|yield\s+distribution|capital\s+gain\s+dist)\b/i;
+
+const DRIP_REINVEST_DESC_RE =
+  /\b(?:reinvest|re-invest|reinvestment|div\s*reinv|drip|buy|bought|purchase)\b/i;
+
+const OUTBOUND_BANK_TRANSFER_DESC_RE =
+  /\b(?:transfer\s+to|ach\s+(?:out|debit|withdrawal)|wire\s+out|withdrawal\s+to\s+bank|eft\s+to|moneylink\s+out|to\s+checking|to\s+savings|electronic\s+funds\s+transfer\s+out)\b/i;
+
+const EXPLICIT_RECURRING_WITHDRAWAL_RE =
+  /\b(?:systematic\s+(?:withdrawal|dist(?:ribution)?)|auto(?:matic)?\s+(?:withdrawal|dist(?:ribution)?)|recurring\s+(?:withdrawal|dist(?:ribution)?)|scheduled\s+(?:withdrawal|dist(?:ribution)?)|periodic\s+(?:withdrawal|dist(?:ribution)?)|monthly\s+(?:withdrawal|dist(?:ribution)?)|quarterly\s+(?:withdrawal|dist(?:ribution)?)|annuity\s+(?:dist(?:ribution)?|payment|pmt|payout)|pension\s+(?:dist(?:ribution)?|payment|pmt|payout))\b/i;
+
+const BROKERAGE_BRAND_MATCHERS: Array<[RegExp, string]> = [
+  [/\bvanguard\b/i, 'vanguard'],
+  [/\bfidelity\b(?!\s+national\s+title)/i, 'fidelity'],
+  [/\b(?:charles\s+)?schwab\b/i, 'schwab'],
+  [/\brobinhood\b/i, 'robinhood'],
+  [/\bcoinbase\b/i, 'coinbase'],
+  [/\be\*?trade\b/i, 'etrade'],
+  [/\bwebull\b/i, 'webull'],
+  [/\bmerrill(?:\s+lynch|\s+edge)?\b/i, 'merrill'],
+  [/\bmorgan\s+stanley\b/i, 'morgan_stanley'],
+  [/\bedward\s+jones\b/i, 'edward_jones'],
+  [/\braymond\s+james\b/i, 'raymond_james'],
+  [/\b(?:interactive\s+brokers?|ibkr)\b/i, 'ibkr'],
+  [/\btd\s+ameritrade\b/i, 'td_ameritrade'],
+  [/\bwealthfront\b/i, 'wealthfront'],
+  [/\bbetterment\b/i, 'betterment'],
+  [/\bacorns\b/i, 'acorns'],
+  [/\bstash\s+(?:invest|capital|financial)\b/i, 'stash'],
+  [/\bm1\s+finance\b/i, 'm1_finance'],
+  [/\bsofi\s+(?:invest|securities|wealth)\b/i, 'sofi'],
+  [/\bpublic\.com\b/i, 'public'],
+  [/\bfundrise\b/i, 'fundrise'],
+  [/\btitan\s+invest/i, 'titan'],
+  [/\btreasury\s*direct\b/i, 'treasury_direct'],
+  [/\bempower\s+retirement\b/i, 'empower'],
+  [/\bguideline\s+401/i, 'guideline'],
+  [/\bvoya\s+financial\b/i, 'voya'],
+  [/\btiaa-?cref\b/i, 'tiaa'],
+];
+
+function extractBrokerageBrandKey(desc: string): string | null {
+  if (!desc) return null;
+  for (let i = 0; i < BROKERAGE_BRAND_MATCHERS.length; i++) {
+    if (BROKERAGE_BRAND_MATCHERS[i][0].test(desc)) {
+      return BROKERAGE_BRAND_MATCHERS[i][1];
+    }
+  }
+  return null;
 }
 
 /**
@@ -2310,11 +2433,14 @@ export interface InvestmentCashflowSummary {
  *
  * Safeguards:
  * - Only counts the depository-side leg so brokerage deposits, stock buys ("YOU BOUGHT"),
- *   core sweeps, and dividend reinvestments are NEVER double-counted.
+ *   core sweeps, and dividend reinvestments (DRIP) are NEVER double-counted.
  * - Detects both named brokerage transfers (via isInvestmentTransferOrTrade) AND unlabeled
  *   generic bank transfers paired with an opposite-sign deposit/withdrawal on a linked
  *   investment/retirement account within ±5 calendar days.
- * - Subtracts non-dividend principal withdrawals flowing back from investments -> checking.
+ * - Excludes investment-to-investment capital reallocations (e.g., brokerage liquidation
+ *   funding a real-estate / rental property purchase, or brokerage A -> checking -> brokerage B)
+ *   and one-off non-recurring withdrawals from `netInvested` drawdown, while preserving
+ *   recurring investment withdrawals and dividends swept into checking cash distributions.
  * - Never overlaps with isEligibleSpendTransaction (0% overlap with Expenses).
  */
 export function calculateInvestmentCashflow(
@@ -2365,9 +2491,36 @@ export function calculateInvestmentCashflow(
     return d.getTime();
   };
 
-  // Partition into depository vs investment/retirement transactions (excluding hidden accounts)
+  const resolveInvAccountKey = (tx: any): string => {
+    const matchedAcc =
+      accounts && accounts.length > 0
+        ? findMatchedAccountFast(tx, accounts, classifications)
+        : null;
+    return String(
+      matchedAcc?.id || tx?.accountId || matchedAcc?.name || tx?.accountName || ''
+    ).toLowerCase();
+  };
+
+  const DAY_MS = 86400000;
+  const FIVE_DAYS_MS = 5 * DAY_MS;
+
+  // Stage A: Partition into depository vs investment/retirement transactions (excluding hidden accounts)
   const depositoryTxs: Array<{ tx: any; amt: number; time: number }> = [];
-  const investmentAccTxs: Array<{ tx: any; amt: number; time: number; idx: number }> = [];
+  const investmentAccTxs: Array<{ tx: any; amt: number; time: number; idx: number; accountKey: string }> = [];
+  const investmentDividendTxs: Array<{
+    tx: any;
+    amt: number;
+    time: number;
+    accountKey: string;
+    isExplicitDrip: boolean;
+    isDrip: boolean;
+  }> = [];
+  const investmentBuyCandidates: Array<{
+    tx: any;
+    amt: number;
+    time: number;
+    accountKey: string;
+  }> = [];
   const invBuckets = new Map<number, number[]>();
 
   for (let t = 0; t < sanitizedTxs.length; t++) {
@@ -2377,15 +2530,32 @@ export function calculateInvestmentCashflow(
     if (isNaN(amt) || amt === 0) continue;
 
     if (isTransactionOnInvestmentAccount(tx, accounts, classifications)) {
-      // Pre-exclude passive dividend payouts from pairing buckets
-      const iDesc = String(tx.description || tx.name || '').toLowerCase();
-      if (/\b(?:dividend|interest\s+paid|interest\s+earned|yield\s+distribution)\b/i.test(iDesc)) {
-        continue;
-      }
       const time = parseTxTime(tx);
       if (isNaN(time)) continue;
+      const iDesc = String(tx.description || tx.name || '').toLowerCase();
+      const iCat = String(tx.category || '').toLowerCase();
+      const accountKey = resolveInvAccountKey(tx);
+
+      if (
+        amt > 0 &&
+        (PASSIVE_DIVIDEND_DESC_RE.test(iDesc) ||
+          iCat === 'dividend' ||
+          iCat === 'dividends' ||
+          iCat === 'interest')
+      ) {
+        investmentDividendTxs.push({
+          tx,
+          amt,
+          time,
+          accountKey,
+          isExplicitDrip: DRIP_REINVEST_DESC_RE.test(iDesc),
+          isDrip: false,
+        });
+        continue;
+      }
+
       const idx = investmentAccTxs.length;
-      investmentAccTxs.push({ tx, amt, time, idx });
+      investmentAccTxs.push({ tx, amt, time, idx, accountKey });
       const cents = Math.round(Math.abs(amt) * 100);
       let bucket = invBuckets.get(cents);
       if (!bucket) {
@@ -2393,15 +2563,19 @@ export function calculateInvestmentCashflow(
         invBuckets.set(cents, bucket);
       }
       bucket.push(idx);
+
+      if (amt < 0 && !OUTBOUND_BANK_TRANSFER_DESC_RE.test(iDesc)) {
+        investmentBuyCandidates.push({ tx, amt, time, accountKey });
+      }
     } else if (!isTransactionOnCreditCardAccount(tx, accounts, classifications) && !isLoanAccountTx(tx)) {
       depositoryTxs.push({ tx, amt, time: parseTxTime(tx) });
     }
   }
 
-  // Pair generic checking/savings transfers with opposite-sign legs on linked investment/retirement accounts in O(D + I)
-  const pairedDepositorySet = new Set<any>();
+  // Stage B: Pair checking/savings transfers with opposite-sign legs on linked investment/retirement accounts in O(D + I)
+  const pairedDepositoryToInvMap = new Map<any, any>();
+  const usedInvestmentTxSet = new Set<any>();
   const usedInvestmentIdx = new Set<number>();
-  const FIVE_DAYS_MS = 5 * 86400000;
 
   for (let d = 0; d < depositoryTxs.length; d++) {
     const dItem = depositoryTxs[d];
@@ -2432,55 +2606,367 @@ export function calculateInvestmentCashflow(
       if (Math.abs(Math.abs(dAmt) - Math.abs(iItem.amt)) >= 0.01) continue;
       if (Math.abs(dItem.time - iItem.time) > FIVE_DAYS_MS) continue;
 
-      pairedDepositorySet.add(dTx);
+      pairedDepositoryToInvMap.set(dTx, iItem.tx);
+      usedInvestmentTxSet.add(iItem.tx);
       usedInvestmentIdx.add(i);
       break;
     }
   }
 
-  let grossContributions = 0;
-  let grossWithdrawals = 0;
-  let contributionCount = 0;
-  let withdrawalCount = 0;
-  const activeMonths = new Set<string>();
+  // Stage C: Detect DRIP-reinvested dividends (excluded from cash distributions)
+  const excludedDividendTxs = new Set<any>();
+  const buyByAccount = new Map<string, Array<{ tx: any; amt: number; time: number; accountKey: string }>>();
+  for (let b = 0; b < investmentBuyCandidates.length; b++) {
+    const buy = investmentBuyCandidates[b];
+    if (usedInvestmentTxSet.has(buy.tx)) continue;
+    let list = buyByAccount.get(buy.accountKey);
+    if (!list) {
+      list = [];
+      buyByAccount.set(buy.accountKey, list);
+    }
+    list.push(buy);
+  }
+  const usedBuyTxs = new Set<any>();
+
+  for (let v = 0; v < investmentDividendTxs.length; v++) {
+    const div = investmentDividendTxs[v];
+    if (div.isExplicitDrip) {
+      div.isDrip = true;
+      excludedDividendTxs.add(div.tx);
+      continue;
+    }
+    const accountBuys = buyByAccount.get(div.accountKey);
+    if (!accountBuys || accountBuys.length === 0) continue;
+
+    const tol = Math.max(0.05, div.amt * 0.005);
+    let bestBuy: { tx: any; amt: number; time: number; accountKey: string } | null = null;
+    let bestTimeDiff = Infinity;
+
+    for (let b = 0; b < accountBuys.length; b++) {
+      const buy = accountBuys[b];
+      if (usedBuyTxs.has(buy.tx)) continue;
+      const timeDiff = Math.abs(buy.time - div.time);
+      if (timeDiff > FIVE_DAYS_MS) continue;
+      if (Math.abs(Math.abs(buy.amt) - div.amt) > tol) continue;
+      if (timeDiff < bestTimeDiff) {
+        bestTimeDiff = timeDiff;
+        bestBuy = buy;
+      }
+    }
+
+    if (bestBuy) {
+      usedBuyTxs.add(bestBuy.tx);
+      div.isDrip = true;
+      excludedDividendTxs.add(div.tx);
+    }
+  }
+
+  // Stage D: Detect brokerage dividends converted into depository cash distributions
+  const nonDripDividends = investmentDividendTxs.filter((div) => !div.isDrip);
+  const matchedNonDripDivIdx = new Set<number>();
+  const depositoryDividendSweepSet = new Set<any>();
+
+  for (let d = 0; d < depositoryTxs.length; d++) {
+    const dItem = depositoryTxs[d];
+    if (dItem.amt <= 0 || isNaN(dItem.time)) continue;
+    const dTx = dItem.tx;
+    if (isCreditCardPaymentTransaction(dTx, accounts, classifications)) continue;
+
+    const isIncomeTx = isTrueIncomeTransaction(dTx, accounts, classifications, sanitizedTxs);
+    const dDesc = String(dTx.description || dTx.name || '').toLowerCase();
+    const dCat = String(dTx.category || '').toLowerCase();
+    const isPassiveDivIncome =
+      isIncomeTx &&
+      (PASSIVE_DIVIDEND_DESC_RE.test(dDesc) ||
+        dDesc.includes('dividend') ||
+        dDesc.includes('yield') ||
+        dCat === 'dividend' ||
+        dCat === 'dividends' ||
+        dCat === 'interest');
+    const pairedInvTx = pairedDepositoryToInvMap.get(dTx);
+    const isBrokerageInflow =
+      Boolean(pairedInvTx) || isInvestmentTransferOrTrade(dTx, accounts, classifications);
+
+    if (!isPassiveDivIncome && !isBrokerageInflow) continue;
+
+    const pairedAccKey = pairedInvTx ? resolveInvAccountKey(pairedInvTx) : '';
+    let bestDivIdx = -1;
+    let bestAbsDiff = Infinity;
+
+    for (let v = 0; v < nonDripDividends.length; v++) {
+      if (matchedNonDripDivIdx.has(v)) continue;
+      const div = nonDripDividends[v];
+      if (pairedAccKey && div.accountKey && pairedAccKey !== div.accountKey) continue;
+      if (Math.abs(dItem.amt - div.amt) > 0.05) continue;
+      const delta = dItem.time - div.time;
+      if (delta < -2 * DAY_MS || delta > 7 * DAY_MS) continue;
+      const absDelta = Math.abs(delta);
+      if (absDelta < bestAbsDiff) {
+        bestAbsDiff = absDelta;
+        bestDivIdx = v;
+      }
+    }
+
+    if (bestDivIdx !== -1) {
+      matchedNonDripDivIdx.add(bestDivIdx);
+      excludedDividendTxs.add(nonDripDividends[bestDivIdx].tx);
+      if (!isIncomeTx) {
+        depositoryDividendSweepSet.add(dTx);
+      }
+    }
+  }
+
+  // Stage E: Classify candidate contributions, capital-purchase reallocations, recurring withdrawals,
+  // and brokerage-to-brokerage pass-throughs across the FULL transaction history (before [startMs, endMs] slicing)
+  const capitalPurchaseOutflows: Array<{ tx: any; amt: number; time: number }> = [];
+  for (let d = 0; d < depositoryTxs.length; d++) {
+    const dItem = depositoryTxs[d];
+    if (dItem.amt >= 0 || isNaN(dItem.time)) continue;
+    const tx = dItem.tx;
+    const desc = String(tx.description || tx.name || '').toLowerCase();
+    const isExplicitCapitalPurchase = isRealEstatePurchaseOrEscrowTransfer(tx, accounts, classifications);
+    const isTaggedNonBrokerageInvestment =
+      resolveTransactionCategory(tx) === 'Investment' &&
+      !pairedDepositoryToInvMap.has(tx) &&
+      !extractBrokerageBrandKey(desc);
+    if (isExplicitCapitalPurchase || isTaggedNonBrokerageInvestment) {
+      capitalPurchaseOutflows.push(dItem);
+    }
+  }
+
+  const candidateContributions: Array<{ tx: any; amt: number; time: number }> = [];
+  const candidateWithdrawals: Array<{ tx: any; amt: number; time: number }> = [];
 
   for (let d = 0; d < depositoryTxs.length; d++) {
     const dItem = depositoryTxs[d];
     const tx = dItem.tx;
     if (isNaN(dItem.time)) continue;
-    if (startMs !== null && dItem.time < startMs) continue;
-    if (endMs !== null && dItem.time > endMs) continue;
 
     if (isCreditCardPaymentTransaction(tx, accounts, classifications)) continue;
-    if (isTrueIncomeTransaction(tx, accounts, classifications)) continue;
+    if (isTrueIncomeTransaction(tx, accounts, classifications, sanitizedTxs)) continue;
+    if (depositoryDividendSweepSet.has(tx)) continue;
 
-    const isPaired = pairedDepositorySet.has(tx);
+    const isPaired = pairedDepositoryToInvMap.has(tx);
     const isNamedInvTransfer = isInvestmentTransferOrTrade(tx, accounts, classifications);
     if (!isPaired && !isNamedInvTransfer) continue;
 
     // Guarantee zero double-counting with Consumption Expenses
     if (isEligibleSpendTransaction(tx, accounts, classifications, {}, sanitizedTxs)) continue;
 
-    const amt = dItem.amt;
-    const ym = String(tx.date).slice(0, 7);
-    if (ym) activeMonths.add(ym);
-
-    if (amt < 0) {
-      grossContributions += Math.abs(amt);
-      contributionCount += 1;
-    } else if (amt > 0) {
-      grossWithdrawals += amt;
-      withdrawalCount += 1;
+    if (dItem.amt < 0) {
+      // Never treat a house/property closing wire tagged 'Investment' as a brokerage contribution
+      if (isRealEstatePurchaseOrEscrowTransfer(tx, accounts, classifications)) continue;
+      candidateContributions.push(dItem);
+    } else if (dItem.amt > 0) {
+      candidateWithdrawals.push(dItem);
     }
   }
+
+  // Layer 1A: Capital-purchase reallocation exclusion (e.g., brokerage withdrawal funding rental property purchase)
+  const capitalReallocationWithdrawalSet = new Set<any>();
+  for (let k = 0; k < capitalPurchaseOutflows.length; k++) {
+    const capOut = capitalPurchaseOutflows[k];
+    const capAmt = Math.abs(capOut.amt);
+    if (capAmt <= 0) continue;
+
+    const nearby = candidateWithdrawals
+      .filter(
+        (w) =>
+          !capitalReallocationWithdrawalSet.has(w.tx) &&
+          w.time >= capOut.time - 45 * DAY_MS &&
+          w.time <= capOut.time + 14 * DAY_MS &&
+          w.amt <= capAmt * 1.25 &&
+          w.amt >= capAmt * 0.1
+      )
+      .sort((a, b) => {
+        const scoreA = Math.abs(a.time - capOut.time) / DAY_MS - (a.amt / capAmt) * 10;
+        const scoreB = Math.abs(b.time - capOut.time) / DAY_MS - (b.amt / capAmt) * 10;
+        return scoreA - scoreB;
+      });
+
+    let covered = 0;
+    for (let n = 0; n < nearby.length; n++) {
+      const w = nearby[n];
+      if (covered + w.amt > capAmt * 1.25 && covered > 0) continue;
+      if (covered + w.amt <= capAmt * 1.25 || w.amt >= capAmt * 0.2) {
+        capitalReallocationWithdrawalSet.add(w.tx);
+        covered += w.amt;
+        if (covered >= capAmt * 0.95) break;
+      }
+    }
+  }
+
+  // Layer 2: Recurring investment withdrawal detection across full history
+  const recurringWithdrawalSet = new Set<any>();
+  const withdrawalGroups = new Map<string, Array<{ tx: any; amt: number; time: number }>>();
+
+  for (let i = 0; i < candidateWithdrawals.length; i++) {
+    const w = candidateWithdrawals[i];
+    if (capitalReallocationWithdrawalSet.has(w.tx)) continue;
+
+    let sourceKey: string;
+    const pairedInvTx = pairedDepositoryToInvMap.get(w.tx);
+    if (pairedInvTx) {
+      sourceKey = 'inv:' + resolveInvAccountKey(pairedInvTx);
+    } else {
+      const desc = String(w.tx.description || w.tx.name || '').toLowerCase();
+      const brand = extractBrokerageBrandKey(desc);
+      if (brand) {
+        sourceKey = 'brand:' + brand;
+      } else {
+        const cleaned = cleanTransactionName(String(w.tx.description || w.tx.name || ''))
+          .replace(/\d+/g, '')
+          .replace(/\s+/g, ' ')
+          .trim()
+          .toLowerCase();
+        sourceKey = 'memo:' + cleaned;
+      }
+    }
+
+    let grp = withdrawalGroups.get(sourceKey);
+    if (!grp) {
+      grp = [];
+      withdrawalGroups.set(sourceKey, grp);
+    }
+    grp.push(w);
+  }
+
+  for (const group of withdrawalGroups.values()) {
+    group.sort((a, b) => a.time - b.time);
+
+    for (let i = 0; i < group.length; i++) {
+      const rawDesc = String(group[i].tx.description || group[i].tx.name || '');
+      if (EXPLICIT_RECURRING_WITHDRAWAL_RE.test(rawDesc)) {
+        recurringWithdrawalSet.add(group[i].tx);
+      }
+    }
+
+    if (group.length < 3) continue;
+
+    for (let a = 0; a < group.length; a++) {
+      const anchor = group[a];
+      const tol = Math.max(250, anchor.amt * 0.35);
+      const cluster = group.filter((item) => Math.abs(item.amt - anchor.amt) <= tol);
+      const distinctMonths = new Set(
+        cluster.map((item) => String(item.tx.date || '').slice(0, 7)).filter(Boolean)
+      ).size;
+      if (distinctMonths < 3) continue;
+
+      const gaps: number[] = [];
+      for (let i = 1; i < cluster.length; i++) {
+        const gapDays = (cluster[i].time - cluster[i - 1].time) / DAY_MS;
+        if (gapDays > 5) {
+          gaps.push(gapDays);
+        }
+      }
+      if (gaps.length < 2) continue;
+
+      const biweeklyMatches = gaps.filter((g) => g >= 11 && g <= 20).length;
+      const monthlyMatches = gaps.filter((g) => g >= 21 && g <= 42).length;
+      const quarterlyMatches = gaps.filter((g) => g >= 75 && g <= 105).length;
+
+      const hasRecurringCadence =
+        (biweeklyMatches >= 2 && biweeklyMatches / gaps.length >= 0.6) ||
+        (monthlyMatches >= 2 && monthlyMatches / gaps.length >= 0.6) ||
+        (quarterlyMatches >= 2 && quarterlyMatches / gaps.length >= 0.6);
+
+      if (hasRecurringCadence) {
+        for (let i = 0; i < cluster.length; i++) {
+          recurringWithdrawalSet.add(cluster[i].tx);
+        }
+      }
+    }
+  }
+
+  // Layer 1B: Brokerage A -> Checking -> Brokerage B pass-through exclusion
+  const passthroughContributionSet = new Set<any>();
+  for (let i = 0; i < candidateWithdrawals.length; i++) {
+    const w = candidateWithdrawals[i];
+    if (recurringWithdrawalSet.has(w.tx) || capitalReallocationWithdrawalSet.has(w.tx)) continue;
+
+    let bestContrib: { tx: any; amt: number; time: number } | null = null;
+    let bestTimeDiff = Infinity;
+
+    for (let j = 0; j < candidateContributions.length; j++) {
+      const c = candidateContributions[j];
+      if (passthroughContributionSet.has(c.tx)) continue;
+      if (c.time < w.time - 2 * DAY_MS || c.time > w.time + 14 * DAY_MS) continue;
+      const cAbs = Math.abs(c.amt);
+      const tol = Math.max(50, 0.02 * Math.max(cAbs, w.amt));
+      if (Math.abs(cAbs - w.amt) > tol) continue;
+
+      const timeDiff = Math.abs(c.time - w.time);
+      if (timeDiff < bestTimeDiff) {
+        bestTimeDiff = timeDiff;
+        bestContrib = c;
+      }
+    }
+
+    if (bestContrib) {
+      passthroughContributionSet.add(bestContrib.tx);
+    }
+  }
+
+  // Stage F: Sum within [startMs, endMs]
+  let grossContributions = 0;
+  let grossWithdrawals = 0;
+  let recurringWithdrawals = 0;
+  let cashDividendDistributions = 0;
+  let contributionCount = 0;
+  let withdrawalCount = 0;
+  let recurringWithdrawalCount = 0;
+  const activeMonths = new Set<string>();
+
+  for (let i = 0; i < candidateContributions.length; i++) {
+    const c = candidateContributions[i];
+    if (startMs !== null && c.time < startMs) continue;
+    if (endMs !== null && c.time > endMs) continue;
+    if (passthroughContributionSet.has(c.tx)) continue;
+
+    grossContributions += Math.abs(c.amt);
+    contributionCount += 1;
+    const ym = String(c.tx.date).slice(0, 7);
+    if (ym) activeMonths.add(ym);
+  }
+
+  for (let i = 0; i < candidateWithdrawals.length; i++) {
+    const w = candidateWithdrawals[i];
+    if (startMs !== null && w.time < startMs) continue;
+    if (endMs !== null && w.time > endMs) continue;
+
+    grossWithdrawals += w.amt;
+    withdrawalCount += 1;
+    if (recurringWithdrawalSet.has(w.tx)) {
+      recurringWithdrawals += w.amt;
+      recurringWithdrawalCount += 1;
+      const ym = String(w.tx.date).slice(0, 7);
+      if (ym) activeMonths.add(ym);
+    }
+  }
+
+  for (let d = 0; d < depositoryTxs.length; d++) {
+    const dItem = depositoryTxs[d];
+    if (!depositoryDividendSweepSet.has(dItem.tx)) continue;
+    if (isNaN(dItem.time)) continue;
+    if (startMs !== null && dItem.time < startMs) continue;
+    if (endMs !== null && dItem.time > endMs) continue;
+    cashDividendDistributions += dItem.amt;
+  }
+
+  const excludedNonRecurringWithdrawals = Math.max(0, grossWithdrawals - recurringWithdrawals);
 
   const result: InvestmentCashflowSummary = {
     grossContributions,
     grossWithdrawals,
-    netInvested: grossContributions - grossWithdrawals,
+    recurringWithdrawals,
+    excludedNonRecurringWithdrawals,
+    cashDividendDistributions,
+    netInvested: grossContributions - recurringWithdrawals,
     contributionCount,
     withdrawalCount,
+    recurringWithdrawalCount,
     activeMonths,
+    excludedDividendTxs,
   };
 
   if (cachedEntries) {

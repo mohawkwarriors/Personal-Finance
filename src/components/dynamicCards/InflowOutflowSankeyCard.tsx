@@ -8,6 +8,7 @@ import {
   getCardPadding,
   normalizeDensity,
 } from '../../layoutConfig';
+import { getCardHeaderTitleClass } from '../../cardDesignRules';
 import { CardMetricStrip, CardSegmentedBar, SegmentedPillControl } from '../cards/CardPrimitives';
 import {
   calculateCategorySpendingInWindow,
@@ -16,6 +17,7 @@ import {
   deduplicateAndSanitizeTransactions,
   filterVisibleSanitizedTransactions,
   getCategoryPieColor,
+  isTransactionOnRetirementAccount,
   isTrueIncomeTransaction,
 } from '../../lib/transactionUtils';
 import {
@@ -351,6 +353,16 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
         const rollingWindow = getRollingOneMonthWindow(latestTxDate);
         activeMonthsLabel = rollingWindow.label;
 
+        // Investment contributions, recurring withdrawals & cash-distribution dividend sweeps in the rolling 1M window
+        const invFlow = calculateInvestmentCashflow(
+          sanitizedTxs,
+          rollingWindow.start,
+          rollingWindow.end,
+          visibility,
+          accounts,
+          classifications
+        );
+
         const liveIncomeTxs = allIncomeTxs.filter((tx: any) => {
           const d = parseLocalTxDate(tx?.date);
           return d !== null && d >= rollingWindow.start && d <= rollingWindow.end;
@@ -369,6 +381,12 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
           const amt = Number(tx.amount) || 0;
           if (amt <= 0) continue;
           if (isPassiveDividendOrInterest(tx)) {
+            if (
+              isTransactionOnRetirementAccount(tx, accounts, classifications) ||
+              invFlow.excludedDividendTxs.has(tx)
+            ) {
+              continue;
+            }
             passiveYieldIncome += amt / incomeDivisor;
           } else if (isBankRentalIncome(tx)) {
             bankRentalIncome += amt / incomeDivisor;
@@ -380,6 +398,7 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
             saahirIncome += amt / incomeDivisor;
           }
         }
+        passiveYieldIncome += invFlow.cashDividendDistributions;
 
         // Expenses strictly in the exact same rolling 1M window
         const liveCatSpend = calculateCategorySpendingInWindow(
@@ -396,15 +415,6 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
           amount: c.value,
         }));
 
-        // Investment contributions strictly in the exact same rolling 1M window
-        const invFlow = calculateInvestmentCashflow(
-          sanitizedTxs,
-          rollingWindow.start,
-          rollingWindow.end,
-          visibility,
-          accounts,
-          classifications
-        );
         netInvestedMonthly = invFlow.netInvested;
       } else {
         // Trailing 12-Month window (Monthly Avg or Cumulative Total) aligned with MonthlyBurnRateCard
@@ -428,7 +438,7 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
         const unifiedMonthsCount = Math.max(1, trailingBurn.monthsCount);
         rentalMultiplier = isCumulativeTotal ? unifiedMonthsCount : 1;
 
-        // 2. Trailing 12M Inflows
+        // 2. Trailing 12M Inflows & Investment Cashflow over the exact same window
         let trailingIncomeTxs = allIncomeTxs.filter((tx: any) => {
           const d = parseLocalTxDate(tx?.date);
           return d !== null && d >= oneYearStart && d <= endOfCurrentMonth;
@@ -437,6 +447,30 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
         const usedAllTimeFallback = trailingIncomeTxs.length === 0;
         if (usedAllTimeFallback) {
           trailingIncomeTxs = allIncomeTxs;
+        }
+
+        let invFlow = calculateInvestmentCashflow(
+          sanitizedTxs,
+          oneYearStart,
+          endOfCurrentMonth,
+          visibility,
+          accounts,
+          classifications
+        );
+        if (
+          invFlow.contributionCount === 0 &&
+          invFlow.recurringWithdrawalCount === 0 &&
+          invFlow.cashDividendDistributions === 0 &&
+          usedAllTimeFallback
+        ) {
+          invFlow = calculateInvestmentCashflow(
+            sanitizedTxs,
+            null,
+            null,
+            visibility,
+            accounts,
+            classifications
+          );
         }
 
         const saahirMonths = new Set<string>();
@@ -452,6 +486,12 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
           if (amt <= 0) continue;
           const ym = String(tx.date || '').slice(0, 7);
           if (isPassiveDividendOrInterest(tx)) {
+            if (
+              isTransactionOnRetirementAccount(tx, accounts, classifications) ||
+              invFlow.excludedDividendTxs.has(tx)
+            ) {
+              continue;
+            }
             passiveSum += amt;
           } else if (isBankRentalIncome(tx)) {
             bankRentalSum += amt;
@@ -465,6 +505,7 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
             if (ym) saahirMonths.add(ym);
           }
         }
+        passiveSum += invFlow.cashDividendDistributions;
 
         const allActiveIncomeMonths = Math.max(
           1,
@@ -499,25 +540,6 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
           smallBusinessIncome = smallBusinessSum > 0 ? smallBusinessSum / unifiedMonthsCount : 0;
         }
 
-        // 3. Trailing 12M Net Investment Contributions over the exact same window
-        let invFlow = calculateInvestmentCashflow(
-          sanitizedTxs,
-          oneYearStart,
-          endOfCurrentMonth,
-          visibility,
-          accounts,
-          classifications
-        );
-        if (invFlow.contributionCount === 0 && invFlow.withdrawalCount === 0 && usedAllTimeFallback) {
-          invFlow = calculateInvestmentCashflow(
-            sanitizedTxs,
-            null,
-            null,
-            visibility,
-            accounts,
-            classifications
-          );
-        }
         netInvestedMonthly = isCumulativeTotal
           ? invFlow.netInvested
           : invFlow.netInvested / unifiedMonthsCount;
@@ -595,7 +617,7 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
         rawInflows.push({
           id: 'in_yield',
           label: 'Dividends & Yield',
-          sublabel: 'Passive Income',
+          sublabel: 'Cash Distributions',
           amount: passiveYieldIncome,
           color: isLight ? '#A36F22' : '#D9A760', // Nordic Ochre
           kind: 'inflow',
@@ -611,7 +633,7 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
         rawInflows.push({
           id: 'in_portfolio_drawdown',
           label: 'Portfolio Drawdown',
-          sublabel: 'Net Brokerage Withdrawal',
+          sublabel: 'Recurring Withdrawal',
           amount: portfolioDrawdown,
           color: isLight ? '#6D4C9E' : '#9B82C9', // Muted Nordic Plum
           kind: 'deficit',
@@ -1080,127 +1102,122 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
           padding
         )}
       >
-        {/* Streamlined Header: Single-Row at @card-wide+, Stacked with 3-Segment Control on Narrow/Mobile */}
-        <div
-          className={clsx(
-            'shrink-0 min-w-0',
-            isH1
-              ? 'flex items-center justify-between gap-2'
-              : 'flex flex-col @card-wide:flex-row @card-wide:items-center @card-wide:justify-between gap-1.5 @card-wide:gap-2 mb-1'
-          )}
-        >
-          <div className="flex items-center gap-2 min-w-0 flex-1">
-            <div className="w-6 h-6 rounded-[6px] bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center shrink-0">
-              <GitFork className="w-3.5 h-3.5 text-[var(--pf-pos-ink)] rotate-90" />
-            </div>
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center justify-between @card-wide:justify-start gap-1.5 min-w-0">
-                <h2 className="text-[14.5px] md:text-[13px] font-medium text-[var(--pf-ink-sec)] truncate leading-tight">
-                  {title}
-                </h2>
-                {!isH1 && (
-                  <span
-                    className={clsx(
-                      'text-[11px] font-semibold tabular-nums shrink-0 @card-wide:hidden',
-                      totalWealthSaved >= 0 ? 'text-[var(--pf-pos-ink)]' : 'text-[var(--pf-neg-ink)]'
-                    )}
-                  >
-                    {savingsRatePct.toFixed(0)}% saved
-                  </span>
-                )}
-                <span aria-hidden="true" className="text-[11px] text-[var(--pf-ink-muted)] hidden @card-wide:inline shrink-0">·</span>
-                <span className={clsx('text-[11px] truncate hidden @card-wide:inline', THEME.textSecondary)}>
-                  {activeMonthsLabel}
-                </span>
+        {/* Streamlined Header: Canonical Row 1 (Title + Top-Right Timeframe Slider) + Row 2 Telemetry */}
+        <div className={clsx('flex flex-col gap-1 shrink-0 min-w-0', !isH1 && 'mb-1')}>
+          <div className="flex items-center justify-between gap-2 min-w-0">
+            <div className="flex items-center gap-2 min-w-0 flex-1">
+              <div className="w-6 h-6 rounded-[6px] bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center shrink-0">
+                <GitFork className="w-3.5 h-3.5 text-[var(--pf-pos-ink)] rotate-90" />
               </div>
-              {!isH1 && (
-                <div
-                  className={clsx(
-                    'items-center gap-2 text-[11px] sm:text-xs tabular-nums mt-0.5 min-w-0 overflow-hidden whitespace-nowrap',
-                    isH2 ? 'hidden @card-wide:flex' : 'hidden @card-std:flex'
-                  )}
-                >
-                  <span className="text-[var(--pf-ink-sec)] truncate">
-                    In{' '}
-                    <strong className="text-[var(--pf-pos-ink)] font-semibold kpi-value">
-                      +${Math.round(totalInflow).toLocaleString()}{unitSuffix}
-                    </strong>
-                  </span>
-                  <span aria-hidden="true" className="text-[var(--pf-border-strong)] shrink-0">·</span>
-                  <span className="text-[var(--pf-ink-sec)] truncate">
-                    Spend{' '}
-                    <strong className="text-[var(--pf-neg-ink)] font-semibold kpi-value">
-                      -${Math.round(totalExpenses).toLocaleString()}{unitSuffix}
-                    </strong>
-                  </span>
-                  {totalInvested > 1 && (
-                    <span className="hidden @card-wide:inline-flex items-center gap-2 text-[var(--pf-ink-sec)] shrink-0">
-                      <span aria-hidden="true" className="text-[var(--pf-border-strong)]">·</span>
-                      <span>
-                        Inv{' '}
-                        <strong className="text-[var(--pf-accent-ink)] font-semibold kpi-value">
-                          ${Math.round(totalInvested).toLocaleString()}{unitSuffix}
-                        </strong>
-                      </span>
-                    </span>
-                  )}
+              <h2 className={getCardHeaderTitleClass(cardHeight)}>
+                {title}
+              </h2>
+              <span aria-hidden="true" className="text-[11px] text-[var(--pf-ink-muted)] hidden @card-wide:inline shrink-0">·</span>
+              <span className={clsx('text-[11px] truncate hidden @card-wide:inline', THEME.textSecondary)}>
+                {activeMonthsLabel}
+              </span>
+            </div>
+
+            {/* Segmented Toggle: Live (Rolling 1M) vs 12M Average vs 12M Total */}
+            {isH1 ? (
+              <span className="hidden @card-narrow:inline-flex text-[10px] font-medium px-1.5 py-0.5 rounded-[4px] bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] text-[var(--pf-ink-muted)] shrink-0">
+                {periodMode === 'live' ? '1M' : periodMode === '12m_total' ? '12M Total' : '12M'}
+              </span>
+            ) : (
+              <div className="shrink-0 max-w-full overflow-x-auto no-scrollbar">
+                <SegmentedPillControl
+                  options={[
+                    {
+                      id: 'live' as const,
+                      label: isH2 ? '1M' : 'Live (1M)',
+                      shortLabel: '1M',
+                      icon: <Clock className="w-3 h-3 hidden @card-wide:inline shrink-0" />,
+                      title: 'Show rolling 1-month live inflows, spending, and investment contributions',
+                    },
+                    {
+                      id: '12m' as const,
+                      label: '12M Avg',
+                      shortLabel: '12M',
+                      icon: <Calendar className="w-3 h-3 hidden @card-wide:inline shrink-0" />,
+                      title: 'Show trailing 12-month monthly average inflows, spending, and investment contributions',
+                    },
+                    {
+                      id: '12m_total' as const,
+                      label: '12M Total',
+                      shortLabel: 'All',
+                      icon: <Layers className="w-3 h-3 hidden @card-wide:inline shrink-0" />,
+                      title: 'Show cumulative total cashflow across the past 12 months',
+                    },
+                  ]}
+                  value={periodMode}
+                  onChange={(mode) => {
+                    setPeriodMode(mode);
+                    setHoveredNodeId(null);
+                  }}
+                  tone="emerald"
+                  ariaLabel="Cash flow time window"
+                />
+              </div>
+            )}
+          </div>
+
+          {!isH1 && (
+            <div
+              className={clsx(
+                'items-center justify-between gap-2 text-[11px] sm:text-xs tabular-nums min-w-0 overflow-hidden whitespace-nowrap',
+                isH2 ? 'hidden @card-wide:flex' : 'flex'
+              )}
+            >
+              <div className="flex items-center gap-2 min-w-0 overflow-hidden">
+                <span className="text-[var(--pf-ink-sec)] truncate">
+                  In{' '}
+                  <strong className="text-[var(--pf-pos-ink)] font-semibold kpi-value">
+                    +${Math.round(totalInflow).toLocaleString()}{unitSuffix}
+                  </strong>
+                </span>
+                <span aria-hidden="true" className="text-[var(--pf-border-strong)] shrink-0">·</span>
+                <span className="text-[var(--pf-ink-sec)] truncate">
+                  Spend{' '}
+                  <strong className="text-[var(--pf-neg-ink)] font-semibold kpi-value">
+                    -${Math.round(totalExpenses).toLocaleString()}{unitSuffix}
+                  </strong>
+                </span>
+                {totalInvested > 1 && (
                   <span className="hidden @card-wide:inline-flex items-center gap-2 text-[var(--pf-ink-sec)] shrink-0">
                     <span aria-hidden="true" className="text-[var(--pf-border-strong)]">·</span>
                     <span>
-                      Saved{' '}
-                      <strong
-                        className={clsx(
-                          'font-semibold kpi-value',
-                          totalWealthSaved >= 0 ? 'text-[var(--pf-pos-ink)]' : 'text-[var(--pf-neg-ink)]'
-                        )}
-                      >
-                        {totalWealthSaved >= 0 ? '+' : '-'}$
-                        {Math.abs(Math.round(totalWealthSaved)).toLocaleString()}{unitSuffix} ({savingsRatePct.toFixed(0)}%)
+                      Inv{' '}
+                      <strong className="text-[var(--pf-accent-ink)] font-semibold kpi-value">
+                        ${Math.round(totalInvested).toLocaleString()}{unitSuffix}
                       </strong>
                     </span>
                   </span>
-                </div>
-              )}
-            </div>
-          </div>
+                )}
+                <span className="hidden @card-wide:inline-flex items-center gap-2 text-[var(--pf-ink-sec)] shrink-0">
+                  <span aria-hidden="true" className="text-[var(--pf-border-strong)]">·</span>
+                  <span>
+                    Saved{' '}
+                    <strong
+                      className={clsx(
+                        'font-semibold kpi-value',
+                        totalWealthSaved >= 0 ? 'text-[var(--pf-pos-ink)]' : 'text-[var(--pf-neg-ink)]'
+                      )}
+                    >
+                      {totalWealthSaved >= 0 ? '+' : '-'}$
+                      {Math.abs(Math.round(totalWealthSaved)).toLocaleString()}{unitSuffix} ({savingsRatePct.toFixed(0)}%)
+                    </strong>
+                  </span>
+                </span>
+              </div>
 
-          {/* Segmented Toggle: Live (Rolling 1M) vs 12M Average vs 12M Total */}
-          {isH1 ? (
-            <span className="hidden @card-narrow:inline-flex text-[10px] font-medium px-1.5 py-0.5 rounded-[4px] bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] text-[var(--pf-ink-muted)] shrink-0">
-              {periodMode === 'live' ? '1M' : periodMode === '12m_total' ? '12M Total' : '12M'}
-            </span>
-          ) : (
-            <div className="shrink-0 max-w-full overflow-x-auto no-scrollbar">
-              <SegmentedPillControl
-                options={[
-                  {
-                    id: 'live' as const,
-                    label: isH2 ? '1M' : 'Live (1M)',
-                    shortLabel: '1M',
-                    icon: <Clock className="w-3 h-3 hidden @card-wide:inline shrink-0" />,
-                    title: 'Show rolling 1-month live inflows, spending, and investment contributions',
-                  },
-                  {
-                    id: '12m' as const,
-                    label: '12M Avg',
-                    icon: <Calendar className="w-3 h-3 hidden @card-wide:inline shrink-0" />,
-                    title: 'Show trailing 12-month monthly average inflows, spending, and investment contributions',
-                  },
-                  {
-                    id: '12m_total' as const,
-                    label: '12M Total',
-                    icon: <Layers className="w-3 h-3 hidden @card-wide:inline shrink-0" />,
-                    title: 'Show cumulative total cashflow across the past 12 months',
-                  },
-                ]}
-                value={periodMode}
-                onChange={(mode) => {
-                  setPeriodMode(mode);
-                  setHoveredNodeId(null);
-                }}
-                tone="emerald"
-                ariaLabel="Cash flow time window"
-              />
+              <span
+                className={clsx(
+                  'text-[11px] font-semibold tabular-nums shrink-0 @card-wide:hidden',
+                  totalWealthSaved >= 0 ? 'text-[var(--pf-pos-ink)]' : 'text-[var(--pf-neg-ink)]'
+                )}
+              >
+                {savingsRatePct.toFixed(0)}% saved
+              </span>
             </div>
           )}
         </div>

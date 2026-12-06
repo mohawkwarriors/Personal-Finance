@@ -5,6 +5,7 @@ import {
   CARD_DESIGN_RULES,
   STANDARD_TREND_TIMEFRAME_OPTIONS,
   StandardTrendTimeframe,
+  getCardHeaderTitleClass,
 } from '../../cardDesignRules';
 import {
   CardHeight,
@@ -293,9 +294,9 @@ export const WealthStatTelemetryCard: React.FC<WealthStatTelemetryCardProps> = R
             <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-[6px] bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] flex items-center justify-center shrink-0">
               {icon}
             </div>
-            <span className="text-[11px] sm:text-xs md:text-sm font-medium truncate whitespace-nowrap text-[var(--pf-ink-sec)]">
+            <h2 className={getCardHeaderTitleClass(cardHeight)}>
               {title}
-            </span>
+            </h2>
           </div>
 
           <div className="flex-1 flex items-center min-w-0 pt-1">
@@ -340,17 +341,17 @@ export const WealthStatTelemetryCard: React.FC<WealthStatTelemetryCardProps> = R
         {/* Band 1 & Band 2: Canonical Top-Left Header + Hero & Real Period Gain / Hover Readout */}
         <div className="shrink-0 min-w-0">
           <div className="min-h-8 sm:min-h-7 flex items-center justify-between gap-2 min-w-0">
-            <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+            <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1">
               <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-[6px] bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] flex items-center justify-center shrink-0">
                 {icon}
               </div>
-              <span className="text-[11px] sm:text-xs md:text-sm font-medium truncate whitespace-nowrap text-[var(--pf-ink-sec)]">
+              <h2 className={getCardHeaderTitleClass(cardHeight)}>
                 {title}
-              </span>
+              </h2>
             </div>
 
             {/* Uniform Option D Timeframe Slider matched to sparkline stroke color */}
-            <div className={clsx('shrink-0', isSmall ? 'inline-flex md:hidden xl:inline-flex' : 'inline-flex')}>
+            <div className={clsx('shrink-0', isSmall ? 'hidden @card-std:inline-flex' : 'inline-flex')}>
               <SegmentedPillControl
                 options={SPARK_TF_OPTIONS}
                 value={tf}
