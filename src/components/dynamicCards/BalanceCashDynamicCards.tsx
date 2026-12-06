@@ -7,8 +7,9 @@ import {
 } from 'lucide-react';
 import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, BarChart, Bar, Cell } from 'recharts';
 import clsx from 'clsx';
+import { getDynamicLookbackPillOptions } from '../../cardDesignRules';
 import { CardHeight, CardSize, getCardPadding, getKpiAmountOffsetClass, getKpiHeroSizeClass, normalizeDensity } from '../../layoutConfig';
-import { CardMetricStrip, CardFooter, CardSegmentedBar, CardProgressBar } from '../cards/CardPrimitives';
+import { CardMetricStrip, CardFooter, CardSegmentedBar, CardProgressBar, SegmentedPillControl } from '../cards/CardPrimitives';
 import { CardCategoryBreakdown, CategoryBreakdownItem } from '../cards/CardCategoryBreakdown';
 import {
   isTransferTransaction,
@@ -20,6 +21,13 @@ import {
   calculateTrailingYearMonthlyBurn,
   computeNetSpendOutflow,
 } from '../../lib/transactionUtils';
+import {
+  clampLookbackMonthsToProfile,
+  computeTransactionHistoryProfile,
+  formatLookbackWindowLabel,
+  type DynamicLookbackMonths,
+  type DynamicLookbackPillId,
+} from '../../lib/historyWindowUtils';
 import { getAccountCategory, isLiabilityAccount, getRealBankAssets, getRealBankLiabilities, getEffectiveCreditLimit } from '../../lib/accountClassification';
 import { useModalBehavior } from '../../hooks/useModalBehavior';
 import { CurrencyDisplay } from '../CurrencyDisplay';
@@ -351,8 +359,12 @@ export const EmergencyRunwayCard: React.FC<CardProps> = ({ cardHeight, layoutDen
   const emergencyFundBalance = selectedAccount ? Math.max(0, Number(selectedAccount.balance) || 0) : totalAllCash;
   const isSingleAccountMode = Boolean(selectedAccount);
 
-  // Use 1-year trailing average monthly burn rate without intermediate rounding
-  const { avgMonthlyBurn: actualMonthlyBurn } = useMemo(
+  // Use trailing dynamic milestone monthly burn rate without intermediate rounding
+  const {
+    avgMonthlyBurn: actualMonthlyBurn,
+    monthsCount: burnMonthsCount,
+    windowMonths: burnWindowMonths,
+  } = useMemo(
     () => calculateTrailingYearMonthlyBurn(transactions, accounts, {}, isSimpleFinConnected),
     [transactions, accounts, isSimpleFinConnected]
   );
@@ -671,7 +683,7 @@ export const EmergencyRunwayCard: React.FC<CardProps> = ({ cardHeight, layoutDen
       {!isH1 && (
         <CardFooter
           density={layoutDensity}
-          left={`$${actualMonthlyBurn.toLocaleString(undefined, { maximumFractionDigits: 0 })}/mo 1-yr avg burn`}
+          left={`$${actualMonthlyBurn.toLocaleString(undefined, { maximumFractionDigits: 0 })}/mo ${formatLookbackWindowLabel(burnWindowMonths === 12 && burnMonthsCount >= 12 ? 12 : burnMonthsCount, 'burn_footer')} avg burn`}
           right={
             <span className="text-emerald-400 font-medium tabular-nums">
               {goalFundedPct}% Funded
@@ -874,15 +886,44 @@ export const CashBurnBreakdownDetailCard: React.FC<CardProps & { setActiveTab?: 
   const isH3 = cardHeight === 3;
   const isH4 = cardHeight >= 4;
 
-  // Use 1-year trailing average monthly burn rate for an accurate, smoothed snapshot
+  const [selectedWindow, setSelectedWindow] = useState<DynamicLookbackMonths | 'auto'>('auto');
+
+  const historyProfile = useMemo(
+    () =>
+      computeTransactionHistoryProfile({
+        transactions,
+        isLiveMode: isSimpleFinConnected,
+        filterFn: (tx) =>
+          Number(tx?.amount) < 0 &&
+          isEligibleSpendTransaction(tx, accounts, {}),
+      }),
+    [transactions, accounts, isSimpleFinConnected]
+  );
+
+  const activeWindowMonths = clampLookbackMonthsToProfile(selectedWindow, historyProfile);
+  const windowPillOptions = useMemo(
+    () => getDynamicLookbackPillOptions(historyProfile),
+    [historyProfile]
+  );
+  const hasMultipleTiers = historyProfile.unlockedTiers.length > 1;
+
+  // Use trailing dynamic milestone average monthly burn rate for an accurate, smoothed snapshot
   const {
     avgMonthlyBurn,
     fixedOutflow,
     variableOutflow,
+    monthsCount,
     categories: sortedCategories,
   } = useMemo(
-    () => calculateTrailingYearMonthlyBurn(transactions, accounts, {}, isSimpleFinConnected),
-    [transactions, accounts, isSimpleFinConnected]
+    () =>
+      calculateTrailingYearMonthlyBurn(
+        transactions,
+        accounts,
+        {},
+        isSimpleFinConnected,
+        activeWindowMonths
+      ),
+    [transactions, accounts, isSimpleFinConnected, activeWindowMonths]
   );
 
   const totalExpensesSum = avgMonthlyBurn;
@@ -901,11 +942,15 @@ export const CashBurnBreakdownDetailCard: React.FC<CardProps & { setActiveTab?: 
     'Debt',
   ]);
   const h34MaxRows = isH4 ? (isCompact ? 6 : 7) : isCompact ? 3 : 4;
+  const shortAvgLabel = formatLookbackWindowLabel(activeWindowMonths, 'avg');
+  const longAvgLabel = formatLookbackWindowLabel(activeWindowMonths, 'long_avg');
+  const burnAdjLabel = formatLookbackWindowLabel(activeWindowMonths, 'burn_footer');
+  const effectiveMonthsTag = activeWindowMonths === 12 && monthsCount >= 12 ? '1-year' : `${activeWindowMonths}-month`;
 
   return (
     <div className={clsx("w-full h-full flex flex-col select-text overflow-hidden", padding)}>
       {/* Band 1: Single-line Header */}
-      <div className="h-5 sm:h-6 flex items-center justify-between gap-1.5 sm:gap-2 shrink-0">
+      <div className={clsx("flex items-center justify-between gap-1.5 sm:gap-2 shrink-0", isH1 ? "h-5 sm:h-6" : "min-h-6")}>
         <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
           <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-[var(--pf-ochre-bg)] flex items-center justify-center shrink-0">
             <Flame className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[var(--pf-ochre-ink)]" />
@@ -916,9 +961,21 @@ export const CashBurnBreakdownDetailCard: React.FC<CardProps & { setActiveTab?: 
         </div>
 
         {!isH1 && (
-          <span className={clsx("text-[10px] truncate shrink-0", THEME.textSecondary)}>
-            <span className="hidden sm:inline">1Y Avg</span> · {sortedCategories.length} Cats
-          </span>
+          hasMultipleTiers ? (
+            <div className="flex items-center gap-1.5 shrink-0 max-w-full overflow-x-auto no-scrollbar">
+              <SegmentedPillControl
+                options={windowPillOptions}
+                value={String(activeWindowMonths) as DynamicLookbackPillId}
+                onChange={(pill) => setSelectedWindow(Number(pill) as DynamicLookbackMonths)}
+                tone="amber"
+                ariaLabel="Burn breakdown lookback window"
+              />
+            </div>
+          ) : (
+            <span className={clsx("text-[10px] truncate shrink-0", THEME.textSecondary)}>
+              <span className="hidden sm:inline">{shortAvgLabel}</span> · {sortedCategories.length} Cats
+            </span>
+          )
         )}
       </div>
 
@@ -936,7 +993,7 @@ export const CashBurnBreakdownDetailCard: React.FC<CardProps & { setActiveTab?: 
         </div>
         {!isH1 && (
           <span className="text-[10px] text-[var(--pf-ink-muted)] shrink-0">
-            <span className="hidden @card-std:inline">1-Year Monthly Avg</span>
+            <span className="hidden @card-std:inline">{longAvgLabel}</span>
             <span className="@card-std:hidden">Monthly Avg</span>
           </span>
         )}
@@ -1017,7 +1074,7 @@ export const CashBurnBreakdownDetailCard: React.FC<CardProps & { setActiveTab?: 
                   ${sortedCategories[0].monthlyAvg.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}/mo
                 </span>
                 <span className="text-[10px] text-[var(--pf-ink-muted)] hidden @card-std:inline">
-                  ({sortedCategories[0].pct.toFixed(0)}% of 1-yr burn)
+                  ({sortedCategories[0].pct.toFixed(0)}% of {burnAdjLabel} burn)
                 </span>
               </div>
             </div>
@@ -1026,7 +1083,7 @@ export const CashBurnBreakdownDetailCard: React.FC<CardProps & { setActiveTab?: 
           {/* Footer note */}
           <CardFooter
             density={layoutDensity}
-            left="Zero double-counting · Trailing 1-year monthly avg"
+            left={`Zero double-counting · Trailing ${effectiveMonthsTag} monthly avg`}
             right={
               setActiveTab ? (
                 <button
@@ -1105,7 +1162,7 @@ export const CashBurnBreakdownDetailCard: React.FC<CardProps & { setActiveTab?: 
           {/* Footer note */}
           <div className="pt-1.5 border-t border-[var(--pf-border)] flex items-center justify-between text-[11px] text-[var(--pf-ink-muted)] shrink-0">
             <span className="truncate">
-              Top {Math.min(sortedCategories.length, h34MaxRows)} of {sortedCategories.length} categories · 1-year monthly avg
+              Top {Math.min(sortedCategories.length, h34MaxRows)} of {sortedCategories.length} categories · {effectiveMonthsTag} monthly avg
             </span>
             {setActiveTab && (
               <button

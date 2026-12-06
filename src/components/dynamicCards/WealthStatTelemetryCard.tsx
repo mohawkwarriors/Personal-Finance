@@ -4,9 +4,14 @@ import { ArrowDownRight, ArrowUpRight } from 'lucide-react';
 import {
   CARD_DESIGN_RULES,
   STANDARD_TREND_TIMEFRAME_OPTIONS,
-  StandardTrendTimeframe,
   getCardHeaderTitleClass,
+  type DynamicTrendTimeframe,
+  getDynamicTrendTimeframeOptions,
 } from '../../cardDesignRules';
+import {
+  clampTimeframeToProfile,
+  computeBalanceHistoryProfile,
+} from '../../lib/historyWindowUtils';
 import {
   CardHeight,
   CardSize,
@@ -57,6 +62,8 @@ export interface WealthStatTelemetryCardProps {
   transactions?: any[];
   /** Enable exact backward balance reconstruction from real transactions (cash & credit cards only) */
   reconstructFromTransactions?: boolean;
+  /** Enable dynamic progressive 3M->6M->9M->12M lookback window (applied to Cash sparkline only) */
+  enableDynamicLookback?: boolean;
   /** Optional constant equity offset added to bank snapshots (e.g. rental real estate equity) */
   baselineOffset?: number;
   /** Two-bucket Option A hairline split bar + footer legend */
@@ -67,7 +74,7 @@ export interface WealthStatTelemetryCardProps {
   accentColorToken?: string;
 }
 
-type SparkTimeframe = StandardTrendTimeframe;
+type SparkTimeframe = DynamicTrendTimeframe;
 
 const SPARK_TF_OPTIONS = STANDARD_TREND_TIMEFRAME_OPTIONS;
 
@@ -155,12 +162,14 @@ export const WealthStatTelemetryCard: React.FC<WealthStatTelemetryCardProps> = R
     snapshots,
     transactions,
     reconstructFromTransactions = false,
+    enableDynamicLookback = false,
     baselineOffset = 0,
     splitPair,
     ledgerRows,
     accentColorToken = 'var(--pf-pos)',
   }) {
-    const [tf, setTf] = useState<SparkTimeframe>('YTD');
+    const useDynamicWindow = enableDynamicLookback && reconstructFromTransactions;
+    const [tf, setTf] = useState<SparkTimeframe>(() => (useDynamicWindow ? '1Y' : 'YTD'));
     const [hoverIdx, setHoverIdx] = useState<number | null>(null);
     const density = normalizeDensity(layoutDensity);
     const isCompact = density === 'compact';
@@ -173,7 +182,30 @@ export const WealthStatTelemetryCard: React.FC<WealthStatTelemetryCardProps> = R
     const isH4 = cardHeight === 4;
     const isSmall = cardWidth === 'small';
     const gradId = useStableGradientId(`wealthStatSpark_${cardId}`);
-    const chartReplayWave = useChartReplayWave(tf);
+
+    const historyProfile = useMemo(
+      () =>
+        useDynamicWindow
+          ? computeBalanceHistoryProfile({
+              transactions,
+              snapshots,
+              reconstructFromTransactions: true,
+              isLiveMode: true,
+            })
+          : null,
+      [useDynamicWindow, transactions, snapshots]
+    );
+
+    const tfOptions = useMemo(
+      () => (historyProfile ? getDynamicTrendTimeframeOptions(historyProfile) : SPARK_TF_OPTIONS),
+      [historyProfile]
+    );
+
+    const effectiveTf: SparkTimeframe = historyProfile
+      ? clampTimeframeToProfile(tf, historyProfile, { allowYtd: false })
+      : (tf === '9M' ? '1Y' : tf);
+
+    const chartReplayWave = useChartReplayWave(effectiveTf);
 
     // Build strictly real, zero-fabrication historical curve from snapshots + transactions
     const {
@@ -190,7 +222,7 @@ export const WealthStatTelemetryCard: React.FC<WealthStatTelemetryCardProps> = R
     } = useMemo(() => {
       const realSeries = buildRealBalanceSparklineSeries({
         currentBalance: value,
-        timeframe: tf,
+        timeframe: effectiveTf,
         snapshots,
         transactions,
         reconstructFromTransactions,
@@ -353,8 +385,8 @@ export const WealthStatTelemetryCard: React.FC<WealthStatTelemetryCardProps> = R
             {/* Uniform Option D Timeframe Slider matched to sparkline stroke color */}
             <div className={clsx('shrink-0', isSmall ? 'hidden @card-std:inline-flex' : 'inline-flex')}>
               <SegmentedPillControl
-                options={SPARK_TF_OPTIONS}
-                value={tf}
+                options={tfOptions}
+                value={effectiveTf}
                 onChange={(opt) => {
                   setTf(opt);
                   setHoverIdx(null);

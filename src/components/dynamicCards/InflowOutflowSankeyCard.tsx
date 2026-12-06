@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useMemo, useState } from 'react';
-import { GitFork, Calendar, Clock, Layers } from 'lucide-react';
+import { GitFork } from 'lucide-react';
 import clsx from 'clsx';
 import {
   CardHeight,
@@ -8,7 +8,7 @@ import {
   getCardPadding,
   normalizeDensity,
 } from '../../layoutConfig';
-import { getCardHeaderTitleClass } from '../../cardDesignRules';
+import { getCardHeaderTitleClass, getDynamicLookbackPillOptions } from '../../cardDesignRules';
 import { CardMetricStrip, CardSegmentedBar, SegmentedPillControl } from '../cards/CardPrimitives';
 import {
   calculateCategorySpendingInWindow,
@@ -17,9 +17,17 @@ import {
   deduplicateAndSanitizeTransactions,
   filterVisibleSanitizedTransactions,
   getCategoryPieColor,
+  isEligibleSpendTransaction,
   isTransactionOnRetirementAccount,
   isTrueIncomeTransaction,
 } from '../../lib/transactionUtils';
+import {
+  clampLookbackMonthsToProfile,
+  computeTransactionHistoryProfile,
+  formatLookbackWindowLabel,
+  type DynamicLookbackMonths,
+  type DynamicLookbackPillId,
+} from '../../lib/historyWindowUtils';
 import {
   AccountClassificationMap,
   AccountOwnershipMap,
@@ -30,7 +38,7 @@ import { useChartReplayWave } from '../../lib/motionConfig';
 import { calculateRentalMetrics, loadRentalProperties } from '../../lib/rentalStorage';
 import { CollapsibleTray } from '../MotionPrimitives';
 
-type SankeyPeriodMode = 'live' | '12m' | '12m_total';
+type SankeyViewMode = 'live' | 'avg' | 'total';
 
 interface InflowOutflowSankeyCardProps {
   cardHeight: CardHeight;
@@ -185,8 +193,8 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
     const isSmall = cardWidth === 'small';
     const isLight = THEME?.mode === 'light';
 
-    const [periodMode, setPeriodMode] = useState<SankeyPeriodMode>('12m');
-    const sankeyReplayWave = useChartReplayWave(periodMode);
+    const [viewMode, setViewMode] = useState<SankeyViewMode>('avg');
+    const [selectedWindow, setSelectedWindow] = useState<DynamicLookbackMonths | 'auto'>('auto');
     const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null);
     const [isNarrowViewport, setIsNarrowViewport] = useState<boolean>(() =>
       typeof window !== 'undefined' ? window.matchMedia('(max-width: 1023px)').matches : false
@@ -216,6 +224,31 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
       [transactions, visibility, accounts, classifications]
     );
 
+    const sanitizedTxs = useMemo(
+      () =>
+        deduplicateAndSanitizeTransactions(
+          visibleTransactions,
+          accounts,
+          classifications
+        ),
+      [visibleTransactions, accounts, classifications]
+    );
+
+    const historyProfile = useMemo(
+      () =>
+        computeTransactionHistoryProfile({
+          transactions: sanitizedTxs,
+          isLiveMode: isSimpleFinConnected,
+          filterFn: (tx) =>
+            isEligibleSpendTransaction(tx, accounts, classifications, {}, sanitizedTxs) ||
+            isTrueIncomeTransaction(tx, accounts, classifications, sanitizedTxs),
+        }),
+      [sanitizedTxs, accounts, classifications, isSimpleFinConnected]
+    );
+
+    const activeWindowMonths = clampLookbackMonthsToProfile(selectedWindow, historyProfile);
+    const sankeyReplayWave = useChartReplayWave(`${viewMode}|${activeWindowMonths}`);
+
     // Rental Properties gross monthly income (suppress untouched default template duplex)
     const rentalPropsList = useMemo(() => {
       const list =
@@ -237,12 +270,6 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
     // Compute combined household inflows (Saahir + Yasmeen + Rental + Dividends/Yield)
     // and outflows (Consumption Categories + Explicit Investments + Net Cash Retained)
     const sankeyData = useMemo(() => {
-      const sanitizedTxs = deduplicateAndSanitizeTransactions(
-        visibleTransactions,
-        accounts,
-        classifications
-      );
-
       const accountById = new Map<string, any>();
       const accountByName = new Map<string, any>();
       for (const acc of accounts) {
@@ -348,7 +375,7 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
       let rawCategories: Array<{ category: string; amount: number }> = [];
       let activeMonthsLabel = '';
 
-      if (periodMode === 'live') {
+      if (viewMode === 'live') {
         // Exact 1-calendar-month rolling window shared by Inflows, Expenses, and Investments
         const rollingWindow = getRollingOneMonthWindow(latestTxDate);
         activeMonthsLabel = rollingWindow.label;
@@ -417,9 +444,9 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
 
         netInvestedMonthly = invFlow.netInvested;
       } else {
-        // Trailing 12-Month window (Monthly Avg or Cumulative Total) aligned with MonthlyBurnRateCard
-        const isCumulativeTotal = periodMode === '12m_total';
-        const oneYearStart = new Date(currentYear, currentMonth - 11, 1, 0, 0, 0, 0);
+        // Trailing dynamic milestone window (3M / 6M / 9M / 12M, Monthly Avg or Cumulative Total) aligned with MonthlyBurnRateCard
+        const isCumulativeTotal = viewMode === 'total';
+        const windowStart = new Date(currentYear, currentMonth - (activeWindowMonths - 1), 1, 0, 0, 0, 0);
         const endOfCurrentMonth = new Date(currentYear, currentMonth + 1, 0, 23, 59, 59, 999);
 
         // 1. Outflows by Category (100% parity with Monthly Burn Rate card)
@@ -427,7 +454,8 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
           sanitizedTxs,
           accounts,
           classifications,
-          isSimpleFinConnected
+          isSimpleFinConnected,
+          activeWindowMonths
         );
 
         rawCategories = trailingBurn.categories.map((c) => ({
@@ -438,10 +466,10 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
         const unifiedMonthsCount = Math.max(1, trailingBurn.monthsCount);
         rentalMultiplier = isCumulativeTotal ? unifiedMonthsCount : 1;
 
-        // 2. Trailing 12M Inflows & Investment Cashflow over the exact same window
+        // 2. Trailing Window Inflows & Investment Cashflow over the exact same window
         let trailingIncomeTxs = allIncomeTxs.filter((tx: any) => {
           const d = parseLocalTxDate(tx?.date);
-          return d !== null && d >= oneYearStart && d <= endOfCurrentMonth;
+          return d !== null && d >= windowStart && d <= endOfCurrentMonth;
         });
 
         const usedAllTimeFallback = trailingIncomeTxs.length === 0;
@@ -451,7 +479,7 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
 
         let invFlow = calculateInvestmentCashflow(
           sanitizedTxs,
-          oneYearStart,
+          windowStart,
           endOfCurrentMonth,
           visibility,
           accounts,
@@ -510,14 +538,14 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
         const allActiveIncomeMonths = Math.max(
           1,
           Math.min(
-            12,
+            activeWindowMonths,
             new Set(trailingIncomeTxs.map((t: any) => String(t.date || '').slice(0, 7)).filter(Boolean))
               .size || unifiedMonthsCount
           )
         );
 
         if (isCumulativeTotal) {
-          // Exact cumulative dollar totals across the trailing 12-month window
+          // Exact cumulative dollar totals across the selected trailing window
           saahirIncome = saahirSum;
           yasmeenIncome = yasmeenSum;
           passiveYieldIncome = passiveSum;
@@ -546,13 +574,13 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
 
         if (isCumulativeTotal) {
           activeMonthsLabel =
-            unifiedMonthsCount >= 12
-              ? 'Past 12 Months Total'
+            unifiedMonthsCount >= activeWindowMonths
+              ? `Past ${activeWindowMonths} Months Total`
               : `${unifiedMonthsCount}-Mo Trailing Total`;
         } else {
           activeMonthsLabel =
-            unifiedMonthsCount >= 12
-              ? '12-Mo Monthly Avg'
+            unifiedMonthsCount >= activeWindowMonths
+              ? `${activeWindowMonths}-Mo Monthly Avg`
               : `${unifiedMonthsCount}-Mo Trailing Avg`;
         }
       }
@@ -751,6 +779,7 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
       };
     }, [
       accounts,
+      activeWindowMonths,
       classifications,
       configuredRentalMonthlyIncome,
       isH3,
@@ -758,9 +787,9 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
       isLight,
       isSimpleFinConnected,
       ownership,
-      periodMode,
+      sanitizedTxs,
+      viewMode,
       visibility,
-      visibleTransactions,
     ]);
 
     const {
@@ -1093,7 +1122,9 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
     }, [inflowItems, isH2, isLight, outflowItems, sankeyUid, totalFlowVolume]);
 
     const title = customTitle || 'Household Cashflow Sankey';
-    const unitSuffix = periodMode === '12m_total' ? '' : '/mo';
+    const unitSuffix = viewMode === 'total' ? '' : '/mo';
+    const hasMultipleTiers = historyProfile.unlockedTiers.length > 1;
+    const windowPillOptions = getDynamicLookbackPillOptions(historyProfile);
 
     return (
       <div
@@ -1118,45 +1149,57 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
               </span>
             </div>
 
-            {/* Segmented Toggle: Live (Rolling 1M) vs 12M Average vs 12M Total */}
+            {/* Segmented Controls: 1M | Avg | Total (+ Progressive 3M -> 6M -> 9M -> 12M Tiers) */}
             {isH1 ? (
-              <span className="hidden @card-narrow:inline-flex text-[10px] font-medium px-1.5 py-0.5 rounded-[4px] bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] text-[var(--pf-ink-muted)] shrink-0">
-                {periodMode === 'live' ? '1M' : periodMode === '12m_total' ? '12M Total' : '12M'}
+              <span className="hidden @card-narrow:inline-flex text-[10px] font-medium px-2 py-0.5 rounded-full bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] text-[var(--pf-ink-muted)] shrink-0">
+                {viewMode === 'live'
+                  ? '1M'
+                  : viewMode === 'total'
+                    ? formatLookbackWindowLabel(activeWindowMonths, 'total')
+                    : formatLookbackWindowLabel(activeWindowMonths, 'avg')}
               </span>
             ) : (
-              <div className="shrink-0 max-w-full overflow-x-auto no-scrollbar">
+              <div className="flex items-center gap-1.5 shrink-0 max-w-full overflow-x-auto no-scrollbar">
                 <SegmentedPillControl
                   options={[
                     {
                       id: 'live' as const,
-                      label: isH2 ? '1M' : 'Live (1M)',
-                      shortLabel: '1M',
-                      icon: <Clock className="w-3 h-3 hidden @card-wide:inline shrink-0" />,
+                      label: '1M',
                       title: 'Show rolling 1-month live inflows, spending, and investment contributions',
                     },
                     {
-                      id: '12m' as const,
-                      label: '12M Avg',
-                      shortLabel: '12M',
-                      icon: <Calendar className="w-3 h-3 hidden @card-wide:inline shrink-0" />,
-                      title: 'Show trailing 12-month monthly average inflows, spending, and investment contributions',
+                      id: 'avg' as const,
+                      label: hasMultipleTiers ? 'Avg' : formatLookbackWindowLabel(activeWindowMonths, 'avg'),
+                      title: `Show trailing ${activeWindowMonths}-month monthly average cashflow`,
                     },
                     {
-                      id: '12m_total' as const,
-                      label: '12M Total',
-                      shortLabel: 'All',
-                      icon: <Layers className="w-3 h-3 hidden @card-wide:inline shrink-0" />,
-                      title: 'Show cumulative total cashflow across the past 12 months',
+                      id: 'total' as const,
+                      label: hasMultipleTiers ? 'Total' : formatLookbackWindowLabel(activeWindowMonths, 'total'),
+                      title: `Show cumulative total cashflow across the past ${activeWindowMonths} months`,
                     },
                   ]}
-                  value={periodMode}
+                  value={viewMode}
                   onChange={(mode) => {
-                    setPeriodMode(mode);
+                    setViewMode(mode);
                     setHoveredNodeId(null);
                   }}
                   tone="emerald"
-                  ariaLabel="Cash flow time window"
+                  ariaLabel="Cash flow view mode"
                 />
+                {viewMode !== 'live' && hasMultipleTiers && (
+                  <div className="hidden @card-wide:inline-flex shrink-0">
+                    <SegmentedPillControl
+                      options={windowPillOptions}
+                      value={String(activeWindowMonths) as DynamicLookbackPillId}
+                      onChange={(pill) => {
+                        setSelectedWindow(Number(pill) as DynamicLookbackMonths);
+                        setHoveredNodeId(null);
+                      }}
+                      tone="emerald"
+                      ariaLabel="Cash flow lookback window"
+                    />
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -1165,7 +1208,7 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
             <div
               className={clsx(
                 'items-center justify-between gap-2 text-[11px] sm:text-xs tabular-nums min-w-0 overflow-hidden whitespace-nowrap',
-                isH2 ? 'hidden @card-wide:flex' : 'flex'
+                isH2 && (viewMode === 'live' || !hasMultipleTiers) ? 'hidden @card-wide:flex' : 'flex'
               )}
             >
               <div className="flex items-center gap-2 min-w-0 overflow-hidden">
@@ -1210,14 +1253,29 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
                 </span>
               </div>
 
-              <span
-                className={clsx(
-                  'text-[11px] font-semibold tabular-nums shrink-0 @card-wide:hidden',
-                  totalWealthSaved >= 0 ? 'text-[var(--pf-pos-ink)]' : 'text-[var(--pf-neg-ink)]'
-                )}
-              >
-                {savingsRatePct.toFixed(0)}% saved
-              </span>
+              {viewMode !== 'live' && hasMultipleTiers ? (
+                <div className="inline-flex @card-wide:hidden shrink-0 max-w-full overflow-x-auto no-scrollbar">
+                  <SegmentedPillControl
+                    options={windowPillOptions}
+                    value={String(activeWindowMonths) as DynamicLookbackPillId}
+                    onChange={(pill) => {
+                      setSelectedWindow(Number(pill) as DynamicLookbackMonths);
+                      setHoveredNodeId(null);
+                    }}
+                    tone="emerald"
+                    ariaLabel="Cash flow lookback window"
+                  />
+                </div>
+              ) : (
+                <span
+                  className={clsx(
+                    'text-[11px] font-semibold tabular-nums shrink-0 @card-wide:hidden',
+                    totalWealthSaved >= 0 ? 'text-[var(--pf-pos-ink)]' : 'text-[var(--pf-neg-ink)]'
+                  )}
+                >
+                  {savingsRatePct.toFixed(0)}% saved
+                </span>
+              )}
             </div>
           )}
         </div>

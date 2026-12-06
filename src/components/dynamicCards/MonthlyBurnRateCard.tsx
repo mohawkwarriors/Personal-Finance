@@ -2,11 +2,20 @@ import React, { useMemo, useState } from 'react';
 import { Flame, Calendar, Layers } from 'lucide-react';
 import clsx from 'clsx';
 import { CardHeight, CardSize, DisplayDensity, getCardPadding, getKpiAmountOffsetClass, getKpiHeroSizeClass, normalizeDensity } from '../../layoutConfig';
+import { getDynamicLookbackPillOptions } from '../../cardDesignRules';
 import {
   calculateTrailingYearMonthlyBurn,
   filterVisibleSanitizedTransactions,
   getCategoryPieColor,
+  isEligibleSpendTransaction,
 } from '../../lib/transactionUtils';
+import {
+  clampLookbackMonthsToProfile,
+  computeTransactionHistoryProfile,
+  formatLookbackWindowLabel,
+  type DynamicLookbackMonths,
+  type DynamicLookbackPillId,
+} from '../../lib/historyWindowUtils';
 import { AccountClassificationMap } from '../../lib/accountClassification';
 import { CurrencyDisplay } from '../CurrencyDisplay';
 import { SegmentedPillControl } from '../SegmentedPillControl';
@@ -76,6 +85,7 @@ export const MonthlyBurnRateCard: React.FC<MonthlyBurnRateCardProps> = React.mem
     const isWide = cardWidth === 'large';
     const isSmall = cardWidth === 'small';
 
+    const [selectedWindow, setSelectedWindow] = useState<DynamicLookbackMonths | 'auto'>('auto');
     const [filterType, setFilterType] = useState<'all' | 'fixed' | 'variable'>('all');
     const [hoveredCategory, setHoveredCategory] = useState<string | null>(null);
 
@@ -92,16 +102,36 @@ export const MonthlyBurnRateCard: React.FC<MonthlyBurnRateCardProps> = React.mem
       [transactions, visibility, accounts, classifications]
     );
 
-    // Trailing 12-month burn rate and per-category breakdown (exact unrounded intermediate math)
+    const historyProfile = useMemo(
+      () =>
+        computeTransactionHistoryProfile({
+          transactions: visibleTransactions,
+          isLiveMode: isSimpleFinConnected,
+          filterFn: (tx) =>
+            Number(tx?.amount) < 0 &&
+            isEligibleSpendTransaction(tx, accounts, classifications),
+        }),
+      [visibleTransactions, accounts, classifications, isSimpleFinConnected]
+    );
+
+    const activeWindowMonths = clampLookbackMonthsToProfile(selectedWindow, historyProfile);
+    const windowPillOptions = useMemo(
+      () => getDynamicLookbackPillOptions(historyProfile),
+      [historyProfile]
+    );
+    const hasMultipleTiers = historyProfile.unlockedTiers.length > 1;
+
+    // Trailing dynamic milestone burn rate and per-category breakdown (exact unrounded intermediate math)
     const burnMetrics = useMemo(
       () =>
         calculateTrailingYearMonthlyBurn(
           visibleTransactions,
           accounts,
           classifications,
-          isSimpleFinConnected
+          isSimpleFinConnected,
+          activeWindowMonths
         ),
-      [visibleTransactions, accounts, classifications, isSimpleFinConnected]
+      [visibleTransactions, accounts, classifications, isSimpleFinConnected, activeWindowMonths]
     );
 
     const { avgMonthlyBurn, fixedOutflow, variableOutflow, monthsCount, categories } = burnMetrics;
@@ -169,17 +199,17 @@ export const MonthlyBurnRateCard: React.FC<MonthlyBurnRateCardProps> = React.mem
       : null;
 
     const windowLabel =
-      monthsCount >= 12
-        ? 'Past 12 Months'
-        : `Past 12 Mo Window (${monthsCount} active mo${monthsCount === 1 ? '' : 's'})`;
+      monthsCount >= activeWindowMonths
+        ? `Past ${activeWindowMonths} Months`
+        : `Past ${activeWindowMonths} Mo Window (${monthsCount} active mo${monthsCount === 1 ? '' : 's'})`;
 
-    const title = customTitle || 'Monthly Burn Rate (12M)';
+    const title = customTitle || 'Monthly Burn Rate';
     const hasData = categories.length > 0;
 
     return (
       <div className={clsx('w-full h-full flex flex-col justify-between select-text overflow-hidden min-w-0', padding)}>
         {/* Band 1: Single-line Header */}
-        <div className="h-5 sm:h-6 flex items-center justify-between gap-1.5 sm:gap-2 shrink-0 min-w-0">
+        <div className={clsx('flex items-center justify-between gap-1.5 sm:gap-2 shrink-0 min-w-0', isH1 ? 'h-5 sm:h-6' : 'min-h-6')}>
           <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1">
             <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-rose-500/10 border border-rose-500/20 flex items-center justify-center shrink-0">
               <Flame className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-rose-400" />
@@ -190,11 +220,21 @@ export const MonthlyBurnRateCard: React.FC<MonthlyBurnRateCardProps> = React.mem
             </h2>
           </div>
 
-          <div className="flex items-center gap-1.5 shrink-0">
-            <span title={windowLabel} className="hidden @card-std:inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/[0.04] border border-white/[0.06] text-[10px] font-medium text-[#A1A1AA] shrink-0 whitespace-nowrap">
-              <Calendar className="w-2.5 h-2.5 text-rose-400" />
-              <span>12M Avg</span>
-            </span>
+          <div className="flex items-center gap-1.5 shrink-0 max-w-full overflow-x-auto no-scrollbar">
+            {!isH1 && hasMultipleTiers ? (
+              <SegmentedPillControl
+                options={windowPillOptions}
+                value={String(activeWindowMonths) as DynamicLookbackPillId}
+                onChange={(pill) => setSelectedWindow(Number(pill) as DynamicLookbackMonths)}
+                tone="rose"
+                ariaLabel="Burn rate lookback window"
+              />
+            ) : (
+              <span title={windowLabel} className="hidden @card-std:inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/[0.04] border border-white/[0.06] text-[10px] font-medium text-[#A1A1AA] shrink-0 whitespace-nowrap">
+                <Calendar className="w-2.5 h-2.5 text-rose-400" />
+                <span>{formatLookbackWindowLabel(activeWindowMonths, 'avg')}</span>
+              </span>
+            )}
             <span className={clsx('text-[10px] truncate hidden @card-wide:inline', THEME.textSecondary)}>
               {categories.length} {categories.length === 1 ? 'category' : 'categories'}
             </span>
@@ -215,7 +255,7 @@ export const MonthlyBurnRateCard: React.FC<MonthlyBurnRateCardProps> = React.mem
           </div>
           {!isH1 && hasData && (
             <span className="hidden @card-std:inline text-[10.5px] text-[var(--pf-ink-muted)] tabular-nums truncate shrink-0">
-              ${Math.round(dailyBurn).toLocaleString()}/day · {formatCurrencyCompact(totalTrailingSpend)}/12m
+              ${Math.round(dailyBurn).toLocaleString()}/day · {formatCurrencyCompact(totalTrailingSpend)}/{monthsCount}m
             </span>
           )}
         </div>
@@ -224,14 +264,14 @@ export const MonthlyBurnRateCard: React.FC<MonthlyBurnRateCardProps> = React.mem
         {!hasData ? (
           isH1 ? (
             <div className="mt-auto pt-0.5 text-[10.5px] sm:text-[11px] leading-tight text-[var(--pf-ink-muted)] truncate shrink-0">
-              No 12-month spending data yet
+              No spending history yet
             </div>
           ) : (
             <div className="flex-1 min-h-0 flex flex-col items-center justify-center text-center px-3 py-2 rounded-xl bg-[#18181B]/60 border border-[#27272A]/70 my-auto">
               <Layers className="w-5 h-5 text-zinc-500 mb-1.5" />
-              <span className="text-xs font-medium text-zinc-300">No 12-month spending data yet</span>
+              <span className="text-xs font-medium text-zinc-300">No spending history yet</span>
               <span className="text-[11px] text-zinc-500 mt-0.5 max-w-xs">
-                Connect a bank account via SimpleFIN to calculate your trailing 12-month burn rate and category breakdown.
+                Connect a bank account via SimpleFIN to calculate your trailing monthly burn rate and category breakdown.
               </span>
             </div>
           )
@@ -286,14 +326,14 @@ export const MonthlyBurnRateCard: React.FC<MonthlyBurnRateCardProps> = React.mem
                 )}
               </div>
 
-              {/* Segmented 12-Month Category Distribution Bar */}
+              {/* Segmented Dynamic Category Distribution Bar */}
               <div className="space-y-1">
                 <CardSegmentedBar
                   items={categories.map((item, idx) => ({
                     id: item.category,
                     pct: Math.max(1.5, item.pct),
                     color: getCategoryPieColor(item.category, idx),
-                    title: `${item.category}: $${item.monthlyAvg.toLocaleString(undefined, { maximumFractionDigits: 0 })}/mo (${item.pct.toFixed(1)}%) · 12M total: $${Math.round(item.total).toLocaleString()}`,
+                    title: `${item.category}: $${item.monthlyAvg.toLocaleString(undefined, { maximumFractionDigits: 0 })}/mo (${item.pct.toFixed(1)}%) · ${activeWindowMonths}M total: $${Math.round(item.total).toLocaleString()}`,
                   }))}
                   density={layoutDensity}
                   size="standard"
@@ -322,7 +362,7 @@ export const MonthlyBurnRateCard: React.FC<MonthlyBurnRateCardProps> = React.mem
             >
               {visibleSlice.length === 0 ? (
                 <div className="col-span-full py-3 text-center text-xs text-zinc-500">
-                  No {filterType} categories in the past 12 months.
+                  No {filterType} categories in the past {activeWindowMonths} months.
                 </div>
               ) : (
                 visibleSlice.map((item) => {

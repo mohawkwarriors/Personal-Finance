@@ -135,10 +135,20 @@ import {
   computeNetSpendOutflow,
   resolveTransactionCategory,
 } from './lib/transactionUtils';
+import {
+  computeTransactionHistoryProfile,
+  computeBalanceHistoryProfile,
+  clampTimeframeToProfile,
+  type DynamicTimeframeId,
+  type HistoryWindowProfile,
+} from './lib/historyWindowUtils';
+import { aggregateAccountSnapshots } from './lib/chartPlottingUtils';
 
 type Transaction = { id: string; date: string; amount: number; description: string; category: string; status: string; accountName: string; accountId?: string; };
-type TimeframeOption = 'YTD' | '3M' | '6M' | '1Y';
-const VALID_TIMEFRAMES: readonly TimeframeOption[] = ['YTD', '3M', '6M', '1Y'] as const;
+type StandardTimeframeOption = 'YTD' | '3M' | '6M' | '1Y';
+const VALID_STANDARD_TIMEFRAMES: readonly StandardTimeframeOption[] = ['YTD', '3M', '6M', '1Y'] as const;
+type TimeframeOption = DynamicTimeframeId;
+const VALID_TIMEFRAMES: readonly TimeframeOption[] = ['YTD', '3M', '6M', '9M', '1Y'] as const;
 const VALID_INV_MODES = ['breakout', 'total', 'vanguard', 'fidelity'] as const;
 const VALID_RET_MODES = ['breakout', 'total'] as const;
 
@@ -880,8 +890,8 @@ export default function App() {
     return buildTransactionsByAccountMap(visibleEffectiveTransactions, activeVisibleAccounts);
   }, [visibleEffectiveTransactions, activeVisibleAccounts]);
   const [netWorthData, setNetWorthData] = useState<any[]>([]);
-  const [netWorthTimeframe, setNetWorthTimeframeState] = useState<TimeframeOption>(() =>
-    loadPersistedOption('pf_tf_networth', VALID_TIMEFRAMES, '1Y')
+  const [netWorthTimeframe, setNetWorthTimeframeState] = useState<StandardTimeframeOption>(() =>
+    loadPersistedOption('pf_tf_networth', VALID_STANDARD_TIMEFRAMES, '1Y')
   );
   const [cashTimeframe, setCashTimeframeState] = useState<TimeframeOption>(() =>
     loadPersistedOption('pf_tf_cash', VALID_TIMEFRAMES, '1Y')
@@ -892,20 +902,20 @@ export default function App() {
   const [showSpendAvgOverlay, setShowSpendAvgOverlay] = useState<boolean>(true);
   const [showSpendPriorYearOverlay, setShowSpendPriorYearOverlay] = useState<boolean>(true);
   const [isSpendOverlayMenuOpen, setIsSpendOverlayMenuOpen] = useState(false);
-  const [investmentsTimeframe, setInvestmentsTimeframeState] = useState<TimeframeOption>(() =>
-    loadPersistedOption('pf_tf_investments', VALID_TIMEFRAMES, '1Y')
+  const [investmentsTimeframe, setInvestmentsTimeframeState] = useState<StandardTimeframeOption>(() =>
+    loadPersistedOption('pf_tf_investments', VALID_STANDARD_TIMEFRAMES, '1Y')
   );
   const [investmentsViewMode, setInvestmentsViewModeState] = useState<'breakout' | 'total' | 'vanguard' | 'fidelity'>(() =>
     loadPersistedOption('pf_view_investments', VALID_INV_MODES, 'breakout')
   );
-  const [retirementTimeframe, setRetirementTimeframeState] = useState<TimeframeOption>(() =>
-    loadPersistedOption('pf_tf_retirement', VALID_TIMEFRAMES, '1Y')
+  const [retirementTimeframe, setRetirementTimeframeState] = useState<StandardTimeframeOption>(() =>
+    loadPersistedOption('pf_tf_retirement', VALID_STANDARD_TIMEFRAMES, '1Y')
   );
   const [retirementViewMode, setRetirementViewModeState] = useState<'breakout' | 'total'>(() =>
     loadPersistedOption('pf_view_retirement', VALID_RET_MODES, 'breakout')
   );
 
-  const setNetWorthTimeframe = useCallback((tf: TimeframeOption) => {
+  const setNetWorthTimeframe = useCallback((tf: StandardTimeframeOption) => {
     setNetWorthTimeframeState(tf);
     try { localStorage.setItem('pf_tf_networth', tf); } catch {}
   }, []);
@@ -917,7 +927,7 @@ export default function App() {
     setSpendingTimeframeState(tf);
     try { localStorage.setItem('pf_tf_spending', tf); } catch {}
   }, []);
-  const setInvestmentsTimeframe = useCallback((tf: TimeframeOption) => {
+  const setInvestmentsTimeframe = useCallback((tf: StandardTimeframeOption) => {
     setInvestmentsTimeframeState(tf);
     try { localStorage.setItem('pf_tf_investments', tf); } catch {}
   }, []);
@@ -925,7 +935,7 @@ export default function App() {
     setInvestmentsViewModeState(mode);
     try { localStorage.setItem('pf_view_investments', mode); } catch {}
   }, []);
-  const setRetirementTimeframe = useCallback((tf: TimeframeOption) => {
+  const setRetirementTimeframe = useCallback((tf: StandardTimeframeOption) => {
     setRetirementTimeframeState(tf);
     try { localStorage.setItem('pf_tf_retirement', tf); } catch {}
   }, []);
@@ -1984,6 +1994,7 @@ export default function App() {
     let count = 12;
     if (timeframe === '3M') count = 3;
     else if (timeframe === '6M') count = 6;
+    else if (timeframe === '9M') count = 9;
     else if (timeframe === '1Y') count = 12;
     else if (timeframe === 'YTD') count = Math.max(1, now.getMonth() + 1);
 
@@ -2001,8 +2012,37 @@ export default function App() {
 
   const isSimpleFinConnected = Boolean(simpleFinStatus?.connected || accounts.length > 0);
 
+  const cashHistoryProfile: HistoryWindowProfile = React.useMemo(() => {
+    const cashAccs = activeVisibleAccounts.filter(
+      (a) => getAccountCategory(a, classifications) === 'cash'
+    );
+    if (!isSimpleFinConnected || cashAccs.length === 0) {
+      return computeBalanceHistoryProfile({ isLiveMode: false });
+    }
+    const cashIds = new Set(cashAccs.map((a) => String(a.id)));
+    const cashNames = new Set(
+      cashAccs.map((a) => String(a.name || '').toLowerCase()).filter(Boolean)
+    );
+    const cashTxs = visibleEffectiveTransactions.filter((tx) => {
+      if (tx.accountId != null && tx.accountId !== '') return cashIds.has(String(tx.accountId));
+      if (tx.accountName) return cashNames.has(String(tx.accountName).toLowerCase());
+      return false;
+    });
+    const cashSnaps = aggregateAccountSnapshots(Array.from(cashIds), accountSnapshots);
+    return computeBalanceHistoryProfile({
+      transactions: cashTxs,
+      snapshots: cashSnaps,
+      reconstructFromTransactions: true,
+      isLiveMode: true,
+    });
+  }, [activeVisibleAccounts, classifications, isSimpleFinConnected, visibleEffectiveTransactions, accountSnapshots]);
+
+  const effectiveCashTimeframe = clampTimeframeToProfile(cashTimeframe, cashHistoryProfile, {
+    allowYtd: false,
+  });
+
   const cashMonthlyData = React.useMemo(() => {
-    const months = getMonthsForTimeframe(cashTimeframe);
+    const months = getMonthsForTimeframe(effectiveCashTimeframe);
 
     const cashAccs = activeVisibleAccounts.filter(a => getAccountCategory(a, classifications) === 'cash');
     const isCheckingAcc = (a: any) => a.name?.toLowerCase().includes('check') || a.type === 'checking';
@@ -2027,10 +2067,33 @@ export default function App() {
         savings,
       };
     });
-  }, [cashTimeframe, activeVisibleAccounts, classifications]);
+  }, [effectiveCashTimeframe, activeVisibleAccounts, classifications]);
+
+  const spendingHistoryProfile: HistoryWindowProfile = React.useMemo(
+    () =>
+      computeTransactionHistoryProfile({
+        transactions: effectiveTransactions,
+        isLiveMode: isSimpleFinConnected,
+        filterFn: (tx) =>
+          isEligibleSpendTransaction(
+            tx,
+            activeVisibleAccounts,
+            classifications,
+            {},
+            effectiveTransactions
+          ),
+      }),
+    [effectiveTransactions, isSimpleFinConnected, activeVisibleAccounts, classifications, categoryRulesVersion]
+  );
+
+  const effectiveSpendingTimeframe = clampTimeframeToProfile(
+    spendingTimeframe,
+    spendingHistoryProfile,
+    { allowYtd: false }
+  );
 
   const spendingBarData = React.useMemo(() => {
-    const months = getMonthsForTimeframe(spendingTimeframe);
+    const months = getMonthsForTimeframe(effectiveSpendingTimeframe);
     const expenses = effectiveTransactions.filter(t =>
       isEligibleSpendTransaction(t, activeVisibleAccounts, classifications, {}, effectiveTransactions)
     );
@@ -2086,18 +2149,22 @@ export default function App() {
         categories,
       };
     });
-  }, [effectiveTransactions, spendingTimeframe, activeVisibleAccounts, classifications, learnedRules, categoryRulesVersion]);
+  }, [effectiveTransactions, effectiveSpendingTimeframe, activeVisibleAccounts, classifications, learnedRules, categoryRulesVersion]);
 
   const avgMonthlySpend = React.useMemo(() => {
     if (!spendingBarData.length) return 0;
-    const total = spendingBarData.reduce((acc, d) => acc + d.amount, 0);
-    return total / spendingBarData.length;
+    const firstActiveIdx = spendingBarData.findIndex((d) => d.amount > 0.01);
+    const activeSlice = firstActiveIdx >= 0 ? spendingBarData.slice(firstActiveIdx) : spendingBarData;
+    const total = activeSlice.reduce((acc, d) => acc + d.amount, 0);
+    return total / Math.max(1, activeSlice.length);
   }, [spendingBarData]);
 
   const avgPriorYearSpend = React.useMemo(() => {
     if (!spendingBarData.length) return 0;
-    const total = spendingBarData.reduce((acc, d) => acc + d.priorYearAmount, 0);
-    return total / spendingBarData.length;
+    const firstActiveIdx = spendingBarData.findIndex((d) => d.priorYearAmount > 0.01);
+    const activeSlice = firstActiveIdx >= 0 ? spendingBarData.slice(firstActiveIdx) : spendingBarData;
+    const total = activeSlice.reduce((acc, d) => acc + d.priorYearAmount, 0);
+    return total / Math.max(1, activeSlice.length);
   }, [spendingBarData]);
 
   const totalYoYDiff = React.useMemo(() => {
@@ -2499,8 +2566,9 @@ export default function App() {
       netWorthData,
       netWorthTimeframe,
       setNetWorthTimeframe,
-      cashTimeframe,
+      cashTimeframe: effectiveCashTimeframe,
       setCashTimeframe,
+      cashHistoryProfile,
       cashMonthlyData,
       isCashExpanded,
       setIsCashExpanded,
@@ -2544,8 +2612,9 @@ export default function App() {
       showSpendPriorYearOverlay,
       isSpendOverlayMenuOpen,
       setIsSpendOverlayMenuOpen,
-      spendingTimeframe,
+      spendingTimeframe: effectiveSpendingTimeframe,
       setSpendingTimeframe,
+      spendingHistoryProfile,
       filteredSpendingMonthlyData,
       creditCardCarouselIndex,
       setCreditCardCarouselIndex,
@@ -2603,7 +2672,8 @@ export default function App() {
       learnedRules,
       netWorthData,
       netWorthTimeframe,
-      cashTimeframe,
+      effectiveCashTimeframe,
+      cashHistoryProfile,
       cashMonthlyData,
       isCashExpanded,
       assetsLiabilitiesMonthlyData,
@@ -2633,7 +2703,8 @@ export default function App() {
       showSpendAvgOverlay,
       showSpendPriorYearOverlay,
       isSpendOverlayMenuOpen,
-      spendingTimeframe,
+      effectiveSpendingTimeframe,
+      spendingHistoryProfile,
       filteredSpendingMonthlyData,
       creditCardCarouselIndex,
       isCreditCardDetailsOpen,

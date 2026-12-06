@@ -1,4 +1,9 @@
 import { format } from 'date-fns';
+import {
+  computeTransactionHistoryProfile,
+  monthsToTimeframeId,
+  type DynamicLookbackMonths,
+} from './historyWindowUtils';
 
 /**
  * Cleans messy raw bank/credit transaction descriptions into human-readable merchant names.
@@ -238,6 +243,7 @@ const trailingBurnCache = new WeakMap<
     accounts: any[];
     classifications: Record<string, string>;
     isLiveMode: boolean;
+    windowMonths: DynamicLookbackMonths;
     version: number;
     result: TrailingYearBurnRate;
   }>
@@ -2127,7 +2133,7 @@ export function computeNetSpendOutflow(
 
 export function calculateCategorySpending(
   transactions: any[],
-  timeframe: 'current_month' | '3M' | '6M' | '1Y' | 'YTD' | 'all' = 'current_month',
+  timeframe: 'current_month' | '3M' | '6M' | '9M' | '1Y' | 'YTD' | 'all' = 'current_month',
   hiddenAccountsMap: Record<string, boolean> = {},
   accounts: any[] = [],
   classifications: Record<string, string> = {}
@@ -2245,6 +2251,9 @@ export function calculateCategorySpending(
     } else if (timeframe === '6M') {
       const sixMonthsStart = new Date(targetYear, targetMonth - 5, 1);
       return txDate >= sixMonthsStart && txDate <= endOfTargetMonth;
+    } else if (timeframe === '9M') {
+      const nineMonthsStart = new Date(targetYear, targetMonth - 8, 1);
+      return txDate >= nineMonthsStart && txDate <= endOfTargetMonth;
     } else if (timeframe === '1Y') {
       const oneYearStart = new Date(targetYear, targetMonth - 11, 1);
       return txDate >= oneYearStart && txDate <= endOfTargetMonth;
@@ -3001,6 +3010,7 @@ export interface TrailingYearBurnRate {
   fixedOutflow: number;
   variableOutflow: number;
   monthsCount: number;
+  windowMonths: DynamicLookbackMonths;
   categories: Array<{
     category: string;
     total: number;
@@ -3010,38 +3020,63 @@ export interface TrailingYearBurnRate {
 }
 
 /**
- * Calculates accurate 1-year trailing average monthly burn rate and category outflows,
- * avoiding single-month or partial-month distortions.
+ * Calculates accurate trailing average monthly burn rate and category outflows across a
+ * dynamic (`3 | 6 | 9 | 12`) milestone window, avoiding single-month or partial-month distortions.
  */
 export function calculateTrailingYearMonthlyBurn(
   transactions: any[] = [],
   accounts: any[] = [],
   classifications: Record<string, string> = {},
-  isLiveMode: boolean = false
+  isLiveMode: boolean = false,
+  requestedWindowMonths?: DynamicLookbackMonths
 ): TrailingYearBurnRate {
   const txList = transactions || [];
+  const effectiveWindowMonths: DynamicLookbackMonths =
+    requestedWindowMonths ??
+    (isLiveMode
+      ? computeTransactionHistoryProfile({
+          transactions: txList,
+          isLiveMode: true,
+          filterFn: (tx) =>
+            Number(tx?.amount) < 0 &&
+            isEligibleSpendTransaction(tx, accounts, classifications),
+        }).defaultTier
+      : 12);
+
   const cachedEntries = trailingBurnCache.get(txList);
   if (cachedEntries) {
     const hit = cachedEntries.find(
       (entry) =>
         entry.version === transactionCategoryCacheVersion &&
         entry.isLiveMode === isLiveMode &&
+        entry.windowMonths === effectiveWindowMonths &&
         isSameAccountsRef(entry.accounts, accounts) &&
         isSameRecordRef(entry.classifications, classifications)
     );
     if (hit) return hit.result;
   }
 
-  let categorySpending1Y = calculateCategorySpending(txList, '1Y', {}, accounts, classifications);
-  if (categorySpending1Y.length === 0 && txList.some((t: any) => Number(t.amount) < 0)) {
-    categorySpending1Y = calculateCategorySpending(txList, 'all', {}, accounts, classifications);
+  const windowTimeframe = monthsToTimeframeId(effectiveWindowMonths);
+  let categorySpendingWindow = calculateCategorySpending(
+    txList,
+    windowTimeframe,
+    {},
+    accounts,
+    classifications
+  );
+  if (
+    categorySpendingWindow.length === 0 &&
+    !requestedWindowMonths &&
+    txList.some((t: any) => Number(t.amount) < 0)
+  ) {
+    categorySpendingWindow = calculateCategorySpending(txList, 'all', {}, accounts, classifications);
   }
 
-  // Determine effective number of active months represented in the dataset (up to 12)
+  // Determine effective number of active months represented within the selected lookback window
   const now = new Date();
   const currentYear = now.getFullYear();
   const currentMonth = now.getMonth();
-  const oneYearStart = new Date(currentYear, currentMonth - 11, 1);
+  const windowStart = new Date(currentYear, currentMonth - (effectiveWindowMonths - 1), 1);
   const endOfCurrentMonth = new Date(currentYear, currentMonth + 1, 0, 23, 59, 59, 999);
 
   const distinctMonths = new Set<string>();
@@ -3049,12 +3084,12 @@ export function calculateTrailingYearMonthlyBurn(
     if (!tx.date || Number(tx.amount) >= 0) return;
     if (!isEligibleSpendTransaction(tx, accounts, classifications)) return;
     const d = new Date(tx.date.includes('T') ? tx.date : `${tx.date}T12:00:00`);
-    if (!isNaN(d.getTime()) && d >= oneYearStart && d <= endOfCurrentMonth) {
+    if (!isNaN(d.getTime()) && d >= windowStart && d <= endOfCurrentMonth) {
       distinctMonths.add(`${d.getFullYear()}-${d.getMonth()}`);
     }
   });
 
-  if (distinctMonths.size === 0) {
+  if (distinctMonths.size === 0 && !requestedWindowMonths) {
     txList.forEach((tx) => {
       if (!tx.date || Number(tx.amount) >= 0) return;
       if (!isEligibleSpendTransaction(tx, accounts, classifications)) return;
@@ -3065,10 +3100,10 @@ export function calculateTrailingYearMonthlyBurn(
     });
   }
 
-  const monthsCount = Math.max(1, Math.min(12, distinctMonths.size || 1));
+  const monthsCount = Math.max(1, Math.min(effectiveWindowMonths, distinctMonths.size || 1));
 
-  const totalYearExpenses = categorySpending1Y.reduce((sum, item) => sum + item.value, 0);
-  const avgMonthlyBurn = totalYearExpenses > 0 ? totalYearExpenses / monthsCount : (isLiveMode ? 0 : 3850);
+  const totalWindowExpenses = categorySpendingWindow.reduce((sum, item) => sum + item.value, 0);
+  const avgMonthlyBurn = totalWindowExpenses > 0 ? totalWindowExpenses / monthsCount : (isLiveMode ? 0 : 3850);
 
   const FIXED_CATEGORY_SET = new Set([
     'Rent',
@@ -3083,19 +3118,19 @@ export function calculateTrailingYearMonthlyBurn(
     'Debt',
   ]);
 
-  const fixedYearTotal = categorySpending1Y
+  const fixedWindowTotal = categorySpendingWindow
     .filter((item) => FIXED_CATEGORY_SET.has(item.name))
     .reduce((sum, item) => sum + item.value, 0);
 
-  const fixedOutflow = totalYearExpenses > 0 ? fixedYearTotal / monthsCount : 0;
+  const fixedOutflow = totalWindowExpenses > 0 ? fixedWindowTotal / monthsCount : 0;
   const variableOutflow = Math.max(0, avgMonthlyBurn - fixedOutflow);
 
-  const categories = categorySpending1Y
+  const categories = categorySpendingWindow
     .map((item) => ({
       category: item.name,
       total: item.value,
       monthlyAvg: item.value / monthsCount,
-      pct: totalYearExpenses > 0 ? (item.value / totalYearExpenses) * 100 : 0,
+      pct: totalWindowExpenses > 0 ? (item.value / totalWindowExpenses) * 100 : 0,
     }))
     .sort((a, b) => b.monthlyAvg - a.monthlyAvg);
 
@@ -3104,6 +3139,7 @@ export function calculateTrailingYearMonthlyBurn(
     fixedOutflow,
     variableOutflow,
     monthsCount,
+    windowMonths: effectiveWindowMonths,
     categories,
   };
 
@@ -3112,6 +3148,7 @@ export function calculateTrailingYearMonthlyBurn(
       accounts,
       classifications,
       isLiveMode,
+      windowMonths: effectiveWindowMonths,
       version: transactionCategoryCacheVersion,
       result,
     });
@@ -3121,6 +3158,7 @@ export function calculateTrailingYearMonthlyBurn(
         accounts,
         classifications,
         isLiveMode,
+        windowMonths: effectiveWindowMonths,
         version: transactionCategoryCacheVersion,
         result,
       },

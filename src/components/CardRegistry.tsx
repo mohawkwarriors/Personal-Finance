@@ -40,7 +40,14 @@ import {
   getBarSegmentRadiusPx,
   getCardHeaderTitleClass,
   getPieSliceCornerRadiusPx,
+  type DynamicTrendTimeframe,
+  getDynamicTrendTimeframeOptions,
 } from '../cardDesignRules';
+import {
+  buildFullYearProfile,
+  computeTransactionHistoryProfile,
+  type HistoryWindowProfile,
+} from '../lib/historyWindowUtils';
 import { useModalBehavior } from '../hooks/useModalBehavior';
 import type { LearnedCategoryRule } from './modals/MonthlyExpenseTaggingModal';
 const MonthlyExpenseTaggingModal = React.lazy(() =>
@@ -274,8 +281,9 @@ export interface CardRenderProps {
   netWorthData: any[];
   netWorthTimeframe: 'YTD' | '3M' | '6M' | '1Y';
   setNetWorthTimeframe: (tf: 'YTD' | '3M' | '6M' | '1Y') => void;
-  cashTimeframe: 'YTD' | '3M' | '6M' | '1Y';
-  setCashTimeframe: (tf: 'YTD' | '3M' | '6M' | '1Y') => void;
+  cashTimeframe: DynamicTrendTimeframe;
+  setCashTimeframe: (tf: DynamicTrendTimeframe) => void;
+  cashHistoryProfile?: HistoryWindowProfile;
   cashMonthlyData: any[];
   isCashExpanded: boolean;
   setIsCashExpanded: (val: boolean) => void;
@@ -320,8 +328,9 @@ export interface CardRenderProps {
   showSpendPriorYearOverlay: boolean;
   isSpendOverlayMenuOpen: boolean;
   setIsSpendOverlayMenuOpen: (val: boolean) => void;
-  spendingTimeframe: 'YTD' | '3M' | '6M' | '1Y';
-  setSpendingTimeframe: (tf: 'YTD' | '3M' | '6M' | '1Y') => void;
+  spendingTimeframe: DynamicTrendTimeframe;
+  setSpendingTimeframe: (tf: DynamicTrendTimeframe) => void;
+  spendingHistoryProfile?: HistoryWindowProfile;
   filteredSpendingMonthlyData: any[];
   creditCardCarouselIndex: number;
   setCreditCardCarouselIndex: (idx: number) => void;
@@ -405,13 +414,6 @@ export interface CardRenderProps {
 function getCardPadding(height: CardHeight, density?: DisplayDensity) {
   return getGlobalCardPadding(height, density);
 }
-
-const SPEND_TF_OPTIONS = [
-  { id: 'YTD' as const, label: 'YTD' },
-  { id: '3M' as const, label: '3M' },
-  { id: '6M' as const, label: '6M' },
-  { id: '1Y' as const, label: '1Y' },
-];
 
 type RankedSpendSegment = {
   category: string;
@@ -770,7 +772,21 @@ const SpendTrendOverlaysCard: React.FC<{
     return set;
   }, [activeMonthRow]);
 
-  const monthCount = Math.max(1, stackedData.length);
+  const firstActiveSpendIdx = React.useMemo(
+    () => stackedData.findIndex((row: any) => Number(row.current) > 0.01),
+    [stackedData]
+  );
+  const monthCount = Math.max(
+    1,
+    firstActiveSpendIdx >= 0 ? stackedData.length - firstActiveSpendIdx : stackedData.length
+  );
+  const spendTfOptions = React.useMemo(
+    () =>
+      getDynamicTrendTimeframeOptions(
+        props.spendingHistoryProfile ?? buildFullYearProfile(false)
+      ),
+    [props.spendingHistoryProfile]
+  );
   const spotlightTotal = spotlightCategory ? categoryTotals[spotlightCategory] || 0 : 0;
   const spotlightAvg = spotlightCategory ? spotlightTotal / monthCount : props.avgMonthlySpend;
   const spotlightColor = spotlightCategory
@@ -802,7 +818,7 @@ const SpendTrendOverlaysCard: React.FC<{
 
             <div className={clsx(isH1 && "hidden @card-std:block", "shrink-0")}>
               <SegmentedPillControl
-                options={SPEND_TF_OPTIONS}
+                options={spendTfOptions}
                 value={props.spendingTimeframe}
                 onChange={props.setSpendingTimeframe}
                 tone="rose"
@@ -3209,6 +3225,7 @@ export function renderCardComponent(
           snapshots={cashSnapshots}
           transactions={cashTxs}
           reconstructFromTransactions={true}
+          enableDynamicLookback={props.isSimpleFinConnected}
           baselineOffset={cashBaselineOffset}
           accentColorToken="var(--pf-pos)"
           splitPair={[
@@ -4621,17 +4638,23 @@ export function renderCardComponent(
 
       const cardTitle = getTitle(cardId, `${earnerName}'s Payroll Inflows`);
 
-      // Generate 6-month monthly trend data for this earner
+      // Trim 6-month bar window to 3 months when a live earner feed has <6 months of payroll history
+      const earnerHistory = isSimpleFinConnected
+        ? computeTransactionHistoryProfile({ transactions: earnerTxs, isLiveMode: true })
+        : null;
+      const payrollWindowMonths = earnerHistory && earnerHistory.coveredMonths < 6 ? 3 : 6;
+
+      // Generate dynamic 3M or 6M monthly trend data for this earner
       const monthlyDataMap: Record<string, { month: string; fullLabel: string; amount: number }> = {};
-      const last6Months: string[] = [];
+      const lastMonths: string[] = [];
       const tempDate = new Date();
-      for (let i = 5; i >= 0; i--) {
+      for (let i = payrollWindowMonths - 1; i >= 0; i--) {
         const d = new Date(tempDate.getFullYear(), tempDate.getMonth() - i, 1);
         const monthKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
         const monthName = d.toLocaleDateString('en-US', { month: 'short' });
         const fullLabel = `${monthName} ${d.getFullYear()}`;
         monthlyDataMap[monthKey] = { month: monthName, fullLabel, amount: 0 };
-        last6Months.push(monthKey);
+        lastMonths.push(monthKey);
       }
 
       earnerTxs.forEach((t: any) => {
@@ -4642,7 +4665,7 @@ export function renderCardComponent(
         }
       });
 
-      const chartData = last6Months.map(key => {
+      const chartData = lastMonths.map(key => {
         const data = monthlyDataMap[key];
         if (data.amount === 0 && !isSimpleFinConnected) {
           return {

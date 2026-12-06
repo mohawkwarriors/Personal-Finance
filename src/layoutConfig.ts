@@ -1025,7 +1025,7 @@ export const TAB_CARD_DEFINITIONS: Record<string, CardDefinition[]> = {
       id: 'ov_inflow_outflow_sankey',
       title: 'Household Cashflow Sankey (Me & Wife)',
       category: 'Cashflow Diagram',
-      description: 'Interactive Sankey diagram combining Saahir & Yasmeen inflows into category outflows and net savings, with Live (1M) vs 12M Avg toggle',
+      description: 'Interactive Sankey diagram combining Saahir & Yasmeen inflows into category outflows and net savings, with 1M and dynamic 3M–12M Avg/Total controls',
     },
     {
       id: 'ov_group_credit_cards',
@@ -1353,13 +1353,13 @@ export const TAB_CARD_DEFINITIONS: Record<string, CardDefinition[]> = {
       id: 'spend_inflow_outflow_sankey',
       title: 'Household Cashflow Sankey (Me & Wife)',
       category: 'Cashflow Diagram',
-      description: 'Interactive Sankey diagram combining Saahir & Yasmeen inflows into category outflows and net savings, with Live (1M) vs 12M Avg toggle',
+      description: 'Interactive Sankey diagram combining Saahir & Yasmeen inflows into category outflows and net savings, with 1M and dynamic 3M–12M Avg/Total controls',
     },
     {
       id: 'spend_monthly_burn_rate',
-      title: 'Monthly Burn Rate (12M)',
+      title: 'Monthly Burn Rate',
       category: 'Burn Rate',
-      description: 'Trailing 12-month monthly burn rate with Fixed vs. Variable split and per-category spending breakdown',
+      description: 'Dynamic 3M–12M trailing monthly burn rate with Fixed vs. Variable split and per-category spending breakdown',
     },
     {
       id: 'spend_category_pie',
@@ -1451,7 +1451,7 @@ export const TAB_CARD_DEFINITIONS: Record<string, CardDefinition[]> = {
       id: 'income_inflow_outflow_sankey',
       title: 'Household Cashflow Sankey (Me & Wife)',
       category: 'Cashflow Diagram',
-      description: 'Interactive Sankey diagram combining Saahir & Yasmeen inflows into category outflows and net savings, with Live (1M) vs 12M Avg toggle',
+      description: 'Interactive Sankey diagram combining Saahir & Yasmeen inflows into category outflows and net savings, with 1M and dynamic 3M–12M Avg/Total controls',
     },
     {
       id: 'income_account_balance_history',

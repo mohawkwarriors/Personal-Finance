@@ -167,7 +167,7 @@ function toDayKeyFast(d: Date): string {
  * Returns sampling dates across the given timeframe according to selected granularity.
  */
 export function getTimeframeIntervals(
-  timeframe: 'YTD' | '3M' | '6M' | '1Y',
+  timeframe: 'YTD' | '3M' | '6M' | '9M' | '1Y',
   granularity: PlotGranularity
 ): TimePoint[] {
   const now = new Date();
@@ -177,6 +177,7 @@ export function getTimeframeIntervals(
     let monthCount = 12;
     if (timeframe === '3M') monthCount = 3;
     else if (timeframe === '6M') monthCount = 6;
+    else if (timeframe === '9M') monthCount = 9;
     else if (timeframe === '1Y') monthCount = 12;
     else monthCount = Math.max(2, now.getMonth() + 1); // YTD
 
@@ -200,6 +201,8 @@ export function getTimeframeIntervals(
     startDate = subMonths(now, 3);
   } else if (timeframe === '6M') {
     startDate = subMonths(now, 6);
+  } else if (timeframe === '9M') {
+    startDate = subMonths(now, 9);
   } else if (timeframe === '1Y') {
     startDate = subMonths(now, 12);
   } else {
@@ -252,7 +255,7 @@ export function getTimeframeIntervals(
  */
 export function generateAccountTrajectory(
   currentBalance: number,
-  timeframe: 'YTD' | '3M' | '6M' | '1Y',
+  timeframe: 'YTD' | '3M' | '6M' | '9M' | '1Y',
   granularity: PlotGranularity,
   growthProfile: 'moderate' | 'cash' | 'aggressive' = 'moderate',
   seedOffset: number = 0,
@@ -484,7 +487,7 @@ export function buildRealBalanceSparklineSeries({
   baselineOffset = 0,
 }: {
   currentBalance: number;
-  timeframe: '3M' | '6M' | 'YTD' | '1Y' | 'ALL';
+  timeframe: '3M' | '6M' | '9M' | 'YTD' | '1Y' | 'ALL';
   snapshots?: AccountSnapshotPoint[];
   transactions?: any[];
   reconstructFromTransactions?: boolean;
@@ -583,6 +586,8 @@ export function buildRealBalanceSparklineSeries({
     targetStartKey = toDayKeyFast(subMonths(now, 3));
   } else if (timeframe === '6M') {
     targetStartKey = toDayKeyFast(subMonths(now, 6));
+  } else if (timeframe === '9M') {
+    targetStartKey = toDayKeyFast(subMonths(now, 9));
   } else if (timeframe === 'YTD') {
     targetStartKey = toDayKeyFast(startOfYear(now));
   } else if (timeframe === '1Y') {
@@ -657,9 +662,15 @@ export function buildRealBalanceSparklineSeries({
   const expectedDays =
     timeframe === '1Y'
       ? 365
-      : timeframe === 'YTD'
-        ? Math.max(1, differenceInDays(now, startOfYear(now)))
-        : totalDays;
+      : timeframe === '9M'
+        ? 274
+        : timeframe === '6M'
+          ? 182
+          : timeframe === '3M'
+            ? 91
+            : timeframe === 'YTD'
+              ? Math.max(1, differenceInDays(now, startOfYear(now)))
+              : totalDays;
 
   let spanLabel: string = timeframe;
   if (timeframe !== 'ALL' && totalDays < expectedDays * 0.78) {

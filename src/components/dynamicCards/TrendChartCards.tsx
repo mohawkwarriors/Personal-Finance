@@ -15,7 +15,13 @@ import {
   getNordicActiveDot,
   getEdgeMinMaxLabels,
   getCardHeaderTitleClass,
+  type DynamicTrendTimeframe,
+  getDynamicTrendTimeframeOptions,
 } from '../../cardDesignRules';
+import {
+  clampTimeframeToProfile,
+  computeBalanceHistoryProfile,
+} from '../../lib/historyWindowUtils';
 import { CardMetricStrip, ChartEdgeMinMaxTicks, NordicDateChipTooltip } from '../cards/CardPrimitives';
 import {
   PlotGranularity,
@@ -525,8 +531,8 @@ export const AssetsLiabilitiesHistoryCard: React.FC<AssetsLiabilitiesHistoryCard
 // -------------------------------------------------------------------------
 interface CashMonthlyTrendCardProps extends CommonProps {
   cashMonthlyData: any[];
-  cashTimeframe: 'YTD' | '3M' | '6M' | '1Y';
-  setCashTimeframe: (tf: 'YTD' | '3M' | '6M' | '1Y') => void;
+  cashTimeframe: DynamicTrendTimeframe;
+  setCashTimeframe: (tf: DynamicTrendTimeframe) => void;
   transactions?: any[];
 }
 
@@ -548,7 +554,6 @@ export const CashMonthlyTrendCard: React.FC<CashMonthlyTrendCardProps> = React.m
     return getSavedPlotGranularity('cash_monthly_trend', 'monthly');
   });
   const cashGradId = useStableGradientId('cashGradientDynamic');
-  const cashChartWave = useChartReplayWave(`${props.cashTimeframe}|${granularity}`);
 
   useEffect(() => {
     const onSync = () => setGranularity(getSavedPlotGranularity('cash_monthly_trend', 'monthly'));
@@ -589,11 +594,31 @@ export const CashMonthlyTrendCard: React.FC<CashMonthlyTrendCardProps> = React.m
     [selectedIds, props.accountSnapshots]
   );
 
+  const selectedCashHistoryProfile = useMemo(
+    () =>
+      computeBalanceHistoryProfile({
+        transactions: selectedCashTransactions,
+        snapshots: cashSnapshots,
+        reconstructFromTransactions: true,
+        isLiveMode: isSimpleFinConnected && hasLiveAccounts,
+      }),
+    [selectedCashTransactions, cashSnapshots, isSimpleFinConnected, hasLiveAccounts]
+  );
+
+  const cashTfOptions = useMemo(
+    () => getDynamicTrendTimeframeOptions(selectedCashHistoryProfile),
+    [selectedCashHistoryProfile]
+  );
+  const effectiveCashTf = clampTimeframeToProfile(props.cashTimeframe, selectedCashHistoryProfile, {
+    allowYtd: false,
+  });
+  const cashChartWave = useChartReplayWave(`${effectiveCashTf}|${granularity}`);
+
   const scaledData = useMemo(() => {
     if (granularity !== 'monthly' || (hasLiveAccounts && (selectedCashTransactions.length > 0 || cashSnapshots.length > 1))) {
       return generateAccountTrajectory(
         activeTotal,
-        props.cashTimeframe,
+        effectiveCashTf,
         granularity,
         'cash',
         0,
@@ -623,7 +648,7 @@ export const CashMonthlyTrendCard: React.FC<CashMonthlyTrendCardProps> = React.m
         amount: Number((checking + savings).toFixed(2)),
       };
     });
-  }, [granularity, activeTotal, props.cashTimeframe, selectedIds, candidateAccounts, props.cashMonthlyData, hasLiveAccounts, selectedCashTransactions, cashSnapshots]);
+  }, [granularity, activeTotal, effectiveCashTf, selectedIds, candidateAccounts, props.cashMonthlyData, hasLiveAccounts, selectedCashTransactions, cashSnapshots]);
 
   const [scrubPoint, setScrubPoint] = useState<{ label: string; amount: number } | null>(null);
 
@@ -686,8 +711,8 @@ export const CashMonthlyTrendCard: React.FC<CashMonthlyTrendCardProps> = React.m
           {!isH1 && (
             <div className="flex items-center gap-1.5 shrink-0 max-w-full overflow-x-auto no-scrollbar">
               <SegmentedPillControl
-                options={TF_OPTIONS}
-                value={props.cashTimeframe}
+                options={cashTfOptions}
+                value={effectiveCashTf}
                 onChange={(tf) => {
                   setScrubPoint(null);
                   props.setCashTimeframe(tf);
@@ -727,7 +752,7 @@ export const CashMonthlyTrendCard: React.FC<CashMonthlyTrendCardProps> = React.m
                 <span>
                   {periodDelta.diff >= 0 ? '+' : ''}
                   {formatTrendCompactDelta(periodDelta.diff)} ({periodDelta.diff >= 0 ? '+' : ''}
-                  {periodDelta.pct.toFixed(1)}% {props.cashTimeframe})
+                  {periodDelta.pct.toFixed(1)}% {effectiveCashTf})
                 </span>
               </span>
             ) : null}

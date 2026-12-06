@@ -652,7 +652,73 @@ if (hasRadiusRules) {
   }
 }
 
-console.log(`\nCard Rules Check (${files.length} files scanned | showDots=${statStripShowDots} | mobileSingleColumn=${mobileSingleColumn} | categoryPieMinH=${categoryPieMinHeight} | accountAvail=${showAccountAvailableBalance} | inlineTagging=${forbidTxRowDetailPopup} | txScroll=${allowScrollableTxMonthList} | uniformGraphControls=${forbidAdHocSolidTogglePill} | sankeyNoStretch=${forbidStretchedSankeyAspectRatio} | spendTrendSpotlight=${enableSpendTrendSpotlight} | barGeometry=${hasProportionalBarGeometry} | chartPalette=${hasChartPalette} | areaChart=${hasAreaChartRules} | twoTierType=${hasTypographyScaleRule} | topRightTimeframes=${topRightTimeframePlacement} | radius=${hasRadiusRules ? `D2(${expectedCardRadiusPx}/pill)` : 'legacy'} | motion=${hasMotionRules})`);
+// Rule U: Verify Dynamic Historical Lookback Contract (`CARD_DESIGN_RULES.dynamicLookback`)
+const hasDynamicLookbackRule = /dynamicLookback:\s*\{/.test(rulesSrc);
+if (hasDynamicLookbackRule) {
+  const dynamicLookbackTargets = [
+    path.join(DYNAMIC_DIR, 'InflowOutflowSankeyCard.tsx'),
+    path.join(DYNAMIC_DIR, 'MonthlyBurnRateCard.tsx'),
+    path.join(DYNAMIC_DIR, 'BalanceCashDynamicCards.tsx'),
+    path.join(DYNAMIC_DIR, 'TrendChartCards.tsx'),
+    path.join(DYNAMIC_DIR, 'AccountHistoryDeepDiveCard.tsx'),
+    path.join(DYNAMIC_DIR, 'WealthStatTelemetryCard.tsx'),
+    CARD_REGISTRY,
+  ];
+  for (const targetFile of dynamicLookbackTargets) {
+    const src = fs.readFileSync(targetFile, 'utf8');
+    const usesDynamicHelper =
+      src.includes('historyWindowUtils') ||
+      src.includes('getDynamicTrendTimeframeOptions') ||
+      src.includes('getDynamicLookbackPillOptions');
+    if (!usesDynamicHelper) {
+      addViolation(
+        targetFile,
+        1,
+        'DYNAMIC_LOOKBACK_CONTRACT',
+        `${path.relative(ROOT, targetFile)} must integrate historyWindowUtils / getDynamicTrendTimeframeOptions / getDynamicLookbackPillOptions per CARD_DESIGN_RULES.dynamicLookback.`
+      );
+    }
+  }
+
+  const sankeyFile = path.join(DYNAMIC_DIR, 'InflowOutflowSankeyCard.tsx');
+  const sankeySrc = fs.readFileSync(sankeyFile, 'utf8');
+  if (sankeySrc.includes("label: '12M Avg'") || sankeySrc.includes("label: '12M Total'")) {
+    addViolation(
+      sankeyFile,
+      1,
+      'NO_HARDCODED_12M_LABELS',
+      'InflowOutflowSankeyCard.tsx must not hardcode static 12M Avg / 12M Total pill labels.'
+    );
+  }
+
+  const burnCardFile = path.join(DYNAMIC_DIR, 'MonthlyBurnRateCard.tsx');
+  const burnCardSrc = fs.readFileSync(burnCardFile, 'utf8');
+  if (burnCardSrc.includes('<span>12M Avg</span>') || burnCardSrc.includes("'Monthly Burn Rate (12M)'")) {
+    addViolation(
+      burnCardFile,
+      1,
+      'NO_HARDCODED_12M_LABELS',
+      'MonthlyBurnRateCard.tsx must not hardcode static 12M Avg or Monthly Burn Rate (12M) labels.'
+    );
+  }
+
+  const balCashFile = path.join(DYNAMIC_DIR, 'BalanceCashDynamicCards.tsx');
+  const balCashSrc = fs.readFileSync(balCashFile, 'utf8');
+  if (
+    balCashSrc.includes('1-yr avg burn') ||
+    balCashSrc.includes('1-Year Monthly Avg') ||
+    balCashSrc.includes('Trailing 1-year monthly avg')
+  ) {
+    addViolation(
+      balCashFile,
+      1,
+      'NO_HARDCODED_12M_LABELS',
+      'BalanceCashDynamicCards.tsx must not hardcode static 1-yr / 1-Year Monthly Avg strings on burn/runway cards.'
+    );
+  }
+}
+
+console.log(`\nCard Rules Check (${files.length} files scanned | showDots=${statStripShowDots} | mobileSingleColumn=${mobileSingleColumn} | categoryPieMinH=${categoryPieMinHeight} | accountAvail=${showAccountAvailableBalance} | inlineTagging=${forbidTxRowDetailPopup} | txScroll=${allowScrollableTxMonthList} | uniformGraphControls=${forbidAdHocSolidTogglePill} | sankeyNoStretch=${forbidStretchedSankeyAspectRatio} | spendTrendSpotlight=${enableSpendTrendSpotlight} | barGeometry=${hasProportionalBarGeometry} | chartPalette=${hasChartPalette} | areaChart=${hasAreaChartRules} | twoTierType=${hasTypographyScaleRule} | topRightTimeframes=${topRightTimeframePlacement} | radius=${hasRadiusRules ? `D2(${expectedCardRadiusPx}/pill)` : 'legacy'} | dynamicLookback=${hasDynamicLookbackRule} | motion=${hasMotionRules})`);
 console.log(`  Violations: ${violations.length}`);
 if (warnings.length > 0) {
   console.log(`  Warnings:   ${warnings.length}`);

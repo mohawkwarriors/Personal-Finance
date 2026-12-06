@@ -15,7 +15,13 @@ import {
   getEdgeMinMaxLabels,
   getCardHeaderTitleClass,
   getCardIconBadgeClass,
+  type DynamicTrendTimeframe,
+  getDynamicTrendTimeframeOptions,
 } from '../../cardDesignRules';
+import {
+  clampTimeframeToProfile,
+  computeBalanceHistoryProfile,
+} from '../../lib/historyWindowUtils';
 import {
   PlotGranularity,
   PlotGranularityBar,
@@ -82,18 +88,18 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
   const padding = getCardPadding(effectiveHeight, layoutDensity);
   const isH1 = effectiveHeight === 1;
 
-  // 1. Timeframe state ('YTD' | '3M' | '6M' | '1Y') with localStorage persistence
-  const [timeframe, setTimeframe] = useState<'YTD' | '3M' | '6M' | '1Y'>(() => {
+  // 1. Timeframe state ('3M' | '6M' | '9M' | 'YTD' | '1Y') with localStorage persistence
+  const [timeframe, setTimeframe] = useState<DynamicTrendTimeframe>(() => {
     if (typeof window !== 'undefined' && window.localStorage) {
       const saved = localStorage.getItem(`account_deep_dive_timeframe_${cardId}`);
-      if (saved && ['YTD', '3M', '6M', '1Y'].includes(saved)) {
-        return saved as 'YTD' | '3M' | '6M' | '1Y';
+      if (saved && ['YTD', '3M', '6M', '9M', '1Y'].includes(saved)) {
+        return saved as DynamicTrendTimeframe;
       }
     }
-    return '3M';
+    return '1Y';
   });
 
-  const handleSelectTimeframe = (tf: 'YTD' | '3M' | '6M' | '1Y') => {
+  const handleSelectTimeframe = (tf: DynamicTrendTimeframe) => {
     setTimeframe(tf);
     if (typeof window !== 'undefined' && window.localStorage) {
       localStorage.setItem(`account_deep_dive_timeframe_${cardId}`, tf);
@@ -300,11 +306,56 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
     ? (!isInvestment && !isRetirement)
     : (tabKey === 'cash' || tabKey === 'spending');
 
+  // Strict per-account history profile (only applied to Cash/Spending accounts; Investment/Retirement keep STANDARD_TREND_TIMEFRAME_OPTIONS)
+  const accountHistoryProfile = useMemo(() => {
+    if (!reconstructFromTransactions || !isSimpleFinConnected || filteredCandidateAccounts.length === 0) {
+      return null;
+    }
+    let accountOnlyTxs = scopedTransactions;
+    if (!isAllAccounts && selectedAccount) {
+      const selId = String(selectedAccount.id);
+      const selNameLower = String(selectedAccount.name || '').toLowerCase();
+      accountOnlyTxs = (transactions || []).filter((tx) => {
+        if (tx.accountId != null && tx.accountId !== '') {
+          return String(tx.accountId) === selId;
+        }
+        if (tx.accountName && selNameLower) {
+          return String(tx.accountName).toLowerCase() === selNameLower;
+        }
+        return false;
+      });
+    }
+    return computeBalanceHistoryProfile({
+      transactions: accountOnlyTxs,
+      snapshots: scopedSnapshots,
+      reconstructFromTransactions: true,
+      isLiveMode: true,
+    });
+  }, [
+    reconstructFromTransactions,
+    isSimpleFinConnected,
+    filteredCandidateAccounts.length,
+    isAllAccounts,
+    selectedAccount,
+    scopedTransactions,
+    transactions,
+    scopedSnapshots,
+  ]);
+
+  const tfOptions = useMemo(
+    () => (accountHistoryProfile ? getDynamicTrendTimeframeOptions(accountHistoryProfile) : DEEP_DIVE_TF_OPTIONS),
+    [accountHistoryProfile]
+  );
+
+  const effectiveTimeframe = accountHistoryProfile
+    ? clampTimeframeToProfile(timeframe, accountHistoryProfile, { allowYtd: false })
+    : (timeframe === '9M' ? '1Y' : timeframe);
+
   // Generate clean graph points (with NO dots for each month)
   const trajectoryData = useMemo(() => {
     return generateAccountTrajectory(
       currentBalance,
-      timeframe,
+      effectiveTimeframe,
       granularity,
       growthProfile,
       seed,
@@ -318,7 +369,7 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
     );
   }, [
     currentBalance,
-    timeframe,
+    effectiveTimeframe,
     granularity,
     growthProfile,
     seed,
@@ -361,7 +412,7 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
   const cardTitle = getTitle ? getTitle(cardId, defaultTitle) : (customTitles[cardId] || defaultTitle);
 
   const owner = selectedAccount ? getAccountOwnership(selectedAccount, ownership) : null;
-  const chartReplayWave = useChartReplayWave(`${timeframe}|${selectedAccountId}|${granularity}`);
+  const chartReplayWave = useChartReplayWave(`${effectiveTimeframe}|${selectedAccountId}|${granularity}`);
 
   const isH2 = effectiveHeight === 2;
 
@@ -465,13 +516,13 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
 
         {isH1 ? (
           <span className="hidden @card-narrow:inline-flex text-[10px] font-medium px-2 py-0.5 rounded-full bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] text-[var(--pf-ink-muted)] shrink-0">
-            {timeframe}
+            {effectiveTimeframe}
           </span>
         ) : (
           <div className="shrink-0 max-w-full overflow-x-auto no-scrollbar">
             <SegmentedPillControl
-              options={DEEP_DIVE_TF_OPTIONS}
-              value={timeframe}
+              options={tfOptions}
+              value={effectiveTimeframe}
               onChange={handleSelectTimeframe}
               accentColor={themeStroke}
               ariaLabel="Account history timeframe"
@@ -631,7 +682,7 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
               <span className="kpi-value truncate">
                 {isPositiveChange ? '+' : ''}${Math.abs(changeDiff).toLocaleString(undefined, { maximumFractionDigits: 0 })}
                 <span className="hidden @card-std:inline">
-                  {' '}({isPositiveChange ? '+' : ''}{changePct.toFixed(1)}% {scrubPoint ? `· ${scrubPoint.label}` : timeframe})
+                  {' '}({isPositiveChange ? '+' : ''}{changePct.toFixed(1)}% {scrubPoint ? `· ${scrubPoint.label}` : effectiveTimeframe})
                 </span>
               </span>
             </span>

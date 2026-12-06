@@ -9,6 +9,15 @@
  * enforce the rules defined here.
  */
 
+import {
+  type DynamicLookbackMonths,
+  type DynamicLookbackPillId,
+  type DynamicLookbackTimeframeId,
+  type DynamicTimeframeId,
+  type HistoryWindowProfile,
+  monthsToTimeframeId,
+} from './lib/historyWindowUtils';
+
 export type CardHeightUnit = 1 | 2 | 3 | 4;
 export type CardWidthTier = 'micro' | 'narrow' | 'standard' | 'wide';
 export type NormalizedDensity = 'compact' | 'comfortable' | 'spacious';
@@ -273,6 +282,21 @@ export const CARD_DESIGN_RULES = {
     cursorStroke: 'var(--pf-border-strong)',
     cursorDasharray: '3 3',
     standardTimeframes: ['3M', '6M', 'YTD', '1Y'] as const,
+  },
+
+  /**
+   * Progressive Dynamic Historical Lookback Contract (`3M -> 6M -> 9M -> 12M`).
+   * Applied strictly to scopes backed by transaction or cash balance history where linked
+   * bank feeds may not span a full 12 months yet. Investments, Retirement, and Net Worth
+   * remain untouched on `STANDARD_TREND_TIMEFRAME_OPTIONS`.
+   */
+  dynamicLookback: {
+    enabled: true,
+    milestoneTiers: [3, 6, 9, 12] as const,
+    dynamicScopes: ['spending', 'burn_rate', 'cashflow', 'cash_accounts'] as const,
+    staticFullRangeScopes: ['investments', 'retirement', 'net_worth'] as const,
+    omitYtdOnDynamicCards: true,
+    forbidHardcoded12MLabelsOnDynamicCards: true,
   },
 
   /**
@@ -670,6 +694,35 @@ export const STANDARD_TREND_TIMEFRAME_OPTIONS: readonly {
   { id: 'YTD', label: 'YTD' },
   { id: '1Y', label: '1Y' },
 ];
+
+export type DynamicTrendTimeframe = DynamicTimeframeId;
+
+/**
+ * Progressively builds dynamic trend timeframe selector options (`3M | 6M | 9M | 1Y`, omitting YTD)
+ * from a computed `HistoryWindowProfile`.
+ */
+export function getDynamicTrendTimeframeOptions(
+  profile: HistoryWindowProfile
+): { id: DynamicLookbackTimeframeId; label: DynamicLookbackTimeframeId }[] {
+  return profile.unlockedTiers.map((months: DynamicLookbackMonths) => {
+    const id = monthsToTimeframeId(months);
+    return { id, label: id };
+  });
+}
+
+/**
+ * Progressively builds trailing month lookback pill options (`3M | 6M | 9M | 12M`) for
+ * Cashflow Sankey and Burn Rate controls using string IDs (`'3' | '6' | '9' | '12'`).
+ */
+export function getDynamicLookbackPillOptions(
+  profile: HistoryWindowProfile
+): { id: DynamicLookbackPillId; label: string; title: string }[] {
+  return profile.unlockedTiers.map((months: DynamicLookbackMonths) => ({
+    id: String(months) as DynamicLookbackPillId,
+    label: `${months}M`,
+    title: `Trailing ${months}-month window`,
+  }));
+}
 
 /**
  * Canonical Option D dashed hairline vertical scrub cursor for Recharts `<Tooltip cursor={...} />`.
