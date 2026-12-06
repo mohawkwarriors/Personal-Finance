@@ -18,7 +18,7 @@
   /* =========================================================================
      Canonical Semantic Design Tokens
      Dark Mode: Option H Matte Slate Surfaces + Nordic Palette
-     Shapes: Option D2 Modern Crisp 16px Cards + Full-Capsule (9999px) Controls, Tags & Icons
+     Shapes: Option B G2 Apple Continuous Squircle (28px cards under @supports, 16px fallback) + Full-Capsule (9999px round) Controls, Tags & Icons
      ========================================================================= */
   color-scheme: dark;
   --pf-canvas: #16181A;
@@ -84,6 +84,8 @@
   --pf-radius-icon: 9999px;
   --pf-radius-menu: 14px;
   --pf-radius-sm: 10px;
+  --pf-radius-btn: 8px;
+  --pf-radius-tag: 6px;
 
   /* Uniform Graph Controls (Option D — Soft Tonal Tint, matched to graph primary color) */
   --pf-control-track: rgba(255, 255, 255, 0.04);
@@ -221,6 +223,69 @@
   --text-secondary: var(--pf-ink-sec);
   --text-muted: var(--pf-ink-muted);
   --accent-emerald: var(--pf-pos);
+}
+
+/* =========================================================================
+   Option B — G2 Apple Continuous Squircle (`corner-shape: squircle`)
+   Progressive enhancement for Chrome/Edge 139+; Safari & Firefox automatically
+   retain the 16px/14px/10px/8px/6px circular fallback.
+   Full capsules & circular icon badges (`rounded-full`) ALWAYS remain `round`.
+   ========================================================================= */
+@supports (corner-shape: squircle) {
+  :root,
+  .theme-dark,
+  .theme-light {
+    --pf-radius-card: 28px;
+    --pf-radius-menu: 24px;
+    --pf-radius-sm: 16px;
+    --pf-radius-btn: 14px;
+    --pf-radius-tag: 11px;
+
+    /* Calibrated Tailwind v4 rectangular radius tokens (~1.75x visual bite match) */
+    --radius-md: 11px;
+    --radius-lg: 14px;
+    --radius-xl: 20px;
+    --radius-2xl: 28px;
+    --radius-3xl: 36px;
+  }
+
+  .bento-card,
+  .custom-chart-tooltip,
+  .recharts-default-tooltip,
+  [class*="rounded-[var(--pf-radius-card)]"],
+  [class*="rounded-[var(--pf-radius-menu)]"],
+  [class*="rounded-[var(--pf-radius-sm)]"],
+  [class*="rounded-[var(--pf-radius-btn)]"],
+  [class*="rounded-[var(--pf-radius-tag)]"],
+  [class*="rounded-t-[var(--pf-radius-card)]"],
+  [class*="rounded-l-[var(--pf-radius-card)]"],
+  .rounded-md,
+  .rounded-lg,
+  .rounded-xl,
+  .rounded-2xl,
+  .rounded-3xl,
+  .md\:rounded-md,
+  .sm\:rounded-lg,
+  .sm\:rounded-xl,
+  .sm\:rounded-2xl {
+    corner-shape: squircle;
+  }
+
+  .rounded-\[6px\] {
+    border-radius: var(--pf-radius-tag);
+    corner-shape: squircle;
+  }
+
+  .rounded-\[8px\] {
+    border-radius: var(--pf-radius-btn);
+    corner-shape: squircle;
+  }
+
+  /* Guardrail: full capsules & circles never flatten into blocky squircles */
+  .rounded-full,
+  [class*="rounded-full"] {
+    corner-shape: round !important;
+  }
 }
 
 /* Scoped Tone Bindings for Uniform Graph Controls (Option D — Soft Tonal Tint) */

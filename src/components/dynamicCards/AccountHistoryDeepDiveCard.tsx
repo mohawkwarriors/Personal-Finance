@@ -543,7 +543,7 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
             width: menuPos.width,
             transform: menuPos.openUp ? 'translateY(-100%)' : undefined,
           }}
-          className="fixed z-50 rounded-[14px] bg-[var(--pf-surface)] border border-[var(--pf-border-strong)] shadow-xl p-1 text-[var(--pf-ink)]"
+          className="fixed z-50 rounded-[var(--pf-radius-menu)] bg-[var(--pf-surface)] border border-[var(--pf-border-strong)] shadow-xl p-1 text-[var(--pf-ink)]"
         >
           <div className="max-h-64 overflow-y-auto card-scroll-container space-y-0.5">
             <button
@@ -552,7 +552,7 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
               aria-selected={isAllAccounts}
               onClick={() => handleSelectAccount('all')}
               className={clsx(
-                "w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-[10px] text-left transition-colors cursor-pointer",
+                "w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-[var(--pf-radius-sm)] text-left transition-colors cursor-pointer",
                 isAllAccounts
                   ? "bg-[var(--pf-surface-alt)] text-[var(--pf-ink)]"
                   : "hover:bg-[var(--pf-surface-alt)]/70 text-[var(--pf-ink-sec)]"
@@ -586,7 +586,7 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
                   aria-selected={isSelected}
                   onClick={() => handleSelectAccount(a.id)}
                   className={clsx(
-                    "w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-[10px] text-left transition-colors cursor-pointer",
+                    "w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-[var(--pf-radius-sm)] text-left transition-colors cursor-pointer",
                     isSelected
                       ? "bg-[var(--pf-surface-alt)] text-[var(--pf-ink)]"
                       : "hover:bg-[var(--pf-surface-alt)]/70 text-[var(--pf-ink-sec)]"
@@ -755,7 +755,7 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
           <div
             data-chart-wave={chartReplayWave}
             className={clsx(
-              "w-full flex-1 min-h-0 relative",
+              "w-full flex-1 min-h-0 overflow-hidden relative",
               isH2 ? "min-h-[72px]" : "min-h-[120px]"
             )}
           >

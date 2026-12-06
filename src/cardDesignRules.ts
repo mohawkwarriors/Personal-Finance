@@ -37,24 +37,38 @@ export const CARD_DESIGN_RULES = {
   },
 
   /**
-   * Canonical Card & Nested Control Corner Radius System (Option D2 — Modern Crisp + Full Capsules).
-   * - `cardPx: 16`: Crisp, structured 16px bento card corners (`--pf-radius-card: 16px`).
+   * Canonical Card & Nested Control Corner Radius System (Option B — G2 Apple Continuous Squircle + Full Capsules).
+   * - Native progressive enhancement via `@supports (corner-shape: squircle)` in `src/index.css`:
+   *   `28px` bento cards (`--pf-radius-card`), `24px` popover menus (`--pf-radius-menu`),
+   *   `16px` menu rows (`--pf-radius-sm`), `14px` buttons (`--pf-radius-btn`), `11px` tags (`--pf-radius-tag`).
+   * - Clean circular fallback (`16px` / `14px` / `10px` / `8px` / `6px`) for browsers without `corner-shape`.
    * - `9999` full-capsule (`rounded-full`) segmented tracks, sliding thumbs, toggle chips,
    *   borderless `<OwnerBadge>` tags, circular card header icon badges (`getCardIconBadgeClass`),
-   *   and compact inline dropdown triggers.
-   * - `popoverMenuPx: 14` / `popoverItemPx: 10`: Portaled dropdown menus nest concentrically
-   *   (`14px - 4px padding = 10px` option rows).
+   *   and compact inline dropdown triggers ALWAYS remain `corner-shape: round`.
+   * - Paired with symmetric `14x14px` (`p-3.5`) default card padding so Band 1 corner controls
+   *   nest symmetrically inside G2 squircle corners.
    */
   radius: {
-    style: 'crisp-card-full-capsule' as const,
+    style: 'g2-squircle-full-capsule' as const,
+    cornerShape: 'squircle' as const,
     cardPx: 16,
+    g2CardPx: 28,
     controlPx: 9999,
     thumbPx: 9999,
     badgePx: 9999,
     iconBadgePx: 9999,
     dropdownTriggerPx: 9999,
     popoverMenuPx: 14,
+    g2PopoverMenuPx: 24,
     popoverItemPx: 10,
+    g2PopoverItemPx: 16,
+    buttonPx: 8,
+    g2ButtonPx: 14,
+    tagPx: 6,
+    g2TagPx: 11,
+    keepCapsulesRound: true,
+    symmetricCardPadding: true,
+    comfortableSymmetricPaddingPx: 14,
   },
 
   /**

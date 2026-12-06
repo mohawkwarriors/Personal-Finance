@@ -1130,7 +1130,7 @@ const SpendTrendOverlaysCard: React.FC<{
           </div>
 
           {showLegend && (primaryLegendItems.length > 0 || extraLegendItems.length > 0) && (
-            <div className="mt-1.5 pt-1.5 border-t border-[var(--pf-border)] flex items-center gap-1 overflow-x-auto no-scrollbar pf-scroll-fade-r pr-5 max-w-full shrink-0">
+            <div className="mt-1.5 pt-1.5 border-t border-[var(--pf-border)] flex items-center gap-1 overflow-x-auto overflow-y-hidden no-scrollbar pf-scroll-fade-r pr-5 max-w-full shrink-0">
               {primaryLegendItems.map((item) => {
                 const isActive = spotlightCategory === item.category;
                 const isMonthFiltered =

@@ -158,7 +158,7 @@ export const AccountDetailDrawer: React.FC<AccountDetailDrawerProps> = ({
             animate={{ x: 0, y: 0, opacity: 1, transition: SPRING_SHEET }}
             exit={isMobileViewport ? { y: '100%', opacity: 0.9, transition: EXIT_FAST } : { x: '100%', opacity: 0.9, transition: EXIT_FAST }}
             onClick={(e) => e.stopPropagation()}
-            className="w-full md:max-w-md h-[86vh] md:h-full rounded-t-[16px] md:rounded-none md:rounded-l-[10px] border-t md:border-t-0 md:border-l border-[var(--pf-border-strong)] bg-[var(--pf-surface)] text-[var(--pf-ink)] flex flex-col overflow-hidden shadow-2xl"
+            className="w-full md:max-w-md h-[86vh] md:h-full rounded-t-[var(--pf-radius-card)] md:rounded-none md:rounded-l-[var(--pf-radius-card)] border-t md:border-t-0 md:border-l border-[var(--pf-border-strong)] bg-[var(--pf-surface)] text-[var(--pf-ink)] flex flex-col overflow-hidden shadow-2xl"
           >
             {/* Mobile Drag Handle */}
             <div className="md:hidden w-10 h-1 rounded-full bg-[var(--pf-ink-muted)]/35 mx-auto mt-3 shrink-0" />

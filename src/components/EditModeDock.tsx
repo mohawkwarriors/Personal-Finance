@@ -101,7 +101,7 @@ export const EditModeDock: React.FC<EditModeDockProps> = ({
               sidebarCollapsed ? 'md:left-[72px]' : 'md:left-[72px] lg:left-[248px]'
             )}
           >
-            <div className="pointer-events-auto w-max max-w-full flex items-center gap-1.5 px-2.5 py-2 rounded-[10px] border border-[var(--pf-border-strong)] bg-[var(--pf-surface)]/95 backdrop-blur-xl shadow-2xl overflow-x-auto no-scrollbar">
+            <div className="pointer-events-auto w-max max-w-full flex items-center gap-1.5 px-2.5 py-2 rounded-[var(--pf-radius-menu)] border border-[var(--pf-border-strong)] bg-[var(--pf-surface)]/95 backdrop-blur-xl shadow-2xl overflow-x-auto no-scrollbar">
               {/* Status Indicator */}
               <div className="hidden sm:flex items-center gap-1.5 px-2 text-xs font-medium text-[var(--pf-ink)] shrink-0">
                 <span className="w-2 h-2 rounded-full bg-[var(--pf-accent)]" />
@@ -227,7 +227,7 @@ export const EditModeDock: React.FC<EditModeDockProps> = ({
               role="dialog"
               aria-modal="true"
               aria-label="Manage Navigation Groups and Visible Tabs"
-              className="w-full max-w-md rounded-[12px] bg-[var(--pf-surface)] border border-[var(--pf-border-strong)] shadow-2xl overflow-hidden text-[var(--pf-ink)] flex flex-col max-h-[85vh]"
+              className="w-full max-w-md rounded-[var(--pf-radius-card)] bg-[var(--pf-surface)] border border-[var(--pf-border-strong)] shadow-2xl overflow-hidden text-[var(--pf-ink)] flex flex-col max-h-[85vh]"
             >
               <div className="px-4 py-3 border-b border-[var(--pf-border)] flex items-center justify-between gap-2 shrink-0">
                 <div>

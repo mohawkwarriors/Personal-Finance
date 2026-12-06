@@ -303,7 +303,7 @@ export const AccountsModal: React.FC<AccountsModalProps> = ({
               animate={{ opacity: 1, scale: 1, y: 0, transition: SPRING_MODAL }}
               exit={{ opacity: 0, scale: 0.96, y: 6, transition: EXIT_FAST }}
               onClick={(e) => e.stopPropagation()}
-              className="bg-[var(--pf-surface)] border border-[var(--pf-border-strong)] rounded-[12px] w-full max-w-lg md:max-w-3xl lg:max-w-4xl shadow-2xl relative text-[var(--pf-ink)] flex flex-col max-h-[90vh] overflow-hidden"
+              className="bg-[var(--pf-surface)] border border-[var(--pf-border-strong)] rounded-[var(--pf-radius-card)] w-full max-w-lg md:max-w-3xl lg:max-w-4xl shadow-2xl relative text-[var(--pf-ink)] flex flex-col max-h-[90vh] overflow-hidden"
             >
               {/* Compact Single-Line Header with Inline Sync & Bridge Controls */}
               <div className="px-4 sm:px-5 py-3 border-b border-[var(--pf-border)] flex flex-wrap items-center justify-between gap-2 shrink-0">
@@ -983,7 +983,7 @@ export const AccountsModal: React.FC<AccountsModalProps> = ({
           <div
             ref={popoverRef}
             style={{ left: colorPopover.left, top: colorPopover.top }}
-            className="fixed z-[60] w-[252px] bg-[var(--pf-surface)] border border-[var(--pf-border-strong)] rounded-[10px] shadow-2xl p-3 space-y-2.5 text-[var(--pf-ink)]"
+            className="fixed z-[60] w-[252px] bg-[var(--pf-surface)] border border-[var(--pf-border-strong)] rounded-[var(--pf-radius-menu)] shadow-2xl p-3 space-y-2.5 text-[var(--pf-ink)]"
             role="dialog"
             aria-label={`${OWNERSHIP_CONFIG[colorPopover.owner].label} color picker`}
           >

@@ -1769,7 +1769,7 @@ export const TabCardRenderer = React.memo(function TabCardRenderer({
                   top: `${Math.max(8, activePicker.top)}px`,
                   left: `${Math.max(8, activePicker.left)}px`,
                 }}
-                className="fixed z-[121] min-w-[144px] max-w-[210px] max-h-[240px] overflow-y-auto rounded-[14px] border border-[var(--pf-border-strong)] bg-[var(--pf-surface)] shadow-2xl p-1"
+                className="fixed z-[121] min-w-[144px] max-w-[210px] max-h-[240px] overflow-y-auto rounded-[var(--pf-radius-menu)] border border-[var(--pf-border-strong)] bg-[var(--pf-surface)] shadow-2xl p-1"
               >
                 {activePicker.type === 'position' ? (
                   Array.from({ length: visibleCards.length }, (_, pIdx) => (
@@ -1783,7 +1783,7 @@ export const TabCardRenderer = React.memo(function TabCardRenderer({
                         setActivePicker(null);
                       }}
                       className={clsx(
-                        'w-full text-left px-2.5 py-1.5 rounded-[5px] text-xs font-mono font-semibold flex items-center justify-between cursor-pointer transition-colors',
+                        'w-full text-left px-2.5 py-1.5 rounded-[var(--pf-radius-sm)] text-xs font-mono font-semibold flex items-center justify-between cursor-pointer transition-colors',
                         pIdx === activePicker.index
                           ? 'bg-[var(--pf-accent)] text-white'
                           : 'text-[var(--pf-ink)] hover:bg-[var(--pf-surface-alt)]'
@@ -1811,7 +1811,7 @@ export const TabCardRenderer = React.memo(function TabCardRenderer({
                             setActivePicker(null);
                           }}
                           className={clsx(
-                            'w-full text-left px-2.5 py-1.5 rounded-[5px] text-xs font-medium flex items-center gap-2 cursor-pointer transition-colors',
+                            'w-full text-left px-2.5 py-1.5 rounded-[var(--pf-radius-sm)] text-xs font-medium flex items-center gap-2 cursor-pointer transition-colors',
                             isSelected
                               ? 'bg-[var(--pf-accent)] text-white font-semibold'
                               : 'text-[var(--pf-ink)] hover:bg-[var(--pf-surface-alt)]'

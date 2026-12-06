@@ -21,40 +21,22 @@ export function normalizeDensity(density?: string): DisplayDensity {
   return 'comfortable';
 }
 
+/**
+ * Canonical symmetric card padding per density (CARD_DESIGN_RULES.radius.symmetricCardPadding).
+ * Equal horizontal and vertical insets keep Band 1 icon circles, <OwnerBadge> capsules,
+ * <SegmentedPillControl> sliders, and square action buttons symmetrically nested inside
+ * Option B G2 squircle card corners across all heights and viewports.
+ */
 export function getCardPadding(height: CardHeight, densityInput?: string): string {
   const density = normalizeDensity(densityInput);
   if (density === 'compact') {
-    switch (height) {
-      case 1:
-        return 'px-3.5 pt-2.5 pb-2.5 sm:px-4 sm:pt-2.5 sm:pb-2.5';
-      case 2:
-      case 3:
-      case 4:
-      default:
-        return 'px-3.5 pt-2.5 pb-3.5 sm:px-4 sm:pt-2.5 sm:pb-3.5';
-    }
+    return height === 1 ? 'p-2.5' : 'p-2.5 sm:p-3';
   }
   if (density === 'spacious') {
-    switch (height) {
-      case 1:
-        return 'px-4.5 pt-3.5 pb-3.5 sm:px-6 sm:pt-3.5 sm:pb-3.5';
-      case 2:
-      case 3:
-      case 4:
-      default:
-        return 'px-4.5 pt-3.5 pb-4.5 sm:px-6 sm:pt-3.5 sm:pb-5.5';
-    }
+    return 'p-4 sm:p-4.5';
   }
-  // 'comfortable' (default)
-  switch (height) {
-    case 1:
-      return 'px-4 pt-3 pb-3 sm:px-5 sm:pt-3.5 sm:pb-3.5';
-    case 2:
-    case 3:
-    case 4:
-    default:
-      return 'px-4 pt-3 pb-4 sm:px-5 sm:pt-3.5 sm:pb-4.5';
-  }
+  // 'comfortable' (default): locked 14x14px symmetric padding
+  return 'p-3.5';
 }
 
 /**

@@ -1388,7 +1388,7 @@ export const ZakatAssetBreakdownChartCard: React.FC<CardProps> = ({
           const totalPieVal = safePieData.reduce((acc, d) => acc + d.value, 0);
           const hoveredSlice = hoveredAsset ? safePieData.find((d) => d.name === hoveredAsset) : null;
           return (
-            <div className="flex flex-row items-center justify-between gap-4 py-2 flex-1 min-h-0 w-full">
+            <div className="flex flex-row items-center justify-between gap-4 py-2 flex-1 min-h-0 overflow-hidden w-full">
               {/* Categories on Left: Single column arrangement with values */}
               <div className="w-1/2 flex flex-col gap-2 text-xs shrink-0">
                 {pieData.map((entry) => {
@@ -1426,7 +1426,7 @@ export const ZakatAssetBreakdownChartCard: React.FC<CardProps> = ({
               </div>
 
               {/* Pie graph on Right (Center-readout only + active slice pop, no overlapping tooltip) */}
-              <div className="w-1/2 h-full min-h-[120px] sm:min-h-[160px] relative flex items-center justify-center shrink-0">
+              <div className="w-1/2 h-full min-h-[120px] sm:min-h-[160px] overflow-hidden relative flex items-center justify-center shrink-0">
                 <ResponsiveContainer width="100%" height="100%" debounce={60}>
                   <PieChart margin={{ top: 8, right: 8, bottom: 8, left: 8 }}>
                     <Pie

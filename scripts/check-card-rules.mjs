@@ -590,9 +590,11 @@ if (topRightTimeframePlacement) {
   }
 }
 
-// Rule T: Verify Option D2 Card & Capsule Corner Radius Contract (`CARD_DESIGN_RULES.radius`)
+// Rule T: Verify Option B G2 Squircle & Full-Capsule Radius Contract (`CARD_DESIGN_RULES.radius`)
 const hasRadiusRules = /radius:\s*\{/.test(rulesSrc);
 const expectedCardRadiusPx = Number(rulesSrc.match(/cardPx:\s*(\d+)/)?.[1] || 16);
+const expectedG2CardRadiusPx = Number(rulesSrc.match(/g2CardPx:\s*(\d+)/)?.[1] || 28);
+const symmetricCardPadding = /symmetricCardPadding:\s*true/.test(rulesSrc);
 if (hasRadiusRules) {
   const indexCssPath = path.join(ROOT, 'src', 'index.css');
   const indexCssSrc = fs.readFileSync(indexCssPath, 'utf8');
@@ -604,13 +606,29 @@ if (hasRadiusRules) {
   const primitivesSrc = fs.readFileSync(primitivesPath, 'utf8');
   const historyPath = path.join(DYNAMIC_DIR, 'AccountHistoryDeepDiveCard.tsx');
   const historySrc = fs.readFileSync(historyPath, 'utf8');
+  const layoutCfgPath = path.join(ROOT, 'src', 'layoutConfig.ts');
+  const layoutCfgSrc = fs.readFileSync(layoutCfgPath, 'utf8');
 
   if (!new RegExp(`--pf-radius-card:\\s*${expectedCardRadiusPx}px;`).test(indexCssSrc)) {
     addViolation(
       indexCssPath,
       1,
       'CARD_CAPSULE_RADIUS_CONTRACT',
-      `src/index.css must declare --pf-radius-card: ${expectedCardRadiusPx}px; matching CARD_DESIGN_RULES.radius.cardPx.`
+      `src/index.css must declare base fallback --pf-radius-card: ${expectedCardRadiusPx}px; matching CARD_DESIGN_RULES.radius.cardPx.`
+    );
+  }
+  const g2SupportBlock = indexCssSrc.match(/@supports\s*\(\s*corner-shape:\s*squircle\s*\)\s*\{[\s\S]*?\n\}/)?.[0] || '';
+  if (
+    !g2SupportBlock ||
+    !new RegExp(`--pf-radius-card:\\s*${expectedG2CardRadiusPx}px;`).test(g2SupportBlock) ||
+    !/corner-shape:\s*squircle;/.test(g2SupportBlock) ||
+    !/\.rounded-full[\s\S]*corner-shape:\s*round/.test(g2SupportBlock)
+  ) {
+    addViolation(
+      indexCssPath,
+      1,
+      'G2_SQUIRCLE_PROGRESSIVE_ENHANCEMENT',
+      `src/index.css must declare @supports (corner-shape: squircle) with --pf-radius-card: ${expectedG2CardRadiusPx}px;, corner-shape: squircle;, and .rounded-full { corner-shape: round }.`
     );
   }
   if (!tabRendererSrc.includes('rounded-[var(--pf-radius-card)]') || /bento-card[^"\n]*rounded-\[10px\]/.test(tabRendererSrc)) {
@@ -642,13 +660,28 @@ if (hasRadiusRules) {
     historySrc.indexOf('const accountPickerTrigger'),
     historySrc.indexOf('const accountPickerTrigger') + 700
   );
-  if (!triggerBlock.includes('rounded-full') || !historySrc.includes('rounded-[14px]')) {
+  if (
+    !triggerBlock.includes('rounded-full') ||
+    !historySrc.includes('rounded-[var(--pf-radius-menu)]') ||
+    !historySrc.includes('rounded-[var(--pf-radius-sm)]')
+  ) {
     addViolation(
       historyPath,
       1,
       'CARD_CAPSULE_RADIUS_CONTRACT',
-      'AccountHistoryDeepDiveCard.tsx must use rounded-full on accountPickerTrigger and rounded-[14px] on its portaled popover menu.'
+      'AccountHistoryDeepDiveCard.tsx must use rounded-full on accountPickerTrigger, rounded-[var(--pf-radius-menu)] on its portaled popover menu, and rounded-[var(--pf-radius-sm)] on option rows.'
     );
+  }
+  if (symmetricCardPadding) {
+    const padFnMatch = layoutCfgSrc.match(/export function getCardPadding[\s\S]*?\n\}/)?.[0] || '';
+    if (!padFnMatch.includes("'p-3.5'") || /sm:px-5\s+sm:pt-3\.5/.test(padFnMatch)) {
+      addViolation(
+        layoutCfgPath,
+        24,
+        'SYMMETRIC_CARD_PADDING',
+        'CARD_DESIGN_RULES.radius.symmetricCardPadding is true: getCardPadding must return symmetric p-3.5 for default comfortable density without asymmetric sm:px-5 sm:pt-3.5 splits.'
+      );
+    }
   }
 }
 
@@ -718,7 +751,7 @@ if (hasDynamicLookbackRule) {
   }
 }
 
-console.log(`\nCard Rules Check (${files.length} files scanned | showDots=${statStripShowDots} | mobileSingleColumn=${mobileSingleColumn} | categoryPieMinH=${categoryPieMinHeight} | accountAvail=${showAccountAvailableBalance} | inlineTagging=${forbidTxRowDetailPopup} | txScroll=${allowScrollableTxMonthList} | uniformGraphControls=${forbidAdHocSolidTogglePill} | sankeyNoStretch=${forbidStretchedSankeyAspectRatio} | spendTrendSpotlight=${enableSpendTrendSpotlight} | barGeometry=${hasProportionalBarGeometry} | chartPalette=${hasChartPalette} | areaChart=${hasAreaChartRules} | twoTierType=${hasTypographyScaleRule} | topRightTimeframes=${topRightTimeframePlacement} | radius=${hasRadiusRules ? `D2(${expectedCardRadiusPx}/pill)` : 'legacy'} | dynamicLookback=${hasDynamicLookbackRule} | motion=${hasMotionRules})`);
+console.log(`\nCard Rules Check (${files.length} files scanned | showDots=${statStripShowDots} | mobileSingleColumn=${mobileSingleColumn} | categoryPieMinH=${categoryPieMinHeight} | accountAvail=${showAccountAvailableBalance} | inlineTagging=${forbidTxRowDetailPopup} | txScroll=${allowScrollableTxMonthList} | uniformGraphControls=${forbidAdHocSolidTogglePill} | sankeyNoStretch=${forbidStretchedSankeyAspectRatio} | spendTrendSpotlight=${enableSpendTrendSpotlight} | barGeometry=${hasProportionalBarGeometry} | chartPalette=${hasChartPalette} | areaChart=${hasAreaChartRules} | twoTierType=${hasTypographyScaleRule} | topRightTimeframes=${topRightTimeframePlacement} | radius=${hasRadiusRules ? `G2-B(${expectedCardRadiusPx}->${expectedG2CardRadiusPx}/pill${symmetricCardPadding ? '|sym14' : ''})` : 'legacy'} | dynamicLookback=${hasDynamicLookbackRule} | motion=${hasMotionRules})`);
 console.log(`  Violations: ${violations.length}`);
 if (warnings.length > 0) {
   console.log(`  Warnings:   ${warnings.length}`);

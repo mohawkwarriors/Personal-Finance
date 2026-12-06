@@ -766,7 +766,7 @@ export const GoalsMilestoneRoadmapCard: React.FC<GoalsCardSharedProps> = ({
               role="dialog"
               aria-modal="true"
               aria-label="All Financial Goals"
-              className="w-full max-w-2xl max-h-[85vh] flex flex-col rounded-[12px] bg-[var(--pf-surface)] border border-[var(--pf-border-strong)] shadow-2xl overflow-hidden"
+              className="w-full max-w-2xl max-h-[85vh] flex flex-col rounded-[var(--pf-radius-card)] bg-[var(--pf-surface)] border border-[var(--pf-border-strong)] shadow-2xl overflow-hidden"
             >
               <div className="px-5 py-3.5 border-b border-[var(--pf-border)] flex items-center justify-between">
                 <h3 className="text-sm font-semibold text-[var(--pf-ink)]">

@@ -108,7 +108,7 @@ const GraphAccountFilterPortal: React.FC<{
           aria-label={title || 'Filter chart accounts'}
         >
           <div
-            className="w-full max-w-sm bg-[var(--pf-surface)] border border-[var(--pf-border-strong)] rounded-[14px] shadow-2xl p-4 flex flex-col gap-2.5 text-[var(--pf-ink)]"
+            className="w-full max-w-sm bg-[var(--pf-surface)] border border-[var(--pf-border-strong)] rounded-[var(--pf-radius-menu)] shadow-2xl p-4 flex flex-col gap-2.5 text-[var(--pf-ink)]"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between border-b border-[var(--pf-border)] pb-2.5">
@@ -485,7 +485,7 @@ export const AssetsLiabilitiesHistoryCard: React.FC<AssetsLiabilitiesHistoryCard
           ]}
         />
       ) : (
-        <div data-chart-wave={chartReplayWave} className="w-full flex-1 min-h-[100px] relative">
+        <div data-chart-wave={chartReplayWave} className="w-full flex-1 min-h-[100px] overflow-hidden relative">
           <ResponsiveContainer width="100%" height="100%" debounce={60}>
             <BarChart data={scaledData} margin={{ top: 5, right: 10, left: 0, bottom: 0 }}>
               <XAxis dataKey="month" stroke="var(--pf-border)" tick={{ fill: 'var(--pf-ink-muted)', fontSize: 11 }} axisLine={false} tickLine={false} minTickGap={22} />
@@ -789,7 +789,7 @@ export const CashMonthlyTrendCard: React.FC<CashMonthlyTrendCardProps> = React.m
           ]}
         />
       ) : (
-        <div data-chart-wave={cashChartWave} className="w-full flex-1 min-h-[100px] relative">
+        <div data-chart-wave={cashChartWave} className="w-full flex-1 min-h-[100px] overflow-hidden relative">
           <ChartEdgeMinMaxTicks minLabel={edgeTicks.minLabel} maxLabel={edgeTicks.maxLabel} />
           <ResponsiveContainer width="100%" height="100%" debounce={60}>
             <AreaChart
@@ -1129,7 +1129,7 @@ export const InvestPortfolioTrendCard: React.FC<InvestPortfolioTrendCardProps> =
           ]}
         />
       ) : (
-        <div data-chart-wave={invChartWave} className="w-full flex-1 min-h-[100px] relative">
+        <div data-chart-wave={invChartWave} className="w-full flex-1 min-h-[100px] overflow-hidden relative">
           <ChartEdgeMinMaxTicks minLabel={edgeTicks.minLabel} maxLabel={edgeTicks.maxLabel} />
           <ResponsiveContainer width="100%" height="100%" debounce={60}>
             <AreaChart
@@ -1564,7 +1564,7 @@ export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProp
           ]}
         />
       ) : (
-        <div data-chart-wave={retChartWave} className="w-full flex-1 min-h-[100px] relative">
+        <div data-chart-wave={retChartWave} className="w-full flex-1 min-h-[100px] overflow-hidden relative">
           <ChartEdgeMinMaxTicks minLabel={edgeTicks.minLabel} maxLabel={edgeTicks.maxLabel} />
           <ResponsiveContainer width="100%" height="100%" debounce={60}>
             <AreaChart
@@ -1800,7 +1800,7 @@ export const RetirementProjectionCard: React.FC<RetirementProjectionCardProps> =
           const projFormatter = makeCurrencyAxisFormatter(projVals);
           const edgeTicks = getEdgeMinMaxLabels(projVals, projFormatter);
           return (
-            <div data-chart-wave={retProjChartWave} className="w-full flex-1 min-h-[100px] relative">
+            <div data-chart-wave={retProjChartWave} className="w-full flex-1 min-h-[100px] overflow-hidden relative">
               <ChartEdgeMinMaxTicks minLabel={edgeTicks.minLabel} maxLabel={edgeTicks.maxLabel} />
               <ResponsiveContainer width="100%" height="100%" debounce={60}>
                 <AreaChart data={props.retirementProjectionData} margin={{ top: 8, right: 2, left: 2, bottom: 0 }}>

@@ -184,7 +184,7 @@ export const PlanningAssumptionsModal: React.FC<PlanningAssumptionsModalProps> =
         role="dialog"
         aria-modal="true"
         aria-label="Planning Assumptions, Income Streams and Long-Term Target"
-        className="w-full max-w-3xl max-h-[90vh] flex flex-col rounded-[12px] bg-[var(--pf-surface)] border border-[var(--pf-border-strong)] shadow-2xl overflow-hidden text-[var(--pf-ink)]"
+        className="w-full max-w-3xl max-h-[90vh] flex flex-col rounded-[var(--pf-radius-card)] bg-[var(--pf-surface)] border border-[var(--pf-border-strong)] shadow-2xl overflow-hidden text-[var(--pf-ink)]"
       >
         {/* Header */}
         <div className="px-5 py-3.5 border-b border-[var(--pf-border)] flex flex-wrap items-center justify-between gap-3 shrink-0">

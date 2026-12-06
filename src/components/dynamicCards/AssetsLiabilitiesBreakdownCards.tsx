@@ -147,7 +147,7 @@ export const TotalAssetsBreakdownCard: React.FC<CardProps> = ({
               value={totalAssets}
               animate
               compactLargeOnMobile={false}
-              className={clsx(getKpiHeroSizeClass(cardHeight, { tier: 'summary' }), "font-semibold text-[var(--pf-ink)]")}
+              className={clsx(getKpiHeroSizeClass(cardHeight, { tier: 'summary' }), "font-semibold leading-none text-[var(--pf-ink)]")}
             />
           </div>
         </div>
@@ -181,7 +181,7 @@ export const TotalAssetsBreakdownCard: React.FC<CardProps> = ({
 
               {/* Itemized Accounts List (H1 compact footer, or H3/H4 when <=1 category stays in bar mode) */}
               {isH1 ? (
-                <div className="text-[10.5px] sm:text-[11px] text-[#A1A1AA] flex items-center justify-between gap-2 min-w-0 mt-auto">
+                <div className="text-[10.5px] sm:text-[11px] leading-none text-[#A1A1AA] flex items-center justify-between gap-2 min-w-0 mt-auto">
                   <span className="truncate">{totalItemCount} Assets</span>
                   <button
                     type="button"
@@ -512,7 +512,7 @@ export const TotalLiabilitiesBreakdownCard: React.FC<CardProps> = ({
               value={totalLiabilities > 0 ? -totalLiabilities : 0}
               animate
               compactLargeOnMobile={false}
-              className={clsx(getKpiHeroSizeClass(cardHeight, { tier: 'summary' }), "font-semibold text-[var(--pf-ink)]")}
+              className={clsx(getKpiHeroSizeClass(cardHeight, { tier: 'summary' }), "font-semibold leading-none text-[var(--pf-ink)]")}
             />
           </div>
         </div>
@@ -551,7 +551,7 @@ export const TotalLiabilitiesBreakdownCard: React.FC<CardProps> = ({
 
               {/* Itemized Accounts List */}
               {isH1 ? (
-                <div className="text-[10.5px] sm:text-[11px] text-[#A1A1AA] flex items-center justify-between gap-2 min-w-0 mt-auto">
+                <div className="text-[10.5px] sm:text-[11px] leading-none text-[#A1A1AA] flex items-center justify-between gap-2 min-w-0 mt-auto">
                   <span className="truncate">{totalDebtsCount} Liabilities</span>
                   <button
                     type="button"

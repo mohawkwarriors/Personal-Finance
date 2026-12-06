@@ -443,7 +443,7 @@ export const GoalEditorModal: React.FC<GoalEditorModalProps> = ({
         role="dialog"
         aria-modal="true"
         aria-label={isEditing ? 'Edit Financial Goal' : 'Add Financial Goal'}
-        className="w-full max-w-2xl max-h-[90vh] flex flex-col rounded-[12px] bg-[var(--pf-surface)] border border-[var(--pf-border-strong)] shadow-2xl overflow-hidden text-[var(--pf-ink)]"
+        className="w-full max-w-2xl max-h-[90vh] flex flex-col rounded-[var(--pf-radius-card)] bg-[var(--pf-surface)] border border-[var(--pf-border-strong)] shadow-2xl overflow-hidden text-[var(--pf-ink)]"
       >
         {/* Modal Header */}
         <div className="px-5 py-3.5 border-b border-[var(--pf-border)] flex items-center justify-between gap-3 shrink-0">
