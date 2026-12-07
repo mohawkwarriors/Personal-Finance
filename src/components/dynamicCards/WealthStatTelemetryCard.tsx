@@ -29,6 +29,11 @@ import {
   useStableGradientId,
 } from '../../lib/chartPlottingUtils';
 import { useChartReplayWave } from '../../lib/motionConfig';
+import {
+  ChartColorPicker,
+  accentTokenToGraphColorId,
+  useChartColor,
+} from '../../lib/chartColorUtils';
 
 export interface TelemetrySplitBucket {
   label: string;
@@ -56,6 +61,7 @@ export interface WealthStatTelemetryCardProps {
   cardHeight: CardHeight;
   cardWidth: CardSize;
   layoutDensity?: string;
+  isEditMode?: boolean;
   /** Real aggregated daily snapshots for the card's accounts */
   snapshots?: AccountSnapshotPoint[];
   /** Filtered real bank ledger transactions (used when reconstructFromTransactions is true) */
@@ -159,6 +165,7 @@ export const WealthStatTelemetryCard: React.FC<WealthStatTelemetryCardProps> = R
     cardHeight,
     cardWidth,
     layoutDensity,
+    isEditMode = false,
     snapshots,
     transactions,
     reconstructFromTransactions = false,
@@ -168,6 +175,11 @@ export const WealthStatTelemetryCard: React.FC<WealthStatTelemetryCardProps> = R
     ledgerRows,
     accentColorToken = 'var(--pf-pos)',
   }) {
+    const defaultColorId = accentTokenToGraphColorId(accentColorToken);
+    const { cssColor: customCssColor, isCustomized: isCustomChartColor } = useChartColor(
+      cardId,
+      defaultColorId
+    );
     const useDynamicWindow = enableDynamicLookback && reconstructFromTransactions;
     const [tf, setTf] = useState<SparkTimeframe>(() => (useDynamicWindow ? '1Y' : 'YTD'));
     const [hoverIdx, setHoverIdx] = useState<number | null>(null);
@@ -342,10 +354,12 @@ export const WealthStatTelemetryCard: React.FC<WealthStatTelemetryCardProps> = R
       );
     }
 
-    const strokeToken = hasTrend && deltaVal < 0 ? 'var(--pf-neg)' : accentColorToken;
+    const strokeToken = isCustomChartColor
+      ? customCssColor
+      : (hasTrend && deltaVal < 0 ? 'var(--pf-neg)' : accentColorToken);
     const maxLedgerRows = isH4 ? (isCompact ? 4 : 5) : isH3 ? (isCompact ? 2 : 3) : 0;
     const visibleRows = maxLedgerRows > 0 ? ledgerRows.slice(0, maxLedgerRows) : [];
-    const showTightH2 = isH2 && isCompact;
+    const showTightH2 = isH2 && density !== 'spacious';
 
     const hoveredPoint =
       hoverIdx !== null && isRealData && rawPoints[hoverIdx] ? rawPoints[hoverIdx] : null;
@@ -380,6 +394,14 @@ export const WealthStatTelemetryCard: React.FC<WealthStatTelemetryCardProps> = R
               <h2 className={getCardHeaderTitleClass(cardHeight)}>
                 {title}
               </h2>
+              {isEditMode && (
+                <ChartColorPicker
+                  cardId={cardId}
+                  defaultColorId={defaultColorId}
+                  label={title}
+                  compact
+                />
+              )}
             </div>
 
             {/* Uniform Option D Timeframe Slider matched to sparkline stroke color */}

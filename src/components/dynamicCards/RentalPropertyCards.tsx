@@ -36,6 +36,7 @@ import { makeCurrencyAxisFormatter, useStableGradientId } from '../../lib/chartP
 import { useModalBehavior } from '../../hooks/useModalBehavior';
 import { getLocalIsoDate, parseLocalDate } from '../../lib/transactionUtils';
 import { useChartReplayWave } from '../../lib/motionConfig';
+import { ChartColorPicker, useChartColor } from '../../lib/chartColorUtils';
 
 interface RentalCardProps {
   key?: React.Key;
@@ -1691,7 +1692,9 @@ export function RentalCashflowTrendCard({
   size = 'medium',
   layoutDensity,
   THEME,
+  isEditMode = false,
 }: RentalCardProps) {
+  const { cssColor: cashflowStroke } = useChartColor('rental_cashflow_trend', 'emerald');
   const padding = getCardPadding(height, layoutDensity);
   const [chartType, setChartType] = useState<'area' | 'bar'>('area');
   const cashflowChartWave = useChartReplayWave(chartType);
@@ -1775,7 +1778,17 @@ export function RentalCashflowTrendCard({
             <TrendingUp className="w-3.5 h-3.5 @card-std:w-4 @card-std:h-4" />
           </div>
           <div className="min-w-0 flex-1">
-            <h2 className="font-bold text-xs @card-std:text-sm @card-wide:text-base text-[#F4F4F5] truncate">Rental Cash Flow Trend</h2>
+            <div className="flex items-center gap-1.5 min-w-0">
+              <h2 className="font-bold text-xs @card-std:text-sm @card-wide:text-base text-[#F4F4F5] truncate">Rental Cash Flow Trend</h2>
+              {isEditMode && (
+                <ChartColorPicker
+                  cardId="rental_cashflow_trend"
+                  defaultColorId="emerald"
+                  label="Rental Cash Flow"
+                  compact
+                />
+              )}
+            </div>
             {!isH2 && (
               <p className="text-[11px] sm:text-xs text-[#A1A1AA] truncate">
                 12-Month Inflows vs Outflows &amp; Net Distribution
@@ -1844,8 +1857,8 @@ export function RentalCashflowTrendCard({
             <AreaChart data={chartData} margin={{ top: 8, right: 2, left: 2, bottom: 0 }}>
               <defs>
                 <linearGradient id={cashflowGradId} x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="var(--pf-pos)" stopOpacity={CARD_DESIGN_RULES.areaChart.gradientTopOpacity} />
-                  <stop offset="100%" stopColor="var(--pf-pos)" stopOpacity={CARD_DESIGN_RULES.areaChart.gradientBottomOpacity} />
+                  <stop offset="0%" stopColor={cashflowStroke} stopOpacity={CARD_DESIGN_RULES.areaChart.gradientTopOpacity} />
+                  <stop offset="100%" stopColor={cashflowStroke} stopOpacity={CARD_DESIGN_RULES.areaChart.gradientBottomOpacity} />
                 </linearGradient>
               </defs>
               <XAxis dataKey="month" stroke="var(--pf-ink-muted)" fontSize={10} tickLine={false} axisLine={false} minTickGap={22} />
@@ -1869,12 +1882,12 @@ export function RentalCashflowTrendCard({
                 type="monotone"
                 dataKey="netCashFlow"
                 name="Net Cash Flow"
-                stroke="var(--pf-pos)"
+                stroke={cashflowStroke}
                 strokeWidth={CARD_DESIGN_RULES.areaChart.primaryStrokeWidthPx}
                 fillOpacity={1}
                 fill={`url(#${cashflowGradId})`}
                 dot={false}
-                activeDot={getNordicActiveDot('var(--pf-pos)')}
+                activeDot={getNordicActiveDot(cashflowStroke)}
               />
             </AreaChart>
           ) : (
@@ -1900,7 +1913,7 @@ export function RentalCashflowTrendCard({
                 }}
                 formatter={(value: number) => [`$${value.toLocaleString()}`]}
               />
-              <Bar dataKey="grossRent" name="Gross Rent" fill="var(--pf-pos)" radius={UNIFIED_BAR_RADIUS_TUPLE} maxBarSize={14} activeBar isAnimationActive={false} />
+              <Bar dataKey="grossRent" name="Gross Rent" fill={cashflowStroke} radius={UNIFIED_BAR_RADIUS_TUPLE} maxBarSize={14} activeBar isAnimationActive={false} />
               <Bar dataKey="expenses" name="Expenses" fill="var(--pf-neg)" radius={UNIFIED_BAR_RADIUS_TUPLE} maxBarSize={14} activeBar isAnimationActive={false} />
             </BarChart>
           )}
@@ -1911,7 +1924,7 @@ export function RentalCashflowTrendCard({
       <div className="mt-1.5 pt-1.5 border-t border-[#27272A] flex items-center justify-between gap-2 text-[11px] text-[#A1A1AA] shrink-0 min-w-0">
         <div className="flex items-center gap-2 min-w-0 flex-1 overflow-hidden">
           <span className="flex items-center gap-1 min-w-0 truncate">
-            <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" />
+            <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: cashflowStroke }} />
             <span className="truncate">Rents (${(baseGross * 12).toLocaleString()}/yr)</span>
           </span>
           <span className="hidden @card-std:flex items-center gap-1 shrink-0">
@@ -1938,7 +1951,9 @@ export function RentalEquityOverTimeCard({
   size = 'medium',
   layoutDensity,
   THEME,
+  isEditMode = false,
 }: RentalCardProps) {
+  const { cssColor: equityStroke } = useChartColor('rental_equity_over_time', 'blue');
   const padding = getCardPadding(height, layoutDensity);
   const [timeframe, setTimeframe] = useState<'5yr' | '10yr' | '30yr'>('10yr');
   const equityChartWave = useChartReplayWave(timeframe);
@@ -2038,7 +2053,17 @@ export function RentalEquityOverTimeCard({
             <Building className="w-3.5 h-3.5 @card-std:w-4 @card-std:h-4" />
           </div>
           <div className="min-w-0 flex-1">
-            <h2 className="font-bold text-xs @card-std:text-sm @card-wide:text-base text-[#F4F4F5] truncate">Equity Growth Over Time</h2>
+            <div className="flex items-center gap-1.5 min-w-0">
+              <h2 className="font-bold text-xs @card-std:text-sm @card-wide:text-base text-[#F4F4F5] truncate">Equity Growth Over Time</h2>
+              {isEditMode && (
+                <ChartColorPicker
+                  cardId="rental_equity_over_time"
+                  defaultColorId="blue"
+                  label="Equity Trajectory"
+                  compact
+                />
+              )}
+            </div>
             {!isH2 && (
               <p className="text-[11px] sm:text-xs text-[#A1A1AA] truncate">
                 {isCash
@@ -2111,8 +2136,8 @@ export function RentalEquityOverTimeCard({
               <AreaChart data={projectionData} margin={{ top: 8, right: 2, left: 2, bottom: 0 }}>
                 <defs>
                   <linearGradient id={equityGradId} x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="var(--pf-accent)" stopOpacity={CARD_DESIGN_RULES.areaChart.gradientTopOpacity} />
-                    <stop offset="100%" stopColor="var(--pf-accent)" stopOpacity={CARD_DESIGN_RULES.areaChart.gradientBottomOpacity} />
+                    <stop offset="0%" stopColor={equityStroke} stopOpacity={CARD_DESIGN_RULES.areaChart.gradientTopOpacity} />
+                    <stop offset="100%" stopColor={equityStroke} stopOpacity={CARD_DESIGN_RULES.areaChart.gradientBottomOpacity} />
                   </linearGradient>
                   <linearGradient id={loanGradId} x1="0" y1="0" x2="0" y2="1">
                     <stop offset="0%" stopColor="var(--pf-neg)" stopOpacity={CARD_DESIGN_RULES.areaChart.gradientTopOpacity} />
@@ -2144,12 +2169,12 @@ export function RentalEquityOverTimeCard({
                   type="monotone"
                   dataKey="equity"
                   name="Net Equity"
-                  stroke="var(--pf-accent)"
+                  stroke={equityStroke}
                   strokeWidth={CARD_DESIGN_RULES.areaChart.primaryStrokeWidthPx}
                   fillOpacity={1}
                   fill={`url(#${equityGradId})`}
                   dot={false}
-                  activeDot={getNordicActiveDot('var(--pf-accent)')}
+                  activeDot={getNordicActiveDot(equityStroke)}
                 />
                 {!isCash && currentLoan > 0 && (
                   <Area

@@ -3,6 +3,7 @@ import { format, addMonths, subMonths, startOfYear, differenceInDays } from 'dat
 import { SlidersHorizontal } from 'lucide-react';
 import clsx from 'clsx';
 import { SegmentedPillControl } from '../components/SegmentedPillControl';
+import { ChartColorPicker, type GraphColorId } from './chartColorUtils';
 
 export type PlotGranularity = 'daily' | 'weekly' | 'bi-weekly' | 'monthly';
 
@@ -693,6 +694,9 @@ export interface PlotGranularityBarProps {
   onChange: (opt: PlotGranularity) => void;
   className?: string;
   themeColor?: string;
+  colorCardId?: string;
+  defaultColorId?: GraphColorId;
+  colorLabel?: string;
 }
 
 const GRANULARITY_PILL_OPTIONS = GRANULARITY_OPTIONS.map((opt) => ({
@@ -705,7 +709,10 @@ export const PlotGranularityBar: React.FC<PlotGranularityBarProps> = ({
   granularity,
   onChange,
   className,
-  themeColor = 'emerald'
+  themeColor = 'emerald',
+  colorCardId,
+  defaultColorId = 'emerald',
+  colorLabel,
 }) => {
   const accentTextClass =
     themeColor === 'rose'
@@ -717,18 +724,29 @@ export const PlotGranularityBar: React.FC<PlotGranularityBarProps> = ({
       : 'text-[var(--pf-pos-ink)]';
 
   return (
-    <div className={clsx("flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 rounded-[8px] bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] text-xs shrink-0 select-none", className)}>
-      <div className="flex items-center gap-1.5 text-[var(--pf-ink-sec)] font-medium">
-        <SlidersHorizontal className={clsx("w-3.5 h-3.5 shrink-0", accentTextClass)} />
-        <span className="text-[11px] ui-trim">Granularity</span>
+    <div className={clsx("flex flex-wrap @card-wide:flex-nowrap items-center justify-between gap-x-2 gap-y-1.5 px-2.5 py-1.5 rounded-[var(--pf-radius-sm)] bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] text-xs shrink-0 select-none min-w-0", className)}>
+      <div className="flex items-center gap-2 shrink-0 min-w-0">
+        <div className="flex items-center gap-1.5 text-[var(--pf-ink-sec)] font-medium shrink-0">
+          <SlidersHorizontal className={clsx("w-3.5 h-3.5 shrink-0", accentTextClass)} />
+          <span className="hidden @card-narrow:inline text-[11px] ui-trim">Granularity</span>
+        </div>
+        {colorCardId && (
+          <ChartColorPicker
+            cardId={colorCardId}
+            defaultColorId={defaultColorId}
+            label={colorLabel}
+          />
+        )}
       </div>
-      <SegmentedPillControl
-        options={GRANULARITY_PILL_OPTIONS}
-        value={granularity}
-        onChange={onChange}
-        accentColor={themeColor}
-        ariaLabel="Plot granularity"
-      />
+      <div className="max-w-full overflow-x-auto no-scrollbar shrink-0">
+        <SegmentedPillControl
+          options={GRANULARITY_PILL_OPTIONS}
+          value={granularity}
+          onChange={onChange}
+          accentColor={themeColor}
+          ariaLabel="Plot granularity"
+        />
+      </div>
     </div>
   );
 };

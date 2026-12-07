@@ -27,6 +27,7 @@ import { makeCurrencyAxisFormatter, useStableGradientId } from '../../lib/chartP
 import { RentalProperty, MaintenanceExpense } from '../../types/rental';
 import { useModalBehavior } from '../../hooks/useModalBehavior';
 import { useChartReplayWave, COLLAPSE_ENTER, EXIT_FAST } from '../../lib/motionConfig';
+import { ChartColorPicker, useChartColor } from '../../lib/chartColorUtils';
 
 function formatCompactSignedCurrency(val: number): string {
   const sign = val < 0 ? '-' : '';
@@ -788,6 +789,7 @@ export interface NetWorthProjectionCardProps extends CardProps {
   computedNetWorth?: number;
   computedTotalAssets?: number;
   computedTotalLiabilities?: number;
+  isEditMode?: boolean;
 }
 
 export const NetWorthProjectionCard: React.FC<NetWorthProjectionCardProps> = ({
@@ -804,7 +806,9 @@ export const NetWorthProjectionCard: React.FC<NetWorthProjectionCardProps> = ({
   computedNetWorth,
   computedTotalAssets,
   computedTotalLiabilities,
+  isEditMode = false,
 }) => {
+  const { cssColor: projColor } = useChartColor('nw_projection_10yr', 'emerald');
   const [horizonYears, setHorizonYears] = useState<number>(10);
   const [cagrRate, setCagrRate] = useState<number>(0.07);
   const [monthlyContribution, setMonthlyContribution] = useState<number>(1000);
@@ -889,6 +893,14 @@ export const NetWorthProjectionCard: React.FC<NetWorthProjectionCardProps> = ({
             <h2 className={getCardHeaderTitleClass(cardHeight)}>
               {customTitles['nw_projection_10yr'] || `${horizonYears}-Year Net Worth Projection`}
             </h2>
+            {isEditMode && !isH1 && (
+              <ChartColorPicker
+                cardId="nw_projection_10yr"
+                defaultColorId="emerald"
+                label="Net Worth Projection"
+                compact
+              />
+            )}
             <span className="hidden @card-wide:inline-flex text-[10px] tabular-nums px-2 py-0.5 rounded-full bg-zinc-800/70 text-zinc-300 border border-white/[0.06] font-medium shrink-0 whitespace-nowrap">
               Now: {formatCompactSignedCurrency(exactNetWorth)}
             </span>
@@ -1021,8 +1033,8 @@ export const NetWorthProjectionCard: React.FC<NetWorthProjectionCardProps> = ({
                   <AreaChart data={dynamicProjectionData} margin={{ top: 8, right: 2, left: 2, bottom: 0 }}>
                     <defs>
                       <linearGradient id={nwProjGradId} x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stopColor="var(--pf-pos)" stopOpacity={CARD_DESIGN_RULES.areaChart.gradientTopOpacity} />
-                        <stop offset="100%" stopColor="var(--pf-pos)" stopOpacity={CARD_DESIGN_RULES.areaChart.gradientBottomOpacity} />
+                        <stop offset="0%" stopColor={projColor} stopOpacity={CARD_DESIGN_RULES.areaChart.gradientTopOpacity} />
+                        <stop offset="100%" stopColor={projColor} stopOpacity={CARD_DESIGN_RULES.areaChart.gradientBottomOpacity} />
                       </linearGradient>
                     </defs>
                     <XAxis
@@ -1037,7 +1049,7 @@ export const NetWorthProjectionCard: React.FC<NetWorthProjectionCardProps> = ({
                     <Tooltip
                       cursor={NORDIC_AREA_CURSOR}
                       contentStyle={{ backgroundColor: 'var(--pf-surface)', border: '1px solid var(--pf-border-strong)', borderRadius: '8px', color: 'var(--pf-ink)', fontSize: '11.5px' }}
-                      itemStyle={{ color: 'var(--pf-pos-ink)' }}
+                      itemStyle={{ color: projColor }}
                       formatter={(value: number, name: string, item: any) => [
                         `$${value.toLocaleString()} (+${item.payload.gain > 0 ? '$' + item.payload.gain.toLocaleString() : '$0'} growth)`,
                         'Projected Net Worth'
@@ -1049,12 +1061,12 @@ export const NetWorthProjectionCard: React.FC<NetWorthProjectionCardProps> = ({
                       type="monotone"
                       dataKey="value"
                       name="Net Worth"
-                      stroke="var(--pf-pos)"
+                      stroke={projColor}
                       strokeWidth={CARD_DESIGN_RULES.areaChart.primaryStrokeWidthPx}
                       fillOpacity={1}
                       fill={`url(#${nwProjGradId})`}
                       dot={false}
-                      activeDot={getNordicActiveDot('var(--pf-pos)')}
+                      activeDot={getNordicActiveDot(projColor)}
                     />
                   </AreaChart>
                 </ResponsiveContainer>

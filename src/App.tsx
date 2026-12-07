@@ -11,7 +11,7 @@ import {
   SPRING_SNAPPY,
   EXIT_FAST,
 } from './lib/motionConfig';
-import { LayoutConfig, loadLayoutConfig, saveLayoutConfig, flushPendingLayoutSave, parseLayoutConfigObject, hasPersistedLayoutConfig, DisplayDensity, normalizeDensity, DEFAULT_LAYOUT, getCardDefinitionsWithDynamicAccounts } from './layoutConfig';
+import { LayoutConfig, loadLayoutConfig, saveLayoutConfig, flushPendingLayoutSave, parseLayoutConfigObject, hasPersistedLayoutConfig } from './layoutConfig';
 import { CardRenderProps } from './components/CardRegistry';
 import type { LearnedCategoryRule } from './components/modals/MonthlyExpenseTaggingModal';
 import { TabCardRenderer, LayoutConfigUpdater } from './components/TabCardRenderer';
@@ -24,7 +24,6 @@ import { MobileBottomNav } from './components/MobileBottomNav';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { AccountDetailDrawer } from './components/AccountDetailDrawer';
 import { DesktopSidebar, SidebarTabBalanceMap } from './components/DesktopSidebar';
-import { EditModeDock } from './components/EditModeDock';
 import { formatCompactBalance } from './components/CurrencyDisplay';
 import { ThemeModeIcon } from './components/MotionPrimitives';
 
@@ -1525,6 +1524,33 @@ export default function App() {
       window.dispatchEvent(new CustomEvent('plot-granularity-sync'));
     }
 
+    // Sync Per-Graph Colors
+    let restoredChartColors = false;
+    if (data.chartColors && typeof data.chartColors === 'object' && Object.keys(data.chartColors).length > 0) {
+      try {
+        const existingLocal = JSON.parse(localStorage.getItem('finance_chart_colors') || '{}');
+        const sanitizedServer: Record<string, string> = {};
+        for (const [k, v] of Object.entries(data.chartColors)) {
+          if (typeof v === 'string' && v) sanitizedServer[k] = v;
+        }
+        const mergedChartColors = { ...existingLocal, ...sanitizedServer };
+        localStorage.setItem('finance_chart_colors', JSON.stringify(mergedChartColors));
+        restoredChartColors = true;
+      } catch {}
+    } else {
+      try {
+        const localColors = JSON.parse(localStorage.getItem('finance_chart_colors') || '{}');
+        if (localColors && typeof localColors === 'object' && Object.keys(localColors).length > 0) {
+          needsServerPush = true;
+          pushPayload.chartColors = localColors;
+        }
+      } catch {}
+    }
+
+    if (restoredChartColors && typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('chart-color-sync'));
+    }
+
     // Sync graphAccountFilters from database into localStorage
     if (data.graphAccountFilters && typeof data.graphAccountFilters === 'object') {
       try {
@@ -2783,66 +2809,6 @@ export default function App() {
     ]
   );
 
-  const currentTabDensity = normalizeDensity(layoutConfig[activeTab]?.layoutDensity);
-  const handleCycleDensity = useCallback(() => {
-    if (isTabPending) return;
-    const cycle: DisplayDensity[] = ['compact', 'comfortable', 'spacious'];
-    handleUpdateLayoutConfig((prev) => {
-      const prevTab = prev[activeTab] || DEFAULT_LAYOUT[activeTab] || DEFAULT_LAYOUT.overview;
-      const curDensity = normalizeDensity(prevTab.layoutDensity);
-      const nextDensity = cycle[(cycle.indexOf(curDensity) + 1) % cycle.length];
-      return {
-        ...prev,
-        [activeTab]: {
-          ...prevTab,
-          layoutDensity: nextDensity,
-        },
-      };
-    });
-  }, [activeTab, isTabPending, handleUpdateLayoutConfig]);
-
-  const handleApplyDensityAllTabs = useCallback(() => {
-    if (isTabPending) return;
-    handleUpdateLayoutConfig((prev) => {
-      const updated: LayoutConfig = { ...prev };
-      const allTabKeys = Array.from(new Set([...Object.keys(DEFAULT_LAYOUT), ...Object.keys(updated)]));
-      for (const tabKey of allTabKeys) {
-        const baseTab = updated[tabKey] || DEFAULT_LAYOUT[tabKey];
-        if (!baseTab) continue;
-        updated[tabKey] = {
-          ...DEFAULT_LAYOUT[tabKey],
-          ...baseTab,
-          layoutDensity: currentTabDensity,
-        };
-      }
-      return updated;
-    });
-    pushToast(`Applied ${currentTabDensity} density to all tabs`, 'info');
-  }, [currentTabDensity, isTabPending, handleUpdateLayoutConfig, pushToast]);
-
-  const handleMatchAllIconsToApp = useCallback(() => {
-    if (isTabPending) return;
-    handleUpdateLayoutConfig((prev) => {
-      const prevTab = prev[activeTab] || DEFAULT_LAYOUT[activeTab] || DEFAULT_LAYOUT.overview;
-      const hiddenSet = new Set(prevTab.hiddenCards || []);
-      const allDefs = getCardDefinitionsWithDynamicAccounts(activeTab, activeVisibleAccounts, classifications);
-      const allCardIds = Array.from(new Set([...(prevTab.cardOrder || []), ...allDefs.map((d) => d.id)]));
-      const visible = allCardIds.filter((id) => !hiddenSet.has(id));
-      const nextIcons = { ...(prevTab.customIcons || {}) };
-      for (const cardId of visible) {
-        nextIcons[cardId] = 'app_icon';
-      }
-      return {
-        ...prev,
-        [activeTab]: {
-          ...prevTab,
-          customIcons: nextIcons,
-        },
-      };
-    });
-    pushToast('Matched card icons to app emblem', 'success');
-  }, [activeTab, isTabPending, activeVisibleAccounts, classifications, handleUpdateLayoutConfig, pushToast]);
-
   const handleOpenSimpleFinModal = useCallback(() => {
     setIsConfigModalOpen(true);
     setConfigError(null);
@@ -2999,10 +2965,7 @@ export default function App() {
       {/* Main Content Workspace Column */}
       <div className="flex-1 min-w-0 flex flex-col">
         <main
-          className={clsx(
-            "w-full max-w-[1320px] mx-auto px-3 sm:px-5 lg:px-7 py-3 sm:py-6",
-            isEditLayoutMode ? "pb-36 md:pb-24" : "pb-24 md:pb-12"
-          )}
+          className="w-full max-w-[1320px] mx-auto px-3 sm:px-5 lg:px-7 py-3 sm:py-6 pb-24 md:pb-12"
         >
           {/* Unified Tab Page Header (Desktop & Mobile) */}
           <div className="flex flex-wrap items-end justify-between gap-2 mb-2.5 sm:mb-5">
@@ -3022,19 +2985,19 @@ export default function App() {
               <div
                 aria-busy="true"
                 aria-label="Loading workspace layout"
-                className="min-h-[60vh] grid grid-cols-12 gap-3.5 sm:gap-4"
+                className="min-h-[60vh] grid grid-cols-12 gap-[11px] sm:gap-4"
               >
                 {[0, 1, 2].map((idx) => (
                   <div
                     key={idx}
-                    className="col-span-12 md:col-span-4 h-[115px] rounded-[var(--pf-radius-card)] border border-[var(--pf-border)] bg-[var(--pf-surface)] p-3.5 flex flex-col justify-between"
+                    className="col-span-12 md:col-span-4 h-[108px] rounded-[var(--pf-radius-card)] border border-[var(--pf-border)] bg-[var(--pf-surface)] p-3.5 flex flex-col justify-between"
                   >
                     <div className="skeleton-shimmer h-3 w-24 rounded-[4px]" />
                     <div className="skeleton-shimmer h-7 w-36 rounded-[5px]" />
                     <div className="skeleton-shimmer h-2.5 w-2/3 rounded-[4px]" />
                   </div>
                 ))}
-                <div className="col-span-12 h-[345px] rounded-[var(--pf-radius-card)] border border-[var(--pf-border)] bg-[var(--pf-surface)] p-3.5 flex flex-col justify-between">
+                <div className="col-span-12 h-[356px] rounded-[var(--pf-radius-card)] border border-[var(--pf-border)] bg-[var(--pf-surface)] p-3.5 flex flex-col justify-between">
                   <div className="flex items-center justify-between gap-3">
                     <div className="skeleton-shimmer h-3.5 w-36 rounded-[4px]" />
                     <div className="skeleton-shimmer h-6 w-28 rounded-[6px]" />
@@ -3066,30 +3029,6 @@ export default function App() {
           </div>
         </main>
       </div>
-
-      {/* Single Floating Edit Mode Dock (z-40 — safely below all z-50 modals) */}
-      <EditModeDock
-        isOpen={isEditLayoutMode}
-        activeTabLabel={activeTabLabel}
-        currentDensity={currentTabDensity}
-        onCycleDensity={handleCycleDensity}
-        onApplyDensityAllTabs={handleApplyDensityAllTabs}
-        accountsCount={enrichedAccounts.length}
-        onOpenAccountsModal={handleOpenSimpleFinModal}
-        onOpenSmartRulesModal={() => {
-          setHasOpenedSmartRulesModal(true);
-          setIsSmartRulesModalOpen(true);
-        }}
-        allTabs={allTabs}
-        hiddenTabs={hiddenTabs}
-        onToggleTabVisibility={handleToggleTabVisibility}
-        navGroups={sidebarNavGroups}
-        onChangeNavGroups={handleChangeNavGroups}
-        onResetNavGroups={handleResetNavGroups}
-        onMatchAllIconsToApp={handleMatchAllIconsToApp}
-        onDone={() => handleToggleEditLayoutMode(false)}
-        sidebarCollapsed={sidebarCollapsed}
-      />
 
       {/* Unified Accounts Modal (Connected Accounts, Ownership, Person Colors, Names, Visibility, Tab Categories & Bank Sync) */}
       {hasOpenedAccountsModal && (

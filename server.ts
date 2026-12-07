@@ -2386,6 +2386,7 @@ async function loadAccountSettingsPayload() {
           ['spending_hidden_categories', backupData.spendingHiddenCategories],
           ['global_plot_granularity', backupData.globalPlotGranularity || null],
           ['plot_granularities', backupData.plotGranularities],
+          ['chart_colors', backupData.chartColors],
           ['emergency_fund_account_id', backupData.emergencyFundAccountId || null],
           ['settings_updated_at', String(backupData.updatedAt || Date.now())],
         ];
@@ -2426,6 +2427,7 @@ async function loadAccountSettingsPayload() {
     spendingHiddenCategories: safeJsonParse(settingsMap['spending_hidden_categories'], null),
     globalPlotGranularity: settingsMap['global_plot_granularity'] || null,
     plotGranularities: safeJsonParse(settingsMap['plot_granularities'], null),
+    chartColors: safeJsonParse(settingsMap['chart_colors'], null),
     emergencyFundAccountId: settingsMap['emergency_fund_account_id'] || null,
     updatedAt: settingsMap['settings_updated_at'] ? Number(settingsMap['settings_updated_at']) : 0,
   };
@@ -2581,12 +2583,14 @@ app.post('/api/account-settings', async (req, res) => {
       spendingHiddenCategories,
       globalPlotGranularity,
       plotGranularities,
+      chartColors,
       emergencyFundAccountId,
       updatedAt,
     } = req.body;
 
     const timeVal = String(updatedAt || Date.now());
     let mergedPlotGrans: Record<string, string> | undefined = undefined;
+    let mergedChartColors: Record<string, string> | undefined = undefined;
 
     await db.transaction(async (txDb) => {
       if (customNames && typeof customNames === 'object') {
@@ -2728,6 +2732,27 @@ app.post('/api/account-settings', async (req, res) => {
         }).onConflictDoUpdate({ target: appSettings.key, set: { value: JSON.stringify(mergedPlotGrans) } });
       }
 
+      if (chartColors && typeof chartColors === 'object') {
+        let existingColors: Record<string, string> = {};
+        try {
+          const cur = await txDb.select().from(appSettings).where(eq(appSettings.key, 'chart_colors')).limit(1);
+          if (cur[0]?.value) existingColors = JSON.parse(cur[0].value);
+        } catch {}
+        const nextColors: Record<string, string> = { ...existingColors };
+        for (const [k, v] of Object.entries(chartColors)) {
+          if (typeof v === 'string' && v.trim()) {
+            nextColors[k] = v.trim();
+          } else {
+            delete nextColors[k];
+          }
+        }
+        mergedChartColors = nextColors;
+        await txDb.insert(appSettings).values({
+          key: 'chart_colors',
+          value: JSON.stringify(mergedChartColors),
+        }).onConflictDoUpdate({ target: appSettings.key, set: { value: JSON.stringify(mergedChartColors) } });
+      }
+
       await txDb.insert(appSettings).values({
         key: 'settings_updated_at',
         value: timeVal,
@@ -2762,6 +2787,7 @@ app.post('/api/account-settings', async (req, res) => {
         spendingHiddenCategories: spendingHiddenCategories !== undefined ? spendingHiddenCategories : existingBackup.spendingHiddenCategories,
         globalPlotGranularity: globalPlotGranularity !== undefined ? globalPlotGranularity : existingBackup.globalPlotGranularity,
         plotGranularities: mergedPlotGrans !== undefined ? mergedPlotGrans : existingBackup.plotGranularities,
+        chartColors: mergedChartColors !== undefined ? mergedChartColors : existingBackup.chartColors,
         emergencyFundAccountId: emergencyFundAccountId !== undefined ? emergencyFundAccountId : existingBackup.emergencyFundAccountId,
         updatedAt: Number(timeVal),
       };

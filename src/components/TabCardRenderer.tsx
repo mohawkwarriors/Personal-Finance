@@ -1,14 +1,9 @@
 import React, { Suspense, useState, useEffect, useLayoutEffect, useContext, useMemo, useCallback, useRef } from 'react';
-import { createPortal } from 'react-dom';
-import { AnimatePresence } from 'framer-motion';
 import {
   GripVertical, EyeOff, ArrowUp, ArrowDown, ArrowLeft, ArrowRight, RotateCcw,
-  LayoutGrid, Eye, Plus, Settings, Pencil, Layers, ChevronsLeft, ChevronsRight, Move, ChevronDown
+  LayoutGrid, Eye, Plus, Pencil, ChevronsLeft, ChevronsRight, Move
 } from 'lucide-react';
 import clsx from 'clsx';
-import { ContainerIcon, CONTAINER_ICON_OPTIONS } from './ContainerIcon';
-import { BrandIcon } from './BrandIcon';
-import { MotionPopoverPanel } from './MotionPrimitives';
 import {
   renderCardComponent,
   computeCardRegistryMetrics,
@@ -54,14 +49,6 @@ interface TabCardRendererProps {
   isMobile?: boolean;
 }
 
-const NON_BRAND_ICON_OPTIONS = CONTAINER_ICON_OPTIONS.filter((o) => !o.isBrand);
-
-const ICON_LABEL_MAP = new Map<string, string>([
-  ['', 'Default'],
-  ['app_icon', 'App Icon'],
-  ...NON_BRAND_ICON_OPTIONS.map((o): [string, string] => [o.id, o.label]),
-]);
-
 const SIZE_BADGE_LABELS: Record<CardSize, string> = {
   small: '1/3',
   medium: '1/2',
@@ -87,15 +74,27 @@ function cardBodyUsesEditMode(cardId: string): boolean {
   return (
     cardId === 'ov_spending_category' ||
     cardId === 'spend_category_pie' ||
+    cardId === 'ov_stat_networth' ||
+    cardId === 'ov_stat_cash' ||
+    cardId === 'ov_stat_investments' ||
+    cardId === 'ov_stat_retirement' ||
+    cardId === 'ov_budget_pacing_meter' ||
+    cardId === 'nw_projection_10yr' ||
     cardId === 'nw_assets_liabilities_history' ||
     cardId === 'cash_monthly_trend' ||
     cardId === 'inv_portfolio_trend' ||
+    cardId === 'inv_dividend_calendar' ||
     cardId === 'ret_portfolio_trend' ||
     cardId === 'inv_retirement_bento' ||
     cardId === 'ret_bento_breakdown' ||
     cardId === 'inv_retirement_projection' ||
     cardId === 'ret_projection_calculator' ||
+    cardId === 'income_card_salary' ||
+    cardId === 'income_card_salary_saahir' ||
+    cardId === 'income_card_salary_yasmeen' ||
     cardId === 'rental_property_overview' ||
+    cardId === 'rental_cashflow_trend' ||
+    cardId === 'rental_equity_over_time' ||
     cardId.endsWith('_account_balance_history')
   );
 }
@@ -158,7 +157,6 @@ interface MemoizedCardBodyProps {
   isMobile: boolean;
   bodyEditMode: boolean;
   customTitle?: string;
-  customIcon?: string;
   activeTitle: string;
 }
 
@@ -173,7 +171,6 @@ const MemoizedCardBody = React.memo<MemoizedCardBodyProps>(
     isMobile,
     bodyEditMode,
     customTitle,
-    customIcon,
     activeTitle,
   }) {
     const mergedProps = useMemo<CardRenderProps>(() => {
@@ -183,9 +180,8 @@ const MemoizedCardBody = React.memo<MemoizedCardBodyProps>(
         isMobile,
         layoutDensity: activeDensity,
         customTitles: customTitle !== undefined ? { [cardId]: customTitle } : {},
-        customIcons: customIcon !== undefined ? { [cardId]: customIcon } : {},
       };
-    }, [cardProps, bodyEditMode, isMobile, activeDensity, cardId, customTitle, customIcon]);
+    }, [cardProps, bodyEditMode, isMobile, activeDensity, cardId, customTitle]);
 
     const rendered = renderCardComponent(cardId, mergedProps, height, size, sharedMetrics);
     if (!rendered) return null;
@@ -232,8 +228,6 @@ interface MemoizedCardSlotProps {
   activeTitle: string;
   customTitle?: string;
   hasCustomTitle: boolean;
-  activeIconId?: string;
-  hasCustomIcon: boolean;
   isDragging: boolean;
   isDragOver: boolean;
   dropPosition: 'before' | 'after';
@@ -248,8 +242,6 @@ interface MemoizedCardSlotProps {
   onTouchMove: (e: React.TouchEvent) => void;
   onTouchEnd: () => void;
   onTouchCancel: () => void;
-  onOpenPositionPicker: (cardId: CardId, index: number, rect: DOMRect) => void;
-  onOpenIconPicker: (cardId: CardId, activeIconId: string | undefined, rect: DOMRect) => void;
   onMoveToTop: (cardId: CardId) => void;
   onMoveCard: (cardId: CardId, direction: 'up' | 'down') => void;
   onMoveToBottom: (cardId: CardId) => void;
@@ -274,8 +266,6 @@ const MemoizedCardSlot = React.memo<MemoizedCardSlotProps>(
     activeTitle,
     customTitle,
     hasCustomTitle,
-    activeIconId,
-    hasCustomIcon,
     isDragging,
     isDragOver,
     dropPosition,
@@ -290,8 +280,6 @@ const MemoizedCardSlot = React.memo<MemoizedCardSlotProps>(
     onTouchMove,
     onTouchEnd,
     onTouchCancel,
-    onOpenPositionPicker,
-    onOpenIconPicker,
     onMoveToTop,
     onMoveCard,
     onMoveToBottom,
@@ -306,7 +294,6 @@ const MemoizedCardSlot = React.memo<MemoizedCardSlotProps>(
     const isFirst = index === 0;
     const isLast = index === totalVisibleCards - 1;
     const bodyEditMode = isEditMode && cardBodyUsesEditMode(cardId);
-    const activeIconLabel = ICON_LABEL_MAP.get(activeIconId || '') || 'Default';
 
     // Viewport-aware reveal orchestration synchronized with Keep-Alive tab activations:
     // - Above-the-fold cards animate shell entrance (data-card-enter) + charts/meters/odometers (data-card-wave)
@@ -445,7 +432,7 @@ const MemoizedCardSlot = React.memo<MemoizedCardSlotProps>(
         } else if (activeDensity === 'spacious') {
           baseHeightPx = mobileTwoUp ? 110 : 120;
         } else {
-          baseHeightPx = mobileTwoUp ? 96 : 104;
+          baseHeightPx = mobileTwoUp ? 91 : 98;
         }
       } else if (hasChart) {
         if (activeDensity === 'compact') {
@@ -453,26 +440,24 @@ const MemoizedCardSlot = React.memo<MemoizedCardSlotProps>(
         } else if (activeDensity === 'spacious') {
           baseHeightPx = height === 2 ? 276 : height === 3 ? 374 : 460;
         } else {
-          baseHeightPx = height === 2 ? 248 : height === 3 ? 338 : 416;
+          baseHeightPx = height === 2 ? 236 : height === 3 ? 321 : 396;
         }
       } else if (cardId === 'nw_card_total_assets') {
         // Reserve accurate mobile height for lazy-loaded Total Assets breakdown to keep mobile CLS < 0.02
-        baseHeightPx = activeDensity === 'compact' ? 192 : activeDensity === 'spacious' ? 232 : 208;
+        baseHeightPx = activeDensity === 'compact' ? 192 : activeDensity === 'spacious' ? 232 : 200;
       } else if (cardId === 'nw_card_total_liabilities') {
         // Reserve accurate mobile height for lazy-loaded Total Liabilities breakdown to keep mobile CLS < 0.02
-        baseHeightPx = activeDensity === 'compact' ? 144 : activeDensity === 'spacious' ? 174 : 156;
+        baseHeightPx = activeDensity === 'compact' ? 144 : activeDensity === 'spacious' ? 174 : 150;
       } else {
         // Non-chart stacked H2-H4 cards size naturally to content with clean density floors
         if (activeDensity === 'compact') baseHeightPx = 104;
         else if (activeDensity === 'spacious') baseHeightPx = 132;
-        else baseHeightPx = 116;
+        else baseHeightPx = 110;
       }
     }
 
     // In Edit Mode, allocate exact extra height (40px) for the single-row control header.
-    const effectiveHeightPx = isEditMode
-      ? baseHeightPx + 40
-      : (isMobile && hasCustomIcon ? baseHeightPx + 22 : baseHeightPx);
+    const effectiveHeightPx = isEditMode ? baseHeightPx + 40 : baseHeightPx;
 
     return (
       <div
@@ -532,9 +517,9 @@ const MemoizedCardSlot = React.memo<MemoizedCardSlotProps>(
 
         {/* Edit Mode Control Header Bar: Single-line 40px toolbar so H1 cards never wrap or crush */}
         {isEditMode && (
-          <div className="pf-editbar-enter h-10 px-2.5 border-b border-[var(--pf-border)] bg-[var(--pf-surface-alt)] flex flex-nowrap items-center justify-between gap-1.5 overflow-x-auto no-scrollbar flex-shrink-0 z-20">
-            {/* Left: Drag Handle, Position Jump Trigger, Rename Title Input with Auto-Save */}
-            <div className="flex items-center gap-1.5 min-w-[140px] flex-1 max-w-[290px] sm:max-w-[360px]">
+          <div className="pf-editbar-enter h-10 px-2.5 border-b border-[var(--pf-border)] bg-[var(--pf-surface-alt)] flex flex-nowrap items-center justify-between gap-1.5 overflow-x-auto overflow-y-hidden no-scrollbar flex-shrink-0 z-20">
+            {/* Left: Drag Handle & Rename Title Input with Auto-Save */}
+            <div className="flex items-center gap-1.5 min-w-[116px] flex-1 max-w-[290px] sm:max-w-[360px]">
               <div
                 draggable={isEditMode}
                 onDragStart={(e) => onDragStart(e, index, activeTitle)}
@@ -547,19 +532,6 @@ const MemoizedCardSlot = React.memo<MemoizedCardSlotProps>(
               >
                 <GripVertical className="w-3.5 h-3.5" />
               </div>
-
-              {/* Lightweight Position Jump Trigger (opens shared portaled popover) */}
-              <button
-                type="button"
-                aria-haspopup="listbox"
-                aria-label={`Jump ${activeTitle || cardId} to card position`}
-                title={`Current position #${index + 1}. Click to jump to any position.`}
-                onClick={(e) => onOpenPositionPicker(cardId, index, e.currentTarget.getBoundingClientRect())}
-                className="bg-[var(--pf-surface)] hover:border-[var(--pf-border-strong)] text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] text-[10px] font-mono font-bold px-1.5 py-0.5 rounded-[4px] border border-[var(--pf-border)] cursor-pointer transition-colors outline-none text-center inline-flex items-center gap-0.5 shrink-0"
-              >
-                <span>#{index + 1}</span>
-                <ChevronDown className="w-2.5 h-2.5 opacity-70" />
-              </button>
 
               <div className="relative flex items-center w-full min-w-[90px]">
                 <input
@@ -593,19 +565,6 @@ const MemoizedCardSlot = React.memo<MemoizedCardSlotProps>(
 
             {/* Right: Width, Height (1-4), Move, Hide */}
             <div className="flex items-center gap-1 flex-nowrap shrink-0">
-              {/* Lightweight Container Icon Trigger (opens shared portaled popover) */}
-              <button
-                type="button"
-                aria-haspopup="listbox"
-                aria-label={`Choose container icon for ${activeTitle || cardId}`}
-                title="Select container icon for this card"
-                onClick={(e) => onOpenIconPicker(cardId, activeIconId, e.currentTarget.getBoundingClientRect())}
-                className="flex items-center gap-1 bg-[var(--pf-surface)] hover:border-[var(--pf-border-strong)] px-1.5 py-0.5 rounded-[6px] border border-[var(--pf-border)] max-w-[104px] shrink-0 text-[10px] font-semibold text-[var(--pf-ink)] cursor-pointer transition-colors"
-              >
-                <ContainerIcon iconId={activeIconId} className="w-3 h-3 text-[var(--pf-accent-ink)] shrink-0" />
-                <span className="truncate max-w-[60px]">{activeIconLabel}</span>
-                <ChevronDown className="w-2.5 h-2.5 text-[var(--pf-ink-muted)] shrink-0" />
-              </button>
 
               {/* Width buttons */}
               <div className="flex items-center bg-[var(--pf-surface)] p-0.5 rounded-[6px] border border-[var(--pf-border)] shrink-0">
@@ -646,7 +605,7 @@ const MemoizedCardSlot = React.memo<MemoizedCardSlotProps>(
                     )}
                     title={
                       h === 1
-                        ? "Height 1 (Matches Net Worth card ~115px)"
+                        ? "Height 1 (Matches Net Worth card ~108px)"
                         : `Height ${h} (${getCardHeightPx(h)}px)`
                     }
                   >
@@ -733,24 +692,6 @@ const MemoizedCardSlot = React.memo<MemoizedCardSlotProps>(
           </div>
         )}
 
-        {/* Custom Icon Bar when not in edit mode (only shown when a custom icon is selected, avoiding duplicate title bars) */}
-        {!isEditMode && hasCustomIcon && (
-          <div className="px-3.5 py-1 bg-[var(--pf-surface-alt)] border-b border-[var(--pf-border)] flex items-center justify-between z-10 shrink-0">
-            <div className="flex items-center gap-2 min-w-0">
-              <ContainerIcon iconId={activeIconId} className="w-3.5 h-3.5 text-[var(--pf-accent-ink)] shrink-0" />
-              <span className="text-xs font-semibold text-[var(--pf-ink)] truncate">
-                {activeTitle}
-              </span>
-            </div>
-            {activeIconId === 'app_icon' && (
-              <span className="text-[10px] text-[var(--pf-pos-ink)] font-medium shrink-0 bg-[var(--pf-pos-bg)] px-1.5 py-0.5 rounded-[4px] border border-[var(--pf-pos)]/25 flex items-center gap-1">
-                <BrandIcon showContainer={false} className="w-2.5 h-2.5 text-[var(--pf-pos-ink)]" />
-                App Icon
-              </span>
-            )}
-          </div>
-        )}
-
         {/* Card Content clipped without creating nested vertical scrollbars (Zero Nested Scrolling Rule) */}
         <CardRevealContext.Provider value={cardRevealValue}>
           <MemoizedCardBody
@@ -763,7 +704,6 @@ const MemoizedCardSlot = React.memo<MemoizedCardSlotProps>(
             isMobile={isMobile}
             bodyEditMode={bodyEditMode}
             customTitle={customTitle}
-            customIcon={activeIconId}
             activeTitle={activeTitle}
           />
         </CardRevealContext.Provider>
@@ -842,48 +782,6 @@ export const TabCardRenderer = React.memo(function TabCardRenderer({
     currentY: number;
     title: string;
   } | null>(null);
-  const pickerListboxRef = useRef<HTMLDivElement | null>(null);
-  const [activePicker, setActivePicker] = useState<{
-    type: 'position' | 'icon';
-    cardId: CardId;
-    index: number;
-    activeIconId?: string;
-    top: number;
-    left: number;
-  } | null>(null);
-
-  useEffect(() => {
-    if (!isEditMode) {
-      setActivePicker(null);
-    }
-  }, [isEditMode]);
-
-  useEffect(() => {
-    if (!activePicker) return;
-    const handleDismissKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        e.stopPropagation();
-        setActivePicker(null);
-      }
-    };
-    const handleDismissResize = () => setActivePicker(null);
-    const handleDismissScroll = (e: Event) => {
-      const target = e.target;
-      if (pickerListboxRef.current && target instanceof Node && pickerListboxRef.current.contains(target)) {
-        return;
-      }
-      setActivePicker(null);
-    };
-    window.addEventListener('keydown', handleDismissKey, true);
-    window.addEventListener('resize', handleDismissResize);
-    window.addEventListener('scroll', handleDismissScroll, true);
-    return () => {
-      window.removeEventListener('keydown', handleDismissKey, true);
-      window.removeEventListener('resize', handleDismissResize);
-      window.removeEventListener('scroll', handleDismissScroll, true);
-    };
-  }, [activePicker]);
 
   const [fallbackIsMobile, setFallbackIsMobile] = useState(() =>
     typeof window !== 'undefined' ? window.innerWidth < 768 : false
@@ -970,7 +868,7 @@ export const TabCardRenderer = React.memo(function TabCardRenderer({
     isEditMode,
   };
 
-  // M14: GPU FLIP card reorder glide (tracks displaced cards smoothly on arrow, position picker, or drop)
+  // M14: GPU FLIP card reorder glide (tracks displaced cards smoothly on arrow or drop)
   const bentoGridRef = useRef<HTMLDivElement | null>(null);
   const flipRectsRef = useRef<Map<string, DOMRect>>(new Map());
   const visibleCardsOrderKey = visibleCards.join('|');
@@ -1200,35 +1098,6 @@ export const TabCardRenderer = React.memo(function TabCardRenderer({
     setDragOverIndex(null);
   }, []);
 
-  const handleOpenPositionPicker = useCallback((cardId: CardId, index: number, rect: DOMRect) => {
-    setActivePicker((prev) =>
-      prev && prev.type === 'position' && prev.cardId === cardId
-        ? null
-        : {
-            type: 'position',
-            cardId,
-            index,
-            top: Math.min(rect.bottom + 4, (typeof window !== 'undefined' ? window.innerHeight : 800) - 240),
-            left: Math.min(rect.left, (typeof window !== 'undefined' ? window.innerWidth : 1200) - 160),
-          }
-    );
-  }, []);
-
-  const handleOpenIconPicker = useCallback((cardId: CardId, activeIconId: string | undefined, rect: DOMRect) => {
-    setActivePicker((prev) =>
-      prev && prev.type === 'icon' && prev.cardId === cardId
-        ? null
-        : {
-            type: 'icon',
-            cardId,
-            index: 0,
-            activeIconId,
-            top: Math.min(rect.bottom + 4, (typeof window !== 'undefined' ? window.innerHeight : 800) - 260),
-            left: Math.min(rect.left, (typeof window !== 'undefined' ? window.innerWidth : 1200) - 200),
-          }
-    );
-  }, []);
-
   // Nudge card left or right
   const handleMoveCard = useCallback(
     (cardId: CardId, direction: 'up' | 'down') => {
@@ -1240,17 +1109,6 @@ export const TabCardRenderer = React.memo(function TabCardRenderer({
       if (targetIndex < 0 || targetIndex >= curVisible.length) return;
 
       performReorder(currentIndex, targetIndex, direction === 'up' ? 'before' : 'after');
-    },
-    [performReorder]
-  );
-
-  // Direct position jump
-  const handleMoveCardToPosition = useCallback(
-    (cardId: CardId, targetIndex: number) => {
-      const curVisible = latestStateRef.current.visibleCards;
-      const currentIndex = curVisible.indexOf(cardId);
-      if (currentIndex === -1 || currentIndex === targetIndex) return;
-      performReorder(currentIndex, targetIndex, currentIndex < targetIndex ? 'after' : 'before');
     },
     [performReorder]
   );
@@ -1362,46 +1220,6 @@ export const TabCardRenderer = React.memo(function TabCardRenderer({
     [onChangeLayout]
   );
 
-  // Icon change
-  const handleIconChange = useCallback(
-    (cardId: CardId, newIcon: string) => {
-      const tab = latestStateRef.current.activeTab;
-      onChangeLayout((prev) => {
-        const prevTab = prev[tab] || DEFAULT_LAYOUT[tab] || DEFAULT_LAYOUT.overview;
-        return {
-          ...prev,
-          [tab]: {
-            ...prevTab,
-            customIcons: {
-              ...(prevTab.customIcons || {}),
-              [cardId]: newIcon,
-            },
-          },
-        };
-      });
-    },
-    [onChangeLayout]
-  );
-
-  // Set all card container icons in active tab to Application Icon ('app_icon')
-  const handleSetAllIconsToApp = useCallback(() => {
-    const { activeTab: tab, visibleCards: curVisible } = latestStateRef.current;
-    onChangeLayout((prev) => {
-      const prevTab = prev[tab] || DEFAULT_LAYOUT[tab] || DEFAULT_LAYOUT.overview;
-      const currentIcons = { ...(prevTab.customIcons || {}) };
-      for (const cardId of curVisible) {
-        currentIcons[cardId] = 'app_icon';
-      }
-      return {
-        ...prev,
-        [tab]: {
-          ...prevTab,
-          customIcons: currentIcons,
-        },
-      };
-    });
-  }, [onChangeLayout]);
-
   // Hide card
   const handleHideCard = useCallback(
     (cardId: CardId) => {
@@ -1454,38 +1272,6 @@ export const TabCardRenderer = React.memo(function TabCardRenderer({
       };
     });
   }, [onChangeLayout]);
-
-  // Set display density ('compact' | 'comfortable' | 'spacious')
-  const handleDensityChange = useCallback(
-    (newDensity: DisplayDensity, applyToAll: boolean = false) => {
-      const tab = latestStateRef.current.activeTab;
-      onChangeLayout((prev) => {
-        if (applyToAll) {
-          const updatedConfig: LayoutConfig = { ...prev };
-          const allTabKeys = Array.from(new Set([...Object.keys(DEFAULT_LAYOUT), ...Object.keys(updatedConfig)]));
-          for (const tabKey of allTabKeys) {
-            const baseTab = updatedConfig[tabKey] || DEFAULT_LAYOUT[tabKey];
-            if (!baseTab) continue;
-            updatedConfig[tabKey] = {
-              ...DEFAULT_LAYOUT[tabKey],
-              ...baseTab,
-              layoutDensity: newDensity,
-            };
-          }
-          return updatedConfig;
-        }
-        const prevTab = prev[tab] || DEFAULT_LAYOUT[tab] || DEFAULT_LAYOUT.overview;
-        return {
-          ...prev,
-          [tab]: {
-            ...prevTab,
-            layoutDensity: newDensity,
-          },
-        };
-      });
-    },
-    [onChangeLayout]
-  );
 
   // Option A Mobile Single-Column Stack: when CARD_DESIGN_RULES.mobile.singleColumnStack is true,
   // all cards span col-span-12 below md (768px) across every tab so titles & balances stay readable.
@@ -1581,7 +1367,7 @@ export const TabCardRenderer = React.memo(function TabCardRenderer({
                 ? "gap-2.5 sm:gap-3.5"
                 : activeDensity === 'spacious'
                 ? "gap-4 sm:gap-6"
-                : "gap-3 sm:gap-5",
+                : "gap-[11px] sm:gap-4",
               "grid-flow-dense",
               isMobile
                 ? "auto-rows-auto"
@@ -1590,12 +1376,12 @@ export const TabCardRenderer = React.memo(function TabCardRenderer({
                   ? "auto-rows-[140px]"
                   : activeDensity === 'spacious'
                   ? "auto-rows-[170px]"
-                  : "auto-rows-[155px]"
+                  : "auto-rows-[148px]"
                 : activeDensity === 'compact'
                 ? "auto-rows-[100px]"
                 : activeDensity === 'spacious'
                 ? "auto-rows-[130px]"
-                : "auto-rows-[115px]"
+                : "auto-rows-[108px]"
             )}
           >
             {visibleCards.map((cardId, index) => {
@@ -1611,8 +1397,6 @@ export const TabCardRenderer = React.memo(function TabCardRenderer({
                 ? (customTitle ?? defaultTitle)
                 : (customTitle?.trim() || defaultTitle);
               const hasCustomTitle = customTitle !== undefined && customTitle !== defaultTitle;
-              const activeIconId = currentTabConfig.customIcons?.[cardId];
-              const hasCustomIcon = Boolean(activeIconId);
 
               return (
                 <MemoizedCardSlot
@@ -1629,8 +1413,6 @@ export const TabCardRenderer = React.memo(function TabCardRenderer({
                   activeTitle={activeTitle}
                   customTitle={customTitle}
                   hasCustomTitle={hasCustomTitle}
-                  activeIconId={activeIconId}
-                  hasCustomIcon={hasCustomIcon}
                   isDragging={isDragging}
                   isDragOver={isDragOver}
                   dropPosition={dropPosition}
@@ -1645,8 +1427,6 @@ export const TabCardRenderer = React.memo(function TabCardRenderer({
                   onTouchMove={handleTouchMove}
                   onTouchEnd={handleTouchEnd}
                   onTouchCancel={handleTouchCancel}
-                  onOpenPositionPicker={handleOpenPositionPicker}
-                  onOpenIconPicker={handleOpenIconPicker}
                   onMoveToTop={handleMoveToTop}
                   onMoveCard={handleMoveCard}
                   onMoveToBottom={handleMoveToBottom}
@@ -1700,7 +1480,6 @@ export const TabCardRenderer = React.memo(function TabCardRenderer({
               const height = getCardHeight(currentTabConfig, cardId);
               const cardDef = tabDefsById.get(cardId);
               const activeTitle = currentTabConfig.customTitles?.[cardId] ?? cardDef?.title ?? cardId;
-              const activeIconId = currentTabConfig.customIcons?.[cardId];
 
               return (
                 <div
@@ -1710,7 +1489,7 @@ export const TabCardRenderer = React.memo(function TabCardRenderer({
                   <div className="flex items-start justify-between gap-2.5">
                     <div className="flex items-start gap-2.5 min-w-0 flex-1">
                       <div className="w-7 h-7 rounded-[6px] bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] flex items-center justify-center shrink-0 mt-0.5">
-                        <ContainerIcon iconId={activeIconId} className="w-3.5 h-3.5 text-[var(--pf-ink-muted)] group-hover:text-[var(--pf-accent-ink)] transition-colors" />
+                        <LayoutGrid className="w-3.5 h-3.5 text-[var(--pf-ink-muted)] group-hover:text-[var(--pf-accent-ink)] transition-colors" />
                       </div>
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5 flex-wrap">
@@ -1749,86 +1528,6 @@ export const TabCardRenderer = React.memo(function TabCardRenderer({
             })}
           </div>
         </div>
-      )}
-
-      {/* Single Portaled Position/Icon Picker (avoids mounting hundreds of hidden <option> nodes per card in Edit Mode) */}
-      {typeof document !== 'undefined' && createPortal(
-        <AnimatePresence>
-          {activePicker && (
-            <div
-              key="edit-picker-backdrop"
-              className="fixed inset-0 z-[120]"
-              onClick={() => setActivePicker(null)}
-            >
-              <MotionPopoverPanel
-                panelRef={pickerListboxRef}
-                role="listbox"
-                ariaLabel={activePicker.type === 'position' ? 'Select card position' : 'Select card container icon'}
-                onClick={(e) => e.stopPropagation()}
-                style={{
-                  top: `${Math.max(8, activePicker.top)}px`,
-                  left: `${Math.max(8, activePicker.left)}px`,
-                }}
-                className="fixed z-[121] min-w-[144px] max-w-[210px] max-h-[240px] overflow-y-auto rounded-[var(--pf-radius-menu)] border border-[var(--pf-border-strong)] bg-[var(--pf-surface)] shadow-2xl p-1"
-              >
-                {activePicker.type === 'position' ? (
-                  Array.from({ length: visibleCards.length }, (_, pIdx) => (
-                    <button
-                      key={pIdx}
-                      type="button"
-                      role="option"
-                      aria-selected={pIdx === activePicker.index}
-                      onClick={() => {
-                        handleMoveCardToPosition(activePicker.cardId, pIdx);
-                        setActivePicker(null);
-                      }}
-                      className={clsx(
-                        'w-full text-left px-2.5 py-1.5 rounded-[var(--pf-radius-sm)] text-xs font-mono font-semibold flex items-center justify-between cursor-pointer transition-colors',
-                        pIdx === activePicker.index
-                          ? 'bg-[var(--pf-accent)] text-white'
-                          : 'text-[var(--pf-ink)] hover:bg-[var(--pf-surface-alt)]'
-                      )}
-                    >
-                      <span>Position #{pIdx + 1}</span>
-                    </button>
-                  ))
-                ) : (
-                  <>
-                    {[
-                      { id: '', label: 'Default' },
-                      { id: 'app_icon', label: 'App Icon' },
-                      ...NON_BRAND_ICON_OPTIONS.map((o) => ({ id: o.id, label: o.label })),
-                    ].map((opt) => {
-                      const isSelected = (activePicker.activeIconId || '') === opt.id;
-                      return (
-                        <button
-                          key={opt.id || 'default'}
-                          type="button"
-                          role="option"
-                          aria-selected={isSelected}
-                          onClick={() => {
-                            handleIconChange(activePicker.cardId, opt.id);
-                            setActivePicker(null);
-                          }}
-                          className={clsx(
-                            'w-full text-left px-2.5 py-1.5 rounded-[var(--pf-radius-sm)] text-xs font-medium flex items-center gap-2 cursor-pointer transition-colors',
-                            isSelected
-                              ? 'bg-[var(--pf-accent)] text-white font-semibold'
-                              : 'text-[var(--pf-ink)] hover:bg-[var(--pf-surface-alt)]'
-                          )}
-                        >
-                          <ContainerIcon iconId={opt.id || undefined} className="w-3.5 h-3.5 shrink-0" />
-                          <span className="truncate">{opt.label}</span>
-                        </button>
-                      );
-                    })}
-                  </>
-                )}
-              </MotionPopoverPanel>
-            </div>
-          )}
-        </AnimatePresence>,
-        document.body
       )}
 
       {/* Floating Touch Drag Pill for Mobile & Tablet Touch Reordering */}

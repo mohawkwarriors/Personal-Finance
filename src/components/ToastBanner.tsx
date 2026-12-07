@@ -19,14 +19,13 @@ interface ToastBannerProps {
 
 export const ToastBanner: React.FC<ToastBannerProps> = ({
   toasts,
-  isEditMode = false,
   onDismiss,
 }) => {
   return (
     <div
       className={clsx(
         'fixed inset-x-3 md:inset-x-auto md:right-6 z-[90] flex flex-col items-center md:items-end gap-2 pointer-events-none',
-        isEditMode ? 'bottom-[136px] md:bottom-20' : 'bottom-20 md:bottom-6'
+        'bottom-20 md:bottom-6'
       )}
       aria-live="polite"
     >

@@ -20,7 +20,6 @@ import clsx from 'clsx';
 import { DisplayDensity } from '../layoutConfig';
 import { AppTabId } from '../types';
 import { PWAInstallButton } from './PWAInstallButton';
-import { BrandIcon } from './BrandIcon';
 import { renderNavTabIcon } from './DesktopSidebar';
 import { SPRING_SNAPPY, EXIT_FAST } from '../lib/motionConfig';
 import { useModalBehavior } from '../hooks/useModalBehavior';
@@ -46,7 +45,6 @@ interface EditModeDockProps {
   navGroups?: SidebarNavGroup[];
   onChangeNavGroups?: (updater: (prev: SidebarNavGroup[]) => SidebarNavGroup[]) => void;
   onResetNavGroups?: () => void;
-  onMatchAllIconsToApp: () => void;
   onDone: () => void;
   sidebarCollapsed?: boolean;
 }
@@ -71,7 +69,6 @@ export const EditModeDock: React.FC<EditModeDockProps> = ({
   navGroups = DEFAULT_SIDEBAR_NAV_GROUPS,
   onChangeNavGroups,
   onResetNavGroups,
-  onMatchAllIconsToApp,
   onDone,
   sidebarCollapsed = false,
 }) => {
@@ -181,17 +178,6 @@ export const EditModeDock: React.FC<EditModeDockProps> = ({
                 <span className="px-1.5 py-0.5 text-[10px] font-semibold rounded bg-[var(--pf-surface)] text-[var(--pf-ink-sec)] tabular-nums">
                   {visibleCount}/{allTabs.length}
                 </span>
-              </button>
-
-              {/* Match All Icons to App Brand Icon */}
-              <button
-                type="button"
-                onClick={onMatchAllIconsToApp}
-                className="pf-pressable hidden lg:flex items-center gap-1.5 px-2.5 py-1.5 rounded-[6px] text-[11px] font-medium border border-[var(--pf-border)] bg-[var(--pf-surface-alt)] hover:border-[var(--pf-border-strong)] text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] transition-colors shrink-0 cursor-pointer"
-                title="Set all card container icons in this tab to match the Application Icon"
-              >
-                <BrandIcon showContainer={false} className="w-3.5 h-3.5 text-[var(--pf-pos-ink)]" />
-                <span>Match Icons</span>
               </button>
 
               <div className="hidden md:flex shrink-0">

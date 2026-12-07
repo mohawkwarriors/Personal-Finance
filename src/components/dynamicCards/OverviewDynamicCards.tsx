@@ -23,11 +23,13 @@ import {
   getEdgeMinMaxLabels,
 } from '../../cardDesignRules';
 import { CardProgressBar, ChartEdgeMinMaxTicks } from '../cards/CardPrimitives';
+import { ChartColorPicker, useChartColor } from '../../lib/chartColorUtils';
 
 interface CardProps {
   cardHeight: CardHeight;
   cardWidth: CardSize;
   layoutDensity?: string;
+  isEditMode?: boolean;
   THEME: {
     bg: string;
     card: string;
@@ -237,7 +239,9 @@ export const BudgetPacingMeterCard: React.FC<CardProps> = ({
   transactions = [],
   isSimpleFinConnected = false,
   totalSpending = 0,
+  isEditMode = false,
 }) => {
+  const { cssColor: spendColor } = useChartColor('ov_budget_pacing_meter', 'purple');
   const padding = getCardPadding(cardHeight, layoutDensity);
   const isH1 = cardHeight === 1;
   const isH2 = cardHeight === 2;
@@ -312,7 +316,17 @@ export const BudgetPacingMeterCard: React.FC<CardProps> = ({
             <Gauge className="w-4 h-4 text-indigo-400" />
           </div>
           <div className="min-w-0 flex-1">
-            <span className={clsx("text-xs md:text-sm font-medium truncate block", THEME.textSecondary)}>Budget Pacing</span>
+            <div className="flex items-center gap-1.5 min-w-0">
+              <span className={clsx("text-xs md:text-sm font-medium truncate", THEME.textSecondary)}>Budget Pacing</span>
+              {isEditMode && (isH3 || isH4) && (
+                <ChartColorPicker
+                  cardId="ov_budget_pacing_meter"
+                  defaultColorId="purple"
+                  label="Budget Pacing"
+                  compact
+                />
+              )}
+            </div>
             {!isH1 && (
               <span className="text-[10px] text-emerald-400 font-medium truncate block">Day {dayOfMonth}/{daysInMonth} ({monthProgress}% elapsed)</span>
             )}
@@ -335,7 +349,7 @@ export const BudgetPacingMeterCard: React.FC<CardProps> = ({
       {isH1 && (
         <div className="space-y-1 my-auto min-w-0">
           <div className="relative w-full">
-            <CardProgressBar pct={spendProgress} color={isOverBudget ? 'var(--pf-neg)' : '#9B82C9'} size="micro" ariaLabel="Monthly budget pacing" />
+            <CardProgressBar pct={spendProgress} color={isOverBudget ? 'var(--pf-neg)' : spendColor} size="micro" ariaLabel="Monthly budget pacing" />
             <div className="absolute top-0 bottom-0 w-0.5 bg-[var(--pf-ochre)] z-10 pointer-events-none" style={{ left: `${monthProgress}%` }} />
           </div>
           <div className="flex justify-between gap-1.5 text-[10px] text-[#A1A1AA] min-w-0 tabular-nums">
@@ -352,7 +366,7 @@ export const BudgetPacingMeterCard: React.FC<CardProps> = ({
             <span className="text-[#A1A1AA] shrink-0 whitespace-nowrap">Target: <strong className="text-[#F4F4F5]">${targetBudget.toLocaleString(undefined, { maximumFractionDigits: 0 })}</strong></span>
           </div>
           <div className="relative w-full">
-            <CardProgressBar pct={spendProgress} color={isOverBudget ? 'var(--pf-neg)' : '#9B82C9'} size="standard" ariaLabel="Monthly budget pacing" />
+            <CardProgressBar pct={spendProgress} color={isOverBudget ? 'var(--pf-neg)' : spendColor} size="standard" ariaLabel="Monthly budget pacing" />
             <div className="absolute top-0 bottom-0 w-0.5 bg-[var(--pf-ochre)] z-10 pointer-events-none" style={{ left: `${monthProgress}%` }} />
           </div>
           <div className="flex justify-between gap-2 text-[10px] text-[#71717A] min-w-0">
@@ -382,7 +396,7 @@ export const BudgetPacingMeterCard: React.FC<CardProps> = ({
                     <YAxis hide />
                     <Tooltip cursor={NORDIC_AREA_CURSOR} content={<CustomTooltip prefix="$" />} />
                     <Area type="monotone" dataKey="budget" name="Budget Pace" stroke="var(--pf-ink-muted)" strokeWidth={CARD_DESIGN_RULES.areaChart.secondaryStrokeWidthPx} strokeDasharray="3 3" fill="transparent" dot={false} isAnimationActive={false} />
-                    <Area type="monotone" dataKey="spend" name="Actual Spend" stroke="#9B82C9" strokeWidth={CARD_DESIGN_RULES.areaChart.primaryStrokeWidthPx} fill="#9B82C9" fillOpacity={CARD_DESIGN_RULES.areaChart.gradientTopOpacity} dot={false} activeDot={getNordicActiveDot('#9B82C9')} isAnimationActive={false} />
+                    <Area type="monotone" dataKey="spend" name="Actual Spend" stroke={spendColor} strokeWidth={CARD_DESIGN_RULES.areaChart.primaryStrokeWidthPx} fill={spendColor} fillOpacity={CARD_DESIGN_RULES.areaChart.gradientTopOpacity} dot={false} activeDot={getNordicActiveDot(spendColor)} isAnimationActive={false} />
                   </AreaChart>
                 </ResponsiveContainer>
               </div>

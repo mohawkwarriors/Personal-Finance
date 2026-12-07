@@ -48,6 +48,7 @@ import {
   computeTransactionHistoryProfile,
   type HistoryWindowProfile,
 } from '../lib/historyWindowUtils';
+import { ChartColorPicker, useChartColor } from '../lib/chartColorUtils';
 import { useModalBehavior } from '../hooks/useModalBehavior';
 import type { LearnedCategoryRule } from './modals/MonthlyExpenseTaggingModal';
 const MonthlyExpenseTaggingModal = React.lazy(() =>
@@ -2685,13 +2686,14 @@ const PayrollEarnerInflowsCard: React.FC<{
   chartData: PayrollEarnerChartDatum[];
   salaryYAxisFormatter: (value: number) => string;
   recentTxDate: string | null;
+  isEditMode?: boolean;
 }> = ({
   cardId,
   cardTitle,
   orgName,
   earnerName,
   isSaahir,
-  themeColor,
+  themeColor: _themeColor,
   badgeClass,
   textAccent,
   padding,
@@ -2704,7 +2706,10 @@ const PayrollEarnerInflowsCard: React.FC<{
   chartData,
   salaryYAxisFormatter,
   recentTxDate,
+  isEditMode = false,
 }) => {
+  const defaultColorId = isSaahir ? 'emerald' : 'purple';
+  const { cssColor: resolvedThemeColor } = useChartColor(cardId, defaultColorId);
   const [hoveredIdx, setHoveredIdx] = React.useState<number | null>(null);
   const [pinnedIdx, setPinnedIdx] = React.useState<number | null>(null);
 
@@ -2744,6 +2749,14 @@ const PayrollEarnerInflowsCard: React.FC<{
           <span className="text-[11px] sm:text-xs md:text-sm font-medium truncate whitespace-nowrap text-[var(--pf-ink-sec)]">
             {cardTitle}
           </span>
+          {isEditMode && !isH1 && (
+            <ChartColorPicker
+              cardId={cardId}
+              defaultColorId={defaultColorId}
+              label={cardTitle}
+              compact
+            />
+          )}
         </div>
         <span className={clsx("hidden @card-std:inline-block text-[10px] font-medium px-2 py-0.5 rounded-full border shrink-0 whitespace-nowrap", badgeClass)}>
           {orgName}
@@ -2783,7 +2796,7 @@ const PayrollEarnerInflowsCard: React.FC<{
           >
             <span
               className="w-1.5 h-1.5 rounded-full shrink-0"
-              style={{ backgroundColor: themeColor }}
+              style={{ backgroundColor: resolvedThemeColor }}
             />
             {activeDatum.fullLabel}
           </span>
@@ -2848,7 +2861,7 @@ const PayrollEarnerInflowsCard: React.FC<{
               <Bar
                 dataKey="amount"
                 name={`${earnerName} Inflow`}
-                fill={themeColor}
+                fill={resolvedThemeColor}
                 radius={UNIFIED_BAR_RADIUS_TUPLE}
                 isAnimationActive={false}
                 onClick={handleBarClick}
@@ -2859,7 +2872,7 @@ const PayrollEarnerInflowsCard: React.FC<{
                   return (
                     <Cell
                       key={`${cardId}_bar_${entry.month}_${idx}`}
-                      fill={themeColor}
+                      fill={resolvedThemeColor}
                       fillOpacity={isDimmed ? 0.34 : 1}
                       stroke={isBarActive ? 'var(--pf-bar-active-stroke)' : 'none'}
                       strokeWidth={isBarActive ? 1 : 0}
@@ -3171,6 +3184,7 @@ export function renderCardComponent(
             { label: 'Debt', amount: liabVal, displayValue: liabVal > 0 ? `-${fmtShort(liabVal)}` : '$0', colorToken: 'var(--pf-neg)' },
           ]}
           ledgerRows={rawBuckets}
+          isEditMode={props.isEditMode}
         />
       );
     }
@@ -3233,6 +3247,7 @@ export function renderCardComponent(
             { label: 'Checking', amount: checkingTotal, displayValue: fmtShort(checkingTotal), colorToken: 'var(--pf-accent)' },
           ]}
           ledgerRows={sortedCash}
+          isEditMode={props.isEditMode}
         />
       );
     }
@@ -3279,6 +3294,7 @@ export function renderCardComponent(
             sharePct: displayTotal > 0 ? ((Number(a.balance) || 0) / displayTotal) * 100 : undefined,
             dotColor: idx === 0 ? 'var(--pf-accent)' : 'var(--pf-pos)',
           }))}
+          isEditMode={props.isEditMode}
         />
       );
     }
@@ -3337,6 +3353,7 @@ export function renderCardComponent(
             { label: 'Roth IRA', amount: rothTotal, displayValue: fmtShort(rothTotal), colorToken: 'var(--pf-accent)' },
           ]}
           ledgerRows={sortedRet}
+          isEditMode={props.isEditMode}
         />
       );
     }
@@ -3640,6 +3657,7 @@ export function renderCardComponent(
           computedNetWorth={computedNetWorth}
           computedTotalAssets={computedTotalAssets}
           computedTotalLiabilities={computedTotalLiabilities}
+          isEditMode={props.isEditMode}
         />
       );
 
@@ -4702,6 +4720,7 @@ export function renderCardComponent(
           chartData={chartData}
           salaryYAxisFormatter={salaryYAxisFormatter}
           recentTxDate={recentEarnerTx?.date || null}
+          isEditMode={props.isEditMode}
         />
       );
     }
@@ -4978,6 +4997,7 @@ export function renderCardComponent(
           transactions={props.transactions}
           isSimpleFinConnected={props.isSimpleFinConnected}
           totalSpending={props.totalSpending}
+          isEditMode={props.isEditMode}
         />
       );
 
@@ -5076,6 +5096,7 @@ export function renderCardComponent(
           accounts={props.accounts}
           transactions={props.transactions}
           isSimpleFinConnected={props.isSimpleFinConnected}
+          isEditMode={props.isEditMode}
         />
       );
 
@@ -5523,6 +5544,7 @@ export function renderCardComponent(
           size={cardWidth}
           layoutDensity={props.layoutDensity}
           THEME={THEME}
+          isEditMode={props.isEditMode}
         />
       ) : null;
 
@@ -5539,6 +5561,7 @@ export function renderCardComponent(
           size={cardWidth}
           layoutDensity={props.layoutDensity}
           THEME={THEME}
+          isEditMode={props.isEditMode}
         />
       ) : null;
 

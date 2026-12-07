@@ -751,7 +751,88 @@ if (hasDynamicLookbackRule) {
   }
 }
 
-console.log(`\nCard Rules Check (${files.length} files scanned | showDots=${statStripShowDots} | mobileSingleColumn=${mobileSingleColumn} | categoryPieMinH=${categoryPieMinHeight} | accountAvail=${showAccountAvailableBalance} | inlineTagging=${forbidTxRowDetailPopup} | txScroll=${allowScrollableTxMonthList} | uniformGraphControls=${forbidAdHocSolidTogglePill} | sankeyNoStretch=${forbidStretchedSankeyAspectRatio} | spendTrendSpotlight=${enableSpendTrendSpotlight} | barGeometry=${hasProportionalBarGeometry} | chartPalette=${hasChartPalette} | areaChart=${hasAreaChartRules} | twoTierType=${hasTypographyScaleRule} | topRightTimeframes=${topRightTimeframePlacement} | radius=${hasRadiusRules ? `G2-B(${expectedCardRadiusPx}->${expectedG2CardRadiusPx}/pill${symmetricCardPadding ? '|sym14' : ''})` : 'legacy'} | dynamicLookback=${hasDynamicLookbackRule} | motion=${hasMotionRules})`);
+// Rule V: Verify Per-Graph Color Customization Contract (`CARD_DESIGN_RULES.chartPalette.graphColorCustomization`)
+const hasGraphColorCustomization = /graphColorCustomization:\s*\{[\s\S]*?enabledInEditMode:\s*true/.test(rulesSrc);
+if (hasGraphColorCustomization) {
+  const colorUtilsPath = path.join(ROOT, 'src', 'lib', 'chartColorUtils.tsx');
+  if (!fs.existsSync(colorUtilsPath)) {
+    addViolation(
+      RULES_FILE,
+      1,
+      'GRAPH_COLOR_CUSTOMIZATION',
+      'CARD_DESIGN_RULES.chartPalette.graphColorCustomization is enabled, so src/lib/chartColorUtils.tsx must exist.'
+    );
+  } else {
+    const colorUtilsSrc = fs.readFileSync(colorUtilsPath, 'utf8');
+    const requiredUtilsTokens = [
+      'createPortal(',
+      'rounded-[var(--pf-radius-menu)]',
+      'rounded-full',
+      'finance_chart_colors',
+      '/api/account-settings',
+    ];
+    for (const token of requiredUtilsTokens) {
+      if (!colorUtilsSrc.includes(token)) {
+        addViolation(
+          colorUtilsPath,
+          1,
+          'GRAPH_COLOR_CUSTOMIZATION',
+          `chartColorUtils.tsx must include "${token}" for portaled G2 popover and persistent color sync.`
+        );
+      }
+    }
+  }
+
+  const themeCssPath = path.join(ROOT, 'src', 'index.css');
+  const themeCssSrc = fs.readFileSync(themeCssPath, 'utf8');
+  const chartColorTokens = [
+    '--pf-chart-emerald',
+    '--pf-chart-blue',
+    '--pf-chart-indigo',
+    '--pf-chart-purple',
+    '--pf-chart-cyan',
+    '--pf-chart-teal',
+    '--pf-chart-ochre',
+    '--pf-chart-coral',
+  ];
+  for (const cssVar of chartColorTokens) {
+    const matches = themeCssSrc.match(new RegExp(`${cssVar}\\s*:`, 'g')) || [];
+    if (matches.length < 2) {
+      addViolation(
+        themeCssPath,
+        1,
+        'GRAPH_COLOR_CUSTOMIZATION',
+        `src/index.css must declare ${cssVar} in both dark and light theme blocks (found ${matches.length}).`
+      );
+    }
+  }
+
+  const plottingUtilsPath = path.join(ROOT, 'src', 'lib', 'chartPlottingUtils.tsx');
+  const plottingUtilsSrc = fs.readFileSync(plottingUtilsPath, 'utf8');
+  if (!plottingUtilsSrc.includes('ChartColorPicker')) {
+    addViolation(
+      plottingUtilsPath,
+      1,
+      'GRAPH_COLOR_CUSTOMIZATION',
+      'chartPlottingUtils.tsx must render ChartColorPicker inside PlotGranularityBar.'
+    );
+  }
+
+  for (const hookFile of ['TrendChartCards.tsx', 'AccountHistoryDeepDiveCard.tsx', 'WealthStatTelemetryCard.tsx']) {
+    const fullPath = path.join(DYNAMIC_DIR, hookFile);
+    const src = fs.readFileSync(fullPath, 'utf8');
+    if (!src.includes('useChartColor')) {
+      addViolation(
+        fullPath,
+        1,
+        'GRAPH_COLOR_CUSTOMIZATION',
+        `${hookFile} must bind graph series colors via useChartColor.`
+      );
+    }
+  }
+}
+
+console.log(`\nCard Rules Check (${files.length} files scanned | showDots=${statStripShowDots} | mobileSingleColumn=${mobileSingleColumn} | categoryPieMinH=${categoryPieMinHeight} | accountAvail=${showAccountAvailableBalance} | inlineTagging=${forbidTxRowDetailPopup} | txScroll=${allowScrollableTxMonthList} | uniformGraphControls=${forbidAdHocSolidTogglePill} | sankeyNoStretch=${forbidStretchedSankeyAspectRatio} | spendTrendSpotlight=${enableSpendTrendSpotlight} | barGeometry=${hasProportionalBarGeometry} | chartPalette=${hasChartPalette} | areaChart=${hasAreaChartRules} | twoTierType=${hasTypographyScaleRule} | topRightTimeframes=${topRightTimeframePlacement} | radius=${hasRadiusRules ? `G2-B(${expectedCardRadiusPx}->${expectedG2CardRadiusPx}/pill${symmetricCardPadding ? '|sym14' : ''})` : 'legacy'} | dynamicLookback=${hasDynamicLookbackRule} | motion=${hasMotionRules} | graphColorCustomization=${hasGraphColorCustomization})`);
 console.log(`  Violations: ${violations.length}`);
 if (warnings.length > 0) {
   console.log(`  Warnings:   ${warnings.length}`);

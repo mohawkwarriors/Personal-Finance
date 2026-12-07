@@ -24,6 +24,19 @@ export type NormalizedDensity = 'compact' | 'comfortable' | 'spacious';
 
 export const CARD_DESIGN_RULES = {
   /**
+   * Default card spacing and row cadence (halfway between compact and previous comfortable
+   * spacing while keeping symmetric 14x14px card padding for Option B G2 squircle corners).
+   */
+  spacing: {
+    defaultDensity: 'comfortable' as const,
+    mobileGridGapPx: 11,
+    desktopGridGapPx: 16,
+    desktopBaseRowPx: 108,
+    desktopEditBaseRowPx: 148,
+    desktopHeightsPx: [108, 232, 356, 480] as const,
+  },
+
+  /**
    * Real rendered card width breakpoints (px) for `@container/card`:
    * - micro    (< 220px): Mobile 2-up H1 tiles (~168px on 375px iPhone)
    * - narrow   (220–339px): 1024px 1/3 (~226px), 1280px 1/3 (~312px), 768px 1/2 (~328px)
@@ -127,7 +140,7 @@ export const CARD_DESIGN_RULES = {
     forbidStretchedSankeyAspectRatio: true,
     h1MinHeightPx: {
       compact: 96,
-      comfortable: 108,
+      comfortable: 102,
       spacious: 124,
     },
   },
@@ -363,6 +376,12 @@ export const CARD_DESIGN_RULES = {
     ghost: 'var(--pf-bar-ghost)',
     grid: 'var(--pf-border)',
     axisTick: 'var(--pf-ink-muted)',
+    graphColorCustomization: {
+      enabledInEditMode: true,
+      storageKey: 'finance_chart_colors',
+      paletteSize: 8,
+      portalPopover: true,
+    },
   },
 
   /**
@@ -612,14 +631,14 @@ export function getCardRowBudget(
       ? [100, 214, 328, 442][height - 1]
       : density === 'spacious'
         ? [130, 284, 438, 592][height - 1]
-        : [115, 250, 385, 520][height - 1];
+        : [108, 232, 356, 480][height - 1];
 
-  const verticalPadding = density === 'compact' ? 24 : density === 'spacious' ? 36 : 32;
+  const verticalPadding = density === 'compact' ? 24 : density === 'spacious' ? 36 : 28;
   const headerReserve = 32;
-  const heroReserve = options?.hasHero ? (density === 'compact' ? 36 : 44) : 0;
-  const stripReserve = options?.hasSummaryStrip ? (density === 'compact' ? 54 : 62) : 0;
+  const heroReserve = options?.hasHero ? (density === 'compact' ? 36 : density === 'spacious' ? 44 : 40) : 0;
+  const stripReserve = options?.hasSummaryStrip ? (density === 'compact' ? 54 : density === 'spacious' ? 62 : 58) : 0;
   const footerReserve = options?.hasFooter ? 24 : 0;
-  const rowStep = options?.rowHeightPx ?? (density === 'compact' ? 36 : 42);
+  const rowStep = options?.rowHeightPx ?? (density === 'compact' ? 36 : density === 'spacious' ? 42 : 39);
 
   const available = totalHeight - verticalPadding - headerReserve - heroReserve - stripReserve - footerReserve;
   return Math.max(1, Math.floor(available / rowStep));

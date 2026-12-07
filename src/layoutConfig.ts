@@ -47,7 +47,7 @@ export function getKpiAmountOffsetClass(densityInput?: string): string {
   const density = normalizeDensity(densityInput);
   if (density === 'compact') return 'mt-1.5 sm:mt-1.5';
   if (density === 'spacious') return 'mt-2.5 sm:mt-3';
-  return 'mt-2 sm:mt-2.5';
+  return 'mt-[7px] sm:mt-2';
 }
 
 export type KpiHeroTier = 'summary' | 'account';
@@ -246,10 +246,10 @@ export const DEFAULT_CARD_SIZES: Record<CardId, CardSize> = {
 };
 
 // Default heights:
-// 1 = ~115px (matches the basic net worth stat card)
-// 2 = ~250px (2x unit + 20px grid gap)
-// 3 = ~385px (3x unit + 2x 20px grid gaps)
-// 4 = ~520px (4x unit + 3x 20px grid gaps)
+// 1 = ~108px (matches the basic net worth stat card)
+// 2 = ~232px (2x unit + 16px grid gap)
+// 3 = ~356px (3x unit + 2x 16px grid gaps)
+// 4 = ~480px (4x unit + 3x 16px grid gaps)
 export const DEFAULT_CARD_HEIGHTS: Record<CardId, CardHeight> = {
   // Overview Tab Cards
   ov_stat_networth: 1,
@@ -435,18 +435,18 @@ export function getCardHeightPx(height: CardHeight, densityInput?: string): numb
         return 438;
     }
   }
-  // 'comfortable' (default): 115px base row + 20px gap (sm:gap-5)
+  // 'comfortable' (default): 108px base row + 16px gap (sm:gap-4)
   switch (height) {
     case 1:
-      return 115;
+      return 108;
     case 2:
-      return 250;
+      return 232;
     case 3:
-      return 385;
+      return 356;
     case 4:
-      return 520;
+      return 480;
     default:
-      return 385;
+      return 356;
   }
 }
 
@@ -1838,11 +1838,8 @@ export function parseLayoutConfigObject(parsed: any): LayoutConfig {
         }
       }
 
-      // Merge layout density
-      const rawDensity = parsed[tabKey].layoutDensity;
-      const layoutDensity = ['compact', 'comfortable', 'spacious', 'dense', 'standard'].includes(rawDensity)
-        ? normalizeDensity(rawDensity)
-        : normalizeDensity(DEFAULT_LAYOUT[tabKey]?.layoutDensity);
+      // Unify persisted layout density onto the default comfortable spacing
+      const layoutDensity: DisplayDensity = 'comfortable';
 
       merged[tabKey] = {
         cardOrder: validSavedOrder,

@@ -448,9 +448,9 @@ export const EmergencyRunwayCard: React.FC<CardProps> = ({ cardHeight, layoutDen
       </div>
 
       {/* Band 2: Canonical Top-Left Hero Runway */}
-      <div className={clsx(getKpiAmountOffsetClass(layoutDensity), "flex items-baseline justify-between gap-2 shrink-0 min-w-0")}>
+      <div className={clsx(isH1 ? "mt-1" : getKpiAmountOffsetClass(layoutDensity), "flex items-baseline justify-between gap-2 shrink-0 min-w-0")}>
         <div className="inline-flex items-baseline gap-1 min-w-0">
-          <span className={clsx(getKpiHeroSizeClass(cardHeight), "kpi-hero font-semibold text-[var(--pf-ink)]")}>
+          <span className={clsx(getKpiHeroSizeClass(cardHeight), "kpi-hero font-semibold text-[var(--pf-ink)] leading-none")}>
             {runwayMonths > 90 ? '99+' : runwayMonths}
           </span>
           <span className="text-[11px] sm:text-xs font-medium text-[var(--pf-ink-muted)]">Mo</span>

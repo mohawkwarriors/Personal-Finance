@@ -33,6 +33,7 @@ import {
   useStableGradientId,
   AccountSnapshotPoint
 } from '../../lib/chartPlottingUtils';
+import { useChartColor, type GraphColorId } from '../../lib/chartColorUtils';
 import { getAccountCategory, getAccountOwnership, AccountClassificationMap, AccountOwnershipMap } from '../../lib/accountClassification';
 import { SegmentedPillControl } from '../SegmentedPillControl';
 import { OwnerBadge, ChartEdgeMinMaxTicks, NordicDateChipTooltip } from '../cards/CardPrimitives';
@@ -254,22 +255,24 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
       : null;
 
   const stableGradPrefix = useStableGradientId(`grad_${cardId}`);
-  let themeStroke = '#64B88E'; // Nordic Sage for cash
+  let defaultColorId: GraphColorId = 'emerald';
   let gradientId = `${stableGradPrefix}_cash`;
   let Icon = Banknote;
   let categoryLabel = 'Cash';
 
   if (isRetirement) {
-    themeStroke = '#9B82C9'; // Nordic Lavender for retirement
+    defaultColorId = 'purple';
     gradientId = `${stableGradPrefix}_ret`;
     Icon = PiggyBank;
     categoryLabel = 'Retirement';
   } else if (isInvestment) {
-    themeStroke = '#5C9CE6'; // Nordic Steel Blue for taxable investments
+    defaultColorId = 'blue';
     gradientId = `${stableGradPrefix}_inv`;
     Icon = LineChart;
     categoryLabel = 'Investment';
   }
+
+  const { cssColor: themeStroke } = useChartColor(cardId, defaultColorId);
 
   // Profile growth style for curve calculation
   const growthProfile = isRetirement ? 'moderate' : isInvestment ? 'aggressive' : 'cash';
@@ -612,13 +615,16 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
         document.body
       )}
 
-      {/* Plotting Resolution Granularity Control (Appears when settings is toggled on) */}
+      {/* Plotting Resolution Granularity & Color Control (Appears when settings is toggled on) */}
       {isEditMode && !isH1 && (
         <PlotGranularityBar
           className="mt-1.5 animate-fadeIn shrink-0"
           granularity={granularity}
           onChange={handleSelectGranularity}
           themeColor={isRetirement ? 'indigo' : isInvestment ? 'blue' : 'emerald'}
+          colorCardId={cardId}
+          defaultColorId={defaultColorId}
+          colorLabel={cardTitle}
         />
       )}
 

@@ -71,6 +71,17 @@
   --pf-owner-joint-bg: rgba(124, 133, 201, 0.22);
   --pf-owner-joint-border: rgba(124, 133, 201, 0.36);
 
+  /* Per-Graph Customizable Nordic Palette (matches OWNERSHIP_COLOR_PALETTE dark solids) */
+  --pf-chart-emerald: #64B88E;
+  --pf-chart-blue: #5C9CE6;
+  --pf-chart-indigo: #7C85C9;
+  --pf-chart-purple: #9B82C9;
+  --pf-chart-cyan: #68B0D8;
+  --pf-chart-teal: #4FA8A6;
+  --pf-chart-ochre: #D9A760;
+  --pf-chart-coral: #E07A70;
+  --pf-chart-on-swatch: #0B0E11;
+
   --pf-active-bg: #292E33;
   --pf-active-ink: #FFFFFF;
   --pf-chart-benchmark: #636D7A;
@@ -181,6 +192,17 @@
   --pf-owner-joint-ink: #4A529B;
   --pf-owner-joint-bg: rgba(91, 100, 176, 0.15);
   --pf-owner-joint-border: rgba(91, 100, 176, 0.30);
+
+  /* Per-Graph Customizable Nordic Palette (matches OWNERSHIP_COLOR_PALETTE light solids) */
+  --pf-chart-emerald: #1E6B47;
+  --pf-chart-blue: #2563EB;
+  --pf-chart-indigo: #5B64B0;
+  --pf-chart-purple: #6D4C9E;
+  --pf-chart-cyan: #0284C7;
+  --pf-chart-teal: #0E7490;
+  --pf-chart-ochre: #A36F22;
+  --pf-chart-coral: #B0352B;
+  --pf-chart-on-swatch: #FFFFFF;
 
   --pf-active-bg: rgba(15, 23, 42, 0.06);
   --pf-active-ink: #0F172A;

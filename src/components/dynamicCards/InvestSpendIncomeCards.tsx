@@ -11,11 +11,13 @@ import { CardMetricStrip, CardProgressBar, CardSegmentedBar, UNIFIED_CHART_GRID_
 import { CardCategoryBreakdown, CategoryBreakdownItem } from '../cards/CardCategoryBreakdown';
 import { cleanTransactionName, isTrueIncomeTransaction, isEligibleSpendTransaction, resolveTransactionCategory, calculateTrailingYearMonthlyBurn } from '../../lib/transactionUtils';
 import { getAccountCategory, getRealBankAssets } from '../../lib/accountClassification';
+import { ChartColorPicker, useChartColor } from '../../lib/chartColorUtils';
 
 interface CardProps {
   cardHeight: CardHeight;
   cardWidth: CardSize;
   layoutDensity?: string;
+  isEditMode?: boolean;
   THEME: {
     bg: string;
     card: string;
@@ -188,11 +190,13 @@ export const AssetAllocationTargetsCard: React.FC<CardProps> = ({
 export const DividendCalendarCard: React.FC<CardProps> = ({
   cardHeight,
   layoutDensity,
+  isEditMode = false,
   THEME,
   transactions = [],
   isSimpleFinConnected = false,
 }) => {
   const padding = getCardPadding(cardHeight, layoutDensity);
+  const { cssColor: divColor } = useChartColor('inv_dividend_calendar', 'ochre');
   const isH1 = cardHeight === 1;
   const isH2 = cardHeight === 2;
   const isH3 = cardHeight === 3;
@@ -229,14 +233,24 @@ export const DividendCalendarCard: React.FC<CardProps> = ({
 
   return (
     <div className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2 min-w-0">
+      <div className="flex items-center justify-between gap-2 min-w-0">
+        <div className="flex items-center gap-2 min-w-0 flex-1">
           <div className="w-7 h-7 rounded-full bg-amber-500/10 flex items-center justify-center shrink-0">
             <Calendar className="w-4 h-4 text-amber-400" />
           </div>
-          <div>
-            <span className={clsx("text-xs md:text-sm font-medium truncate block", THEME.textSecondary)}>Dividend Calendar</span>
-            <span className="text-[10px] text-amber-400 font-medium">
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <span className={clsx("text-xs md:text-sm font-medium truncate block", THEME.textSecondary)}>Dividend Calendar</span>
+              {isEditMode && (isH3 || isH4) && (
+                <ChartColorPicker
+                  cardId="inv_dividend_calendar"
+                  defaultColorId="ochre"
+                  label="Dividend Calendar"
+                  compact
+                />
+              )}
+            </div>
+            <span className="text-[10px] text-amber-400 font-medium block truncate">
               {isSimpleFinConnected ? `${divTxs.length} verified payouts` : 'Next: Oct 15 ($142.50)'}
             </span>
           </div>
@@ -280,7 +294,7 @@ export const DividendCalendarCard: React.FC<CardProps> = ({
                 <XAxis dataKey="q" tick={{ fill: 'var(--pf-ink-muted)', fontSize: 10 }} axisLine={false} tickLine={false} />
                 <YAxis width={42} tickCount={4} tick={{ fill: 'var(--pf-ink-muted)', fontSize: 9 }} tickFormatter={(v) => `$${v}`} axisLine={false} tickLine={false} />
                 <Tooltip cursor={false} content={<CustomTooltip prefix="$" />} />
-                <Bar dataKey="amount" name="Dividends" fill="var(--pf-ochre)" radius={UNIFIED_BAR_RADIUS_TUPLE} activeBar isAnimationActive={false} />
+                <Bar dataKey="amount" name="Dividends" fill={divColor} radius={UNIFIED_BAR_RADIUS_TUPLE} activeBar isAnimationActive={false} />
               </BarChart>
             </ResponsiveContainer>
           </div>

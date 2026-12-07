@@ -37,6 +37,7 @@ import { useModalBehavior } from '../../hooks/useModalBehavior';
 import { GraphToggleChip, SegmentedPillControl } from '../SegmentedPillControl';
 import { useChartReplayWave } from '../../lib/motionConfig';
 import { CollapsibleTray } from '../MotionPrimitives';
+import { ChartColorPicker, useChartColor } from '../../lib/chartColorUtils';
 
 const TF_OPTIONS = STANDARD_TREND_TIMEFRAME_OPTIONS;
 
@@ -316,6 +317,7 @@ interface AssetsLiabilitiesHistoryCardProps extends CommonProps {
 
 export const AssetsLiabilitiesHistoryCard: React.FC<AssetsLiabilitiesHistoryCardProps> = React.memo(function AssetsLiabilitiesHistoryCard(props) {
   const { cardHeight, THEME, accountsList, classifications, isSimpleFinConnected, padding, isH1, getTitle, rentalProperties = [] } = props;
+  const { cssColor: assetsColor } = useChartColor('nw_assets_liabilities_history', 'emerald');
   const chartReplayWave = useChartReplayWave(props.netWorthTimeframe);
 
   const hasLiveAccounts = accountsList.length > 0;
@@ -434,16 +436,24 @@ export const AssetsLiabilitiesHistoryCard: React.FC<AssetsLiabilitiesHistoryCard
 
             {/* Account Settings Overlay Dropdown Select Box (Only visible when Settings is on) */}
             {props.isEditMode && !isH1 && (
-              <GraphAccountFilterPortal
-                title="Display Accounts"
-                buttonTitle="Choose displayed accounts"
-                candidateAccounts={candidateAccounts}
-                selectedIds={selectedIds}
-                toggleAccount={toggleAccount}
-                selectAll={selectAll}
-                selectNone={selectNone}
-                showNegativeColor={true}
-              />
+              <>
+                <GraphAccountFilterPortal
+                  title="Display Accounts"
+                  buttonTitle="Choose displayed accounts"
+                  candidateAccounts={candidateAccounts}
+                  selectedIds={selectedIds}
+                  toggleAccount={toggleAccount}
+                  selectAll={selectAll}
+                  selectNone={selectNone}
+                  showNegativeColor={true}
+                />
+                <ChartColorPicker
+                  cardId="nw_assets_liabilities_history"
+                  defaultColorId="emerald"
+                  label="Assets & Liabilities"
+                  compact
+                />
+              </>
             )}
           </div>
 
@@ -463,7 +473,7 @@ export const AssetsLiabilitiesHistoryCard: React.FC<AssetsLiabilitiesHistoryCard
         {!isH1 && (
           <div className="flex items-center gap-3 text-xs min-w-0 overflow-hidden">
             <span className="flex items-center gap-1 truncate">
-              <span className="w-2 h-2 rounded-full bg-[var(--pf-pos)] shrink-0" />
+              <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: assetsColor }} />
               <span className="truncate">Assets (${(activeAssetsTotal / 1000).toFixed(1)}k)</span>
             </span>
             <span className="flex items-center gap-1 truncate">
@@ -505,7 +515,7 @@ export const AssetsLiabilitiesHistoryCard: React.FC<AssetsLiabilitiesHistoryCard
               />
               <Bar
                 dataKey="assets"
-                fill="var(--pf-pos)"
+                fill={assetsColor}
                 radius={UNIFIED_BAR_RADIUS_TUPLE}
                 activeBar
                 isAnimationActive={false}
@@ -553,6 +563,7 @@ export const CashMonthlyTrendCard: React.FC<CashMonthlyTrendCardProps> = React.m
   const [granularity, setGranularity] = useState<PlotGranularity>(() => {
     return getSavedPlotGranularity('cash_monthly_trend', 'monthly');
   });
+  const { cssColor: cashStroke } = useChartColor('cash_monthly_trend', 'emerald');
   const cashGradId = useStableGradientId('cashGradientDynamic');
 
   useEffect(() => {
@@ -765,6 +776,9 @@ export const CashMonthlyTrendCard: React.FC<CashMonthlyTrendCardProps> = React.m
         <PlotGranularityBar
           granularity={granularity}
           onChange={handleSelectGranularity}
+          colorCardId="cash_monthly_trend"
+          defaultColorId="emerald"
+          colorLabel="Monthly Cash Balance"
           className="mb-2 shrink-0"
         />
       )}
@@ -811,8 +825,8 @@ export const CashMonthlyTrendCard: React.FC<CashMonthlyTrendCardProps> = React.m
             >
               <defs>
                 <linearGradient id={cashGradId} x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="var(--pf-pos)" stopOpacity={CARD_DESIGN_RULES.areaChart.gradientTopOpacity} />
-                  <stop offset="100%" stopColor="var(--pf-pos)" stopOpacity={CARD_DESIGN_RULES.areaChart.gradientBottomOpacity} />
+                  <stop offset="0%" stopColor={cashStroke} stopOpacity={CARD_DESIGN_RULES.areaChart.gradientTopOpacity} />
+                  <stop offset="100%" stopColor={cashStroke} stopOpacity={CARD_DESIGN_RULES.areaChart.gradientBottomOpacity} />
                 </linearGradient>
               </defs>
               <XAxis dataKey={granularity === 'monthly' ? 'month' : 'label'} stroke="var(--pf-border)" tick={{ fill: 'var(--pf-ink-muted)', fontSize: 10 }} axisLine={false} tickLine={false} minTickGap={22} />
@@ -824,13 +838,13 @@ export const CashMonthlyTrendCard: React.FC<CashMonthlyTrendCardProps> = React.m
               <Area
                 type="monotone"
                 dataKey="amount"
-                stroke="var(--pf-pos)"
+                stroke={cashStroke}
                 strokeWidth={CARD_DESIGN_RULES.areaChart.primaryStrokeWidthPx}
                 fillOpacity={1}
                 fill={`url(#${cashGradId})`}
                 isAnimationActive={false}
                 dot={false}
-                activeDot={getNordicActiveDot('var(--pf-pos)')}
+                activeDot={getNordicActiveDot(cashStroke)}
               />
             </AreaChart>
           </ResponsiveContainer>
@@ -871,6 +885,7 @@ export const InvestPortfolioTrendCard: React.FC<InvestPortfolioTrendCardProps> =
   const [granularity, setGranularity] = useState<PlotGranularity>(() => {
     return getSavedPlotGranularity('inv_portfolio_trend', 'monthly');
   });
+  const { cssColor: invStroke } = useChartColor('inv_portfolio_trend', 'emerald');
   const invTotalGradId = useStableGradientId('invNonRetTotalGradDynamic');
   const invSaahirGradId = useStableGradientId('invNonRetSaahirGradDynamic');
   const invYasmeenGradId = useStableGradientId('invNonRetYasmeenGradDynamic');
@@ -1099,6 +1114,9 @@ export const InvestPortfolioTrendCard: React.FC<InvestPortfolioTrendCardProps> =
         <PlotGranularityBar
           granularity={granularity}
           onChange={handleSelectGranularity}
+          colorCardId="inv_portfolio_trend"
+          defaultColorId="emerald"
+          colorLabel="Investments Portfolio"
           className="mb-2 shrink-0"
         />
       )}
@@ -1151,8 +1169,8 @@ export const InvestPortfolioTrendCard: React.FC<InvestPortfolioTrendCardProps> =
             >
               <defs>
                 <linearGradient id={invTotalGradId} x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="var(--pf-pos)" stopOpacity={CARD_DESIGN_RULES.areaChart.gradientTopOpacity} />
-                  <stop offset="100%" stopColor="var(--pf-pos)" stopOpacity={CARD_DESIGN_RULES.areaChart.gradientBottomOpacity} />
+                  <stop offset="0%" stopColor={invStroke} stopOpacity={CARD_DESIGN_RULES.areaChart.gradientTopOpacity} />
+                  <stop offset="100%" stopColor={invStroke} stopOpacity={CARD_DESIGN_RULES.areaChart.gradientBottomOpacity} />
                 </linearGradient>
                 <linearGradient id={invSaahirGradId} x1="0" y1="0" x2="0" y2="1">
                   <stop offset="0%" stopColor="var(--pf-owner-saahir)" stopOpacity={CARD_DESIGN_RULES.areaChart.gradientTopOpacity} />
@@ -1183,12 +1201,12 @@ export const InvestPortfolioTrendCard: React.FC<InvestPortfolioTrendCardProps> =
                   type="monotone"
                   dataKey="total"
                   name="Total Investments"
-                  stroke="var(--pf-pos)"
+                  stroke={invStroke}
                   strokeWidth={CARD_DESIGN_RULES.areaChart.primaryStrokeWidthPx}
                   fill={`url(#${invTotalGradId})`}
                   isAnimationActive={false}
                   dot={false}
-                  activeDot={getNordicActiveDot('var(--pf-pos)')}
+                  activeDot={getNordicActiveDot(invStroke)}
                 />
               ) : (
                 <>
@@ -1303,6 +1321,7 @@ export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProp
   const [granularity, setGranularity] = useState<PlotGranularity>(() => {
     return getSavedPlotGranularity('inv_retirement_bento', 'monthly');
   });
+  const { cssColor: retStroke } = useChartColor('inv_retirement_bento', 'purple');
   const retTotalGradId = useStableGradientId('invRetTotalGradDynamic');
   const retEmpGradId = useStableGradientId('invRetEmployerGradDynamic');
   const retRothGradId = useStableGradientId('invRetRothGradDynamic');
@@ -1543,12 +1562,15 @@ export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProp
         </div>
       </CollapsibleTray>
 
-      {/* Plotting Resolution Granularity Selector when Settings is ON */}
+      {/* Plotting Resolution Granularity & Color Control when Settings is ON */}
       {props.isEditMode && !isH1 && (
         <PlotGranularityBar
           granularity={granularity}
           onChange={handleSelectGranularity}
           themeColor="indigo"
+          colorCardId="inv_retirement_bento"
+          defaultColorId="purple"
+          colorLabel="Retirement Trend"
           className="mb-2 shrink-0"
         />
       )}
@@ -1586,12 +1608,12 @@ export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProp
             >
               <defs>
                 <linearGradient id={retTotalGradId} x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#9B82C9" stopOpacity={CARD_DESIGN_RULES.areaChart.gradientTopOpacity} />
-                  <stop offset="100%" stopColor="#9B82C9" stopOpacity={CARD_DESIGN_RULES.areaChart.gradientBottomOpacity} />
+                  <stop offset="0%" stopColor={retStroke} stopOpacity={CARD_DESIGN_RULES.areaChart.gradientTopOpacity} />
+                  <stop offset="100%" stopColor={retStroke} stopOpacity={CARD_DESIGN_RULES.areaChart.gradientBottomOpacity} />
                 </linearGradient>
                 <linearGradient id={retEmpGradId} x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#9B82C9" stopOpacity={CARD_DESIGN_RULES.areaChart.gradientTopOpacity} />
-                  <stop offset="100%" stopColor="#9B82C9" stopOpacity={CARD_DESIGN_RULES.areaChart.gradientBottomOpacity} />
+                  <stop offset="0%" stopColor={retStroke} stopOpacity={CARD_DESIGN_RULES.areaChart.gradientTopOpacity} />
+                  <stop offset="100%" stopColor={retStroke} stopOpacity={CARD_DESIGN_RULES.areaChart.gradientBottomOpacity} />
                 </linearGradient>
                 <linearGradient id={retRothGradId} x1="0" y1="0" x2="0" y2="1">
                   <stop offset="0%" stopColor="var(--pf-pos)" stopOpacity={CARD_DESIGN_RULES.areaChart.gradientTopOpacity} />
@@ -1614,12 +1636,12 @@ export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProp
                   type="monotone"
                   dataKey="total"
                   name="Total Retirement"
-                  stroke="#9B82C9"
+                  stroke={retStroke}
                   strokeWidth={CARD_DESIGN_RULES.areaChart.primaryStrokeWidthPx}
                   fill={`url(#${retTotalGradId})`}
                   isAnimationActive={false}
                   dot={false}
-                  activeDot={getNordicActiveDot('#9B82C9')}
+                  activeDot={getNordicActiveDot(retStroke)}
                 />
               ) : (
                 <>
@@ -1627,12 +1649,12 @@ export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProp
                     type="monotone"
                     dataKey="employerPlans"
                     name={`Employer Plans ($${(currentEmp/1000).toFixed(1)}k)`}
-                    stroke="#9B82C9"
+                    stroke={retStroke}
                     strokeWidth={CARD_DESIGN_RULES.areaChart.secondaryStrokeWidthPx}
                     fill={`url(#${retEmpGradId})`}
                     isAnimationActive={false}
                     dot={false}
-                    activeDot={getNordicActiveDot('#9B82C9')}
+                    activeDot={getNordicActiveDot(retStroke)}
                   />
                   <Area
                     type="monotone"
@@ -1669,6 +1691,7 @@ export interface RetirementProjectionCardProps extends CommonProps {
 
 export const RetirementProjectionCard: React.FC<RetirementProjectionCardProps> = React.memo(function RetirementProjectionCard(props) {
   const { cardHeight, THEME, padding, isH1 } = props;
+  const { cssColor: projStroke } = useChartColor('inv_retirement_projection', 'ochre');
   const [isOptionsOpen, setIsOptionsOpen] = useState(false);
   const retProjNestGradId = useStableGradientId('invRetProjNestGrad');
   const retProjContribGradId = useStableGradientId('invRetProjContribGrad');
@@ -1694,6 +1717,14 @@ export const RetirementProjectionCard: React.FC<RetirementProjectionCardProps> =
         <div className="flex items-center justify-between gap-2 min-w-0">
           <div className="flex items-center gap-1.5 min-w-0 flex-1">
             <h2 className={getCardHeaderTitleClass(cardHeight)}>Retirement Projection</h2>
+            {props.isEditMode && !isH1 && (
+              <ChartColorPicker
+                cardId="inv_retirement_projection"
+                defaultColorId="ochre"
+                label="Retirement Projection"
+                compact
+              />
+            )}
             <span className={clsx(
               isH1 ? "hidden @card-narrow:inline-flex" : "hidden @card-wide:inline-flex",
               "text-[10px] font-medium px-2 py-0.5 rounded-full bg-[var(--pf-surface-alt)] text-[var(--pf-ink-sec)] border border-[var(--pf-border)] tabular-nums shrink-0"
@@ -1806,8 +1837,8 @@ export const RetirementProjectionCard: React.FC<RetirementProjectionCardProps> =
                 <AreaChart data={props.retirementProjectionData} margin={{ top: 8, right: 2, left: 2, bottom: 0 }}>
                   <defs>
                     <linearGradient id={retProjNestGradId} x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="var(--pf-ochre)" stopOpacity={CARD_DESIGN_RULES.areaChart.gradientTopOpacity} />
-                      <stop offset="100%" stopColor="var(--pf-ochre)" stopOpacity={CARD_DESIGN_RULES.areaChart.gradientBottomOpacity} />
+                      <stop offset="0%" stopColor={projStroke} stopOpacity={CARD_DESIGN_RULES.areaChart.gradientTopOpacity} />
+                      <stop offset="100%" stopColor={projStroke} stopOpacity={CARD_DESIGN_RULES.areaChart.gradientBottomOpacity} />
                     </linearGradient>
                     <linearGradient id={retProjContribGradId} x1="0" y1="0" x2="0" y2="1">
                       <stop offset="0%" stopColor="#9B82C9" stopOpacity={CARD_DESIGN_RULES.areaChart.gradientTopOpacity} />
@@ -1825,12 +1856,12 @@ export const RetirementProjectionCard: React.FC<RetirementProjectionCardProps> =
                     type="monotone"
                     dataKey="balance"
                     name="Projected Nest Egg"
-                    stroke="var(--pf-ochre)"
+                    stroke={projStroke}
                     strokeWidth={CARD_DESIGN_RULES.areaChart.primaryStrokeWidthPx}
                     fill={`url(#${retProjNestGradId})`}
                     isAnimationActive={false}
                     dot={false}
-                    activeDot={getNordicActiveDot('var(--pf-ochre)')}
+                    activeDot={getNordicActiveDot(projStroke)}
                   />
                   <Area
                     type="monotone"
