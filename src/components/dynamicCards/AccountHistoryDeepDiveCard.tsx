@@ -636,10 +636,10 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
             animate
             instant={Boolean(scrubPoint)}
             compactLargeOnMobile
-            className="text-base @card-std:text-xl font-semibold text-[var(--pf-ink)] shrink-0"
+            className={clsx(getKpiHeroSizeClass(effectiveHeight), "font-semibold text-[var(--pf-ink)] leading-none shrink-0")}
           />
           <span className={clsx(
-            "text-[11px] sm:text-xs font-medium tabular-nums inline-flex items-center gap-0.5 truncate min-w-0",
+            "hidden @card-std:inline-flex text-[11px] sm:text-xs font-medium tabular-nums items-center gap-0.5 truncate min-w-0",
             isPositiveChange ? "text-emerald-400" : "text-rose-400"
           )}>
             {isPositiveChange ? <ArrowUpRight className="w-3 h-3 shrink-0" /> : <ArrowDownRight className="w-3 h-3 shrink-0" />}
@@ -655,7 +655,7 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
               value={displayBalance}
               animate
               instant={Boolean(scrubPoint)}
-              className="text-lg sm:text-xl md:text-2xl font-semibold text-[var(--pf-ink)] shrink-0"
+              className={clsx(getKpiHeroSizeClass(effectiveHeight), "font-semibold text-[var(--pf-ink)] leading-none shrink-0")}
             />
             <span className={clsx(
               "hidden @card-std:inline-flex text-[11px] font-medium tabular-nums items-center gap-0.5 truncate min-w-0",
@@ -667,7 +667,7 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
               </span>
             </span>
           </div>
-          <div className="min-w-0 max-w-[46%] @card-std:max-w-[180px] shrink flex justify-end">
+          <div className="hidden @card-std:flex min-w-0 max-w-[180px] shrink justify-end">
             {accountPickerTrigger}
           </div>
         </div>
@@ -678,7 +678,7 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
               value={displayBalance}
               animate
               instant={Boolean(scrubPoint)}
-              className={clsx(getKpiHeroSizeClass(effectiveHeight), "font-semibold text-[var(--pf-ink)] shrink-0")}
+              className={clsx(getKpiHeroSizeClass(effectiveHeight), "font-semibold text-[var(--pf-ink)] leading-none shrink-0")}
             />
             <span className={clsx(
               "text-[11px] sm:text-xs font-medium tabular-nums inline-flex items-center gap-0.5 truncate min-w-0",

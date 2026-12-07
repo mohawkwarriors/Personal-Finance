@@ -31,7 +31,7 @@ import {
   Loader2,
 } from 'lucide-react';
 import clsx from 'clsx';
-import { CardHeight, CardSize, getCardPadding, getKpiAmountOffsetClass, getKpiHeroSizeClass } from '../../layoutConfig';
+import { CardHeight, CardSize, getCardHeaderTitleClass, getCardPadding, getKpiAmountOffsetClass, getKpiHeroSizeClass } from '../../layoutConfig';
 import { CardMetricStrip } from '../cards/CardPrimitives';
 import { PropertyUpgrade, RentalProperty, UpgradeCategory, TaxTreatmentType } from '../../types/rental';
 import { calculateTaxUpgradeSummary } from '../../lib/rentalStorage';
@@ -182,22 +182,13 @@ ${upgrades
 
   if (isH1) {
     return (
-      <div className={clsx("w-full h-full flex items-center justify-between min-h-0 overflow-hidden select-text gap-2", padding)}>
-        <div className="flex items-center gap-2 min-w-0 flex-1">
-          <div className="w-7 h-7 rounded-full bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-400 shrink-0">
-            <Hammer className="w-3.5 h-3.5" />
-          </div>
-          <div className="min-w-0 flex-1">
-            <span className="text-[10px] text-[#A1A1AA] uppercase tracking-wider block font-medium truncate">CapEx Upgrades</span>
-            <span className="text-sm sm:text-base font-bold text-emerald-400 tabular-nums block truncate">
-              +${summary.basisAdditions.toLocaleString()}
-            </span>
-          </div>
-        </div>
-        <div className="flex items-center gap-2 shrink-0">
-          <div className="text-right hidden @card-std:block">
-            <span className="text-[10px] text-[#A1A1AA] block">${summary.totalSpent.toLocaleString()} spent</span>
-            <span className="text-[10px] text-purple-400 block">{summary.receiptsCount}/{summary.upgradesCount} receipts</span>
+      <div className={clsx("w-full h-full flex flex-col justify-between min-h-0 overflow-hidden select-text", padding)}>
+        <div className="flex items-center justify-between gap-2 shrink-0 min-w-0">
+          <div className="flex items-center gap-2 min-w-0 flex-1">
+            <div className="w-6 h-6 rounded-full bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-400 shrink-0">
+              <Hammer className="w-3.5 h-3.5" />
+            </div>
+            <h2 className={getCardHeaderTitleClass(height)}>CapEx Upgrades</h2>
           </div>
           <button
             type="button"
@@ -206,11 +197,24 @@ ${upgrades
               setIsAddModalOpen(true);
             }}
             aria-label="Add upgrade"
-            className="px-2 py-1 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white transition flex items-center gap-1 shadow-sm shrink-0 cursor-pointer"
+            className="px-2 py-0.5 rounded-lg text-[11px] font-semibold bg-emerald-600 hover:bg-emerald-500 text-white transition flex items-center gap-1 shadow-sm shrink-0 cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" />
             <span className="hidden @card-narrow:inline">Add</span>
           </button>
+        </div>
+        <div className="flex items-baseline justify-between gap-2 mt-auto min-w-0">
+          <CurrencyDisplay
+            value={summary.basisAdditions}
+            showSign="always"
+            showCents={false}
+            animate
+            compactLargeOnMobile={false}
+            className={clsx(getKpiHeroSizeClass(height), "font-semibold leading-none text-emerald-400")}
+          />
+          <span className="hidden @card-std:inline text-[11px] text-[#A1A1AA] tabular-nums shrink-0 whitespace-nowrap">
+            {summary.receiptsCount}/{summary.upgradesCount} receipts
+          </span>
         </div>
       </div>
     );
@@ -221,11 +225,11 @@ ${upgrades
       {/* Streamlined Header */}
       <div className={clsx("flex items-center justify-between gap-1.5 sm:gap-2 shrink-0 min-w-0 border-b border-[#27272A]", isH2 ? "mb-1.5 pb-1.5" : "mb-2 pb-2")}>
         <div className="flex items-center gap-2 min-w-0 flex-1">
-          <div className={clsx("rounded-lg bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-400 shrink-0", isH2 ? "w-6 h-6" : "w-7 h-7")}>
+          <div className={clsx("rounded-full bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-400 shrink-0", isH2 ? "w-6 h-6" : "w-7 h-7")}>
             <Hammer className="w-3.5 h-3.5" />
           </div>
           <div className="min-w-0 flex-1">
-            <h2 className="font-bold text-xs sm:text-sm text-[#F4F4F5] truncate leading-tight">Rental Expenses</h2>
+            <h2 className={getCardHeaderTitleClass(height)}>Rental Expenses</h2>
             {!isH2 && (
               <p className="text-[11px] text-[#A1A1AA] truncate">
                 {summary.upgradesCount} items · ${summary.totalSpent.toLocaleString()} spent
@@ -1392,10 +1396,10 @@ export function RentalStatUpgradesTaxCard({
           <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-400 shrink-0">
             <Hammer className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
           </div>
-          <span className="text-[11px] sm:text-xs md:text-sm font-medium text-[var(--pf-ink-sec)] truncate whitespace-nowrap">
+          <h2 className={getCardHeaderTitleClass(height)}>
             <span className="sm:hidden">Upgrades</span>
             <span className="hidden sm:inline">Upgrades &amp; Tax Basis</span>
-          </span>
+          </h2>
         </div>
       </div>
 

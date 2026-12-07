@@ -6,7 +6,7 @@ import {
   ShieldCheck, CreditCard, ChevronRight, Eye, EyeOff
 } from 'lucide-react';
 import clsx from 'clsx';
-import { CardHeight, CardSize, getCardPadding, getKpiAmountOffsetClass, getKpiHeroSizeClass, normalizeDensity } from '../../layoutConfig';
+import { CardHeight, CardSize, getCardHeaderTitleClass, getCardPadding, getKpiAmountOffsetClass, getKpiHeroSizeClass, normalizeDensity } from '../../layoutConfig';
 import { detectRecurringObligations, cleanTransactionName } from '../../lib/transactionUtils';
 import { ContainerIcon } from '../ContainerIcon';
 import { CurrencyDisplay } from '../CurrencyDisplay';
@@ -333,7 +333,7 @@ export const RecurringSubscriptionsCard: React.FC<CardProps> = ({
           <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] flex items-center justify-center shrink-0">
             <ContainerIcon iconId={customIcons[cardId]} defaultIcon={Repeat} className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[var(--pf-ink-muted)]" />
           </div>
-          <h2 className="text-[11px] sm:text-xs md:text-sm font-medium text-[var(--pf-ink-sec)] truncate whitespace-nowrap leading-tight">{titleText}</h2>
+          <h2 className={getCardHeaderTitleClass(cardHeight)}>{titleText}</h2>
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">

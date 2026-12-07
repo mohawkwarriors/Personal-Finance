@@ -523,29 +523,84 @@ if (hasAreaChartRules) {
   }
 }
 
-// Rule R: Verify 2-Tier Value Font Typography Scale (`CARD_DESIGN_RULES.typography`)
+// Rule R: Verify Uniform Single-Tier Typography & Semantic H2 Header Contract (`CARD_DESIGN_RULES.typography`, `CARD_DESIGN_RULES.header`)
 const hasTypographyScaleRule = /typography:\s*\{/.test(rulesSrc);
+const isUniformHeroScale = /mode:\s*'uniform-hero-scale'/.test(rulesSrc);
 if (hasTypographyScaleRule) {
   const dynamicAccountFile = path.join(DYNAMIC_DIR, 'DynamicAccountCard.tsx');
   const dynamicAccountSrc = fs.readFileSync(dynamicAccountFile, 'utf8');
-  const wealthStatFile = path.join(DYNAMIC_DIR, 'WealthStatTelemetryCard.tsx');
-  const wealthStatSrc = fs.readFileSync(wealthStatFile, 'utf8');
+  const indexCssPath = path.join(ROOT, 'src', 'index.css');
+  const indexCssSrc = fs.readFileSync(indexCssPath, 'utf8');
+  const historyCardPath = path.join(DYNAMIC_DIR, 'AccountHistoryDeepDiveCard.tsx');
+  const historyCardSrc = fs.readFileSync(historyCardPath, 'utf8');
+  const trendChartPath = path.join(DYNAMIC_DIR, 'TrendChartCards.tsx');
+  const trendChartSrc = fs.readFileSync(trendChartPath, 'utf8');
+  const layoutCfgPath = path.join(ROOT, 'src', 'layoutConfig.ts');
+  const layoutCfgSrc = fs.readFileSync(layoutCfgPath, 'utf8');
 
   if (/forbidFooterDrivenSizeJump:\s*true/.test(rulesSrc) && /standalone\s*:/.test(dynamicAccountSrc)) {
     addViolation(
       dynamicAccountFile,
       1,
       'NO_FOOTER_DRIVEN_VALUE_SIZE_JUMP',
-      'DynamicAccountCard.tsx must lock all account values to Tier 2 (`tier: "account"`) and never toggle `standalone:` based on footer presence.'
+      'DynamicAccountCard.tsx must lock all account values to 26px and never toggle `standalone:` based on footer presence.'
     );
   }
-  if (!wealthStatSrc.includes("tier: 'summary'")) {
+  if (!isUniformHeroScale || /summaryMobilePx:\s*30/.test(rulesSrc) || /summaryDesktopPx:\s*32/.test(rulesSrc)) {
     addViolation(
-      wealthStatFile,
-      1,
-      'TIER1_SUMMARY_HERO_SCALE',
-      'WealthStatTelemetryCard.tsx must use `getKpiHeroSizeClass(cardHeight, { tier: "summary" })` so Category/Overview totals consistently lead at Tier 1.'
+      RULES_FILE,
+      110,
+      'UNIFORM_HERO_TYPOGRAPHY_CONTRACT',
+      'CARD_DESIGN_RULES.typography must lock mode to "uniform-hero-scale" at 26px across summary, account, and trend cards.'
     );
+  }
+  if (!/export function getKpiHeroSizeClass[\s\S]*?return CARD_DESIGN_RULES\.typography\.heroSizeClass/.test(layoutCfgSrc)) {
+    addViolation(
+      layoutCfgPath,
+      62,
+      'UNIFORM_HERO_TYPOGRAPHY_CONTRACT',
+      'getKpiHeroSizeClass() in layoutConfig.ts must always return CARD_DESIGN_RULES.typography.heroSizeClass.'
+    );
+  }
+  if (/@media \(max-width: 639px\)[\s\S]{0,900}\.bento-card h2\.text-xs/.test(indexCssSrc)) {
+    addViolation(
+      indexCssPath,
+      1410,
+      'UNIFORM_MOBILE_H2_RULE',
+      'src/index.css under @media (max-width: 639px) must style `.bento-card h2` universally rather than gating on specific Tailwind class selectors.'
+    );
+  }
+  if (historyCardSrc.includes('text-base @card-std:text-xl') || historyCardSrc.includes('text-lg sm:text-xl md:text-2xl')) {
+    addViolation(
+      historyCardPath,
+      635,
+      'UNIFORM_HERO_TYPOGRAPHY_CONTRACT',
+      'AccountHistoryDeepDiveCard.tsx must use getKpiHeroSizeClass() across H1–H4 instead of hardcoded H1/H2 hero font overrides.'
+    );
+  }
+  if (!trendChartSrc.includes('<CurrencyDisplay') || !trendChartSrc.includes('getKpiHeroSizeClass') || /`Total:\s*\$/.test(trendChartSrc)) {
+    addViolation(
+      trendChartPath,
+      1,
+      'UNIFORM_TREND_CARD_HERO_AMOUNT',
+      'TrendChartCards.tsx must display portfolio totals using uniform 26px <CurrencyDisplay> (getKpiHeroSizeClass) instead of text-xs Total subtitles.'
+    );
+  }
+  for (const fname of fs.readdirSync(DYNAMIC_DIR).filter(f => f.endsWith('.tsx')).map(f => path.join(DYNAMIC_DIR, f)).concat([CARD_REGISTRY])) {
+    const fLines = fs.readFileSync(fname, 'utf8').split('\n');
+    for (let li = 0; li < fLines.length; li++) {
+      if (
+        /<span[^>]*className=.*?(?:text-\[11px\]\s+sm:text-xs\s+md:text-sm|text-xs\s+md:text-sm\s+font-(?:medium|semibold))/.test(fLines[li]) &&
+        !isInsidePortalOrModal(fLines, li)
+      ) {
+        addViolation(
+          fname,
+          li + 1,
+          'SEMANTIC_CARD_H2_TITLE',
+          'Card headers must render <h2 className={getCardHeaderTitleClass(...)}> instead of legacy responsive <span> card title styling.'
+        );
+      }
+    }
   }
 }
 
@@ -832,7 +887,79 @@ if (hasGraphColorCustomization) {
   }
 }
 
-console.log(`\nCard Rules Check (${files.length} files scanned | showDots=${statStripShowDots} | mobileSingleColumn=${mobileSingleColumn} | categoryPieMinH=${categoryPieMinHeight} | accountAvail=${showAccountAvailableBalance} | inlineTagging=${forbidTxRowDetailPopup} | txScroll=${allowScrollableTxMonthList} | uniformGraphControls=${forbidAdHocSolidTogglePill} | sankeyNoStretch=${forbidStretchedSankeyAspectRatio} | spendTrendSpotlight=${enableSpendTrendSpotlight} | barGeometry=${hasProportionalBarGeometry} | chartPalette=${hasChartPalette} | areaChart=${hasAreaChartRules} | twoTierType=${hasTypographyScaleRule} | topRightTimeframes=${topRightTimeframePlacement} | radius=${hasRadiusRules ? `G2-B(${expectedCardRadiusPx}->${expectedG2CardRadiusPx}/pill${symmetricCardPadding ? '|sym14' : ''})` : 'legacy'} | dynamicLookback=${hasDynamicLookbackRule} | motion=${hasMotionRules} | graphColorCustomization=${hasGraphColorCustomization})`);
+// Rule W: Verify Uniform Circular Card Header Icon Badge Contract (`CARD_DESIGN_RULES.header.requireIconBadge`)
+const requireHeaderIconBadge = /requireIconBadge:\s*true/.test(rulesSrc);
+if (requireHeaderIconBadge) {
+  const primitivesPath = path.join(ROOT, 'src', 'components', 'cards', 'CardPrimitives.tsx');
+  const primitivesSrc = fs.readFileSync(primitivesPath, 'utf8');
+  if (
+    !primitivesSrc.includes('export const CardIconBadge') ||
+    !primitivesSrc.includes('data-card-header-icon="true"') ||
+    !primitivesSrc.includes('getCardIconBadgeClass')
+  ) {
+    addViolation(
+      primitivesPath,
+      1,
+      'HEADER_ICON_BADGE_PRIMITIVE',
+      'CardPrimitives.tsx must export CardIconBadge with data-card-header-icon="true" and getCardIconBadgeClass.'
+    );
+  }
+
+  for (const relTarget of [
+    path.join(DYNAMIC_DIR, 'TrendChartCards.tsx'),
+    path.join(DYNAMIC_DIR, 'AssetsLiabilitiesBreakdownCards.tsx'),
+    path.join(DYNAMIC_DIR, 'ZakatCalculatorCards.tsx'),
+    CARD_REGISTRY,
+  ]) {
+    const src = fs.readFileSync(relTarget, 'utf8');
+    if (!src.includes('CardIconBadge')) {
+      addViolation(
+        relTarget,
+        1,
+        'HEADER_ICON_BADGE_REQUIRED',
+        `${path.relative(ROOT, relTarget)} must render uniform circular <CardIconBadge> badges in card headers.`
+      );
+    }
+  }
+
+  const homeCardPath = path.join(DYNAMIC_DIR, 'HomeResidenceSpendingCard.tsx');
+  const homeCardSrc = fs.readFileSync(homeCardPath, 'utf8');
+  if (/Home &amp; Residence[\s\S]{0,400}|rounded-\[6px\][^"\n]*bg-\[var\(--pf-surface-alt\)\][^"\n]*flex items-center justify-center/.test(homeCardSrc) && /w-5 h-5 sm:w-6 sm:h-6 rounded-\[6px\]/.test(homeCardSrc)) {
+    addViolation(
+      homeCardPath,
+      1,
+      'HEADER_ICON_BADGE_ROUND',
+      'HomeResidenceSpendingCard.tsx Band 1 header icon badge must use rounded-full instead of rounded-[6px].'
+    );
+  }
+
+  const rentalUpgradesPath = path.join(DYNAMIC_DIR, 'RentalUpgradesReceiptsCard.tsx');
+  const rentalUpgradesSrc = fs.readFileSync(rentalUpgradesPath, 'utf8');
+  if (/rounded-lg\s+bg-amber-500\/10[^"\n]*justify-center[^"\n]*\n\s*<Hammer/.test(rentalUpgradesSrc)) {
+    addViolation(
+      rentalUpgradesPath,
+      1,
+      'HEADER_ICON_BADGE_ROUND',
+      'RentalUpgradesReceiptsCard.tsx Band 1 header icon badge must use rounded-full instead of rounded-lg.'
+    );
+  }
+
+  const zakatPath = path.join(DYNAMIC_DIR, 'ZakatCalculatorCards.tsx');
+  const zakatSrc = fs.readFileSync(zakatPath, 'utf8');
+  if (
+    /rounded-xl\s+bg-emerald-500\/10[^"\n]*\n[^\n]*\n\s*<Calculator/.test(zakatSrc) ||
+    /rounded-lg\s+bg-\[var\(--pf-pos-bg\)\][^"\n]*\n[^\n]*\n\s*<HeartHandshake/.test(zakatSrc)
+  ) {
+    addViolation(
+      zakatPath,
+      1,
+      'HEADER_ICON_BADGE_ROUND',
+      'ZakatCalculatorCards.tsx Band 1 header icon badges must use rounded-full instead of rounded-lg/rounded-xl.'
+    );
+  }
+}
+
+console.log(`\nCard Rules Check (${files.length} files scanned | showDots=${statStripShowDots} | mobileSingleColumn=${mobileSingleColumn} | categoryPieMinH=${categoryPieMinHeight} | accountAvail=${showAccountAvailableBalance} | inlineTagging=${forbidTxRowDetailPopup} | txScroll=${allowScrollableTxMonthList} | uniformGraphControls=${forbidAdHocSolidTogglePill} | sankeyNoStretch=${forbidStretchedSankeyAspectRatio} | spendTrendSpotlight=${enableSpendTrendSpotlight} | barGeometry=${hasProportionalBarGeometry} | chartPalette=${hasChartPalette} | areaChart=${hasAreaChartRules} | uniformType=${isUniformHeroScale} | topRightTimeframes=${topRightTimeframePlacement} | radius=${hasRadiusRules ? `G2-B(${expectedCardRadiusPx}->${expectedG2CardRadiusPx}/pill${symmetricCardPadding ? '|sym14' : ''})` : 'legacy'} | dynamicLookback=${hasDynamicLookbackRule} | motion=${hasMotionRules} | graphColorCustomization=${hasGraphColorCustomization} | headerIconBadge=${requireHeaderIconBadge})`);
 console.log(`  Violations: ${violations.length}`);
 if (warnings.length > 0) {
   console.log(`  Warnings:   ${warnings.length}`);

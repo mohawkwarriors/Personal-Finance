@@ -11,6 +11,7 @@ import {
   CardHeight,
   CardSize,
   DisplayDensity,
+  getCardHeaderTitleClass,
   getCardPadding,
   getKpiAmountOffsetClass,
   getKpiHeroSizeClass,
@@ -270,9 +271,9 @@ export const RentalTaggedExpensesCard: React.FC<RentalTaggedExpensesCardProps> =
             <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-indigo-500/15 border border-indigo-400/25 flex items-center justify-center text-indigo-400 shrink-0">
               <Building2 className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
             </div>
-            <span className="text-[11px] sm:text-xs md:text-sm font-medium text-[var(--pf-ink-sec)] truncate">
+            <h2 className={getCardHeaderTitleClass(height)}>
               Rental Expenses
-            </span>
+            </h2>
           </div>
           <span className="text-[10px] font-semibold tabular-nums px-1.5 py-0.5 rounded-full bg-[var(--pf-surface-alt)] text-[var(--pf-ink-sec)] border border-[var(--pf-border)] shrink-0">
             {scopedTransactions.length}
@@ -324,7 +325,7 @@ export const RentalTaggedExpensesCard: React.FC<RentalTaggedExpensesCardProps> =
             <Building2 className="w-3.5 h-3.5" />
           </div>
           <div className="min-w-0 flex-1">
-            <h2 className="font-semibold text-xs sm:text-sm text-[var(--pf-ink)] leading-tight truncate">
+            <h2 className={getCardHeaderTitleClass(height)}>
               Rental Property Expenses
             </h2>
             {feedback ? (

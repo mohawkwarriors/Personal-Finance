@@ -8,7 +8,7 @@ import {
 import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, BarChart, Bar, Cell } from 'recharts';
 import clsx from 'clsx';
 import { getDynamicLookbackPillOptions } from '../../cardDesignRules';
-import { CardHeight, CardSize, getCardPadding, getKpiAmountOffsetClass, getKpiHeroSizeClass, normalizeDensity } from '../../layoutConfig';
+import { CardHeight, CardSize, getCardHeaderTitleClass, getCardPadding, getKpiAmountOffsetClass, getKpiHeroSizeClass, normalizeDensity } from '../../layoutConfig';
 import { CardMetricStrip, CardFooter, CardSegmentedBar, CardProgressBar, SegmentedPillControl } from '../cards/CardPrimitives';
 import { CardCategoryBreakdown, CategoryBreakdownItem } from '../cards/CardCategoryBreakdown';
 import {
@@ -95,7 +95,7 @@ export const DebtPayoffSnowballCard: React.FC<CardProps> = ({ cardHeight, layout
           <div className={clsx("w-5 h-5 sm:w-6 sm:h-6 rounded-full flex items-center justify-center shrink-0", hasDebt ? "bg-rose-500/10" : "bg-emerald-500/10")}>
             <Flame className={clsx("w-3 h-3 sm:w-3.5 sm:h-3.5", hasDebt ? "text-rose-400" : "text-emerald-400")} />
           </div>
-          <span className="text-[11px] sm:text-xs md:text-sm font-medium truncate whitespace-nowrap text-[var(--pf-ink-sec)]">Debt Payoff Plan</span>
+          <h2 className={getCardHeaderTitleClass(cardHeight)}>Debt Payoff Plan</h2>
         </div>
         <span className={clsx("text-[10px] font-medium shrink-0", hasDebt ? "text-rose-400" : "text-emerald-400")}>
           {hasDebt ? `${debtAccounts.length} Active` : "Debt Free"}
@@ -182,7 +182,7 @@ export const LiquidVsIlliquidRatioCard: React.FC<CardProps> = ({ cardHeight, car
           <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-cyan-500/10 flex items-center justify-center shrink-0">
             <Layers className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-cyan-400" />
           </div>
-          <span className="text-[11px] sm:text-xs md:text-sm font-medium truncate whitespace-nowrap text-[var(--pf-ink-sec)]">Liquidity Distribution</span>
+          <h2 className={getCardHeaderTitleClass(cardHeight)}>Liquidity Distribution</h2>
         </div>
         <span className="text-[10px] font-medium text-cyan-400 tabular-nums shrink-0">
           {cashPct}% / {investPct}%
@@ -274,7 +274,7 @@ export const NetWorthVelocityCard: React.FC<CardProps> = ({ cardHeight, layoutDe
           <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-emerald-500/10 flex items-center justify-center shrink-0">
             <TrendingUp className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-emerald-400" />
           </div>
-          <span className="text-[11px] sm:text-xs md:text-sm font-medium truncate whitespace-nowrap text-[var(--pf-ink-sec)]">Net Worth Velocity</span>
+          <h2 className={getCardHeaderTitleClass(cardHeight)}>Net Worth Velocity</h2>
         </div>
         {!isH1 && <span className="text-[10px] text-emerald-400 font-medium shrink-0">Real-Time Delta</span>}
       </div>
@@ -424,10 +424,10 @@ export const EmergencyRunwayCard: React.FC<CardProps> = ({ cardHeight, layoutDen
           <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-emerald-500/10 flex items-center justify-center shrink-0">
             <ShieldCheck className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-emerald-400" />
           </div>
-          <span className="text-[11px] sm:text-xs md:text-sm font-medium truncate whitespace-nowrap text-[var(--pf-ink-sec)]">
+          <h2 className={getCardHeaderTitleClass(cardHeight)}>
             <span className="@card-std:hidden">Emergency Runway</span>
             <span className="hidden @card-std:inline">Emergency Fund &amp; Runway</span>
-          </span>
+          </h2>
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
@@ -715,7 +715,7 @@ export const NetCashVelocityCard: React.FC<CardProps> = ({ cardHeight, layoutDen
           <div className={clsx("rounded-full bg-blue-500/10 flex items-center justify-center shrink-0", isH1 ? "w-6 h-6" : "w-7 h-7")}>
             <ArrowRightLeft className="w-3.5 h-3.5 text-blue-400" />
           </div>
-          <span className={clsx("text-xs md:text-sm font-medium truncate", THEME.textSecondary)}>Net Cash Velocity</span>
+          <h2 className={getCardHeaderTitleClass(cardHeight)}>Net Cash Velocity</h2>
         </div>
         <span className={clsx("text-[10px] font-semibold px-2 py-0.5 rounded-full border shrink-0 tabular-nums", net >= 0 ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/20" : "bg-rose-500/10 text-rose-400 border-rose-500/20")}>
           {net >= 0 ? '+' : '-'}${Math.abs(net).toLocaleString(undefined, { maximumFractionDigits: 0 })}
@@ -791,7 +791,7 @@ export const HysaYieldCalculatorCard: React.FC<CardProps> = ({ cardHeight, layou
             <Banknote className="w-3.5 h-3.5 text-teal-400" />
           </div>
           <div className="min-w-0 flex-1">
-            <span className={clsx("text-xs md:text-sm font-medium truncate block", THEME.textSecondary)}>HYSA Yield Accrual</span>
+            <h2 className={getCardHeaderTitleClass(cardHeight)}>HYSA Yield Accrual</h2>
             {!isH1 && (
               <span className="text-[10px] text-teal-400 font-medium truncate block">
                 {hasSavings ? `${primaryAccount.name} · ~${apy}% APY` : 'No Savings Account Synced'}
@@ -955,7 +955,7 @@ export const CashBurnBreakdownDetailCard: React.FC<CardProps & { setActiveTab?: 
           <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-[var(--pf-ochre-bg)] flex items-center justify-center shrink-0">
             <Flame className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[var(--pf-ochre-ink)]" />
           </div>
-          <h2 className="text-[11px] sm:text-xs md:text-sm font-medium text-[var(--pf-ink-sec)] truncate whitespace-nowrap">
+          <h2 className={getCardHeaderTitleClass(cardHeight)}>
             Burn Rate Breakdown
           </h2>
         </div>

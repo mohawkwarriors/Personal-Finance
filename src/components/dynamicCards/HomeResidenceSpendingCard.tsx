@@ -6,7 +6,7 @@ import {
   ShieldCheck, CreditCard, ChevronRight, Eye, EyeOff, Wrench, Shield
 } from 'lucide-react';
 import clsx from 'clsx';
-import { CardHeight, CardSize, getCardPadding, getKpiAmountOffsetClass, getKpiHeroSizeClass, normalizeDensity } from '../../layoutConfig';
+import { CardHeight, CardSize, getCardHeaderTitleClass, getCardPadding, getKpiAmountOffsetClass, getKpiHeroSizeClass, normalizeDensity } from '../../layoutConfig';
 import { detectRecurringObligations } from '../../lib/transactionUtils';
 import { ContainerIcon } from '../ContainerIcon';
 import { CurrencyDisplay } from '../CurrencyDisplay';
@@ -353,10 +353,10 @@ export const HomeResidenceSpendingCard: React.FC<CardProps> = ({
       {/* Band 1: Single-line Header */}
       <div className="h-5 sm:h-6 flex items-center justify-between gap-1.5 sm:gap-2 shrink-0 min-w-0">
         <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1">
-          <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-[6px] bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] flex items-center justify-center shrink-0">
+          <div className="w-6 h-6 rounded-full bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] flex items-center justify-center shrink-0">
             <ContainerIcon iconId={customIcons[cardId]} defaultIcon={Home} className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[var(--pf-ink-muted)]" />
           </div>
-          <h2 className="text-[11px] sm:text-xs md:text-sm font-medium text-[var(--pf-ink-sec)] leading-tight truncate whitespace-nowrap">
+          <h2 className={getCardHeaderTitleClass(cardHeight)}>
             <span className="@card-std:hidden">Home &amp; Residence</span>
             <span className="hidden @card-std:inline">{titleText}</span>
           </h2>

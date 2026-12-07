@@ -4,7 +4,7 @@ import {
   CalendarClock, CheckCircle2, AlertCircle, ShoppingCart, Zap
 } from 'lucide-react';
 import clsx from 'clsx';
-import { CardHeight, CardSize, getCardPadding } from '../../layoutConfig';
+import { CardHeight, CardSize, getCardHeaderTitleClass, getCardPadding } from '../../layoutConfig';
 import { CardMetricStrip, CardProgressBar, CardSegmentedBar, SegmentedPillControl } from '../cards/CardPrimitives';
 import { CardCategoryBreakdown, CategoryBreakdownItem } from '../cards/CardCategoryBreakdown';
 import { calculateCategorySpending, calculateTrailingYearMonthlyBurn, cleanTransactionName, isTrueIncomeTransaction, isEligibleSpendTransaction } from '../../lib/transactionUtils';
@@ -148,7 +148,7 @@ export const CategoryBudgetGuardCard: React.FC<CardProps> = ({
           </div>
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5 min-w-0">
-              <span className="text-xs md:text-sm font-semibold text-[#F4F4F5] truncate">Budget Caps &amp; Pacing</span>
+              <h2 className={getCardHeaderTitleClass(cardHeight)}>Budget Caps &amp; Pacing</h2>
               <span className="hidden @card-std:inline-block text-[10px] px-1.5 py-0.5 rounded font-medium bg-amber-500/10 text-amber-400 border border-amber-500/30 shrink-0 whitespace-nowrap">
                 Day {dayOfMonth}/{daysInMonth}
               </span>
@@ -320,7 +320,7 @@ export const BudgetRule503020Card: React.FC<CardProps> = ({
           </div>
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5 min-w-0">
-              <span className="text-xs md:text-sm font-semibold text-[#F4F4F5] truncate">50 / 30 / 20 Diagnostic</span>
+              <h2 className={getCardHeaderTitleClass(cardHeight)}>50 / 30 / 20 Diagnostic</h2>
               <span className={clsx("hidden @card-std:inline-block text-[10px] px-1.5 py-0.5 rounded font-medium border shrink-0 whitespace-nowrap", ruleBadge.cls)}>
                 {ruleBadge.label}
               </span>
@@ -456,7 +456,7 @@ export const MicroTransactionsRadarCard: React.FC<CardProps> = ({
           </div>
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5 min-w-0">
-              <span className="text-xs md:text-sm font-semibold text-[#F4F4F5] truncate">Micro-Transaction Radar</span>
+              <h2 className={getCardHeaderTitleClass(cardHeight)}>Micro-Transaction Radar</h2>
               <span className="hidden @card-std:inline-block text-[10px] px-1.5 py-0.5 rounded font-medium bg-rose-500/10 text-rose-400 border border-rose-500/30 whitespace-nowrap shrink-0">
                 &lt;$30
               </span>
@@ -564,7 +564,7 @@ export const SinkingFundsPlannerCard: React.FC<CardProps> = ({
           </div>
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5 min-w-0">
-              <span className="text-xs md:text-sm font-semibold text-[#F4F4F5] truncate">Sinking Funds Planner</span>
+              <h2 className={getCardHeaderTitleClass(cardHeight)}>Sinking Funds Planner</h2>
               <span className="hidden @card-std:inline-block text-[10px] px-1.5 py-0.5 rounded font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 whitespace-nowrap shrink-0">
                 {savingsAccounts.length} Envelopes
               </span>
@@ -657,7 +657,7 @@ export const WeekendVelocityMeterCard: React.FC<CardProps> = ({
           </div>
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5 min-w-0">
-              <span className="text-xs md:text-sm font-semibold text-[#F4F4F5] truncate">Weekend Velocity</span>
+              <h2 className={getCardHeaderTitleClass(cardHeight)}>Weekend Velocity</h2>
               <span className="hidden @card-std:inline-block text-[10px] px-1.5 py-0.5 rounded font-medium bg-amber-500/10 text-amber-400 border border-amber-500/30 whitespace-nowrap shrink-0">
                 {multiplier}x Surge
               </span>

@@ -58,7 +58,7 @@ import { CardHeight, CardSize, getCardPadding as getGlobalCardPadding, getKpiAmo
 import { getAccountCategory, getAccountOwnership, isAssetAccount, isLiabilityAccount, AccountClassificationMap, AccountOwnershipMap } from '../lib/accountClassification';
 import { aggregateAccountSnapshots, makeCurrencyAxisFormatter } from '../lib/chartPlottingUtils';
 import { GraphToggleChip, SegmentedPillControl } from './SegmentedPillControl';
-import { CardMetricStrip, CardSegmentedBar, UNIFIED_CHART_GRID_PROPS } from './cards/CardPrimitives';
+import { CardIconBadge, CardMetricStrip, CardSegmentedBar, UNIFIED_CHART_GRID_PROPS } from './cards/CardPrimitives';
 import { InlineCategoryPillRail, getShortCategoryLabel } from './cards/InlineCategoryPillRail';
 import { useChartReplayWave } from '../lib/motionConfig';
 import { useScrollEdgeMask } from '../hooks/useScrollEdgeMask';
@@ -799,7 +799,10 @@ const SpendTrendOverlaysCard: React.FC<{
     <div className={clsx("w-full h-full flex flex-col justify-between select-text min-w-0", padding)}>
       <div className={clsx('flex flex-col gap-1 shrink-0 min-w-0', isH1 ? 'mb-1' : 'mb-1.5')}>
         <div className="flex items-center justify-between gap-2 min-w-0">
-          <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1">
+            <CardIconBadge height={cardHeight}>
+              <TrendingUp className="w-3.5 h-3.5" />
+            </CardIconBadge>
             <h2 className={getCardHeaderTitleClass(cardHeight)}>{getTitle('spend_trend_overlays', 'Monthly Spending Trend')}</h2>
           </div>
 
@@ -1606,53 +1609,58 @@ const SpendRecentExpensesCard: React.FC<{
               : 'mb-2 border-b border-[var(--pf-border)] pb-2'
         )}
       >
-        <div className="min-w-0 flex-1">
-          <h2 className={CARD_DESIGN_RULES.header.titleClassDefault}>
-            {headerTitle}
-          </h2>
-          {!isH1 && (
-            tagFeedback ? (
-              <div
-                className="flex items-center gap-1.5 mt-0.5 text-[11px] @card-std:text-xs text-[var(--pf-pos-ink)] font-medium min-w-0"
-                role="status"
-                aria-live="polite"
-              >
-                <Check className="w-3 h-3 shrink-0" />
-                <span className="truncate min-w-0">
-                  {tagFeedback.isUndo
-                    ? `Reverted ${tagFeedback.merchantLabel} → ${getShortCategoryLabel(tagFeedback.newCategory)}`
-                    : tagFeedback.newCategory === 'Rental Property Expenses'
-                      ? `Moved ${tagFeedback.merchantLabel} → Rentals${tagFeedback.updatedMatchingCount > 1 ? ` (+${tagFeedback.updatedMatchingCount - 1})` : ''}`
-                      : `Rule learned: ${tagFeedback.merchantLabel} → ${getShortCategoryLabel(tagFeedback.newCategory)}${tagFeedback.updatedMatchingCount > 1 ? ` (+${tagFeedback.updatedMatchingCount - 1})` : ''}`}
-                </span>
-                {!tagFeedback.isUndo && tagFeedback.newCategory === 'Rental Property Expenses' && props.setActiveTab && (
-                  <button
-                    type="button"
-                    onClick={() => props.setActiveTab('rentals')}
-                    className="underline font-semibold shrink-0 hover:opacity-80 cursor-pointer"
-                  >
-                    View Rentals
-                  </button>
-                )}
-                {!tagFeedback.isUndo && (
-                  <button
-                    type="button"
-                    onClick={handleUndoLastTag}
-                    className="underline font-semibold shrink-0 hover:opacity-80 cursor-pointer"
-                  >
-                    Undo
-                  </button>
-                )}
-              </div>
-            ) : (
-              <p className="text-[11px] @card-std:text-xs text-[var(--pf-ink-muted)] mt-0.5 tabular-nums truncate">
-                {monthlyTransactions.length} items <span aria-hidden="true">·</span> {currentMonthStr}
-                {filterNeedsReview && (
-                  <span className="text-[var(--pf-ochre-ink)] font-medium"> · Needs Review</span>
-                )}
-              </p>
-            )
-          )}
+        <div className="flex items-center gap-2 min-w-0 flex-1">
+          <CardIconBadge height={cardHeight}>
+            <Receipt className="w-3.5 h-3.5" />
+          </CardIconBadge>
+          <div className="min-w-0 flex-1">
+            <h2 className={CARD_DESIGN_RULES.header.titleClassDefault}>
+              {headerTitle}
+            </h2>
+            {!isH1 && (
+              tagFeedback ? (
+                <div
+                  className="flex items-center gap-1.5 mt-0.5 text-[11px] @card-std:text-xs text-[var(--pf-pos-ink)] font-medium min-w-0"
+                  role="status"
+                  aria-live="polite"
+                >
+                  <Check className="w-3 h-3 shrink-0" />
+                  <span className="truncate min-w-0">
+                    {tagFeedback.isUndo
+                      ? `Reverted ${tagFeedback.merchantLabel} → ${getShortCategoryLabel(tagFeedback.newCategory)}`
+                      : tagFeedback.newCategory === 'Rental Property Expenses'
+                        ? `Moved ${tagFeedback.merchantLabel} → Rentals${tagFeedback.updatedMatchingCount > 1 ? ` (+${tagFeedback.updatedMatchingCount - 1})` : ''}`
+                        : `Rule learned: ${tagFeedback.merchantLabel} → ${getShortCategoryLabel(tagFeedback.newCategory)}${tagFeedback.updatedMatchingCount > 1 ? ` (+${tagFeedback.updatedMatchingCount - 1})` : ''}`}
+                  </span>
+                  {!tagFeedback.isUndo && tagFeedback.newCategory === 'Rental Property Expenses' && props.setActiveTab && (
+                    <button
+                      type="button"
+                      onClick={() => props.setActiveTab('rentals')}
+                      className="underline font-semibold shrink-0 hover:opacity-80 cursor-pointer"
+                    >
+                      View Rentals
+                    </button>
+                  )}
+                  {!tagFeedback.isUndo && (
+                    <button
+                      type="button"
+                      onClick={handleUndoLastTag}
+                      className="underline font-semibold shrink-0 hover:opacity-80 cursor-pointer"
+                    >
+                      Undo
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <p className="text-[11px] @card-std:text-xs text-[var(--pf-ink-muted)] mt-0.5 tabular-nums truncate">
+                  {monthlyTransactions.length} items <span aria-hidden="true">·</span> {currentMonthStr}
+                  {filterNeedsReview && (
+                    <span className="text-[var(--pf-ochre-ink)] font-medium"> · Needs Review</span>
+                  )}
+                </p>
+              )
+            )}
+          </div>
         </div>
 
         {/* Inline Review Filter, Analysis Link & Month Selector */}
@@ -2572,7 +2580,7 @@ const SpendCategoryBreakdownCardComponent: React.FC<{
                       {hoveredItem ? (
                         <span
                           className={clsx(
-                            "font-semibold uppercase tracking-wider leading-snug px-1 text-center whitespace-normal",
+                            "pf-donut-center-label font-semibold uppercase tracking-wider leading-snug px-1 text-center whitespace-normal",
                             isH4 ? "text-xs sm:text-sm" : "text-[10px] sm:text-xs"
                           )}
                           style={{ color: hoveredColor }}
@@ -2581,7 +2589,7 @@ const SpendCategoryBreakdownCardComponent: React.FC<{
                         </span>
                       ) : (
                         <span className={clsx(
-                          "text-[#A1A1AA] uppercase tracking-wider font-medium leading-snug whitespace-nowrap",
+                          "pf-donut-center-label text-[#A1A1AA] uppercase tracking-wider font-medium leading-snug whitespace-nowrap",
                           isH4 ? "text-xs sm:text-sm" : "text-[10px] sm:text-xs"
                         )}>
                           {props.currentMonthName || 'Monthly'} Total
@@ -2590,6 +2598,7 @@ const SpendCategoryBreakdownCardComponent: React.FC<{
                       <CurrencyDisplay
                         value={hoveredItem ? hoveredItem.value : Math.round(props.totalSpending)}
                         showCents={false}
+                        secondary
                         animate
                         compactLargeOnMobile={false}
                         className={clsx(
@@ -2602,7 +2611,7 @@ const SpendCategoryBreakdownCardComponent: React.FC<{
                       {hoveredItem ? (
                         <span
                           className={clsx(
-                            "font-medium px-2 py-0.5 rounded-full border leading-tight whitespace-nowrap",
+                            "pf-donut-center-sub font-medium px-2 py-0.5 rounded-full border leading-tight whitespace-nowrap",
                             isH4 ? "text-xs" : "text-[10px]"
                           )}
                           style={{
@@ -2615,7 +2624,7 @@ const SpendCategoryBreakdownCardComponent: React.FC<{
                         </span>
                       ) : (
                         <span className={clsx(
-                          "text-[#71717A] font-medium leading-tight whitespace-nowrap",
+                          "pf-donut-center-sub text-[#71717A] font-medium leading-tight whitespace-nowrap",
                           isH4 ? "text-xs" : "text-[10px]"
                         )}>
                           {props.spendingData.length} Categories
@@ -2746,9 +2755,9 @@ const PayrollEarnerInflowsCard: React.FC<{
           <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] flex items-center justify-center shrink-0">
             <Briefcase className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[var(--pf-ink-muted)]" />
           </div>
-          <span className="text-[11px] sm:text-xs md:text-sm font-medium truncate whitespace-nowrap text-[var(--pf-ink-sec)]">
+          <h2 className={getCardHeaderTitleClass(isH1 ? 1 : 2)}>
             {cardTitle}
-          </span>
+          </h2>
           {isEditMode && !isH1 && (
             <ChartColorPicker
               cardId={cardId}
@@ -3368,9 +3377,9 @@ export function renderCardComponent(
             <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-[var(--pf-pos-bg)] border border-[var(--pf-pos)]/20 flex items-center justify-center shrink-0">
               <ArrowDownCircle className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[var(--pf-pos-ink)]" />
             </div>
-            <span className="text-[11px] sm:text-xs md:text-sm font-medium truncate whitespace-nowrap text-[var(--pf-ink-sec)]">
+            <h2 className={getCardHeaderTitleClass(cardHeight)}>
               {getTitle('ov_stat_inflow', 'Monthly Inflow')}
-            </span>
+            </h2>
           </div>
 
           <div className="flex-1 flex items-center min-w-0 pt-1">
@@ -3393,9 +3402,9 @@ export function renderCardComponent(
             <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-[var(--pf-neg-bg)] border border-[var(--pf-neg)]/20 flex items-center justify-center shrink-0">
               <ArrowUpCircle className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[var(--pf-neg-ink)]" />
             </div>
-            <span className="text-[11px] sm:text-xs md:text-sm font-medium truncate whitespace-nowrap text-[var(--pf-ink-sec)]">
+            <h2 className={getCardHeaderTitleClass(cardHeight)}>
               {getTitle('ov_stat_spending', 'Monthly Spending')}
-            </span>
+            </h2>
           </div>
 
           <div className="flex-1 flex items-center min-w-0 pt-1">
@@ -3555,12 +3564,17 @@ export function renderCardComponent(
 
       return (
         <div key="ov_recent_activity" className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
-          <div className={clsx("flex justify-between items-center shrink-0", isH1 ? "mb-1" : "mb-2")}>
-            <div className="min-w-0">
-              <h2 className="font-semibold text-xs sm:text-sm leading-tight text-[#F4F4F5] truncate">
-                {getTitle('ov_recent_activity', 'Recent Activity')}
-              </h2>
-              {!isH1 && <p className={clsx("text-xs mt-0.5", THEME.textSecondary)}>Verified ledger records</p>}
+          <div className={clsx("flex justify-between items-center gap-2 shrink-0", isH1 ? "mb-1" : "mb-2")}>
+            <div className="flex items-center gap-2 min-w-0 flex-1">
+              <CardIconBadge height={cardHeight}>
+                <Activity className="w-3.5 h-3.5" />
+              </CardIconBadge>
+              <div className="min-w-0 flex-1">
+                <h2 className={getCardHeaderTitleClass(cardHeight)}>
+                  {getTitle('ov_recent_activity', 'Recent Activity')}
+                </h2>
+                {!isH1 && <p className={clsx("text-xs mt-0.5 truncate", THEME.textSecondary)}>Verified ledger records</p>}
+              </div>
             </div>
             <button onClick={() => props.setActiveTab('cash')} className="text-xs font-medium text-[#A1A1AA] hover:text-[#F4F4F5] transition-colors shrink-0">
               View All
@@ -3707,9 +3721,9 @@ export function renderCardComponent(
               <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] flex items-center justify-center shrink-0">
                 <Banknote className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[var(--pf-ink-muted)]" />
               </div>
-              <span className="text-[11px] sm:text-xs md:text-sm font-medium truncate whitespace-nowrap text-[var(--pf-ink-sec)]">
+              <h2 className={getCardHeaderTitleClass(cardHeight)}>
                 {chkTitle}
-              </span>
+              </h2>
             </div>
           </div>
 
@@ -3753,9 +3767,9 @@ export function renderCardComponent(
               <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] flex items-center justify-center shrink-0">
                 <Briefcase className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[var(--pf-ink-muted)]" />
               </div>
-              <span className="text-[11px] sm:text-xs md:text-sm font-medium truncate whitespace-nowrap text-[var(--pf-ink-sec)]">
+              <h2 className={getCardHeaderTitleClass(cardHeight)}>
                 {savTitle}
-              </span>
+              </h2>
             </div>
             <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-[var(--pf-surface-alt)] text-[var(--pf-ink-sec)] border border-[var(--pf-border)] shrink-0">
               {isLinked ? (savingsAcc?.type === 'savings' ? 'Savings' : 'Linked') : 'Not Synced'}
@@ -3823,16 +3837,21 @@ export function renderCardComponent(
 
       return (
         <div key="cash_recent_transactions" className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
-          <div className={clsx("flex items-center justify-between shrink-0", isH1 ? "mb-1" : "mb-2")}>
-            <div className="min-w-0">
-              <h2 className="font-semibold text-xs sm:text-sm text-[#F4F4F5] truncate leading-tight">
-                {getTitle('cash_recent_transactions', 'Recent Cash Transactions')}
-              </h2>
-              {!isH1 && (
-                <p className={clsx("text-xs mt-0.5", THEME.textSecondary)}>
-                  Showing {Math.min(itemsToShow, props.transactions.length)} cleared records
-                </p>
-              )}
+          <div className={clsx("flex items-center justify-between gap-2 shrink-0", isH1 ? "mb-1" : "mb-2")}>
+            <div className="flex items-center gap-2 min-w-0 flex-1">
+              <CardIconBadge height={cardHeight}>
+                <ArrowRightLeft className="w-3.5 h-3.5" />
+              </CardIconBadge>
+              <div className="min-w-0 flex-1">
+                <h2 className={getCardHeaderTitleClass(cardHeight)}>
+                  {getTitle('cash_recent_transactions', 'Recent Cash Transactions')}
+                </h2>
+                {!isH1 && (
+                  <p className={clsx("text-xs mt-0.5 truncate", THEME.textSecondary)}>
+                    Showing {Math.min(itemsToShow, props.transactions.length)} cleared records
+                  </p>
+                )}
+              </div>
             </div>
             <button
               onClick={() => props.setActiveTab('spending')}
@@ -3897,9 +3916,9 @@ export function renderCardComponent(
               <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] flex items-center justify-center shrink-0">
                 <LineChart className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[var(--pf-ink-muted)]" />
               </div>
-              <span className="text-[11px] sm:text-xs md:text-sm font-medium truncate whitespace-nowrap text-[var(--pf-ink-sec)]">
+              <h2 className={getCardHeaderTitleClass(cardHeight)}>
                 {getTitle('inv_card_vanguard', vgAcc?.name || 'Vanguard Brokerage')}
-              </span>
+              </h2>
             </div>
             <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-[var(--pf-surface-alt)] text-[var(--pf-ink-sec)] border border-[var(--pf-border)] shrink-0">
               {isLinked ? 'Taxable' : isSimpleFinConnected ? 'Not Linked' : 'Taxable'}
@@ -3954,9 +3973,9 @@ export function renderCardComponent(
               <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] flex items-center justify-center shrink-0">
                 <Briefcase className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[var(--pf-ink-muted)]" />
               </div>
-              <span className="text-[11px] sm:text-xs md:text-sm font-medium truncate whitespace-nowrap text-[var(--pf-ink-sec)]">
+              <h2 className={getCardHeaderTitleClass(cardHeight)}>
                 {getTitle('inv_card_fidelity', fidAcc?.name || 'Fidelity Individual')}
-              </span>
+              </h2>
             </div>
             <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-[var(--pf-surface-alt)] text-[var(--pf-ink-sec)] border border-[var(--pf-border)] shrink-0">
               {isLinked ? 'Individual' : isSimpleFinConnected ? 'Not Linked' : 'Individual'}
@@ -4106,14 +4125,14 @@ export function renderCardComponent(
               <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] flex items-center justify-center shrink-0">
                 <ShieldCheck className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[var(--pf-ink-muted)]" />
               </div>
-              <span className="text-[11px] sm:text-xs md:text-sm font-medium truncate whitespace-nowrap text-[var(--pf-ink-sec)]">
+              <h2 className={getCardHeaderTitleClass(cardHeight)}>
                 {customFireTitle || (
                   <>
                     <span className="@card-std:hidden">Target ({targetYear})</span>
                     <span className="hidden @card-std:inline">Target Retirement ({targetYear})</span>
                   </>
                 )}
-              </span>
+              </h2>
             </div>
             <span className="hidden @card-std:inline text-[11px] text-[var(--pf-ink-muted)] font-medium shrink-0 tabular-nums">
               {targetYear}
@@ -4150,14 +4169,14 @@ export function renderCardComponent(
               <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] flex items-center justify-center shrink-0">
                 <PiggyBank className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[var(--pf-ink-muted)]" />
               </div>
-              <span className="text-[11px] sm:text-xs md:text-sm font-medium truncate whitespace-nowrap text-[var(--pf-ink-sec)]">
+              <h2 className={getCardHeaderTitleClass(cardHeight)}>
                 {customContribTitle || (
                   <>
                     <span className="@card-std:hidden">Savings Pace</span>
                     <span className="hidden @card-std:inline">Annual Savings Pace</span>
                   </>
                 )}
-              </span>
+              </h2>
             </div>
           </div>
 
@@ -4196,9 +4215,14 @@ export function renderCardComponent(
       return (
         <div key="ret_withdrawal_4percent_rule" className={clsx("w-full h-full flex flex-col justify-between select-text min-w-0", padding)}>
           <div className={clsx("flex items-center justify-between gap-2 shrink-0 min-w-0", !isH1 && (isH2 ? "mb-1" : "mb-2"))}>
-            <div className="min-w-0 flex-1">
-              <h2 className="font-semibold text-xs sm:text-sm text-[#F4F4F5] truncate">4% Safe Withdrawal Rule</h2>
-              {!isH1 && !isH2 && <p className="text-[11px] text-zinc-400 truncate">Trinity study sustainable passive paycheck</p>}
+            <div className="flex items-center gap-2 min-w-0 flex-1">
+              <CardIconBadge height={cardHeight}>
+                <Percent className="w-3.5 h-3.5" />
+              </CardIconBadge>
+              <div className="min-w-0 flex-1">
+                <h2 className={getCardHeaderTitleClass(cardHeight)}>4% Safe Withdrawal Rule</h2>
+                {!isH1 && !isH2 && <p className="text-[11px] text-zinc-400 truncate">Trinity study sustainable passive paycheck</p>}
+              </div>
             </div>
             <div className="px-1.5 @card-std:px-2 py-0.5 rounded-md bg-zinc-800/70 text-zinc-300 font-medium text-[10px] @card-std:text-[11px] border border-white/[0.06] shrink-0 whitespace-nowrap">
               4.0% SWR
@@ -4252,9 +4276,9 @@ export function renderCardComponent(
               <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] flex items-center justify-center shrink-0">
                 <AlertTriangle className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[var(--pf-ink-muted)] shrink-0" />
               </div>
-              <span className="text-[11px] sm:text-xs md:text-sm font-medium truncate whitespace-nowrap text-[var(--pf-ink-sec)]">
+              <h2 className={getCardHeaderTitleClass(cardHeight)}>
                 {getTitle('spend_kpi_anomalous', 'Highest Outflow')}
-              </span>
+              </h2>
             </div>
             {topCat && (
               <span className="text-[10px] sm:text-[11px] font-medium text-[var(--pf-ink-muted)] truncate max-w-[42%] shrink-0">
@@ -4301,9 +4325,9 @@ export function renderCardComponent(
               <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] flex items-center justify-center shrink-0">
                 <ArrowUpCircle className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[var(--pf-ink-muted)] shrink-0" />
               </div>
-              <span className="text-[11px] sm:text-xs md:text-sm font-medium truncate whitespace-nowrap text-[var(--pf-ink-sec)]">
+              <h2 className={getCardHeaderTitleClass(cardHeight)}>
                 {getTitle('spend_kpi_top_category', 'Top Category')}
-              </span>
+              </h2>
             </div>
             {topCat && (
               <span className="text-[10px] sm:text-[11px] font-medium text-[var(--pf-ink-muted)] tabular-nums truncate max-w-[42%] shrink-0">
@@ -4368,9 +4392,9 @@ export function renderCardComponent(
               <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] flex items-center justify-center shrink-0">
                 <CreditCard className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[var(--pf-ink-muted)]" />
               </div>
-              <span className="text-[11px] sm:text-xs md:text-sm font-medium truncate whitespace-nowrap text-[var(--pf-ink-sec)]">
+              <h2 className={getCardHeaderTitleClass(cardHeight)}>
                 {ccTitle}
-              </span>
+              </h2>
             </div>
             <div className={clsx(amountOffset, "flex items-baseline min-w-0 shrink-0")}>
               <CurrencyDisplay
@@ -4400,14 +4424,14 @@ export function renderCardComponent(
               <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] flex items-center justify-center shrink-0">
                 <CreditCard className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[var(--pf-ink-muted)]" />
               </div>
-              <span className="text-[11px] sm:text-xs md:text-sm font-medium truncate whitespace-nowrap text-[var(--pf-ink-sec)]">
+              <h2 className={getCardHeaderTitleClass(cardHeight)}>
                 {ccTitle === 'Credit Cards Snapshot' ? (
                   <>
                     <span className="hidden @card-std:inline">Credit Cards Snapshot</span>
                     <span className="@card-std:hidden">Credit Cards</span>
                   </>
                 ) : ccTitle}
-              </span>
+              </h2>
             </div>
 
             <div className="flex items-center gap-1 shrink-0">
@@ -4771,9 +4795,9 @@ export function renderCardComponent(
               <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] flex items-center justify-center shrink-0">
                 <Briefcase className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[var(--pf-ink-muted)]" />
               </div>
-              <span className="text-[11px] sm:text-xs md:text-sm font-medium truncate text-[var(--pf-ink-sec)]">
+              <h2 className={getCardHeaderTitleClass(cardHeight)}>
                 {getTitle('income_card_salary', 'Household Payroll')}
-              </span>
+              </h2>
             </div>
             <span className="hidden @card-std:inline text-[10px] font-medium px-2 py-0.5 rounded-full bg-zinc-800/70 text-zinc-300 border border-white/[0.06] shrink-0">
               2 Earners
@@ -4838,9 +4862,9 @@ export function renderCardComponent(
               <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] flex items-center justify-center shrink-0">
                 <TrendingUp className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[var(--pf-ink-muted)]" />
               </div>
-              <span className="text-[11px] sm:text-xs md:text-sm font-medium truncate whitespace-nowrap text-[var(--pf-ink-sec)]">
+              <h2 className={getCardHeaderTitleClass(cardHeight)}>
                 {cardTitle}
-              </span>
+              </h2>
             </div>
           </div>
 
@@ -4910,12 +4934,17 @@ export function renderCardComponent(
 
       return (
         <div key="income_recent_inflows" className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
-          <div className={clsx("flex items-center justify-between shrink-0", isH1 ? "mb-1" : "mb-2")}>
-            <div className="min-w-0">
-              <h2 className="font-semibold text-xs sm:text-sm text-[#F4F4F5] truncate leading-tight">
-                {getTitle('income_recent_inflows', 'Recent Inflows')}
-              </h2>
-              {!isH1 && <p className={clsx("text-xs mt-0.5", THEME.textSecondary)}>Verified direct deposits and investment yield</p>}
+          <div className={clsx("flex items-center justify-between gap-2 shrink-0", isH1 ? "mb-1" : "mb-2")}>
+            <div className="flex items-center gap-2 min-w-0 flex-1">
+              <CardIconBadge height={cardHeight}>
+                <ArrowDownCircle className="w-3.5 h-3.5" />
+              </CardIconBadge>
+              <div className="min-w-0 flex-1">
+                <h2 className={getCardHeaderTitleClass(cardHeight)}>
+                  {getTitle('income_recent_inflows', 'Recent Inflows')}
+                </h2>
+                {!isH1 && <p className={clsx("text-xs mt-0.5 truncate", THEME.textSecondary)}>Verified direct deposits and investment yield</p>}
+              </div>
             </div>
           </div>
 

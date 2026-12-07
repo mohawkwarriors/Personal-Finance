@@ -18,7 +18,7 @@ import {
   getEdgeMinMaxLabels,
   getCardHeaderTitleClass,
 } from '../../cardDesignRules';
-import { CardMetricStrip, ChartEdgeMinMaxTicks, GraphToggleChip, OwnerBadge, SegmentedPillControl } from '../cards/CardPrimitives';
+import { CardIconBadge, CardMetricStrip, ChartEdgeMinMaxTicks, GraphToggleChip, OwnerBadge, SegmentedPillControl } from '../cards/CardPrimitives';
 import { CardCategoryBreakdown, CategoryBreakdownItem } from '../cards/CardCategoryBreakdown';
 import { CurrencyDisplay } from '../CurrencyDisplay';
 import { getAccountCategory, isAssetAccount, isLiabilityAccount, CATEGORY_LABELS, OWNERSHIP_CONFIG, AccountOwnership, AccountClassificationMap } from '../../lib/accountClassification';
@@ -129,10 +129,15 @@ export const TotalAssetsBreakdownCard: React.FC<CardProps> = ({
       <div className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
         {/* Top Header & Hero Balance */}
         <div className="shrink-0">
-          <div className="h-5 sm:h-6 flex items-center justify-between gap-2">
-            <span className="text-[11px] sm:text-xs md:text-sm font-medium block truncate text-[var(--pf-ink-sec)]">
-              {customTitles['nw_card_total_assets'] || 'Total Assets'}
-            </span>
+          <div className="h-5 sm:h-6 flex items-center justify-between gap-2 min-w-0">
+            <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1">
+              <CardIconBadge height={cardHeight}>
+                <Wallet className="w-3.5 h-3.5" />
+              </CardIconBadge>
+              <h2 className={getCardHeaderTitleClass(cardHeight)}>
+                {customTitles['nw_card_total_assets'] || 'Total Assets'}
+              </h2>
+            </div>
             <button
               onClick={() => setIsModalOpen(true)}
               aria-label="Inspect itemized asset breakdown"
@@ -494,10 +499,15 @@ export const TotalLiabilitiesBreakdownCard: React.FC<CardProps> = ({
       <div className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
         {/* Top Header & Hero Balance */}
         <div className="shrink-0">
-          <div className="h-5 sm:h-6 flex items-center justify-between gap-2">
-            <span className="text-[11px] sm:text-xs md:text-sm font-medium block truncate text-[var(--pf-ink-sec)]">
-              {customTitles['nw_card_total_liabilities'] || 'Total Liabilities'}
-            </span>
+          <div className="h-5 sm:h-6 flex items-center justify-between gap-2 min-w-0">
+            <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1">
+              <CardIconBadge height={cardHeight}>
+                <CreditCard className="w-3.5 h-3.5" />
+              </CardIconBadge>
+              <h2 className={getCardHeaderTitleClass(cardHeight)}>
+                {customTitles['nw_card_total_liabilities'] || 'Total Liabilities'}
+              </h2>
+            </div>
             <button
               onClick={() => setIsModalOpen(true)}
               aria-label="Inspect itemized liabilities breakdown"
@@ -890,6 +900,9 @@ export const NetWorthProjectionCard: React.FC<NetWorthProjectionCardProps> = ({
         {/* Row 1: Title + Current NW pill | Horizon Presets + Tune Button (H2-H4) or Gain pill (H1) */}
         <div className={clsx("flex items-center justify-between gap-2 min-w-0", isH1 && "h-5 sm:h-6")}>
           <div className="flex items-center gap-2 min-w-0 flex-1">
+            <CardIconBadge height={cardHeight}>
+              <TrendingUp className="w-3.5 h-3.5" />
+            </CardIconBadge>
             <h2 className={getCardHeaderTitleClass(cardHeight)}>
               {customTitles['nw_projection_10yr'] || `${horizonYears}-Year Net Worth Projection`}
             </h2>

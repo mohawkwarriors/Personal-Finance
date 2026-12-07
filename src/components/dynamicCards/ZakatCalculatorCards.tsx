@@ -7,8 +7,8 @@ import {
 } from 'lucide-react';
 import { ResponsiveContainer, PieChart, Pie, Cell, Sector } from 'recharts';
 import clsx from 'clsx';
-import { CardHeight, CardSize, getCardPadding, getKpiAmountOffsetClass, getKpiHeroSizeClass, normalizeDensity } from '../../layoutConfig';
-import { CardMetricStrip, CardProgressBar, CardSegmentedBar, SegmentedPillControl } from '../cards/CardPrimitives';
+import { CardHeight, CardSize, getCardHeaderTitleClass, getCardPadding, getKpiAmountOffsetClass, getKpiHeroSizeClass, normalizeDensity } from '../../layoutConfig';
+import { CardIconBadge, CardMetricStrip, CardProgressBar, CardSegmentedBar, SegmentedPillControl } from '../cards/CardPrimitives';
 import { getPieSliceCornerRadiusPx } from '../../cardDesignRules';
 import { CurrencyDisplay } from '../CurrencyDisplay';
 
@@ -116,10 +116,10 @@ export const ZakatStatObligationCard: React.FC<CardProps> = ({
           <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-emerald-500/10 flex items-center justify-center shrink-0">
             <Scale className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-emerald-400" />
           </div>
-          <span className="text-[11px] sm:text-xs md:text-sm font-medium truncate whitespace-nowrap text-[var(--pf-ink-sec)]">
+          <h2 className={getCardHeaderTitleClass(cardHeight)}>
             <span className="sm:hidden">Zakat Due</span>
             <span className="hidden sm:inline">Annual Zakat Obligation</span>
-          </span>
+          </h2>
         </div>
         <span className={clsx(
           "hidden xl:inline-flex text-[10px] font-semibold px-2 py-0.5 rounded-full border shrink-0 items-center gap-1",
@@ -202,10 +202,10 @@ export const ZakatStatNetZakatableCard: React.FC<CardProps> = ({
           <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-cyan-500/10 flex items-center justify-center shrink-0">
             <Coins className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-cyan-400" />
           </div>
-          <span className="text-[11px] sm:text-xs md:text-sm font-medium truncate whitespace-nowrap text-[var(--pf-ink-sec)]">
+          <h2 className={getCardHeaderTitleClass(cardHeight)}>
             <span className="sm:hidden">Zakatable</span>
             <span className="hidden sm:inline">Net Zakatable Wealth</span>
-          </span>
+          </h2>
         </div>
         <span className="hidden xl:inline text-[10px] font-semibold px-2 py-0.5 rounded-full bg-cyan-500/10 text-cyan-400 border border-cyan-500/20 shrink-0">
           Cash + Inv - Liab
@@ -287,10 +287,10 @@ export const ZakatStatNisabCard: React.FC<CardProps> = ({
           <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-amber-500/10 flex items-center justify-center shrink-0">
             <ShieldCheck className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-amber-400" />
           </div>
-          <span className="text-[11px] sm:text-xs md:text-sm font-medium truncate whitespace-nowrap text-[var(--pf-ink-sec)]">
+          <h2 className={getCardHeaderTitleClass(cardHeight)}>
             <span className="sm:hidden">Nisab</span>
             <span className="hidden sm:inline">Nisab Threshold</span>
-          </span>
+          </h2>
         </div>
         <span className="hidden xl:inline text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-400 border border-amber-500/20 shrink-0">
           {settings.nisabStandard === 'gold' ? '85g Gold' : '595g Silver'}
@@ -376,10 +376,10 @@ export const ZakatStatPacingCard: React.FC<CardProps> = ({
           <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-indigo-500/10 flex items-center justify-center shrink-0">
             <Calendar className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-indigo-400" />
           </div>
-          <span className="text-[11px] sm:text-xs md:text-sm font-medium truncate whitespace-nowrap text-[var(--pf-ink-sec)]">
+          <h2 className={getCardHeaderTitleClass(cardHeight)}>
             <span className="sm:hidden">Hawl {settings.selectedYear}</span>
             <span className="hidden sm:inline">Hawl Pacing ({settings.selectedYear})</span>
-          </span>
+          </h2>
         </div>
         <span className="hidden xl:inline text-[10px] font-semibold px-2 py-0.5 rounded-full bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 shrink-0">
           {paidPct}% Fulfilled
@@ -514,14 +514,14 @@ export const ZakatCalculatorCard: React.FC<CardProps> = ({
       )}>
         <div className="flex items-center gap-2 min-w-0 flex-1">
           <div className={clsx(
-            "rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center shrink-0",
+            "rounded-full bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center shrink-0",
             (isH1 || (isH3 && isCompact)) ? "w-6 h-6" : "w-8 h-8"
           )}>
             <Calculator className={clsx("text-emerald-400", isH1 ? "w-3.5 h-3.5" : "w-4 h-4")} />
           </div>
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2 min-w-0">
-              <h2 className={clsx("font-semibold text-[#F4F4F5] truncate", isH1 ? "text-xs sm:text-sm" : "text-xs @card-std:text-sm sm:text-base")}>Zakat Obligation Calculator</h2>
+              <h2 className={getCardHeaderTitleClass(cardHeight)}>Zakat Obligation Calculator</h2>
               <span className="hidden @card-std:inline-flex text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 shrink-0">
                 {settings.rateType === 'solar' ? '2.577%' : '2.5%'}
               </span>
@@ -989,13 +989,13 @@ export const ZakatDistributionPlannerCard: React.FC<CardProps> = ({
       )}>
         <div className="flex items-center gap-2 min-w-0">
           <div className={clsx(
-            "rounded-lg bg-[var(--pf-pos-bg)] flex items-center justify-center shrink-0",
+            "rounded-full bg-[var(--pf-pos-bg)] flex items-center justify-center shrink-0",
             isH1 || isH2 || isCompact ? "w-6 h-6" : "w-7 h-7"
           )}>
             <HeartHandshake className="w-3.5 h-3.5 text-[var(--pf-pos-ink)]" />
           </div>
           <div className="min-w-0">
-            <h2 className="font-semibold text-[15px] md:text-xs sm:text-sm md:text-base text-[var(--pf-ink)] truncate leading-tight">
+            <h2 className={getCardHeaderTitleClass(cardHeight)}>
               Distribution &amp; Fiqh Allocation
             </h2>
             {!hideSubtitle && (
@@ -1211,13 +1211,18 @@ export const ZakatAssetBreakdownChartCard: React.FC<CardProps> = ({
     <div key="zakat_asset_breakdown_chart" className={clsx("w-full h-full flex flex-col justify-between min-h-0 overflow-hidden select-text", padding)}>
       {/* Header */}
       <div className={clsx("flex items-center justify-between gap-2 shrink-0 min-w-0", !isH1 && "pb-1.5 border-b border-[var(--pf-border)]")}>
-        <div className="min-w-0 flex-1">
-          <h2 className={clsx("font-semibold text-[var(--pf-ink)] truncate", isH1 ? "text-[14.5px] md:text-xs sm:text-sm" : "text-[15px] md:text-sm sm:text-base")}>Zakatable Asset Composition</h2>
-          {!isH1 && !isH2 && (
-            <p className={clsx("text-xs truncate", THEME.textSecondary)}>
-              Proportion of liquid wealth subject to {settings.rateType === 'solar' ? '2.577%' : '2.5%'} Zakat
-            </p>
-          )}
+        <div className="flex items-center gap-2 min-w-0 flex-1">
+          <CardIconBadge height={cardHeight}>
+            <PieIcon className="w-3.5 h-3.5" />
+          </CardIconBadge>
+          <div className="min-w-0 flex-1">
+            <h2 className={getCardHeaderTitleClass(cardHeight)}>Zakatable Asset Composition</h2>
+            {!isH1 && !isH2 && (
+              <p className={clsx("text-xs truncate", THEME.textSecondary)}>
+                Proportion of liquid wealth subject to {settings.rateType === 'solar' ? '2.577%' : '2.5%'} Zakat
+              </p>
+            )}
+          </div>
         </div>
         <span className="hidden @card-narrow:inline-flex text-[10px] sm:text-xs px-2 py-0.5 rounded-full bg-[var(--pf-tone-emerald-bg)] text-[var(--pf-tone-emerald-ink)] font-medium border border-[var(--pf-tone-emerald-border)] shrink-0 tabular-nums whitespace-nowrap">
           ${(totalZakatable / 1000).toFixed(1)}k<span className="hidden @card-std:inline"> Base</span>
@@ -1572,10 +1577,10 @@ export const OverviewStatZakatCard: React.FC<CardProps> = ({
           <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-emerald-500/10 flex items-center justify-center shrink-0">
             <Scale className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-emerald-400" />
           </div>
-          <span className="text-[11px] sm:text-xs md:text-sm font-medium truncate whitespace-nowrap text-[var(--pf-ink-sec)]">
+          <h2 className={getCardHeaderTitleClass(cardHeight)}>
             <span className="sm:hidden">Zakat</span>
             <span className="hidden sm:inline">Annual Zakat ({settings.rateType === 'solar' ? '2.577%' : '2.5%'})</span>
-          </span>
+          </h2>
         </div>
         <span className="text-[10px] font-semibold px-1.5 sm:px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 shrink-0">
           {netZakatable >= nisabValue ? 'Due' : 'Exempt'}

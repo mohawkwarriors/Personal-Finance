@@ -7,6 +7,8 @@ interface CurrencyDisplayProps {
   value: number;
   showSign?: 'auto' | 'always' | 'never';
   showCents?: boolean;
+  /** When true, marks this currency display as a secondary readout (e.g. metric strip / donut center / inline badge) rather than a Band 2 card hero */
+  secondary?: boolean;
   /** When true, automatically hides .cents on < 640px screens for values >= $100,000 to prevent wrapping in 2-up mobile cards */
   compactLargeOnMobile?: boolean;
   /** When true, renders place-value keyed vertical odometer digit reels so changed digits and tab reveals roll smoothly */
@@ -130,6 +132,7 @@ export const CurrencyDisplay: React.FC<CurrencyDisplayProps> = ({
   value,
   showSign = 'auto',
   showCents = true,
+  secondary = false,
   compactLargeOnMobile = CARD_DESIGN_RULES.mobile.compactLargeCurrency,
   animate = false,
   instant = false,
@@ -200,6 +203,7 @@ export const CurrencyDisplay: React.FC<CurrencyDisplayProps> = ({
 
   return (
     <span
+      data-currency-secondary={secondary ? 'true' : undefined}
       className={clsx('relative kpi-hero tabular-nums whitespace-nowrap inline-flex items-baseline', className)}
     >
       {useOdometer ? (

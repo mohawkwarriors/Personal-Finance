@@ -5,7 +5,7 @@ import {
   Building2, Landmark
 } from 'lucide-react';
 import clsx from 'clsx';
-import { CARD_DESIGN_RULES, CardHeight, CardSize, getCardPadding, getKpiAmountOffsetClass, getKpiHeroSizeClass } from '../../layoutConfig';
+import { CARD_DESIGN_RULES, CardHeight, CardSize, getCardHeaderTitleClass, getCardPadding, getKpiAmountOffsetClass, getKpiHeroSizeClass } from '../../layoutConfig';
 import { cleanTransactionName, formatSmartDate, isTransactionMatchForAccount } from '../../lib/transactionUtils';
 import { AccountClassificationMap, AccountOwnership, getAccountCategory } from '../../lib/accountClassification';
 import { ContainerIcon } from '../ContainerIcon';
@@ -155,9 +155,9 @@ export const DynamicAccountCard: React.FC<DynamicAccountCardProps> = React.memo(
               className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[var(--pf-ink-muted)]"
             />
           </div>
-          <span className="text-[11px] sm:text-xs md:text-sm font-medium text-[var(--pf-ink-sec)] block truncate whitespace-nowrap">
+          <h2 className={getCardHeaderTitleClass(effectiveHeight)}>
             {customTitle}
-          </span>
+          </h2>
         </div>
         <div className="flex items-center gap-1.5 shrink-0">
           {(account.ownership === 'saahir' || account.ownership === 'yasmeen' || account.ownership === 'joint') && (

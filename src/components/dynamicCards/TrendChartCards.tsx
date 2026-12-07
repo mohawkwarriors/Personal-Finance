@@ -1,12 +1,12 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import {
-  Sliders, Eye, Check, Banknote, CreditCard, TrendingUp, PiggyBank, Landmark, SlidersHorizontal, Settings, ChevronDown, X, ArrowUpRight, ArrowDownRight
+  Sliders, Eye, Check, Banknote, CreditCard, TrendingUp, PiggyBank, Landmark, SlidersHorizontal, Settings, ChevronDown, X, ArrowUpRight, ArrowDownRight, Target
 } from 'lucide-react';
 import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip, BarChart, Bar } from 'recharts';
 import clsx from 'clsx';
 import { getAccountCategory, getAccountOwnership, AccountClassificationMap, AccountOwnershipMap } from '../../lib/accountClassification';
-import { CardHeight, CardSize, getCardPadding } from '../../layoutConfig';
+import { CardHeight, CardSize, getCardPadding, getKpiHeroSizeClass } from '../../layoutConfig';
 import {
   CARD_DESIGN_RULES,
   UNIFIED_BAR_RADIUS_TUPLE,
@@ -22,7 +22,7 @@ import {
   clampTimeframeToProfile,
   computeBalanceHistoryProfile,
 } from '../../lib/historyWindowUtils';
-import { CardMetricStrip, ChartEdgeMinMaxTicks, NordicDateChipTooltip } from '../cards/CardPrimitives';
+import { CardIconBadge, ChartEdgeMinMaxTicks, NordicDateChipTooltip } from '../cards/CardPrimitives';
 import {
   PlotGranularity,
   PlotGranularityBar,
@@ -38,6 +38,7 @@ import { GraphToggleChip, SegmentedPillControl } from '../SegmentedPillControl';
 import { useChartReplayWave } from '../../lib/motionConfig';
 import { CollapsibleTray } from '../MotionPrimitives';
 import { ChartColorPicker, useChartColor } from '../../lib/chartColorUtils';
+import { CurrencyDisplay } from '../CurrencyDisplay';
 
 const TF_OPTIONS = STANDARD_TREND_TIMEFRAME_OPTIONS;
 
@@ -427,9 +428,12 @@ export const AssetsLiabilitiesHistoryCard: React.FC<AssetsLiabilitiesHistoryCard
 
   return (
     <div key="nw_assets_liabilities_history" className={clsx("w-full h-full flex flex-col justify-between min-h-0 overflow-hidden select-text relative", padding || getCardPadding(cardHeight))}>
-      <div className={clsx("flex flex-col gap-1 shrink-0 min-w-0", !isH1 && "mb-2")}>
+      <div className={clsx("flex flex-col gap-1 shrink-0 min-w-0", !isH1 && "mb-1.5")}>
         <div className="flex items-center justify-between gap-2 min-w-0">
-          <div className="flex items-center gap-1.5 min-w-0 flex-1">
+          <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1">
+            <CardIconBadge height={cardHeight}>
+              <Landmark className="w-3.5 h-3.5" />
+            </CardIconBadge>
             <h2 className={getCardHeaderTitleClass(cardHeight)}>
               {getTitle('nw_assets_liabilities_history', 'Assets & Liabilities History')}
             </h2>
@@ -470,32 +474,27 @@ export const AssetsLiabilitiesHistoryCard: React.FC<AssetsLiabilitiesHistoryCard
           )}
         </div>
 
-        {!isH1 && (
-          <div className="flex items-center gap-3 text-xs min-w-0 overflow-hidden">
+        <div className={clsx("flex items-baseline justify-between gap-2 min-w-0", isH1 && "my-auto")}>
+          <CurrencyDisplay
+            value={activeNetWorth}
+            animate
+            className={clsx(getKpiHeroSizeClass(cardHeight), "font-semibold text-[var(--pf-ink)] leading-none shrink-0")}
+          />
+          <div className="hidden @card-std:flex items-center gap-2.5 text-[11px] @card-std:text-xs min-w-0 overflow-hidden tabular-nums text-[var(--pf-ink-sec)]">
             <span className="flex items-center gap-1 truncate">
               <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: assetsColor }} />
               <span className="truncate">Assets (${(activeAssetsTotal / 1000).toFixed(1)}k)</span>
             </span>
-            <span className="flex items-center gap-1 truncate">
+            <span className="flex items-center gap-1 truncate shrink-0">
               <span className="w-2 h-2 rounded-full bg-[var(--pf-neg)] shrink-0" />
               <span className="truncate">Liab (${(activeLiabilitiesTotal / 1000).toFixed(1)}k)</span>
             </span>
           </div>
-        )}
+        </div>
       </div>
 
-      {isH1 ? (
-        <CardMetricStrip
-          className="my-auto"
-          divided
-          items={[
-            { id: 'assets', label: 'Assets', value: `$${(activeAssetsTotal / 1000).toFixed(1)}k`, valueClassName: 'text-[var(--pf-ink)]' },
-            { id: 'liab', label: 'Liabilities', value: `-$${(activeLiabilitiesTotal / 1000).toFixed(1)}k`, valueClassName: 'text-[var(--pf-neg-ink)]' },
-            { id: 'nw', label: 'Net Worth', value: `$${(activeNetWorth / 1000).toFixed(1)}k`, valueClassName: 'text-[var(--pf-ink)]' },
-          ]}
-        />
-      ) : (
-        <div data-chart-wave={chartReplayWave} className="w-full flex-1 min-h-[100px] overflow-hidden relative">
+      {!isH1 && (
+        <div data-chart-wave={chartReplayWave} className="w-full flex-1 min-h-[76px] overflow-hidden relative">
           <ResponsiveContainer width="100%" height="100%" debounce={60}>
             <BarChart data={scaledData} margin={{ top: 5, right: 10, left: 0, bottom: 0 }}>
               <XAxis dataKey="month" stroke="var(--pf-border)" tick={{ fill: 'var(--pf-ink-muted)', fontSize: 11 }} axisLine={false} tickLine={false} minTickGap={22} />
@@ -698,9 +697,12 @@ export const CashMonthlyTrendCard: React.FC<CashMonthlyTrendCardProps> = React.m
 
   return (
     <div key="cash_monthly_trend" className={clsx("w-full h-full flex flex-col justify-between min-h-0 overflow-hidden select-text relative", padding || getCardPadding(cardHeight))}>
-      <div className={clsx("flex flex-col gap-1 shrink-0 min-w-0", !isH1 && "mb-2")}>
+      <div className={clsx("flex flex-col gap-1 shrink-0 min-w-0", !isH1 && "mb-1.5")}>
         <div className="flex items-center justify-between gap-2 min-w-0">
-          <div className="flex items-center gap-1.5 min-w-0 flex-1">
+          <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1">
+            <CardIconBadge height={cardHeight}>
+              <Banknote className="w-3.5 h-3.5" />
+            </CardIconBadge>
             <h2 className={getCardHeaderTitleClass(cardHeight)}>
               {getTitle('cash_monthly_trend', 'Monthly Cash Balance')}
             </h2>
@@ -735,40 +737,38 @@ export const CashMonthlyTrendCard: React.FC<CashMonthlyTrendCardProps> = React.m
           )}
         </div>
 
-        {!isH1 && (
-          <div className="flex items-baseline gap-2 tabular-nums min-w-0 flex-wrap">
-            <span className="text-[14px] font-semibold text-[var(--pf-ink)] shrink-0">
-              ${activeTotal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+        <div className={clsx("flex items-baseline justify-between gap-2 tabular-nums min-w-0", isH1 && "my-auto")}>
+          <CurrencyDisplay
+            value={scrubPoint ? scrubPoint.amount : activeTotal}
+            animate
+            instant={Boolean(scrubPoint)}
+            className={clsx(getKpiHeroSizeClass(cardHeight), "font-semibold text-[var(--pf-ink)] leading-none shrink-0")}
+          />
+          {!isH1 && scrubPoint ? (
+            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--pf-ink-sec)] shrink-0 whitespace-nowrap">
+              <span>{scrubPoint.label}</span>
             </span>
-            {scrubPoint ? (
-              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--pf-ink-sec)] shrink-0 whitespace-nowrap">
-                <span>{scrubPoint.label}</span>
-                <span className="text-[var(--pf-ink-muted)]">·</span>
-                <span className="font-semibold text-[var(--pf-ink)]">
-                  ${scrubPoint.amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                </span>
+          ) : periodDelta ? (
+            <span
+              className={clsx(
+                isH1 ? "hidden @card-std:inline-flex" : "inline-flex",
+                'items-center gap-0.5 text-[11px] font-medium shrink-0 whitespace-nowrap',
+                periodDelta.diff >= 0 ? 'text-[var(--pf-pos-ink)]' : 'text-[var(--pf-neg-ink)]'
+              )}
+            >
+              {periodDelta.diff >= 0 ? (
+                <ArrowUpRight className="w-3 h-3 shrink-0" aria-hidden="true" />
+              ) : (
+                <ArrowDownRight className="w-3 h-3 shrink-0" aria-hidden="true" />
+              )}
+              <span>
+                {periodDelta.diff >= 0 ? '+' : ''}
+                {formatTrendCompactDelta(periodDelta.diff)} ({periodDelta.diff >= 0 ? '+' : ''}
+                {periodDelta.pct.toFixed(1)}% {effectiveCashTf})
               </span>
-            ) : periodDelta ? (
-              <span
-                className={clsx(
-                  'inline-flex items-center gap-0.5 text-[11px] font-medium shrink-0 whitespace-nowrap',
-                  periodDelta.diff >= 0 ? 'text-[var(--pf-pos-ink)]' : 'text-[var(--pf-neg-ink)]'
-                )}
-              >
-                {periodDelta.diff >= 0 ? (
-                  <ArrowUpRight className="w-3 h-3 shrink-0" aria-hidden="true" />
-                ) : (
-                  <ArrowDownRight className="w-3 h-3 shrink-0" aria-hidden="true" />
-                )}
-                <span>
-                  {periodDelta.diff >= 0 ? '+' : ''}
-                  {formatTrendCompactDelta(periodDelta.diff)} ({periodDelta.diff >= 0 ? '+' : ''}
-                  {periodDelta.pct.toFixed(1)}% {effectiveCashTf})
-                </span>
-              </span>
-            ) : null}
-          </div>
-        )}
+            </span>
+          ) : null}
+        </div>
       </div>
 
       {/* Plotting Resolution Granularity Selector when Settings is ON */}
@@ -783,27 +783,8 @@ export const CashMonthlyTrendCard: React.FC<CashMonthlyTrendCardProps> = React.m
         />
       )}
 
-      {isH1 ? (
-        <CardMetricStrip
-          className="my-auto"
-          divided
-          items={[
-            {
-              id: 'liquid',
-              label: 'Total Liquid',
-              value: `$${activeTotal.toLocaleString(undefined, { maximumFractionDigits: 0 })}`,
-              valueClassName: 'text-[var(--pf-ink)]',
-            },
-            {
-              id: 'status',
-              label: 'Status',
-              value: 'Connected',
-              valueClassName: 'text-[var(--pf-pos-ink)]',
-            },
-          ]}
-        />
-      ) : (
-        <div data-chart-wave={cashChartWave} className="w-full flex-1 min-h-[100px] overflow-hidden relative">
+      {!isH1 && (
+        <div data-chart-wave={cashChartWave} className="w-full flex-1 min-h-[76px] overflow-hidden relative">
           <ChartEdgeMinMaxTicks minLabel={edgeTicks.minLabel} maxLabel={edgeTicks.maxLabel} />
           <ResponsiveContainer width="100%" height="100%" debounce={60}>
             <AreaChart
@@ -1011,18 +992,23 @@ export const InvestPortfolioTrendCard: React.FC<InvestPortfolioTrendCardProps> =
     return [computedMin, computedMax];
   }, [scaledData, props.investmentsViewMode, currentJoint]);
 
-  const jointPart = currentJoint > 0 ? ` & Joint ($${(currentJoint / 1000).toFixed(1)}k)` : '';
-  const trendSubtitle = isSimpleFinConnected
-    ? (candidateAccounts.length > 0
-        ? `Total: $${displayTrendTotal.toLocaleString(undefined, { minimumFractionDigits: 2 })} across selected investment accounts`
-        : `Total: $0.00 · No investment accounts connected`)
-    : `Total: $${displayTrendTotal.toLocaleString(undefined, { minimumFractionDigits: 0 })} across Saahir ($${(currentSaahir/1000).toFixed(1)}k) & Yasmeen ($${(currentYasmeen/1000).toFixed(1)}k)${jointPart}`;
+  const periodDelta = useMemo(() => {
+    if (!scaledData || scaledData.length < 2) return null;
+    const first = Number(scaledData[0]?.total) || 0;
+    const last = Number(scaledData[scaledData.length - 1]?.total) || 0;
+    const diff = last - first;
+    const pct = first > 0 ? (diff / first) * 100 : 0;
+    return { diff, pct };
+  }, [scaledData]);
 
   return (
     <div key="inv_portfolio_trend" className={clsx("w-full h-full flex flex-col justify-between min-h-0 overflow-hidden select-text relative", padding || getCardPadding(cardHeight))}>
-      <div className={clsx("flex flex-col gap-1 shrink-0 min-w-0", !isH1 && "mb-2")}>
+      <div className={clsx("flex flex-col gap-1 shrink-0 min-w-0", !isH1 && "mb-1.5")}>
         <div className="flex items-center justify-between gap-2 min-w-0">
-          <div className="flex items-center gap-1.5 min-w-0 flex-1">
+          <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1">
+            <CardIconBadge height={cardHeight}>
+              <TrendingUp className="w-3.5 h-3.5" />
+            </CardIconBadge>
             <h2 className={getCardHeaderTitleClass(cardHeight)}>
               {getTitle('inv_portfolio_trend', 'Investments')}
             </h2>
@@ -1070,43 +1056,76 @@ export const InvestPortfolioTrendCard: React.FC<InvestPortfolioTrendCardProps> =
           )}
         </div>
 
-        {!isH1 && (
-          <div className="flex items-center justify-between gap-2 min-w-0">
-            <div className="min-w-0 flex-1">
-              {props.investmentsViewMode === 'total' && scrubPoint ? (
-                <div className="flex items-baseline gap-2 tabular-nums min-w-0 flex-wrap">
-                  <span className="text-[14px] font-semibold text-[var(--pf-ink)] shrink-0">
-                    ${displayTrendTotal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+        <div className={clsx("flex items-baseline justify-between gap-2 tabular-nums min-w-0", isH1 && "my-auto")}>
+          <CurrencyDisplay
+            value={props.investmentsViewMode === 'total' && scrubPoint ? scrubPoint.amount : displayTrendTotal}
+            animate
+            instant={Boolean(props.investmentsViewMode === 'total' && scrubPoint)}
+            className={clsx(getKpiHeroSizeClass(cardHeight), "font-semibold text-[var(--pf-ink)] leading-none shrink-0")}
+          />
+
+          <div className="flex items-center gap-2 shrink-0">
+            {isH1 ? (
+              periodDelta && (
+                <span
+                  className={clsx(
+                    'hidden @card-std:inline-flex items-center gap-0.5 text-[11px] font-medium shrink-0 whitespace-nowrap',
+                    periodDelta.diff >= 0 ? 'text-[var(--pf-pos-ink)]' : 'text-[var(--pf-neg-ink)]'
+                  )}
+                >
+                  {periodDelta.diff >= 0 ? (
+                    <ArrowUpRight className="w-3 h-3 shrink-0" aria-hidden="true" />
+                  ) : (
+                    <ArrowDownRight className="w-3 h-3 shrink-0" aria-hidden="true" />
+                  )}
+                  <span>
+                    {periodDelta.diff >= 0 ? '+' : ''}
+                    {formatTrendCompactDelta(periodDelta.diff)} ({periodDelta.diff >= 0 ? '+' : ''}
+                    {periodDelta.pct.toFixed(1)}% {props.investmentsTimeframe})
                   </span>
-                  <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--pf-ink-sec)] shrink-0 whitespace-nowrap">
+                </span>
+              )
+            ) : (
+              <>
+                <div className="hidden @card-std:inline-flex @card-wide:hidden shrink-0 max-w-full overflow-x-auto no-scrollbar">
+                  <SegmentedPillControl
+                    options={VIEW_MODE_OPTIONS}
+                    value={props.investmentsViewMode === 'total' ? 'total' : 'breakout'}
+                    onChange={(mode) => {
+                      setScrubPoint(null);
+                      props.setInvestmentsViewMode(mode);
+                    }}
+                    tone="emerald"
+                    ariaLabel="Investments view mode"
+                  />
+                </div>
+                {props.investmentsViewMode === 'total' && scrubPoint ? (
+                  <span className="hidden @card-wide:inline-flex items-center gap-1 text-[11px] font-medium text-[var(--pf-ink-sec)] shrink-0 whitespace-nowrap">
                     <span>{scrubPoint.label}</span>
-                    <span className="text-[var(--pf-ink-muted)]">·</span>
-                    <span className="font-semibold text-[var(--pf-ink)]">
-                      ${scrubPoint.amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  </span>
+                ) : periodDelta ? (
+                  <span
+                    className={clsx(
+                      'hidden @card-wide:inline-flex items-center gap-0.5 text-[11px] font-medium shrink-0 whitespace-nowrap',
+                      periodDelta.diff >= 0 ? 'text-[var(--pf-pos-ink)]' : 'text-[var(--pf-neg-ink)]'
+                    )}
+                  >
+                    {periodDelta.diff >= 0 ? (
+                      <ArrowUpRight className="w-3 h-3 shrink-0" aria-hidden="true" />
+                    ) : (
+                      <ArrowDownRight className="w-3 h-3 shrink-0" aria-hidden="true" />
+                    )}
+                    <span>
+                      {periodDelta.diff >= 0 ? '+' : ''}
+                      {formatTrendCompactDelta(periodDelta.diff)} ({periodDelta.diff >= 0 ? '+' : ''}
+                      {periodDelta.pct.toFixed(1)}% {props.investmentsTimeframe})
                     </span>
                   </span>
-                </div>
-              ) : (
-                <p className={clsx("text-xs tabular-nums truncate", THEME.textSecondary)}>
-                  {trendSubtitle}
-                </p>
-              )}
-            </div>
-
-            <div className="inline-flex @card-wide:hidden shrink-0 max-w-full overflow-x-auto no-scrollbar">
-              <SegmentedPillControl
-                options={VIEW_MODE_OPTIONS}
-                value={props.investmentsViewMode === 'total' ? 'total' : 'breakout'}
-                onChange={(mode) => {
-                  setScrubPoint(null);
-                  props.setInvestmentsViewMode(mode);
-                }}
-                tone="emerald"
-                ariaLabel="Investments view mode"
-              />
-            </div>
+                ) : null}
+              </>
+            )}
           </div>
-        )}
+        </div>
       </div>
 
       {/* Plotting Resolution Granularity Selector when Settings is ON */}
@@ -1121,33 +1140,8 @@ export const InvestPortfolioTrendCard: React.FC<InvestPortfolioTrendCardProps> =
         />
       )}
 
-      {isH1 ? (
-        <CardMetricStrip
-          className="my-auto"
-          divided
-          items={[
-            {
-              id: 'total',
-              label: 'Portfolio',
-              value: `$${(displayTrendTotal / 1000).toFixed(1)}k`,
-              valueClassName: 'text-[var(--pf-ink)]',
-            },
-            {
-              id: 'status',
-              label: 'Status',
-              value: isSimpleFinConnected ? `${candidateAccounts.filter(a => selectedIds.includes(a.id)).length} Active` : '+$10.8k',
-              valueClassName: 'text-[var(--pf-pos-ink)]',
-            },
-            {
-              id: 'bench',
-              label: 'S&P 500',
-              value: '+13.2%',
-              valueClassName: 'text-[var(--pf-ink-sec)]',
-            },
-          ]}
-        />
-      ) : (
-        <div data-chart-wave={invChartWave} className="w-full flex-1 min-h-[100px] overflow-hidden relative">
+      {!isH1 && (
+        <div data-chart-wave={invChartWave} className="w-full flex-1 min-h-[76px] overflow-hidden relative">
           <ChartEdgeMinMaxTicks minLabel={edgeTicks.minLabel} maxLabel={edgeTicks.maxLabel} />
           <ResponsiveContainer width="100%" height="100%" debounce={60}>
             <AreaChart
@@ -1451,9 +1445,12 @@ export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProp
 
   return (
     <div key="inv_retirement_bento" className={clsx("w-full h-full flex flex-col justify-between min-h-0 overflow-hidden select-text relative", padding || getCardPadding(cardHeight))}>
-      <div className={clsx("flex flex-col gap-1 shrink-0 min-w-0", !isH1 && "mb-2")}>
+      <div className={clsx("flex flex-col gap-1 shrink-0 min-w-0", !isH1 && "mb-1.5")}>
         <div className="flex items-center justify-between gap-2 min-w-0">
-          <div className="flex items-center gap-1.5 min-w-0 flex-1">
+          <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1">
+            <CardIconBadge height={cardHeight}>
+              <PiggyBank className="w-3.5 h-3.5" />
+            </CardIconBadge>
             <h2 className={getCardHeaderTitleClass(cardHeight)}>
               Retirement
             </h2>
@@ -1505,26 +1502,23 @@ export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProp
           )}
         </div>
 
-        {!isH1 && (
-          props.retirementViewMode === 'total' && scrubPoint ? (
-            <div className="flex items-baseline gap-2 tabular-nums min-w-0 flex-wrap">
-              <span className="text-[14px] font-semibold text-[var(--pf-ink)] shrink-0">
-                ${activeTotal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-              </span>
-              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--pf-ink-sec)] shrink-0 whitespace-nowrap">
-                <span>{scrubPoint.label}</span>
-                <span className="text-[var(--pf-ink-muted)]">·</span>
-                <span className="font-semibold text-[var(--pf-ink)]">
-                  ${scrubPoint.amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                </span>
-              </span>
-            </div>
+        <div className={clsx("flex items-baseline justify-between gap-2 tabular-nums min-w-0", isH1 && "my-auto")}>
+          <CurrencyDisplay
+            value={props.retirementViewMode === 'total' && scrubPoint ? scrubPoint.amount : activeTotal}
+            animate
+            instant={Boolean(props.retirementViewMode === 'total' && scrubPoint)}
+            className={clsx(getKpiHeroSizeClass(cardHeight), "font-semibold text-[var(--pf-ink)] leading-none shrink-0")}
+          />
+          {!isH1 && props.retirementViewMode === 'total' && scrubPoint ? (
+            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--pf-ink-sec)] shrink-0 whitespace-nowrap">
+              <span>{scrubPoint.label}</span>
+            </span>
           ) : (
-            <p className={clsx("text-xs tabular-nums truncate", THEME.textSecondary)}>
-              Total: ${activeTotal.toLocaleString()} · Monthly: +${cardMonthlyContribution}/mo
-            </p>
-          )
-        )}
+            <span className="hidden @card-std:inline-flex items-center gap-1 text-[11px] font-medium text-[var(--pf-pos-ink)] shrink-0 whitespace-nowrap">
+              +${cardMonthlyContribution.toLocaleString()}/mo
+            </span>
+          )}
+        </div>
       </div>
 
       {/* Dynamic Collapsible Options Panel (Shifts the graph smoothly) */}
@@ -1575,18 +1569,8 @@ export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProp
         />
       )}
 
-      {isH1 ? (
-        <CardMetricStrip
-          className="my-auto"
-          divided
-          items={[
-            { id: 'total', label: 'Retirement', value: `$${(activeTotal / 1000).toFixed(1)}k`, valueClassName: 'text-[var(--pf-ink)]' },
-            { id: 'monthly', label: 'Monthly', value: `+$${props.retirementTotalMonthlyContribution}/mo`, valueClassName: 'text-[var(--pf-pos-ink)]' },
-            { id: 'ytd', label: 'YTD Gain', value: '+$13.1k', valueClassName: 'text-[var(--pf-pos-ink)]' },
-          ]}
-        />
-      ) : (
-        <div data-chart-wave={retChartWave} className="w-full flex-1 min-h-[100px] overflow-hidden relative">
+      {!isH1 && (
+        <div data-chart-wave={retChartWave} className="w-full flex-1 min-h-[76px] overflow-hidden relative">
           <ChartEdgeMinMaxTicks minLabel={edgeTicks.minLabel} maxLabel={edgeTicks.maxLabel} />
           <ResponsiveContainer width="100%" height="100%" debounce={60}>
             <AreaChart
@@ -1713,9 +1697,12 @@ export const RetirementProjectionCard: React.FC<RetirementProjectionCardProps> =
   return (
     <div key="inv_retirement_projection" className={clsx("w-full h-full flex flex-col justify-between min-h-0 overflow-hidden select-text relative", padding || getCardPadding(cardHeight))}>
       {/* Header */}
-      <div className={clsx("flex flex-col gap-1 shrink-0 min-w-0", !isH1 && "mb-2")}>
+      <div className={clsx("flex flex-col gap-1 shrink-0 min-w-0", !isH1 && "mb-1.5")}>
         <div className="flex items-center justify-between gap-2 min-w-0">
-          <div className="flex items-center gap-1.5 min-w-0 flex-1">
+          <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1">
+            <CardIconBadge height={cardHeight}>
+              <Target className="w-3.5 h-3.5" />
+            </CardIconBadge>
             <h2 className={getCardHeaderTitleClass(cardHeight)}>Retirement Projection</h2>
             {props.isEditMode && !isH1 && (
               <ChartColorPicker
@@ -1758,17 +1745,25 @@ export const RetirementProjectionCard: React.FC<RetirementProjectionCardProps> =
           )}
         </div>
 
-        {!isH1 && (
-          <div className="flex items-center justify-between gap-2 min-w-0">
-            <p className={clsx("text-xs tabular-nums truncate min-w-0 flex-1", THEME.textSecondary)}>
-              Target: <span className="text-[var(--pf-ink)] font-semibold">${(terminalBalance / 1000000).toFixed(2)}M</span>
-              <span className="hidden @card-std:inline"> · 4%: <span className="text-[var(--pf-pos-ink)] font-semibold">+${Math.round(monthlySafeWithdrawal).toLocaleString()}/mo</span></span>
-            </p>
-            <span className="inline-flex @card-wide:hidden text-[10px] font-medium px-2 py-0.5 rounded-full bg-[var(--pf-surface-alt)] text-[var(--pf-ink-sec)] border border-[var(--pf-border)] tabular-nums shrink-0">
-              {yearsRemaining} yrs left
+        <div className={clsx("flex items-baseline justify-between gap-2 tabular-nums min-w-0", isH1 && "my-auto")}>
+          <CurrencyDisplay
+            value={terminalBalance}
+            showCents={false}
+            animate
+            className={clsx(getKpiHeroSizeClass(cardHeight), "font-semibold text-[var(--pf-ink)] leading-none shrink-0")}
+          />
+
+          <div className="flex items-center gap-2 shrink-0 min-w-0">
+            <span className="hidden @card-std:inline-flex text-[11px] font-medium tabular-nums text-[var(--pf-pos-ink)] shrink-0 whitespace-nowrap">
+              4%: +${Math.round(monthlySafeWithdrawal).toLocaleString()}/mo
             </span>
+            {!isH1 && (
+              <span className="hidden @card-narrow:inline-flex @card-wide:hidden text-[10px] font-medium px-2 py-0.5 rounded-full bg-[var(--pf-surface-alt)] text-[var(--pf-ink-sec)] border border-[var(--pf-border)] tabular-nums shrink-0">
+                {yearsRemaining} yrs left
+              </span>
+            )}
           </div>
-        )}
+        </div>
       </div>
 
       {/* Dynamic Collapsible Options Panel (Shifts the graph down smoothly) */}
@@ -1815,23 +1810,13 @@ export const RetirementProjectionCard: React.FC<RetirementProjectionCardProps> =
       </CollapsibleTray>
 
       {/* Content Chart / Metrics */}
-      {isH1 ? (
-        <CardMetricStrip
-          className="my-auto"
-          divided
-          items={[
-            { id: 'year', label: 'Target', value: `${targetYear}`, valueClassName: 'text-[var(--pf-ink)]' },
-            { id: 'nest', label: 'Projected', value: `$${(terminalBalance / 1000000).toFixed(2)}M`, valueClassName: 'text-[var(--pf-ink)]' },
-            { id: 'pay', label: '4% / mo', value: `+$${Math.round(monthlySafeWithdrawal).toLocaleString()}`, valueClassName: 'text-[var(--pf-pos-ink)]' },
-          ]}
-        />
-      ) : (
+      {!isH1 && (
         (() => {
           const projVals = props.retirementProjectionData.map((d: any) => Number(d.balance) || 0);
           const projFormatter = makeCurrencyAxisFormatter(projVals);
           const edgeTicks = getEdgeMinMaxLabels(projVals, projFormatter);
           return (
-            <div data-chart-wave={retProjChartWave} className="w-full flex-1 min-h-[100px] overflow-hidden relative">
+            <div data-chart-wave={retProjChartWave} className="w-full flex-1 min-h-[76px] overflow-hidden relative">
               <ChartEdgeMinMaxTicks minLabel={edgeTicks.minLabel} maxLabel={edgeTicks.maxLabel} />
               <ResponsiveContainer width="100%" height="100%" debounce={60}>
                 <AreaChart data={props.retirementProjectionData} margin={{ top: 8, right: 2, left: 2, bottom: 0 }}>

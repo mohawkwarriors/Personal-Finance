@@ -5,7 +5,7 @@ import {
   CheckCircle2, Sparkles, Building2, Wallet, Landmark, Home
 } from 'lucide-react';
 import clsx from 'clsx';
-import { CardHeight, CardSize, getCardPadding, getKpiAmountOffsetClass, getKpiHeroSizeClass } from '../../layoutConfig';
+import { CardHeight, CardSize, getCardHeaderTitleClass, getCardPadding, getKpiAmountOffsetClass, getKpiHeroSizeClass } from '../../layoutConfig';
 import { isTrueIncomeTransaction, cleanTransactionName, formatSmartDate } from '../../lib/transactionUtils';
 import { getAccountCategory, getEffectiveCreditLimit } from '../../lib/accountClassification';
 import { loadRentalProperties, calculateRentalMetrics } from '../../lib/rentalStorage';
@@ -91,9 +91,9 @@ export const GroupedCreditCardsCard: React.FC<GroupedCardProps> = React.memo(fun
           <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] flex items-center justify-center shrink-0">
             <CreditCard className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[var(--pf-ink-muted)]" />
           </div>
-          <span className="text-[11px] sm:text-xs md:text-sm font-medium text-[var(--pf-ink-sec)] truncate whitespace-nowrap">
+          <h2 className={getCardHeaderTitleClass(effectiveHeight)}>
             Credit Cards
-          </span>
+          </h2>
         </div>
         <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
           <span className={clsx("text-[11px] font-medium tabular-nums whitespace-nowrap", isH1 ? "hidden sm:inline" : "inline", utilizationToneClass)}>
@@ -311,9 +311,9 @@ export const GroupedIncomeCard: React.FC<GroupedCardProps> = React.memo(function
           <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] flex items-center justify-center shrink-0">
             <DollarSign className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[var(--pf-ink-muted)]" />
           </div>
-          <span className="text-[11px] sm:text-xs md:text-sm font-medium text-[var(--pf-ink-sec)] truncate whitespace-nowrap">
+          <h2 className={getCardHeaderTitleClass(effectiveHeight)}>
             Monthly Income
-          </span>
+          </h2>
         </div>
         <div className="flex items-center gap-1.5 shrink-0">
           <span className="text-[11px] text-[var(--pf-ink-muted)] whitespace-nowrap hidden sm:inline">
@@ -439,9 +439,9 @@ export const GroupedInvestmentsCard: React.FC<GroupedCardProps> = React.memo(fun
           <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] flex items-center justify-center shrink-0">
             <TrendingUp className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[var(--pf-ink-muted)]" />
           </div>
-          <span className="text-[11px] sm:text-xs md:text-sm font-medium text-[var(--pf-ink-sec)] truncate whitespace-nowrap">
+          <h2 className={getCardHeaderTitleClass(effectiveHeight)}>
             Brokerage
-          </span>
+          </h2>
         </div>
         <div className="flex items-center gap-1.5 shrink-0">
           <span className="text-[11px] text-[var(--pf-ink-muted)] whitespace-nowrap hidden sm:inline">
@@ -597,9 +597,9 @@ export const GroupedRetirementCard: React.FC<GroupedCardProps> = React.memo(func
           <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] flex items-center justify-center shrink-0">
             <PiggyBank className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[var(--pf-ink-muted)]" />
           </div>
-          <span className="text-[11px] sm:text-xs md:text-sm font-medium text-[var(--pf-ink-sec)] truncate whitespace-nowrap">
+          <h2 className={getCardHeaderTitleClass(effectiveHeight)}>
             Retirement Plans
-          </span>
+          </h2>
         </div>
         <div className="flex items-center gap-1.5 shrink-0">
           <span className="text-[11px] text-[var(--pf-ink-muted)] whitespace-nowrap hidden sm:inline">
@@ -761,9 +761,9 @@ export const GroupedCashCard: React.FC<GroupedCardProps> = React.memo(function G
           <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] flex items-center justify-center shrink-0">
             <Landmark className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[var(--pf-ink-muted)]" />
           </div>
-          <span className="text-[11px] sm:text-xs md:text-sm font-medium text-[var(--pf-ink-sec)] truncate whitespace-nowrap">
+          <h2 className={getCardHeaderTitleClass(effectiveHeight)}>
             Liquid Cash
-          </span>
+          </h2>
         </div>
         <div className="flex items-center gap-1.5 shrink-0">
           <span className="text-[11px] text-[var(--pf-ink-muted)] whitespace-nowrap hidden sm:inline">

@@ -100,25 +100,25 @@ export const CARD_DESIGN_RULES = {
   },
 
   /**
-   * Canonical 2-Tier Value Font Scale (Modified Option B — Clean 2-Tier Hierarchy).
-   * - Tier 1 (`summaryHeroSizeClass`): `30px` mobile / `32px` desktop (`-0.028em`) for flagship
-   *   Category & Overview Totals (`Investments`, `Net Worth`, `Cash`, `Retirement`, `Monthly Inflow`,
-   *   `Monthly Spending`, `Total Assets`, `Total Liabilities`) across ALL heights (H1–H4).
-   * - Tier 2 (`accountHeroSizeClass`): Locked `26px` (`-0.022em`) across ALL individual account cards
-   *   (`DynamicAccountCard`), group cards, and detail KPI cards on both mobile and desktop.
-   * - `forbidFooterDrivenSizeJump: true`: Account cards MUST NEVER bump or shrink value font size
-   *   (or shift Band 2 vertical alignment) based on whether `Uninvested cash` or institution metadata
-   *   is present.
+   * Canonical Uniform Hero Amount Font Scale:
+   * - Single locked size (`26px`, `-0.022em`) across ALL flagship category/overview totals,
+   *   individual account cards, group cards, detail KPI cards, and trend chart cards across all heights (H1–H4)
+   *   and both mobile & desktop.
+   * - `forbidFooterDrivenSizeJump: true` & `forbidHeightDrivenHeroSizeJump: true`: Cards MUST NEVER bump or shrink
+   *   hero value font size based on card height (H1 vs H2+) or footer metadata presence.
    */
   typography: {
-    mode: 'two-tier-hierarchy' as const,
-    summaryHeroSizeClass: 'text-[30px] md:text-[32px] tracking-[-0.028em]',
+    mode: 'uniform-hero-scale' as const,
+    heroSizeClass: 'text-[26px] tracking-[-0.022em]',
+    summaryHeroSizeClass: 'text-[26px] tracking-[-0.022em]',
     accountHeroSizeClass: 'text-[26px] tracking-[-0.022em]',
-    summaryMobilePx: 30,
-    summaryDesktopPx: 32,
+    heroPx: 26,
+    summaryMobilePx: 26,
+    summaryDesktopPx: 26,
     accountMobilePx: 26,
     accountDesktopPx: 26,
     forbidFooterDrivenSizeJump: true,
+    forbidHeightDrivenHeroSizeJump: true,
   },
 
   /**
@@ -128,14 +128,13 @@ export const CARD_DESIGN_RULES = {
    *   (`col-span-12`) below `md:` so mobile never squeezes cards into ~170px 2-up tiles.
    * - `compactLargeCurrency: false`: Preserves full decimal precision (e.g. `.70`) on
    *   single-column mobile cards so balances match desktop formatting uniformly.
-   * - `heroSizeClass` / `standaloneHeroSizeClass`: Mirror `CARD_DESIGN_RULES.typography` Tier 2
-   *   (`26px` locked) and Tier 1 (`30px` mobile / `32px` desktop).
+   * - `heroSizeClass` / `standaloneHeroSizeClass`: Match `CARD_DESIGN_RULES.typography` (`26px` locked).
    */
   mobile: {
     singleColumnStack: true,
     compactLargeCurrency: false,
     heroSizeClass: 'text-[26px] tracking-[-0.022em]',
-    standaloneHeroSizeClass: 'text-[30px] md:text-[32px] tracking-[-0.028em]',
+    standaloneHeroSizeClass: 'text-[26px] tracking-[-0.022em]',
     sankeyOrientation: 'left-to-right' as const,
     forbidStretchedSankeyAspectRatio: true,
     h1MinHeightPx: {
@@ -147,15 +146,17 @@ export const CARD_DESIGN_RULES = {
 
   /**
    * Canonical Band 1 (Card Header) typography & icon badge sizing.
-   * Unified across H1–H4 so every card title renders with identical size, medium weight,
-   * and secondary ink contrast while monetary figures lead visually.
+   * Unified across H1–H4 so every card title renders with identical size (`14.5px` mobile / `13.5px` desktop),
+   * medium weight, and secondary ink contrast while monetary figures lead visually.
    */
   header: {
     requireSemanticH2Title: true,
-    titleClassH1: 'text-[14.5px] md:text-[13px] font-medium text-[var(--pf-ink-sec)] leading-tight truncate',
-    titleClassDefault: 'text-[14.5px] md:text-[13px] font-medium text-[var(--pf-ink-sec)] leading-tight truncate',
+    requireIconBadge: true,
+    titleClassH1: 'text-[14.5px] md:text-[13.5px] font-medium text-[var(--pf-ink-sec)] leading-tight truncate',
+    titleClassDefault: 'text-[14.5px] md:text-[13.5px] font-medium text-[var(--pf-ink-sec)] leading-tight truncate',
     iconBadgeH1: 'w-6 h-6 rounded-full',
     iconBadgeDefault: 'w-6 h-6 rounded-full',
+    iconBadgeSurfaceClass: 'bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] text-[var(--pf-ink-muted)] flex items-center justify-center shrink-0',
   },
 
   /**

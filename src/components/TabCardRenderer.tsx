@@ -1,7 +1,7 @@
 import React, { Suspense, useState, useEffect, useLayoutEffect, useContext, useMemo, useCallback, useRef } from 'react';
 import {
   GripVertical, EyeOff, ArrowUp, ArrowDown, ArrowLeft, ArrowRight, RotateCcw,
-  LayoutGrid, Eye, Plus, Pencil, ChevronsLeft, ChevronsRight, Move
+  LayoutGrid, Eye, Plus, Pencil, Move
 } from 'lucide-react';
 import clsx from 'clsx';
 import {
@@ -76,8 +76,11 @@ function cardBodyUsesEditMode(cardId: string): boolean {
     cardId === 'spend_category_pie' ||
     cardId === 'ov_stat_networth' ||
     cardId === 'ov_stat_cash' ||
+    cardId === 'cash_stat_total_balance' ||
     cardId === 'ov_stat_investments' ||
+    cardId === 'inv_stat_total_balance' ||
     cardId === 'ov_stat_retirement' ||
+    cardId === 'ret_stat_total_balance' ||
     cardId === 'ov_budget_pacing_meter' ||
     cardId === 'nw_projection_10yr' ||
     cardId === 'nw_assets_liabilities_history' ||
@@ -242,9 +245,7 @@ interface MemoizedCardSlotProps {
   onTouchMove: (e: React.TouchEvent) => void;
   onTouchEnd: () => void;
   onTouchCancel: () => void;
-  onMoveToTop: (cardId: CardId) => void;
   onMoveCard: (cardId: CardId, direction: 'up' | 'down') => void;
-  onMoveToBottom: (cardId: CardId) => void;
   onTitleChange: (cardId: CardId, newTitle: string) => void;
   onResetTitle: (cardId: CardId) => void;
   onCardSizeChange: (cardId: CardId, newSize: CardSize) => void;
@@ -280,9 +281,7 @@ const MemoizedCardSlot = React.memo<MemoizedCardSlotProps>(
     onTouchMove,
     onTouchEnd,
     onTouchCancel,
-    onMoveToTop,
     onMoveCard,
-    onMoveToBottom,
     onTitleChange,
     onResetTitle,
     onCardSizeChange,
@@ -614,23 +613,8 @@ const MemoizedCardSlot = React.memo<MemoizedCardSlotProps>(
                 ))}
               </div>
 
-              {/* Move Nudgers with Jump to First & Jump to Last */}
+              {/* Move Nudgers */}
               <div className="flex items-center gap-0.5 bg-[var(--pf-surface)] p-0.5 rounded-[6px] border border-[var(--pf-border)] shrink-0">
-                <button
-                  type="button"
-                  onClick={() => onMoveToTop(cardId)}
-                  disabled={isFirst}
-                  aria-label="Jump to first position"
-                  className={clsx(
-                    "w-5 h-5 rounded-[4px] flex items-center justify-center transition-colors",
-                    isFirst
-                      ? "text-[var(--pf-ink-muted)]/35 cursor-not-allowed"
-                      : "text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] hover:bg-[var(--pf-surface-alt)] cursor-pointer"
-                  )}
-                  title="Jump to very first position (#1)"
-                >
-                  <ChevronsLeft className="w-3 h-3" />
-                </button>
                 <button
                   type="button"
                   onClick={() => onMoveCard(cardId, 'up')}
@@ -660,21 +644,6 @@ const MemoizedCardSlot = React.memo<MemoizedCardSlotProps>(
                   title="Move card right / later in layout"
                 >
                   <ArrowRight className="w-3 h-3" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onMoveToBottom(cardId)}
-                  disabled={isLast}
-                  aria-label="Jump to last position"
-                  className={clsx(
-                    "w-5 h-5 rounded-[4px] flex items-center justify-center transition-colors",
-                    isLast
-                      ? "text-[var(--pf-ink-muted)]/35 cursor-not-allowed"
-                      : "text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] hover:bg-[var(--pf-surface-alt)] cursor-pointer"
-                  )}
-                  title={`Jump to very last position (#${totalVisibleCards})`}
-                >
-                  <ChevronsRight className="w-3 h-3" />
                 </button>
               </div>
 
@@ -1113,28 +1082,6 @@ export const TabCardRenderer = React.memo(function TabCardRenderer({
     [performReorder]
   );
 
-  // Jump to First position
-  const handleMoveToTop = useCallback(
-    (cardId: CardId) => {
-      const curVisible = latestStateRef.current.visibleCards;
-      const currentIndex = curVisible.indexOf(cardId);
-      if (currentIndex <= 0) return;
-      performReorder(currentIndex, 0, 'before');
-    },
-    [performReorder]
-  );
-
-  // Jump to Last position
-  const handleMoveToBottom = useCallback(
-    (cardId: CardId) => {
-      const curVisible = latestStateRef.current.visibleCards;
-      const currentIndex = curVisible.indexOf(cardId);
-      if (currentIndex === -1 || currentIndex === curVisible.length - 1) return;
-      performReorder(currentIndex, curVisible.length - 1, 'after');
-    },
-    [performReorder]
-  );
-
   // Size change (Width: small, medium, large)
   const handleCardSizeChange = useCallback(
     (cardId: CardId, newSize: CardSize) => {
@@ -1427,9 +1374,7 @@ export const TabCardRenderer = React.memo(function TabCardRenderer({
                   onTouchMove={handleTouchMove}
                   onTouchEnd={handleTouchEnd}
                   onTouchCancel={handleTouchCancel}
-                  onMoveToTop={handleMoveToTop}
                   onMoveCard={handleMoveCard}
-                  onMoveToBottom={handleMoveToBottom}
                   onTitleChange={handleTitleChange}
                   onResetTitle={handleResetTitle}
                   onCardSizeChange={handleCardSizeChange}

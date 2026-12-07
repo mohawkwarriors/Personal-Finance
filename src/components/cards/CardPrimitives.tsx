@@ -48,6 +48,33 @@ export const CardFrame: React.FC<CardFrameProps> = ({
   );
 };
 
+export interface CardIconBadgeProps {
+  height?: CardHeight;
+  className?: string;
+  children: React.ReactNode;
+}
+
+/**
+ * Canonical Band 1 circular icon badge shared across every dashboard card (`rounded-full`).
+ */
+export const CardIconBadge: React.FC<CardIconBadgeProps> = ({
+  height = 2,
+  className,
+  children,
+}) => (
+  <div
+    data-card-header-icon="true"
+    aria-hidden="true"
+    className={clsx(
+      getCardIconBadgeClass(height),
+      CARD_DESIGN_RULES.header.iconBadgeSurfaceClass,
+      className
+    )}
+  >
+    {children}
+  </div>
+);
+
 export interface CardHeaderProps {
   title: React.ReactNode;
   subtitle?: React.ReactNode;
@@ -80,6 +107,8 @@ export const CardHeader: React.FC<CardHeaderProps> = ({
       <div className="flex items-center gap-2 min-w-0 flex-1">
         {icon && (
           <div
+            data-card-header-icon="true"
+            aria-hidden="true"
             className={clsx(
               getCardIconBadgeClass(height),
               'flex items-center justify-center shrink-0',

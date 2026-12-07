@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Flame, Calendar, Layers } from 'lucide-react';
 import clsx from 'clsx';
-import { CardHeight, CardSize, DisplayDensity, getCardPadding, getKpiAmountOffsetClass, getKpiHeroSizeClass, normalizeDensity } from '../../layoutConfig';
+import { CardHeight, CardSize, DisplayDensity, getCardHeaderTitleClass, getCardPadding, getKpiAmountOffsetClass, getKpiHeroSizeClass, normalizeDensity } from '../../layoutConfig';
 import { getDynamicLookbackPillOptions } from '../../cardDesignRules';
 import {
   calculateTrailingYearMonthlyBurn,
@@ -214,7 +214,7 @@ export const MonthlyBurnRateCard: React.FC<MonthlyBurnRateCardProps> = React.mem
             <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-rose-500/10 border border-rose-500/20 flex items-center justify-center shrink-0">
               <Flame className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-rose-400" />
             </div>
-            <h2 className="text-[11px] sm:text-xs md:text-sm font-medium text-[var(--pf-ink-sec)] leading-tight truncate whitespace-nowrap">
+            <h2 className={getCardHeaderTitleClass(cardHeight)}>
               <span className="@card-std:hidden">Burn Rate</span>
               <span className="hidden @card-std:inline">{title}</span>
             </h2>

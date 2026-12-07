@@ -5,13 +5,14 @@ import {
 } from 'lucide-react';
 import { XAxis, YAxis, Tooltip, ResponsiveContainer, BarChart, Bar, CartesianGrid } from 'recharts';
 import clsx from 'clsx';
-import { CardHeight, CardSize, getCardPadding } from '../../layoutConfig';
+import { CardHeight, CardSize, getCardHeaderTitleClass, getCardPadding, getKpiHeroSizeClass } from '../../layoutConfig';
 import { UNIFIED_BAR_RADIUS_TUPLE } from '../../cardDesignRules';
 import { CardMetricStrip, CardProgressBar, CardSegmentedBar, UNIFIED_CHART_GRID_PROPS } from '../cards/CardPrimitives';
 import { CardCategoryBreakdown, CategoryBreakdownItem } from '../cards/CardCategoryBreakdown';
 import { cleanTransactionName, isTrueIncomeTransaction, isEligibleSpendTransaction, resolveTransactionCategory, calculateTrailingYearMonthlyBurn } from '../../lib/transactionUtils';
 import { getAccountCategory, getRealBankAssets } from '../../lib/accountClassification';
 import { ChartColorPicker, useChartColor } from '../../lib/chartColorUtils';
+import { CurrencyDisplay } from '../CurrencyDisplay';
 
 interface CardProps {
   cardHeight: CardHeight;
@@ -93,7 +94,7 @@ export const AssetAllocationTargetsCard: React.FC<CardProps> = ({
           <div className="w-7 h-7 rounded-full bg-emerald-500/10 flex items-center justify-center shrink-0">
             <Target className="w-4 h-4 text-emerald-400" />
           </div>
-          <span className={clsx("text-xs md:text-sm font-medium truncate", THEME.textSecondary)}>Target Asset Allocation</span>
+          <h2 className={getCardHeaderTitleClass(cardHeight)}>Target Asset Allocation</h2>
         </div>
         <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 shrink-0">
           {isSimpleFinConnected ? `${accounts.length} Synced Accounts` : '80/20 Balanced'}
@@ -212,7 +213,7 @@ export const DividendCalendarCard: React.FC<CardProps> = ({
   const distinctMonths = Math.max(1, new Set(divTxs.map(t => (t.date ? String(t.date).slice(0, 7) : ''))).size);
   const monthlyAvgDiv = totalDiv / distinctMonths;
   const annualized = monthlyAvgDiv * 12;
-  const displayTotal = isSimpleFinConnected ? (annualized > 0 ? `$${annualized.toFixed(2)}/yr` : '$0.00/yr') : '$1,680/yr';
+  const displayAnnual = isSimpleFinConnected ? annualized : 1680;
 
   const quarterTotals: Record<'Q1' | 'Q2' | 'Q3' | 'Q4', number> = { Q1: 0, Q2: 0, Q3: 0, Q4: 0 };
   divTxs.forEach((t) => {
@@ -232,43 +233,46 @@ export const DividendCalendarCard: React.FC<CardProps> = ({
   ];
 
   return (
-    <div className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
-      <div className="flex items-center justify-between gap-2 min-w-0">
+    <div className={clsx("w-full h-full flex flex-col justify-between select-text min-w-0", padding)}>
+      <div className="flex items-center justify-between gap-2 shrink-0 min-w-0">
         <div className="flex items-center gap-2 min-w-0 flex-1">
-          <div className="w-7 h-7 rounded-full bg-amber-500/10 flex items-center justify-center shrink-0">
-            <Calendar className="w-4 h-4 text-amber-400" />
+          <div className={clsx("rounded-full bg-amber-500/10 flex items-center justify-center shrink-0", isH1 ? "w-6 h-6" : "w-7 h-7")}>
+            <Calendar className={clsx(isH1 ? "w-3.5 h-3.5" : "w-4 h-4", "text-amber-400")} />
           </div>
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-1.5 min-w-0">
-              <span className={clsx("text-xs md:text-sm font-medium truncate block", THEME.textSecondary)}>Dividend Calendar</span>
-              {isEditMode && (isH3 || isH4) && (
-                <ChartColorPicker
-                  cardId="inv_dividend_calendar"
-                  defaultColorId="ochre"
-                  label="Dividend Calendar"
-                  compact
-                />
-              )}
-            </div>
-            <span className="text-[10px] text-amber-400 font-medium block truncate">
-              {isSimpleFinConnected ? `${divTxs.length} verified payouts` : 'Next: Oct 15 ($142.50)'}
-            </span>
+          <div className="flex items-center gap-1.5 min-w-0 flex-1">
+            <h2 className={getCardHeaderTitleClass(cardHeight)}>Dividend Calendar</h2>
+            {isEditMode && (isH3 || isH4) && (
+              <ChartColorPicker
+                cardId="inv_dividend_calendar"
+                defaultColorId="ochre"
+                label="Dividend Calendar"
+                compact
+              />
+            )}
           </div>
         </div>
-        <div className="text-right shrink-0">
-          <span className={clsx(isH1 ? "text-base sm:text-lg" : "text-lg sm:text-xl", "font-bold text-amber-400")}>{displayTotal}</span>
-          <span className="text-[10px] text-[#71717A] block">{isSimpleFinConnected ? 'synced' : '1.97% yield'}</span>
-        </div>
+        <span className={clsx("text-[11px] font-medium shrink-0 whitespace-nowrap", isH1 ? "text-emerald-400" : "text-[#A1A1AA]")}>
+          {isH1
+            ? (isSimpleFinConnected ? 'Live' : 'DRIP Active')
+            : (isSimpleFinConnected ? 'synced' : '1.97% yield')}
+        </span>
       </div>
 
-      {isH1 && (
-        <div className="flex items-center justify-between text-xs my-auto">
-          <span className="text-[#A1A1AA]">
-            {isSimpleFinConnected ? (divTxs.length > 0 ? `${divTxs.length} yield payments recorded` : 'No dividend payments detected') : 'Next Payout: Oct 15'}
-          </span>
-          <span className="text-emerald-400 font-semibold">{isSimpleFinConnected ? 'Live' : 'DRIP Active'}</span>
-        </div>
-      )}
+      <div className={clsx("flex items-baseline justify-between gap-2 shrink-0 min-w-0", isH1 ? "mt-auto" : "mt-1")}>
+        <span className="inline-flex items-baseline min-w-0">
+          <CurrencyDisplay
+            value={displayAnnual}
+            showCents={isSimpleFinConnected}
+            animate
+            compactLargeOnMobile={false}
+            className={clsx(getKpiHeroSizeClass(cardHeight), "font-semibold leading-none text-amber-400")}
+          />
+          <span className="text-xs font-medium text-[#71717A] ml-0.5 shrink-0">/yr</span>
+        </span>
+        <span className="hidden @card-std:inline text-[11px] text-amber-400 truncate shrink-0">
+          {isSimpleFinConnected ? `${divTxs.length} payouts` : 'Next: Oct 15'}
+        </span>
+      </div>
 
       {isH2 && (
         <div className="grid grid-cols-4 gap-1.5 text-center my-auto">
@@ -337,7 +341,7 @@ export const CapitalGainsTaxLossCard: React.FC<CardProps> = ({
             <Scale className="w-4 h-4 text-emerald-400" />
           </div>
           <div className="min-w-0 flex-1">
-            <span className={clsx("text-xs md:text-sm font-medium truncate block", THEME.textSecondary)}>Capital Gains &amp; Taxes</span>
+            <h2 className={getCardHeaderTitleClass(cardHeight)}>Capital Gains &amp; Taxes</h2>
             {!isH1 && (
               <span className="text-[10px] text-emerald-400 font-medium truncate block">{isSimpleFinConnected ? `${investAccounts.length} Portfolios` : 'Tax Efficiency: 94/100'}</span>
             )}
@@ -425,47 +429,50 @@ export const SubscriptionsOptimizerCard: React.FC<CardProps> = ({
   const displayTotal = isSimpleFinConnected ? subTotal : 109.94;
 
   return (
-    <div className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2 min-w-0">
-          <div className="w-7 h-7 rounded-full bg-purple-500/10 flex items-center justify-center shrink-0">
-            <Receipt className="w-4 h-4 text-purple-400" />
+    <div className={clsx("w-full h-full flex flex-col justify-between select-text min-w-0", padding)}>
+      <div className="flex items-center justify-between gap-2 shrink-0 min-w-0">
+        <div className="flex items-center gap-2 min-w-0 flex-1">
+          <div className={clsx("rounded-full bg-purple-500/10 flex items-center justify-center shrink-0", isH1 ? "w-6 h-6" : "w-7 h-7")}>
+            <Receipt className={clsx(isH1 ? "w-3.5 h-3.5" : "w-4 h-4", "text-purple-400")} />
           </div>
-          <div>
-            <span className={clsx("text-xs md:text-sm font-medium truncate block", THEME.textSecondary)}>Subscription Audit</span>
-            <span className="text-[10px] text-[#A1A1AA]">
-              {isSimpleFinConnected ? `${detectedSubs.length} detected recurring` : '6 Active Recurring Plans'}
-            </span>
-          </div>
+          <h2 className={getCardHeaderTitleClass(cardHeight)}>Subscription Audit</h2>
         </div>
-        <div className="text-right shrink-0">
-          <span className={clsx(isH1 ? "text-base sm:text-lg" : "text-lg sm:text-xl", "font-bold text-purple-400")}>
-            ${displayTotal.toFixed(2)}
-          </span>
-          <span className="text-[10px] text-[#71717A] block">monthly total</span>
-        </div>
+        <span className={clsx("text-[11px] font-medium shrink-0 whitespace-nowrap", isH1 ? "text-emerald-400" : "text-[#A1A1AA]")}>
+          {isH1
+            ? (isSimpleFinConnected ? 'Synced' : 'Audit clean')
+            : (isSimpleFinConnected ? `${detectedSubs.length} recurring` : '6 active')}
+        </span>
       </div>
 
-      {isH1 && (
-        <div className="flex items-center justify-between text-xs my-auto">
-          <span className="text-[#A1A1AA]">Annual run rate: <strong className="text-[#F4F4F5]">${(displayTotal * 12).toFixed(0)}/yr</strong></span>
-          <span className="text-emerald-400 font-semibold">{isSimpleFinConnected ? 'Synced' : 'Audit clean'}</span>
-        </div>
-      )}
+      <div className={clsx("flex items-baseline justify-between gap-2 shrink-0 min-w-0", isH1 ? "mt-auto" : "mt-1")}>
+        <span className="inline-flex items-baseline min-w-0">
+          <CurrencyDisplay
+            value={displayTotal}
+            showCents
+            animate
+            compactLargeOnMobile={false}
+            className={clsx(getKpiHeroSizeClass(cardHeight), "font-semibold leading-none text-purple-400")}
+          />
+          <span className="text-xs font-medium text-[#71717A] ml-0.5 shrink-0">/mo</span>
+        </span>
+        <span className="hidden @card-std:inline text-[11px] text-[#A1A1AA] tabular-nums shrink-0">
+          ${(displayTotal * 12).toFixed(0)}/yr
+        </span>
+      </div>
 
       {isH2 && (
-        <div className="space-y-1.5 my-auto text-xs">
+        <div className="space-y-1 my-auto text-xs min-w-0">
           {isSimpleFinConnected && detectedSubs.length === 0 ? (
             <div className="text-[#A1A1AA] italic py-1">No recurring subscriptions detected in current transactions.</div>
           ) : (
-            (isSimpleFinConnected ? detectedSubs.slice(0, 3) : [
+            (isSimpleFinConnected ? detectedSubs.slice(0, layoutDensity === 'compact' ? 2 : 3) : [
               { description: 'Netflix Streaming', amount: -15.49 },
               { description: 'Spotify Family', amount: -19.99 },
               { description: 'Apple One', amount: -19.95 }
-            ]).map((s, idx) => (
-              <div key={idx} className="flex justify-between items-center text-[#A1A1AA]">
-                <span className="truncate max-w-[180px]">{cleanTransactionName(s.description)}</span>
-                <span className="text-[#F4F4F5] font-medium">${Math.abs(Number(s.amount)).toFixed(2)}/mo</span>
+            ].slice(0, layoutDensity === 'compact' ? 2 : 3)).map((s, idx) => (
+              <div key={idx} className="flex justify-between items-center gap-2 text-[#A1A1AA] min-w-0">
+                <span className="truncate">{cleanTransactionName(s.description)}</span>
+                <span className="text-[#F4F4F5] font-medium tabular-nums shrink-0">${Math.abs(Number(s.amount)).toFixed(2)}/mo</span>
               </div>
             ))
           )}
@@ -550,7 +557,7 @@ export const DiscretionaryAllowanceCard: React.FC<CardProps> = ({
           <div className="w-7 h-7 rounded-full bg-emerald-500/10 flex items-center justify-center shrink-0">
             <Compass className="w-4 h-4 text-emerald-400" />
           </div>
-          <span className={clsx("text-xs md:text-sm font-medium truncate", THEME.textSecondary)}>Daily Safe-to-Spend</span>
+          <h2 className={getCardHeaderTitleClass(cardHeight)}>Daily Safe-to-Spend</h2>
         </div>
         <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 shrink-0">
           {daysLeft} Days Left
@@ -558,17 +565,25 @@ export const DiscretionaryAllowanceCard: React.FC<CardProps> = ({
       </div>
 
       {isH1 && (
-        <div className="my-auto flex items-baseline justify-between">
-          <span className="text-xl sm:text-2xl font-bold text-emerald-400">${displayDaily.toFixed(2)}</span>
-          <span className="text-xs text-[#A1A1AA]">per day ({daysLeft} days left)</span>
+        <div className="my-auto flex items-baseline justify-between gap-2 min-w-0">
+          <CurrencyDisplay
+            value={displayDaily}
+            animate
+            className={clsx(getKpiHeroSizeClass(cardHeight), "font-semibold leading-none text-emerald-400 shrink-0")}
+          />
+          <span className="text-xs text-[#A1A1AA] truncate">per day ({daysLeft} days left)</span>
         </div>
       )}
 
       {isH2 && (
         <div className="my-auto">
-          <div className="flex items-baseline gap-2">
-            <span className="text-2xl sm:text-3xl font-bold text-emerald-400">${displayDaily.toFixed(2)}</span>
-            <span className="text-xs text-[#A1A1AA]">per day remaining</span>
+          <div className="flex items-baseline gap-2 min-w-0">
+            <CurrencyDisplay
+              value={displayDaily}
+              animate
+              className={clsx(getKpiHeroSizeClass(cardHeight), "font-semibold leading-none text-emerald-400 shrink-0")}
+            />
+            <span className="text-xs text-[#A1A1AA] truncate">per day remaining</span>
           </div>
           <p className="text-[11px] text-[#71717A] mt-0.5">{daysLeft} days remaining in current month</p>
         </div>
@@ -652,7 +667,7 @@ export const MerchantLeaderboardCard: React.FC<CardProps> = ({
             <ShoppingBag className="w-4 h-4 text-orange-400" />
           </div>
           <div className="min-w-0 flex-1">
-            <span className={clsx("text-xs md:text-sm font-medium truncate block", THEME.textSecondary)}>Top Merchants</span>
+            <h2 className={getCardHeaderTitleClass(cardHeight)}>Top Merchants</h2>
             {!isH1 && (
               <span className="text-[10px] text-[#A1A1AA] truncate block">
                 {topMerchants.length} {topMerchants.length === 1 ? 'Merchant' : 'Merchants'} tracked
@@ -760,7 +775,7 @@ export const TaxWithholdingTrackerCard: React.FC<CardProps> = ({
             <Briefcase className="w-4 h-4 text-orange-400" />
           </div>
           <div className="min-w-0 flex-1">
-            <span className={clsx("text-xs md:text-sm font-medium truncate block", THEME.textSecondary)}>Tax Withholding Tracker</span>
+            <h2 className={getCardHeaderTitleClass(cardHeight)}>Tax Withholding Tracker</h2>
             {!isH1 && (
               <span className="text-[10px] text-orange-400 font-medium truncate block">Effective Rate: ~22.7%</span>
             )}
@@ -863,7 +878,7 @@ export const IncomeDiversificationCard: React.FC<CardProps> = ({
           <div className="w-7 h-7 rounded-full bg-emerald-500/10 flex items-center justify-center shrink-0">
             <Award className="w-4 h-4 text-emerald-400" />
           </div>
-          <span className={clsx("text-xs md:text-sm font-medium truncate", THEME.textSecondary)}>Income Diversification</span>
+          <h2 className={getCardHeaderTitleClass(cardHeight)}>Income Diversification</h2>
         </div>
         <span className="text-[10px] font-semibold px-1.5 @card-std:px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 shrink-0 whitespace-nowrap">
           {isSimpleFinConnected ? `${inflows.length} Inflows` : '2 Streams'}
@@ -991,7 +1006,7 @@ export const PaycheckSplitterCard: React.FC<CardProps> = ({
             <GitFork className="w-4 h-4 text-teal-400" />
           </div>
           <div className="min-w-0 flex-1">
-            <span className={clsx("text-xs md:text-sm font-medium truncate block", THEME.textSecondary)}>50/30/20 Paycheck Flow</span>
+            <h2 className={getCardHeaderTitleClass(cardHeight)}>50/30/20 Paycheck Flow</h2>
             {!isH1 && (
               <span className="text-[10px] text-teal-400 font-medium truncate block">Actual: {needsPct}/{wantsPct}/{savePct}</span>
             )}

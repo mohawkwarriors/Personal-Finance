@@ -5,7 +5,7 @@ import {
 } from 'lucide-react';
 import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, BarChart, Bar } from 'recharts';
 import clsx from 'clsx';
-import { CardHeight, CardSize, getCardPadding } from '../../layoutConfig';
+import { CardHeight, CardSize, getCardHeaderTitleClass, getCardPadding, getKpiHeroSizeClass } from '../../layoutConfig';
 import { loadRentalProperties } from '../../lib/rentalStorage';
 import {
   isTrueIncomeTransaction,
@@ -131,7 +131,7 @@ export const FinancialHealthScoreCard: React.FC<CardProps> = ({
             <HeartPulse className="w-4 h-4 text-emerald-400" />
           </div>
           <div className="min-w-0 flex-1">
-            <span className={clsx("text-xs md:text-sm font-medium truncate block", THEME.textSecondary)}>Financial Health Score</span>
+            <h2 className={getCardHeaderTitleClass(cardHeight)}>Financial Health Score</h2>
             {!isH1 && (
               <span className="text-[10px] text-emerald-400 font-medium truncate block">
                 {overallScore >= 80 ? 'Tier: Excellent' : overallScore >= 65 ? 'Tier: Good' : 'Tier: Fair'} · {isSimpleFinConnected ? 'Live Metrics' : 'Top 12%'}
@@ -140,7 +140,7 @@ export const FinancialHealthScoreCard: React.FC<CardProps> = ({
           </div>
         </div>
         <div className="flex items-baseline gap-0.5 shrink-0">
-          <span className={clsx(isH1 ? "text-lg sm:text-xl" : "text-xl sm:text-2xl", "font-bold text-emerald-400 tabular-nums")}>{overallScore}</span>
+          <span className={clsx(getKpiHeroSizeClass(cardHeight), "kpi-hero font-semibold leading-none text-emerald-400 tabular-nums")}>{overallScore}</span>
           <span className="text-[11px] text-[#71717A]">/100</span>
         </div>
       </div>
@@ -317,7 +317,7 @@ export const BudgetPacingMeterCard: React.FC<CardProps> = ({
           </div>
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5 min-w-0">
-              <span className={clsx("text-xs md:text-sm font-medium truncate", THEME.textSecondary)}>Budget Pacing</span>
+              <h2 className={getCardHeaderTitleClass(cardHeight)}>Budget Pacing</h2>
               {isEditMode && (isH3 || isH4) && (
                 <ChartColorPicker
                   cardId="ov_budget_pacing_meter"
@@ -457,7 +457,7 @@ export const SavingsRateCard: React.FC<CardProps> = ({
           <div className="w-7 h-7 rounded-full bg-teal-500/10 flex items-center justify-center shrink-0">
             <Percent className="w-4 h-4 text-teal-400" />
           </div>
-          <span className={clsx("text-xs md:text-sm font-medium truncate", THEME.textSecondary)}>Monthly Savings Rate</span>
+          <h2 className={getCardHeaderTitleClass(cardHeight)}>Monthly Savings Rate</h2>
         </div>
         <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-teal-500/10 text-teal-400 border border-teal-500/20 shrink-0 whitespace-nowrap">
           {isSimpleFinConnected ? 'Live Delta' : (
@@ -471,7 +471,7 @@ export const SavingsRateCard: React.FC<CardProps> = ({
 
       {isH1 && (
         <div className="my-auto flex items-baseline justify-between">
-          <span className="text-xl sm:text-2xl font-bold text-teal-400">{displayRate}%</span>
+          <span className={clsx(getKpiHeroSizeClass(cardHeight), "font-semibold leading-none text-teal-400 tabular-nums")}>{displayRate}%</span>
           <span className="text-xs text-[#A1A1AA]">+${displaySaved.toLocaleString(undefined, { maximumFractionDigits: 0 })} net surplus</span>
         </div>
       )}
@@ -479,7 +479,7 @@ export const SavingsRateCard: React.FC<CardProps> = ({
       {isH2 && (
         <div className="my-auto">
           <div className="flex items-baseline gap-2">
-            <span className="text-2xl sm:text-3xl font-bold text-teal-400">{displayRate}%</span>
+            <span className={clsx(getKpiHeroSizeClass(cardHeight), "font-semibold leading-none text-teal-400 tabular-nums")}>{displayRate}%</span>
             <span className="text-xs text-[#A1A1AA]">of total cash inflow</span>
           </div>
           <p className="text-[11px] text-[#71717A] mt-0.5">
@@ -545,14 +545,14 @@ export const CreditScoreMonitorCard: React.FC<CardProps> = ({
             <ShieldCheck className="w-4 h-4 text-blue-400" />
           </div>
           <div className="min-w-0 flex-1">
-            <span className={clsx("text-xs md:text-sm font-medium truncate block", THEME.textSecondary)}>Credit Score (FICO 8)</span>
+            <h2 className={getCardHeaderTitleClass(cardHeight)}>Credit Score (FICO 8)</h2>
             {!isH1 && (
               <span className="text-[10px] text-blue-400 font-medium truncate block">{displayScore >= 750 ? 'Experian · Excellent' : 'Experian · Good'}</span>
             )}
           </div>
         </div>
         <div className="flex items-baseline gap-0.5 shrink-0">
-          <span className={clsx(isH1 ? "text-lg sm:text-xl" : "text-xl sm:text-2xl", "font-bold text-blue-400 tabular-nums")}>{displayScore}</span>
+          <span className={clsx(getKpiHeroSizeClass(cardHeight), "kpi-hero font-semibold leading-none text-blue-400 tabular-nums")}>{displayScore}</span>
           <span className="text-[11px] text-[#71717A]">/850</span>
         </div>
       </div>
@@ -658,12 +658,12 @@ export const FireMilestoneTrackerCard: React.FC<CardProps> = ({
             <Flame className="w-4 h-4 text-amber-400" />
           </div>
           <div className="min-w-0 flex-1">
-            <span className={clsx("text-xs md:text-sm font-medium truncate block", THEME.textSecondary)}>FIRE Freedom Meter</span>
+            <h2 className={getCardHeaderTitleClass(cardHeight)}>FIRE Freedom Meter</h2>
             {!isH1 && <span className="text-[10px] text-amber-400 font-medium truncate block">Goal: $1.20M (4% Rule)</span>}
           </div>
         </div>
         <div className="text-right shrink-0">
-          <span className={clsx(isH1 ? "text-lg sm:text-xl" : "text-xl sm:text-2xl", "font-bold text-amber-400 tabular-nums")}>{Math.max(0, percent)}%</span>
+          <span className={clsx(getKpiHeroSizeClass(cardHeight), "kpi-hero font-semibold leading-none text-amber-400 tabular-nums")}>{Math.max(0, percent)}%</span>
           {!isH1 && <span className="text-[10px] text-[#71717A] block">achieved</span>}
         </div>
       </div>
