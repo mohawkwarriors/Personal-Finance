@@ -370,13 +370,31 @@ if (hasProportionalBarGeometry) {
   }
   if (
     /promoteWealthTelemetryToPieAtMinHeight:\s*true/.test(rulesSrc) &&
-    (!wealthStatSrc.includes('<CardCategoryBreakdown') || !wealthStatSrc.includes('shouldRenderCategoryPieChart'))
+    (!wealthStatSrc.includes('<CardCategoryBreakdown') ||
+      !wealthStatSrc.includes('shouldRenderCategoryPieChart') ||
+      !wealthStatSrc.includes('wealthTelemetryPieMinHeight') ||
+      !breakdownSrc.includes('minPieHeight'))
   ) {
     addViolation(
       wealthStatFile,
       1,
       'WEALTH_TELEMETRY_PIE_PROMOTION',
-      'CARD_DESIGN_RULES.categoryBreakdown.promoteWealthTelemetryToPieAtMinHeight is true; WealthStatTelemetryCard must promote H3/H4 breakdown views to <CardCategoryBreakdown> via shouldRenderCategoryPieChart().'
+      'CARD_DESIGN_RULES.categoryBreakdown.promoteWealthTelemetryToPieAtMinHeight is true; WealthStatTelemetryCard must promote H2–H4 breakdown views to <CardCategoryBreakdown minPieHeight={...}> via shouldRenderCategoryPieChart().'
+    );
+  }
+  const assetsLiabFile = path.join(DYNAMIC_DIR, 'AssetsLiabilitiesBreakdownCards.tsx');
+  const assetsLiabSrc = fs.readFileSync(assetsLiabFile, 'utf8');
+  if (
+    /assetsLiabilitiesPieMinHeight:\s*2/.test(rulesSrc) &&
+    (!assetsLiabSrc.includes('assetsLiabilitiesPieMinHeight') ||
+      !assetsLiabSrc.includes('minPieHeight') ||
+      !assetsLiabSrc.includes('minPieCategories'))
+  ) {
+    addViolation(
+      assetsLiabFile,
+      1,
+      'ASSETS_LIABILITIES_PIE_PROMOTION',
+      'Total Assets and Total Liabilities in AssetsLiabilitiesBreakdownCards.tsx must promote H2–H4 breakdown views to <CardCategoryBreakdown minPieHeight={...} minPieCategories={...}> using assetsLiabilitiesPieMinHeight.'
     );
   }
   const hasOwnerBadgeRule = /ownerBadge:\s*\{/.test(rulesSrc);

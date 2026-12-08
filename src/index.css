@@ -1511,6 +1511,11 @@ html[data-motion="reduced"] .pf-card-body-enter {
   line-height: 1.15 !important;
   letter-spacing: 0.04em !important;
 }
+.pf-donut-center-label.pf-donut-center-label-sm {
+  font-size: 8px !important;
+  line-height: 1.1 !important;
+  letter-spacing: 0.02em !important;
+}
 .pf-donut-center-value {
   font-size: 18px !important;
   line-height: 1.12 !important;
@@ -1518,6 +1523,10 @@ html[data-motion="reduced"] .pf-card-body-enter {
 .pf-donut-center-sub {
   font-size: 10px !important;
   line-height: 1.15 !important;
+}
+.pf-donut-center-sub.pf-donut-center-sub-sm {
+  font-size: 9px !important;
+  line-height: 1.1 !important;
 }
 
 /* Lock currency & KPI hero line-height to exact 1.15 odometer step across desktop & mobile */

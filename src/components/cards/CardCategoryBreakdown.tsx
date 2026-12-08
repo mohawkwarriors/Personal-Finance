@@ -42,6 +42,10 @@ export interface CardCategoryBreakdownProps {
   formatValue?: (val: number) => string;
   /** Optional negative sign prefix for liabilities display in donut center */
   valuePrefix?: string;
+  /** Optional minimum height threshold to promote to donut pie mode (defaults to CARD_DESIGN_RULES.categoryBreakdown.pieChartMinHeight) */
+  minPieHeight?: CardHeightUnit;
+  /** Optional minimum active item count to promote to donut pie mode (defaults to CARD_DESIGN_RULES.categoryBreakdown.pieChartMinCategories) */
+  minPieCategories?: number;
   className?: string;
 }
 
@@ -121,6 +125,8 @@ export const CardCategoryBreakdown: React.FC<CardCategoryBreakdownProps> = ({
   centerSublabel,
   formatValue = defaultCompactCurrency,
   valuePrefix = '',
+  minPieHeight,
+  minPieCategories,
   className,
 }) => {
   const [hoveredId, setHoveredId] = useState<string | null>(null);
@@ -130,6 +136,7 @@ export const CardCategoryBreakdown: React.FC<CardCategoryBreakdownProps> = ({
 
   const normalizedDensity = normalizeDensity(density);
   const isCompact = normalizedDensity === 'compact';
+  const isH2 = height === 2;
   const isH4 = height === 4;
   const isWide = width === 'large';
 
@@ -162,7 +169,7 @@ export const CardCategoryBreakdown: React.FC<CardCategoryBreakdownProps> = ({
     return null;
   }
 
-  const usePieChart = shouldRenderCategoryPieChart(height, activeItems.length);
+  const usePieChart = shouldRenderCategoryPieChart(height, activeItems.length, minPieHeight, minPieCategories);
   const hoveredItem = hoveredId ? activeItems.find((item) => item.id === hoveredId) ?? null : null;
 
   // =========================================================================
@@ -176,13 +183,18 @@ export const CardCategoryBreakdown: React.FC<CardCategoryBreakdownProps> = ({
       value: item.value,
       color: item.color,
       formattedValue: item.formattedValue ?? formatValue(item.value),
+      compactValue: item.centerFormattedValue ?? formatValue(item.value),
       pct: (item.value / computedTotal) * 100,
     }));
 
-    const isNarrowContainer = containerWidth > 0 && containerWidth < 360;
-    const maxLegendRows = isNarrowContainer
-      ? (isH4 ? (isCompact ? 4 : 5) : (isCompact ? 3 : 4))
-      : (isH4 ? (isCompact ? 6 : 7) : (isCompact ? 4 : 5));
+    const isNarrowContainer = !isH2 && containerWidth > 0 && containerWidth < 360;
+    const isH2Narrow = isH2 && containerWidth > 0 && containerWidth < 360;
+    const isH2UltraNarrow = isH2 && containerWidth > 0 && containerWidth < 250;
+    const maxLegendRows = isH2
+      ? 4
+      : isNarrowContainer
+        ? (isH4 ? (isCompact ? 4 : 5) : (isCompact ? 3 : 4))
+        : (isH4 ? (isCompact ? 6 : 7) : (isCompact ? 4 : 5));
 
     const renderPieSlice = (popPx: number) => (sectorProps: any) => {
       const sliceId = sectorProps?.payload?.id ?? sectorProps?.id;
@@ -236,9 +248,15 @@ export const CardCategoryBreakdown: React.FC<CardCategoryBreakdownProps> = ({
         data-category-breakdown="pie"
         className={clsx(
           'w-full flex-1 min-h-0 min-w-0 flex overflow-hidden',
-          isNarrowContainer
-            ? 'flex-col justify-between gap-1.5 py-0.5'
-            : 'flex-row items-center justify-between gap-3 @card-wide:gap-4 py-1',
+          isH2
+            ? (isH2UltraNarrow
+                ? 'flex-row items-center justify-between gap-1.5 py-0.5'
+                : isH2Narrow
+                  ? 'flex-row items-center justify-between gap-2 py-0.5'
+                  : 'flex-row items-center justify-between gap-3 @card-wide:gap-4 py-0.5')
+            : isNarrowContainer
+              ? 'flex-col justify-between gap-1.5 py-0.5'
+              : 'flex-row items-center justify-between gap-3 @card-wide:gap-4 py-1',
           className
         )}
       >
@@ -246,7 +264,11 @@ export const CardCategoryBreakdown: React.FC<CardCategoryBreakdownProps> = ({
         <div
           className={clsx(
             'min-w-0 overflow-hidden flex flex-col justify-center divide-y divide-[var(--pf-border)]',
-            isNarrowContainer ? 'w-full order-2 shrink-0 border-t border-[var(--pf-border)] pt-1' : 'w-1/2 h-full min-h-0 pr-1'
+            isH2
+              ? 'flex-1 min-w-0 h-full min-h-0'
+              : isNarrowContainer
+                ? 'w-full order-2 shrink-0 border-t border-[var(--pf-border)] pt-1'
+                : 'w-1/2 h-full min-h-0 pr-1'
           )}
         >
           {pieData.slice(0, maxLegendRows).map((entry) => {
@@ -258,29 +280,50 @@ export const CardCategoryBreakdown: React.FC<CardCategoryBreakdownProps> = ({
                 onMouseLeave={() => setHoveredId(null)}
                 onClick={() => setHoveredId(isHovered ? null : entry.id)}
                 className={clsx(
-                  'flex items-center justify-between rounded-lg transition-colors cursor-pointer min-w-0 gap-1.5 @card-std:gap-2',
-                  isNarrowContainer
-                    ? (isCompact ? 'py-0.5 px-1 text-[11px]' : 'py-1 px-1.5 text-xs')
-                    : isCompact
-                      ? 'py-1.5 px-1.5 text-xs'
-                      : 'py-2 px-2 text-xs',
+                  'flex items-center justify-between rounded-lg transition-colors cursor-pointer min-w-0',
+                  isH2
+                    ? (isH2UltraNarrow
+                        ? 'py-0.5 px-1 text-[10.5px] leading-tight gap-1'
+                        : isH2Narrow
+                          ? 'py-0.5 px-1 text-[11px] leading-tight gap-1.5'
+                          : isCompact
+                            ? 'py-0.5 px-1.5 text-[11px] gap-1.5 @card-std:gap-2'
+                            : 'py-1 px-1.5 text-xs gap-1.5 @card-std:gap-2')
+                    : clsx(
+                        'gap-1.5 @card-std:gap-2',
+                        isNarrowContainer
+                          ? (isCompact ? 'py-0.5 px-1 text-[11px]' : 'py-1 px-1.5 text-xs')
+                          : isCompact
+                            ? 'py-1.5 px-1.5 text-xs'
+                            : 'py-2 px-2 text-xs'
+                      ),
                   isHovered ? 'bg-[var(--pf-active-bg)]' : 'hover:bg-[var(--pf-surface-alt)]/60'
                 )}
               >
-                <div className="flex items-center gap-1.5 @card-std:gap-2 min-w-0 flex-1">
+                <div className={clsx('flex items-center min-w-0 flex-1', isH2Narrow ? 'gap-1.5' : 'gap-1.5 @card-std:gap-2')}>
                   <span
-                    className={clsx('rounded-full shrink-0', isNarrowContainer ? 'w-2 h-2' : 'w-2.5 h-2.5')}
+                    className={clsx(
+                      'rounded-full shrink-0',
+                      isH2UltraNarrow ? 'w-1.5 h-1.5' : (isH2Narrow || isNarrowContainer) ? 'w-2 h-2' : 'w-2.5 h-2.5'
+                    )}
                     style={{ backgroundColor: entry.color }}
                   />
                   <span className="font-medium text-[var(--pf-ink)] leading-snug truncate">
                     {entry.name}
                   </span>
                 </div>
-                <div className="flex items-center gap-1.5 @card-wide:gap-2 shrink-0 tabular-nums">
-                  <span className="font-semibold text-[var(--pf-ink)] whitespace-nowrap">
-                    {entry.formattedValue}
-                  </span>
-                  <span className="text-[11px] text-[var(--pf-ink-muted)] w-9 @card-wide:w-10 text-right shrink-0">
+                <div className={clsx('flex items-center shrink-0 tabular-nums', isH2Narrow ? 'gap-1' : 'gap-1.5 @card-wide:gap-2')}>
+                  {!isH2UltraNarrow && (
+                    <span className="font-semibold text-[var(--pf-ink)] whitespace-nowrap">
+                      {isH2Narrow ? entry.compactValue : entry.formattedValue}
+                    </span>
+                  )}
+                  <span
+                    className={clsx(
+                      'text-[var(--pf-ink-muted)] text-right shrink-0',
+                      isH2Narrow ? 'text-[10.5px] w-8' : 'text-[11px] w-9 @card-wide:w-10'
+                    )}
+                  >
                     {entry.pct.toFixed(0)}%
                   </span>
                 </div>
@@ -293,34 +336,54 @@ export const CardCategoryBreakdown: React.FC<CardCategoryBreakdownProps> = ({
         <div
           className={clsx(
             'relative flex items-center justify-center min-w-0 overflow-hidden',
-            isNarrowContainer
-              ? (isH4
-                  ? (isCompact ? 'w-full flex-1 min-h-[104px] max-h-[144px] order-1' : 'w-full flex-1 min-h-[156px] max-h-[184px] order-1')
-                  : (isCompact ? 'w-full flex-1 min-h-[84px] max-h-[116px] order-1' : 'w-full flex-1 min-h-[108px] max-h-[156px] order-1'))
-              : (isH4 ? 'w-1/2 h-full min-h-[112px] shrink-0' : 'w-1/2 h-full min-h-[96px] shrink-0')
+            isH2
+              ? (isH2UltraNarrow
+                  ? 'w-[90px] h-[90px] shrink-0'
+                  : isH2Narrow
+                    ? (isCompact
+                        ? 'w-[98px] h-[98px] shrink-0'
+                        : normalizedDensity === 'spacious'
+                          ? 'w-[128px] h-[128px] shrink-0'
+                          : 'w-[116px] h-[116px] shrink-0')
+                    : (isCompact
+                        ? 'w-[112px] h-[112px] shrink-0'
+                        : isWide
+                          ? 'w-[132px] h-[132px] shrink-0'
+                          : 'w-[124px] h-[124px] shrink-0'))
+              : isNarrowContainer
+                ? (isH4
+                    ? (isCompact ? 'w-full flex-1 min-h-[104px] max-h-[144px] order-1' : 'w-full flex-1 min-h-[156px] max-h-[184px] order-1')
+                    : (isCompact ? 'w-full flex-1 min-h-[84px] max-h-[116px] order-1' : 'w-full flex-1 min-h-[108px] max-h-[156px] order-1'))
+                : (isH4 ? 'w-1/2 h-full min-h-[112px] shrink-0' : 'w-1/2 h-full min-h-[96px] shrink-0')
           )}
         >
           <div className="absolute inset-0">
             <ResponsiveContainer width="100%" height="100%" debounce={60}>
               <PieChart
                 margin={
-                  isNarrowContainer
-                    ? { top: 4, right: 4, bottom: 4, left: 4 }
-                    : { top: 6, right: 6, bottom: 6, left: 6 }
+                  isH2
+                    ? { top: 2, right: 2, bottom: 2, left: 2 }
+                    : isNarrowContainer
+                      ? { top: 4, right: 4, bottom: 4, left: 4 }
+                      : { top: 6, right: 6, bottom: 6, left: 6 }
                 }
               >
                 <Pie
                   data={pieData}
                   cx="50%"
                   cy="50%"
-                  innerRadius={isNarrowContainer ? '64%' : '58%'}
-                  outerRadius={isNarrowContainer ? '86%' : '78%'}
-                  paddingAngle={2.5}
+                  innerRadius={
+                    isH2UltraNarrow ? '68%' : isH2 ? '70%' : isNarrowContainer ? '64%' : '58%'
+                  }
+                  outerRadius={
+                    isH2 ? '90%' : isNarrowContainer ? '86%' : '78%'
+                  }
+                  paddingAngle={pieData.length > 1 ? 2.5 : 0}
                   dataKey="value"
                   nameKey="name"
                   stroke="none"
                   isAnimationActive={false}
-                  shape={renderPieSlice(isNarrowContainer ? 4 : 6)}
+                  shape={renderPieSlice(isH2 || isNarrowContainer ? 3 : 6)}
                   onMouseEnter={(data: any) => {
                     const id = data?.id ?? data?.payload?.id;
                     if (id != null) setHoveredId(String(id));
@@ -344,18 +407,30 @@ export const CardCategoryBreakdown: React.FC<CardCategoryBreakdownProps> = ({
             <div
               className={clsx(
                 'flex flex-col items-center justify-center min-w-0',
-                isNarrowContainer
-                  ? (isH4
-                      ? (isCompact ? 'max-w-[70px]' : 'max-w-[92px]')
-                      : (isCompact ? 'max-w-[56px]' : 'max-w-[76px]'))
-                  : 'max-w-[46%] px-1'
+                isH2
+                  ? (isH2UltraNarrow
+                      ? 'max-w-[54px]'
+                      : isH2Narrow
+                        ? (isCompact ? 'max-w-[58px]' : 'max-w-[68px]')
+                        : 'max-w-[78px]')
+                  : isNarrowContainer
+                    ? (isH4
+                        ? (isCompact ? 'max-w-[70px]' : 'max-w-[92px]')
+                        : (isCompact ? 'max-w-[56px]' : 'max-w-[76px]'))
+                    : 'max-w-[46%] px-1'
               )}
             >
-              {!(isNarrowContainer && isCompact && !isH4 && !hoveredItem) && (
+              {!isH2UltraNarrow && !(isH2Narrow && isCompact && !hoveredItem) && !(isNarrowContainer && isCompact && !isH4 && !hoveredItem) && (
                 <span
                   className={clsx(
                     'pf-donut-center-label uppercase font-semibold leading-tight max-w-full truncate',
-                    isNarrowContainer ? 'text-[8px] tracking-wide' : isH4 ? 'text-[10px] tracking-wider' : 'text-[9.5px] tracking-wider'
+                    isH2
+                      ? 'pf-donut-center-label-sm tracking-tight'
+                      : isNarrowContainer
+                        ? 'text-[8px] tracking-wide'
+                        : isH4
+                          ? 'text-[10px] tracking-wider'
+                          : 'text-[9.5px] tracking-wider'
                   )}
                   style={{ color: hoveredItem ? hoveredItem.color : 'var(--pf-ink-muted)' }}
                 >
@@ -364,24 +439,33 @@ export const CardCategoryBreakdown: React.FC<CardCategoryBreakdownProps> = ({
               )}
               <span
                 className={clsx(
-                  'font-bold text-[var(--pf-ink)] tracking-tight tabular-nums leading-tight my-0.5 max-w-full truncate',
-                  isNarrowContainer
-                    ? (isCompact && !isH4 ? 'text-xs' : 'text-sm')
-                    : isH4
-                      ? (isWide ? 'text-xl @card-wide:text-2xl' : 'text-base @card-wide:text-xl')
-                      : (isWide ? 'text-lg @card-wide:text-xl' : 'text-sm @card-wide:text-lg')
+                  'font-bold text-[var(--pf-ink)] tracking-tight tabular-nums leading-tight max-w-full truncate',
+                  isH2 ? 'my-0' : 'my-0.5',
+                  isH2
+                    ? (isH2UltraNarrow
+                        ? 'text-[11.5px]'
+                        : isH2Narrow
+                          ? (isCompact ? 'text-[12px]' : 'text-[13px]')
+                          : (isWide ? 'text-[15px]' : 'text-[14px]'))
+                    : isNarrowContainer
+                      ? (isCompact && !isH4 ? 'text-xs' : 'text-sm')
+                      : isH4
+                        ? (isWide ? 'text-xl @card-wide:text-2xl' : 'text-base @card-wide:text-xl')
+                        : (isWide ? 'text-lg @card-wide:text-xl' : 'text-sm @card-wide:text-lg')
                 )}
               >
                 {centerDisplayValue}
               </span>
-              <span
-                className={clsx(
-                  'pf-donut-center-sub text-[var(--pf-ink-muted)] tabular-nums leading-none max-w-full truncate',
-                  isNarrowContainer ? 'text-[9px]' : 'text-[10px]'
-                )}
-              >
-                {centerDisplaySub}
-              </span>
+              {!isH2UltraNarrow && (
+                <span
+                  className={clsx(
+                    'pf-donut-center-sub text-[var(--pf-ink-muted)] tabular-nums leading-none max-w-full truncate',
+                    isH2 ? 'pf-donut-center-sub-sm' : isNarrowContainer ? 'text-[9px]' : 'text-[10px]'
+                  )}
+                >
+                  {centerDisplaySub}
+                </span>
+              )}
             </div>
           </div>
         </div>

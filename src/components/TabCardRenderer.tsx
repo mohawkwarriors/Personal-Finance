@@ -111,6 +111,14 @@ function isGraphicOrChartCard(cardId: string, height: CardHeight): boolean {
   if (cardId.endsWith('_account_balance_history')) return true;
   if (cardId.endsWith('_sankey')) return true;
   if (
+    cardId === 'ov_stat_networth' ||
+    cardId === 'ov_stat_cash' ||
+    cardId === 'cash_stat_total_balance' ||
+    cardId === 'ov_stat_investments' ||
+    cardId === 'inv_stat_total_balance' ||
+    cardId === 'ov_stat_retirement' ||
+    cardId === 'ret_stat_total_balance' ||
+    cardId === 'ret_stat_total_nest_egg' ||
     cardId === 'nw_projection_10yr' ||
     cardId === 'nw_assets_liabilities_history' ||
     cardId === 'cash_monthly_trend' ||
@@ -124,6 +132,8 @@ function isGraphicOrChartCard(cardId: string, height: CardHeight): boolean {
     cardId === 'income_card_salary' ||
     cardId === 'income_card_salary_saahir' ||
     cardId === 'income_card_salary_yasmeen' ||
+    cardId === 'nw_card_total_assets' ||
+    cardId === 'nw_card_total_liabilities' ||
     cardId === 'rental_cashflow_trend' ||
     cardId === 'rental_equity_over_time' ||
     cardId === 'goals_freedom_target' ||
@@ -137,8 +147,6 @@ function isGraphicOrChartCard(cardId: string, height: CardHeight): boolean {
       cardId === 'ov_budget_pacing_meter' ||
       cardId === 'inv_asset_allocation_targets' ||
       cardId === 'inv_dividend_calendar' ||
-      cardId === 'nw_card_total_assets' ||
-      cardId === 'nw_card_total_liabilities' ||
       cardId === 'nw_liquid_vs_illiquid_ratio' ||
       cardId === 'spend_50_30_20_diagnostic' ||
       cardId === 'income_streams_diversification' ||
@@ -441,12 +449,6 @@ const MemoizedCardSlot = React.memo<MemoizedCardSlotProps>(
         } else {
           baseHeightPx = height === 2 ? 236 : height === 3 ? 321 : 396;
         }
-      } else if (cardId === 'nw_card_total_assets') {
-        // Reserve accurate mobile height for lazy-loaded Total Assets breakdown to keep mobile CLS < 0.02
-        baseHeightPx = activeDensity === 'compact' ? 192 : activeDensity === 'spacious' ? 232 : 200;
-      } else if (cardId === 'nw_card_total_liabilities') {
-        // Reserve accurate mobile height for lazy-loaded Total Liabilities breakdown to keep mobile CLS < 0.02
-        baseHeightPx = activeDensity === 'compact' ? 144 : activeDensity === 'spacious' ? 174 : 150;
       } else {
         // Non-chart stacked H2-H4 cards size naturally to content with clean density floors
         if (activeDensity === 'compact') baseHeightPx = 104;

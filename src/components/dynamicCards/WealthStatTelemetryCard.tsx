@@ -273,9 +273,10 @@ export const WealthStatTelemetryCard: React.FC<WealthStatTelemetryCardProps> = R
       };
     }, [accentColorToken, cardId, customCssColor, isCustomChartColor, ledgerRows]);
 
+    const wealthPieMinHeight = CARD_DESIGN_RULES.categoryBreakdown.wealthTelemetryPieMinHeight;
     const usePieMode =
       Boolean(CARD_DESIGN_RULES.categoryBreakdown.promoteWealthTelemetryToPieAtMinHeight) &&
-      shouldRenderCategoryPieChart(cardHeight, pieBreakdownItems.length);
+      shouldRenderCategoryPieChart(cardHeight, pieBreakdownItems.length, wealthPieMinHeight);
 
     // Build strictly real, zero-fabrication historical curve from snapshots + transactions
     const {
@@ -518,7 +519,7 @@ export const WealthStatTelemetryCard: React.FC<WealthStatTelemetryCardProps> = R
           </div>
         </div>
 
-        {/* Option A (H3/H4 with >= 2 positive accounts/buckets): Interactive Donut Breakdown + Account Legend */}
+        {/* Option A (H2–H4 with >= 2 positive accounts/buckets): Interactive Donut Breakdown + Account Legend */}
         {usePieMode ? (
           <CardCategoryBreakdown
             items={pieBreakdownItems}
@@ -529,7 +530,8 @@ export const WealthStatTelemetryCard: React.FC<WealthStatTelemetryCardProps> = R
             centerLabel={pieCenterLabel ?? title}
             centerSublabel={`${pieCount} ${breakdownUnitLabel}`}
             formatValue={formatCompactMoney}
-            className="mt-1"
+            minPieHeight={wealthPieMinHeight}
+            className={isH2 ? 'mt-0.5' : 'mt-1'}
           />
         ) : (
           <>

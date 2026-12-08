@@ -172,19 +172,30 @@ export const CARD_DESIGN_RULES = {
    * Liquidity Distribution, 50/30/20 Budget, Income Diversification, Paycheck Flow,
    * and Overview WealthStatTelemetryCard cards: Net Worth, Cash Balance, Investments, Retirement).
    * - `pieChartMinHeight: 3` (height > 2 -> H3 & H4) + `pieChartMinCategories: 2` (> 1 category):
-   *   automatically promotes any multi-category breakdown card to an interactive Spending-style
+   *   automatically promotes general multi-category breakdown cards to an interactive Spending-style
    *   donut pie chart with hairline legend and center hover readout.
-   * - `promoteWealthTelemetryToPieAtMinHeight: true`: `WealthStatTelemetryCard` promotes H3/H4 cards
-   *   with >= 2 positive accounts/buckets to `<CardCategoryBreakdown>` donut pie mode while keeping H1
-   *   as a clean KPI tile and H2 as the compact sparkline + segmented bar.
-   * - `alignLabelsToBarSegments: true`: at H2 (or when <= 1 category is active), aligns each
-   *   category title + value directly to the horizontal center of its respective bar segment using
-   *   proportional column tracks (with minimum readable pixel floor so narrow slices never collide).
+   * - `promoteWealthTelemetryToPieAtMinHeight: true` + `wealthTelemetryPieMinHeight: 2`:
+   *   `WealthStatTelemetryCard` promotes H2–H4 cards with >= 2 positive accounts/buckets to
+   *   `<CardCategoryBreakdown>` donut pie mode (compact horizontal side-by-side at H2; adaptive
+   *   vertical/side-by-side at H3/H4) while keeping H1 as a clean KPI tile and falling back to
+   *   sparkline + bar only when <= 1 active entry exists.
+   * - `assetsLiabilitiesPieMinHeight: 2` + `assetsLiabilitiesAllowSingleSlicePie: true` +
+   *   `drillDownSingleCategoryToAccounts: true`: `Total Assets` and `Total Liabilities` promote
+   *   at H2–H4 to `<CardCategoryBreakdown>` donut pie mode; when all balances fall under a single
+   *   coarse category (e.g., 3 credit card debts), drill down into individual accounts (top 4 +
+   *   Other), or render a seamless 360-degree ring when only 1 balance exists.
+   * - `alignLabelsToBarSegments: true`: at H2 on general breakdown cards (or when <= 1 category
+   *   is active), aligns each category title + value directly to the horizontal center of its
+   *   respective bar segment using proportional column tracks (with minimum readable pixel floor).
    */
   categoryBreakdown: {
     pieChartMinHeight: 3 as CardHeightUnit,
     pieChartMinCategories: 2,
     promoteWealthTelemetryToPieAtMinHeight: true,
+    wealthTelemetryPieMinHeight: 2 as CardHeightUnit,
+    assetsLiabilitiesPieMinHeight: 2 as CardHeightUnit,
+    assetsLiabilitiesAllowSingleSlicePie: true,
+    drillDownSingleCategoryToAccounts: true,
     alignLabelsToBarSegments: true,
     minSingleRowLabelPx: 76,
   },
@@ -610,12 +621,13 @@ export function resolveGraphControlTone(
 
 export function shouldRenderCategoryPieChart(
   height: CardHeightUnit,
-  activeCategoryCount: number
+  activeCategoryCount: number,
+  minHeightOverride?: CardHeightUnit,
+  minCategoriesOverride?: number
 ): boolean {
-  return (
-    height >= CARD_DESIGN_RULES.categoryBreakdown.pieChartMinHeight &&
-    activeCategoryCount >= CARD_DESIGN_RULES.categoryBreakdown.pieChartMinCategories
-  );
+  const minHeight = minHeightOverride ?? CARD_DESIGN_RULES.categoryBreakdown.pieChartMinHeight;
+  const minCategories = minCategoriesOverride ?? CARD_DESIGN_RULES.categoryBreakdown.pieChartMinCategories;
+  return height >= minHeight && activeCategoryCount >= minCategories;
 }
 
 export function getCardHeaderTitleClass(height: CardHeightUnit): string {

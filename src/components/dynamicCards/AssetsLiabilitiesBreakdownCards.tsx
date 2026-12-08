@@ -39,6 +39,22 @@ function formatCompactSignedCurrency(val: number): string {
   return `${sign}$${(abs / 1_000).toFixed(1)}k`;
 }
 
+function formatFullCurrency(val: number): string {
+  const abs = Number.isFinite(val) ? Math.abs(val) : 0;
+  return `$${abs.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
+function formatCompactCurrency(val: number): string {
+  const abs = Number.isFinite(val) ? Math.abs(val) : 0;
+  if (abs >= 1_000_000) return `$${(abs / 1_000_000).toFixed(2)}M`;
+  if (abs >= 10_000) return `$${(abs / 1_000).toFixed(1)}k`;
+  if (abs >= 1_000) return `$${(abs / 1_000).toFixed(2)}k`;
+  return `$${Math.round(abs).toLocaleString('en-US')}`;
+}
+
+const ASSET_DRILLDOWN_PALETTE = ['#64B88E', '#5C9CE6', '#9B82C9', '#C88B6E', '#D9A760', '#4FA8A6'] as const;
+const LIABILITY_DRILLDOWN_PALETTE = ['#D9A760', '#E07A70', '#9B82C9', '#5C9CE6', '#4FA8A6', '#C88B6E'] as const;
+
 interface CardProps {
   cardHeight: CardHeight;
   cardWidth: CardSize;
@@ -127,12 +143,92 @@ export const TotalAssetsBreakdownCard: React.FC<CardProps> = ({
 
   const totalItemCount = assetAccounts.length + rentalPropsList.length;
 
+  const coarseAssetCategories: CategoryBreakdownItem[] = [
+    { id: 'cash', label: 'Cash', value: cashTotal, color: '#64B88E', formattedValue: formatFullCurrency(cashTotal), centerFormattedValue: formatCompactCurrency(cashTotal) },
+    { id: 'investments', label: 'Investments', value: investmentsTotal, color: '#5C9CE6', formattedValue: formatFullCurrency(investmentsTotal), centerFormattedValue: formatCompactCurrency(investmentsTotal) },
+    { id: 'retirement', label: 'Retirement', value: retirementTotal, color: '#9B82C9', formattedValue: formatFullCurrency(retirementTotal), centerFormattedValue: formatCompactCurrency(retirementTotal) },
+    { id: 'rentals', label: 'Rentals', value: rentalRealEstateTotal, color: '#C88B6E', formattedValue: formatFullCurrency(rentalRealEstateTotal), centerFormattedValue: formatCompactCurrency(rentalRealEstateTotal) },
+    { id: 'other', label: 'Other', value: otherTotal, color: 'var(--pf-bar-other)', formattedValue: formatFullCurrency(otherTotal), centerFormattedValue: formatCompactCurrency(otherTotal) },
+  ]
+    .filter((c) => c.value > 0)
+    .sort((a, b) => b.value - a.value);
+
+  const assetBreakdownItems: CategoryBreakdownItem[] = (() => {
+    if (
+      CARD_DESIGN_RULES.categoryBreakdown.drillDownSingleCategoryToAccounts &&
+      coarseAssetCategories.length === 1
+    ) {
+      const drillRows = [
+        ...assetAccounts
+          .filter((a) => Number(a.balance) > 0)
+          .map((a, idx) => ({
+            id: String(a.id || `asset_acc_${idx}`),
+            label: a.name || coarseAssetCategories[0].label,
+            value: Number(a.balance),
+          })),
+        ...rentalPropsList
+          .filter((p) => Number(p.estimatedMarketValue) > 0)
+          .map((p, idx) => ({
+            id: String(p.id || `asset_rental_${idx}`),
+            label: p.name || 'Rental Property',
+            value: Number(p.estimatedMarketValue),
+          })),
+      ].sort((a, b) => b.value - a.value);
+
+      if (drillRows.length >= 2) {
+        const capped = drillRows.length > 5 ? drillRows.slice(0, 4) : drillRows;
+        const items: CategoryBreakdownItem[] = capped.map((row, idx) => ({
+          id: row.id,
+          label: row.label,
+          value: row.value,
+          color: ASSET_DRILLDOWN_PALETTE[idx % ASSET_DRILLDOWN_PALETTE.length],
+          formattedValue: formatFullCurrency(row.value),
+          centerFormattedValue: formatCompactCurrency(row.value),
+        }));
+        if (drillRows.length > 5) {
+          const otherSum = drillRows.slice(4).reduce((s, r) => s + r.value, 0);
+          if (otherSum > 0) {
+            items.push({
+              id: 'asset_other_rollup',
+              label: 'Other',
+              value: otherSum,
+              color: 'var(--pf-bar-other)',
+              formattedValue: formatFullCurrency(otherSum),
+              centerFormattedValue: formatCompactCurrency(otherSum),
+            });
+          }
+        }
+        return items;
+      }
+      if (drillRows.length === 1) {
+        return [{
+          id: drillRows[0].id,
+          label: drillRows[0].label,
+          value: drillRows[0].value,
+          color: coarseAssetCategories[0].color,
+          formattedValue: formatFullCurrency(drillRows[0].value),
+          centerFormattedValue: formatCompactCurrency(drillRows[0].value),
+        }];
+      }
+    }
+    return coarseAssetCategories;
+  })();
+
+  const pieMinHeight = CARD_DESIGN_RULES.categoryBreakdown.assetsLiabilitiesPieMinHeight;
+  const pieMinCategories = CARD_DESIGN_RULES.categoryBreakdown.assetsLiabilitiesAllowSingleSlicePie
+    ? 1
+    : CARD_DESIGN_RULES.categoryBreakdown.pieChartMinCategories;
+  const isPieMode =
+    !isH1 &&
+    totalAssets > 0 &&
+    shouldRenderCategoryPieChart(cardHeight, assetBreakdownItems.length, pieMinHeight, pieMinCategories);
+
   return (
     <>
-      <div className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
+      <div className={clsx("w-full h-full flex flex-col justify-between select-text min-w-0", isPieMode && "overflow-hidden", padding)}>
         {/* Top Header & Hero Balance */}
         <div className="shrink-0">
-          <div className="h-5 sm:h-6 flex items-center justify-between gap-2 min-w-0">
+          <div className="min-h-6 flex items-center justify-between gap-2 min-w-0">
             <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1">
               <CardIconBadge height={cardHeight}>
                 <Wallet className="w-3.5 h-3.5" />
@@ -148,7 +244,7 @@ export const TotalAssetsBreakdownCard: React.FC<CardProps> = ({
               title="Inspect itemized asset breakdown"
             >
               <Eye className="w-3 h-3 opacity-80" />
-              <span>{totalItemCount} Assets</span>
+              <span>{totalItemCount} {totalItemCount === 1 ? 'Asset' : 'Assets'}</span>
             </button>
           </div>
           <div className={clsx(getKpiAmountOffsetClass(layoutDensity), "min-w-0")}>
@@ -161,35 +257,25 @@ export const TotalAssetsBreakdownCard: React.FC<CardProps> = ({
           </div>
         </div>
 
-        {/* Dynamic Category Breakdown: Segment-Aligned Bar (H2 or <=1 cat) -> Donut Pie Chart (H3/H4 & >1 cat) */}
-        {(() => {
-          const assetCategories: CategoryBreakdownItem[] = [
-            { id: 'cash', label: 'Cash', value: cashTotal, color: '#64B88E', formattedValue: `$${(cashTotal / 1000).toFixed(1)}k` },
-            { id: 'investments', label: 'Investments', value: investmentsTotal, color: '#5C9CE6', formattedValue: `$${(investmentsTotal / 1000).toFixed(1)}k` },
-            { id: 'retirement', label: 'Retirement', value: retirementTotal, color: '#9B82C9', formattedValue: `$${(retirementTotal / 1000).toFixed(1)}k` },
-            { id: 'rentals', label: 'Rentals', value: rentalRealEstateTotal, color: '#C88B6E', formattedValue: `$${(rentalRealEstateTotal / 1000).toFixed(1)}k` },
-            { id: 'other', label: 'Other', value: otherTotal, color: 'var(--pf-bar-other)', formattedValue: `$${(otherTotal / 1000).toFixed(1)}k` },
-          ].filter((c) => c.value > 0);
+        {/* Option A Dynamic Breakdown: Donut Pie Chart (H2–H4) */}
+        {!isH1 && totalAssets > 0 && (
+          <CardCategoryBreakdown
+            items={assetBreakdownItems}
+            total={totalAssets}
+            height={cardHeight}
+            width={cardWidth}
+            density={layoutDensity}
+            centerLabel="Total Assets"
+            centerSublabel={`${totalItemCount} ${totalItemCount === 1 ? 'Asset' : 'Assets'}`}
+            formatValue={formatCompactCurrency}
+            minPieHeight={pieMinHeight}
+            minPieCategories={pieMinCategories}
+            className={isPieMode ? (isH2 ? "mt-0.5" : "mt-1.5") : isH2 ? "my-2 flex-1 justify-center" : "my-1.5"}
+          />
+        )}
 
-          const isPieMode = !isH1 && totalAssets > 0 && shouldRenderCategoryPieChart(cardHeight, assetCategories.length);
-
-          return (
-            <>
-              {!isH1 && totalAssets > 0 && (
-                <CardCategoryBreakdown
-                  items={assetCategories}
-                  total={totalAssets}
-                  height={cardHeight}
-                  width={cardWidth}
-                  density={layoutDensity}
-                  centerLabel="Total Assets"
-                  centerSublabel={`${totalItemCount} Assets`}
-                  className={isPieMode ? "mt-1.5" : isH2 ? "my-2 flex-1 justify-center" : "my-1.5"}
-                />
-              )}
-
-              {/* Itemized Accounts List (H1 compact footer, or H3/H4 when <=1 category stays in bar mode) */}
-              {isH1 ? (
+        {/* Itemized Accounts List (H1 compact footer, or H3/H4 fallback) */}
+        {isH1 ? (
                 <div className="text-[10.5px] sm:text-[11px] leading-none text-[#A1A1AA] flex items-center justify-between gap-2 min-w-0 mt-auto">
                   <span className="truncate">{totalItemCount} Assets</span>
                   <button
@@ -273,9 +359,6 @@ export const TotalAssetsBreakdownCard: React.FC<CardProps> = ({
             })}
                 </div>
               )}
-            </>
-          );
-        })()}
       </div>
 
       {/* Itemized Asset Accounts Modal */}
@@ -497,12 +580,91 @@ export const TotalLiabilitiesBreakdownCard: React.FC<CardProps> = ({
 
   const totalDebtsCount = liabilityAccounts.length + rentalPropsWithDebt.length;
 
+  const coarseLiabilityCategories: CategoryBreakdownItem[] = [
+    { id: 'credit', label: 'Credit Cards', value: creditTotal, color: '#D9A760', formattedValue: formatFullCurrency(creditTotal), centerFormattedValue: formatCompactCurrency(creditTotal) },
+    { id: 'rent', label: 'Rent', value: rentTotal, color: '#E07A70', formattedValue: formatFullCurrency(rentTotal), centerFormattedValue: formatCompactCurrency(rentTotal) },
+    { id: 'rental_debt', label: 'Rental Debt', value: rentalLiabilitiesTotal, color: '#9B82C9', formattedValue: formatFullCurrency(rentalLiabilitiesTotal), centerFormattedValue: formatCompactCurrency(rentalLiabilitiesTotal) },
+    { id: 'other', label: 'Other', value: otherTotal, color: 'var(--pf-bar-other)', formattedValue: formatFullCurrency(otherTotal), centerFormattedValue: formatCompactCurrency(otherTotal) },
+  ]
+    .filter((c) => c.value > 0)
+    .sort((a, b) => b.value - a.value);
+
+  const liabilityBreakdownItems: CategoryBreakdownItem[] = (() => {
+    if (
+      CARD_DESIGN_RULES.categoryBreakdown.drillDownSingleCategoryToAccounts &&
+      coarseLiabilityCategories.length === 1
+    ) {
+      const drillRows = [
+        ...liabilityAccounts
+          .map((a, idx) => ({
+            id: String(a.id || `liab_acc_${idx}`),
+            label: a.name || coarseLiabilityCategories[0].label,
+            value: Math.abs(Number(a.balance) || 0),
+          }))
+          .filter((r) => r.value > 0),
+        ...rentalPropsWithDebt
+          .map((p, idx) => ({
+            id: String(p.id ? `liab_rental_${p.id}` : `liab_rental_${idx}`),
+            label: p.name || 'Rental Debt',
+            value: Number(p.mortgageBalance) || 0,
+          }))
+          .filter((r) => r.value > 0),
+      ].sort((a, b) => b.value - a.value);
+
+      if (drillRows.length >= 2) {
+        const capped = drillRows.length > 5 ? drillRows.slice(0, 4) : drillRows;
+        const items: CategoryBreakdownItem[] = capped.map((row, idx) => ({
+          id: row.id,
+          label: row.label,
+          value: row.value,
+          color: LIABILITY_DRILLDOWN_PALETTE[idx % LIABILITY_DRILLDOWN_PALETTE.length],
+          formattedValue: formatFullCurrency(row.value),
+          centerFormattedValue: formatCompactCurrency(row.value),
+        }));
+        if (drillRows.length > 5) {
+          const otherSum = drillRows.slice(4).reduce((s, r) => s + r.value, 0);
+          if (otherSum > 0) {
+            items.push({
+              id: 'liab_other_rollup',
+              label: 'Other',
+              value: otherSum,
+              color: 'var(--pf-bar-other)',
+              formattedValue: formatFullCurrency(otherSum),
+              centerFormattedValue: formatCompactCurrency(otherSum),
+            });
+          }
+        }
+        return items;
+      }
+      if (drillRows.length === 1) {
+        return [{
+          id: drillRows[0].id,
+          label: drillRows[0].label,
+          value: drillRows[0].value,
+          color: coarseLiabilityCategories[0].color,
+          formattedValue: formatFullCurrency(drillRows[0].value),
+          centerFormattedValue: formatCompactCurrency(drillRows[0].value),
+        }];
+      }
+    }
+    return coarseLiabilityCategories;
+  })();
+
+  const pieMinHeight = CARD_DESIGN_RULES.categoryBreakdown.assetsLiabilitiesPieMinHeight;
+  const pieMinCategories = CARD_DESIGN_RULES.categoryBreakdown.assetsLiabilitiesAllowSingleSlicePie
+    ? 1
+    : CARD_DESIGN_RULES.categoryBreakdown.pieChartMinCategories;
+  const isPieMode =
+    !isH1 &&
+    totalLiabilities > 0 &&
+    shouldRenderCategoryPieChart(cardHeight, liabilityBreakdownItems.length, pieMinHeight, pieMinCategories);
+
   return (
     <>
-      <div className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
+      <div className={clsx("w-full h-full flex flex-col justify-between select-text min-w-0", isPieMode && "overflow-hidden", padding)}>
         {/* Top Header & Hero Balance */}
         <div className="shrink-0">
-          <div className="h-5 sm:h-6 flex items-center justify-between gap-2 min-w-0">
+          <div className="min-h-6 flex items-center justify-between gap-2 min-w-0">
             <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1">
               <CardIconBadge height={cardHeight}>
                 <CreditCard className="w-3.5 h-3.5" />
@@ -518,7 +680,7 @@ export const TotalLiabilitiesBreakdownCard: React.FC<CardProps> = ({
               title="Inspect itemized liabilities breakdown"
             >
               <Eye className="w-3 h-3 opacity-80" />
-              <span>{totalDebtsCount} Debts</span>
+              <span>{totalDebtsCount} {totalDebtsCount === 1 ? 'Debt' : 'Debts'}</span>
             </button>
           </div>
           <div className={clsx(getKpiAmountOffsetClass(layoutDensity), "min-w-0")}>
@@ -531,40 +693,26 @@ export const TotalLiabilitiesBreakdownCard: React.FC<CardProps> = ({
           </div>
         </div>
 
-        {/* Dynamic Category Breakdown: Segment-Aligned Bar (H2 or <=1 cat) -> Donut Pie Chart (H3/H4 & >1 cat) */}
-        {(() => {
-          const fmtLiab = (v: number) =>
-            v >= 10_000
-              ? `$${(v / 1000).toFixed(1)}k`
-              : `$${v.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-          const liabilityCategories: CategoryBreakdownItem[] = [
-            { id: 'credit', label: 'Credit Cards', value: creditTotal, color: '#D9A760', formattedValue: fmtLiab(creditTotal) },
-            { id: 'rent', label: 'Rent', value: rentTotal, color: '#E07A70', formattedValue: fmtLiab(rentTotal) },
-            { id: 'rental_debt', label: 'Rental Debt', value: rentalLiabilitiesTotal, color: '#9B82C9', formattedValue: fmtLiab(rentalLiabilitiesTotal) },
-            { id: 'other', label: 'Other', value: otherTotal, color: 'var(--pf-bar-other)', formattedValue: fmtLiab(otherTotal) },
-          ].filter((c) => c.value > 0);
+        {/* Option A Dynamic Breakdown: Donut Pie Chart (H2–H4) */}
+        {!isH1 && totalLiabilities > 0 && (
+          <CardCategoryBreakdown
+            items={liabilityBreakdownItems}
+            total={totalLiabilities}
+            height={cardHeight}
+            width={cardWidth}
+            density={layoutDensity}
+            centerLabel="Total Debt"
+            centerSublabel={`${totalDebtsCount} ${totalDebtsCount === 1 ? 'Debt' : 'Debts'}`}
+            valuePrefix="-"
+            formatValue={formatCompactCurrency}
+            minPieHeight={pieMinHeight}
+            minPieCategories={pieMinCategories}
+            className={isPieMode ? (isH2 ? "mt-0.5" : "mt-1.5") : isH2 ? "my-2 flex-1 justify-center" : "my-1.5"}
+          />
+        )}
 
-          const isPieMode = !isH1 && totalLiabilities > 0 && shouldRenderCategoryPieChart(cardHeight, liabilityCategories.length);
-
-          return (
-            <>
-              {!isH1 && totalLiabilities > 0 && (
-                <CardCategoryBreakdown
-                  items={liabilityCategories}
-                  total={totalLiabilities}
-                  height={cardHeight}
-                  width={cardWidth}
-                  density={layoutDensity}
-                  centerLabel="Total Debt"
-                  centerSublabel={`${totalDebtsCount} Debts`}
-                  valuePrefix="-"
-                  formatValue={fmtLiab}
-                  className={isPieMode ? "mt-1.5" : isH2 ? "my-2 flex-1 justify-center" : "my-1.5"}
-                />
-              )}
-
-              {/* Itemized Accounts List */}
-              {isH1 ? (
+        {/* Itemized Accounts List */}
+        {isH1 ? (
                 <div className="text-[10.5px] sm:text-[11px] leading-none text-[#A1A1AA] flex items-center justify-between gap-2 min-w-0 mt-auto">
                   <span className="truncate">{totalDebtsCount} Liabilities</span>
                   <button
@@ -648,9 +796,6 @@ export const TotalLiabilitiesBreakdownCard: React.FC<CardProps> = ({
             })}
                 </div>
               )}
-            </>
-          );
-        })()}
       </div>
 
       {/* Itemized Liabilities Modal */}
