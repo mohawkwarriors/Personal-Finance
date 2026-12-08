@@ -553,6 +553,52 @@ if (hasAreaChartRules) {
       );
     }
   }
+
+  const inlineHeroDeltaPlacement = /deltaPlacement:\s*['"]inline-hero['"]/.test(rulesSrc);
+  if (inlineHeroDeltaPlacement) {
+    const primitivesPath = path.join(ROOT, 'src', 'components', 'cards', 'CardPrimitives.tsx');
+    const primitivesSrc = fs.readFileSync(primitivesPath, 'utf8');
+    if (
+      !primitivesSrc.includes('export const ChartPeriodDelta') ||
+      !primitivesSrc.includes('data-chart-period-delta') ||
+      !primitivesSrc.includes('--pf-pos-ink') ||
+      !primitivesSrc.includes('--pf-neg-ink')
+    ) {
+      addViolation(
+        primitivesPath,
+        1,
+        'CHART_PERIOD_DELTA_PRIMITIVE',
+        'CardPrimitives.tsx must export ChartPeriodDelta with data-chart-period-delta and Nordic --pf-pos-ink / --pf-neg-ink tokens.'
+      );
+    }
+
+    for (const deltaCardFile of ['TrendChartCards.tsx', 'AccountHistoryDeepDiveCard.tsx', 'WealthStatTelemetryCard.tsx']) {
+      const targetPath = path.join(DYNAMIC_DIR, deltaCardFile);
+      const targetSrc = fs.readFileSync(targetPath, 'utf8');
+      if (!targetSrc.includes('<ChartPeriodDelta') || !targetSrc.includes('data-chart-delta-placement')) {
+        addViolation(
+          targetPath,
+          1,
+          'INLINE_HERO_DELTA_PLACEMENT',
+          `${deltaCardFile} must anchor period deltas inline beside the Band 2 hero balance using <ChartPeriodDelta> and data-chart-delta-placement.`
+        );
+      }
+    }
+
+    const histPath = path.join(DYNAMIC_DIR, 'AccountHistoryDeepDiveCard.tsx');
+    const histSrc = fs.readFileSync(histPath, 'utf8');
+    if (
+      histSrc.includes('getKpiAmountOffsetClass(layoutDensity), "flex items-baseline justify-between') ||
+      /isPositiveChange\s*\?\s*["']text-emerald-400["']/.test(histSrc)
+    ) {
+      addViolation(
+        histPath,
+        675,
+        'INLINE_HERO_DELTA_PLACEMENT',
+        'AccountHistoryDeepDiveCard.tsx H3/H4 period deltas must sit inline beside the hero balance via <ChartPeriodDelta> rather than justify-between or hardcoded text-emerald-400.'
+      );
+    }
+  }
 }
 
 // Rule R: Verify Uniform Single-Tier Typography & Semantic H2 Header Contract (`CARD_DESIGN_RULES.typography`, `CARD_DESIGN_RULES.header`)

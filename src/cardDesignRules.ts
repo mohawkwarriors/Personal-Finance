@@ -294,6 +294,10 @@ export const CARD_DESIGN_RULES = {
    *   full-bleed horizontal plot area with floating right-edge min/max ticks (`<ChartEdgeMinMaxTicks>`).
    * - `maxTickPlacement: 'top-headroom-band'` + `marginTopPx: 22` + `yAxisBottomPaddingPx: 8`:
    *   Dedicated top headroom band above peaks and subtle floor buffer so `$max`/`$min` labels never overlap series curves.
+   * - `deltaPlacement: 'inline-hero'`: Period deltas and inline hover scrub dates anchor directly beside
+   *   the Band 2 hero balance (`flex items-baseline justify-start flex-wrap gap-x-2.5 gap-y-1`) via
+   *   `<ChartPeriodDelta>` using Nordic `--pf-pos-ink` / `--pf-neg-ink` tokens so the top-right stays
+   *   clear above `<ChartEdgeMinMaxTicks>` and curve peaks.
    * - `activePinRadiusPx: 3.5` + `2px` `--pf-surface` halo: Solid ink-core active dot on every chart.
    * - `cursorStroke: 'var(--pf-border-strong)'` + `'3 3'` dashed vertical scrub hairline.
    * - `standardTimeframes: ['3M', '6M', 'YTD', '1Y']`: Identical chronological timeframe pills.
@@ -309,6 +313,8 @@ export const CARD_DESIGN_RULES = {
     maxTickPlacement: 'top-headroom-band' as const,
     marginTopPx: 22,
     yAxisBottomPaddingPx: 8,
+    deltaPlacement: 'inline-hero' as const,
+    deltaGapClass: 'gap-x-2.5 gap-y-1',
     activePinRadiusPx: 3.5,
     activePinHaloWidthPx: 2,
     activePinHaloColor: 'var(--pf-surface)',

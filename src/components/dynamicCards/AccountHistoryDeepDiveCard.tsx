@@ -2,7 +2,7 @@ import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react'
 import { createPortal } from 'react-dom';
 import {
   Wallet, Banknote, LineChart, PiggyBank, CreditCard,
-  ChevronDown, ArrowUpRight, ArrowDownRight,
+  ChevronDown, ArrowUpRight,
   Sparkles, Check, Building2
 } from 'lucide-react';
 import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip } from 'recharts';
@@ -38,7 +38,7 @@ import {
 import { useChartColor, type GraphColorId } from '../../lib/chartColorUtils';
 import { getAccountCategory, getAccountOwnership, AccountClassificationMap, AccountOwnershipMap } from '../../lib/accountClassification';
 import { SegmentedPillControl } from '../SegmentedPillControl';
-import { OwnerBadge, ChartEdgeMinMaxTicks, NordicDateChipTooltip } from '../cards/CardPrimitives';
+import { OwnerBadge, ChartEdgeMinMaxTicks, ChartPeriodDelta, NordicDateChipTooltip } from '../cards/CardPrimitives';
 import { CurrencyDisplay } from '../CurrencyDisplay';
 import { useChartReplayWave } from '../../lib/motionConfig';
 
@@ -632,7 +632,10 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
 
       {/* Band 2 & Band 2b: Hero Balance, Period Delta, Compact Account Picker & Metadata */}
       {isH1 ? (
-        <div className="mt-1 flex items-baseline gap-1.5 sm:gap-2 shrink-0 min-w-0">
+        <div
+          data-chart-delta-placement={CARD_DESIGN_RULES.areaChart.deltaPlacement}
+          className={clsx("mt-1 flex items-baseline justify-start flex-wrap shrink-0 min-w-0", CARD_DESIGN_RULES.areaChart.deltaGapClass)}
+        >
           <CurrencyDisplay
             value={displayBalance}
             animate
@@ -640,34 +643,29 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
             compactLargeOnMobile
             className={clsx(getKpiHeroSizeClass(effectiveHeight), "font-semibold text-[var(--pf-ink)] leading-none shrink-0")}
           />
-          <span className={clsx(
-            "hidden @card-std:inline-flex text-[11px] sm:text-xs font-medium tabular-nums items-center gap-0.5 truncate min-w-0",
-            isPositiveChange ? "text-emerald-400" : "text-rose-400"
-          )}>
-            {isPositiveChange ? <ArrowUpRight className="w-3 h-3 shrink-0" /> : <ArrowDownRight className="w-3 h-3 shrink-0" />}
-            <span className="kpi-value truncate">
-              {isPositiveChange ? '+' : ''}${Math.abs(changeDiff).toLocaleString(undefined, { maximumFractionDigits: 0 })}
-            </span>
-          </span>
+          <ChartPeriodDelta
+            isPositive={isPositiveChange}
+            amountLabel={`${isPositiveChange ? '+' : '-'}$${Math.abs(changeDiff).toLocaleString(undefined, { maximumFractionDigits: 0 })}`}
+            className="hidden @card-std:inline-flex"
+          />
         </div>
       ) : isH2 ? (
-        <div className="mt-1 mb-1 flex items-center justify-between gap-2 shrink-0 min-w-0">
-          <div className="flex items-baseline gap-1.5 min-w-0 flex-1">
+        <div
+          data-chart-delta-placement={CARD_DESIGN_RULES.areaChart.deltaPlacement}
+          className="mt-1 mb-1 flex items-center justify-between gap-2 shrink-0 min-w-0"
+        >
+          <div className={clsx("flex items-baseline flex-wrap min-w-0 flex-1", CARD_DESIGN_RULES.areaChart.deltaGapClass)}>
             <CurrencyDisplay
               value={displayBalance}
               animate
               instant={Boolean(scrubPoint)}
               className={clsx(getKpiHeroSizeClass(effectiveHeight), "font-semibold text-[var(--pf-ink)] leading-none shrink-0")}
             />
-            <span className={clsx(
-              "hidden @card-std:inline-flex text-[11px] font-medium tabular-nums items-center gap-0.5 truncate min-w-0",
-              isPositiveChange ? "text-emerald-400" : "text-rose-400"
-            )}>
-              {isPositiveChange ? <ArrowUpRight className="w-3 h-3 shrink-0" /> : <ArrowDownRight className="w-3 h-3 shrink-0" />}
-              <span className="kpi-value truncate">
-                {isPositiveChange ? '+' : ''}${Math.abs(changeDiff).toLocaleString(undefined, { maximumFractionDigits: 0 })}
-              </span>
-            </span>
+            <ChartPeriodDelta
+              isPositive={isPositiveChange}
+              amountLabel={`${isPositiveChange ? '+' : '-'}$${Math.abs(changeDiff).toLocaleString(undefined, { maximumFractionDigits: 0 })}`}
+              className="hidden @card-std:inline-flex"
+            />
           </div>
           <div className="hidden @card-std:flex min-w-0 max-w-[180px] shrink justify-end">
             {accountPickerTrigger}
@@ -675,25 +673,25 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
         </div>
       ) : (
         <>
-          <div className={clsx(getKpiAmountOffsetClass(layoutDensity), "flex items-baseline justify-between gap-2 shrink-0 min-w-0 flex-wrap")}>
+          <div
+            data-chart-delta-placement={CARD_DESIGN_RULES.areaChart.deltaPlacement}
+            className={clsx(getKpiAmountOffsetClass(layoutDensity), "flex items-baseline justify-start flex-wrap shrink-0 min-w-0", CARD_DESIGN_RULES.areaChart.deltaGapClass)}
+          >
             <CurrencyDisplay
               value={displayBalance}
               animate
               instant={Boolean(scrubPoint)}
               className={clsx(getKpiHeroSizeClass(effectiveHeight), "font-semibold text-[var(--pf-ink)] leading-none shrink-0")}
             />
-            <span className={clsx(
-              "text-[11px] sm:text-xs font-medium tabular-nums inline-flex items-center gap-0.5 truncate min-w-0",
-              isPositiveChange ? "text-emerald-400" : "text-rose-400"
-            )}>
-              {isPositiveChange ? <ArrowUpRight className="w-3 h-3 shrink-0" /> : <ArrowDownRight className="w-3 h-3 shrink-0" />}
-              <span className="kpi-value truncate">
-                {isPositiveChange ? '+' : ''}${Math.abs(changeDiff).toLocaleString(undefined, { maximumFractionDigits: 0 })}
+            <ChartPeriodDelta
+              isPositive={isPositiveChange}
+              amountLabel={`${isPositiveChange ? '+' : '-'}$${Math.abs(changeDiff).toLocaleString(undefined, { maximumFractionDigits: 0 })}`}
+              detail={
                 <span className="hidden @card-std:inline">
                   {' '}({isPositiveChange ? '+' : ''}{changePct.toFixed(1)}% {scrubPoint ? `· ${scrubPoint.label}` : effectiveTimeframe})
                 </span>
-              </span>
-            </span>
+              }
+            />
           </div>
 
           <div className="mt-1.5 mb-1.5 flex items-center justify-between gap-2 shrink-0 min-w-0">

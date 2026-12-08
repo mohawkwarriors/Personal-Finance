@@ -1,5 +1,6 @@
 import React from 'react';
 import clsx from 'clsx';
+import { ArrowUpRight, ArrowDownRight } from 'lucide-react';
 import {
   CardHeight,
   getCardPadding,
@@ -748,6 +749,49 @@ export const NordicDateChipTooltip: React.FC<{
     </div>
   );
 };
+
+export interface ChartPeriodDeltaProps {
+  /** Signed dollar change label, e.g. "+$65.6k", "+$69,922", "-$1,240" */
+  amountLabel: string;
+  /** Optional trailing detail (e.g. " (+20.4% 1Y)" or responsive span) */
+  detail?: React.ReactNode;
+  /** Uses Nordic --pf-pos-ink + ArrowUpRight when true, --pf-neg-ink + ArrowDownRight when false */
+  isPositive: boolean;
+  className?: string;
+}
+
+/**
+ * Canonical Option A Period Delta anchored inline beside the Band 2 hero balance
+ * (`CARD_DESIGN_RULES.areaChart.deltaPlacement === 'inline-hero'`).
+ * Eliminates top-right stacking above `<ChartEdgeMinMaxTicks>` and rising curve peaks,
+ * while unifying positive/negative ink on Nordic `--pf-pos-ink` / `--pf-neg-ink`.
+ */
+export const ChartPeriodDelta: React.FC<ChartPeriodDeltaProps> = ({
+  amountLabel,
+  detail,
+  isPositive,
+  className,
+}) => (
+  <span
+    data-chart-period-delta={CARD_DESIGN_RULES.areaChart.deltaPlacement}
+    className={clsx(
+      !(className && /\bhidden\b/.test(className)) && 'inline-flex',
+      'items-center gap-0.5 text-[11px] sm:text-xs font-medium tabular-nums shrink-0 whitespace-nowrap leading-none',
+      isPositive ? 'text-[var(--pf-pos-ink)]' : 'text-[var(--pf-neg-ink)]',
+      className
+    )}
+  >
+    {isPositive ? (
+      <ArrowUpRight className="w-3 h-3 shrink-0" aria-hidden="true" />
+    ) : (
+      <ArrowDownRight className="w-3 h-3 shrink-0" aria-hidden="true" />
+    )}
+    <span className="kpi-value truncate">
+      {amountLabel}
+      {detail}
+    </span>
+  </span>
+);
 
 export {
   UNIFIED_CHART_CURSOR,

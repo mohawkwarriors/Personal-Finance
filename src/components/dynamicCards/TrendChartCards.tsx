@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import {
-  Sliders, Eye, Check, Banknote, CreditCard, TrendingUp, PiggyBank, Landmark, SlidersHorizontal, Settings, ChevronDown, X, ArrowUpRight, ArrowDownRight, Target
+  Sliders, Eye, Check, Banknote, CreditCard, TrendingUp, PiggyBank, Landmark, SlidersHorizontal, Settings, ChevronDown, X, Target
 } from 'lucide-react';
 import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip, BarChart, Bar } from 'recharts';
 import clsx from 'clsx';
@@ -24,7 +24,7 @@ import {
   clampTimeframeToProfile,
   computeBalanceHistoryProfile,
 } from '../../lib/historyWindowUtils';
-import { CardIconBadge, ChartEdgeMinMaxTicks, NordicDateChipTooltip } from '../cards/CardPrimitives';
+import { CardIconBadge, ChartEdgeMinMaxTicks, ChartPeriodDelta, NordicDateChipTooltip } from '../cards/CardPrimitives';
 import {
   PlotGranularity,
   PlotGranularityBar,
@@ -739,7 +739,14 @@ export const CashMonthlyTrendCard: React.FC<CashMonthlyTrendCardProps> = React.m
           )}
         </div>
 
-        <div className={clsx("flex items-baseline justify-between gap-2 tabular-nums min-w-0", isH1 && "my-auto")}>
+        <div
+          data-chart-delta-placement={CARD_DESIGN_RULES.areaChart.deltaPlacement}
+          className={clsx(
+            "flex items-baseline justify-start flex-wrap tabular-nums min-w-0",
+            CARD_DESIGN_RULES.areaChart.deltaGapClass,
+            isH1 && "my-auto"
+          )}
+        >
           <CurrencyDisplay
             value={scrubPoint ? scrubPoint.amount : activeTotal}
             animate
@@ -747,28 +754,16 @@ export const CashMonthlyTrendCard: React.FC<CashMonthlyTrendCardProps> = React.m
             className={clsx(getKpiHeroSizeClass(cardHeight), "font-semibold text-[var(--pf-ink)] leading-none shrink-0")}
           />
           {!isH1 && scrubPoint ? (
-            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--pf-ink-sec)] shrink-0 whitespace-nowrap">
+            <span className="inline-flex items-center gap-1 text-[11px] sm:text-xs font-medium text-[var(--pf-ink-sec)] shrink-0 whitespace-nowrap leading-none">
               <span>{scrubPoint.label}</span>
             </span>
           ) : periodDelta ? (
-            <span
-              className={clsx(
-                isH1 ? "hidden @card-std:inline-flex" : "inline-flex",
-                'items-center gap-0.5 text-[11px] font-medium shrink-0 whitespace-nowrap',
-                periodDelta.diff >= 0 ? 'text-[var(--pf-pos-ink)]' : 'text-[var(--pf-neg-ink)]'
-              )}
-            >
-              {periodDelta.diff >= 0 ? (
-                <ArrowUpRight className="w-3 h-3 shrink-0" aria-hidden="true" />
-              ) : (
-                <ArrowDownRight className="w-3 h-3 shrink-0" aria-hidden="true" />
-              )}
-              <span>
-                {periodDelta.diff >= 0 ? '+' : ''}
-                {formatTrendCompactDelta(periodDelta.diff)} ({periodDelta.diff >= 0 ? '+' : ''}
-                {periodDelta.pct.toFixed(1)}% {effectiveCashTf})
-              </span>
-            </span>
+            <ChartPeriodDelta
+              isPositive={periodDelta.diff >= 0}
+              amountLabel={`${periodDelta.diff >= 0 ? '+' : ''}${formatTrendCompactDelta(periodDelta.diff)}`}
+              detail={` (${periodDelta.diff >= 0 ? '+' : ''}${periodDelta.pct.toFixed(1)}% ${effectiveCashTf})`}
+              className={isH1 ? 'hidden @card-std:inline-flex' : undefined}
+            />
           ) : null}
         </div>
       </div>
@@ -1058,75 +1053,45 @@ export const InvestPortfolioTrendCard: React.FC<InvestPortfolioTrendCardProps> =
           )}
         </div>
 
-        <div className={clsx("flex items-baseline justify-between gap-2 tabular-nums min-w-0", isH1 && "my-auto")}>
-          <CurrencyDisplay
-            value={props.investmentsViewMode === 'total' && scrubPoint ? scrubPoint.amount : displayTrendTotal}
-            animate
-            instant={Boolean(props.investmentsViewMode === 'total' && scrubPoint)}
-            className={clsx(getKpiHeroSizeClass(cardHeight), "font-semibold text-[var(--pf-ink)] leading-none shrink-0")}
-          />
-
-          <div className="flex items-center gap-2 shrink-0">
-            {isH1 ? (
-              periodDelta && (
-                <span
-                  className={clsx(
-                    'hidden @card-std:inline-flex items-center gap-0.5 text-[11px] font-medium shrink-0 whitespace-nowrap',
-                    periodDelta.diff >= 0 ? 'text-[var(--pf-pos-ink)]' : 'text-[var(--pf-neg-ink)]'
-                  )}
-                >
-                  {periodDelta.diff >= 0 ? (
-                    <ArrowUpRight className="w-3 h-3 shrink-0" aria-hidden="true" />
-                  ) : (
-                    <ArrowDownRight className="w-3 h-3 shrink-0" aria-hidden="true" />
-                  )}
-                  <span>
-                    {periodDelta.diff >= 0 ? '+' : ''}
-                    {formatTrendCompactDelta(periodDelta.diff)} ({periodDelta.diff >= 0 ? '+' : ''}
-                    {periodDelta.pct.toFixed(1)}% {props.investmentsTimeframe})
-                  </span>
-                </span>
-              )
-            ) : (
-              <>
-                <div className="hidden @card-std:inline-flex @card-wide:hidden shrink-0 max-w-full overflow-x-auto no-scrollbar">
-                  <SegmentedPillControl
-                    options={VIEW_MODE_OPTIONS}
-                    value={props.investmentsViewMode === 'total' ? 'total' : 'breakout'}
-                    onChange={(mode) => {
-                      setScrubPoint(null);
-                      props.setInvestmentsViewMode(mode);
-                    }}
-                    tone="emerald"
-                    ariaLabel="Investments view mode"
-                  />
-                </div>
-                {props.investmentsViewMode === 'total' && scrubPoint ? (
-                  <span className="hidden @card-wide:inline-flex items-center gap-1 text-[11px] font-medium text-[var(--pf-ink-sec)] shrink-0 whitespace-nowrap">
-                    <span>{scrubPoint.label}</span>
-                  </span>
-                ) : periodDelta ? (
-                  <span
-                    className={clsx(
-                      'hidden @card-wide:inline-flex items-center gap-0.5 text-[11px] font-medium shrink-0 whitespace-nowrap',
-                      periodDelta.diff >= 0 ? 'text-[var(--pf-pos-ink)]' : 'text-[var(--pf-neg-ink)]'
-                    )}
-                  >
-                    {periodDelta.diff >= 0 ? (
-                      <ArrowUpRight className="w-3 h-3 shrink-0" aria-hidden="true" />
-                    ) : (
-                      <ArrowDownRight className="w-3 h-3 shrink-0" aria-hidden="true" />
-                    )}
-                    <span>
-                      {periodDelta.diff >= 0 ? '+' : ''}
-                      {formatTrendCompactDelta(periodDelta.diff)} ({periodDelta.diff >= 0 ? '+' : ''}
-                      {periodDelta.pct.toFixed(1)}% {props.investmentsTimeframe})
-                    </span>
-                  </span>
-                ) : null}
-              </>
-            )}
+        <div
+          data-chart-delta-placement={CARD_DESIGN_RULES.areaChart.deltaPlacement}
+          className={clsx("flex items-baseline justify-between gap-2 tabular-nums min-w-0", isH1 && "my-auto")}
+        >
+          <div className={clsx("flex items-baseline justify-start flex-wrap min-w-0", CARD_DESIGN_RULES.areaChart.deltaGapClass)}>
+            <CurrencyDisplay
+              value={props.investmentsViewMode === 'total' && scrubPoint ? scrubPoint.amount : displayTrendTotal}
+              animate
+              instant={Boolean(props.investmentsViewMode === 'total' && scrubPoint)}
+              className={clsx(getKpiHeroSizeClass(cardHeight), "font-semibold text-[var(--pf-ink)] leading-none shrink-0")}
+            />
+            {!isH1 && props.investmentsViewMode === 'total' && scrubPoint ? (
+              <span className="hidden @card-wide:inline-flex items-center gap-1 text-[11px] sm:text-xs font-medium text-[var(--pf-ink-sec)] shrink-0 whitespace-nowrap leading-none">
+                <span>{scrubPoint.label}</span>
+              </span>
+            ) : periodDelta ? (
+              <ChartPeriodDelta
+                isPositive={periodDelta.diff >= 0}
+                amountLabel={`${periodDelta.diff >= 0 ? '+' : ''}${formatTrendCompactDelta(periodDelta.diff)}`}
+                detail={` (${periodDelta.diff >= 0 ? '+' : ''}${periodDelta.pct.toFixed(1)}% ${props.investmentsTimeframe})`}
+                className={isH1 ? 'hidden @card-std:inline-flex' : 'hidden @card-wide:inline-flex'}
+              />
+            ) : null}
           </div>
+
+          {!isH1 && (
+            <div className="hidden @card-std:inline-flex @card-wide:hidden shrink-0 max-w-full overflow-x-auto no-scrollbar self-center">
+              <SegmentedPillControl
+                options={VIEW_MODE_OPTIONS}
+                value={props.investmentsViewMode === 'total' ? 'total' : 'breakout'}
+                onChange={(mode) => {
+                  setScrubPoint(null);
+                  props.setInvestmentsViewMode(mode);
+                }}
+                tone="emerald"
+                ariaLabel="Investments view mode"
+              />
+            </div>
+          )}
         </div>
       </div>
 
@@ -1504,7 +1469,14 @@ export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProp
           )}
         </div>
 
-        <div className={clsx("flex items-baseline justify-between gap-2 tabular-nums min-w-0", isH1 && "my-auto")}>
+        <div
+          data-chart-delta-placement={CARD_DESIGN_RULES.areaChart.deltaPlacement}
+          className={clsx(
+            "flex items-baseline justify-start flex-wrap tabular-nums min-w-0",
+            CARD_DESIGN_RULES.areaChart.deltaGapClass,
+            isH1 && "my-auto"
+          )}
+        >
           <CurrencyDisplay
             value={props.retirementViewMode === 'total' && scrubPoint ? scrubPoint.amount : activeTotal}
             animate
@@ -1512,11 +1484,11 @@ export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProp
             className={clsx(getKpiHeroSizeClass(cardHeight), "font-semibold text-[var(--pf-ink)] leading-none shrink-0")}
           />
           {!isH1 && props.retirementViewMode === 'total' && scrubPoint ? (
-            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--pf-ink-sec)] shrink-0 whitespace-nowrap">
+            <span className="inline-flex items-center gap-1 text-[11px] sm:text-xs font-medium text-[var(--pf-ink-sec)] shrink-0 whitespace-nowrap leading-none">
               <span>{scrubPoint.label}</span>
             </span>
           ) : (
-            <span className="hidden @card-std:inline-flex items-center gap-1 text-[11px] font-medium text-[var(--pf-pos-ink)] shrink-0 whitespace-nowrap">
+            <span className="hidden @card-std:inline-flex items-center gap-1 text-[11px] sm:text-xs font-medium text-[var(--pf-pos-ink)] shrink-0 whitespace-nowrap leading-none">
               +${cardMonthlyContribution.toLocaleString()}/mo
             </span>
           )}
@@ -1747,24 +1719,27 @@ export const RetirementProjectionCard: React.FC<RetirementProjectionCardProps> =
           )}
         </div>
 
-        <div className={clsx("flex items-baseline justify-between gap-2 tabular-nums min-w-0", isH1 && "my-auto")}>
-          <CurrencyDisplay
-            value={terminalBalance}
-            showCents={false}
-            animate
-            className={clsx(getKpiHeroSizeClass(cardHeight), "font-semibold text-[var(--pf-ink)] leading-none shrink-0")}
-          />
-
-          <div className="flex items-center gap-2 shrink-0 min-w-0">
-            <span className="hidden @card-std:inline-flex text-[11px] font-medium tabular-nums text-[var(--pf-pos-ink)] shrink-0 whitespace-nowrap">
+        <div
+          data-chart-delta-placement={CARD_DESIGN_RULES.areaChart.deltaPlacement}
+          className={clsx("flex items-baseline justify-between gap-2 tabular-nums min-w-0", isH1 && "my-auto")}
+        >
+          <div className={clsx("flex items-baseline justify-start flex-wrap min-w-0", CARD_DESIGN_RULES.areaChart.deltaGapClass)}>
+            <CurrencyDisplay
+              value={terminalBalance}
+              showCents={false}
+              animate
+              className={clsx(getKpiHeroSizeClass(cardHeight), "font-semibold text-[var(--pf-ink)] leading-none shrink-0")}
+            />
+            <span className="hidden @card-std:inline-flex text-[11px] sm:text-xs font-medium tabular-nums text-[var(--pf-pos-ink)] shrink-0 whitespace-nowrap leading-none">
               4%: +${Math.round(monthlySafeWithdrawal).toLocaleString()}/mo
             </span>
-            {!isH1 && (
-              <span className="hidden @card-narrow:inline-flex @card-wide:hidden text-[10px] font-medium px-2 py-0.5 rounded-full bg-[var(--pf-surface-alt)] text-[var(--pf-ink-sec)] border border-[var(--pf-border)] tabular-nums shrink-0">
-                {yearsRemaining} yrs left
-              </span>
-            )}
           </div>
+
+          {!isH1 && (
+            <span className="hidden @card-narrow:inline-flex @card-wide:hidden text-[10px] font-medium px-2 py-0.5 rounded-full bg-[var(--pf-surface-alt)] text-[var(--pf-ink-sec)] border border-[var(--pf-border)] tabular-nums shrink-0 self-center">
+              {yearsRemaining} yrs left
+            </span>
+          )}
         </div>
       </div>
 

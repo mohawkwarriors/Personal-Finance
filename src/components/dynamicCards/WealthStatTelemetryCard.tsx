@@ -1,6 +1,5 @@
 import React, { useCallback, useMemo, useState } from 'react';
 import clsx from 'clsx';
-import { ArrowDownRight, ArrowUpRight } from 'lucide-react';
 import {
   CARD_DESIGN_RULES,
   STANDARD_TREND_TIMEFRAME_OPTIONS,
@@ -22,7 +21,7 @@ import {
 } from '../../layoutConfig';
 import { CurrencyDisplay } from '../CurrencyDisplay';
 import { SegmentedPillControl } from '../SegmentedPillControl';
-import { CardSegmentedBar } from '../cards/CardPrimitives';
+import { CardSegmentedBar, ChartPeriodDelta } from '../cards/CardPrimitives';
 import {
   AccountSnapshotPoint,
   buildRealBalanceSparklineSeries,
@@ -419,14 +418,17 @@ export const WealthStatTelemetryCard: React.FC<WealthStatTelemetryCardProps> = R
             </div>
           </div>
 
-          <div className={clsx(amountOffset, 'flex items-baseline justify-between gap-2 min-w-0 flex-wrap')}>
+          <div
+            data-chart-delta-placement={CARD_DESIGN_RULES.areaChart.deltaPlacement}
+            className={clsx(amountOffset, 'flex items-baseline justify-start flex-wrap min-w-0', CARD_DESIGN_RULES.areaChart.deltaGapClass)}
+          >
             <CurrencyDisplay
               value={value}
               animate
               className={clsx(heroSizeClass, 'font-semibold text-[var(--pf-ink)]')}
             />
             {hoveredPoint ? (
-              <span className="inline-flex items-center gap-1 text-[11px] font-medium tabular-nums shrink-0 whitespace-nowrap text-[var(--pf-ink-sec)]">
+              <span className="inline-flex items-center gap-1 text-[11px] sm:text-xs font-medium tabular-nums shrink-0 whitespace-nowrap leading-none text-[var(--pf-ink-sec)]">
                 <span>{hoveredPoint.label}</span>
                 <span className="text-[var(--pf-ink-muted)]">·</span>
                 <span className="font-semibold text-[var(--pf-ink)]">
@@ -434,29 +436,17 @@ export const WealthStatTelemetryCard: React.FC<WealthStatTelemetryCardProps> = R
                 </span>
               </span>
             ) : hasTrend ? (
-              <span
-                className={clsx(
-                  'inline-flex items-center gap-0.5 text-[11px] font-medium tabular-nums shrink-0 whitespace-nowrap',
-                  deltaVal >= 0 ? 'text-[var(--pf-pos-ink)]' : 'text-[var(--pf-neg-ink)]'
-                )}
-              >
-                {deltaVal >= 0 ? (
-                  <ArrowUpRight className="w-3 h-3 shrink-0" aria-hidden="true" />
-                ) : (
-                  <ArrowDownRight className="w-3 h-3 shrink-0" aria-hidden="true" />
-                )}
-                <span>
-                  {deltaVal >= 0 ? '+' : ''}
-                  {formatCompactMoney(deltaVal)} ({deltaVal >= 0 ? '+' : ''}
-                  {deltaPct.toFixed(1)}% {spanLabel})
-                </span>
-              </span>
+              <ChartPeriodDelta
+                isPositive={deltaVal >= 0}
+                amountLabel={`${deltaVal >= 0 ? '+' : ''}${formatCompactMoney(deltaVal)}`}
+                detail={` (${deltaVal >= 0 ? '+' : ''}${deltaPct.toFixed(1)}% ${spanLabel})`}
+              />
             ) : !isRealData ? (
-              <span className="text-[10.5px] font-medium text-[var(--pf-ink-muted)] shrink-0 whitespace-nowrap">
+              <span className="text-[10.5px] font-medium text-[var(--pf-ink-muted)] shrink-0 whitespace-nowrap leading-none">
                 Tracking daily snapshots
               </span>
             ) : (
-              <span className="text-[11px] font-medium tabular-nums text-[var(--pf-ink-muted)] shrink-0 whitespace-nowrap">
+              <span className="text-[11px] sm:text-xs font-medium tabular-nums text-[var(--pf-ink-muted)] shrink-0 whitespace-nowrap leading-none">
                 $0 (0.0% {spanLabel})
               </span>
             )}
