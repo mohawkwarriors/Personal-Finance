@@ -19,6 +19,8 @@ import {
   CARD_DESIGN_RULES,
   UNIFIED_BAR_RADIUS_TUPLE,
   NORDIC_AREA_CURSOR,
+  NORDIC_AREA_CHART_MARGIN,
+  NORDIC_AREA_YAXIS_PADDING,
   getNordicActiveDot,
   getEdgeMinMaxLabels,
 } from '../../cardDesignRules';
@@ -391,9 +393,9 @@ export const BudgetPacingMeterCard: React.FC<CardProps> = ({
               <div className="w-full h-[155px] md:h-auto md:flex-1 md:min-h-[100px] relative">
                 <ChartEdgeMinMaxTicks minLabel={edgeTicks.minLabel} maxLabel={edgeTicks.maxLabel} />
                 <ResponsiveContainer width="100%" height="100%" debounce={60}>
-                  <AreaChart data={pacingData} margin={{ top: 8, right: 2, bottom: 0, left: 2 }}>
+                  <AreaChart data={pacingData} margin={NORDIC_AREA_CHART_MARGIN}>
                     <XAxis dataKey="day" tick={{ fill: 'var(--pf-ink-muted)', fontSize: 10 }} axisLine={false} tickLine={false} />
-                    <YAxis hide />
+                    <YAxis hide padding={NORDIC_AREA_YAXIS_PADDING} />
                     <Tooltip cursor={NORDIC_AREA_CURSOR} content={<CustomTooltip prefix="$" />} />
                     <Area type="monotone" dataKey="budget" name="Budget Pace" stroke="var(--pf-ink-muted)" strokeWidth={CARD_DESIGN_RULES.areaChart.secondaryStrokeWidthPx} strokeDasharray="3 3" fill="transparent" dot={false} isAnimationActive={false} />
                     <Area type="monotone" dataKey="spend" name="Actual Spend" stroke={spendColor} strokeWidth={CARD_DESIGN_RULES.areaChart.primaryStrokeWidthPx} fill={spendColor} fillOpacity={CARD_DESIGN_RULES.areaChart.gradientTopOpacity} dot={false} activeDot={getNordicActiveDot(spendColor)} isAnimationActive={false} />

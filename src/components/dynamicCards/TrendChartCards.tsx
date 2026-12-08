@@ -12,6 +12,8 @@ import {
   UNIFIED_BAR_RADIUS_TUPLE,
   STANDARD_TREND_TIMEFRAME_OPTIONS,
   NORDIC_AREA_CURSOR,
+  NORDIC_AREA_CHART_MARGIN,
+  NORDIC_AREA_YAXIS_PADDING,
   getNordicActiveDot,
   getEdgeMinMaxLabels,
   getCardHeaderTitleClass,
@@ -789,7 +791,7 @@ export const CashMonthlyTrendCard: React.FC<CashMonthlyTrendCardProps> = React.m
           <ResponsiveContainer width="100%" height="100%" debounce={60}>
             <AreaChart
               data={scaledData}
-              margin={{ top: 8, right: 2, left: 2, bottom: 0 }}
+              margin={NORDIC_AREA_CHART_MARGIN}
               onMouseMove={(state: any) => {
                 if (!state || state.isTooltipActive === false) return;
                 const rawIdx = state.activeTooltipIndex;
@@ -811,7 +813,7 @@ export const CashMonthlyTrendCard: React.FC<CashMonthlyTrendCardProps> = React.m
                 </linearGradient>
               </defs>
               <XAxis dataKey={granularity === 'monthly' ? 'month' : 'label'} stroke="var(--pf-border)" tick={{ fill: 'var(--pf-ink-muted)', fontSize: 10 }} axisLine={false} tickLine={false} minTickGap={22} />
-              <YAxis hide domain={yDomain} />
+              <YAxis hide domain={yDomain} padding={NORDIC_AREA_YAXIS_PADDING} />
               <Tooltip
                 cursor={NORDIC_AREA_CURSOR}
                 content={<NordicDateChipTooltip />}
@@ -1146,7 +1148,7 @@ export const InvestPortfolioTrendCard: React.FC<InvestPortfolioTrendCardProps> =
           <ResponsiveContainer width="100%" height="100%" debounce={60}>
             <AreaChart
               data={scaledData}
-              margin={{ top: 8, right: 2, left: 2, bottom: 0 }}
+              margin={NORDIC_AREA_CHART_MARGIN}
               onMouseMove={(state: any) => {
                 if (props.investmentsViewMode !== 'total' || !state || state.isTooltipActive === false) return;
                 const rawIdx = state.activeTooltipIndex;
@@ -1180,7 +1182,7 @@ export const InvestPortfolioTrendCard: React.FC<InvestPortfolioTrendCardProps> =
                 </linearGradient>
               </defs>
               <XAxis dataKey={granularity === 'monthly' ? 'month' : 'label'} stroke="var(--pf-border)" tick={{ fill: 'var(--pf-ink-muted)', fontSize: 10 }} axisLine={false} tickLine={false} minTickGap={22} />
-              <YAxis hide domain={yDomain} />
+              <YAxis hide domain={yDomain} padding={NORDIC_AREA_YAXIS_PADDING} />
               {props.investmentsViewMode === 'total' ? (
                 <Tooltip cursor={NORDIC_AREA_CURSOR} content={<NordicDateChipTooltip />} />
               ) : (
@@ -1575,7 +1577,7 @@ export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProp
           <ResponsiveContainer width="100%" height="100%" debounce={60}>
             <AreaChart
               data={scaledData}
-              margin={{ top: 8, right: 2, left: 2, bottom: 0 }}
+              margin={NORDIC_AREA_CHART_MARGIN}
               onMouseMove={(state: any) => {
                 if (props.retirementViewMode !== 'total' || !state || state.isTooltipActive === false) return;
                 const rawIdx = state.activeTooltipIndex;
@@ -1605,7 +1607,7 @@ export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProp
                 </linearGradient>
               </defs>
               <XAxis dataKey={granularity === 'monthly' ? 'month' : 'label'} stroke="var(--pf-border)" tick={{ fill: 'var(--pf-ink-muted)', fontSize: 10 }} axisLine={false} tickLine={false} minTickGap={22} />
-              <YAxis hide domain={yDomain} />
+              <YAxis hide domain={yDomain} padding={NORDIC_AREA_YAXIS_PADDING} />
               {props.retirementViewMode === 'total' ? (
                 <Tooltip cursor={NORDIC_AREA_CURSOR} content={<NordicDateChipTooltip />} />
               ) : (
@@ -1819,7 +1821,7 @@ export const RetirementProjectionCard: React.FC<RetirementProjectionCardProps> =
             <div data-chart-wave={retProjChartWave} className="w-full flex-1 min-h-[76px] overflow-hidden relative">
               <ChartEdgeMinMaxTicks minLabel={edgeTicks.minLabel} maxLabel={edgeTicks.maxLabel} />
               <ResponsiveContainer width="100%" height="100%" debounce={60}>
-                <AreaChart data={props.retirementProjectionData} margin={{ top: 8, right: 2, left: 2, bottom: 0 }}>
+                <AreaChart data={props.retirementProjectionData} margin={NORDIC_AREA_CHART_MARGIN}>
                   <defs>
                     <linearGradient id={retProjNestGradId} x1="0" y1="0" x2="0" y2="1">
                       <stop offset="0%" stopColor={projStroke} stopOpacity={CARD_DESIGN_RULES.areaChart.gradientTopOpacity} />
@@ -1831,7 +1833,7 @@ export const RetirementProjectionCard: React.FC<RetirementProjectionCardProps> =
                     </linearGradient>
                   </defs>
                   <XAxis dataKey="year" stroke="var(--pf-border)" tick={{ fill: 'var(--pf-ink-muted)', fontSize: 10 }} axisLine={false} tickLine={false} minTickGap={24} />
-                  <YAxis hide />
+                  <YAxis hide padding={NORDIC_AREA_YAXIS_PADDING} />
                   <Tooltip
                     cursor={NORDIC_AREA_CURSOR}
                     contentStyle={{ backgroundColor: 'var(--pf-surface)', border: '1px solid var(--pf-border-strong)', borderRadius: '8px', color: 'var(--pf-ink)', fontSize: '11.5px' }}

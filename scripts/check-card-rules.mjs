@@ -247,7 +247,26 @@ for (const file of files) {
         `CARD_DESIGN_RULES.mobile.forbidStretchedSankeyAspectRatio is true; Sankey SVGs must use preserveAspectRatio="xMidYMid meet" instead of stretched preserveAspectRatio="none".`
       );
     }
+    // Verify Sankey node bars keep ribbon-facing corners square (no <rect rx={...}> creating ribbon corner gaps)
+    if (rel === 'src/components/dynamicCards/InflowOutflowSankeyCard.tsx' && /\brx=\{/.test(line)) {
+      addViolation(
+        file,
+        ln,
+        'SANKEY_FLUSH_BAR_JUNCTIONS',
+        'Sankey node & hub bars must use flush ribbon-facing corners (makeSankeyNodeBarPath / sharp hub rect) rather than rounded <rect rx={...}>.'
+      );
+    }
   }
+}
+
+const sankeyCardPath = path.join(DYNAMIC_DIR, 'InflowOutflowSankeyCard.tsx');
+if (fs.existsSync(sankeyCardPath) && !fs.readFileSync(sankeyCardPath, 'utf8').includes('makeSankeyNodeBarPath(')) {
+  addViolation(
+    sankeyCardPath,
+    1,
+    'SANKEY_FLUSH_BAR_JUNCTIONS',
+    'InflowOutflowSankeyCard.tsx must use makeSankeyNodeBarPath() for flush ribbon-facing bar junctions.'
+  );
 }
 
 // Rule G: Verify mobile single-column stack contract is wired in layoutConfig.ts & TabCardRenderer.tsx
@@ -510,6 +529,19 @@ if (hasAreaChartRules) {
         1,
         'NORDIC_AREA_CHART_PRIMITIVES',
         `${spec.name} must render area/line charts with getNordicActiveDot() and <ChartEdgeMinMaxTicks>.`
+      );
+    }
+    if (
+      spec.requireRechartsPrimitives &&
+      (!src.includes('NORDIC_AREA_CHART_MARGIN') ||
+        !src.includes('NORDIC_AREA_YAXIS_PADDING') ||
+        /margin=\{\{\s*top:\s*8,\s*right:\s*2\b/.test(src))
+    ) {
+      addViolation(
+        filePath,
+        1,
+        'NORDIC_AREA_HEADROOM_MARGIN',
+        `${spec.name} must use NORDIC_AREA_CHART_MARGIN (22px top headroom) and NORDIC_AREA_YAXIS_PADDING instead of legacy top: 8 margins.`
       );
     }
     if (/activeDot=\{\{[^}]*#09090B/i.test(src)) {

@@ -167,6 +167,58 @@ function getRollingOneMonthWindow(latestDate: Date): { start: Date; end: Date; l
   return { start, end, label };
 }
 
+/**
+ * Builds a node bar SVG path with independent outer (`rLeft` / `rRight`) corner radii so
+ * ribbon-facing edges remain flush 90-degree corners with zero corner-radius gaps.
+ */
+function makeSankeyNodeBarPath(
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  rLeft: number,
+  rRight: number
+): string {
+  const maxR = Math.max(0, h / 2);
+  const rl = Math.max(0, Math.min(rLeft, rRight > 0 ? w / 2 : w, maxR));
+  const rr = Math.max(0, Math.min(rRight, rLeft > 0 ? w / 2 : w, maxR));
+  const xR = x + w;
+  const yB = y + h;
+  return [
+    `M ${x + rl} ${y}`,
+    `L ${xR - rr} ${y}`,
+    rr > 0 ? `A ${rr} ${rr} 0 0 1 ${xR} ${y + rr}` : '',
+    `L ${xR} ${yB - rr}`,
+    rr > 0 ? `A ${rr} ${rr} 0 0 1 ${xR - rr} ${yB}` : '',
+    `L ${x + rl} ${yB}`,
+    rl > 0 ? `A ${rl} ${rl} 0 0 1 ${x} ${yB - rl}` : '',
+    `L ${x} ${y + rl}`,
+    rl > 0 ? `A ${rl} ${rl} 0 0 1 ${x + rl} ${y}` : '',
+    'Z',
+  ]
+    .filter(Boolean)
+    .join(' ');
+}
+
+/**
+ * Builds a cubic Bezier ribbon between `(x0 -> x1)` while extending flat `overlap` stubs
+ * behind the connecting bars so subpixel anti-aliasing never shows hairline seams.
+ */
+function makeSankeyRibbonPath(
+  x0: number,
+  y0Top: number,
+  y0Bot: number,
+  x1: number,
+  y1Top: number,
+  y1Bot: number,
+  overlap = 0.6
+): string {
+  const cx = (x0 + x1) / 2;
+  const x0In = x0 - overlap;
+  const x1In = x1 + overlap;
+  return `M ${x0In} ${y0Top} L ${x0} ${y0Top} C ${cx} ${y0Top}, ${cx} ${y1Top}, ${x1} ${y1Top} L ${x1In} ${y1Top} L ${x1In} ${y1Bot} L ${x1} ${y1Bot} C ${cx} ${y1Bot}, ${cx} ${y0Bot}, ${x0} ${y0Bot} L ${x0In} ${y0Bot} Z`;
+}
+
 export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = React.memo(
   function InflowOutflowSankeyCard({
     cardHeight,
@@ -862,18 +914,6 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
       );
       const hubY = padTop + (usableH - hubH) / 2;
 
-      const makeRibbonPath = (
-        x0: number,
-        y0Top: number,
-        y0Bot: number,
-        x1: number,
-        y1Top: number,
-        y1Bot: number
-      ) => {
-        const cx = (x0 + x1) / 2;
-        return `M ${x0} ${y0Top} C ${cx} ${y0Top}, ${cx} ${y1Top}, ${x1} ${y1Top} L ${x1} ${y1Bot} C ${cx} ${y1Bot}, ${cx} ${y0Bot}, ${x0} ${y0Bot} Z`;
-      };
-
       const leftTotalH = Math.max(
         1,
         leftCol.nodes.reduce((s, n) => s + n.h, 0)
@@ -881,13 +921,14 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
       let hubLeftOffset = hubY;
       const leftLinks = leftCol.nodes.map((node, idx) => {
         const targetH = (node.h / leftTotalH) * hubH;
-        const path = makeRibbonPath(
+        const path = makeSankeyRibbonPath(
           leftX + nodeW,
           node.y,
           node.y + node.h,
           centerX,
           hubLeftOffset,
-          hubLeftOffset + targetH
+          hubLeftOffset + targetH,
+          0.6
         );
         hubLeftOffset += targetH;
         return {
@@ -906,13 +947,14 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
       let hubRightOffset = hubY;
       const rightLinks = rightCol.nodes.map((node, idx) => {
         const sourceH = (node.h / rightTotalH) * hubH;
-        const path = makeRibbonPath(
+        const path = makeSankeyRibbonPath(
           centerX + nodeW,
           hubRightOffset,
           hubRightOffset + sourceH,
           rightX,
           node.y,
-          node.y + node.h
+          node.y + node.h,
+          0.6
         );
         hubRightOffset += sourceH;
         return {
@@ -1049,29 +1091,18 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
       );
       const hubY = padY + (usableH - hubH) / 2;
 
-      const makeRibbonPath = (
-        x0: number,
-        y0Top: number,
-        y0Bot: number,
-        x1: number,
-        y1Top: number,
-        y1Bot: number
-      ) => {
-        const cx = (x0 + x1) / 2;
-        return `M ${x0} ${y0Top.toFixed(1)} C ${cx} ${y0Top.toFixed(1)}, ${cx} ${y1Top.toFixed(1)}, ${x1} ${y1Top.toFixed(1)} L ${x1} ${y1Bot.toFixed(1)} C ${cx} ${y1Bot.toFixed(1)}, ${cx} ${y0Bot.toFixed(1)}, ${x0} ${y0Bot.toFixed(1)} Z`;
-      };
-
       const leftTotalH = Math.max(1, leftCol.nodes.reduce((s, n) => s + n.h, 0));
       let hubLeftOffset = hubY;
       const leftLinks = leftCol.nodes.map((node, idx) => {
         const targetH = (node.h / leftTotalH) * hubH;
-        const path = makeRibbonPath(
+        const path = makeSankeyRibbonPath(
           leftX + nodeW,
           node.y,
           node.y + node.h,
           centerX,
           hubLeftOffset,
-          hubLeftOffset + targetH
+          hubLeftOffset + targetH,
+          0.5
         );
         hubLeftOffset += targetH;
         return {
@@ -1087,13 +1118,14 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
       let hubRightOffset = hubY;
       const rightLinks = rightCol.nodes.map((node, idx) => {
         const sourceH = (node.h / rightTotalH) * hubH;
-        const path = makeRibbonPath(
+        const path = makeSankeyRibbonPath(
           centerX + nodeW,
           hubRightOffset,
           hubRightOffset + sourceH,
           rightX,
           node.y,
-          node.y + node.h
+          node.y + node.h,
+          0.5
         );
         hubRightOffset += sourceH;
         return {
@@ -1536,7 +1568,13 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
                     y={mobileSvgLayout.hubY}
                     width={mobileSvgLayout.nodeW}
                     height={mobileSvgLayout.hubH}
-                    rx={3.5}
+                    fill="var(--pf-surface)"
+                  />
+                  <rect
+                    x={mobileSvgLayout.centerX}
+                    y={mobileSvgLayout.hubY}
+                    width={mobileSvgLayout.nodeW}
+                    height={mobileSvgLayout.hubH}
                     fill="var(--pf-ink)"
                     fillOpacity={0.88}
                   />
@@ -1558,12 +1596,15 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
                         opacity={isDimmed ? 0.35 : 1}
                         className="cursor-pointer transition-opacity duration-150 ease-out focus:outline-none"
                       >
-                        <rect
-                          x={mobileSvgLayout.leftX}
-                          y={node.y}
-                          width={mobileSvgLayout.nodeW}
-                          height={node.h}
-                          rx={3}
+                        <path
+                          d={makeSankeyNodeBarPath(
+                            mobileSvgLayout.leftX,
+                            node.y,
+                            mobileSvgLayout.nodeW,
+                            node.h,
+                            3,
+                            0
+                          )}
                           fill={node.color}
                           stroke={isActive ? 'var(--pf-ink)' : 'none'}
                           strokeWidth={isActive ? 1.2 : 0}
@@ -1637,12 +1678,15 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
                         opacity={isDimmed ? 0.35 : 1}
                         className="cursor-pointer transition-opacity duration-150 ease-out focus:outline-none"
                       >
-                        <rect
-                          x={mobileSvgLayout.rightX}
-                          y={node.y}
-                          width={mobileSvgLayout.nodeW}
-                          height={node.h}
-                          rx={3}
+                        <path
+                          d={makeSankeyNodeBarPath(
+                            mobileSvgLayout.rightX,
+                            node.y,
+                            mobileSvgLayout.nodeW,
+                            node.h,
+                            0,
+                            3
+                          )}
                           fill={node.color}
                           stroke={isActive ? 'var(--pf-ink)' : 'none'}
                           strokeWidth={isActive ? 1.2 : 0}
@@ -1803,7 +1847,13 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
                   y={svgLayout.hubY}
                   width={svgLayout.nodeW}
                   height={svgLayout.hubH}
-                  rx={4}
+                  fill="var(--pf-surface)"
+                />
+                <rect
+                  x={svgLayout.centerX}
+                  y={svgLayout.hubY}
+                  width={svgLayout.nodeW}
+                  height={svgLayout.hubH}
                   fill="var(--pf-ink)"
                   fillOpacity={0.92}
                 />
@@ -1831,12 +1881,15 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
                     className="cursor-pointer transition-opacity duration-200 ease-out"
                     opacity={isDimmed ? 0.42 : 1}
                   >
-                    <rect
-                      x={svgLayout.leftX}
-                      y={node.y}
-                      width={svgLayout.nodeW}
-                      height={node.h}
-                      rx={3.5}
+                    <path
+                      d={makeSankeyNodeBarPath(
+                        svgLayout.leftX,
+                        node.y,
+                        svgLayout.nodeW,
+                        node.h,
+                        3.5,
+                        0
+                      )}
                       fill={node.color}
                       stroke={isHovered ? '#FFFFFF' : 'none'}
                       strokeWidth={isHovered ? 1.5 : 0}
@@ -1913,12 +1966,15 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
                     className="cursor-pointer transition-opacity duration-200 ease-out"
                     opacity={isDimmed ? 0.42 : 1}
                   >
-                    <rect
-                      x={svgLayout.rightX}
-                      y={node.y}
-                      width={svgLayout.nodeW}
-                      height={node.h}
-                      rx={3.5}
+                    <path
+                      d={makeSankeyNodeBarPath(
+                        svgLayout.rightX,
+                        node.y,
+                        svgLayout.nodeW,
+                        node.h,
+                        0,
+                        3.5
+                      )}
                       fill={node.color}
                       stroke={isHovered ? '#FFFFFF' : 'none'}
                       strokeWidth={isHovered ? 1.5 : 0}

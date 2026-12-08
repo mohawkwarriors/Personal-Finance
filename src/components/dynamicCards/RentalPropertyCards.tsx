@@ -25,6 +25,8 @@ import {
   CARD_DESIGN_RULES,
   UNIFIED_BAR_RADIUS_TUPLE,
   NORDIC_AREA_CURSOR,
+  NORDIC_AREA_CHART_MARGIN,
+  NORDIC_AREA_YAXIS_PADDING,
   getNordicActiveDot,
   getEdgeMinMaxLabels,
 } from '../../cardDesignRules';
@@ -1878,7 +1880,7 @@ export function RentalCashflowTrendCard({
         })()}
         <ResponsiveContainer width="100%" height="100%" debounce={60}>
           {chartType === 'area' ? (
-            <AreaChart data={chartData} margin={{ top: 8, right: 2, left: 2, bottom: 0 }}>
+            <AreaChart data={chartData} margin={NORDIC_AREA_CHART_MARGIN}>
               <defs>
                 <linearGradient id={cashflowGradId} x1="0" y1="0" x2="0" y2="1">
                   <stop offset="0%" stopColor={cashflowStroke} stopOpacity={CARD_DESIGN_RULES.areaChart.gradientTopOpacity} />
@@ -1886,7 +1888,7 @@ export function RentalCashflowTrendCard({
                 </linearGradient>
               </defs>
               <XAxis dataKey="month" stroke="var(--pf-ink-muted)" fontSize={10} tickLine={false} axisLine={false} minTickGap={22} />
-              <YAxis hide />
+              <YAxis hide padding={NORDIC_AREA_YAXIS_PADDING} />
               <Tooltip
                 cursor={NORDIC_AREA_CURSOR}
                 contentStyle={{
@@ -2161,7 +2163,7 @@ export function RentalEquityOverTimeCard({
           <div data-chart-wave={equityChartWave} className="w-full flex-1 min-h-[84px] md:min-h-[72px] mt-1 relative">
             <ChartEdgeMinMaxTicks minLabel={edgeTicks.minLabel} maxLabel={edgeTicks.maxLabel} />
             <ResponsiveContainer width="100%" height="100%" debounce={60}>
-              <AreaChart data={projectionData} margin={{ top: 8, right: 2, left: 2, bottom: 0 }}>
+              <AreaChart data={projectionData} margin={NORDIC_AREA_CHART_MARGIN}>
                 <defs>
                   <linearGradient id={equityGradId} x1="0" y1="0" x2="0" y2="1">
                     <stop offset="0%" stopColor={equityStroke} stopOpacity={CARD_DESIGN_RULES.areaChart.gradientTopOpacity} />
@@ -2173,7 +2175,7 @@ export function RentalEquityOverTimeCard({
                   </linearGradient>
                 </defs>
                 <XAxis dataKey="year" stroke="var(--pf-ink-muted)" fontSize={10} tickLine={false} axisLine={false} minTickGap={24} />
-                <YAxis hide />
+                <YAxis hide padding={NORDIC_AREA_YAXIS_PADDING} />
                 <Tooltip
                   cursor={NORDIC_AREA_CURSOR}
                   contentStyle={{

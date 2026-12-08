@@ -292,6 +292,8 @@ export const CARD_DESIGN_RULES = {
    * - `gradientTopOpacity: 0.12` -> `0`: Subtle whisper wash instead of heavy gradient puddles.
    * - `showGridlines: false` + `edgeMinMaxTicks: true`: Zero background `<CartesianGrid>` clutter;
    *   full-bleed horizontal plot area with floating right-edge min/max ticks (`<ChartEdgeMinMaxTicks>`).
+   * - `maxTickPlacement: 'top-headroom-band'` + `marginTopPx: 22` + `yAxisBottomPaddingPx: 8`:
+   *   Dedicated top headroom band above peaks and subtle floor buffer so `$max`/`$min` labels never overlap series curves.
    * - `activePinRadiusPx: 3.5` + `2px` `--pf-surface` halo: Solid ink-core active dot on every chart.
    * - `cursorStroke: 'var(--pf-border-strong)'` + `'3 3'` dashed vertical scrub hairline.
    * - `standardTimeframes: ['3M', '6M', 'YTD', '1Y']`: Identical chronological timeframe pills.
@@ -304,6 +306,9 @@ export const CARD_DESIGN_RULES = {
     gradientBottomOpacity: 0,
     showGridlines: false,
     edgeMinMaxTicks: true,
+    maxTickPlacement: 'top-headroom-band' as const,
+    marginTopPx: 22,
+    yAxisBottomPaddingPx: 8,
     activePinRadiusPx: 3.5,
     activePinHaloWidthPx: 2,
     activePinHaloColor: 'var(--pf-surface)',
@@ -765,6 +770,24 @@ export const NORDIC_AREA_CURSOR = {
   stroke: CARD_DESIGN_RULES.areaChart.cursorStroke,
   strokeWidth: 1,
   strokeDasharray: CARD_DESIGN_RULES.areaChart.cursorDasharray,
+} as const;
+
+/**
+ * Shared chart margin reserving top headroom (`22px`) for floating `maxLabel` ticks so peaks never collide.
+ */
+export const NORDIC_AREA_CHART_MARGIN = {
+  top: CARD_DESIGN_RULES.areaChart.marginTopPx,
+  right: 2,
+  left: 2,
+  bottom: 0,
+} as const;
+
+/**
+ * Shared Y-axis padding lifting low curves cleanly above bottom `minLabel` ticks and X-axis dates.
+ */
+export const NORDIC_AREA_YAXIS_PADDING = {
+  top: 0,
+  bottom: CARD_DESIGN_RULES.areaChart.yAxisBottomPaddingPx,
 } as const;
 
 /**

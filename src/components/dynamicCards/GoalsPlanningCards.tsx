@@ -50,6 +50,8 @@ import {
   CARD_DESIGN_RULES,
   getCardRowBudget,
   NORDIC_AREA_CURSOR,
+  NORDIC_AREA_CHART_MARGIN,
+  NORDIC_AREA_YAXIS_PADDING,
   getNordicActiveDot,
   getEdgeMinMaxLabels,
 } from '../../cardDesignRules';
@@ -965,7 +967,7 @@ export const GoalsFreedomTargetCard: React.FC<GoalsCardSharedProps> = ({
               <div className="flex-1 min-h-[110px] w-full mt-2 relative">
                 <ChartEdgeMinMaxTicks minLabel={bridgeEdgeTicks.minLabel} maxLabel={bridgeEdgeTicks.maxLabel} />
                 <ResponsiveContainer width="100%" height="100%" debounce={60}>
-                  <ComposedChart data={chartData} margin={{ top: 8, right: 2, left: 2, bottom: 0 }}>
+                  <ComposedChart data={chartData} margin={NORDIC_AREA_CHART_MARGIN}>
                     <defs>
                       <linearGradient id={bridgeGradId} x1="0" y1="0" x2="0" y2="1">
                         <stop offset="0%" stopColor="var(--pf-pos)" stopOpacity={CARD_DESIGN_RULES.areaChart.gradientTopOpacity} />
@@ -979,7 +981,7 @@ export const GoalsFreedomTargetCard: React.FC<GoalsCardSharedProps> = ({
                       tickLine={false}
                       minTickGap={24}
                     />
-                    <YAxis hide />
+                    <YAxis hide padding={NORDIC_AREA_YAXIS_PADDING} />
                     <Tooltip
                       cursor={NORDIC_AREA_CURSOR}
                       contentStyle={{
@@ -1175,9 +1177,9 @@ export const GoalsProjectionTrajectoryCard: React.FC<GoalsCardSharedProps> = ({
                 <ChartEdgeMinMaxTicks minLabel={trajTicks.minLabel} maxLabel={trajTicks.maxLabel} />
                 <ResponsiveContainer width="100%" height="100%" debounce={60}>
                   {mode === 'wealth' ? (
-                    <AreaChart data={chartData} margin={{ top: 8, right: 2, left: 2, bottom: 0 }}>
+                    <AreaChart data={chartData} margin={NORDIC_AREA_CHART_MARGIN}>
                       <XAxis dataKey="label" tick={{ fill: 'var(--pf-ink-muted)', fontSize: 10 }} axisLine={false} tickLine={false} minTickGap={24} />
-                      <YAxis hide />
+                      <YAxis hide padding={NORDIC_AREA_YAXIS_PADDING} />
                       <Tooltip
                         cursor={NORDIC_AREA_CURSOR}
                         contentStyle={{
@@ -1197,9 +1199,9 @@ export const GoalsProjectionTrajectoryCard: React.FC<GoalsCardSharedProps> = ({
                       <Area type="monotone" dataKey="retirement" stackId="1" stroke="#9B82C9" strokeWidth={CARD_DESIGN_RULES.areaChart.secondaryStrokeWidthPx} fill="#9B82C9" fillOpacity={CARD_DESIGN_RULES.areaChart.gradientTopOpacity} dot={false} activeDot={getNordicActiveDot('#9B82C9')} isAnimationActive={false} />
                     </AreaChart>
                   ) : mode === 'cashflow' ? (
-                    <ComposedChart data={chartData} margin={{ top: 8, right: 2, left: 2, bottom: 0 }}>
+                    <ComposedChart data={chartData} margin={NORDIC_AREA_CHART_MARGIN}>
                       <XAxis dataKey="label" tick={{ fill: 'var(--pf-ink-muted)', fontSize: 10 }} axisLine={false} tickLine={false} minTickGap={24} />
-                      <YAxis hide />
+                      <YAxis hide padding={NORDIC_AREA_YAXIS_PADDING} />
                       <Tooltip
                         cursor={NORDIC_AREA_CURSOR}
                         contentStyle={{
@@ -1218,9 +1220,9 @@ export const GoalsProjectionTrajectoryCard: React.FC<GoalsCardSharedProps> = ({
                       <Line type="monotone" dataKey="expenses" stroke="var(--pf-neg)" strokeWidth={CARD_DESIGN_RULES.areaChart.primaryStrokeWidthPx} dot={false} activeDot={getNordicActiveDot('var(--pf-neg)')} isAnimationActive={false} />
                     </ComposedChart>
                   ) : (
-                    <ComposedChart data={chartData} margin={{ top: 8, right: 2, left: 2, bottom: 0 }}>
+                    <ComposedChart data={chartData} margin={NORDIC_AREA_CHART_MARGIN}>
                       <XAxis dataKey="label" tick={{ fill: 'var(--pf-ink-muted)', fontSize: 10 }} axisLine={false} tickLine={false} minTickGap={24} />
-                      <YAxis hide />
+                      <YAxis hide padding={NORDIC_AREA_YAXIS_PADDING} />
                       <Tooltip
                         cursor={NORDIC_AREA_CURSOR}
                         contentStyle={{

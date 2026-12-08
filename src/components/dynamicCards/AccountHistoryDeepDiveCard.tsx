@@ -11,6 +11,8 @@ import { CARD_DESIGN_RULES, CardHeight, CardSize, getCardPadding, getKpiAmountOf
 import {
   STANDARD_TREND_TIMEFRAME_OPTIONS,
   NORDIC_AREA_CURSOR,
+  NORDIC_AREA_CHART_MARGIN,
+  NORDIC_AREA_YAXIS_PADDING,
   getNordicActiveDot,
   getEdgeMinMaxLabels,
   getCardHeaderTitleClass,
@@ -769,7 +771,7 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
             <ResponsiveContainer width="100%" height="100%" debounce={60}>
               <AreaChart
                 data={trajectoryData}
-                margin={{ top: 8, right: 2, left: 2, bottom: 0 }}
+                margin={NORDIC_AREA_CHART_MARGIN}
                 onMouseMove={(state: any) => {
                   if (!state || state.isTooltipActive === false) return;
                   const rawIdx = state.activeTooltipIndex;
@@ -799,7 +801,7 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
                   tickLine={false}
                   minTickGap={22}
                 />
-                <YAxis hide domain={['auto', 'auto']} />
+                <YAxis hide domain={['auto', 'auto']} padding={NORDIC_AREA_YAXIS_PADDING} />
                 <Tooltip
                   cursor={NORDIC_AREA_CURSOR}
                   content={<NordicDateChipTooltip />}

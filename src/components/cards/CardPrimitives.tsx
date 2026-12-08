@@ -696,7 +696,7 @@ export const ChartEdgeMinMaxTicks: React.FC<{
   maxLabel?: string | null;
   bottomOffsetClass?: string;
   className?: string;
-}> = ({ minLabel, maxLabel, bottomOffsetClass = 'bottom-6', className }) => {
+}> = ({ minLabel, maxLabel, bottomOffsetClass = 'bottom-[22px]', className }) => {
   if (!maxLabel && !minLabel) return null;
   return (
     <div
@@ -705,14 +705,18 @@ export const ChartEdgeMinMaxTicks: React.FC<{
       className={clsx('pointer-events-none absolute inset-0 z-10', className)}
     >
       {maxLabel && (
-        <span className="absolute right-0.5 top-1 text-[10px] leading-none font-medium tabular-nums px-1 py-0.5 rounded-[4px] bg-[var(--pf-surface)]/85 text-[var(--pf-ink-muted)]">
+        <span
+          style={{ fontSize: '10px' }}
+          className="absolute right-0.5 top-0 leading-none font-medium tabular-nums px-1 py-0.5 rounded-[4px] bg-[var(--pf-surface)]/85 text-[var(--pf-ink-muted)]"
+        >
           {maxLabel}
         </span>
       )}
       {minLabel && minLabel !== maxLabel && (
         <span
+          style={{ fontSize: '10px' }}
           className={clsx(
-            'absolute right-0.5 text-[10px] leading-none font-medium tabular-nums px-1 py-0.5 rounded-[4px] bg-[var(--pf-surface)]/85 text-[var(--pf-ink-muted)]',
+            'absolute right-0.5 leading-none font-medium tabular-nums px-1 py-0.5 rounded-[4px] bg-[var(--pf-surface)]/85 text-[var(--pf-ink-muted)]',
             bottomOffsetClass
           )}
         >
