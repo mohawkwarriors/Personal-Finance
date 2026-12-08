@@ -572,7 +572,12 @@ if (hasAreaChartRules) {
       );
     }
 
-    for (const deltaCardFile of ['TrendChartCards.tsx', 'AccountHistoryDeepDiveCard.tsx', 'WealthStatTelemetryCard.tsx']) {
+    for (const deltaCardFile of [
+      'TrendChartCards.tsx',
+      'AccountHistoryDeepDiveCard.tsx',
+      'WealthStatTelemetryCard.tsx',
+      'AssetsLiabilitiesBreakdownCards.tsx',
+    ]) {
       const targetPath = path.join(DYNAMIC_DIR, deltaCardFile);
       const targetSrc = fs.readFileSync(targetPath, 'utf8');
       if (!targetSrc.includes('<ChartPeriodDelta') || !targetSrc.includes('data-chart-delta-placement')) {
@@ -596,6 +601,115 @@ if (hasAreaChartRules) {
         675,
         'INLINE_HERO_DELTA_PLACEMENT',
         'AccountHistoryDeepDiveCard.tsx H3/H4 period deltas must sit inline beside the hero balance via <ChartPeriodDelta> rather than justify-between or hardcoded text-emerald-400.'
+      );
+    }
+
+    const assetsLiabPath = path.join(DYNAMIC_DIR, 'AssetsLiabilitiesBreakdownCards.tsx');
+    const assetsLiabSrc = fs.readFileSync(assetsLiabPath, 'utf8');
+    if (/bg-emerald-500\/10\s+text-emerald-400[\s\S]{0,160}totalGainPct/.test(assetsLiabSrc)) {
+      addViolation(
+        assetsLiabPath,
+        920,
+        'INLINE_HERO_DELTA_PLACEMENT',
+        'NetWorthProjectionCard must render projected gain inline via <ChartPeriodDelta> instead of legacy bordered bg-emerald-500/10 pills.'
+      );
+    }
+
+    const overviewDynPath = path.join(DYNAMIC_DIR, 'OverviewDynamicCards.tsx');
+    const overviewDynSrc = fs.readFileSync(overviewDynPath, 'utf8');
+    if (!overviewDynSrc.includes('data-chart-delta-placement')) {
+      addViolation(
+        overviewDynPath,
+        382,
+        'INLINE_HERO_DELTA_PLACEMENT',
+        'OverviewDynamicCards.tsx H3/H4 Budget Pacing area chart must anchor its remaining allowance readout inline on the left via data-chart-delta-placement.'
+      );
+    }
+
+    const nwProjSlice = assetsLiabSrc.slice(assetsLiabSrc.indexOf('export const NetWorthProjectionCard'));
+    if (
+      !nwProjSlice.includes('<CurrencyDisplay') ||
+      !nwProjSlice.includes('getKpiHeroSizeClass') ||
+      !nwProjSlice.includes('<SegmentedPillControl') ||
+      /bg-\[#18181B\]|bg-zinc-800/.test(nwProjSlice)
+    ) {
+      addViolation(
+        assetsLiabPath,
+        898,
+        'UNIFORM_GRAPH_CARD_SHELL',
+        'NetWorthProjectionCard must use a 26px <CurrencyDisplay> hero, <SegmentedPillControl> tuning controls, and semantic --pf-* surfaces without dark-only bg-[#18181B]/bg-zinc-800 classes.'
+      );
+    }
+  }
+
+  const requireTightYDomain = /requireTightYDomainWithEdgeTicks:\s*true/.test(rulesSrc);
+  if (requireTightYDomain) {
+    if (!rulesSrc.includes('export function computeAreaYDomain')) {
+      addViolation(
+        RULES_FILE,
+        850,
+        'TIGHT_AREA_Y_DOMAIN_HELPER',
+        'src/cardDesignRules.ts must export computeAreaYDomain() when requireTightYDomainWithEdgeTicks is true.'
+      );
+    }
+
+    for (const domainFile of [
+      'AssetsLiabilitiesBreakdownCards.tsx',
+      'TrendChartCards.tsx',
+      'RentalPropertyCards.tsx',
+      'GoalsPlanningCards.tsx',
+    ]) {
+      const fpath = path.join(DYNAMIC_DIR, domainFile);
+      const fsrc = fs.readFileSync(fpath, 'utf8');
+      if (!fsrc.includes('computeAreaYDomain(')) {
+        addViolation(
+          fpath,
+          1,
+          'TIGHT_AREA_Y_DOMAIN',
+          `${domainFile} must bind tight Y-axis domains using computeAreaYDomain() on area/projection charts.`
+        );
+      }
+    }
+
+    for (const spec of areaFiles) {
+      const fpath = path.join(DYNAMIC_DIR, spec.name);
+      const fLines = fs.readFileSync(fpath, 'utf8').split('\n');
+      for (let li = 0; li < fLines.length; li++) {
+        const line = fLines[li];
+        if (line.includes('<YAxis') && line.includes('NORDIC_AREA_YAXIS_PADDING') && !/\bdomain=/.test(line)) {
+          addViolation(
+            fpath,
+            li + 1,
+            'EXPLICIT_YAXIS_DOMAIN_REQUIRED',
+            `${spec.name} <YAxis hide padding={NORDIC_AREA_YAXIS_PADDING} /> must declare an explicit domain={...} so curves align with <ChartEdgeMinMaxTicks>.`
+          );
+        }
+      }
+    }
+  }
+
+  for (const iconGraphFile of ['RentalPropertyCards.tsx', 'OverviewDynamicCards.tsx', 'InvestSpendIncomeCards.tsx']) {
+    const fpath = path.join(DYNAMIC_DIR, iconGraphFile);
+    const fsrc = fs.readFileSync(fpath, 'utf8');
+    if (!fsrc.includes('<CardIconBadge')) {
+      addViolation(
+        fpath,
+        1,
+        'UNIFORM_GRAPH_ICON_BADGE',
+        `${iconGraphFile} graph cards must render monochrome <CardIconBadge> headers.`
+      );
+    }
+  }
+
+  for (const barGridFile of ['TrendChartCards.tsx', 'OverviewDynamicCards.tsx']) {
+    const fpath = path.join(DYNAMIC_DIR, barGridFile);
+    const fsrc = fs.readFileSync(fpath, 'utf8');
+    if (!fsrc.includes('UNIFIED_CHART_GRID_PROPS')) {
+      addViolation(
+        fpath,
+        1,
+        'UNIFIED_BARCHART_GRIDLINES',
+        `${barGridFile} BarCharts must use <CartesianGrid {...UNIFIED_CHART_GRID_PROPS} />.`
       );
     }
   }

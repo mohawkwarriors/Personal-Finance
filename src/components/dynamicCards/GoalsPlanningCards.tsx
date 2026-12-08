@@ -54,6 +54,7 @@ import {
   NORDIC_AREA_YAXIS_PADDING,
   getNordicActiveDot,
   getEdgeMinMaxLabels,
+  computeAreaYDomain,
 } from '../../cardDesignRules';
 import {
   CardFooter,
@@ -883,7 +884,7 @@ export const GoalsFreedomTargetCard: React.FC<GoalsCardSharedProps> = ({
             ? 'Draft target — click Edit Target to customize age, monthly income, or corpus'
             : undefined
         }
-        icon={<TrendingUp className="w-3.5 h-3.5 text-[var(--pf-pos-ink)]" />}
+        icon={<TrendingUp className="w-3.5 h-3.5 text-[var(--pf-ink-muted)]" />}
         right={
           <div className="flex items-center gap-1.5 min-w-0">
             <div className="hidden @card-std:inline-flex">
@@ -959,10 +960,13 @@ export const GoalsFreedomTargetCard: React.FC<GoalsCardSharedProps> = ({
           />
 
           {cardHeight >= 3 && (() => {
+            const bridgeVals = chartData.map((d) => d.projected);
+            const bridgeDomainVals = [...bridgeVals, Math.round(lt.requiredCorpusDisplay)];
             const bridgeEdgeTicks = getEdgeMinMaxLabels(
-              chartData.map((d) => d.projected),
+              bridgeDomainVals,
               (v) => formatCompactMoney(v)
             );
+            const bridgeYDomain = computeAreaYDomain(bridgeDomainVals, { floorZero: true });
             return (
               <div className="flex-1 min-h-[110px] w-full mt-2 relative">
                 <ChartEdgeMinMaxTicks minLabel={bridgeEdgeTicks.minLabel} maxLabel={bridgeEdgeTicks.maxLabel} />
@@ -981,7 +985,7 @@ export const GoalsFreedomTargetCard: React.FC<GoalsCardSharedProps> = ({
                       tickLine={false}
                       minTickGap={24}
                     />
-                    <YAxis hide padding={NORDIC_AREA_YAXIS_PADDING} />
+                    <YAxis hide domain={bridgeYDomain} padding={NORDIC_AREA_YAXIS_PADDING} />
                     <Tooltip
                       cursor={NORDIC_AREA_CURSOR}
                       contentStyle={{
@@ -1115,7 +1119,7 @@ export const GoalsProjectionTrajectoryCard: React.FC<GoalsCardSharedProps> = ({
       <CardHeader
         height={cardHeight}
         title={title}
-        icon={<TrendingUp className="w-3.5 h-3.5 text-[var(--pf-accent-ink)]" />}
+        icon={<TrendingUp className="w-3.5 h-3.5 text-[var(--pf-ink-muted)]" />}
         right={
           <div className="flex items-center gap-1.5 min-w-0">
             <SegmentedPillControl<'wealth' | 'cashflow' | 'scenarios'>
@@ -1169,9 +1173,11 @@ export const GoalsProjectionTrajectoryCard: React.FC<GoalsCardSharedProps> = ({
                       Number(d.stretch) || 0,
                       Number(d.active) || 0,
                     ]);
-            const trajTicks = getEdgeMinMaxLabels(trajVals, (v) =>
-              mode === 'cashflow' ? `${formatCompactMoney(v)}/mo` : formatCompactMoney(v)
+            const trajTicks = getEdgeMinMaxLabels(
+              mode === 'wealth' ? [0, ...trajVals] : trajVals,
+              (v) => (mode === 'cashflow' ? `${formatCompactMoney(v)}/mo` : formatCompactMoney(v))
             );
+            const trajYDomain = computeAreaYDomain(trajVals, { floorZero: true });
             return (
               <div className="flex-1 min-h-[110px] w-full mt-2 relative">
                 <ChartEdgeMinMaxTicks minLabel={trajTicks.minLabel} maxLabel={trajTicks.maxLabel} />
@@ -1179,7 +1185,7 @@ export const GoalsProjectionTrajectoryCard: React.FC<GoalsCardSharedProps> = ({
                   {mode === 'wealth' ? (
                     <AreaChart data={chartData} margin={NORDIC_AREA_CHART_MARGIN}>
                       <XAxis dataKey="label" tick={{ fill: 'var(--pf-ink-muted)', fontSize: 10 }} axisLine={false} tickLine={false} minTickGap={24} />
-                      <YAxis hide padding={NORDIC_AREA_YAXIS_PADDING} />
+                      <YAxis hide domain={[0, 'auto']} padding={NORDIC_AREA_YAXIS_PADDING} />
                       <Tooltip
                         cursor={NORDIC_AREA_CURSOR}
                         contentStyle={{
@@ -1201,7 +1207,7 @@ export const GoalsProjectionTrajectoryCard: React.FC<GoalsCardSharedProps> = ({
                   ) : mode === 'cashflow' ? (
                     <ComposedChart data={chartData} margin={NORDIC_AREA_CHART_MARGIN}>
                       <XAxis dataKey="label" tick={{ fill: 'var(--pf-ink-muted)', fontSize: 10 }} axisLine={false} tickLine={false} minTickGap={24} />
-                      <YAxis hide padding={NORDIC_AREA_YAXIS_PADDING} />
+                      <YAxis hide domain={trajYDomain} padding={NORDIC_AREA_YAXIS_PADDING} />
                       <Tooltip
                         cursor={NORDIC_AREA_CURSOR}
                         contentStyle={{
@@ -1222,7 +1228,7 @@ export const GoalsProjectionTrajectoryCard: React.FC<GoalsCardSharedProps> = ({
                   ) : (
                     <ComposedChart data={chartData} margin={NORDIC_AREA_CHART_MARGIN}>
                       <XAxis dataKey="label" tick={{ fill: 'var(--pf-ink-muted)', fontSize: 10 }} axisLine={false} tickLine={false} minTickGap={24} />
-                      <YAxis hide padding={NORDIC_AREA_YAXIS_PADDING} />
+                      <YAxis hide domain={trajYDomain} padding={NORDIC_AREA_YAXIS_PADDING} />
                       <Tooltip
                         cursor={NORDIC_AREA_CURSOR}
                         contentStyle={{

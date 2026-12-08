@@ -298,6 +298,10 @@ export const CARD_DESIGN_RULES = {
    *   the Band 2 hero balance (`flex items-baseline justify-start flex-wrap gap-x-2.5 gap-y-1`) via
    *   `<ChartPeriodDelta>` using Nordic `--pf-pos-ink` / `--pf-neg-ink` tokens so the top-right stays
    *   clear above `<ChartEdgeMinMaxTicks>` and curve peaks.
+   * - `requireTightYDomainWithEdgeTicks: true`: Every `<AreaChart>` / `<ComposedChart>` using
+   *   `<ChartEdgeMinMaxTicks>` MUST bind an explicit tight `domain` via `computeAreaYDomain(...)`
+   *   (or `['auto', 'auto']` / `[0, 'auto']` for zero-floored cumulative stacks) rather than
+   *   Recharts' default `[0, auto]`, so curves span the full plot height between `$min` and `$max`.
    * - `activePinRadiusPx: 3.5` + `2px` `--pf-surface` halo: Solid ink-core active dot on every chart.
    * - `cursorStroke: 'var(--pf-border-strong)'` + `'3 3'` dashed vertical scrub hairline.
    * - `standardTimeframes: ['3M', '6M', 'YTD', '1Y']`: Identical chronological timeframe pills.
@@ -310,6 +314,7 @@ export const CARD_DESIGN_RULES = {
     gradientBottomOpacity: 0,
     showGridlines: false,
     edgeMinMaxTicks: true,
+    requireTightYDomainWithEdgeTicks: true,
     maxTickPlacement: 'top-headroom-band' as const,
     marginTopPx: 22,
     yAxisBottomPaddingPx: 8,
@@ -840,3 +845,28 @@ export function getEdgeMinMaxLabels(
     maxLabel: formatter(maxVal),
   };
 }
+
+/**
+ * Computes a tight, padded Y-axis domain for `<AreaChart>` / `<ComposedChart>` cards using
+ * `<ChartEdgeMinMaxTicks>` so curves span the full vertical canvas from `$min` to `$max`
+ * instead of flattening into the upper band above an empty `[0..min]` gap.
+ */
+export function computeAreaYDomain(
+  values: readonly (number | null | undefined)[],
+  options?: { floorZero?: boolean; padRatio?: number; minPad?: number }
+): [number, number] | ['auto', 'auto'] {
+  const finite = values.filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
+  if (finite.length === 0) return ['auto', 'auto'];
+  const minVal = Math.min(...finite);
+  const maxVal = Math.max(...finite);
+  const range = maxVal - minVal;
+  const padRatio = options?.padRatio ?? 0.04;
+  const minPad = options?.minPad ?? 500;
+  const pad = range > 0 ? range * padRatio : Math.max(Math.abs(maxVal) * 0.02, minPad);
+  const rawMin = Math.floor(minVal - pad);
+  const computedMin = options?.floorZero ? Math.max(0, rawMin) : rawMin;
+  const computedMax = Math.ceil(maxVal + pad);
+  if (computedMax <= computedMin) return ['auto', 'auto'];
+  return [computedMin, computedMax];
+}
+

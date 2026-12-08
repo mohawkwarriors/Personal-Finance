@@ -18,9 +18,10 @@ import {
   NORDIC_AREA_YAXIS_PADDING,
   getNordicActiveDot,
   getEdgeMinMaxLabels,
+  computeAreaYDomain,
   getCardHeaderTitleClass,
 } from '../../cardDesignRules';
-import { CardIconBadge, CardMetricStrip, ChartEdgeMinMaxTicks, GraphToggleChip, OwnerBadge, SegmentedPillControl } from '../cards/CardPrimitives';
+import { CardIconBadge, CardMetricStrip, ChartEdgeMinMaxTicks, ChartPeriodDelta, GraphToggleChip, OwnerBadge, SegmentedPillControl } from '../cards/CardPrimitives';
 import { CardCategoryBreakdown, CategoryBreakdownItem } from '../cards/CardCategoryBreakdown';
 import { CurrencyDisplay } from '../CurrencyDisplay';
 import { getAccountCategory, isAssetAccount, isLiabilityAccount, CATEGORY_LABELS, OWNERSHIP_CONFIG, AccountOwnership, AccountClassificationMap } from '../../lib/accountClassification';
@@ -916,15 +917,18 @@ export const NetWorthProjectionCard: React.FC<NetWorthProjectionCardProps> = ({
                 compact
               />
             )}
-            <span className="hidden @card-wide:inline-flex text-[10px] tabular-nums px-2 py-0.5 rounded-full bg-zinc-800/70 text-zinc-300 border border-white/[0.06] font-medium shrink-0 whitespace-nowrap">
-              Now: {formatCompactSignedCurrency(exactNetWorth)}
-            </span>
           </div>
 
           {isH1 ? (
-            <span className="text-[11px] px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 tabular-nums font-medium border border-emerald-500/20 shrink-0 whitespace-nowrap">
-              +{totalGainPct}%<span className="hidden @card-std:inline"> (+${(totalGainDollar / 1000).toFixed(0)}k in {horizonYears}y)</span>
-            </span>
+            <ChartPeriodDelta
+              isPositive={totalGainDollar >= 0}
+              amountLabel={`${totalGainDollar >= 0 ? '+' : ''}${formatCompactSignedCurrency(totalGainDollar)}`}
+              detail={
+                <span className="hidden @card-std:inline">
+                  {' '}(+{totalGainPct}% {horizonYears}Y)
+                </span>
+              }
+            />
           ) : (
             <div className="flex items-center gap-1.5 shrink-0 max-w-full overflow-x-auto no-scrollbar">
               {/* Horizon Presets */}
@@ -954,15 +958,32 @@ export const NetWorthProjectionCard: React.FC<NetWorthProjectionCardProps> = ({
           )}
         </div>
 
-        {/* Row 2: CAGR subtitle | Projected Gain pill (hidden at H1 to preserve vertical budget) */}
+        {/* Row 2: 26px Hero Projected Balance + inline Option A Projected Delta + quiet CAGR */}
         {!isH1 && (
-          <div className="flex items-center justify-between gap-2 min-w-0">
-            <p className={clsx("text-xs tabular-nums truncate min-w-0 flex-1", THEME.textSecondary)}>
-              {(cagrRate * 100).toFixed(0)}% <span className="hidden @card-std:inline">annual </span>CAGR<span className="hidden @card-std:inline"> + ${monthlyContribution.toLocaleString()}/mo</span>
-            </p>
-
-            <span className="text-[11px] px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 tabular-nums font-medium border border-emerald-500/20 shrink-0 whitespace-nowrap">
-              +{totalGainPct}%<span className="hidden @card-std:inline"> (+${(totalGainDollar / 1000).toFixed(0)}k in {horizonYears}y)</span>
+          <div
+            data-chart-delta-placement={CARD_DESIGN_RULES.areaChart.deltaPlacement}
+            className={clsx(
+              'flex items-baseline justify-start flex-wrap tabular-nums min-w-0',
+              CARD_DESIGN_RULES.areaChart.deltaGapClass
+            )}
+          >
+            <CurrencyDisplay
+              value={terminalVal}
+              showCents={false}
+              animate
+              className={clsx(getKpiHeroSizeClass(cardHeight), 'font-semibold text-[var(--pf-ink)] leading-none shrink-0')}
+            />
+            <ChartPeriodDelta
+              isPositive={totalGainDollar >= 0}
+              amountLabel={`${totalGainDollar >= 0 ? '+' : ''}${formatCompactSignedCurrency(totalGainDollar)}`}
+              detail={
+                <span className="hidden @card-std:inline">
+                  {' '}(+{totalGainPct}% {horizonYears}Y)
+                </span>
+              }
+            />
+            <span className="hidden @card-wide:inline text-[11px] sm:text-xs tabular-nums text-[var(--pf-ink-muted)] truncate min-w-0 leading-none">
+              · {(cagrRate * 100).toFixed(0)}% CAGR + ${monthlyContribution.toLocaleString()}/mo
             </span>
           </div>
         )}
@@ -977,48 +998,38 @@ export const NetWorthProjectionCard: React.FC<NetWorthProjectionCardProps> = ({
             animate={{ opacity: 1, y: 0, height: 'auto', transition: COLLAPSE_ENTER }}
             exit={{ opacity: 0, y: isH2 ? -3 : 0, height: isH2 ? 'auto' : 0, transition: EXIT_FAST }}
             className={clsx(
-              "p-2.5 bg-[#18181B]/95 border rounded-xl flex flex-wrap items-center justify-between gap-2.5 text-xs shrink-0 overflow-hidden",
+              "p-2.5 border rounded-xl flex flex-wrap items-center justify-between gap-2.5 text-xs shrink-0 overflow-hidden",
               isH2
-                ? "absolute left-3 right-3 top-[68px] z-20 border-white/[0.14] shadow-2xl backdrop-blur-sm"
-                : "mb-2 border-white/[0.07]"
+                ? "absolute left-3 right-3 top-[78px] z-20 bg-[var(--pf-surface)] border-[var(--pf-border-strong)] shadow-xl"
+                : "mb-2 bg-[var(--pf-surface-alt)] border-[var(--pf-border)]"
             )}
           >
             <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-zinc-400 text-[11px]">Expected CAGR:</span>
-              {[0.05, 0.07, 0.08, 0.10].map((rate) => (
-                <button
-                  type="button"
-                  key={rate}
-                  onClick={() => setCagrRate(rate)}
-                  className={clsx(
-                    "pf-pressable px-2 py-0.5 rounded text-[11px] font-medium tabular-nums transition-colors cursor-pointer",
-                    cagrRate === rate
-                      ? "bg-zinc-800 text-[#F4F4F5] border border-white/[0.12]"
-                      : "bg-zinc-900 text-zinc-400 hover:text-zinc-200 border border-white/[0.06]"
-                  )}
-                >
-                  {Math.round(rate * 100)}%
-                </button>
-              ))}
+              <span className="text-[var(--pf-ink-muted)] text-[11px] font-medium">Expected CAGR:</span>
+              <SegmentedPillControl
+                options={[0.05, 0.07, 0.08, 0.10].map((rate) => ({
+                  id: String(rate),
+                  label: `${Math.round(rate * 100)}%`,
+                }))}
+                value={String(cagrRate)}
+                onChange={(val) => setCagrRate(Number(val))}
+                tone="emerald"
+                ariaLabel="Expected annual CAGR"
+              />
             </div>
 
             <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-zinc-400 text-[11px]">Monthly Savings:</span>
-              {[0, 500, 1000, 1500, 2000].map((amt) => (
-                <button
-                  type="button"
-                  key={amt}
-                  onClick={() => setMonthlyContribution(amt)}
-                  className={clsx(
-                    "pf-pressable px-2 py-0.5 rounded text-[11px] font-medium tabular-nums transition-colors cursor-pointer",
-                    monthlyContribution === amt
-                      ? "bg-zinc-800 text-[#F4F4F5] border border-white/[0.12]"
-                      : "bg-zinc-900 text-zinc-400 hover:text-zinc-200 border border-white/[0.06]"
-                  )}
-                >
-                  ${amt >= 1000 ? `${amt / 1000}k` : amt}/mo
-                </button>
-              ))}
+              <span className="text-[var(--pf-ink-muted)] text-[11px] font-medium">Monthly Savings:</span>
+              <SegmentedPillControl
+                options={[0, 500, 1000, 1500, 2000].map((amt) => ({
+                  id: String(amt),
+                  label: `$${amt >= 1000 ? `${amt / 1000}k` : amt}/mo`,
+                }))}
+                value={String(monthlyContribution)}
+                onChange={(val) => setMonthlyContribution(Number(val))}
+                tone="emerald"
+                ariaLabel="Monthly savings contribution"
+              />
             </div>
           </motion.div>
         )}
@@ -1032,7 +1043,7 @@ export const NetWorthProjectionCard: React.FC<NetWorthProjectionCardProps> = ({
           items={[
             { id: 'now', label: `Now (${currentYear})`, value: formatCompactSignedCurrency(exactNetWorth), valueClassName: 'text-[var(--pf-ink)]' },
             { id: 'mid', label: `Yr ${midpointIndex}`, value: formatCompactSignedCurrency(midpointVal), valueClassName: 'text-[var(--pf-ink)]' },
-            { id: 'end', label: `Yr ${horizonYears}`, value: formatCompactSignedCurrency(terminalVal), valueClassName: 'text-emerald-400' },
+            { id: 'end', label: `Yr ${horizonYears}`, value: formatCompactSignedCurrency(terminalVal), valueClassName: 'text-[var(--pf-pos-ink)]' },
           ]}
         />
       ) : (
@@ -1041,8 +1052,9 @@ export const NetWorthProjectionCard: React.FC<NetWorthProjectionCardProps> = ({
             const projValues = dynamicProjectionData.map((d: any) => Number(d.value) || 0);
             const projFormatter = makeCurrencyAxisFormatter(projValues);
             const edgeTicks = getEdgeMinMaxLabels(projValues, projFormatter);
+            const projYDomain = computeAreaYDomain(projValues, { floorZero: true });
             return (
-              <div data-chart-wave={chartReplayWave} className="w-full flex-1 min-h-[80px] relative">
+              <div data-chart-wave={chartReplayWave} className="w-full flex-1 min-h-[76px] relative">
                 <ChartEdgeMinMaxTicks minLabel={edgeTicks.minLabel} maxLabel={edgeTicks.maxLabel} />
                 <ResponsiveContainer width="100%" height="100%" debounce={60}>
                   <AreaChart data={dynamicProjectionData} margin={NORDIC_AREA_CHART_MARGIN}>
@@ -1060,7 +1072,7 @@ export const NetWorthProjectionCard: React.FC<NetWorthProjectionCardProps> = ({
                       tickLine={false}
                       minTickGap={24}
                     />
-                    <YAxis hide padding={NORDIC_AREA_YAXIS_PADDING} />
+                    <YAxis hide domain={projYDomain} padding={NORDIC_AREA_YAXIS_PADDING} />
                     <Tooltip
                       cursor={NORDIC_AREA_CURSOR}
                       contentStyle={{ backgroundColor: 'var(--pf-surface)', border: '1px solid var(--pf-border-strong)', borderRadius: '8px', color: 'var(--pf-ink)', fontSize: '11.5px' }}
@@ -1089,17 +1101,19 @@ export const NetWorthProjectionCard: React.FC<NetWorthProjectionCardProps> = ({
             );
           })()}
 
-          {/* Milestone Footer */}
-          <div className="pt-1.5 border-t border-[var(--pf-border)] shrink-0 mt-0.5">
-            <CardMetricStrip
-              divided
-              items={[
-                { id: 'now', label: 'Current', value: formatCompactSignedCurrency(exactNetWorth), valueClassName: 'text-[var(--pf-ink)]' },
-                { id: 'mid', label: `${midpointIndex}Y Milestone`, value: formatCompactSignedCurrency(midpointVal), valueClassName: 'text-[var(--pf-ink)]' },
-                { id: 'end', label: `${horizonYears}Y Target`, value: formatCompactSignedCurrency(terminalVal), valueClassName: 'text-emerald-400' },
-              ]}
-            />
-          </div>
+          {/* Milestone Footer (shown at H3/H4 so H2 keeps full vertical plot height) */}
+          {!isH2 && (
+            <div className="pt-1.5 border-t border-[var(--pf-border)] shrink-0 mt-0.5">
+              <CardMetricStrip
+                divided
+                items={[
+                  { id: 'now', label: 'Current', value: formatCompactSignedCurrency(exactNetWorth), valueClassName: 'text-[var(--pf-ink)]' },
+                  { id: 'mid', label: `${midpointIndex}Y Milestone`, value: formatCompactSignedCurrency(midpointVal), valueClassName: 'text-[var(--pf-ink)]' },
+                  { id: 'end', label: `${horizonYears}Y Target`, value: formatCompactSignedCurrency(terminalVal), valueClassName: 'text-[var(--pf-pos-ink)]' },
+                ]}
+              />
+            </div>
+          )}
         </div>
       )}
     </div>

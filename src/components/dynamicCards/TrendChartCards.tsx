@@ -3,19 +3,21 @@ import { createPortal } from 'react-dom';
 import {
   Sliders, Eye, Check, Banknote, CreditCard, TrendingUp, PiggyBank, Landmark, SlidersHorizontal, Settings, ChevronDown, X, Target
 } from 'lucide-react';
-import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip, BarChart, Bar } from 'recharts';
+import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip, BarChart, Bar, CartesianGrid } from 'recharts';
 import clsx from 'clsx';
 import { getAccountCategory, getAccountOwnership, AccountClassificationMap, AccountOwnershipMap } from '../../lib/accountClassification';
 import { CardHeight, CardSize, getCardPadding, getKpiHeroSizeClass } from '../../layoutConfig';
 import {
   CARD_DESIGN_RULES,
   UNIFIED_BAR_RADIUS_TUPLE,
+  UNIFIED_CHART_GRID_PROPS,
   STANDARD_TREND_TIMEFRAME_OPTIONS,
   NORDIC_AREA_CURSOR,
   NORDIC_AREA_CHART_MARGIN,
   NORDIC_AREA_YAXIS_PADDING,
   getNordicActiveDot,
   getEdgeMinMaxLabels,
+  computeAreaYDomain,
   getCardHeaderTitleClass,
   type DynamicTrendTimeframe,
   getDynamicTrendTimeframeOptions,
@@ -476,7 +478,10 @@ export const AssetsLiabilitiesHistoryCard: React.FC<AssetsLiabilitiesHistoryCard
           )}
         </div>
 
-        <div className={clsx("flex items-baseline justify-between gap-2 min-w-0", isH1 && "my-auto")}>
+        <div
+          data-chart-delta-placement={CARD_DESIGN_RULES.areaChart.deltaPlacement}
+          className={clsx("flex items-baseline justify-start flex-wrap gap-x-3 gap-y-1 min-w-0", isH1 && "my-auto")}
+        >
           <CurrencyDisplay
             value={activeNetWorth}
             animate
@@ -499,9 +504,11 @@ export const AssetsLiabilitiesHistoryCard: React.FC<AssetsLiabilitiesHistoryCard
         <div data-chart-wave={chartReplayWave} className="w-full flex-1 min-h-[76px] overflow-hidden relative">
           <ResponsiveContainer width="100%" height="100%" debounce={60}>
             <BarChart data={scaledData} margin={{ top: 5, right: 10, left: 0, bottom: 0 }}>
-              <XAxis dataKey="month" stroke="var(--pf-border)" tick={{ fill: 'var(--pf-ink-muted)', fontSize: 11 }} axisLine={false} tickLine={false} minTickGap={22} />
+              <CartesianGrid {...UNIFIED_CHART_GRID_PROPS} />
+              <XAxis dataKey="month" stroke="var(--pf-border)" tick={{ fill: 'var(--pf-ink-muted)', fontSize: 10 }} axisLine={false} tickLine={false} minTickGap={22} />
               <YAxis
                 width={48}
+                tickCount={4}
                 stroke="var(--pf-border)"
                 tick={{ fill: 'var(--pf-ink-muted)', fontSize: 10 }}
                 tickFormatter={yAxisTickFormatter}
@@ -1789,9 +1796,13 @@ export const RetirementProjectionCard: React.FC<RetirementProjectionCardProps> =
       {/* Content Chart / Metrics */}
       {!isH1 && (
         (() => {
-          const projVals = props.retirementProjectionData.map((d: any) => Number(d.balance) || 0);
+          const projVals = props.retirementProjectionData.flatMap((d: any) => [
+            Number(d.balance) || 0,
+            Number(d.contributions) || 0,
+          ]);
           const projFormatter = makeCurrencyAxisFormatter(projVals);
           const edgeTicks = getEdgeMinMaxLabels(projVals, projFormatter);
+          const projYDomain = computeAreaYDomain(projVals, { floorZero: true });
           return (
             <div data-chart-wave={retProjChartWave} className="w-full flex-1 min-h-[76px] overflow-hidden relative">
               <ChartEdgeMinMaxTicks minLabel={edgeTicks.minLabel} maxLabel={edgeTicks.maxLabel} />
@@ -1808,7 +1819,7 @@ export const RetirementProjectionCard: React.FC<RetirementProjectionCardProps> =
                     </linearGradient>
                   </defs>
                   <XAxis dataKey="year" stroke="var(--pf-border)" tick={{ fill: 'var(--pf-ink-muted)', fontSize: 10 }} axisLine={false} tickLine={false} minTickGap={24} />
-                  <YAxis hide padding={NORDIC_AREA_YAXIS_PADDING} />
+                  <YAxis hide domain={projYDomain} padding={NORDIC_AREA_YAXIS_PADDING} />
                   <Tooltip
                     cursor={NORDIC_AREA_CURSOR}
                     contentStyle={{ backgroundColor: 'var(--pf-surface)', border: '1px solid var(--pf-border-strong)', borderRadius: '8px', color: 'var(--pf-ink)', fontSize: '11.5px' }}

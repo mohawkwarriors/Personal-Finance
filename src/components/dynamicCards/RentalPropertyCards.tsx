@@ -29,8 +29,9 @@ import {
   NORDIC_AREA_YAXIS_PADDING,
   getNordicActiveDot,
   getEdgeMinMaxLabels,
+  computeAreaYDomain,
 } from '../../cardDesignRules';
-import { CardMetricStrip, CardProgressBar, ChartEdgeMinMaxTicks, SegmentedPillControl } from '../cards/CardPrimitives';
+import { CardIconBadge, CardMetricStrip, CardProgressBar, ChartEdgeMinMaxTicks, ChartPeriodDelta, SegmentedPillControl, UNIFIED_CHART_GRID_PROPS } from '../cards/CardPrimitives';
 import { CurrencyDisplay } from '../CurrencyDisplay';
 import { RentalProperty, MaintenanceExpense, PropertyUpgrade, RentalCalculations } from '../../types/rental';
 import { calculateRentalMetrics } from '../../lib/rentalStorage';
@@ -1765,29 +1766,32 @@ export function RentalCashflowTrendCard({
     return (
       <div className={clsx("w-full h-full flex flex-col justify-between min-h-0 overflow-hidden select-text", padding)}>
         <div className="flex items-center justify-between gap-2 shrink-0 min-w-0">
-          <div className="flex items-center gap-2 min-w-0 flex-1">
-            <div className="w-6 h-6 rounded-full bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1">
+            <CardIconBadge height={height}>
               <TrendingUp className="w-3.5 h-3.5" />
-            </div>
+            </CardIconBadge>
             <h2 className={getCardHeaderTitleClass(height)}>Cash Flow Trend</h2>
           </div>
-          <span className="text-[11px] font-semibold text-[#F4F4F5] tabular-nums shrink-0 whitespace-nowrap">
+          <span className="text-[11px] font-semibold text-[var(--pf-ink)] tabular-nums shrink-0 whitespace-nowrap">
             +${totalAnnualNet.toLocaleString()} LTM
           </span>
         </div>
-        <div className="flex items-baseline justify-between gap-2 mt-auto min-w-0">
-          <div className="inline-flex items-baseline min-w-0">
+        <div
+          data-chart-delta-placement={CARD_DESIGN_RULES.areaChart.deltaPlacement}
+          className={clsx("flex items-baseline justify-start flex-wrap mt-auto min-w-0", CARD_DESIGN_RULES.areaChart.deltaGapClass)}
+        >
+          <span className="inline-flex items-baseline min-w-0">
             <CurrencyDisplay
               value={avgMonthlyNet}
               showSign="always"
               showCents={false}
               animate
               compactLargeOnMobile={false}
-              className={clsx(getKpiHeroSizeClass(height), "font-semibold leading-none text-emerald-400")}
+              className={clsx(getKpiHeroSizeClass(height), "font-semibold leading-none text-[var(--pf-ink)]")}
             />
-            <span className="text-xs font-medium text-[#71717A] ml-0.5 shrink-0">/mo</span>
-          </div>
-          <span className="hidden @card-std:inline text-[11px] text-emerald-400 shrink-0 whitespace-nowrap">
+            <span className="text-xs font-medium text-[var(--pf-ink-muted)] ml-0.5 shrink-0">/mo</span>
+          </span>
+          <span className="hidden @card-std:inline text-[11px] text-[var(--pf-pos-ink)] shrink-0 whitespace-nowrap leading-none">
             Positive Inflow
           </span>
         </div>
@@ -1797,43 +1801,58 @@ export function RentalCashflowTrendCard({
 
   return (
     <div className={clsx("w-full h-full flex flex-col justify-between select-text min-w-0", padding)}>
-      {/* Header */}
-      <div className={clsx("flex items-center justify-between gap-2 shrink-0 min-w-0", isH2 ? "mb-1" : "mb-2 sm:mb-3")}>
-        <div className="flex items-center gap-2 min-w-0 flex-1">
-          <div className="w-7 h-7 @card-std:w-8 @card-std:h-8 rounded-full bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400 shrink-0">
-            <TrendingUp className="w-3.5 h-3.5 @card-std:w-4 @card-std:h-4" />
-          </div>
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-1.5 min-w-0">
-              <h2 className={getCardHeaderTitleClass(height)}>Rental Cash Flow Trend</h2>
-              {isEditMode && (
-                <ChartColorPicker
-                  cardId="rental_cashflow_trend"
-                  defaultColorId="emerald"
-                  label="Rental Cash Flow"
-                  compact
-                />
-              )}
-            </div>
-            {!isH2 && (
-              <p className="text-[11px] sm:text-xs text-[#A1A1AA] truncate">
-                12-Month Inflows vs Outflows &amp; Net Distribution
-              </p>
+      {/* Band 1 + Band 2: Canonical Monochrome Header + 26px Hero & Option A Inline Delta */}
+      <div className="flex flex-col gap-1 shrink-0 min-w-0 mb-1.5">
+        <div className="flex items-center justify-between gap-2 min-w-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1">
+            <CardIconBadge height={height}>
+              <TrendingUp className="w-3.5 h-3.5" />
+            </CardIconBadge>
+            <h2 className={getCardHeaderTitleClass(height)}>Rental Cash Flow Trend</h2>
+            {isEditMode && (
+              <ChartColorPicker
+                cardId="rental_cashflow_trend"
+                defaultColorId="emerald"
+                label="Rental Cash Flow"
+                compact
+              />
             )}
+          </div>
+
+          {/* Chart View Toggle */}
+          <div className="shrink-0 max-w-full overflow-x-auto no-scrollbar">
+            <SegmentedPillControl
+              options={[
+                { id: 'area' as const, label: 'Net Area', shortLabel: 'Net' },
+                { id: 'bar' as const, label: 'In vs Out' },
+              ]}
+              value={chartType}
+              onChange={setChartType}
+              tone="emerald"
+              ariaLabel="Rental cash flow chart mode"
+            />
           </div>
         </div>
 
-        {/* Chart View Toggle */}
-        <div className="shrink-0 max-w-full overflow-x-auto no-scrollbar">
-          <SegmentedPillControl
-            options={[
-              { id: 'area' as const, label: 'Net Area', shortLabel: 'Net' },
-              { id: 'bar' as const, label: 'In vs Out' },
-            ]}
-            value={chartType}
-            onChange={setChartType}
-            tone="emerald"
-            ariaLabel="Rental cash flow chart mode"
+        <div
+          data-chart-delta-placement={CARD_DESIGN_RULES.areaChart.deltaPlacement}
+          className={clsx("flex items-baseline justify-start flex-wrap tabular-nums min-w-0", CARD_DESIGN_RULES.areaChart.deltaGapClass)}
+        >
+          <span className="inline-flex items-baseline min-w-0 shrink-0">
+            <CurrencyDisplay
+              value={avgMonthlyNet}
+              showSign="always"
+              showCents={false}
+              animate
+              compactLargeOnMobile={false}
+              className={clsx(getKpiHeroSizeClass(height), "font-semibold leading-none text-[var(--pf-ink)]")}
+            />
+            <span className="text-xs font-medium text-[var(--pf-ink-muted)] ml-0.5 leading-none">/mo</span>
+          </span>
+          <ChartPeriodDelta
+            isPositive={totalAnnualNet >= 0}
+            amountLabel={`${totalAnnualNet >= 0 ? '+' : '-'}$${Math.abs(totalAnnualNet).toLocaleString()}`}
+            detail=" LTM"
           />
         </div>
       </div>
@@ -1841,7 +1860,7 @@ export function RentalCashflowTrendCard({
       {/* KPI Stats Strip */}
       {!isH2 && (
         <CardMetricStrip
-          className="mb-2 sm:mb-3 shrink-0"
+          className="mb-1.5 shrink-0"
           columns={3}
           items={[
             {
@@ -1849,22 +1868,22 @@ export function RentalCashflowTrendCard({
               value: (
                 <CurrencyDisplay value={avgMonthlyNet} showSign="always" showCents={false} animate compactLargeOnMobile={false} />
               ),
-              valueClassName: 'text-emerald-400',
+              valueClassName: 'text-[var(--pf-pos-ink)]',
             },
             {
               label: 'Gross Inflow',
               value: (
                 <span className="inline-flex items-baseline">
                   <CurrencyDisplay value={baseGross} showCents={false} animate compactLargeOnMobile={false} />
-                  <span className="text-[11px] font-normal text-[#A1A1AA] ml-0.5">/mo</span>
+                  <span className="text-[11px] font-normal text-[var(--pf-ink-muted)] ml-0.5">/mo</span>
                 </span>
               ),
-              valueClassName: 'text-[#F4F4F5]',
+              valueClassName: 'text-[var(--pf-ink)]',
             },
             {
               label: 'Net Margin',
               value: `${baseGross > 0 ? ((avgMonthlyNetExact / baseGross) * 100).toFixed(1) : '0.0'}%`,
-              valueClassName: 'text-emerald-400',
+              valueClassName: 'text-[var(--pf-pos-ink)]',
             },
           ]}
         />
@@ -1888,12 +1907,12 @@ export function RentalCashflowTrendCard({
                 </linearGradient>
               </defs>
               <XAxis dataKey="month" stroke="var(--pf-ink-muted)" fontSize={10} tickLine={false} axisLine={false} minTickGap={22} />
-              <YAxis hide padding={NORDIC_AREA_YAXIS_PADDING} />
+              <YAxis hide domain={computeAreaYDomain(chartData.map((d) => d.netCashFlow))} padding={NORDIC_AREA_YAXIS_PADDING} />
               <Tooltip
                 cursor={NORDIC_AREA_CURSOR}
                 contentStyle={{
                   backgroundColor: 'var(--pf-surface)',
-                  borderRadius: '8px',
+                  borderRadius: '10px',
                   border: '1px solid var(--pf-border-strong)',
                   color: 'var(--pf-ink)',
                   fontSize: '11.5px',
@@ -1918,10 +1937,11 @@ export function RentalCashflowTrendCard({
             </AreaChart>
           ) : (
             <BarChart data={chartData} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--pf-border)" />
+              <CartesianGrid {...UNIFIED_CHART_GRID_PROPS} />
               <XAxis dataKey="month" stroke="var(--pf-ink-muted)" fontSize={10} tickLine={false} axisLine={false} minTickGap={22} />
               <YAxis
                 width={48}
+                tickCount={4}
                 stroke="var(--pf-ink-muted)"
                 fontSize={10}
                 tickLine={false}
@@ -1947,18 +1967,18 @@ export function RentalCashflowTrendCard({
       </div>
 
       {/* Footer Legend */}
-      <div className="mt-1.5 pt-1.5 border-t border-[#27272A] flex items-center justify-between gap-2 text-[11px] text-[#A1A1AA] shrink-0 min-w-0">
+      <div className="mt-1.5 pt-1.5 border-t border-[var(--pf-border)] flex items-center justify-between gap-2 text-[11px] text-[var(--pf-ink-muted)] shrink-0 min-w-0">
         <div className="flex items-center gap-2 min-w-0 flex-1 overflow-hidden">
           <span className="flex items-center gap-1 min-w-0 truncate">
             <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: cashflowStroke }} />
             <span className="truncate">Rents (${(baseGross * 12).toLocaleString()}/yr)</span>
           </span>
           <span className="hidden @card-std:flex items-center gap-1 shrink-0">
-            <span className="w-2 h-2 rounded-full bg-rose-400 shrink-0" />
+            <span className="w-2 h-2 rounded-full bg-[var(--pf-neg)] shrink-0" />
             <span>Outflows</span>
           </span>
         </div>
-        <span className="hidden @card-wide:inline text-emerald-400 font-semibold tabular-nums shrink-0 whitespace-nowrap">
+        <span className="hidden @card-wide:inline text-[var(--pf-pos-ink)] font-semibold tabular-nums shrink-0 whitespace-nowrap">
           +${totalAnnualNet.toLocaleString()} Net / Year
         </span>
       </div>
@@ -2048,25 +2068,28 @@ export function RentalEquityOverTimeCard({
     return (
       <div className={clsx("w-full h-full flex flex-col justify-between min-h-0 overflow-hidden select-text", padding)}>
         <div className="flex items-center justify-between gap-2 shrink-0 min-w-0">
-          <div className="flex items-center gap-2 min-w-0 flex-1">
-            <div className="w-6 h-6 rounded-full bg-blue-500/10 border border-blue-500/20 flex items-center justify-center text-blue-400 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1">
+            <CardIconBadge height={height}>
               <Building className="w-3.5 h-3.5" />
-            </div>
+            </CardIconBadge>
             <h2 className={getCardHeaderTitleClass(height)}>Equity Trajectory</h2>
           </div>
-          <span className="text-[11px] font-semibold text-emerald-400 tabular-nums shrink-0 whitespace-nowrap">
+          <span className="text-[11px] font-semibold text-[var(--pf-pos-ink)] tabular-nums shrink-0 whitespace-nowrap">
             +${equityGrowth.toLocaleString()}
           </span>
         </div>
-        <div className="flex items-baseline justify-between gap-2 mt-auto min-w-0">
+        <div
+          data-chart-delta-placement={CARD_DESIGN_RULES.areaChart.deltaPlacement}
+          className={clsx("flex items-baseline justify-start flex-wrap mt-auto min-w-0", CARD_DESIGN_RULES.areaChart.deltaGapClass)}
+        >
           <CurrencyDisplay
             value={metrics.equity}
             showCents={false}
             animate
             compactLargeOnMobile={false}
-            className={clsx(getKpiHeroSizeClass(height), "font-semibold leading-none text-blue-400")}
+            className={clsx(getKpiHeroSizeClass(height), "font-semibold leading-none text-[var(--pf-ink)]")}
           />
-          <span className="hidden @card-std:inline text-[11px] text-[#A1A1AA] tabular-nums truncate">
+          <span className="hidden @card-std:inline text-[11px] text-[var(--pf-ink-muted)] tabular-nums truncate leading-none">
             &rarr; ${projectedEndingEquity.toLocaleString()}
           </span>
         </div>
@@ -2076,46 +2099,59 @@ export function RentalEquityOverTimeCard({
 
   return (
     <div className={clsx("w-full h-full flex flex-col justify-between select-text min-w-0", padding)}>
-      {/* Header */}
-      <div className={clsx("flex items-center justify-between gap-2 shrink-0 min-w-0", isH2 ? "mb-1" : "mb-2 sm:mb-3")}>
-        <div className="flex items-center gap-2 min-w-0 flex-1">
-          <div className="w-7 h-7 @card-std:w-8 @card-std:h-8 rounded-full bg-blue-500/10 border border-blue-500/20 flex items-center justify-center text-blue-400 shrink-0">
-            <Building className="w-3.5 h-3.5 @card-std:w-4 @card-std:h-4" />
-          </div>
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-1.5 min-w-0">
-              <h2 className={getCardHeaderTitleClass(height)}>Equity Growth Over Time</h2>
-              {isEditMode && (
-                <ChartColorPicker
-                  cardId="rental_equity_over_time"
-                  defaultColorId="blue"
-                  label="Equity Trajectory"
-                  compact
-                />
-              )}
-            </div>
-            {!isH2 && (
-              <p className="text-[11px] sm:text-xs text-[#A1A1AA] truncate">
-                {isCash
-                  ? 'Appreciation Compounding (100% Unencumbered Equity)'
-                  : 'Principal Paydown & Asset Appreciation Compounding'}
-              </p>
+      {/* Band 1 + Band 2: Canonical Monochrome Header + 26px Hero & Option A Inline Delta */}
+      <div className="flex flex-col gap-1 shrink-0 min-w-0 mb-1.5">
+        <div className="flex items-center justify-between gap-2 min-w-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1">
+            <CardIconBadge height={height}>
+              <Building className="w-3.5 h-3.5" />
+            </CardIconBadge>
+            <h2 className={getCardHeaderTitleClass(height)}>Equity Growth Over Time</h2>
+            {isEditMode && (
+              <ChartColorPicker
+                cardId="rental_equity_over_time"
+                defaultColorId="blue"
+                label="Equity Trajectory"
+                compact
+              />
             )}
+          </div>
+
+          {/* Time Horizon Selector */}
+          <div className="shrink-0 max-w-full overflow-x-auto no-scrollbar">
+            <SegmentedPillControl
+              options={[
+                { id: '5yr' as const, label: '5 Years', shortLabel: '5YR' },
+                { id: '10yr' as const, label: '10 Years', shortLabel: '10YR' },
+                { id: '30yr' as const, label: '30 Years', shortLabel: '30YR' },
+              ]}
+              value={timeframe}
+              onChange={setTimeframe}
+              tone="blue"
+              ariaLabel="Equity projection horizon"
+            />
           </div>
         </div>
 
-        {/* Time Horizon Selector */}
-        <div className="shrink-0 max-w-full overflow-x-auto no-scrollbar">
-          <SegmentedPillControl
-            options={[
-              { id: '5yr' as const, label: '5 Years', shortLabel: '5YR' },
-              { id: '10yr' as const, label: '10 Years', shortLabel: '10YR' },
-              { id: '30yr' as const, label: '30 Years', shortLabel: '30YR' },
-            ]}
-            value={timeframe}
-            onChange={setTimeframe}
-            tone="blue"
-            ariaLabel="Equity projection horizon"
+        <div
+          data-chart-delta-placement={CARD_DESIGN_RULES.areaChart.deltaPlacement}
+          className={clsx("flex items-baseline justify-start flex-wrap tabular-nums min-w-0", CARD_DESIGN_RULES.areaChart.deltaGapClass)}
+        >
+          <CurrencyDisplay
+            value={projectedEndingEquity}
+            showCents={false}
+            animate
+            compactLargeOnMobile={false}
+            className={clsx(getKpiHeroSizeClass(height), "font-semibold leading-none text-[var(--pf-ink)] shrink-0")}
+          />
+          <ChartPeriodDelta
+            isPositive={equityGrowth >= 0}
+            amountLabel={`${equityGrowth >= 0 ? '+' : '-'}$${Math.abs(equityGrowth).toLocaleString()}`}
+            detail={
+              <span className="hidden @card-std:inline">
+                {` (+${metrics.equity > 0 ? Math.round((equityGrowthExact / metrics.equity) * 100) : 0}% ${timeframe.toUpperCase()})`}
+              </span>
+            }
           />
         </div>
       </div>
@@ -2123,31 +2159,29 @@ export function RentalEquityOverTimeCard({
       {/* Metric Cards Row */}
       {!isH2 && (
         <CardMetricStrip
-          className="mb-2 sm:mb-3 shrink-0"
+          className="mb-1.5 shrink-0"
           columns={3}
           items={[
             {
               label: 'Current Equity',
               value: <CurrencyDisplay value={metrics.equity} showCents={false} animate compactLargeOnMobile={false} />,
-              valueClassName: 'text-[#F4F4F5]',
+              valueClassName: 'text-[var(--pf-ink)]',
               subLabel: isCash ? '100% Owned' : `${(100 - metrics.loanToValue).toFixed(1)}% Owned`,
-              subLabelClassName: 'text-emerald-400',
+              subLabelClassName: 'text-[var(--pf-pos-ink)]',
             },
             {
               label: `Projected (${timeframe})`,
               value: <CurrencyDisplay value={projectedEndingEquity} showCents={false} animate compactLargeOnMobile={false} />,
-              labelClassName: 'text-blue-400',
-              valueClassName: 'text-blue-400',
+              labelClassName: 'text-[var(--pf-accent-ink)]',
+              valueClassName: 'text-[var(--pf-accent-ink)]',
               subLabel: 'At 3.2% CAGR',
-              cellClassName: 'border-blue-500/20',
             },
             {
               label: 'Equity Built',
               value: <CurrencyDisplay value={equityGrowth} showSign="always" showCents={false} animate compactLargeOnMobile={false} />,
-              labelClassName: 'text-emerald-400',
-              valueClassName: 'text-emerald-400',
+              labelClassName: 'text-[var(--pf-pos-ink)]',
+              valueClassName: 'text-[var(--pf-pos-ink)]',
               subLabel: `+${metrics.equity > 0 ? Math.round((equityGrowthExact / metrics.equity) * 100) : 0}% Gain`,
-              cellClassName: 'border-emerald-500/20',
             },
           ]}
         />
@@ -2159,6 +2193,7 @@ export function RentalEquityOverTimeCard({
           !isCash && currentLoan > 0 ? [d.equity, d.loanBalance] : [d.equity]
         );
         const edgeTicks = getEdgeMinMaxLabels(eqVals, equityYAxisFormatter);
+        const eqYDomain = computeAreaYDomain(eqVals, { floorZero: true });
         return (
           <div data-chart-wave={equityChartWave} className="w-full flex-1 min-h-[84px] md:min-h-[72px] mt-1 relative">
             <ChartEdgeMinMaxTicks minLabel={edgeTicks.minLabel} maxLabel={edgeTicks.maxLabel} />
@@ -2175,7 +2210,7 @@ export function RentalEquityOverTimeCard({
                   </linearGradient>
                 </defs>
                 <XAxis dataKey="year" stroke="var(--pf-ink-muted)" fontSize={10} tickLine={false} axisLine={false} minTickGap={24} />
-                <YAxis hide padding={NORDIC_AREA_YAXIS_PADDING} />
+                <YAxis hide domain={eqYDomain} padding={NORDIC_AREA_YAXIS_PADDING} />
                 <Tooltip
                   cursor={NORDIC_AREA_CURSOR}
                   contentStyle={{
@@ -2227,24 +2262,26 @@ export function RentalEquityOverTimeCard({
         );
       })()}
 
-      {/* Legend & Details */}
-      <div className="mt-2 pt-2 border-t border-[#27272A] flex items-center justify-between text-[11px] text-[#A1A1AA] shrink-0">
-        <div className="flex items-center gap-3">
-          <span className="flex items-center gap-1.5">
-            <span className="w-2 h-2 rounded-full bg-blue-500" />
-            Net Equity
-          </span>
-          {!isCash && currentLoan > 0 && (
+      {/* Legend & Details (shown at H3/H4 so H2 keeps full vertical plot height) */}
+      {!isH2 && (
+        <div className="mt-2 pt-2 border-t border-[var(--pf-border)] flex items-center justify-between text-[11px] text-[var(--pf-ink-muted)] shrink-0">
+          <div className="flex items-center gap-3">
             <span className="flex items-center gap-1.5">
-              <span className="w-2 h-2 rounded-full bg-rose-500" />
-              Remaining Debt
+              <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: equityStroke }} />
+              Net Equity
             </span>
-          )}
+            {!isCash && currentLoan > 0 && (
+              <span className="flex items-center gap-1.5">
+                <span className="w-2 h-2 rounded-full bg-[var(--pf-neg)] shrink-0" />
+                Remaining Debt
+              </span>
+            )}
+          </div>
+          <span className="text-[var(--pf-ink-muted)] text-[10px]">
+            {isCash ? 'Free & clear compound growth' : 'Accelerating amortization curve'}
+          </span>
         </div>
-        <span className="text-[#71717A] text-[10px]">
-          {isCash ? 'Free & clear compound growth' : 'Accelerating amortization curve'}
-        </span>
-      </div>
+      )}
     </div>
   );
 }

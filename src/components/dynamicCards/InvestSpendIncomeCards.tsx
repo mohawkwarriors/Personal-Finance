@@ -6,8 +6,8 @@ import {
 import { XAxis, YAxis, Tooltip, ResponsiveContainer, BarChart, Bar, CartesianGrid } from 'recharts';
 import clsx from 'clsx';
 import { CardHeight, CardSize, getCardHeaderTitleClass, getCardPadding, getKpiHeroSizeClass } from '../../layoutConfig';
-import { UNIFIED_BAR_RADIUS_TUPLE } from '../../cardDesignRules';
-import { CardMetricStrip, CardProgressBar, CardSegmentedBar, UNIFIED_CHART_GRID_PROPS } from '../cards/CardPrimitives';
+import { CARD_DESIGN_RULES, UNIFIED_BAR_RADIUS_TUPLE } from '../../cardDesignRules';
+import { CardIconBadge, CardMetricStrip, CardProgressBar, CardSegmentedBar, UNIFIED_CHART_GRID_PROPS } from '../cards/CardPrimitives';
 import { CardCategoryBreakdown, CategoryBreakdownItem } from '../cards/CardCategoryBreakdown';
 import { cleanTransactionName, isTrueIncomeTransaction, isEligibleSpendTransaction, resolveTransactionCategory, calculateTrailingYearMonthlyBurn } from '../../lib/transactionUtils';
 import { getAccountCategory, getRealBankAssets } from '../../lib/accountClassification';
@@ -90,13 +90,13 @@ export const AssetAllocationTargetsCard: React.FC<CardProps> = ({
   return (
     <div className={clsx("w-full h-full flex flex-col justify-between select-text", padding)}>
       <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2 min-w-0">
-          <div className="w-7 h-7 rounded-full bg-emerald-500/10 flex items-center justify-center shrink-0">
-            <Target className="w-4 h-4 text-emerald-400" />
-          </div>
+        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+          <CardIconBadge height={cardHeight}>
+            <Target className="w-3.5 h-3.5" />
+          </CardIconBadge>
           <h2 className={getCardHeaderTitleClass(cardHeight)}>Target Asset Allocation</h2>
         </div>
-        <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 shrink-0">
+        <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-[var(--pf-surface-alt)] text-[var(--pf-pos-ink)] border border-[var(--pf-border)] shrink-0">
           {isSimpleFinConnected ? `${accounts.length} Synced Accounts` : '80/20 Balanced'}
         </span>
       </div>
@@ -125,8 +125,8 @@ export const AssetAllocationTargetsCard: React.FC<CardProps> = ({
         <div className="space-y-2 my-auto">
           <div className="space-y-1">
             <div className="flex justify-between text-xs">
-              <span className="text-[#A1A1AA]">US Equities</span>
-              <span className="text-emerald-400 font-medium tabular-nums">{usEqPct}% <span className="text-[#71717A]">(Tgt: 70%)</span></span>
+              <span className="text-[var(--pf-ink-sec)]">US Equities</span>
+              <span className="text-[var(--pf-pos-ink)] font-medium tabular-nums">{usEqPct}% <span className="text-[var(--pf-ink-muted)]">(Tgt: 70%)</span></span>
             </div>
             <div className="relative">
               <CardProgressBar pct={usEqPct} color="var(--pf-pos)" size="micro" ariaLabel="US Equities allocation" />
@@ -135,8 +135,8 @@ export const AssetAllocationTargetsCard: React.FC<CardProps> = ({
           </div>
           <div className="space-y-1">
             <div className="flex justify-between text-xs">
-              <span className="text-[#A1A1AA]">International Equities</span>
-              <span className="text-blue-400 font-medium tabular-nums">{intlPct}% <span className="text-[#71717A]">(Tgt: 20%)</span></span>
+              <span className="text-[var(--pf-ink-sec)]">International Equities</span>
+              <span className="text-[var(--pf-accent-ink)] font-medium tabular-nums">{intlPct}% <span className="text-[var(--pf-ink-muted)]">(Tgt: 20%)</span></span>
             </div>
             <div className="relative">
               <CardProgressBar pct={intlPct} color="var(--pf-accent)" size="micro" ariaLabel="International Equities allocation" />
@@ -145,8 +145,8 @@ export const AssetAllocationTargetsCard: React.FC<CardProps> = ({
           </div>
           <div className="space-y-1">
             <div className="flex justify-between text-xs">
-              <span className="text-[#A1A1AA]">Cash & Liquidity</span>
-              <span className="text-purple-400 font-medium tabular-nums">{cashPct}% <span className="text-[#71717A]">(Tgt: 10%)</span></span>
+              <span className="text-[var(--pf-ink-sec)]">Cash & Liquidity</span>
+              <span className="text-[var(--pf-ink-sec)] font-medium tabular-nums">{cashPct}% <span className="text-[var(--pf-ink-muted)]">(Tgt: 10%)</span></span>
             </div>
             <div className="relative">
               <CardProgressBar pct={cashPct} color="#9B82C9" size="micro" ariaLabel="Cash and Liquidity allocation" />
@@ -158,9 +158,9 @@ export const AssetAllocationTargetsCard: React.FC<CardProps> = ({
 
       {(isH3 || isH4) && (
         <div className="my-auto flex flex-col justify-center flex-1 py-1 min-h-0">
-          <div className="flex items-center justify-between text-xs text-[#A1A1AA] mb-1 shrink-0">
-            <span>Actual Allocation vs Target Model</span>
-            <span className="text-emerald-400 font-semibold">{isSimpleFinConnected ? 'Live Holdings' : 'Tight Drift'}</span>
+          <div className="flex items-baseline justify-start flex-wrap gap-x-2.5 gap-y-1 text-xs text-[var(--pf-ink-sec)] mb-1 shrink-0 min-w-0">
+            <span className="truncate">Actual Allocation vs Target Model</span>
+            <span className="text-[11px] sm:text-xs font-medium text-[var(--pf-pos-ink)] shrink-0 leading-none">{isSimpleFinConnected ? 'Live Holdings' : 'Tight Drift'}</span>
           </div>
           <div className="w-full h-[155px] md:h-auto md:flex-1 md:min-h-[100px] relative">
             <ResponsiveContainer width="100%" height="100%" debounce={60}>
@@ -178,9 +178,9 @@ export const AssetAllocationTargetsCard: React.FC<CardProps> = ({
       )}
 
       {!isH1 && (
-        <div className="pt-2 border-t border-[#27272A]/80 text-xs text-[#A1A1AA] flex items-center justify-between">
+        <div className="pt-2 border-t border-[var(--pf-border)] text-xs text-[var(--pf-ink-muted)] flex items-center justify-between">
           <span>Allocation Status:</span>
-          <span className="text-emerald-400 font-medium">{isSimpleFinConnected ? `$${totalAssets.toLocaleString()} tracked` : 'Aligned within ±2% drift'}</span>
+          <span className="text-[var(--pf-pos-ink)] font-medium">{isSimpleFinConnected ? `$${totalAssets.toLocaleString()} tracked` : 'Aligned within ±2% drift'}</span>
         </div>
       )}
     </div>
@@ -235,10 +235,10 @@ export const DividendCalendarCard: React.FC<CardProps> = ({
   return (
     <div className={clsx("w-full h-full flex flex-col justify-between select-text min-w-0", padding)}>
       <div className="flex items-center justify-between gap-2 shrink-0 min-w-0">
-        <div className="flex items-center gap-2 min-w-0 flex-1">
-          <div className={clsx("rounded-full bg-amber-500/10 flex items-center justify-center shrink-0", isH1 ? "w-6 h-6" : "w-7 h-7")}>
-            <Calendar className={clsx(isH1 ? "w-3.5 h-3.5" : "w-4 h-4", "text-amber-400")} />
-          </div>
+        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1">
+          <CardIconBadge height={cardHeight}>
+            <Calendar className="w-3.5 h-3.5" />
+          </CardIconBadge>
           <div className="flex items-center gap-1.5 min-w-0 flex-1">
             <h2 className={getCardHeaderTitleClass(cardHeight)}>Dividend Calendar</h2>
             {isEditMode && (isH3 || isH4) && (
@@ -251,25 +251,32 @@ export const DividendCalendarCard: React.FC<CardProps> = ({
             )}
           </div>
         </div>
-        <span className={clsx("text-[11px] font-medium shrink-0 whitespace-nowrap", isH1 ? "text-emerald-400" : "text-[#A1A1AA]")}>
+        <span className={clsx("text-[11px] font-medium shrink-0 whitespace-nowrap", isH1 ? "text-[var(--pf-pos-ink)]" : "text-[var(--pf-ink-muted)]")}>
           {isH1
             ? (isSimpleFinConnected ? 'Live' : 'DRIP Active')
             : (isSimpleFinConnected ? 'synced' : '1.97% yield')}
         </span>
       </div>
 
-      <div className={clsx("flex items-baseline justify-between gap-2 shrink-0 min-w-0", isH1 ? "mt-auto" : "mt-1")}>
+      <div
+        data-chart-delta-placement={CARD_DESIGN_RULES.areaChart.deltaPlacement}
+        className={clsx(
+          "flex items-baseline justify-start flex-wrap shrink-0 min-w-0",
+          CARD_DESIGN_RULES.areaChart.deltaGapClass,
+          isH1 ? "mt-auto" : "mt-1"
+        )}
+      >
         <span className="inline-flex items-baseline min-w-0">
           <CurrencyDisplay
             value={displayAnnual}
             showCents={isSimpleFinConnected}
             animate
             compactLargeOnMobile={false}
-            className={clsx(getKpiHeroSizeClass(cardHeight), "font-semibold leading-none text-amber-400")}
+            className={clsx(getKpiHeroSizeClass(cardHeight), "font-semibold leading-none text-[var(--pf-ink)]")}
           />
-          <span className="text-xs font-medium text-[#71717A] ml-0.5 shrink-0">/yr</span>
+          <span className="text-xs font-medium text-[var(--pf-ink-muted)] ml-0.5 shrink-0">/yr</span>
         </span>
-        <span className="hidden @card-std:inline text-[11px] text-amber-400 truncate shrink-0">
+        <span className="hidden @card-std:inline text-[11px] sm:text-xs font-medium text-[var(--pf-ochre-ink)] truncate shrink-0 leading-none">
           {isSimpleFinConnected ? `${divTxs.length} payouts` : 'Next: Oct 15'}
         </span>
       </div>
@@ -277,9 +284,9 @@ export const DividendCalendarCard: React.FC<CardProps> = ({
       {isH2 && (
         <div className="grid grid-cols-4 gap-1.5 text-center my-auto">
           {divData.map((d) => (
-            <div key={d.q} className="p-1.5 rounded-lg bg-[#18181B] border border-[#27272A]">
-              <span className="text-[10px] text-[#71717A] block font-medium">{d.q}</span>
-              <span className="text-xs font-semibold text-[#F4F4F5]">${d.amount}</span>
+            <div key={d.q} className="p-1.5 rounded-lg bg-[var(--pf-surface-alt)] border border-[var(--pf-border)]">
+              <span className="text-[10px] text-[var(--pf-ink-muted)] block font-medium">{d.q}</span>
+              <span className="text-xs font-semibold text-[var(--pf-ink)]">${d.amount}</span>
             </div>
           ))}
         </div>
@@ -287,9 +294,9 @@ export const DividendCalendarCard: React.FC<CardProps> = ({
 
       {(isH3 || isH4) && (
         <div className="my-auto flex flex-col justify-center flex-1 py-1 min-h-0">
-          <div className="flex items-center justify-between text-xs text-[#A1A1AA] mb-1 shrink-0">
-            <span>Quarterly Reinvested Distributions</span>
-            <span className="text-amber-400 font-semibold">{isSimpleFinConnected ? 'Synced' : '100% DRIP'}</span>
+          <div className={clsx("flex items-baseline justify-start flex-wrap text-xs text-[var(--pf-ink-sec)] mb-1 shrink-0 min-w-0", CARD_DESIGN_RULES.areaChart.deltaGapClass)}>
+            <span className="truncate">Quarterly Reinvested Distributions</span>
+            <span className="text-[11px] sm:text-xs text-[var(--pf-ochre-ink)] font-medium shrink-0 leading-none">{isSimpleFinConnected ? 'Synced' : '100% DRIP'}</span>
           </div>
           <div className="w-full h-[155px] md:h-auto md:flex-1 md:min-h-[100px] relative">
             <ResponsiveContainer width="100%" height="100%" debounce={60}>
@@ -306,9 +313,9 @@ export const DividendCalendarCard: React.FC<CardProps> = ({
       )}
 
       {!isH1 && (
-        <div className="pt-2 border-t border-[#27272A]/80 text-xs text-[#A1A1AA] flex items-center justify-between">
+        <div className="pt-2 border-t border-[var(--pf-border)] text-xs text-[var(--pf-ink-muted)] flex items-center justify-between">
           <span>Reinvestment Status:</span>
-          <span className="text-emerald-400 font-medium">{isSimpleFinConnected ? (divTxs.length > 0 ? `${divTxs.length} records` : 'No payments found') : 'Enabled on all holdings'}</span>
+          <span className="text-[var(--pf-pos-ink)] font-medium">{isSimpleFinConnected ? (divTxs.length > 0 ? `${divTxs.length} records` : 'No payments found') : 'Enabled on all holdings'}</span>
         </div>
       )}
     </div>

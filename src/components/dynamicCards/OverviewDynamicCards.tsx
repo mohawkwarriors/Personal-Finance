@@ -3,7 +3,7 @@ import {
   HeartPulse, Gauge, Percent, Flame, ShieldCheck,
   CheckCircle2, ArrowUpRight
 } from 'lucide-react';
-import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, BarChart, Bar } from 'recharts';
+import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, BarChart, Bar, CartesianGrid } from 'recharts';
 import clsx from 'clsx';
 import { CardHeight, CardSize, getCardHeaderTitleClass, getCardPadding, getKpiHeroSizeClass } from '../../layoutConfig';
 import { loadRentalProperties } from '../../lib/rentalStorage';
@@ -24,7 +24,7 @@ import {
   getNordicActiveDot,
   getEdgeMinMaxLabels,
 } from '../../cardDesignRules';
-import { CardProgressBar, ChartEdgeMinMaxTicks } from '../cards/CardPrimitives';
+import { CardIconBadge, CardProgressBar, ChartEdgeMinMaxTicks, UNIFIED_CHART_GRID_PROPS } from '../cards/CardPrimitives';
 import { ChartColorPicker, useChartColor } from '../../lib/chartColorUtils';
 
 interface CardProps {
@@ -128,22 +128,22 @@ export const FinancialHealthScoreCard: React.FC<CardProps> = ({
     <div className={clsx("w-full h-full flex flex-col justify-between select-text min-w-0", padding)}>
       {/* Header */}
       <div className="flex items-center justify-between gap-2 shrink-0 min-w-0">
-        <div className="flex items-center gap-2 min-w-0 flex-1">
-          <div className="w-7 h-7 rounded-full bg-emerald-500/10 flex items-center justify-center shrink-0">
-            <HeartPulse className="w-4 h-4 text-emerald-400" />
-          </div>
+        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1">
+          <CardIconBadge height={cardHeight}>
+            <HeartPulse className="w-3.5 h-3.5" />
+          </CardIconBadge>
           <div className="min-w-0 flex-1">
             <h2 className={getCardHeaderTitleClass(cardHeight)}>Financial Health Score</h2>
             {!isH1 && (
-              <span className="text-[10px] text-emerald-400 font-medium truncate block">
+              <span className="text-[10px] text-[var(--pf-pos-ink)] font-medium truncate block">
                 {overallScore >= 80 ? 'Tier: Excellent' : overallScore >= 65 ? 'Tier: Good' : 'Tier: Fair'} · {isSimpleFinConnected ? 'Live Metrics' : 'Top 12%'}
               </span>
             )}
           </div>
         </div>
         <div className="flex items-baseline gap-0.5 shrink-0">
-          <span className={clsx(getKpiHeroSizeClass(cardHeight), "kpi-hero font-semibold leading-none text-emerald-400 tabular-nums")}>{overallScore}</span>
-          <span className="text-[11px] text-[#71717A]">/100</span>
+          <span className={clsx(getKpiHeroSizeClass(cardHeight), "kpi-hero font-semibold leading-none text-[var(--pf-pos-ink)] tabular-nums")}>{overallScore}</span>
+          <span className="text-[11px] text-[var(--pf-ink-muted)]">/100</span>
         </div>
       </div>
 
@@ -151,11 +151,11 @@ export const FinancialHealthScoreCard: React.FC<CardProps> = ({
       {isH1 && (
         <div className="space-y-1 my-auto min-w-0">
           <CardProgressBar pct={overallScore} color="var(--pf-pos)" size="micro" ariaLabel="Financial health score" />
-          <div className="flex justify-between gap-1 text-[10px] text-[#A1A1AA] min-w-0">
+          <div className="flex justify-between gap-1 text-[10px] text-[var(--pf-ink-muted)] min-w-0">
             <span className="truncate">Emerg {emergencyScore}</span>
             <span className="truncate">Debt {debtScore}</span>
             <span className="hidden @card-std:inline truncate">Save {savingsScore}</span>
-            <span className="text-emerald-400 font-medium shrink-0">{isSimpleFinConnected ? 'Active' : '+4 pts'}</span>
+            <span className="text-[var(--pf-pos-ink)] font-medium shrink-0">{isSimpleFinConnected ? 'Active' : '+4 pts'}</span>
           </div>
         </div>
       )}
@@ -165,21 +165,21 @@ export const FinancialHealthScoreCard: React.FC<CardProps> = ({
         <div className="space-y-1.5 my-auto min-w-0">
           <CardProgressBar pct={overallScore} color="var(--pf-pos)" size="standard" ariaLabel="Financial health score" />
           <div className="grid grid-cols-2 gap-1.5 text-[11px] @card-std:text-xs">
-            <div className="px-1.5 py-1 rounded-lg bg-[#18181B] border border-[#27272A] flex justify-between items-center gap-1 min-w-0">
-              <span className="text-[#A1A1AA] truncate">Emergency</span>
-              <span className="text-emerald-400 font-semibold shrink-0 tabular-nums">{emergencyScore}</span>
+            <div className="px-1.5 py-1 rounded-lg bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] flex justify-between items-center gap-1 min-w-0">
+              <span className="text-[var(--pf-ink-sec)] truncate">Emergency</span>
+              <span className="text-[var(--pf-pos-ink)] font-semibold shrink-0 tabular-nums">{emergencyScore}</span>
             </div>
-            <div className="px-1.5 py-1 rounded-lg bg-[#18181B] border border-[#27272A] flex justify-between items-center gap-1 min-w-0">
-              <span className="text-[#A1A1AA] truncate">Debt Ratio</span>
-              <span className="text-emerald-400 font-semibold shrink-0 tabular-nums">{debtScore}</span>
+            <div className="px-1.5 py-1 rounded-lg bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] flex justify-between items-center gap-1 min-w-0">
+              <span className="text-[var(--pf-ink-sec)] truncate">Debt Ratio</span>
+              <span className="text-[var(--pf-pos-ink)] font-semibold shrink-0 tabular-nums">{debtScore}</span>
             </div>
-            <div className="px-1.5 py-1 rounded-lg bg-[#18181B] border border-[#27272A] flex justify-between items-center gap-1 min-w-0">
-              <span className="text-[#A1A1AA] truncate">Savings</span>
-              <span className="text-teal-400 font-semibold shrink-0 tabular-nums">{savingsScore}</span>
+            <div className="px-1.5 py-1 rounded-lg bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] flex justify-between items-center gap-1 min-w-0">
+              <span className="text-[var(--pf-ink-sec)] truncate">Savings</span>
+              <span className="text-[var(--pf-accent-ink)] font-semibold shrink-0 tabular-nums">{savingsScore}</span>
             </div>
-            <div className="px-1.5 py-1 rounded-lg bg-[#18181B] border border-[#27272A] flex justify-between items-center gap-1 min-w-0">
-              <span className="text-[#A1A1AA] truncate">Investing</span>
-              <span className="text-blue-400 font-semibold shrink-0 tabular-nums">{investingScore}</span>
+            <div className="px-1.5 py-1 rounded-lg bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] flex justify-between items-center gap-1 min-w-0">
+              <span className="text-[var(--pf-ink-sec)] truncate">Investing</span>
+              <span className="text-[var(--pf-accent-ink)] font-semibold shrink-0 tabular-nums">{investingScore}</span>
             </div>
           </div>
         </div>
@@ -188,15 +188,23 @@ export const FinancialHealthScoreCard: React.FC<CardProps> = ({
       {/* H3 / H4 Chart View */}
       {(isH3 || isH4) && (
         <div className="my-auto flex flex-col justify-center flex-1 py-1 min-h-0">
-          <div className="flex items-center justify-between gap-2 text-xs text-[#A1A1AA] mb-1 shrink-0 min-w-0">
+          <div
+            className={clsx(
+              "flex items-baseline justify-start flex-wrap text-xs text-[var(--pf-ink-sec)] mb-1 shrink-0 min-w-0",
+              CARD_DESIGN_RULES.areaChart.deltaGapClass
+            )}
+          >
             <span className="truncate">Score vs Top 10% Benchmark</span>
-            <span className="text-emerald-400 font-medium shrink-0">{overallScore} vs 80 target</span>
+            <span className="text-[11px] sm:text-xs font-medium tabular-nums text-[var(--pf-pos-ink)] shrink-0 whitespace-nowrap leading-none">
+              {overallScore} vs 80 target
+            </span>
           </div>
           <div className="w-full h-[155px] md:h-auto md:flex-1 md:min-h-[100px] relative">
             <ResponsiveContainer width="100%" height="100%" debounce={60}>
               <BarChart data={pillarData} margin={{ top: 5, right: 5, bottom: 0, left: 0 }}>
-                <XAxis dataKey="name" tick={{ fill: '#A1A1AA', fontSize: 10 }} axisLine={false} tickLine={false} />
-                <YAxis width={36} domain={[0, 100]} tick={{ fill: '#71717A', fontSize: 9 }} axisLine={false} tickLine={false} />
+                <CartesianGrid {...UNIFIED_CHART_GRID_PROPS} />
+                <XAxis dataKey="name" tick={{ fill: 'var(--pf-ink-muted)', fontSize: 10 }} axisLine={false} tickLine={false} />
+                <YAxis width={36} tickCount={4} domain={[0, 100]} tick={{ fill: 'var(--pf-ink-muted)', fontSize: 9 }} axisLine={false} tickLine={false} />
                 <Tooltip cursor={false} content={<CustomTooltip suffix="/100" />} />
                 <Bar dataKey="score" name="Score" fill="var(--pf-pos)" radius={UNIFIED_BAR_RADIUS_TUPLE} activeBar isAnimationActive={false} />
                 <Bar dataKey="benchmark" name="Benchmark" fill="var(--pf-chart-benchmark)" radius={UNIFIED_BAR_RADIUS_TUPLE} activeBar isAnimationActive={false} />
@@ -313,10 +321,10 @@ export const BudgetPacingMeterCard: React.FC<CardProps> = ({
   return (
     <div className={clsx("w-full h-full flex flex-col justify-between select-text min-w-0", padding)}>
       <div className="flex items-center justify-between gap-2 shrink-0 min-w-0">
-        <div className="flex items-center gap-2 min-w-0 flex-1">
-          <div className="w-7 h-7 rounded-full bg-indigo-500/10 flex items-center justify-center shrink-0">
-            <Gauge className="w-4 h-4 text-indigo-400" />
-          </div>
+        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1">
+          <CardIconBadge height={cardHeight}>
+            <Gauge className="w-3.5 h-3.5" />
+          </CardIconBadge>
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5 min-w-0">
               <h2 className={getCardHeaderTitleClass(cardHeight)}>Budget Pacing</h2>
@@ -330,18 +338,18 @@ export const BudgetPacingMeterCard: React.FC<CardProps> = ({
               )}
             </div>
             {!isH1 && (
-              <span className="text-[10px] text-emerald-400 font-medium truncate block">Day {dayOfMonth}/{daysInMonth} ({monthProgress}% elapsed)</span>
+              <span className="text-[10px] text-[var(--pf-pos-ink)] font-medium truncate block">Day {dayOfMonth}/{daysInMonth} ({monthProgress}% elapsed)</span>
             )}
           </div>
         </div>
         <span
           className={clsx(
-            "text-[10px] @card-std:text-xs font-semibold px-1.5 @card-std:px-2 py-0.5 rounded-full border shrink-0 whitespace-nowrap",
+            "text-[10px] @card-std:text-xs font-medium px-1.5 @card-std:px-2 py-0.5 rounded-full border shrink-0 whitespace-nowrap bg-[var(--pf-surface-alt)] border-[var(--pf-border)]",
             isOverBudget
-              ? "bg-rose-500/10 text-rose-400 border-rose-500/20"
+              ? "text-[var(--pf-neg-ink)]"
               : isOverPace
-                ? "bg-amber-500/10 text-amber-400 border-amber-500/20"
-                : "bg-emerald-500/10 text-emerald-400 border-emerald-500/20"
+                ? "text-[var(--pf-ochre-ink)]"
+                : "text-[var(--pf-pos-ink)]"
           )}
         >
           {isOverBudget ? 'Over Budget' : isOverPace ? 'Over Pace' : 'Safe Pace'}
@@ -354,9 +362,9 @@ export const BudgetPacingMeterCard: React.FC<CardProps> = ({
             <CardProgressBar pct={spendProgress} color={isOverBudget ? 'var(--pf-neg)' : spendColor} size="micro" ariaLabel="Monthly budget pacing" />
             <div className="absolute top-0 bottom-0 w-0.5 bg-[var(--pf-ochre)] z-10 pointer-events-none" style={{ left: `${monthProgress}%` }} />
           </div>
-          <div className="flex justify-between gap-1.5 text-[10px] text-[#A1A1AA] min-w-0 tabular-nums">
+          <div className="flex justify-between gap-1.5 text-[10px] text-[var(--pf-ink-muted)] min-w-0 tabular-nums">
             <span className="truncate">${currentSpend.toLocaleString(undefined, { maximumFractionDigits: 0 })} ({spendProgressDisplay}%)</span>
-            <span className="text-[#F4F4F5] shrink-0 whitespace-nowrap">${remainingAllowance.toLocaleString(undefined, { maximumFractionDigits: 0 })} left</span>
+            <span className="text-[var(--pf-ink)] shrink-0 whitespace-nowrap">${remainingAllowance.toLocaleString(undefined, { maximumFractionDigits: 0 })} left</span>
           </div>
         </div>
       )}
@@ -364,25 +372,38 @@ export const BudgetPacingMeterCard: React.FC<CardProps> = ({
       {isH2 && (
         <div className="space-y-1.5 my-auto min-w-0">
           <div className="flex justify-between gap-2 text-xs min-w-0 tabular-nums">
-            <span className="text-[#A1A1AA] truncate">Spent: <strong className="text-[#F4F4F5]">${currentSpend.toLocaleString(undefined, { maximumFractionDigits: 0 })}</strong></span>
-            <span className="text-[#A1A1AA] shrink-0 whitespace-nowrap">Target: <strong className="text-[#F4F4F5]">${targetBudget.toLocaleString(undefined, { maximumFractionDigits: 0 })}</strong></span>
+            <span className="text-[var(--pf-ink-sec)] truncate">Spent: <strong className="text-[var(--pf-ink)]">${currentSpend.toLocaleString(undefined, { maximumFractionDigits: 0 })}</strong></span>
+            <span className="text-[var(--pf-ink-sec)] shrink-0 whitespace-nowrap">Target: <strong className="text-[var(--pf-ink)]">${targetBudget.toLocaleString(undefined, { maximumFractionDigits: 0 })}</strong></span>
           </div>
           <div className="relative w-full">
             <CardProgressBar pct={spendProgress} color={isOverBudget ? 'var(--pf-neg)' : spendColor} size="standard" ariaLabel="Monthly budget pacing" />
             <div className="absolute top-0 bottom-0 w-0.5 bg-[var(--pf-ochre)] z-10 pointer-events-none" style={{ left: `${monthProgress}%` }} />
           </div>
-          <div className="flex justify-between gap-2 text-[10px] text-[#71717A] min-w-0">
+          <div className="flex justify-between gap-2 text-[10px] text-[var(--pf-ink-muted)] min-w-0">
             <span className="truncate">{spendProgressDisplay}% consumed</span>
-            <span className="text-amber-400/90 shrink-0 whitespace-nowrap">{monthProgress}% elapsed</span>
+            <span className="text-[var(--pf-ochre-ink)] shrink-0 whitespace-nowrap">{monthProgress}% elapsed</span>
           </div>
         </div>
       )}
 
       {(isH3 || isH4) && (
         <div className="my-auto flex flex-col justify-center flex-1 py-1 min-h-0">
-          <div className="flex justify-between gap-2 text-xs text-[#A1A1AA] mb-1 shrink-0 min-w-0">
+          <div
+            data-chart-delta-placement={CARD_DESIGN_RULES.areaChart.deltaPlacement}
+            className={clsx(
+              'flex items-baseline justify-start flex-wrap text-xs text-[var(--pf-ink-sec)] mb-1 shrink-0 min-w-0',
+              CARD_DESIGN_RULES.areaChart.deltaGapClass
+            )}
+          >
             <span className="truncate">Spend Pacing vs Linear Timeline</span>
-            <span className="text-emerald-400 font-semibold shrink-0">${remainingAllowance.toLocaleString(undefined, { maximumFractionDigits: 0 })} left</span>
+            <span
+              className={clsx(
+                'text-[11px] sm:text-xs font-medium tabular-nums shrink-0 whitespace-nowrap leading-none',
+                isOverBudget ? 'text-[var(--pf-neg-ink)]' : 'text-[var(--pf-pos-ink)]'
+              )}
+            >
+              ${remainingAllowance.toLocaleString(undefined, { maximumFractionDigits: 0 })} left
+            </span>
           </div>
           {(() => {
             const edgeTicks = getEdgeMinMaxLabels(
@@ -395,7 +416,7 @@ export const BudgetPacingMeterCard: React.FC<CardProps> = ({
                 <ResponsiveContainer width="100%" height="100%" debounce={60}>
                   <AreaChart data={pacingData} margin={NORDIC_AREA_CHART_MARGIN}>
                     <XAxis dataKey="day" tick={{ fill: 'var(--pf-ink-muted)', fontSize: 10 }} axisLine={false} tickLine={false} />
-                    <YAxis hide padding={NORDIC_AREA_YAXIS_PADDING} />
+                    <YAxis hide domain={[0, 'auto']} padding={NORDIC_AREA_YAXIS_PADDING} />
                     <Tooltip cursor={NORDIC_AREA_CURSOR} content={<CustomTooltip prefix="$" />} />
                     <Area type="monotone" dataKey="budget" name="Budget Pace" stroke="var(--pf-ink-muted)" strokeWidth={CARD_DESIGN_RULES.areaChart.secondaryStrokeWidthPx} strokeDasharray="3 3" fill="transparent" dot={false} isAnimationActive={false} />
                     <Area type="monotone" dataKey="spend" name="Actual Spend" stroke={spendColor} strokeWidth={CARD_DESIGN_RULES.areaChart.primaryStrokeWidthPx} fill={spendColor} fillOpacity={CARD_DESIGN_RULES.areaChart.gradientTopOpacity} dot={false} activeDot={getNordicActiveDot(spendColor)} isAnimationActive={false} />

@@ -834,43 +834,81 @@ const SpendTrendOverlaysCard: React.FC<{
 
         {!isH1 && (
           spotlightCategory ? (
-            <div className={clsx("flex items-center gap-1.5 text-[11px] @card-std:text-xs min-w-0 flex-wrap", THEME.textSecondary)}>
-              <span className="inline-flex items-center gap-1.5 font-medium text-[var(--pf-ink)] truncate">
+            <div
+              data-chart-delta-placement={CARD_DESIGN_RULES.areaChart.deltaPlacement}
+              className={clsx(
+                "flex items-baseline justify-start flex-wrap tabular-nums min-w-0",
+                CARD_DESIGN_RULES.areaChart.deltaGapClass
+              )}
+            >
+              <CurrencyDisplay
+                value={Math.round(spotlightTotal)}
+                showCents={false}
+                instant
+                className={clsx(getKpiHeroSizeClass(cardHeight), "font-semibold text-[var(--pf-ink)] leading-none shrink-0")}
+              />
+              <span className="inline-flex items-center gap-1.5 text-[11px] sm:text-xs font-medium text-[var(--pf-ink-sec)] min-w-0 truncate leading-none">
                 <span
                   className="w-2 h-2 rounded-full shrink-0"
                   style={{ backgroundColor: spotlightColor }}
                 />
-                <span>{getShortCategoryLabel(spotlightCategory)}:</span>
-                <span className="tabular-nums">${Math.round(spotlightTotal).toLocaleString()}</span>
-              </span>
-              <span className="tabular-nums text-[var(--pf-ink-muted)] shrink-0">
-                (${Math.round(spotlightAvg).toLocaleString()} / mo)
+                <span className="truncate">
+                  {getShortCategoryLabel(spotlightCategory)} · ${Math.round(spotlightAvg).toLocaleString()}/mo
+                </span>
               </span>
               <button
                 type="button"
                 onClick={() => setSpotlightCategory(null)}
-                className="text-[11px] text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] underline underline-offset-2 cursor-pointer shrink-0"
+                className="text-[11px] sm:text-xs font-medium text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] underline underline-offset-2 cursor-pointer shrink-0 leading-none"
               >
                 Reset
               </button>
             </div>
           ) : activeMonthRow ? (
-            <p className="text-[11px] @card-std:text-xs truncate tabular-nums text-[var(--pf-ink-muted)]">
-              <span className="font-semibold text-[var(--pf-ink)]">
-                {activeMonthRow.month}: ${Math.round(Number(activeMonthRow.current) || 0).toLocaleString()}
-              </span>
-              {' · '}
-              {(activeMonthRow.rankedCategories || []).length} {(activeMonthRow.rankedCategories || []).length === 1 ? 'cat' : 'cats'}
-              {(activeMonthRow.rankedCategories || []).length > CARD_DESIGN_RULES.spendingTrendChart.topCategoryCount && (
-                <span className="text-[var(--pf-pos-ink)]">
-                  {' · +'}{(activeMonthRow.rankedCategories || []).length - CARD_DESIGN_RULES.spendingTrendChart.topCategoryCount} expanded
-                </span>
+            <div
+              data-chart-delta-placement={CARD_DESIGN_RULES.areaChart.deltaPlacement}
+              className={clsx(
+                "flex items-baseline justify-start flex-wrap tabular-nums min-w-0",
+                CARD_DESIGN_RULES.areaChart.deltaGapClass
               )}
-            </p>
+            >
+              <CurrencyDisplay
+                value={Math.round(Number(activeMonthRow.current) || 0)}
+                showCents={false}
+                instant
+                className={clsx(getKpiHeroSizeClass(cardHeight), "font-semibold text-[var(--pf-ink)] leading-none shrink-0")}
+              />
+              <span className="text-[11px] sm:text-xs font-medium text-[var(--pf-ink-sec)] truncate leading-none">
+                {activeMonthRow.month} · {(activeMonthRow.rankedCategories || []).length}{' '}
+                {(activeMonthRow.rankedCategories || []).length === 1 ? 'cat' : 'cats'}
+                {(activeMonthRow.rankedCategories || []).length > CARD_DESIGN_RULES.spendingTrendChart.topCategoryCount && (
+                  <span className="text-[var(--pf-pos-ink)]">
+                    {' · +'}{(activeMonthRow.rankedCategories || []).length - CARD_DESIGN_RULES.spendingTrendChart.topCategoryCount} expanded
+                  </span>
+                )}
+              </span>
+            </div>
           ) : (
-            <p className="text-[11px] @card-std:text-xs truncate tabular-nums text-[var(--pf-ink-muted)]">
-              Average: <span className="font-semibold text-[var(--pf-ink)]">${Math.round(props.avgMonthlySpend).toLocaleString()}</span> / mo
-            </p>
+            <div
+              data-chart-delta-placement={CARD_DESIGN_RULES.areaChart.deltaPlacement}
+              className={clsx(
+                "flex items-baseline justify-start flex-wrap tabular-nums min-w-0",
+                CARD_DESIGN_RULES.areaChart.deltaGapClass
+              )}
+            >
+              <span className="inline-flex items-baseline min-w-0 shrink-0">
+                <CurrencyDisplay
+                  value={Math.round(props.avgMonthlySpend)}
+                  showCents={false}
+                  animate
+                  className={clsx(getKpiHeroSizeClass(cardHeight), "font-semibold text-[var(--pf-ink)] leading-none")}
+                />
+                <span className="text-xs font-medium text-[var(--pf-ink-muted)] ml-0.5 leading-none">/mo</span>
+              </span>
+              <span className="text-[11px] sm:text-xs font-medium text-[var(--pf-ink-muted)] truncate leading-none">
+                avg monthly spend
+              </span>
+            </div>
           )
         )}
       </div>
@@ -2752,9 +2790,9 @@ const PayrollEarnerInflowsCard: React.FC<{
       {/* Band 1: Single-line Header */}
       <div className="h-5 sm:h-6 flex items-center justify-between gap-1.5 sm:gap-2 shrink-0 min-w-0">
         <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1">
-          <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] flex items-center justify-center shrink-0">
-            <Briefcase className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[var(--pf-ink-muted)]" />
-          </div>
+          <CardIconBadge height={isH1 ? 1 : 2}>
+            <Briefcase className="w-3.5 h-3.5" />
+          </CardIconBadge>
           <h2 className={getCardHeaderTitleClass(isH1 ? 1 : 2)}>
             {cardTitle}
           </h2>
@@ -2772,8 +2810,11 @@ const PayrollEarnerInflowsCard: React.FC<{
         </span>
       </div>
 
-      {/* Band 2: Hero Salary & Live Header Scrub Readout (Option A — zero floating tooltip overlap) */}
-      <div className={clsx(amountOffset, "flex items-baseline justify-between gap-2 min-w-0 shrink-0")}>
+      {/* Band 2: Hero Salary & Live Inline Header Scrub Readout (Option A — zero floating tooltip overlap) */}
+      <div
+        data-chart-delta-placement={CARD_DESIGN_RULES.areaChart.deltaPlacement}
+        className={clsx(amountOffset, "flex items-baseline justify-start flex-wrap min-w-0 shrink-0", CARD_DESIGN_RULES.areaChart.deltaGapClass)}
+      >
         <div className="inline-flex items-baseline min-w-0">
           {activeDatum ? (
             <CurrencyDisplay
@@ -2800,7 +2841,7 @@ const PayrollEarnerInflowsCard: React.FC<{
 
         {activeDatum ? (
           <span
-            className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] sm:text-xs font-semibold tabular-nums shrink-0 whitespace-nowrap transition-opacity duration-150"
+            className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] sm:text-xs font-semibold tabular-nums shrink-0 whitespace-nowrap transition-opacity duration-150 self-center"
             style={{ backgroundColor: pillBg, color: pillInk }}
           >
             <span
@@ -2810,7 +2851,7 @@ const PayrollEarnerInflowsCard: React.FC<{
             {activeDatum.fullLabel}
           </span>
         ) : (
-          <span className={clsx("hidden @card-std:inline text-[11px] sm:text-xs font-medium tabular-nums truncate shrink-0", textAccent)}>
+          <span className={clsx("hidden @card-std:inline text-[11px] sm:text-xs font-medium tabular-nums truncate shrink-0 leading-none", textAccent)}>
             +${ytdAmount.toLocaleString(undefined, { maximumFractionDigits: 0 })} YTD
           </span>
         )}
