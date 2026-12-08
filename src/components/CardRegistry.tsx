@@ -3234,6 +3234,7 @@ export function renderCardComponent(
             { label: 'Debt', amount: liabVal, displayValue: liabVal > 0 ? `-${fmtShort(liabVal)}` : '$0', colorToken: 'var(--pf-neg)' },
           ]}
           ledgerRows={rawBuckets}
+          breakdownUnitLabel="buckets"
           isEditMode={props.isEditMode}
         />
       );
@@ -3297,6 +3298,7 @@ export function renderCardComponent(
             { label: 'Checking', amount: checkingTotal, displayValue: fmtShort(checkingTotal), colorToken: 'var(--pf-accent)' },
           ]}
           ledgerRows={sortedCash}
+          pieCenterLabel={getTitle('ov_stat_cash', 'Cash Balance') === 'Cash Balance' ? 'Total Cash' : undefined}
           isEditMode={props.isEditMode}
         />
       );

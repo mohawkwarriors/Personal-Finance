@@ -4,6 +4,7 @@ import {
   CARD_DESIGN_RULES,
   STANDARD_TREND_TIMEFRAME_OPTIONS,
   getCardHeaderTitleClass,
+  shouldRenderCategoryPieChart,
   type DynamicTrendTimeframe,
   getDynamicTrendTimeframeOptions,
 } from '../../cardDesignRules';
@@ -21,7 +22,8 @@ import {
 } from '../../layoutConfig';
 import { CurrencyDisplay } from '../CurrencyDisplay';
 import { SegmentedPillControl } from '../SegmentedPillControl';
-import { CardSegmentedBar, ChartPeriodDelta } from '../cards/CardPrimitives';
+import { CardIconBadge, CardSegmentedBar, ChartPeriodDelta } from '../cards/CardPrimitives';
+import { CardCategoryBreakdown, CategoryBreakdownItem } from '../cards/CardCategoryBreakdown';
 import {
   AccountSnapshotPoint,
   buildRealBalanceSparklineSeries,
@@ -77,7 +79,14 @@ export interface WealthStatTelemetryCardProps {
   ledgerRows: TelemetryLedgerRow[];
   /** Semantic theme CSS token for the positive sparkline stroke (defaults to 'var(--pf-pos)') */
   accentColorToken?: string;
+  /** Unit noun displayed in donut center sub-caption (e.g. 'accounts' | 'buckets') */
+  breakdownUnitLabel?: string;
+  /** Optional short label inside the donut ring when card title would clip (defaults to title) */
+  pieCenterLabel?: string;
 }
+
+const NORDIC_SLICE_PALETTE_BLUE = ['#5C9CE6', '#64B88E', '#9B82C9', '#D9A760', '#4FA8A6', '#E07A70', '#7C85C9', '#C88B6E'] as const;
+const NORDIC_SLICE_PALETTE_SAGE = ['#64B88E', '#5C9CE6', '#9B82C9', '#D9A760', '#4FA8A6', '#E07A70', '#7C85C9', '#C88B6E'] as const;
 
 type SparkTimeframe = DynamicTrendTimeframe;
 
@@ -173,6 +182,8 @@ export const WealthStatTelemetryCard: React.FC<WealthStatTelemetryCardProps> = R
     splitPair,
     ledgerRows,
     accentColorToken = 'var(--pf-pos)',
+    breakdownUnitLabel = 'accounts',
+    pieCenterLabel,
   }) {
     const defaultColorId = accentTokenToGraphColorId(accentColorToken);
     const { cssColor: customCssColor, isCustomized: isCustomChartColor } = useChartColor(
@@ -217,6 +228,54 @@ export const WealthStatTelemetryCard: React.FC<WealthStatTelemetryCardProps> = R
       : (tf === '9M' ? '1Y' : tf);
 
     const chartReplayWave = useChartReplayWave(effectiveTf);
+
+    const { pieBreakdownItems, pieTotal, pieCount } = useMemo(() => {
+      const positiveRows = ledgerRows.filter(
+        (row) => Number.isFinite(Number(row.amount)) && Number(row.amount) > 0
+      );
+      const basePalette =
+        accentColorToken === 'var(--pf-accent)' ? NORDIC_SLICE_PALETTE_BLUE : NORDIC_SLICE_PALETTE_SAGE;
+      const palette = isCustomChartColor
+        ? [customCssColor, ...basePalette.filter((c) => c.toLowerCase() !== customCssColor.toLowerCase())]
+        : basePalette;
+      const fmtFull = (amt: number) =>
+        `$${Math.abs(amt).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+      const capped = positiveRows.length > 5 ? positiveRows.slice(0, 4) : positiveRows;
+      const items: CategoryBreakdownItem[] = capped.map((row, idx) => ({
+        id: row.id,
+        label: row.name,
+        value: Number(row.amount),
+        color: palette[idx % palette.length],
+        formattedValue: fmtFull(Number(row.amount)),
+        centerFormattedValue: formatCompactMoney(Number(row.amount)),
+      }));
+
+      if (positiveRows.length > 5) {
+        const otherSum = positiveRows.slice(4).reduce((s, r) => s + Number(r.amount), 0);
+        if (otherSum > 0) {
+          items.push({
+            id: `${cardId}_other`,
+            label: 'Other',
+            value: otherSum,
+            color: 'var(--pf-bar-other)',
+            formattedValue: fmtFull(otherSum),
+            centerFormattedValue: formatCompactMoney(otherSum),
+          });
+        }
+      }
+
+      const totalAmt = positiveRows.reduce((s, r) => s + Number(r.amount), 0);
+      return {
+        pieBreakdownItems: items,
+        pieTotal: totalAmt,
+        pieCount: positiveRows.length,
+      };
+    }, [accentColorToken, cardId, customCssColor, isCustomChartColor, ledgerRows]);
+
+    const usePieMode =
+      Boolean(CARD_DESIGN_RULES.categoryBreakdown.promoteWealthTelemetryToPieAtMinHeight) &&
+      shouldRenderCategoryPieChart(cardHeight, pieBreakdownItems.length);
 
     // Build strictly real, zero-fabrication historical curve from snapshots + transactions
     const {
@@ -304,7 +363,7 @@ export const WealthStatTelemetryCard: React.FC<WealthStatTelemetryCardProps> = R
         isRealData: true,
         spanLabel: realSeries.spanLabel,
       };
-    }, [baselineOffset, reconstructFromTransactions, snapshots, tf, transactions, value]);
+    }, [baselineOffset, effectiveTf, reconstructFromTransactions, snapshots, transactions, value]);
 
     const updateSparkIndexFromClientX = useCallback(
       (clientX: number, el: HTMLElement) => {
@@ -334,9 +393,9 @@ export const WealthStatTelemetryCard: React.FC<WealthStatTelemetryCardProps> = R
       return (
         <div key={cardId} className={clsx('w-full h-full flex flex-col select-text', padding)}>
           <div className="h-5 sm:h-6 flex items-center gap-1.5 sm:gap-2 min-w-0 shrink-0">
-            <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] flex items-center justify-center shrink-0">
+            <CardIconBadge height={cardHeight}>
               {icon}
-            </div>
+            </CardIconBadge>
             <h2 className={getCardHeaderTitleClass(cardHeight)}>
               {title}
             </h2>
@@ -381,15 +440,19 @@ export const WealthStatTelemetryCard: React.FC<WealthStatTelemetryCardProps> = R
     return (
       <div
         key={cardId}
-        className={clsx('w-full h-full flex flex-col justify-between select-text min-w-0', padding)}
+        className={clsx(
+          'w-full h-full flex flex-col justify-between select-text min-w-0',
+          usePieMode && 'overflow-hidden',
+          padding
+        )}
       >
         {/* Band 1 & Band 2: Canonical Top-Left Header + Hero & Real Period Gain / Hover Readout */}
         <div className="shrink-0 min-w-0">
-          <div className="min-h-8 sm:min-h-7 flex items-center justify-between gap-2 min-w-0">
+          <div className={clsx('flex items-center justify-between gap-2 min-w-0', usePieMode ? 'min-h-6' : 'min-h-8 sm:min-h-7')}>
             <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1">
-              <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] flex items-center justify-center shrink-0">
+              <CardIconBadge height={cardHeight}>
                 {icon}
-              </div>
+              </CardIconBadge>
               <h2 className={getCardHeaderTitleClass(cardHeight)}>
                 {title}
               </h2>
@@ -403,19 +466,21 @@ export const WealthStatTelemetryCard: React.FC<WealthStatTelemetryCardProps> = R
               )}
             </div>
 
-            {/* Uniform Option D Timeframe Slider matched to sparkline stroke color */}
-            <div className={clsx('shrink-0', isSmall ? 'hidden @card-std:inline-flex' : 'inline-flex')}>
-              <SegmentedPillControl
-                options={tfOptions}
-                value={effectiveTf}
-                onChange={(opt) => {
-                  setTf(opt);
-                  setHoverIdx(null);
-                }}
-                accentColor={strokeToken}
-                ariaLabel={`${title} timeframe`}
-              />
-            </div>
+            {/* Uniform Option D Timeframe Slider matched to sparkline stroke color (sparkline mode only) */}
+            {!usePieMode && (
+              <div className={clsx('shrink-0', isSmall ? 'hidden @card-std:inline-flex' : 'inline-flex')}>
+                <SegmentedPillControl
+                  options={tfOptions}
+                  value={effectiveTf}
+                  onChange={(opt) => {
+                    setTf(opt);
+                    setHoverIdx(null);
+                  }}
+                  accentColor={strokeToken}
+                  ariaLabel={`${title} timeframe`}
+                />
+              </div>
+            )}
           </div>
 
           <div
@@ -453,225 +518,242 @@ export const WealthStatTelemetryCard: React.FC<WealthStatTelemetryCardProps> = R
           </div>
         </div>
 
-        {/* Band 3: Option A Trajectory Sparkline (Strictly Real Data + Pointer/Touch Scrubbing + True Circular Pin) */}
-        <div
-          data-chart-wave={chartReplayWave}
-          onPointerDown={handleSparkPointer}
-          onPointerMove={handleSparkPointer}
-          onPointerUp={handleSparkLeave}
-          onPointerCancel={handleSparkLeave}
-          onPointerLeave={handleSparkLeave}
-          className={clsx(
-            'w-full relative min-w-0 touch-pan-y select-none',
-            isRealData && 'cursor-crosshair',
-            showTightH2
-              ? isSmall
-                ? 'h-9 md:h-7 xl:h-9 my-0.5 shrink-0'
-                : 'h-9 my-0.5 shrink-0'
-              : isH2
-                ? 'h-12 my-1 shrink-0'
-                : 'h-14 my-1.5 shrink-0'
-          )}
-        >
-          <svg
-            viewBox="0 0 420 56"
-            preserveAspectRatio="none"
-            className="w-full h-full overflow-visible pointer-events-none block"
-            aria-hidden="true"
-          >
-            <defs>
-              <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
-                <stop
-                  offset="0%"
-                  style={{
-                    stopColor: strokeToken,
-                    stopOpacity: isRealData ? CARD_DESIGN_RULES.areaChart.gradientTopOpacity : 0.06,
-                  }}
-                />
-                <stop
-                  offset="100%"
-                  style={{
-                    stopColor: strokeToken,
-                    stopOpacity: CARD_DESIGN_RULES.areaChart.gradientBottomOpacity,
-                  }}
-                />
-              </linearGradient>
-            </defs>
-            <g className="pf-sankey-flow">
-              {areaPath && <path d={areaPath} fill={`url(#${gradId})`} />}
-              {linePath && (
-                <path
-                  d={linePath}
-                  fill="none"
-                  style={{ stroke: strokeToken }}
-                  strokeWidth={isRealData ? CARD_DESIGN_RULES.areaChart.primaryStrokeWidthPx : CARD_DESIGN_RULES.areaChart.secondaryStrokeWidthPx}
-                  strokeDasharray={isRealData ? undefined : '4 4'}
-                  strokeOpacity={isRealData ? 1 : 0.55}
-                  strokeLinecap="round"
-                  vectorEffect="non-scaling-stroke"
-                />
-              )}
-            </g>
-          </svg>
-
-          {/* Hairline Vertical Scrub Guide (rendered outside stretched SVG so dash spacing stays uniform) */}
-          {hoveredCoord && (
-            <div
-              aria-hidden="true"
-              style={{ left: `${activePinLeftPct}%` }}
-              className="pointer-events-none absolute top-1 bottom-0.5 border-l border-dashed border-[var(--pf-border-strong)]"
-            />
-          )}
-
-          {/* True 1:1 Circular Endpoint / Active Scrub Pin (7px solid ink core + 2px surface halo, identical to Recharts getNordicActiveDot) */}
-          <div
-            aria-hidden="true"
-            style={{
-              left: `${activePinLeftPct}%`,
-              top: `${activePinTopPct}%`,
-              backgroundColor: strokeToken,
-            }}
-            className={clsx(
-              'pointer-events-none absolute rounded-full -translate-x-1/2 -translate-y-1/2 ring-2 ring-[var(--pf-surface)] transition-[width,height] duration-150',
-              hoveredCoord ? 'w-[7px] h-[7px]' : 'w-1.5 h-1.5'
-            )}
-          />
-
-          {/* Option D Whisper Date Chip anchored cleanly at bottom of crosshair during scrub */}
-          {hoveredPoint && hoveredCoord && (
-            <div
-              aria-hidden="true"
-              style={{ left: `${Math.max(10, Math.min(90, activePinLeftPct))}%` }}
-              className="pointer-events-none absolute -bottom-0.5 -translate-x-1/2 px-1.5 py-0.5 rounded-[4px] bg-[var(--pf-surface)] border border-[var(--pf-border)] text-[9.5px] leading-none font-medium tabular-nums text-[var(--pf-ink-muted)] shadow-sm whitespace-nowrap"
-            >
-              {hoveredPoint.label}
-            </div>
-          )}
-        </div>
-
-        {/* Band 4: Canonical Segmented Allocation Bar + 2-Item Legend */}
-        <div
-          className={clsx(
-            'border-t border-[var(--pf-border)] shrink-0 min-w-0',
-            showTightH2 ? 'pt-1.5 space-y-1.5' : 'pt-2.5 space-y-2'
-          )}
-        >
-          <CardSegmentedBar
-            items={[
-              ...(absLeft > 0
-                ? [
-                    {
-                      id: 'left',
-                      pct: exactLeftPct,
-                      color: leftBucket.colorToken,
-                      title: `${leftBucket.label}: ${leftBucket.displayValue ?? formatCompactMoney(leftBucket.amount)} (${displayLeftPct}%)`,
-                    },
-                  ]
-                : []),
-              ...(absRight > 0
-                ? [
-                    {
-                      id: 'right',
-                      pct: exactRightPct,
-                      color: rightBucket.colorToken,
-                      title: `${rightBucket.label}: ${rightBucket.displayValue ?? formatCompactMoney(rightBucket.amount)} (${displayRightPct}%)`,
-                    },
-                  ]
-                : []),
-            ]}
+        {/* Option A (H3/H4 with >= 2 positive accounts/buckets): Interactive Donut Breakdown + Account Legend */}
+        {usePieMode ? (
+          <CardCategoryBreakdown
+            items={pieBreakdownItems}
+            total={pieTotal}
+            height={cardHeight}
+            width={cardWidth}
             density={layoutDensity}
-            size="standard"
-            ariaLabel={`${title} allocation split`}
+            centerLabel={pieCenterLabel ?? title}
+            centerSublabel={`${pieCount} ${breakdownUnitLabel}`}
+            formatValue={formatCompactMoney}
+            className="mt-1"
           />
-
-          <div className="flex items-center justify-between gap-2 text-[11px] sm:text-xs tabular-nums min-w-0">
+        ) : (
+          <>
+            {/* Band 3: Option A Trajectory Sparkline (Strictly Real Data + Pointer/Touch Scrubbing + True Circular Pin) */}
             <div
+              data-chart-wave={chartReplayWave}
+              onPointerDown={handleSparkPointer}
+              onPointerMove={handleSparkPointer}
+              onPointerUp={handleSparkLeave}
+              onPointerCancel={handleSparkLeave}
+              onPointerLeave={handleSparkLeave}
               className={clsx(
-                'flex min-w-0',
-                isSmall
-                  ? 'flex-row items-center gap-1.5 md:flex-col md:items-start md:gap-0.5 xl:flex-row xl:items-center xl:gap-1.5'
-                  : 'flex-row items-center gap-1.5'
+                'w-full relative min-w-0 touch-pan-y select-none',
+                isRealData && 'cursor-crosshair',
+                showTightH2
+                  ? isSmall
+                    ? 'h-9 md:h-7 xl:h-9 my-0.5 shrink-0'
+                    : 'h-9 my-0.5 shrink-0'
+                  : isH2
+                    ? 'h-12 my-1 shrink-0'
+                    : 'h-14 my-1.5 shrink-0'
               )}
             >
-              <div className="flex items-center gap-1.5 min-w-0 leading-tight">
-                <span
-                  className="w-2 h-2 rounded-full shrink-0"
-                  style={{ backgroundColor: leftBucket.colorToken }}
-                />
-                <span className="text-[var(--pf-ink-muted)] truncate">{leftBucket.label}</span>
-              </div>
-              <div className="flex items-baseline gap-1 shrink-0 leading-tight">
-                <span className="font-semibold text-[var(--pf-ink)] whitespace-nowrap">
-                  {leftBucket.displayValue ?? formatCompactMoney(leftBucket.amount)}
-                </span>
-                {splitSum > 0 && (
-                  <span className="text-[10px] sm:text-[11px] text-[var(--pf-ink-muted)]">
-                    {displayLeftPct}%
-                  </span>
-                )}
-              </div>
-            </div>
-
-            <div
-              className={clsx(
-                'flex min-w-0',
-                isSmall
-                  ? 'flex-row items-center gap-1.5 md:flex-col md:items-end md:gap-0.5 xl:flex-row xl:items-center xl:gap-1.5'
-                  : 'flex-row items-center gap-1.5'
-              )}
-            >
-              <div className="flex items-center gap-1.5 min-w-0 leading-tight">
-                <span
-                  className="w-2 h-2 rounded-full shrink-0"
-                  style={{ backgroundColor: rightBucket.colorToken }}
-                />
-                <span className="text-[var(--pf-ink-muted)] truncate">{rightBucket.label}</span>
-              </div>
-              <div className="flex items-baseline gap-1 shrink-0 leading-tight">
-                <span className="font-semibold text-[var(--pf-ink)] whitespace-nowrap">
-                  {rightBucket.displayValue ?? formatCompactMoney(rightBucket.amount)}
-                </span>
-                {splitSum > 0 && (
-                  <span className="text-[10px] sm:text-[11px] text-[var(--pf-ink-muted)]">
-                    {displayRightPct}%
-                  </span>
-                )}
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Band 5 (H3 & H4 Only): Hairline Account / Allocation Ledger (Zero Nested Scrolling) */}
-        {visibleRows.length > 0 && (
-          <div className="mt-2 pt-1.5 border-t border-[var(--pf-border)] divide-y divide-[var(--pf-border)]/70 shrink-0 min-w-0">
-            {visibleRows.map((row) => (
-              <div
-                key={row.id}
-                className={clsx(
-                  'flex items-center justify-between gap-2 text-[11px] sm:text-xs tabular-nums min-w-0',
-                  isCompact ? 'py-1' : 'py-1.5'
-                )}
+              <svg
+                viewBox="0 0 420 56"
+                preserveAspectRatio="none"
+                className="w-full h-full overflow-visible pointer-events-none block"
+                aria-hidden="true"
               >
-                <div className="flex items-center gap-1.5 min-w-0">
-                  {row.dotColor && (
-                    <span
-                      className="w-1.5 h-1.5 rounded-full shrink-0"
-                      style={{ backgroundColor: row.dotColor }}
+                <defs>
+                  <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
+                    <stop
+                      offset="0%"
+                      style={{
+                        stopColor: strokeToken,
+                        stopOpacity: isRealData ? CARD_DESIGN_RULES.areaChart.gradientTopOpacity : 0.06,
+                      }}
+                    />
+                    <stop
+                      offset="100%"
+                      style={{
+                        stopColor: strokeToken,
+                        stopOpacity: CARD_DESIGN_RULES.areaChart.gradientBottomOpacity,
+                      }}
+                    />
+                  </linearGradient>
+                </defs>
+                <g className="pf-sankey-flow">
+                  {areaPath && <path d={areaPath} fill={`url(#${gradId})`} />}
+                  {linePath && (
+                    <path
+                      d={linePath}
+                      fill="none"
+                      style={{ stroke: strokeToken }}
+                      strokeWidth={isRealData ? CARD_DESIGN_RULES.areaChart.primaryStrokeWidthPx : CARD_DESIGN_RULES.areaChart.secondaryStrokeWidthPx}
+                      strokeDasharray={isRealData ? undefined : '4 4'}
+                      strokeOpacity={isRealData ? 1 : 0.55}
+                      strokeLinecap="round"
+                      vectorEffect="non-scaling-stroke"
                     />
                   )}
-                  <span className="font-medium text-[var(--pf-ink-sec)] truncate">{row.name}</span>
-                  {row.sharePct !== undefined && (
-                    <span className="text-[10px] text-[var(--pf-ink-muted)] shrink-0">
-                      {Math.round(row.sharePct)}%
-                    </span>
-                  )}
+                </g>
+              </svg>
+
+              {/* Hairline Vertical Scrub Guide (rendered outside stretched SVG so dash spacing stays uniform) */}
+              {hoveredCoord && (
+                <div
+                  aria-hidden="true"
+                  style={{ left: `${activePinLeftPct}%` }}
+                  className="pointer-events-none absolute top-1 bottom-0.5 border-l border-dashed border-[var(--pf-border-strong)]"
+                />
+              )}
+
+              {/* True 1:1 Circular Endpoint / Active Scrub Pin (7px solid ink core + 2px surface halo, identical to Recharts getNordicActiveDot) */}
+              <div
+                aria-hidden="true"
+                style={{
+                  left: `${activePinLeftPct}%`,
+                  top: `${activePinTopPct}%`,
+                  backgroundColor: strokeToken,
+                }}
+                className={clsx(
+                  'pointer-events-none absolute rounded-full -translate-x-1/2 -translate-y-1/2 ring-2 ring-[var(--pf-surface)] transition-[width,height] duration-150',
+                  hoveredCoord ? 'w-[7px] h-[7px]' : 'w-1.5 h-1.5'
+                )}
+              />
+
+              {/* Option D Whisper Date Chip anchored cleanly at bottom of crosshair during scrub */}
+              {hoveredPoint && hoveredCoord && (
+                <div
+                  aria-hidden="true"
+                  style={{ left: `${Math.max(10, Math.min(90, activePinLeftPct))}%` }}
+                  className="pointer-events-none absolute -bottom-0.5 -translate-x-1/2 px-1.5 py-0.5 rounded-[4px] bg-[var(--pf-surface)] border border-[var(--pf-border)] text-[9.5px] leading-none font-medium tabular-nums text-[var(--pf-ink-muted)] shadow-sm whitespace-nowrap"
+                >
+                  {hoveredPoint.label}
                 </div>
-                <span className="font-semibold text-[var(--pf-ink)] shrink-0 whitespace-nowrap">
-                  ${Math.abs(row.amount).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                </span>
+              )}
+            </div>
+
+            {/* Band 4: Canonical Segmented Allocation Bar + 2-Item Legend */}
+            <div
+              className={clsx(
+                'border-t border-[var(--pf-border)] shrink-0 min-w-0',
+                showTightH2 ? 'pt-1.5 space-y-1.5' : 'pt-2.5 space-y-2'
+              )}
+            >
+              <CardSegmentedBar
+                items={[
+                  ...(absLeft > 0
+                    ? [
+                        {
+                          id: 'left',
+                          pct: exactLeftPct,
+                          color: leftBucket.colorToken,
+                          title: `${leftBucket.label}: ${leftBucket.displayValue ?? formatCompactMoney(leftBucket.amount)} (${displayLeftPct}%)`,
+                        },
+                      ]
+                    : []),
+                  ...(absRight > 0
+                    ? [
+                        {
+                          id: 'right',
+                          pct: exactRightPct,
+                          color: rightBucket.colorToken,
+                          title: `${rightBucket.label}: ${rightBucket.displayValue ?? formatCompactMoney(rightBucket.amount)} (${displayRightPct}%)`,
+                        },
+                      ]
+                    : []),
+                ]}
+                density={layoutDensity}
+                size="standard"
+                ariaLabel={`${title} allocation split`}
+              />
+
+              <div className="flex items-center justify-between gap-2 text-[11px] sm:text-xs tabular-nums min-w-0">
+                <div
+                  className={clsx(
+                    'flex min-w-0',
+                    isSmall
+                      ? 'flex-row items-center gap-1.5 md:flex-col md:items-start md:gap-0.5 xl:flex-row xl:items-center xl:gap-1.5'
+                      : 'flex-row items-center gap-1.5'
+                  )}
+                >
+                  <div className="flex items-center gap-1.5 min-w-0 leading-tight">
+                    <span
+                      className="w-2 h-2 rounded-full shrink-0"
+                      style={{ backgroundColor: leftBucket.colorToken }}
+                    />
+                    <span className="text-[var(--pf-ink-muted)] truncate">{leftBucket.label}</span>
+                  </div>
+                  <div className="flex items-baseline gap-1 shrink-0 leading-tight">
+                    <span className="font-semibold text-[var(--pf-ink)] whitespace-nowrap">
+                      {leftBucket.displayValue ?? formatCompactMoney(leftBucket.amount)}
+                    </span>
+                    {splitSum > 0 && (
+                      <span className="text-[10px] sm:text-[11px] text-[var(--pf-ink-muted)]">
+                        {displayLeftPct}%
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                <div
+                  className={clsx(
+                    'flex min-w-0',
+                    isSmall
+                      ? 'flex-row items-center gap-1.5 md:flex-col md:items-end md:gap-0.5 xl:flex-row xl:items-center xl:gap-1.5'
+                      : 'flex-row items-center gap-1.5'
+                  )}
+                >
+                  <div className="flex items-center gap-1.5 min-w-0 leading-tight">
+                    <span
+                      className="w-2 h-2 rounded-full shrink-0"
+                      style={{ backgroundColor: rightBucket.colorToken }}
+                    />
+                    <span className="text-[var(--pf-ink-muted)] truncate">{rightBucket.label}</span>
+                  </div>
+                  <div className="flex items-baseline gap-1 shrink-0 leading-tight">
+                    <span className="font-semibold text-[var(--pf-ink)] whitespace-nowrap">
+                      {rightBucket.displayValue ?? formatCompactMoney(rightBucket.amount)}
+                    </span>
+                    {splitSum > 0 && (
+                      <span className="text-[10px] sm:text-[11px] text-[var(--pf-ink-muted)]">
+                        {displayRightPct}%
+                      </span>
+                    )}
+                  </div>
+                </div>
               </div>
-            ))}
-          </div>
+            </div>
+
+            {/* Band 5 (H3 & H4 Only, <= 1 active category fallback): Hairline Account Ledger */}
+            {visibleRows.length > 0 && (
+              <div className="mt-2 pt-1.5 border-t border-[var(--pf-border)] divide-y divide-[var(--pf-border)]/70 shrink-0 min-w-0">
+                {visibleRows.map((row) => (
+                  <div
+                    key={row.id}
+                    className={clsx(
+                      'flex items-center justify-between gap-2 text-[11px] sm:text-xs tabular-nums min-w-0',
+                      isCompact ? 'py-1' : 'py-1.5'
+                    )}
+                  >
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      {row.dotColor && (
+                        <span
+                          className="w-1.5 h-1.5 rounded-full shrink-0"
+                          style={{ backgroundColor: row.dotColor }}
+                        />
+                      )}
+                      <span className="font-medium text-[var(--pf-ink-sec)] truncate">{row.name}</span>
+                      {row.sharePct !== undefined && (
+                        <span className="text-[10px] text-[var(--pf-ink-muted)] shrink-0">
+                          {Math.round(row.sharePct)}%
+                        </span>
+                      )}
+                    </div>
+                    <span className="font-semibold text-[var(--pf-ink)] shrink-0 whitespace-nowrap">
+                      ${Math.abs(row.amount).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </>
         )}
       </div>
     );

@@ -368,6 +368,17 @@ if (hasProportionalBarGeometry) {
       'Donut center labels in CardRegistry.tsx, CardCategoryBreakdown.tsx, and ZakatCalculatorCards.tsx must apply .pf-donut-center-label so mobile micro-font lifts never clip labels into the ring.'
     );
   }
+  if (
+    /promoteWealthTelemetryToPieAtMinHeight:\s*true/.test(rulesSrc) &&
+    (!wealthStatSrc.includes('<CardCategoryBreakdown') || !wealthStatSrc.includes('shouldRenderCategoryPieChart'))
+  ) {
+    addViolation(
+      wealthStatFile,
+      1,
+      'WEALTH_TELEMETRY_PIE_PROMOTION',
+      'CARD_DESIGN_RULES.categoryBreakdown.promoteWealthTelemetryToPieAtMinHeight is true; WealthStatTelemetryCard must promote H3/H4 breakdown views to <CardCategoryBreakdown> via shouldRenderCategoryPieChart().'
+    );
+  }
   const hasOwnerBadgeRule = /ownerBadge:\s*\{/.test(rulesSrc);
   if (hasOwnerBadgeRule) {
     const dynamicAccountFile = path.join(DYNAMIC_DIR, 'DynamicAccountCard.tsx');

@@ -19,6 +19,8 @@ export interface CategoryBreakdownItem {
   color: string;
   /** Optional formatted display value (defaults to smart compact currency) */
   formattedValue?: string;
+  /** Optional compact formatted value specifically for donut-hole hover readout */
+  centerFormattedValue?: string;
   /** Optional secondary line below value in bar mode (e.g. "Tgt 50%") */
   subLabel?: string;
   /** Optional value text color class */
@@ -221,7 +223,7 @@ export const CardCategoryBreakdown: React.FC<CardCategoryBreakdownProps> = ({
     };
 
     const centerDisplayValue = hoveredItem
-      ? `${valuePrefix}${hoveredItem.formattedValue ?? formatValue(hoveredItem.value)}`
+      ? `${valuePrefix}${hoveredItem.centerFormattedValue ?? hoveredItem.formattedValue ?? formatValue(hoveredItem.value)}`
       : `${valuePrefix}${formatValue(computedTotal)}`;
 
     const centerDisplaySub = hoveredItem
@@ -244,7 +246,7 @@ export const CardCategoryBreakdown: React.FC<CardCategoryBreakdownProps> = ({
         <div
           className={clsx(
             'min-w-0 overflow-hidden flex flex-col justify-center divide-y divide-[var(--pf-border)]',
-            isNarrowContainer ? 'w-full order-2 shrink-0' : 'w-1/2 h-full min-h-0 pr-1'
+            isNarrowContainer ? 'w-full order-2 shrink-0 border-t border-[var(--pf-border)] pt-1' : 'w-1/2 h-full min-h-0 pr-1'
           )}
         >
           {pieData.slice(0, maxLegendRows).map((entry) => {
@@ -294,7 +296,7 @@ export const CardCategoryBreakdown: React.FC<CardCategoryBreakdownProps> = ({
             isNarrowContainer
               ? (isH4
                   ? (isCompact ? 'w-full flex-1 min-h-[104px] max-h-[144px] order-1' : 'w-full flex-1 min-h-[156px] max-h-[184px] order-1')
-                  : (isCompact ? 'w-full flex-1 min-h-[84px] max-h-[116px] order-1' : 'w-full flex-1 min-h-[138px] max-h-[156px] order-1'))
+                  : (isCompact ? 'w-full flex-1 min-h-[84px] max-h-[116px] order-1' : 'w-full flex-1 min-h-[108px] max-h-[156px] order-1'))
               : (isH4 ? 'w-1/2 h-full min-h-[112px] shrink-0' : 'w-1/2 h-full min-h-[96px] shrink-0')
           )}
         >

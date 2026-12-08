@@ -169,10 +169,14 @@ export const CARD_DESIGN_RULES = {
 
   /**
    * Multi-category breakdown visualization rules (Total Assets, Total Liabilities,
-   * Liquidity Distribution, 50/30/20 Budget, Income Diversification, Paycheck Flow, etc.).
+   * Liquidity Distribution, 50/30/20 Budget, Income Diversification, Paycheck Flow,
+   * and Overview WealthStatTelemetryCard cards: Net Worth, Cash Balance, Investments, Retirement).
    * - `pieChartMinHeight: 3` (height > 2 -> H3 & H4) + `pieChartMinCategories: 2` (> 1 category):
    *   automatically promotes any multi-category breakdown card to an interactive Spending-style
-   *   donut pie chart with left hairline legend and center hover readout.
+   *   donut pie chart with hairline legend and center hover readout.
+   * - `promoteWealthTelemetryToPieAtMinHeight: true`: `WealthStatTelemetryCard` promotes H3/H4 cards
+   *   with >= 2 positive accounts/buckets to `<CardCategoryBreakdown>` donut pie mode while keeping H1
+   *   as a clean KPI tile and H2 as the compact sparkline + segmented bar.
    * - `alignLabelsToBarSegments: true`: at H2 (or when <= 1 category is active), aligns each
    *   category title + value directly to the horizontal center of its respective bar segment using
    *   proportional column tracks (with minimum readable pixel floor so narrow slices never collide).
@@ -180,6 +184,7 @@ export const CARD_DESIGN_RULES = {
   categoryBreakdown: {
     pieChartMinHeight: 3 as CardHeightUnit,
     pieChartMinCategories: 2,
+    promoteWealthTelemetryToPieAtMinHeight: true,
     alignLabelsToBarSegments: true,
     minSingleRowLabelPx: 76,
   },
