@@ -1,4 +1,5 @@
 import {
+  DedicatedAccountTaxMode,
   DetectedLiveIncomeStream,
   FinancialGoal,
   FundingBucket,
@@ -7,6 +8,7 @@ import {
   GoalsSimulationOutput,
   IncomeOwnerTag,
   LiveBaselineSnapshot,
+  LiveTaxableAccountSnapshot,
   LongTermTargetResult,
   ScenarioComparisonSeries,
   ScenarioPreset,
@@ -16,6 +18,7 @@ import {
 import {
   AccountClassificationMap,
   AccountOwnershipMap,
+  getAccountCategory,
   getAccountOwnership,
 } from './accountClassification';
 import { isTrueIncomeTransaction } from './transactionUtils';
@@ -84,6 +87,67 @@ export function computeMonthlyMortgagePI(
   if (r <= 0) return p / n;
   const factor = Math.pow(1 + r, n);
   return (p * r * factor) / (factor - 1);
+}
+
+export interface DedicatedAccountProjection {
+  startingGross: number;
+  totalContributions: number;
+  projectedGross: number;
+  projectedGrowth: number;
+  estimatedTax: number;
+  projectedNet: number;
+}
+
+/**
+ * Deterministic month-by-month compounding and tax estimator for a dedicated
+ * investment account (e.g. vested RSUs with cost basis, or unvested stock plans).
+ * Used identically inside simulateMonthlyCore and GoalEditorModal previews.
+ */
+export function projectDedicatedAccount(params: {
+  startingGross: number;
+  annualReturnPct: number;
+  taxMode: DedicatedAccountTaxMode;
+  costBasisPct: number;
+  taxRatePct: number;
+  annualContribution?: number;
+  months: number;
+}): DedicatedAccountProjection {
+  const safeStart = Math.max(0, Number(params.startingGross) || 0);
+  const safeMonths = Math.max(0, Math.round(Number(params.months) || 0));
+  const safeReturn = Math.max(-20, Number(params.annualReturnPct) || 0);
+  const monthlyRate = safeReturn / 100 / 12;
+  const monthlyContrib = Math.max(0, Number(params.annualContribution) || 0) / 12;
+  const basisFrac = Math.min(100, Math.max(0, Number(params.costBasisPct) || 0)) / 100;
+  const taxRate = Math.min(60, Math.max(0, Number(params.taxRatePct) || 0)) / 100;
+
+  let gross = safeStart;
+  let basis = params.taxMode === 'ordinary_income' ? 0 : safeStart * basisFrac;
+  let totalContributions = 0;
+
+  for (let m = 1; m <= safeMonths; m++) {
+    gross = Math.max(0, gross * (1 + monthlyRate));
+    if (monthlyContrib > 0) {
+      gross += monthlyContrib;
+      totalContributions += monthlyContrib;
+      if (params.taxMode === 'capital_gains') {
+        basis += monthlyContrib;
+      }
+    }
+  }
+
+  const taxableAmt = params.taxMode === 'ordinary_income' ? gross : Math.max(0, gross - basis);
+  const estimatedTax = taxableAmt * taxRate;
+  const projectedNet = Math.max(0, gross - estimatedTax);
+  const projectedGrowth = gross - safeStart - totalContributions;
+
+  return {
+    startingGross: safeStart,
+    totalContributions,
+    projectedGross: gross,
+    projectedGrowth,
+    estimatedTax,
+    projectedNet,
+  };
 }
 
 /**
@@ -296,6 +360,25 @@ export function deriveLiveBaselineSnapshot(params: DeriveLiveBaselineParams): Li
     fallbackMonthlyIncome: fallbackIncome,
   });
 
+  const liveTaxableAccounts: LiveTaxableAccountSnapshot[] = (accounts || [])
+    .filter((acc) => {
+      if (!acc || acc.id == null) return false;
+      const cat = getAccountCategory(acc, classifications);
+      return cat === 'investment_taxable' && (Number(acc.balance) || 0) > 0;
+    })
+    .map((acc) => {
+      const hay = `${acc.name || ''} ${acc.type || ''} ${acc.subtype || ''} ${acc.institution || acc.orgName || ''}`;
+      return {
+        id: String(acc.id),
+        name: String(acc.name || 'Investment Account'),
+        institution: String(acc.institution || acc.orgName || ''),
+        balance: Math.max(0, Number(acc.balance) || 0),
+        ownership: getAccountOwnership(acc, ownership),
+        isLikelyRsu: /\b(rsus?|espp|stock\s*plans?|equit(?:y|ies)|grants?|vest(?:ed|ing)?|shareworks|carta|morgan\s*stanley)\b/i.test(hay),
+      };
+    })
+    .sort((x, y) => y.balance - x.balance);
+
   const a = plan.assumptions;
   const liquidCash = a.liquidCashOverride !== null ? a.liquidCashOverride : liveLiquidCash;
   const taxableInvestments =
@@ -398,6 +481,7 @@ export function deriveLiveBaselineSnapshot(params: DeriveLiveBaselineParams): Li
     liveMonthlyRetirementContribution,
     liveRentalNetCashflow,
     liveDetectedStreams,
+    liveTaxableAccounts,
     liquidCash,
     taxableInvestments,
     retirementBalance,
@@ -421,6 +505,7 @@ interface InternalSimConfig {
   cashYieldAnnual: number;
   taxableReturnAnnual: number;
   retirementReturnAnnual: number;
+  returnRateShiftPct: number;
   inflationAnnual: number;
   incomeGrowthDeltaPct: number;
   collectTimeline: boolean;
@@ -575,12 +660,76 @@ function simulateMonthlyCore(
     })
     .filter((e) => e.startIdx > -9999);
 
-  // Prepare active goals sorted strictly by priority
+  // Prepare active goals sorted strictly by priority & carve out linked dedicated accounts (zero double-counting!)
+  interface DedicatedGoalLotState {
+    isLinked: boolean;
+    startingGross: number;
+    grossBalance: number;
+    costBasis: number;
+    totalContributions: number;
+    monthlyRate: number;
+    monthlyContribution: number;
+    taxMode: DedicatedAccountTaxMode;
+    taxRate: number;
+  }
+
+  const liveTaxableById = new Map<string, LiveTaxableAccountSnapshot>(
+    (baseline.liveTaxableAccounts || []).map((acc) => [acc.id, acc])
+  );
+  const remainingPctByAccountId = new Map<string, number>();
+
   const sortedGoals = [...plan.goals].sort((x, y) => x.priority - y.priority);
   const goalStates = sortedGoals.map((g) => {
     const req = computeGoalFundingRequirement(g, baseMonthlySpend0);
     const targetIdx = g.targetMode === 'fixed_date' ? monthKeyToOffset(g.targetDate, baseYear, baseMonthZeroIdx) : null;
     const isPastDue = Boolean(!g.completed && g.targetMode === 'fixed_date' && targetIdx !== null && targetIdx < 0);
+
+    const dedicatedLots: DedicatedGoalLotState[] = [];
+    if (!g.completed && Array.isArray(g.dedicatedAccounts) && g.dedicatedAccounts.length > 0) {
+      for (const d of g.dedicatedAccounts) {
+        const liveAcc = d.accountId ? liveTaxableById.get(d.accountId) : undefined;
+        let startGross = 0;
+        let isLinked = false;
+
+        if (liveAcc) {
+          const availPct = remainingPctByAccountId.get(liveAcc.id) ?? 100;
+          const grantedPct = Math.min(availPct, Math.max(0, Math.min(100, d.allocationPct)));
+          remainingPctByAccountId.set(liveAcc.id, Math.max(0, availPct - grantedPct));
+          startGross = liveAcc.balance * (grantedPct / 100);
+          isLinked = true;
+          const carve = Math.min(taxable, startGross);
+          taxable -= carve;
+        } else if (!d.accountId) {
+          startGross = Math.max(0, Number(d.manualBalance) || 0);
+          isLinked = false;
+        } else if (!baseline.hasLiveData && (d.manualBalance || 0) > 0) {
+          startGross =
+            Math.max(0, Number(d.manualBalance) || 0) *
+            (Math.min(100, Math.max(0, d.allocationPct)) / 100);
+          isLinked = false;
+        }
+
+        const baseReturnPct =
+          d.expectedReturnPct !== null && d.expectedReturnPct !== undefined
+            ? d.expectedReturnPct
+            : a.taxableReturnPct;
+        const effectiveReturnPct = Math.max(-20, baseReturnPct + cfg.returnRateShiftPct);
+        const basisFrac = Math.min(100, Math.max(0, Number(d.costBasisPct) || 0)) / 100;
+
+        dedicatedLots.push({
+          isLinked,
+          startingGross: startGross,
+          grossBalance: startGross,
+          costBasis: d.taxMode === 'ordinary_income' ? 0 : startGross * basisFrac,
+          totalContributions: 0,
+          monthlyRate: effectiveReturnPct / 100 / 12,
+          monthlyContribution: Math.max(0, Number(d.annualContribution) || 0) / 12,
+          taxMode: d.taxMode,
+          taxRate: Math.min(0.6, Math.max(0, (Number(d.taxRatePct) || 0) / 100)),
+        });
+      }
+    }
+
     return {
       goal: g,
       upfrontToday: req.upfront,
@@ -594,20 +743,144 @@ function simulateMonthlyCore(
       shortfallAtDate: 0,
       postSavingsRate: null as number | null,
       allocatedNow: 0,
+      dedicatedLots,
+      dedicatedStartingGross: 0,
+      dedicatedTaxNow: 0,
+      dedicatedNetNow: 0,
+      dedicatedTotalContributions: 0,
+      dedicatedProjectedGross: 0,
+      dedicatedProjectedGrowth: 0,
+      dedicatedEstimatedTax: 0,
+      dedicatedProjectedNet: 0,
+      dedicatedLeftoverGross: 0,
     };
   });
+
+  const evaluateDedicatedLots = (lots: DedicatedGoalLotState[]) => {
+    let gross = 0;
+    let tax = 0;
+    let startingGross = 0;
+    let totalContributions = 0;
+    for (const lot of lots) {
+      const lotTax =
+        lot.taxMode === 'ordinary_income'
+          ? lot.grossBalance * lot.taxRate
+          : Math.max(0, lot.grossBalance - lot.costBasis) * lot.taxRate;
+      gross += lot.grossBalance;
+      tax += lotTax;
+      startingGross += lot.startingGross;
+      totalContributions += lot.totalContributions;
+    }
+    return {
+      gross,
+      tax,
+      net: Math.max(0, gross - tax),
+      startingGross,
+      totalContributions,
+    };
+  };
+
+  const liquidateDedicatedLots = (lots: DedicatedGoalLotState[], amountNeeded: number) => {
+    const evalRes = evaluateDedicatedLots(lots);
+    const { gross, tax, net, startingGross, totalContributions } = evalRes;
+    const growthBeforeSale = gross - startingGross - totalContributions;
+
+    if (lots.length === 0 || (gross <= 0 && net <= 0)) {
+      return {
+        grossBeforeSale: 0,
+        growthBeforeSale: 0,
+        totalContributions: 0,
+        taxPaid: 0,
+        netPaid: 0,
+        leftoverGross: 0,
+      };
+    }
+
+    if (amountNeeded <= 0) {
+      for (const lot of lots) {
+        if (lot.isLinked) {
+          taxable += lot.grossBalance;
+        }
+        lot.grossBalance = 0;
+        lot.costBasis = 0;
+      }
+      return {
+        grossBeforeSale: gross,
+        growthBeforeSale,
+        totalContributions,
+        taxPaid: 0,
+        netPaid: 0,
+        leftoverGross: gross,
+      };
+    }
+
+    if (net >= amountNeeded && net > 0) {
+      const frac = Math.min(1, Math.max(0, amountNeeded / net));
+      const remFrac = 1 - frac;
+      const taxPaid = tax * frac;
+      const netPaid = amountNeeded;
+      const leftoverGross = gross * remFrac;
+
+      for (const lot of lots) {
+        const lotTax =
+          lot.taxMode === 'ordinary_income'
+            ? lot.grossBalance * lot.taxRate
+            : Math.max(0, lot.grossBalance - lot.costBasis) * lot.taxRate;
+        if (lot.isLinked) {
+          taxable += lot.grossBalance * remFrac;
+        } else {
+          taxable += Math.max(0, lot.grossBalance - lotTax) * remFrac;
+        }
+        lot.grossBalance = 0;
+        lot.costBasis = 0;
+      }
+
+      return {
+        grossBeforeSale: gross,
+        growthBeforeSale,
+        totalContributions,
+        taxPaid,
+        netPaid,
+        leftoverGross,
+      };
+    }
+
+    for (const lot of lots) {
+      lot.grossBalance = 0;
+      lot.costBasis = 0;
+    }
+
+    return {
+      grossBeforeSale: gross,
+      growthBeforeSale,
+      totalContributions,
+      taxPaid: tax,
+      netPaid: net,
+      leftoverGross: 0,
+    };
+  };
 
   // Priority Waterfall Allocation at Month 0 (zero double-counting!)
   {
     let freeCash = Math.max(0, cash - baseEmergencyFloor0);
     let freeTaxable = Math.max(0, taxable);
-    // First apply explicit dedicatedSaved earmarks (clamped to real funds)
+    // First credit ring-fenced dedicated investment accounts + explicit cash/taxable earmarks
     for (const gs of goalStates) {
       if (gs.completed) {
         gs.allocatedNow = gs.upfrontToday;
         continue;
       }
-      const earmark = Math.min(gs.upfrontToday, Math.max(0, gs.goal.dedicatedSaved || 0));
+      const dedNow = evaluateDedicatedLots(gs.dedicatedLots);
+      gs.dedicatedStartingGross = dedNow.startingGross;
+      gs.dedicatedTaxNow = dedNow.tax;
+      gs.dedicatedNetNow = dedNow.net;
+      gs.dedicatedProjectedGross = dedNow.startingGross;
+      gs.dedicatedEstimatedTax = dedNow.tax;
+      gs.dedicatedProjectedNet = dedNow.net;
+      gs.allocatedNow = Math.min(gs.upfrontToday, dedNow.net);
+
+      const remAfterDedicated = Math.max(0, gs.upfrontToday - gs.allocatedNow);
+      const earmark = Math.min(remAfterDedicated, Math.max(0, gs.goal.dedicatedSaved || 0));
       if (earmark > 0) {
         if (gs.goal.fundingBucket === 'cash') {
           const take = Math.min(freeCash, earmark);
@@ -660,8 +933,15 @@ function simulateMonthlyCore(
   let effectiveMonthlyIncome0 = 0;
   let effectiveMonthlyExpenses0 = 0;
   let effectiveMonthlySurplus0 = 0;
-  let finalInvestableAtTarget = cash + taxable + (lt.includeRetirement ? retirement : 0);
-  let finalTaxablePlusCashAtTarget = cash + taxable;
+  const initialLinkedDedicatedGross = goalStates.reduce((sum, gs) => {
+    if (gs.completed || gs.dedicatedLots.length === 0) return sum;
+    for (const lot of gs.dedicatedLots) {
+      if (lot.isLinked) sum += lot.grossBalance;
+    }
+    return sum;
+  }, 0);
+  let finalInvestableAtTarget = cash + taxable + initialLinkedDedicatedGross + (lt.includeRetirement ? retirement : 0);
+  let finalTaxablePlusCashAtTarget = cash + taxable + initialLinkedDedicatedGross;
   let earliestTargetCrossMonth: number | null = null;
 
   // Helper to disburse upfront amount from a funding bucket while preserving floor
@@ -769,6 +1049,21 @@ function simulateMonthlyCore(
       taxable *= 1 + taxRateM;
       retirement *= 1 + retRateM;
 
+      // Compound ring-fenced dedicated investment lots (RSUs / brokerage earmarks)
+      for (const gs of goalStates) {
+        if (gs.completed || gs.dedicatedLots.length === 0) continue;
+        for (const lot of gs.dedicatedLots) {
+          lot.grossBalance = Math.max(0, lot.grossBalance * (1 + lot.monthlyRate));
+          if (lot.monthlyContribution > 0) {
+            lot.grossBalance += lot.monthlyContribution;
+            lot.totalContributions += lot.monthlyContribution;
+            if (lot.taxMode === 'capital_gains') {
+              lot.costBasis += lot.monthlyContribution;
+            }
+          }
+        }
+      }
+
       if (monthlySurplus >= 0) {
         const retContrib = Math.min(monthlySurplus, Math.max(0, baseline.monthlyRetirementContribution));
         retirement += retContrib;
@@ -823,9 +1118,22 @@ function simulateMonthlyCore(
 
       if (g.targetMode === 'fixed_date' && gs.targetIdx !== null) {
         if (m === gs.targetIdx) {
-          const avail = getAvailableForBucket(g.fundingBucket, reserveFloorForGoal);
-          const shortfall = Math.max(0, upfrontNeed - avail);
-          disburseFromBucket(g.fundingBucket, upfrontNeed, reserveFloorForGoal);
+          const dedEval = evaluateDedicatedLots(gs.dedicatedLots);
+          const bucketAvail = getAvailableForBucket(g.fundingBucket, reserveFloorForGoal);
+          const totalAvail = dedEval.net + bucketAvail;
+          const shortfall = Math.max(0, upfrontNeed - totalAvail);
+          const liq = liquidateDedicatedLots(gs.dedicatedLots, upfrontNeed);
+          const remNeed = Math.max(0, upfrontNeed - liq.netPaid);
+          if (remNeed > 0) {
+            disburseFromBucket(g.fundingBucket, remNeed, reserveFloorForGoal);
+          }
+          gs.dedicatedTotalContributions = liq.totalContributions;
+          gs.dedicatedProjectedGross = liq.grossBeforeSale;
+          gs.dedicatedProjectedGrowth = liq.growthBeforeSale;
+          gs.dedicatedEstimatedTax = liq.taxPaid;
+          gs.dedicatedProjectedNet = liq.netPaid;
+          gs.dedicatedLeftoverGross = liq.leftoverGross;
+
           gs.completed = true;
           gs.completionMonth = m;
           gs.upfrontAtEvent = upfrontNeed;
@@ -855,11 +1163,23 @@ function simulateMonthlyCore(
           }
         }
       } else {
-        // Projected mode: only allow lower-priority projected goals after higher-priority incomplete projected goals?
-        // Evaluate strictly in priority order; break if a higher-priority projected goal is still unfunded so it isn't leapfrogged!
-        const avail = getAvailableForBucket(g.fundingBucket, reserveFloorForGoal);
-        if (avail >= upfrontNeed) {
-          disburseFromBucket(g.fundingBucket, upfrontNeed, reserveFloorForGoal);
+        // Projected mode: only allow lower-priority projected goals after higher-priority incomplete projected goals
+        const dedEval = evaluateDedicatedLots(gs.dedicatedLots);
+        const bucketAvail = getAvailableForBucket(g.fundingBucket, reserveFloorForGoal);
+        const totalAvail = dedEval.net + bucketAvail;
+        if (totalAvail >= upfrontNeed) {
+          const liq = liquidateDedicatedLots(gs.dedicatedLots, upfrontNeed);
+          const remNeed = Math.max(0, upfrontNeed - liq.netPaid);
+          if (remNeed > 0) {
+            disburseFromBucket(g.fundingBucket, remNeed, reserveFloorForGoal);
+          }
+          gs.dedicatedTotalContributions = liq.totalContributions;
+          gs.dedicatedProjectedGross = liq.grossBeforeSale;
+          gs.dedicatedProjectedGrowth = liq.growthBeforeSale;
+          gs.dedicatedEstimatedTax = liq.taxPaid;
+          gs.dedicatedProjectedNet = liq.netPaid;
+          gs.dedicatedLeftoverGross = liq.leftoverGross;
+
           gs.completed = true;
           gs.completionMonth = m;
           gs.upfrontAtEvent = upfrontNeed;
@@ -894,8 +1214,16 @@ function simulateMonthlyCore(
       }
     }
 
-    const totalInvestable = cash + taxable + (lt.includeRetirement ? retirement : 0);
-    const totalNetLiquid = cash + taxable;
+    const activeLinkedDedicatedGross = goalStates.reduce((sum, gs) => {
+      if (gs.completed || gs.dedicatedLots.length === 0) return sum;
+      for (const lot of gs.dedicatedLots) {
+        if (lot.isLinked) sum += lot.grossBalance;
+      }
+      return sum;
+    }, 0);
+    const effectiveTaxable = taxable + activeLinkedDedicatedGross;
+    const totalInvestable = cash + effectiveTaxable + (lt.includeRetirement ? retirement : 0);
+    const totalNetLiquid = cash + effectiveTaxable;
 
     if (m === targetMonthIndex) {
       finalInvestableAtTarget = totalInvestable;
@@ -932,11 +1260,11 @@ function simulateMonthlyCore(
           year: baseYear + Math.floor((baseMonthZeroIdx + m) / 12),
           age: Number((lt.currentAge + m / 12).toFixed(1)),
           cash,
-          taxable,
+          taxable: effectiveTaxable,
           retirement,
           totalInvestable,
           totalNetLiquid,
-          totalAllBuckets: cash + taxable + retirement,
+          totalAllBuckets: cash + effectiveTaxable + retirement,
           realTotalInvestable: totalInvestable * deflator,
           monthlyIncome,
           monthlyExpenses,
@@ -984,11 +1312,12 @@ function simulateMonthlyCore(
       }
     }
 
+    const dedicatedAccountsCount = Array.isArray(g.dedicatedAccounts) ? g.dedicatedAccounts.length : 0;
     const monthsForHorizonCheck =
       g.targetMode === 'fixed_date' ? gs.targetIdx : gs.completionMonth;
     const shortHorizonTaxableWarning = Boolean(
       !g.completed &&
-        (g.fundingBucket === 'taxable' || g.fundingBucket === 'blended') &&
+        (g.fundingBucket === 'taxable' || g.fundingBucket === 'blended' || dedicatedAccountsCount > 0) &&
         monthsForHorizonCheck !== null &&
         monthsForHorizonCheck >= 0 &&
         monthsForHorizonCheck < 36
@@ -1002,6 +1331,7 @@ function simulateMonthlyCore(
       category: g.category,
       priority: g.priority,
       targetMode: g.targetMode,
+      purchaseMode: g.purchaseMode,
       fundingBucket: g.fundingBucket,
       status,
       upfrontToday: gs.upfrontToday,
@@ -1021,6 +1351,15 @@ function simulateMonthlyCore(
       postCompletionMonthlyDelta: Number(g.postCompletionMonthlyDelta) || 0,
       postCompletionDeltaMonths: g.postCompletionDeltaMonths ?? null,
       postCompletionSavingsRatePct: gs.postSavingsRate,
+      dedicatedAccountsCount,
+      dedicatedStartingGross: gs.dedicatedStartingGross,
+      dedicatedNetNow: gs.dedicatedNetNow,
+      dedicatedTotalContributions: gs.dedicatedTotalContributions,
+      dedicatedProjectedGross: gs.dedicatedProjectedGross,
+      dedicatedProjectedGrowth: gs.dedicatedProjectedGrowth,
+      dedicatedEstimatedTax: gs.dedicatedEstimatedTax,
+      dedicatedProjectedNet: gs.dedicatedProjectedNet,
+      dedicatedLeftoverGross: gs.dedicatedLeftoverGross,
     };
   });
 
@@ -1048,15 +1387,16 @@ function buildEffectiveConfig(
 ): InternalSimConfig {
   const preset = PRESET_DELTAS[whatIf.preset] || PRESET_DELTAS.baseline;
   const a = plan.assumptions;
+  const returnRateShiftPct = preset.returnDelta + (whatIf.returnRateDeltaPct || 0);
 
   const cashYieldAnnual = Math.max(0, (a.cashYieldPct + preset.returnDelta * 0.25) / 100);
   const taxableReturnAnnual = Math.max(
     -0.05,
-    (a.taxableReturnPct + preset.returnDelta + whatIf.returnRateDeltaPct) / 100
+    (a.taxableReturnPct + returnRateShiftPct) / 100
   );
   const retirementReturnAnnual = Math.max(
     -0.05,
-    (a.retirementReturnPct + preset.returnDelta + whatIf.returnRateDeltaPct) / 100
+    (a.retirementReturnPct + returnRateShiftPct) / 100
   );
   const inflationAnnual = Math.max(
     0,
@@ -1075,6 +1415,7 @@ function buildEffectiveConfig(
     cashYieldAnnual,
     taxableReturnAnnual,
     retirementReturnAnnual,
+    returnRateShiftPct,
     inflationAnnual,
     incomeGrowthDeltaPct: preset.incomeGrowthDelta,
     collectTimeline,

@@ -347,7 +347,9 @@ export const GoalsNextMilestoneStatCard: React.FC<GoalsCardSharedProps> = ({
                 left={
                   nextGoal.shortfallAtDate > 1
                     ? `Short ${formatCompactMoney(nextGoal.shortfallAtDate)} · Add +${formatCompactMoney(nextGoal.requiredExtraMonthly)}/mo`
-                    : `${Math.round(nextGoal.progressPct)}% funded (${formatBucketTag(nextGoal.fundingBucket)})`
+                    : nextGoal.dedicatedAccountsCount > 0
+                      ? `${Math.round(nextGoal.progressPct)}% funded (${formatBucketTag(nextGoal.fundingBucket)} + ${nextGoal.dedicatedAccountsCount} Inv · est. ${formatCompactMoney(nextGoal.dedicatedProjectedNet)} net)`
+                      : `${Math.round(nextGoal.progressPct)}% funded (${formatBucketTag(nextGoal.fundingBucket)})`
                 }
               />
             </>
@@ -550,6 +552,19 @@ export const GoalsMilestoneRoadmapCard: React.FC<GoalsCardSharedProps> = ({
               <span className="hidden @card-std:inline-block text-[10px] px-1.5 py-0.5 rounded-[4px] bg-[var(--pf-surface)] border border-[var(--pf-border)] text-[var(--pf-ink-muted)] shrink-0">
                 {formatBucketTag(res.fundingBucket)}
               </span>
+              {res.purchaseMode === 'all_cash' && (
+                <span className="hidden @card-std:inline-block text-[10px] px-1.5 py-0.5 rounded-[4px] bg-[var(--pf-pos-bg)] border border-[var(--pf-pos)]/25 text-[var(--pf-pos-ink)] shrink-0 font-medium">
+                  All Cash
+                </span>
+              )}
+              {res.dedicatedAccountsCount > 0 && (
+                <span
+                  title={`Dedicated Investments (${res.dedicatedAccountsCount}): Start ${formatCompactMoney(res.dedicatedStartingGross)} · Growth ${formatCompactMoney(res.dedicatedProjectedGrowth, true)} · Tax -${formatCompactMoney(res.dedicatedEstimatedTax)} · Net ${formatCompactMoney(res.dedicatedProjectedNet)}`}
+                  className="hidden @card-std:inline-block text-[10px] px-1.5 py-0.5 rounded-[4px] bg-[var(--pf-accent-bg)] border border-[var(--pf-accent)]/25 text-[var(--pf-accent-ink)] shrink-0 font-medium tabular-nums"
+                >
+                  +{res.dedicatedAccountsCount} Inv
+                </span>
+              )}
               {res.shortHorizonTaxableWarning && (
                 <span
                   title="Under 3 years horizon funded via Taxable investments"
@@ -1503,6 +1518,8 @@ export const GoalsGoalBreakdownCard: React.FC<GoalsCardSharedProps> = ({
   onOpenAddGoal,
   onOpenEditGoal,
 }) => {
+  const [breakdownView, setBreakdownView] = useState<'costs' | 'funding'>('costs');
+
   const activeGoal = useMemo(() => {
     if (plan.goals.length === 0) return null;
     return plan.goals.find((g) => g.id === selectedGoalId) || plan.goals[0];
@@ -1512,6 +1529,10 @@ export const GoalsGoalBreakdownCard: React.FC<GoalsCardSharedProps> = ({
     if (!activeGoal) return null;
     return simulation.goalResults.find((r) => r.goalId === activeGoal.id) || null;
   }, [activeGoal, simulation.goalResults]);
+
+  const hasDedicated = Boolean(activeResult && activeResult.dedicatedAccountsCount > 0);
+  const effectiveBreakdownView: 'costs' | 'funding' =
+    breakdownView === 'funding' && hasDedicated ? 'funding' : 'costs';
 
   const breakdownItems: CategoryBreakdownItem[] = useMemo(() => {
     if (!activeGoal || !activeResult) return [];
@@ -1541,6 +1562,61 @@ export const GoalsGoalBreakdownCard: React.FC<GoalsCardSharedProps> = ({
     return items;
   }, [activeGoal, activeResult]);
 
+  const fundingBreakdownItems: CategoryBreakdownItem[] = useMemo(() => {
+    if (!activeGoal || !activeResult || activeResult.dedicatedAccountsCount === 0) return [];
+    const items: CategoryBreakdownItem[] = [];
+    const dedicatedUsed = Math.min(activeResult.upfrontAtEvent, activeResult.dedicatedProjectedNet);
+    const fromSavings = Math.max(0, activeResult.upfrontAtEvent - activeResult.dedicatedProjectedNet);
+    if (dedicatedUsed > 0) {
+      items.push({
+        id: 'ded_net',
+        label: 'Dedicated (After Tax)',
+        value: dedicatedUsed,
+        color: '#64B88E',
+        subLabel: 'After Tax',
+      });
+    }
+    if (fromSavings > 0) {
+      items.push({
+        id: 'bucket_gap',
+        label: `From ${formatBucketTag(activeGoal.fundingBucket)}`,
+        value: fromSavings,
+        color: '#5C9CE6',
+        subLabel: 'Savings',
+      });
+    }
+    if (activeResult.dedicatedEstimatedTax > 0) {
+      items.push({
+        id: 'ded_tax',
+        label: 'Est. Taxes Paid',
+        value: activeResult.dedicatedEstimatedTax,
+        color: '#D9A760',
+        subLabel: 'Tax Drag',
+      });
+    }
+    if (activeResult.dedicatedLeftoverGross > 1) {
+      items.push({
+        id: 'ded_leftover',
+        label: 'Kept Invested',
+        value: activeResult.dedicatedLeftoverGross,
+        color: '#9B82C9',
+        subLabel: 'Surplus',
+      });
+    }
+    return items;
+  }, [activeGoal, activeResult]);
+
+  const costCenterSublabel = useMemo(() => {
+    if (!activeGoal || !activeResult) return '';
+    const parts: string[] = [
+      activeResult.purchaseMode === 'all_cash' ? 'All Cash' : formatBucketTag(activeGoal.fundingBucket),
+    ];
+    if (activeResult.dedicatedAccountsCount > 0) {
+      parts.push(`+${activeResult.dedicatedAccountsCount} Inv`);
+    }
+    return parts.join(' · ');
+  }, [activeGoal, activeResult]);
+
   return (
     <CardFrame height={cardHeight} density={layoutDensity}>
       <CardHeader
@@ -1549,13 +1625,13 @@ export const GoalsGoalBreakdownCard: React.FC<GoalsCardSharedProps> = ({
         icon={<PieChartIcon className="w-3.5 h-3.5 text-[var(--pf-accent-ink)]" />}
         right={
           plan.goals.length > 0 && activeGoal ? (
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1.5 min-w-0">
               {plan.goals.length > 1 && (
                 <select
                   aria-label="Select goal to inspect"
                   value={activeGoal.id}
                   onChange={(e) => onSelectGoalId?.(e.target.value)}
-                  className="max-w-[130px] @card-std:max-w-[170px] h-[28px] px-3 rounded-full bg-[var(--pf-surface-alt)] border border-[var(--pf-border-strong)] text-[11px] font-medium text-[var(--pf-ink)] truncate cursor-pointer focus:outline-none focus:border-[var(--pf-accent)]"
+                  className="max-w-[92px] @card-std:max-w-[112px] @card-wide:max-w-[165px] h-[28px] px-2.5 @card-wide:px-3 rounded-full bg-[var(--pf-surface-alt)] border border-[var(--pf-border-strong)] text-[11px] font-medium text-[var(--pf-ink)] truncate cursor-pointer focus:outline-none focus:border-[var(--pf-accent)]"
                 >
                   {plan.goals.map((g) => (
                     <option key={g.id} value={g.id}>
@@ -1564,13 +1640,27 @@ export const GoalsGoalBreakdownCard: React.FC<GoalsCardSharedProps> = ({
                   ))}
                 </select>
               )}
+              {cardHeight > 1 && hasDedicated && (
+                <GraphToggleChip
+                  pressed={effectiveBreakdownView === 'funding'}
+                  tone="emerald"
+                  onClick={() => setBreakdownView((v) => (v === 'funding' ? 'costs' : 'funding'))}
+                  icon={<TrendingUp className="w-3 h-3" />}
+                  title="Toggle Cost Breakdown vs Dedicated Funding & Tax"
+                >
+                  <span className="hidden @card-wide:inline">Funding</span>
+                </GraphToggleChip>
+              )}
               <GraphToggleChip
                 pressed={false}
                 tone="blue"
                 onClick={() => onOpenEditGoal(activeGoal)}
                 icon={<Pencil className="w-3 h-3" />}
+                ariaLabel={`Edit ${activeGoal.title}`}
               >
-                <span className="hidden @card-std:inline">Edit</span>
+                <span className={plan.goals.length > 1 ? 'hidden @card-wide:inline' : 'hidden @card-std:inline'}>
+                  Edit
+                </span>
               </GraphToggleChip>
             </div>
           ) : undefined
@@ -1614,12 +1704,16 @@ export const GoalsGoalBreakdownCard: React.FC<GoalsCardSharedProps> = ({
         <>
           <div className="flex-1 min-h-0 mt-2 flex flex-col justify-center">
             <CardCategoryBreakdown
-              items={breakdownItems}
+              items={effectiveBreakdownView === 'funding' ? fundingBreakdownItems : breakdownItems}
               height={cardHeight}
               width={cardWidth}
               density={layoutDensity}
-              centerLabel={activeGoal.title}
-              centerSublabel={formatBucketTag(activeGoal.fundingBucket)}
+              centerLabel={effectiveBreakdownView === 'funding' ? 'Funding & Tax' : activeGoal.title}
+              centerSublabel={
+                effectiveBreakdownView === 'funding'
+                  ? `${activeResult.dedicatedAccountsCount} Dedicated`
+                  : costCenterSublabel
+              }
             />
           </div>
 
@@ -1627,35 +1721,61 @@ export const GoalsGoalBreakdownCard: React.FC<GoalsCardSharedProps> = ({
             className="mt-2 shrink-0 border-t border-[var(--pf-border)] pt-1.5"
             columns={3}
             compact
-            items={[
-              {
-                label: activeResult.targetMode === 'fixed_date' ? 'Target Date' : 'Projected ETA',
-                value:
-                  activeResult.status === 'unreachable'
-                    ? 'Needs Surplus'
-                    : formatMonthKeyLabel(activeResult.projectedCompletionMonth || activeResult.targetDate),
-              },
-              {
-                label: 'Post-Goal Flow',
-                value:
-                  activeResult.postCompletionMonthlyDelta !== 0
-                    ? `${formatCompactMoney(activeResult.postCompletionMonthlyDelta, true)}/mo`
-                    : 'No Change',
-                valueClassName:
-                  activeResult.postCompletionMonthlyDelta > 0
-                    ? 'text-[var(--pf-ochre-ink)]'
-                    : activeResult.postCompletionMonthlyDelta < 0
-                      ? 'text-[var(--pf-pos-ink)]'
-                      : 'text-[var(--pf-ink-sec)]',
-              },
-              {
-                label: 'Post-Goal Save %',
-                value:
-                  activeResult.postCompletionSavingsRatePct !== null
-                    ? `${activeResult.postCompletionSavingsRatePct.toFixed(0)}%`
-                    : `${simulation.effectiveSavingsRatePct.toFixed(0)}%`,
-              },
-            ]}
+            items={
+              effectiveBreakdownView === 'funding'
+                ? [
+                    {
+                      label: 'Est. Growth',
+                      value: formatCompactMoney(activeResult.dedicatedProjectedGrowth, true),
+                      valueClassName:
+                        activeResult.dedicatedProjectedGrowth >= 0
+                          ? 'text-[var(--pf-pos-ink)]'
+                          : 'text-[var(--pf-neg-ink)]',
+                    },
+                    {
+                      label: 'Est. Taxes',
+                      value:
+                        activeResult.dedicatedEstimatedTax > 0
+                          ? `-${formatCompactMoney(activeResult.dedicatedEstimatedTax)}`
+                          : '$0',
+                      valueClassName: 'text-[var(--pf-ochre-ink)]',
+                    },
+                    {
+                      label: 'Net Proceeds',
+                      value: formatCompactMoney(activeResult.dedicatedProjectedNet),
+                      valueClassName: 'text-[var(--pf-ink)]',
+                    },
+                  ]
+                : [
+                    {
+                      label: activeResult.targetMode === 'fixed_date' ? 'Target Date' : 'Projected ETA',
+                      value:
+                        activeResult.status === 'unreachable'
+                          ? 'Needs Surplus'
+                          : formatMonthKeyLabel(activeResult.projectedCompletionMonth || activeResult.targetDate),
+                    },
+                    {
+                      label: 'Post-Goal Flow',
+                      value:
+                        activeResult.postCompletionMonthlyDelta !== 0
+                          ? `${formatCompactMoney(activeResult.postCompletionMonthlyDelta, true)}/mo`
+                          : 'No Change',
+                      valueClassName:
+                        activeResult.postCompletionMonthlyDelta > 0
+                          ? 'text-[var(--pf-ochre-ink)]'
+                          : activeResult.postCompletionMonthlyDelta < 0
+                            ? 'text-[var(--pf-pos-ink)]'
+                            : 'text-[var(--pf-ink-sec)]',
+                    },
+                    {
+                      label: 'Post-Goal Save %',
+                      value:
+                        activeResult.postCompletionSavingsRatePct !== null
+                          ? `${activeResult.postCompletionSavingsRatePct.toFixed(0)}%`
+                          : `${simulation.effectiveSavingsRatePct.toFixed(0)}%`,
+                    },
+                  ]
+            }
           />
         </>
       )}

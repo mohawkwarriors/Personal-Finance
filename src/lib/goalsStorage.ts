@@ -1,8 +1,11 @@
 import {
+  DedicatedAccountTaxMode,
+  DedicatedGoalAccount,
   FinancialGoal,
   FundingBucket,
   GoalCostComponent,
   GoalKind,
+  GoalPurchaseMode,
   GoalTargetMode,
   GoalTemplateId,
   GoalsPlanState,
@@ -111,6 +114,50 @@ function sanitizeFundingBucket(v: unknown): FundingBucket {
   return 'cash';
 }
 
+function sanitizePurchaseMode(v: unknown): GoalPurchaseMode | undefined {
+  if (v === 'all_cash') return 'all_cash';
+  if (v === 'financed' || v === 'mortgage') return 'financed';
+  return undefined;
+}
+
+function sanitizeDedicatedAccounts(raw: unknown): DedicatedGoalAccount[] | undefined {
+  if (!Array.isArray(raw) || raw.length === 0) return undefined;
+  const cleaned: DedicatedGoalAccount[] = [];
+  for (let i = 0; i < raw.length; i++) {
+    const item = raw[i];
+    if (!item || typeof item !== 'object') continue;
+    const rawTaxMode = (item as any).taxMode;
+    const taxMode: DedicatedAccountTaxMode =
+      rawTaxMode === 'ordinary_income' ? 'ordinary_income' : 'capital_gains';
+    const rawAccId = (item as any).accountId;
+    const accountId =
+      typeof rawAccId === 'string' && rawAccId.trim() ? rawAccId.trim() : null;
+    const label = String((item as any).label || '').trim().slice(0, 60) || `Investment ${i + 1}`;
+    const manualBalance =
+      (item as any).manualBalance != null && (item as any).manualBalance !== ''
+        ? clampFinite((item as any).manualBalance, 0, 500_000_000, 0)
+        : undefined;
+    cleaned.push({
+      id: String((item as any).id || `ded_${i}_${Date.now()}`),
+      accountId,
+      label,
+      allocationPct: clampFinite((item as any).allocationPct, 1, 100, 100),
+      manualBalance,
+      expectedReturnPct: nullableFinite((item as any).expectedReturnPct, -20, 40),
+      taxMode,
+      costBasisPct: clampFinite((item as any).costBasisPct, 0, 100, 75),
+      taxRatePct: clampFinite(
+        (item as any).taxRatePct,
+        0,
+        60,
+        taxMode === 'ordinary_income' ? 35 : 20
+      ),
+      annualContribution: clampFinite((item as any).annualContribution, 0, 10_000_000, 0),
+    });
+  }
+  return cleaned.length > 0 ? cleaned : undefined;
+}
+
 function sanitizeTargetMode(v: unknown): GoalTargetMode {
   return v === 'fixed_date' ? 'fixed_date' : 'projected';
 }
@@ -186,6 +233,8 @@ function sanitizeGoal(raw: any, index: number): FinancialGoal | null {
     targetDate: rawDate,
     targetAmount,
     costComponents,
+    purchaseMode: sanitizePurchaseMode(raw.purchaseMode),
+    dedicatedAccounts: sanitizeDedicatedAccounts(raw.dedicatedAccounts),
     postPurchaseReserveMonths:
       raw.postPurchaseReserveMonths != null
         ? clampFinite(raw.postPurchaseReserveMonths, 0, 36, 0)

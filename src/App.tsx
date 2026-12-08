@@ -3084,6 +3084,11 @@ export default function App() {
             initialTemplate={goalModalTemplate}
             defaultPriority={goalsPlan.goals.length + 1}
             effectiveMonthlyExpenses={goalsSimulation.effectiveMonthlyExpenses}
+            availableInvestmentAccounts={liveGoalsBaseline.liveTaxableAccounts}
+            existingGoals={goalsPlan.goals}
+            existingGoalResults={goalsSimulation.goalResults}
+            defaultTaxableReturnPct={goalsPlan.assumptions.taxableReturnPct}
+            defaultTaxRatePct={goalsPlan.assumptions.taxableLiquidationTaxPct}
             onSave={handleSaveGoal}
             onDelete={handleDeleteGoal}
             onClose={() => setIsGoalModalOpen(false)}

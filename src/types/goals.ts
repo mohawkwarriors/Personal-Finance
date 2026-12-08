@@ -13,6 +13,40 @@ export type GoalTemplateId =
 
 export type FundingBucket = 'cash' | 'taxable' | 'blended';
 
+export type GoalPurchaseMode = 'financed' | 'all_cash';
+
+export type DedicatedAccountTaxMode = 'capital_gains' | 'ordinary_income';
+
+export interface DedicatedGoalAccount {
+  id: string;
+  /** Linked live taxable investment account ID; null/undefined = manual/unlinked (e.g. unvested RSUs) */
+  accountId?: string | null;
+  label: string;
+  /** Percentage of linked account balance earmarked toward this goal (1..100) */
+  allocationPct: number;
+  /** Manual balance used when unlinked/manual, or fallback when offline/demo */
+  manualBalance?: number;
+  /** Expected annual growth rate %; null inherits plan.assumptions.taxableReturnPct */
+  expectedReturnPct: number | null;
+  /** Capital gains (gain above cost basis) vs ordinary income (full gross proceeds taxed) */
+  taxMode: DedicatedAccountTaxMode;
+  /** Cost basis as % of starting value (0..100); used when taxMode === 'capital_gains' */
+  costBasisPct: number;
+  /** Combined Federal + State liquidation/vest tax rate % (0..60) */
+  taxRatePct: number;
+  /** Optional future RSU vests / annual additions ($/yr) outside monthly salary surplus */
+  annualContribution?: number;
+}
+
+export interface LiveTaxableAccountSnapshot {
+  id: string;
+  name: string;
+  institution: string;
+  balance: number;
+  ownership: 'joint' | 'saahir' | 'yasmeen';
+  isLikelyRsu: boolean;
+}
+
 export type GoalTargetMode = 'fixed_date' | 'projected';
 
 export type GoalCostComponentKind = 'upfront' | 'reserve';
@@ -39,6 +73,10 @@ export interface FinancialGoal {
   targetAmount: number;
   /** Optional itemized breakdown (upfront cash outlay + protected reserve floor) */
   costComponents?: GoalCostComponent[];
+  /** Optional purchase financing mode ('financed' vs 'all_cash') for home/vehicle purchase goals */
+  purchaseMode?: GoalPurchaseMode;
+  /** Dedicated investment accounts (e.g. RSUs, brokerage) earmarked to this goal with growth & tax modeling */
+  dedicatedAccounts?: DedicatedGoalAccount[];
   /** Optional dynamic reserve floor override upon goal completion (months of post-goal monthly spend) */
   postPurchaseReserveMonths?: number;
   /** Optional ongoing monthly expense delta once completed (+ = higher spend e.g. mortgage/childcare, - = freed cashflow e.g. loan payoff) */
@@ -185,6 +223,8 @@ export interface LiveBaselineSnapshot {
   liveMonthlyRetirementContribution: number;
   liveRentalNetCashflow: number;
   liveDetectedStreams: DetectedLiveIncomeStream[];
+  /** Individual live taxable investment / RSU accounts eligible for dedicated goal earmarking */
+  liveTaxableAccounts: LiveTaxableAccountSnapshot[];
   /** Effective starting values after applying overrides & active income streams */
   liquidCash: number;
   taxableInvestments: number;
@@ -228,6 +268,7 @@ export interface GoalSimulationResult {
   category: string;
   priority: number;
   targetMode: GoalTargetMode;
+  purchaseMode?: GoalPurchaseMode;
   fundingBucket: FundingBucket;
   status: GoalSimulationStatus;
   /** Today's upfront outlay (before future inflation) */
@@ -256,6 +297,16 @@ export interface GoalSimulationResult {
   postCompletionDeltaMonths: number | null;
   /** Estimated post-completion savings rate (%) at the month of completion */
   postCompletionSavingsRatePct: number | null;
+  /** Dedicated investment account telemetry (RSUs / brokerage lots earmarked to this goal) */
+  dedicatedAccountsCount: number;
+  dedicatedStartingGross: number;
+  dedicatedNetNow: number;
+  dedicatedTotalContributions: number;
+  dedicatedProjectedGross: number;
+  dedicatedProjectedGrowth: number;
+  dedicatedEstimatedTax: number;
+  dedicatedProjectedNet: number;
+  dedicatedLeftoverGross: number;
 }
 
 export interface TimelinePoint {

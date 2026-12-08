@@ -14,17 +14,24 @@ import {
   CreditCard,
   Target,
   AlertTriangle,
+  TrendingUp,
+  Check,
 } from 'lucide-react';
 import clsx from 'clsx';
 import {
+  DedicatedAccountTaxMode,
+  DedicatedGoalAccount,
   FinancialGoal,
   FundingBucket,
   GoalCostComponent,
   GoalKind,
+  GoalPurchaseMode,
+  GoalSimulationResult,
   GoalTargetMode,
   GoalTemplateId,
+  LiveTaxableAccountSnapshot,
 } from '../../types/goals';
-import { computeMonthlyMortgagePI } from '../../lib/goalsEngine';
+import { computeMonthlyMortgagePI, projectDedicatedAccount } from '../../lib/goalsEngine';
 import { useModalBehavior } from '../../hooks/useModalBehavior';
 import { SegmentedPillControl } from '../SegmentedPillControl';
 
@@ -34,6 +41,11 @@ export interface GoalEditorModalProps {
   initialTemplate?: GoalTemplateId;
   defaultPriority: number;
   effectiveMonthlyExpenses: number;
+  availableInvestmentAccounts?: LiveTaxableAccountSnapshot[];
+  existingGoals?: FinancialGoal[];
+  existingGoalResults?: GoalSimulationResult[];
+  defaultTaxableReturnPct?: number;
+  defaultTaxRatePct?: number;
   onSave: (goal: FinancialGoal) => void;
   onDelete?: (goalId: string) => void;
   onClose: () => void;
@@ -165,6 +177,11 @@ export const GoalEditorModal: React.FC<GoalEditorModalProps> = ({
   initialTemplate,
   defaultPriority,
   effectiveMonthlyExpenses,
+  availableInvestmentAccounts = [],
+  existingGoals = [],
+  existingGoalResults = [],
+  defaultTaxableReturnPct = 7.5,
+  defaultTaxRatePct = 20,
   onSave,
   onDelete,
   onClose,
@@ -189,12 +206,24 @@ export const GoalEditorModal: React.FC<GoalEditorModalProps> = ({
   const [useItemized, setUseItemized] = useState(false);
   const [components, setComponents] = useState<GoalCostComponent[]>([]);
 
-  // Optional Home Purchase quick-helper controls (writes directly into components cleanly)
+  // Purchase financing mode & Home / Vehicle quick-estimator state
+  const [purchaseMode, setPurchaseMode] = useState<GoalPurchaseMode>('financed');
   const [homePrice, setHomePrice] = useState<string>('600000');
   const [downPaymentPct, setDownPaymentPct] = useState<string>('20');
   const [closingCostsPct, setClosingCostsPct] = useState<string>('3');
   const [furnishingBudget, setFurnishingBudget] = useState<string>('8000');
   const [mortgageRatePct, setMortgageRatePct] = useState<string>('6.5');
+  const [savedMortgageDownPct, setSavedMortgageDownPct] = useState<string>('20');
+  const [savedMortgageClosingPct, setSavedMortgageClosingPct] = useState<string>('3');
+  const [savedMortgageDelta, setSavedMortgageDelta] = useState<string>('1200');
+
+  const [vehiclePrice, setVehiclePrice] = useState<string>('32000');
+  const [vehicleTaxFeesPct, setVehicleTaxFeesPct] = useState<string>('8');
+  const [vehicleDownPct, setVehicleDownPct] = useState<string>('20');
+  const [vehicleLoanRatePct, setVehicleLoanRatePct] = useState<string>('6.5');
+
+  // Dedicated investment accounts (RSUs, brokerage, manual/unvested equity)
+  const [dedicatedAccounts, setDedicatedAccounts] = useState<DedicatedGoalAccount[]>([]);
 
   const applyTemplateDefaults = (tplId: GoalTemplateId) => {
     const preset = GOAL_TEMPLATES.find((t) => t.id === tplId) || GOAL_TEMPLATES[GOAL_TEMPLATES.length - 1];
@@ -215,11 +244,15 @@ export const GoalEditorModal: React.FC<GoalEditorModalProps> = ({
       const furn = 8000;
       const resMonths = 6;
       const resAmt = Math.round((Math.max(3000, effectiveMonthlyExpenses) + 1200) * resMonths / 500) * 500;
+      setPurchaseMode('financed');
       setHomePrice(String(hp));
       setDownPaymentPct(String(dpPct));
       setClosingCostsPct(String(clPct));
       setFurnishingBudget(String(furn));
       setMortgageRatePct('6.5');
+      setSavedMortgageDownPct(String(dpPct));
+      setSavedMortgageClosingPct(String(clPct));
+      setSavedMortgageDelta('1200');
       setPostPurchaseReserveMonths(String(resMonths));
       setPostCompletionMonthlyDelta('1200');
       setUseItemized(true);
@@ -231,15 +264,24 @@ export const GoalEditorModal: React.FC<GoalEditorModalProps> = ({
       ]);
       setTargetAmount(String((hp * dpPct) / 100 + (hp * clPct) / 100 + furn));
     } else if (tplId === 'vehicle') {
+      const vp = 32000;
+      const taxPct = 8;
+      const taxAmt = Math.round((vp * taxPct) / 100);
+      setPurchaseMode('all_cash');
+      setVehiclePrice(String(vp));
+      setVehicleTaxFeesPct(String(taxPct));
+      setVehicleDownPct('20');
+      setVehicleLoanRatePct('6.5');
       setUseItemized(true);
       setPostPurchaseReserveMonths('0');
       setPostCompletionMonthlyDelta('0');
       setComponents([
-        { id: 'v_down', label: 'Purchase / Down Payment', amount: 25000, kind: 'upfront' },
-        { id: 'v_tax', label: 'Tax, Title & Registration', amount: 3000, kind: 'upfront' },
+        { id: 'v_cash', label: 'Vehicle Price (100% Cash)', amount: vp, kind: 'upfront' },
+        { id: 'v_tax', label: `Tax, Title & Fees (${taxPct}%)`, amount: taxAmt, kind: 'upfront' },
       ]);
-      setTargetAmount('28000');
+      setTargetAmount(String(vp + taxAmt));
     } else if (tplId === 'sabbatical') {
+      setPurchaseMode('all_cash');
       const sixMo = Math.round(Math.max(3000, effectiveMonthlyExpenses) * 6 / 500) * 500;
       setUseItemized(true);
       setPostPurchaseReserveMonths('3');
@@ -251,12 +293,14 @@ export const GoalEditorModal: React.FC<GoalEditorModalProps> = ({
       ]);
       setTargetAmount(String(sixMo + 6000));
     } else if (tplId === 'debt_payoff') {
+      setPurchaseMode('all_cash');
       setUseItemized(false);
       setComponents([]);
       setTargetAmount('20000');
       setPostPurchaseReserveMonths('0');
       setPostCompletionMonthlyDelta('-450');
     } else if (tplId === 'business_launch') {
+      setPurchaseMode('all_cash');
       setUseItemized(true);
       setPostPurchaseReserveMonths('6');
       setPostCompletionMonthlyDelta('0');
@@ -266,6 +310,7 @@ export const GoalEditorModal: React.FC<GoalEditorModalProps> = ({
       ]);
       setTargetAmount('25000');
     } else {
+      setPurchaseMode('all_cash');
       setUseItemized(false);
       setComponents([]);
       setTargetAmount('20000');
@@ -277,7 +322,15 @@ export const GoalEditorModal: React.FC<GoalEditorModalProps> = ({
   useEffect(() => {
     if (!isOpen) return;
     if (initialGoal) {
-      setTemplateId(initialGoal.templateId || 'custom');
+      const tpl = initialGoal.templateId || 'custom';
+      const resolvedMode: GoalPurchaseMode =
+        initialGoal.purchaseMode ||
+        (tpl === 'home_purchase' && initialGoal.templateMeta?.downPaymentPct === 100
+          ? 'all_cash'
+          : tpl === 'vehicle'
+            ? 'all_cash'
+            : 'financed');
+      setTemplateId(tpl);
       setTitle(initialGoal.title);
       setKind(initialGoal.kind);
       setCategory(initialGoal.category);
@@ -293,43 +346,203 @@ export const GoalEditorModal: React.FC<GoalEditorModalProps> = ({
         initialGoal.postCompletionDeltaMonths ? String(initialGoal.postCompletionDeltaMonths) : ''
       );
       setNotes(initialGoal.notes || '');
+      setPurchaseMode(resolvedMode);
+      setDedicatedAccounts(
+        Array.isArray(initialGoal.dedicatedAccounts)
+          ? initialGoal.dedicatedAccounts.map((d) => ({ ...d }))
+          : []
+      );
       const hasComps = Array.isArray(initialGoal.costComponents) && initialGoal.costComponents.length > 0;
       setUseItemized(hasComps);
       setComponents(hasComps ? initialGoal.costComponents!.map((c) => ({ ...c })) : []);
       if (initialGoal.templateMeta) {
-        if (initialGoal.templateMeta.homePrice) setHomePrice(String(initialGoal.templateMeta.homePrice));
-        if (initialGoal.templateMeta.downPaymentPct) setDownPaymentPct(String(initialGoal.templateMeta.downPaymentPct));
-        if (initialGoal.templateMeta.closingCostsPct) setClosingCostsPct(String(initialGoal.templateMeta.closingCostsPct));
-        if (initialGoal.templateMeta.furnishingBudget !== undefined)
-          setFurnishingBudget(String(initialGoal.templateMeta.furnishingBudget));
-        if (initialGoal.templateMeta.mortgageRatePct) setMortgageRatePct(String(initialGoal.templateMeta.mortgageRatePct));
+        const meta = initialGoal.templateMeta;
+        if (meta.homePrice != null) setHomePrice(String(meta.homePrice));
+        if (resolvedMode === 'financed' && meta.downPaymentPct != null && meta.downPaymentPct < 100) {
+          setDownPaymentPct(String(meta.downPaymentPct));
+          setSavedMortgageDownPct(String(meta.downPaymentPct));
+        } else {
+          setDownPaymentPct('20');
+          setSavedMortgageDownPct('20');
+        }
+        if (meta.closingCostsPct != null) {
+          setClosingCostsPct(String(meta.closingCostsPct));
+          setSavedMortgageClosingPct(resolvedMode === 'financed' ? String(meta.closingCostsPct) : '3');
+        }
+        if (meta.furnishingBudget != null) setFurnishingBudget(String(meta.furnishingBudget));
+        setMortgageRatePct(meta.mortgageRatePct != null && meta.mortgageRatePct > 0 ? String(meta.mortgageRatePct) : '6.5');
+        if (meta.vehiclePrice != null) setVehiclePrice(String(meta.vehiclePrice));
+        if (meta.taxFeesPct != null) setVehicleTaxFeesPct(String(meta.taxFeesPct));
+        if (resolvedMode === 'financed' && meta.vehicleDownPct != null && meta.vehicleDownPct < 100) {
+          setVehicleDownPct(String(meta.vehicleDownPct));
+        } else {
+          setVehicleDownPct('20');
+        }
+        setVehicleLoanRatePct(meta.loanRatePct != null && meta.loanRatePct > 0 ? String(meta.loanRatePct) : '6.5');
+      } else {
+        setDownPaymentPct('20');
+        setSavedMortgageDownPct('20');
+        setSavedMortgageClosingPct('3');
+        setMortgageRatePct('6.5');
+        setVehicleDownPct('20');
+        setVehicleLoanRatePct('6.5');
       }
+      setSavedMortgageDelta(
+        resolvedMode === 'financed' ? String(initialGoal.postCompletionMonthlyDelta || 1200) : '1200'
+      );
     } else {
       applyTemplateDefaults(initialTemplate || 'custom');
       setDedicatedSaved('0');
+      setDedicatedAccounts([]);
       setNotes('');
     }
   }, [isOpen, initialGoal, initialTemplate]);
 
-  const recalcHomeComponents = (hpStr: string, dpStr: string, clStr: string, furnStr: string, resMoStr: string) => {
+  const recalcHomeComponents = (
+    hpStr: string,
+    dpStr: string,
+    clStr: string,
+    furnStr: string,
+    resMoStr: string,
+    modeOverride?: GoalPurchaseMode,
+    deltaOverride?: string
+  ) => {
+    const effMode = modeOverride ?? purchaseMode;
     const hp = Math.max(0, Number(hpStr) || 0);
     const dp = Math.min(100, Math.max(0, Number(dpStr) || 0));
     const cl = Math.min(20, Math.max(0, Number(clStr) || 0));
     const furn = Math.max(0, Number(furnStr) || 0);
     const resMo = Math.max(0, Number(resMoStr) || 0);
-    const delta = Math.max(0, Number(postCompletionMonthlyDelta) || 0);
+    const delta = Math.max(0, Number(deltaOverride ?? postCompletionMonthlyDelta) || 0);
     const resAmt = resMo > 0 ? Math.round(((Math.max(1000, effectiveMonthlyExpenses) + delta) * resMo) / 100) * 100 : 0;
 
-    const next: GoalCostComponent[] = [
-      { id: 'c_dp', label: `Down Payment (${dp}%)`, amount: Math.round((hp * dp) / 100), kind: 'upfront' },
-      { id: 'c_close', label: `Closing Costs (${cl}%)`, amount: Math.round((hp * cl) / 100), kind: 'upfront' },
-    ];
+    const next: GoalCostComponent[] =
+      effMode === 'all_cash'
+        ? [
+            { id: 'c_home_cash', label: 'Home Purchase (100% Cash)', amount: Math.round(hp), kind: 'upfront' },
+            { id: 'c_close', label: `Closing Costs (${cl}%)`, amount: Math.round((hp * cl) / 100), kind: 'upfront' },
+          ]
+        : [
+            { id: 'c_dp', label: `Down Payment (${dp}%)`, amount: Math.round((hp * dp) / 100), kind: 'upfront' },
+            { id: 'c_close', label: `Closing Costs (${cl}%)`, amount: Math.round((hp * cl) / 100), kind: 'upfront' },
+          ];
     if (furn > 0) next.push({ id: 'c_furn', label: 'Furnishing & Moving', amount: Math.round(furn), kind: 'upfront' });
     if (resAmt > 0) next.push({ id: 'c_res', label: `Post-Purchase Reserve (${resMo}m)`, amount: resAmt, kind: 'reserve' });
     setUseItemized(true);
     setComponents(next);
     setTargetAmount(String(next.filter((c) => c.kind === 'upfront').reduce((s, c) => s + c.amount, 0)));
   };
+
+  const handleHomePurchaseModeChange = (nextMode: GoalPurchaseMode) => {
+    if (nextMode === purchaseMode) return;
+    setPurchaseMode(nextMode);
+    if (nextMode === 'all_cash') {
+      setSavedMortgageDownPct(downPaymentPct || '20');
+      setSavedMortgageClosingPct(closingCostsPct || '3');
+      setSavedMortgageDelta(postCompletionMonthlyDelta || '1200');
+      const nextClosing = closingCostsPct === '3' ? '1.5' : closingCostsPct;
+      const nextDelta =
+        postCompletionMonthlyDelta === '1200' || postCompletionMonthlyDelta === savedMortgageDelta
+          ? '0'
+          : postCompletionMonthlyDelta;
+      setClosingCostsPct(nextClosing);
+      setPostCompletionMonthlyDelta(nextDelta);
+      if (title.trim() === 'Home Purchase Down Payment' || title.trim() === 'Home Purchase') {
+        setTitle('Home Purchase (All Cash)');
+      }
+      recalcHomeComponents(homePrice, downPaymentPct, nextClosing, furnishingBudget, postPurchaseReserveMonths, 'all_cash', nextDelta);
+    } else {
+      const nextDown = savedMortgageDownPct || '20';
+      const nextClosing = closingCostsPct === '1.5' ? savedMortgageClosingPct || '3' : closingCostsPct;
+      const nextDelta = postCompletionMonthlyDelta === '0' ? savedMortgageDelta || '1200' : postCompletionMonthlyDelta;
+      setDownPaymentPct(nextDown);
+      setClosingCostsPct(nextClosing);
+      setPostCompletionMonthlyDelta(nextDelta);
+      if (title.trim() === 'Home Purchase (All Cash)') {
+        setTitle('Home Purchase');
+      }
+      recalcHomeComponents(homePrice, nextDown, nextClosing, furnishingBudget, postPurchaseReserveMonths, 'financed', nextDelta);
+    }
+  };
+
+  const recalcVehicleComponents = (
+    vpStr: string,
+    taxStr: string,
+    downStr: string,
+    rateStr: string,
+    modeOverride?: GoalPurchaseMode
+  ) => {
+    const effMode = modeOverride ?? purchaseMode;
+    const vp = Math.max(0, Number(vpStr) || 0);
+    const taxPct = Math.min(25, Math.max(0, Number(taxStr) || 0));
+    const downPct = Math.min(100, Math.max(0, Number(downStr) || 0));
+    const rate = Math.max(0, Number(rateStr) || 0);
+    const taxAmt = Math.round((vp * taxPct) / 100);
+
+    if (effMode === 'all_cash') {
+      const next: GoalCostComponent[] = [
+        { id: 'v_cash', label: 'Vehicle Price (100% Cash)', amount: Math.round(vp), kind: 'upfront' },
+        { id: 'v_tax', label: `Tax, Title & Fees (${taxPct}%)`, amount: taxAmt, kind: 'upfront' },
+      ];
+      setUseItemized(true);
+      setComponents(next);
+      setTargetAmount(String(Math.round(vp) + taxAmt));
+      setPostCompletionMonthlyDelta('0');
+      setPostCompletionDeltaMonths('');
+    } else {
+      const downAmt = Math.round((vp * downPct) / 100);
+      const loanPrincipal = Math.max(0, vp - downAmt);
+      const estMo = Math.round(computeMonthlyMortgagePI(loanPrincipal, rate, 5));
+      const next: GoalCostComponent[] = [
+        { id: 'v_down', label: `Down Payment (${downPct}%)`, amount: downAmt, kind: 'upfront' },
+        { id: 'v_tax', label: `Tax, Title & Fees (${taxPct}%)`, amount: taxAmt, kind: 'upfront' },
+      ];
+      setUseItemized(true);
+      setComponents(next);
+      setTargetAmount(String(downAmt + taxAmt));
+      setPostCompletionMonthlyDelta(String(estMo));
+      setPostCompletionDeltaMonths('60');
+    }
+  };
+
+  const usedPctByAccountId = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const g of existingGoals) {
+      if (g.id === initialGoal?.id || g.completed) continue;
+      if (!Array.isArray(g.dedicatedAccounts)) continue;
+      for (const d of g.dedicatedAccounts) {
+        if (d.accountId) {
+          map.set(d.accountId, (map.get(d.accountId) || 0) + (Number(d.allocationPct) || 0));
+        }
+      }
+    }
+    return map;
+  }, [existingGoals, initialGoal]);
+
+  const previewHorizonInfo = useMemo(() => {
+    if (targetMode === 'fixed_date') {
+      const [y, m] = targetDate.split('-').map(Number);
+      if (y && m) {
+        const now = new Date();
+        const diff = Math.max(0, y * 12 + (m - 1) - (now.getFullYear() * 12 + now.getMonth()));
+        return { months: diff, label: `at target (${(diff / 12).toFixed(1)}y)` };
+      }
+    }
+    const existingRes = initialGoal
+      ? existingGoalResults.find((r) => r.goalId === initialGoal.id)
+      : undefined;
+    if (existingRes && existingRes.monthsToCompletion != null && existingRes.monthsToCompletion > 0) {
+      const m = existingRes.monthsToCompletion;
+      return { months: m, label: `at ETA (${(m / 12).toFixed(1)}y)` };
+    }
+    return { months: 36, label: 'est. 3.0y preview' };
+  }, [targetMode, targetDate, initialGoal, existingGoalResults]);
+
+  const liveAccountById = useMemo(() => {
+    const m = new Map<string, LiveTaxableAccountSnapshot>();
+    for (const acc of availableInvestmentAccounts) m.set(acc.id, acc);
+    return m;
+  }, [availableInvestmentAccounts]);
 
   const summary = useMemo(() => {
     const upfront = useItemized
@@ -344,16 +557,61 @@ export const GoalEditorModal: React.FC<GoalEditorModalProps> = ({
     const reserve = Math.max(reserveFromComps, dynamicRes);
 
     let estMonthlyPI = 0;
-    if (templateId === 'home_purchase') {
+    if (templateId === 'home_purchase' && purchaseMode === 'financed') {
       const hp = Math.max(0, Number(homePrice) || 0);
       const dp = Math.min(100, Math.max(0, Number(downPaymentPct) || 0));
       const principal = hp * (1 - dp / 100);
       estMonthlyPI = computeMonthlyMortgagePI(principal, Number(mortgageRatePct) || 6.5, 30);
     }
 
+    let estVehiclePayment = 0;
+    if (templateId === 'vehicle' && purchaseMode === 'financed') {
+      const vp = Math.max(0, Number(vehiclePrice) || 0);
+      const vdp = Math.min(100, Math.max(0, Number(vehicleDownPct) || 0));
+      const principal = vp * (1 - vdp / 100);
+      estVehiclePayment = computeMonthlyMortgagePI(principal, Number(vehicleLoanRatePct) || 6.5, 5);
+    }
+
+    let dedicatedStarting = 0;
+    let dedicatedProjectedGross = 0;
+    let dedicatedProjectedGrowth = 0;
+    let dedicatedEstimatedTax = 0;
+    let dedicatedProjectedNet = 0;
+
+    const dedicatedProjections = dedicatedAccounts.map((d) => {
+      const linked = d.accountId ? liveAccountById.get(d.accountId) : undefined;
+      const startGross = d.accountId
+        ? linked
+          ? linked.balance * (Math.min(100, Math.max(0, d.allocationPct)) / 100)
+          : Math.max(0, Number(d.manualBalance) || 0)
+        : Math.max(0, Number(d.manualBalance) || 0);
+      const effReturn =
+        d.expectedReturnPct !== null && d.expectedReturnPct !== undefined
+          ? d.expectedReturnPct
+          : defaultTaxableReturnPct;
+      const proj = projectDedicatedAccount({
+        startingGross: startGross,
+        annualReturnPct: effReturn,
+        taxMode: d.taxMode,
+        costBasisPct: d.costBasisPct,
+        taxRatePct: d.taxRatePct,
+        annualContribution: d.annualContribution || 0,
+        months: previewHorizonInfo.months,
+      });
+      dedicatedStarting += proj.startingGross;
+      dedicatedProjectedGross += proj.projectedGross;
+      dedicatedProjectedGrowth += proj.projectedGrowth;
+      dedicatedEstimatedTax += proj.estimatedTax;
+      dedicatedProjectedNet += proj.projectedNet;
+      return proj;
+    });
+
     // Short horizon equity warning check
     let shortHorizonTaxable = false;
-    if (targetMode === 'fixed_date' && (fundingBucket === 'taxable' || fundingBucket === 'blended')) {
+    if (
+      targetMode === 'fixed_date' &&
+      (fundingBucket === 'taxable' || fundingBucket === 'blended' || dedicatedAccounts.length > 0)
+    ) {
       const [y, m] = targetDate.split('-').map(Number);
       if (y && m) {
         const now = new Date();
@@ -362,7 +620,22 @@ export const GoalEditorModal: React.FC<GoalEditorModalProps> = ({
       }
     }
 
-    return { upfront, reserve, total: upfront + reserve, estMonthlyPI, shortHorizonTaxable };
+    return {
+      upfront,
+      reserve,
+      total: upfront + reserve,
+      estMonthlyPI,
+      estVehiclePayment,
+      shortHorizonTaxable,
+      dedicatedProjections,
+      dedicatedSummary: {
+        starting: dedicatedStarting,
+        projectedGross: dedicatedProjectedGross,
+        projectedGrowth: dedicatedProjectedGrowth,
+        estimatedTax: dedicatedEstimatedTax,
+        projectedNet: dedicatedProjectedNet,
+      },
+    };
   }, [
     useItemized,
     components,
@@ -371,15 +644,66 @@ export const GoalEditorModal: React.FC<GoalEditorModalProps> = ({
     effectiveMonthlyExpenses,
     postCompletionMonthlyDelta,
     templateId,
+    purchaseMode,
     homePrice,
     downPaymentPct,
     mortgageRatePct,
+    vehiclePrice,
+    vehicleDownPct,
+    vehicleLoanRatePct,
+    dedicatedAccounts,
+    liveAccountById,
+    defaultTaxableReturnPct,
+    previewHorizonInfo.months,
     targetMode,
     fundingBucket,
     targetDate,
   ]);
 
   if (!isOpen || typeof document === 'undefined') return null;
+
+  const toggleLiveInvestmentAccount = (acc: LiveTaxableAccountSnapshot) => {
+    const existingIdx = dedicatedAccounts.findIndex((d) => d.accountId === acc.id);
+    if (existingIdx >= 0) {
+      setDedicatedAccounts(dedicatedAccounts.filter((_, i) => i !== existingIdx));
+      return;
+    }
+    const usedElsewhere = usedPctByAccountId.get(acc.id) || 0;
+    const availPct = Math.max(1, Math.min(100, Math.round(100 - usedElsewhere)));
+    setDedicatedAccounts([
+      ...dedicatedAccounts,
+      {
+        id: `ded_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        accountId: acc.id,
+        label: acc.name,
+        allocationPct: availPct,
+        manualBalance: acc.balance,
+        expectedReturnPct: null,
+        taxMode: 'capital_gains',
+        costBasisPct: acc.isLikelyRsu ? 85 : 75,
+        taxRatePct: defaultTaxRatePct > 0 ? defaultTaxRatePct : 20,
+        annualContribution: 0,
+      },
+    ]);
+  };
+
+  const addUnlinkedDedicatedAccount = () => {
+    setDedicatedAccounts([
+      ...dedicatedAccounts,
+      {
+        id: `ded_manual_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        accountId: null,
+        label: 'Unvested RSUs / Equity Award',
+        allocationPct: 100,
+        manualBalance: 50000,
+        expectedReturnPct: null,
+        taxMode: 'ordinary_income',
+        costBasisPct: 0,
+        taxRatePct: 35,
+        annualContribution: 0,
+      },
+    ]);
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -405,6 +729,11 @@ export const GoalEditorModal: React.FC<GoalEditorModalProps> = ({
       targetDate: targetMode === 'fixed_date' ? targetDate : undefined,
       targetAmount: finalUpfront,
       costComponents: cleanComponents && cleanComponents.length > 0 ? cleanComponents : undefined,
+      purchaseMode:
+        templateId === 'home_purchase' || templateId === 'vehicle'
+          ? purchaseMode
+          : initialGoal?.purchaseMode,
+      dedicatedAccounts: dedicatedAccounts.length > 0 ? dedicatedAccounts : undefined,
       postPurchaseReserveMonths: Math.max(0, Number(postPurchaseReserveMonths) || 0) || undefined,
       postCompletionMonthlyDelta: Number(postCompletionMonthlyDelta) || 0,
       postCompletionDeltaMonths: postCompletionDeltaMonths.trim()
@@ -419,12 +748,19 @@ export const GoalEditorModal: React.FC<GoalEditorModalProps> = ({
         templateId === 'home_purchase'
           ? {
               homePrice: Number(homePrice) || 0,
-              downPaymentPct: Number(downPaymentPct) || 0,
+              downPaymentPct: purchaseMode === 'all_cash' ? 100 : Number(downPaymentPct) || 0,
               closingCostsPct: Number(closingCostsPct) || 0,
               furnishingBudget: Number(furnishingBudget) || 0,
-              mortgageRatePct: Number(mortgageRatePct) || 6.5,
+              mortgageRatePct: purchaseMode === 'all_cash' ? 0 : Number(mortgageRatePct) || 6.5,
             }
-          : undefined,
+          : templateId === 'vehicle'
+            ? {
+                vehiclePrice: Number(vehiclePrice) || 0,
+                taxFeesPct: Number(vehicleTaxFeesPct) || 0,
+                vehicleDownPct: purchaseMode === 'all_cash' ? 100 : Number(vehicleDownPct) || 0,
+                loanRatePct: purchaseMode === 'all_cash' ? 0 : Number(vehicleLoanRatePct) || 6.5,
+              }
+            : undefined,
     };
 
     onSave(savedGoal);
@@ -595,17 +931,40 @@ export const GoalEditorModal: React.FC<GoalEditorModalProps> = ({
           {/* Optional Home Purchase Quick Calculator Helper */}
           {templateId === 'home_purchase' && (
             <div className="p-3 rounded-[8px] bg-[var(--pf-surface-alt)]/60 border border-[var(--pf-border)] space-y-2.5">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-semibold text-[var(--pf-ink)]">
-                  Home Purchase Quick Estimator
-                </span>
-                {summary.estMonthlyPI > 0 && (
-                  <span className="text-[11px] text-[var(--pf-ink-sec)] tabular-nums">
-                    Est. 30Y P&amp;I: <strong className="text-[var(--pf-ink)]">${Math.round(summary.estMonthlyPI).toLocaleString()}/mo</strong>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5 flex-wrap">
+                  <span className="text-[11px] font-semibold text-[var(--pf-ink)]">
+                    Home Purchase Estimator
                   </span>
+                  <SegmentedPillControl<GoalPurchaseMode>
+                    value={purchaseMode}
+                    onChange={handleHomePurchaseModeChange}
+                    tone="blue"
+                    ariaLabel="Home purchase financing mode"
+                    options={[
+                      { id: 'financed', label: 'Mortgage' },
+                      { id: 'all_cash', label: 'All Cash' },
+                    ]}
+                  />
+                </div>
+                {purchaseMode === 'all_cash' ? (
+                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[var(--pf-pos-bg)] text-[var(--pf-pos-ink)] border border-[var(--pf-pos)]/25 tabular-nums">
+                    All-Cash · $0/mo mortgage
+                  </span>
+                ) : (
+                  summary.estMonthlyPI > 0 && (
+                    <span className="text-[11px] text-[var(--pf-ink-sec)] tabular-nums">
+                      Est. 30Y P&amp;I: <strong className="text-[var(--pf-ink)]">${Math.round(summary.estMonthlyPI).toLocaleString()}/mo</strong>
+                    </span>
+                  )
                 )}
               </div>
-              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+              <div
+                className={clsx(
+                  'grid grid-cols-2 gap-2',
+                  purchaseMode === 'all_cash' ? 'sm:grid-cols-3' : 'sm:grid-cols-5'
+                )}
+              >
                 <div>
                   <label className="block text-[10px] text-[var(--pf-ink-muted)] mb-0.5">Home Price ($)</label>
                   <input
@@ -620,21 +979,24 @@ export const GoalEditorModal: React.FC<GoalEditorModalProps> = ({
                     className="w-full px-2 py-1.5 rounded-[6px] bg-[var(--pf-surface)] border border-[var(--pf-border-strong)] text-xs tabular-nums"
                   />
                 </div>
-                <div>
-                  <label className="block text-[10px] text-[var(--pf-ink-muted)] mb-0.5">Down %</label>
-                  <input
-                    type="number"
-                    min={0}
-                    max={100}
-                    step={1}
-                    value={downPaymentPct}
-                    onChange={(e) => {
-                      setDownPaymentPct(e.target.value);
-                      recalcHomeComponents(homePrice, e.target.value, closingCostsPct, furnishingBudget, postPurchaseReserveMonths);
-                    }}
-                    className="w-full px-2 py-1.5 rounded-[6px] bg-[var(--pf-surface)] border border-[var(--pf-border-strong)] text-xs tabular-nums"
-                  />
-                </div>
+                {purchaseMode === 'financed' && (
+                  <div>
+                    <label className="block text-[10px] text-[var(--pf-ink-muted)] mb-0.5">Down %</label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={100}
+                      step={1}
+                      value={downPaymentPct}
+                      onChange={(e) => {
+                        setDownPaymentPct(e.target.value);
+                        setSavedMortgageDownPct(e.target.value);
+                        recalcHomeComponents(homePrice, e.target.value, closingCostsPct, furnishingBudget, postPurchaseReserveMonths);
+                      }}
+                      className="w-full px-2 py-1.5 rounded-[6px] bg-[var(--pf-surface)] border border-[var(--pf-border-strong)] text-xs tabular-nums"
+                    />
+                  </div>
+                )}
                 <div>
                   <label className="block text-[10px] text-[var(--pf-ink-muted)] mb-0.5">Closing %</label>
                   <input
@@ -645,6 +1007,7 @@ export const GoalEditorModal: React.FC<GoalEditorModalProps> = ({
                     value={closingCostsPct}
                     onChange={(e) => {
                       setClosingCostsPct(e.target.value);
+                      if (purchaseMode === 'financed') setSavedMortgageClosingPct(e.target.value);
                       recalcHomeComponents(homePrice, downPaymentPct, e.target.value, furnishingBudget, postPurchaseReserveMonths);
                     }}
                     className="w-full px-2 py-1.5 rounded-[6px] bg-[var(--pf-surface)] border border-[var(--pf-border-strong)] text-xs tabular-nums"
@@ -664,18 +1027,127 @@ export const GoalEditorModal: React.FC<GoalEditorModalProps> = ({
                     className="w-full px-2 py-1.5 rounded-[6px] bg-[var(--pf-surface)] border border-[var(--pf-border-strong)] text-xs tabular-nums"
                   />
                 </div>
+                {purchaseMode === 'financed' && (
+                  <div>
+                    <label className="block text-[10px] text-[var(--pf-ink-muted)] mb-0.5">Rate % (30Y)</label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={15}
+                      step={0.125}
+                      value={mortgageRatePct}
+                      onChange={(e) => setMortgageRatePct(e.target.value)}
+                      className="w-full px-2 py-1.5 rounded-[6px] bg-[var(--pf-surface)] border border-[var(--pf-border-strong)] text-xs tabular-nums"
+                    />
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* Optional Vehicle Purchase Quick Estimator */}
+          {templateId === 'vehicle' && (
+            <div className="p-3 rounded-[8px] bg-[var(--pf-surface-alt)]/60 border border-[var(--pf-border)] space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5 flex-wrap">
+                  <span className="text-[11px] font-semibold text-[var(--pf-ink)]">
+                    Vehicle Purchase Estimator
+                  </span>
+                  <SegmentedPillControl<GoalPurchaseMode>
+                    value={purchaseMode}
+                    onChange={(nextMode) => {
+                      setPurchaseMode(nextMode);
+                      recalcVehicleComponents(vehiclePrice, vehicleTaxFeesPct, vehicleDownPct, vehicleLoanRatePct, nextMode);
+                    }}
+                    tone="blue"
+                    ariaLabel="Vehicle financing mode"
+                    options={[
+                      { id: 'all_cash', label: 'All Cash' },
+                      { id: 'financed', label: 'Financed' },
+                    ]}
+                  />
+                </div>
+                {purchaseMode === 'all_cash' ? (
+                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[var(--pf-pos-bg)] text-[var(--pf-pos-ink)] border border-[var(--pf-pos)]/25 tabular-nums">
+                    All-Cash · $0/mo loan
+                  </span>
+                ) : (
+                  summary.estVehiclePayment > 0 && (
+                    <span className="text-[11px] text-[var(--pf-ink-sec)] tabular-nums">
+                      Est. 60m Loan: <strong className="text-[var(--pf-ink)]">${Math.round(summary.estVehiclePayment).toLocaleString()}/mo</strong>
+                    </span>
+                  )
+                )}
+              </div>
+              <div
+                className={clsx(
+                  'grid grid-cols-2 gap-2',
+                  purchaseMode === 'all_cash' ? 'sm:grid-cols-2' : 'sm:grid-cols-4'
+                )}
+              >
                 <div>
-                  <label className="block text-[10px] text-[var(--pf-ink-muted)] mb-0.5">Rate % (30Y)</label>
+                  <label className="block text-[10px] text-[var(--pf-ink-muted)] mb-0.5">Vehicle Price ($)</label>
                   <input
                     type="number"
                     min={0}
-                    max={15}
-                    step={0.125}
-                    value={mortgageRatePct}
-                    onChange={(e) => setMortgageRatePct(e.target.value)}
+                    step={1000}
+                    value={vehiclePrice}
+                    onChange={(e) => {
+                      setVehiclePrice(e.target.value);
+                      recalcVehicleComponents(e.target.value, vehicleTaxFeesPct, vehicleDownPct, vehicleLoanRatePct);
+                    }}
                     className="w-full px-2 py-1.5 rounded-[6px] bg-[var(--pf-surface)] border border-[var(--pf-border-strong)] text-xs tabular-nums"
                   />
                 </div>
+                <div>
+                  <label className="block text-[10px] text-[var(--pf-ink-muted)] mb-0.5">Tax &amp; Fees %</label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={25}
+                    step={0.5}
+                    value={vehicleTaxFeesPct}
+                    onChange={(e) => {
+                      setVehicleTaxFeesPct(e.target.value);
+                      recalcVehicleComponents(vehiclePrice, e.target.value, vehicleDownPct, vehicleLoanRatePct);
+                    }}
+                    className="w-full px-2 py-1.5 rounded-[6px] bg-[var(--pf-surface)] border border-[var(--pf-border-strong)] text-xs tabular-nums"
+                  />
+                </div>
+                {purchaseMode === 'financed' && (
+                  <>
+                    <div>
+                      <label className="block text-[10px] text-[var(--pf-ink-muted)] mb-0.5">Down %</label>
+                      <input
+                        type="number"
+                        min={0}
+                        max={100}
+                        step={1}
+                        value={vehicleDownPct}
+                        onChange={(e) => {
+                          setVehicleDownPct(e.target.value);
+                          recalcVehicleComponents(vehiclePrice, vehicleTaxFeesPct, e.target.value, vehicleLoanRatePct);
+                        }}
+                        className="w-full px-2 py-1.5 rounded-[6px] bg-[var(--pf-surface)] border border-[var(--pf-border-strong)] text-xs tabular-nums"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] text-[var(--pf-ink-muted)] mb-0.5">Rate % (60m)</label>
+                      <input
+                        type="number"
+                        min={0}
+                        max={25}
+                        step={0.25}
+                        value={vehicleLoanRatePct}
+                        onChange={(e) => {
+                          setVehicleLoanRatePct(e.target.value);
+                          recalcVehicleComponents(vehiclePrice, vehicleTaxFeesPct, vehicleDownPct, e.target.value);
+                        }}
+                        className="w-full px-2 py-1.5 rounded-[6px] bg-[var(--pf-surface)] border border-[var(--pf-border-strong)] text-xs tabular-nums"
+                      />
+                    </div>
+                  </>
+                )}
               </div>
             </div>
           )}
@@ -810,6 +1282,352 @@ export const GoalEditorModal: React.FC<GoalEditorModalProps> = ({
             )}
           </div>
 
+          {/* Dedicated Investment Accounts (RSUs, Brokerage, Unvested Grants) */}
+          <div className="p-3 rounded-[8px] bg-[var(--pf-surface-alt)]/45 border border-[var(--pf-border)] space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5">
+                  <TrendingUp className="w-3.5 h-3.5 text-[var(--pf-pos-ink)] shrink-0" />
+                  <span className="text-[11px] font-semibold text-[var(--pf-ink)]">
+                    Dedicated Investment Accounts (RSUs &amp; Brokerage)
+                  </span>
+                </div>
+                <p className="text-[10px] text-[var(--pf-ink-muted)] mt-0.5">
+                  Ring-fence accounts for this goal with compounding growth &amp; liquidation tax ({previewHorizonInfo.label}).
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={addUnlinkedDedicatedAccount}
+                className="px-2.5 py-1 rounded-full text-[11px] font-medium bg-[var(--pf-surface)] hover:bg-[var(--pf-accent-bg)] text-[var(--pf-accent-ink)] border border-[var(--pf-border-strong)] inline-flex items-center gap-1 cursor-pointer shrink-0"
+              >
+                <Plus className="w-3 h-3" /> Add Unvested / Custom
+              </button>
+            </div>
+
+            {availableInvestmentAccounts.length > 0 && (
+              <div className="flex flex-wrap gap-1.5">
+                {availableInvestmentAccounts.map((acc) => {
+                  const selected = dedicatedAccounts.some((d) => d.accountId === acc.id);
+                  const usedElsewhere = usedPctByAccountId.get(acc.id) || 0;
+                  const availPct = Math.max(0, Math.round(100 - usedElsewhere));
+                  return (
+                    <button
+                      key={acc.id}
+                      type="button"
+                      disabled={!selected && availPct <= 0}
+                      onClick={() => toggleLiveInvestmentAccount(acc)}
+                      className={clsx(
+                        'px-2.5 py-1 rounded-full text-[11px] font-medium border flex items-center gap-1.5 transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed',
+                        selected
+                          ? 'bg-[var(--pf-pos-bg)] text-[var(--pf-pos-ink)] border-[var(--pf-pos)]/40'
+                          : 'bg-[var(--pf-surface)] text-[var(--pf-ink-sec)] border-[var(--pf-border-strong)] hover:text-[var(--pf-ink)]'
+                      )}
+                    >
+                      {selected && <Check className="w-3 h-3 shrink-0" />}
+                      <span className="truncate max-w-[160px]">{acc.name}</span>
+                      {acc.isLikelyRsu && (
+                        <span className="text-[9px] font-semibold px-1.5 py-0.2 rounded-full bg-[var(--pf-accent-bg)] text-[var(--pf-accent-ink)]">
+                          RSU
+                        </span>
+                      )}
+                      <span className="tabular-nums opacity-80">${Math.round(acc.balance).toLocaleString()}</span>
+                      {usedElsewhere > 0 && (
+                        <span className="text-[9px] text-[var(--pf-ink-muted)] tabular-nums">
+                          ({availPct}% free)
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            {dedicatedAccounts.length > 0 && (
+              <div className="space-y-2">
+                {dedicatedAccounts.map((ded, idx) => {
+                  const linkedAcc = ded.accountId ? liveAccountById.get(ded.accountId) : undefined;
+                  const proj = summary.dedicatedProjections[idx];
+                  const usedElsewhere = ded.accountId ? usedPctByAccountId.get(ded.accountId) || 0 : 0;
+                  const maxAllocPct = Math.max(1, Math.round(100 - usedElsewhere));
+
+                  return (
+                    <div
+                      key={ded.id}
+                      className="p-2.5 rounded-[8px] bg-[var(--pf-surface)] border border-[var(--pf-border-strong)] space-y-2"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                          {linkedAcc ? (
+                            <>
+                              <span className="text-xs font-semibold text-[var(--pf-ink)] truncate">
+                                {linkedAcc.name}
+                              </span>
+                              {linkedAcc.isLikelyRsu && (
+                                <span className="text-[9px] font-semibold px-1.5 py-0.5 rounded-full bg-[var(--pf-accent-bg)] text-[var(--pf-accent-ink)] shrink-0">
+                                  RSU
+                                </span>
+                              )}
+                              <span className="text-[10px] text-[var(--pf-ink-muted)] tabular-nums shrink-0">
+                                Live ${Math.round(linkedAcc.balance).toLocaleString()}
+                              </span>
+                            </>
+                          ) : (
+                            <input
+                              type="text"
+                              value={ded.label}
+                              onChange={(e) => {
+                                const next = [...dedicatedAccounts];
+                                next[idx] = { ...ded, label: e.target.value };
+                                setDedicatedAccounts(next);
+                              }}
+                              placeholder="Account or grant label"
+                              className="w-full max-w-[210px] px-2 py-1 rounded-[6px] bg-[var(--pf-surface-alt)] border border-[var(--pf-border-strong)] text-xs font-medium"
+                            />
+                          )}
+                        </div>
+
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          {proj && (
+                            <span className="text-[10px] px-2 py-0.5 rounded-full bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] text-[var(--pf-ink-sec)] tabular-nums">
+                              Gross ${Math.round(proj.projectedGross).toLocaleString()} ·{' '}
+                              <span className={proj.projectedGrowth >= 0 ? 'text-[var(--pf-pos-ink)]' : 'text-[var(--pf-neg-ink)]'}>
+                                {proj.projectedGrowth >= 0 ? '+' : ''}${Math.round(proj.projectedGrowth).toLocaleString()}
+                              </span>{' '}
+                              · −${Math.round(proj.estimatedTax).toLocaleString()} tax →{' '}
+                              <strong className="text-[var(--pf-pos-ink)]">${Math.round(proj.projectedNet).toLocaleString()} net</strong>
+                            </span>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => setDedicatedAccounts(dedicatedAccounts.filter((_, i) => i !== idx))}
+                            aria-label="Remove dedicated investment account"
+                            className="w-6 h-6 rounded-[5px] hover:bg-[var(--pf-neg-bg)] text-[var(--pf-ink-muted)] hover:text-[var(--pf-neg-ink)] flex items-center justify-center cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                        {linkedAcc ? (
+                          <div>
+                            <label className="block text-[10px] text-[var(--pf-ink-muted)] mb-0.5">
+                              Dedicated % ({maxAllocPct}% avail)
+                            </label>
+                            <input
+                              type="number"
+                              min={1}
+                              max={maxAllocPct}
+                              step={5}
+                              value={ded.allocationPct}
+                              onChange={(e) => {
+                                const val = Math.min(maxAllocPct, Math.max(1, Number(e.target.value) || 1));
+                                const next = [...dedicatedAccounts];
+                                next[idx] = { ...ded, allocationPct: val };
+                                setDedicatedAccounts(next);
+                              }}
+                              className="w-full px-2 py-1 rounded-[6px] bg-[var(--pf-surface-alt)] border border-[var(--pf-border-strong)] text-xs tabular-nums"
+                            />
+                            <span className="text-[9px] text-[var(--pf-ink-muted)] tabular-nums">
+                              ${Math.round(proj?.startingGross || 0).toLocaleString()} earmarked today
+                            </span>
+                          </div>
+                        ) : (
+                          <div>
+                            <label className="block text-[10px] text-[var(--pf-ink-muted)] mb-0.5">
+                              Current Value ($)
+                            </label>
+                            <input
+                              type="number"
+                              min={0}
+                              step={1000}
+                              value={ded.manualBalance ?? 0}
+                              onChange={(e) => {
+                                const next = [...dedicatedAccounts];
+                                next[idx] = { ...ded, manualBalance: Math.max(0, Number(e.target.value) || 0) };
+                                setDedicatedAccounts(next);
+                              }}
+                              className="w-full px-2 py-1 rounded-[6px] bg-[var(--pf-surface-alt)] border border-[var(--pf-border-strong)] text-xs tabular-nums"
+                            />
+                            <span className="text-[9px] text-[var(--pf-ink-muted)]">
+                              Modeled separately from synced balances
+                            </span>
+                          </div>
+                        )}
+
+                        <div>
+                          <label className="block text-[10px] text-[var(--pf-ink-muted)] mb-0.5">
+                            Est. Growth (%/yr)
+                          </label>
+                          <input
+                            type="number"
+                            min={-20}
+                            max={40}
+                            step={0.5}
+                            value={ded.expectedReturnPct === null ? '' : String(ded.expectedReturnPct)}
+                            placeholder={`Plan (${defaultTaxableReturnPct}%)`}
+                            onChange={(e) => {
+                              const raw = e.target.value.trim();
+                              const nextVal = raw === '' ? null : Math.min(40, Math.max(-20, Number(raw) || 0));
+                              const next = [...dedicatedAccounts];
+                              next[idx] = { ...ded, expectedReturnPct: nextVal };
+                              setDedicatedAccounts(next);
+                            }}
+                            className="w-full px-2 py-1 rounded-[6px] bg-[var(--pf-surface-alt)] border border-[var(--pf-border-strong)] text-xs tabular-nums"
+                          />
+                          <span className="text-[9px] text-[var(--pf-ink-muted)]">Blank = plan return rate</span>
+                        </div>
+
+                        <div>
+                          <label className="block text-[10px] text-[var(--pf-ink-muted)] mb-0.5">
+                            Tax Treatment
+                          </label>
+                          <SegmentedPillControl<DedicatedAccountTaxMode>
+                            value={ded.taxMode}
+                            onChange={(nextMode) => {
+                              const next = [...dedicatedAccounts];
+                              const nextRate =
+                                nextMode === 'ordinary_income' && ded.taxRatePct <= 22
+                                  ? 35
+                                  : nextMode === 'capital_gains' && ded.taxRatePct >= 30
+                                    ? defaultTaxRatePct > 0
+                                      ? defaultTaxRatePct
+                                      : 20
+                                    : ded.taxRatePct;
+                              next[idx] = {
+                                ...ded,
+                                taxMode: nextMode,
+                                costBasisPct: nextMode === 'ordinary_income' ? 0 : ded.costBasisPct || 75,
+                                taxRatePct: nextRate,
+                              };
+                              setDedicatedAccounts(next);
+                            }}
+                            tone="amber"
+                            className="w-full"
+                            buttonClassName="flex-1"
+                            ariaLabel="Dedicated account tax mode"
+                            options={[
+                              { id: 'capital_gains', label: 'Cap Gains' },
+                              { id: 'ordinary_income', label: 'Ordinary' },
+                            ]}
+                          />
+                        </div>
+
+                        {ded.taxMode === 'capital_gains' && (
+                          <div>
+                            <label className="block text-[10px] text-[var(--pf-ink-muted)] mb-0.5">
+                              Cost Basis (%)
+                            </label>
+                            <input
+                              type="number"
+                              min={0}
+                              max={100}
+                              step={5}
+                              value={ded.costBasisPct}
+                              onChange={(e) => {
+                                const val = Math.min(100, Math.max(0, Number(e.target.value) || 0));
+                                const next = [...dedicatedAccounts];
+                                next[idx] = { ...ded, costBasisPct: val };
+                                setDedicatedAccounts(next);
+                              }}
+                              className="w-full px-2 py-1 rounded-[6px] bg-[var(--pf-surface-alt)] border border-[var(--pf-border-strong)] text-xs tabular-nums"
+                            />
+                            <span className="text-[9px] text-[var(--pf-ink-muted)]">100% = just vested</span>
+                          </div>
+                        )}
+
+                        <div>
+                          <div className="flex items-center justify-between gap-1 mb-0.5">
+                            <label className="text-[10px] text-[var(--pf-ink-muted)]">Est. Tax Rate (%)</label>
+                            <div className="flex items-center gap-0.5">
+                              {[15, 20, 24, 35].map((pct) => (
+                                <button
+                                  key={pct}
+                                  type="button"
+                                  onClick={() => {
+                                    const next = [...dedicatedAccounts];
+                                    next[idx] = { ...ded, taxRatePct: pct };
+                                    setDedicatedAccounts(next);
+                                  }}
+                                  className={clsx(
+                                    'text-[9px] px-1 rounded cursor-pointer tabular-nums',
+                                    Math.round(ded.taxRatePct) === pct
+                                      ? 'bg-[var(--pf-ochre-bg)] text-[var(--pf-ochre-ink)] font-semibold'
+                                      : 'text-[var(--pf-ink-muted)] hover:text-[var(--pf-ink)]'
+                                  )}
+                                >
+                                  {pct}%
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                          <input
+                            type="number"
+                            min={0}
+                            max={60}
+                            step={1}
+                            value={ded.taxRatePct}
+                            onChange={(e) => {
+                              const val = Math.min(60, Math.max(0, Number(e.target.value) || 0));
+                              const next = [...dedicatedAccounts];
+                              next[idx] = { ...ded, taxRatePct: val };
+                              setDedicatedAccounts(next);
+                            }}
+                            className="w-full px-2 py-1 rounded-[6px] bg-[var(--pf-surface-alt)] border border-[var(--pf-border-strong)] text-xs tabular-nums"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="block text-[10px] text-[var(--pf-ink-muted)] mb-0.5">
+                            Future Vests / Add ($/yr)
+                          </label>
+                          <input
+                            type="number"
+                            min={0}
+                            step={1000}
+                            value={ded.annualContribution || 0}
+                            onChange={(e) => {
+                              const val = Math.max(0, Number(e.target.value) || 0);
+                              const next = [...dedicatedAccounts];
+                              next[idx] = { ...ded, annualContribution: val };
+                              setDedicatedAccounts(next);
+                            }}
+                            className="w-full px-2 py-1 rounded-[6px] bg-[var(--pf-surface-alt)] border border-[var(--pf-border-strong)] text-xs tabular-nums"
+                          />
+                          <span className="text-[9px] text-[var(--pf-ink-muted)]">Outside monthly salary surplus</span>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+
+                <div className="px-2.5 py-2 rounded-[7px] bg-[var(--pf-surface)] border border-[var(--pf-border)] flex flex-wrap items-center justify-between gap-2 text-[11px] tabular-nums">
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <span className="text-[var(--pf-ink-muted)]">
+                      Start: <strong className="text-[var(--pf-ink)]">${Math.round(summary.dedicatedSummary.starting).toLocaleString()}</strong>
+                    </span>
+                    <span className="text-[var(--pf-ink-muted)]">
+                      Growth:{' '}
+                      <strong className={summary.dedicatedSummary.projectedGrowth >= 0 ? 'text-[var(--pf-pos-ink)]' : 'text-[var(--pf-neg-ink)]'}>
+                        {summary.dedicatedSummary.projectedGrowth >= 0 ? '+' : ''}${Math.round(summary.dedicatedSummary.projectedGrowth).toLocaleString()}
+                      </strong>
+                    </span>
+                    <span className="text-[var(--pf-ink-muted)]">
+                      Taxes: <strong className="text-[var(--pf-ochre-ink)]">−${Math.round(summary.dedicatedSummary.estimatedTax).toLocaleString()}</strong>
+                    </span>
+                    <span className="text-[var(--pf-ink-muted)]">
+                      Est. Net: <strong className="text-[var(--pf-pos-ink)]">${Math.round(summary.dedicatedSummary.projectedNet).toLocaleString()}</strong>
+                    </span>
+                  </div>
+                  <span className="text-[9px] text-[var(--pf-ink-muted)]">
+                    Carved from general taxable (zero double-counting)
+                  </span>
+                </div>
+              </div>
+            )}
+          </div>
+
           {/* Post-Completion Cashflow & Reserve Floor */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1 border-t border-[var(--pf-border)]">
             <div>
@@ -821,11 +1639,13 @@ export const GoalEditorModal: React.FC<GoalEditorModalProps> = ({
                 step={50}
                 value={postCompletionMonthlyDelta}
                 onChange={(e) => setPostCompletionMonthlyDelta(e.target.value)}
-                placeholder="+1200 or -450"
+                placeholder={purchaseMode === 'all_cash' ? '0' : '+1200 or -450'}
                 className="w-full px-2.5 py-1.5 rounded-[6px] bg-[var(--pf-surface-alt)] border border-[var(--pf-border-strong)] text-xs tabular-nums"
               />
               <span className="text-[10px] text-[var(--pf-ink-muted)]">
-                + higher cost (mortgage) · − freed cash (payoff)
+                {templateId === 'home_purchase' && purchaseMode === 'all_cash'
+                  ? 'All-cash ($0 mortgage) · e.g. property tax/HOA minus rent'
+                  : '+ higher cost (mortgage) · − freed cash (payoff)'}
               </span>
             </div>
             <div>
@@ -876,7 +1696,7 @@ export const GoalEditorModal: React.FC<GoalEditorModalProps> = ({
             <div className="p-2.5 rounded-[7px] bg-[var(--pf-ochre-bg)] border border-[var(--pf-ochre)]/30 text-[11px] text-[var(--pf-ochre-ink)] flex items-center gap-2">
               <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
               <span>
-                This goal is under 3 years away and draws from Taxable Investments. Consider Cash / HYSA to avoid short-term market drawdown risk.
+                This goal is under 3 years away and uses equity/taxable investments. Factor in short-term market volatility when relying on invested funds.
               </span>
             </div>
           )}
@@ -884,11 +1704,17 @@ export const GoalEditorModal: React.FC<GoalEditorModalProps> = ({
 
         {/* Footer with Instant Preview */}
         <div className="px-5 py-3 border-t border-[var(--pf-border)] bg-[var(--pf-surface-alt)]/40 flex flex-wrap items-center justify-between gap-3 shrink-0">
-          <div className="flex items-center gap-3 text-xs tabular-nums">
+          <div className="flex flex-wrap items-center gap-3 text-xs tabular-nums">
             <div>
               <span className="text-[var(--pf-ink-muted)]">Upfront: </span>
               <strong className="text-[var(--pf-ink)]">${Math.round(summary.upfront).toLocaleString()}</strong>
             </div>
+            {dedicatedAccounts.length > 0 && (
+              <div>
+                <span className="text-[var(--pf-ink-muted)]">Dedicated Net: </span>
+                <strong className="text-[var(--pf-accent-ink)]">${Math.round(summary.dedicatedSummary.projectedNet).toLocaleString()}</strong>
+              </div>
+            )}
             {summary.reserve > 0 && (
               <div>
                 <span className="text-[var(--pf-ink-muted)]">+ Reserve Floor: </span>

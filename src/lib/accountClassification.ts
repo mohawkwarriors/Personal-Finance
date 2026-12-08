@@ -469,12 +469,14 @@ export function getAccountCategory(account: any, customMap?: AccountClassificati
     return 'credit_card';
   }
 
-  // 5. Taxable investment heuristic (Brokerage, Stocks, Taxable, Crypto, Robinhood, E*Trade, etc.)
+  // 5. Taxable investment heuristic (Brokerage, Stocks, Taxable, Crypto, RSU / Equity Plans, etc.)
   if (
     t.includes('invest') || t.includes('brokerage') || t.includes('stock') || t.includes('crypto') || t.includes('trading') ||
     n.includes('brokerage') || n.includes('taxable') || n.includes('invest') || n.includes('stock') || n.includes('crypto') ||
     n.includes('robinhood') || n.includes('e*trade') || n.includes('webull') || n.includes('coinbase') ||
-    n.includes('vanguard') || n.includes('fidelity') || n.includes('schwab')
+    n.includes('vanguard') || n.includes('fidelity') || n.includes('schwab') ||
+    n.includes('rsu') || n.includes('espp') || n.includes('shareworks') || n.includes('carta') ||
+    n.includes('stock plan') || n.includes('equity award') || n.includes('morgan stanley')
   ) {
     return 'investment_taxable';
   }
