@@ -96,9 +96,8 @@ function formatCompactMoney(val: number): string {
   const safe = Number.isFinite(val) ? val : 0;
   const sign = safe < 0 ? '-' : '';
   const abs = Math.abs(safe);
-  if (abs >= 1_000_000) return `${sign}$${(abs / 1_000_000).toFixed(2)}M`;
-  if (abs >= 10_000) return `${sign}$${(abs / 1_000).toFixed(1)}k`;
-  if (abs >= 1_000) return `${sign}$${(abs / 1_000).toFixed(2)}k`;
+  if (abs >= 1_000_000) return `${sign}$${(abs / 1_000_000).toFixed(2).replace(/\.00$/, '')}M`;
+  if (abs >= 1_000) return `${sign}$${(abs / 1_000).toFixed(1).replace(/\.0$/, '')}k`;
   return `${sign}$${Math.round(abs).toLocaleString('en-US')}`;
 }
 
@@ -238,8 +237,8 @@ export const WealthStatTelemetryCard: React.FC<WealthStatTelemetryCardProps> = R
       const palette = isCustomChartColor
         ? [customCssColor, ...basePalette.filter((c) => c.toLowerCase() !== customCssColor.toLowerCase())]
         : basePalette;
-      const fmtFull = (amt: number) =>
-        `$${Math.abs(amt).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+      const fmtRounded = (amt: number) =>
+        `$${Math.round(Math.abs(amt)).toLocaleString('en-US')}`;
 
       const capped = positiveRows.length > 5 ? positiveRows.slice(0, 4) : positiveRows;
       const items: CategoryBreakdownItem[] = capped.map((row, idx) => ({
@@ -247,7 +246,7 @@ export const WealthStatTelemetryCard: React.FC<WealthStatTelemetryCardProps> = R
         label: row.name,
         value: Number(row.amount),
         color: palette[idx % palette.length],
-        formattedValue: fmtFull(Number(row.amount)),
+        formattedValue: fmtRounded(Number(row.amount)),
         centerFormattedValue: formatCompactMoney(Number(row.amount)),
       }));
 
@@ -259,7 +258,7 @@ export const WealthStatTelemetryCard: React.FC<WealthStatTelemetryCardProps> = R
             label: 'Other',
             value: otherSum,
             color: 'var(--pf-bar-other)',
-            formattedValue: fmtFull(otherSum),
+            formattedValue: fmtRounded(otherSum),
             centerFormattedValue: formatCompactMoney(otherSum),
           });
         }

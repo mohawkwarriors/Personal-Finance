@@ -46,14 +46,15 @@ export interface CardCategoryBreakdownProps {
   minPieHeight?: CardHeightUnit;
   /** Optional minimum active item count to promote to donut pie mode (defaults to CARD_DESIGN_RULES.categoryBreakdown.pieChartMinCategories) */
   minPieCategories?: number;
+  /** Optional Band 2 hero element rendered cleanly beside enlarged H2 donuts on wide cards and stacked above pie/bar otherwise */
+  heroSlot?: React.ReactNode;
   className?: string;
 }
 
 function defaultCompactCurrency(val: number): string {
   const safe = Number.isFinite(val) ? Math.abs(val) : 0;
-  if (safe >= 1_000_000) return `$${(safe / 1_000_000).toFixed(2)}M`;
-  if (safe >= 10_000) return `$${(safe / 1_000).toFixed(1)}k`;
-  if (safe >= 1_000) return `$${(safe / 1_000).toFixed(1)}k`;
+  if (safe >= 1_000_000) return `$${(safe / 1_000_000).toFixed(2).replace(/\.00$/, '')}M`;
+  if (safe >= 1_000) return `$${(safe / 1_000).toFixed(1).replace(/\.0$/, '')}k`;
   return `$${Math.round(safe).toLocaleString('en-US')}`;
 }
 
@@ -127,6 +128,7 @@ export const CardCategoryBreakdown: React.FC<CardCategoryBreakdownProps> = ({
   valuePrefix = '',
   minPieHeight,
   minPieCategories,
+  heroSlot,
   className,
 }) => {
   const [hoveredId, setHoveredId] = useState<string | null>(null);
@@ -173,7 +175,7 @@ export const CardCategoryBreakdown: React.FC<CardCategoryBreakdownProps> = ({
   const hoveredItem = hoveredId ? activeItems.find((item) => item.id === hoveredId) ?? null : null;
 
   // =========================================================================
-  // MODE A: INTERACTIVE DONUT PIE CHART (Height > 2 & > 1 active category)
+  // MODE A: INTERACTIVE DONUT PIE CHART (Height > 2 or opted-in H2 & active)
   // Matches the Spending by Category card layout, hover physics, & aesthetics
   // =========================================================================
   if (usePieChart) {
@@ -187,9 +189,13 @@ export const CardCategoryBreakdown: React.FC<CardCategoryBreakdownProps> = ({
       pct: (item.value / computedTotal) * 100,
     }));
 
-    const isNarrowContainer = !isH2 && containerWidth > 0 && containerWidth < 360;
-    const isH2Narrow = isH2 && containerWidth > 0 && containerWidth < 360;
-    const isH2UltraNarrow = isH2 && containerWidth > 0 && containerWidth < 250;
+    const effectiveWidth =
+      containerWidth > 0 ? containerWidth : width === 'small' ? 320 : width === 'large' ? 960 : 500;
+    const isNarrowContainer = !isH2 && effectiveWidth < 360;
+    const isH2Narrow = isH2 && effectiveWidth < 360;
+    const isH2UltraNarrow = isH2 && effectiveWidth < 250;
+    const useHeroBesideDonut = Boolean(heroSlot) && isH2 && effectiveWidth >= 420;
+    const isWideHorizontal = !isNarrowContainer && !isH2Narrow;
     const maxLegendRows = isH2
       ? 4
       : isNarrowContainer
@@ -242,6 +248,341 @@ export const CardCategoryBreakdown: React.FC<CardCategoryBreakdownProps> = ({
       ? `${((hoveredItem.value / computedTotal) * 100).toFixed(1)}%`
       : (centerSublabel ?? `${activeItems.length} categories`);
 
+    const legendListContent = isWideHorizontal ? (
+      <div className="grid grid-cols-[minmax(0,max-content)_auto] w-fit max-w-full">
+        {pieData.slice(0, maxLegendRows).map((entry) => {
+          const isHovered = hoveredId === entry.id;
+          return (
+            <div
+              key={entry.id}
+              onMouseEnter={() => setHoveredId(entry.id)}
+              onMouseLeave={() => setHoveredId(null)}
+              onClick={() => setHoveredId(isHovered ? null : entry.id)}
+              className={clsx(
+                'col-span-2 grid grid-cols-subgrid items-center gap-x-3.5 @card-wide:gap-x-4 rounded-lg transition-colors cursor-pointer min-w-0 border-b border-[var(--pf-border)] last:border-b-0',
+                isH2
+                  ? (isCompact ? 'py-0.5 px-1.5 text-[11px]' : 'py-1 px-1.5 text-xs')
+                  : (isCompact ? 'py-1 px-1.5 text-xs' : 'py-1.5 px-2 text-xs'),
+                isHovered ? 'bg-[var(--pf-active-bg)]' : 'hover:bg-[var(--pf-surface-alt)]/60'
+              )}
+            >
+              <div className="flex items-center gap-1.5 @card-std:gap-2 min-w-0">
+                <span
+                  className="rounded-full shrink-0 w-2.5 h-2.5"
+                  style={{ backgroundColor: entry.color }}
+                />
+                <span className="font-medium text-[var(--pf-ink)] leading-snug truncate">
+                  {entry.name}
+                </span>
+              </div>
+              <div className="flex items-center justify-end gap-2 shrink-0 tabular-nums">
+                <span className="font-semibold text-[var(--pf-ink)] whitespace-nowrap">
+                  {entry.formattedValue}
+                </span>
+                <span className="text-[11px] text-[var(--pf-ink-muted)] w-8 text-right shrink-0">
+                  {entry.pct.toFixed(0)}%
+                </span>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    ) : (
+      <div
+        className={clsx(
+          'min-w-0 overflow-hidden flex flex-col justify-center divide-y divide-[var(--pf-border)]',
+          isH2
+            ? 'flex-1 min-w-0 h-full min-h-0'
+            : 'w-full order-2 shrink-0 border-t border-[var(--pf-border)] pt-1'
+        )}
+      >
+        {pieData.slice(0, maxLegendRows).map((entry) => {
+          const isHovered = hoveredId === entry.id;
+          return (
+            <div
+              key={entry.id}
+              onMouseEnter={() => setHoveredId(entry.id)}
+              onMouseLeave={() => setHoveredId(null)}
+              onClick={() => setHoveredId(isHovered ? null : entry.id)}
+              className={clsx(
+                'flex items-center justify-between rounded-lg transition-colors cursor-pointer min-w-0',
+                isH2
+                  ? (isH2UltraNarrow
+                      ? 'py-0.5 px-1 text-[10.5px] leading-tight gap-1'
+                      : 'py-0.5 px-1 text-[11px] leading-tight gap-1.5')
+                  : clsx(
+                      'gap-1.5 @card-std:gap-2',
+                      isCompact ? 'py-0.5 px-1 text-[11px]' : 'py-1 px-1.5 text-xs'
+                    ),
+                isHovered ? 'bg-[var(--pf-active-bg)]' : 'hover:bg-[var(--pf-surface-alt)]/60'
+              )}
+            >
+              <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                <span
+                  className={clsx(
+                    'rounded-full shrink-0',
+                    isH2UltraNarrow ? 'w-1.5 h-1.5' : 'w-2 h-2'
+                  )}
+                  style={{ backgroundColor: entry.color }}
+                />
+                <span className="font-medium text-[var(--pf-ink)] leading-snug truncate">
+                  {entry.name}
+                </span>
+              </div>
+              <div className={clsx('flex items-center shrink-0 tabular-nums', isH2Narrow ? 'gap-1' : 'gap-1.5')}>
+                {!isH2UltraNarrow && (
+                  <span className="font-semibold text-[var(--pf-ink)] whitespace-nowrap">
+                    {isH2Narrow ? entry.compactValue : entry.formattedValue}
+                  </span>
+                )}
+                <span
+                  className={clsx(
+                    'text-[var(--pf-ink-muted)] text-right shrink-0',
+                    isH2Narrow ? 'text-[10.5px] w-8' : 'text-[11px] w-8'
+                  )}
+                >
+                  {entry.pct.toFixed(0)}%
+                </span>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    );
+
+    const donutContainerClass = useHeroBesideDonut
+      ? (isCompact
+          ? 'w-[136px] h-[136px] shrink-0'
+          : normalizedDensity === 'spacious'
+            ? 'w-[184px] h-[184px] shrink-0'
+            : 'w-[154px] h-[154px] shrink-0')
+      : isH2
+        ? (isH2UltraNarrow
+            ? 'w-[92px] h-[92px] shrink-0'
+            : isH2Narrow
+              ? (isCompact
+                  ? 'w-[100px] h-[100px] shrink-0'
+                  : normalizedDensity === 'spacious'
+                    ? 'w-[132px] h-[132px] shrink-0'
+                    : 'w-[116px] h-[116px] shrink-0')
+              : (isCompact
+                  ? 'w-[116px] h-[116px] shrink-0'
+                  : normalizedDensity === 'spacious'
+                    ? 'w-[164px] h-[164px] shrink-0'
+                    : 'w-[134px] h-[134px] shrink-0'))
+        : isNarrowContainer
+          ? (isH4
+              ? (isCompact ? 'w-full flex-1 min-h-[116px] max-h-[156px] order-1' : 'w-full flex-1 min-h-[164px] max-h-[208px] order-1')
+              : (isCompact ? 'w-full flex-1 min-h-[94px] max-h-[126px] order-1' : 'w-full flex-1 min-h-[122px] max-h-[172px] order-1'))
+          : (isH4 ? 'w-full h-full min-h-[156px] shrink-0' : 'w-full h-full min-h-[132px] shrink-0');
+
+    const donutContent = (
+      <div
+        className={clsx(
+          'relative flex items-center justify-center min-w-0 overflow-hidden',
+          donutContainerClass
+        )}
+      >
+        <div className="absolute inset-0">
+          <ResponsiveContainer width="100%" height="100%" debounce={60}>
+            <PieChart
+              margin={
+                isH2
+                  ? { top: 2, right: 2, bottom: 2, left: 2 }
+                  : isNarrowContainer
+                    ? { top: 3, right: 3, bottom: 3, left: 3 }
+                    : { top: 4, right: 4, bottom: 4, left: 4 }
+              }
+            >
+              <Pie
+                data={pieData}
+                cx="50%"
+                cy="50%"
+                innerRadius={
+                  useHeroBesideDonut
+                    ? '66%'
+                    : isH2UltraNarrow
+                      ? '68%'
+                      : isH2Narrow
+                        ? '71%'
+                        : isH2
+                          ? '67%'
+                          : isNarrowContainer
+                            ? '65%'
+                            : '63%'
+                }
+                outerRadius={
+                  isH2
+                    ? (isH2UltraNarrow ? '92%' : '94%')
+                    : isNarrowContainer
+                      ? '92%'
+                      : '88%'
+                }
+                paddingAngle={pieData.length > 1 ? 2.5 : 0}
+                dataKey="value"
+                nameKey="name"
+                stroke="none"
+                isAnimationActive={false}
+                shape={renderPieSlice(isH2 || isNarrowContainer ? 3 : 6)}
+                onMouseEnter={(data: any) => {
+                  const id = data?.id ?? data?.payload?.id;
+                  if (id != null) setHoveredId(String(id));
+                }}
+                onMouseLeave={() => setHoveredId(null)}
+                onClick={(data: any) => {
+                  const id = data?.id ?? data?.payload?.id;
+                  if (id != null) setHoveredId((prev) => (prev === String(id) ? null : String(id)));
+                }}
+              >
+                {pieData.map((entry) => (
+                  <Cell key={entry.id} fill={entry.color} />
+                ))}
+              </Pie>
+            </PieChart>
+          </ResponsiveContainer>
+        </div>
+
+        {/* Center Donut Readout — strictly bounded inside the donut hole */}
+        <div className="absolute inset-0 flex items-center justify-center pointer-events-none text-center">
+          <div
+            className={clsx(
+              'flex flex-col items-center justify-center min-w-0',
+              useHeroBesideDonut
+                ? (isCompact ? 'max-w-[78px]' : 'max-w-[92px]')
+                : isH2
+                  ? (isH2UltraNarrow
+                      ? 'max-w-[54px]'
+                      : isH2Narrow
+                        ? (isCompact ? 'max-w-[60px]' : 'max-w-[69px]')
+                        : 'max-w-[82px]')
+                  : isNarrowContainer
+                    ? (isH4
+                        ? (isCompact ? 'max-w-[74px]' : 'max-w-[98px]')
+                        : (isCompact ? 'max-w-[60px]' : 'max-w-[84px]'))
+                    : 'max-w-[48%] px-1'
+            )}
+          >
+            {!isH2UltraNarrow && !(isH2Narrow && isCompact && !hoveredItem) && !(isNarrowContainer && isCompact && !isH4 && !hoveredItem) && (
+              <span
+                className={clsx(
+                  'pf-donut-center-label uppercase font-semibold leading-tight max-w-full truncate',
+                  useHeroBesideDonut
+                    ? 'tracking-wider'
+                    : isH2
+                      ? (isH2Narrow ? 'pf-donut-center-label-sm tracking-tight' : 'tracking-wider')
+                      : isNarrowContainer
+                        ? 'text-[8px] tracking-wide'
+                        : isH4
+                          ? 'text-[10px] tracking-wider'
+                          : 'text-[9.5px] tracking-wider'
+                )}
+                style={{ color: hoveredItem ? hoveredItem.color : 'var(--pf-ink-muted)' }}
+              >
+                {hoveredItem ? hoveredItem.label : centerLabel}
+              </span>
+            )}
+            <span
+              className={clsx(
+                'font-bold text-[var(--pf-ink)] tracking-tight tabular-nums leading-tight max-w-full truncate',
+                isH2 && !useHeroBesideDonut ? 'my-0' : 'my-0.5',
+                useHeroBesideDonut
+                  ? (isCompact ? 'text-[14px]' : 'text-[15px]')
+                  : isH2
+                    ? (isH2UltraNarrow
+                        ? 'text-[11.5px]'
+                        : isH2Narrow
+                          ? (isCompact ? 'text-[12px]' : 'text-[13px]')
+                          : (isWide ? 'text-[15px]' : 'text-[14px]'))
+                    : isNarrowContainer
+                      ? (isCompact && !isH4 ? 'text-xs' : 'text-sm')
+                      : isH4
+                        ? (isWide ? 'text-xl @card-wide:text-2xl' : 'text-base @card-wide:text-xl')
+                        : (isWide ? 'text-lg @card-wide:text-xl' : 'text-sm @card-wide:text-lg')
+              )}
+            >
+              {centerDisplayValue}
+            </span>
+            {!isH2UltraNarrow && (
+              <span
+                className={clsx(
+                  'pf-donut-center-sub text-[var(--pf-ink-muted)] tabular-nums leading-none max-w-full truncate',
+                  isH2 && isH2Narrow ? 'pf-donut-center-sub-sm' : isNarrowContainer ? 'text-[9px]' : 'text-[10px]'
+                )}
+              >
+                {centerDisplaySub}
+              </span>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+
+    if (useHeroBesideDonut) {
+      return (
+        <div
+          ref={containerRef}
+          data-category-breakdown="pie"
+          className="w-full flex-1 min-h-0 min-w-0 flex flex-row items-center justify-start gap-3 @card-wide:gap-6 overflow-hidden py-0.5"
+        >
+          <div className="flex flex-col justify-between h-full min-h-0 min-w-0 max-w-[62%] @card-wide:max-w-[58%]">
+            <div className="shrink-0">{heroSlot}</div>
+            <div className="my-auto pt-1 min-w-0 max-w-full">{legendListContent}</div>
+          </div>
+          <div className="flex-1 min-w-[140px] max-w-[260px] h-full min-h-0 flex items-center justify-center">
+            {donutContent}
+          </div>
+        </div>
+      );
+    }
+
+    const legendSlot = isWideHorizontal ? (
+      <div className="min-w-0 max-w-[62%] @card-wide:max-w-[58%] h-full min-h-0 flex flex-col justify-center">
+        {legendListContent}
+      </div>
+    ) : (
+      legendListContent
+    );
+
+    const donutSlot = isWideHorizontal ? (
+      <div
+        className={clsx(
+          'flex-1 h-full min-h-0 flex items-center justify-center',
+          isH2 ? 'min-w-[120px] max-w-[240px]' : 'min-w-[140px] max-w-[280px]'
+        )}
+      >
+        {donutContent}
+      </div>
+    ) : (
+      donutContent
+    );
+
+    if (heroSlot) {
+      return (
+        <div ref={containerRef} className="w-full flex-1 min-h-0 min-w-0 flex flex-col overflow-hidden">
+          <div className="shrink-0">{heroSlot}</div>
+          <div
+            data-category-breakdown="pie"
+            className={clsx(
+              'w-full flex-1 min-h-0 min-w-0 flex overflow-hidden',
+              isH2
+                ? (isH2UltraNarrow
+                    ? 'flex-row items-center justify-between gap-1.5 py-0.5'
+                    : isH2Narrow
+                      ? 'flex-row items-center justify-between gap-2 py-0.5'
+                      : 'flex-row items-center justify-start gap-5 @card-wide:gap-7 py-0.5')
+                : isNarrowContainer
+                  ? 'flex-col justify-between gap-1.5 py-0.5'
+                  : 'flex-row items-center justify-start gap-5 @card-wide:gap-7 py-1',
+              className
+            )}
+          >
+            {legendSlot}
+            {donutSlot}
+          </div>
+        </div>
+      );
+    }
+
     return (
       <div
         ref={containerRef}
@@ -253,222 +594,15 @@ export const CardCategoryBreakdown: React.FC<CardCategoryBreakdownProps> = ({
                 ? 'flex-row items-center justify-between gap-1.5 py-0.5'
                 : isH2Narrow
                   ? 'flex-row items-center justify-between gap-2 py-0.5'
-                  : 'flex-row items-center justify-between gap-3 @card-wide:gap-4 py-0.5')
+                  : 'flex-row items-center justify-start gap-5 @card-wide:gap-7 py-0.5')
             : isNarrowContainer
               ? 'flex-col justify-between gap-1.5 py-0.5'
-              : 'flex-row items-center justify-between gap-3 @card-wide:gap-4 py-1',
+              : 'flex-row items-center justify-start gap-5 @card-wide:gap-7 py-1',
           className
         )}
       >
-        {/* Category Legend List */}
-        <div
-          className={clsx(
-            'min-w-0 overflow-hidden flex flex-col justify-center divide-y divide-[var(--pf-border)]',
-            isH2
-              ? 'flex-1 min-w-0 h-full min-h-0'
-              : isNarrowContainer
-                ? 'w-full order-2 shrink-0 border-t border-[var(--pf-border)] pt-1'
-                : 'w-1/2 h-full min-h-0 pr-1'
-          )}
-        >
-          {pieData.slice(0, maxLegendRows).map((entry) => {
-            const isHovered = hoveredId === entry.id;
-            return (
-              <div
-                key={entry.id}
-                onMouseEnter={() => setHoveredId(entry.id)}
-                onMouseLeave={() => setHoveredId(null)}
-                onClick={() => setHoveredId(isHovered ? null : entry.id)}
-                className={clsx(
-                  'flex items-center justify-between rounded-lg transition-colors cursor-pointer min-w-0',
-                  isH2
-                    ? (isH2UltraNarrow
-                        ? 'py-0.5 px-1 text-[10.5px] leading-tight gap-1'
-                        : isH2Narrow
-                          ? 'py-0.5 px-1 text-[11px] leading-tight gap-1.5'
-                          : isCompact
-                            ? 'py-0.5 px-1.5 text-[11px] gap-1.5 @card-std:gap-2'
-                            : 'py-1 px-1.5 text-xs gap-1.5 @card-std:gap-2')
-                    : clsx(
-                        'gap-1.5 @card-std:gap-2',
-                        isNarrowContainer
-                          ? (isCompact ? 'py-0.5 px-1 text-[11px]' : 'py-1 px-1.5 text-xs')
-                          : isCompact
-                            ? 'py-1.5 px-1.5 text-xs'
-                            : 'py-2 px-2 text-xs'
-                      ),
-                  isHovered ? 'bg-[var(--pf-active-bg)]' : 'hover:bg-[var(--pf-surface-alt)]/60'
-                )}
-              >
-                <div className={clsx('flex items-center min-w-0 flex-1', isH2Narrow ? 'gap-1.5' : 'gap-1.5 @card-std:gap-2')}>
-                  <span
-                    className={clsx(
-                      'rounded-full shrink-0',
-                      isH2UltraNarrow ? 'w-1.5 h-1.5' : (isH2Narrow || isNarrowContainer) ? 'w-2 h-2' : 'w-2.5 h-2.5'
-                    )}
-                    style={{ backgroundColor: entry.color }}
-                  />
-                  <span className="font-medium text-[var(--pf-ink)] leading-snug truncate">
-                    {entry.name}
-                  </span>
-                </div>
-                <div className={clsx('flex items-center shrink-0 tabular-nums', isH2Narrow ? 'gap-1' : 'gap-1.5 @card-wide:gap-2')}>
-                  {!isH2UltraNarrow && (
-                    <span className="font-semibold text-[var(--pf-ink)] whitespace-nowrap">
-                      {isH2Narrow ? entry.compactValue : entry.formattedValue}
-                    </span>
-                  )}
-                  <span
-                    className={clsx(
-                      'text-[var(--pf-ink-muted)] text-right shrink-0',
-                      isH2Narrow ? 'text-[10.5px] w-8' : 'text-[11px] w-9 @card-wide:w-10'
-                    )}
-                  >
-                    {entry.pct.toFixed(0)}%
-                  </span>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-
-        {/* Interactive Donut Pie Chart */}
-        <div
-          className={clsx(
-            'relative flex items-center justify-center min-w-0 overflow-hidden',
-            isH2
-              ? (isH2UltraNarrow
-                  ? 'w-[90px] h-[90px] shrink-0'
-                  : isH2Narrow
-                    ? (isCompact
-                        ? 'w-[98px] h-[98px] shrink-0'
-                        : normalizedDensity === 'spacious'
-                          ? 'w-[128px] h-[128px] shrink-0'
-                          : 'w-[116px] h-[116px] shrink-0')
-                    : (isCompact
-                        ? 'w-[112px] h-[112px] shrink-0'
-                        : isWide
-                          ? 'w-[132px] h-[132px] shrink-0'
-                          : 'w-[124px] h-[124px] shrink-0'))
-              : isNarrowContainer
-                ? (isH4
-                    ? (isCompact ? 'w-full flex-1 min-h-[104px] max-h-[144px] order-1' : 'w-full flex-1 min-h-[156px] max-h-[184px] order-1')
-                    : (isCompact ? 'w-full flex-1 min-h-[84px] max-h-[116px] order-1' : 'w-full flex-1 min-h-[108px] max-h-[156px] order-1'))
-                : (isH4 ? 'w-1/2 h-full min-h-[112px] shrink-0' : 'w-1/2 h-full min-h-[96px] shrink-0')
-          )}
-        >
-          <div className="absolute inset-0">
-            <ResponsiveContainer width="100%" height="100%" debounce={60}>
-              <PieChart
-                margin={
-                  isH2
-                    ? { top: 2, right: 2, bottom: 2, left: 2 }
-                    : isNarrowContainer
-                      ? { top: 4, right: 4, bottom: 4, left: 4 }
-                      : { top: 6, right: 6, bottom: 6, left: 6 }
-                }
-              >
-                <Pie
-                  data={pieData}
-                  cx="50%"
-                  cy="50%"
-                  innerRadius={
-                    isH2UltraNarrow ? '68%' : isH2 ? '70%' : isNarrowContainer ? '64%' : '58%'
-                  }
-                  outerRadius={
-                    isH2 ? '90%' : isNarrowContainer ? '86%' : '78%'
-                  }
-                  paddingAngle={pieData.length > 1 ? 2.5 : 0}
-                  dataKey="value"
-                  nameKey="name"
-                  stroke="none"
-                  isAnimationActive={false}
-                  shape={renderPieSlice(isH2 || isNarrowContainer ? 3 : 6)}
-                  onMouseEnter={(data: any) => {
-                    const id = data?.id ?? data?.payload?.id;
-                    if (id != null) setHoveredId(String(id));
-                  }}
-                  onMouseLeave={() => setHoveredId(null)}
-                  onClick={(data: any) => {
-                    const id = data?.id ?? data?.payload?.id;
-                    if (id != null) setHoveredId((prev) => (prev === String(id) ? null : String(id)));
-                  }}
-                >
-                  {pieData.map((entry) => (
-                    <Cell key={entry.id} fill={entry.color} />
-                  ))}
-                </Pie>
-              </PieChart>
-            </ResponsiveContainer>
-          </div>
-
-          {/* Center Donut Readout — strictly bounded inside the donut hole */}
-          <div className="absolute inset-0 flex items-center justify-center pointer-events-none text-center">
-            <div
-              className={clsx(
-                'flex flex-col items-center justify-center min-w-0',
-                isH2
-                  ? (isH2UltraNarrow
-                      ? 'max-w-[54px]'
-                      : isH2Narrow
-                        ? (isCompact ? 'max-w-[58px]' : 'max-w-[68px]')
-                        : 'max-w-[78px]')
-                  : isNarrowContainer
-                    ? (isH4
-                        ? (isCompact ? 'max-w-[70px]' : 'max-w-[92px]')
-                        : (isCompact ? 'max-w-[56px]' : 'max-w-[76px]'))
-                    : 'max-w-[46%] px-1'
-              )}
-            >
-              {!isH2UltraNarrow && !(isH2Narrow && isCompact && !hoveredItem) && !(isNarrowContainer && isCompact && !isH4 && !hoveredItem) && (
-                <span
-                  className={clsx(
-                    'pf-donut-center-label uppercase font-semibold leading-tight max-w-full truncate',
-                    isH2
-                      ? 'pf-donut-center-label-sm tracking-tight'
-                      : isNarrowContainer
-                        ? 'text-[8px] tracking-wide'
-                        : isH4
-                          ? 'text-[10px] tracking-wider'
-                          : 'text-[9.5px] tracking-wider'
-                  )}
-                  style={{ color: hoveredItem ? hoveredItem.color : 'var(--pf-ink-muted)' }}
-                >
-                  {hoveredItem ? hoveredItem.label : centerLabel}
-                </span>
-              )}
-              <span
-                className={clsx(
-                  'font-bold text-[var(--pf-ink)] tracking-tight tabular-nums leading-tight max-w-full truncate',
-                  isH2 ? 'my-0' : 'my-0.5',
-                  isH2
-                    ? (isH2UltraNarrow
-                        ? 'text-[11.5px]'
-                        : isH2Narrow
-                          ? (isCompact ? 'text-[12px]' : 'text-[13px]')
-                          : (isWide ? 'text-[15px]' : 'text-[14px]'))
-                    : isNarrowContainer
-                      ? (isCompact && !isH4 ? 'text-xs' : 'text-sm')
-                      : isH4
-                        ? (isWide ? 'text-xl @card-wide:text-2xl' : 'text-base @card-wide:text-xl')
-                        : (isWide ? 'text-lg @card-wide:text-xl' : 'text-sm @card-wide:text-lg')
-                )}
-              >
-                {centerDisplayValue}
-              </span>
-              {!isH2UltraNarrow && (
-                <span
-                  className={clsx(
-                    'pf-donut-center-sub text-[var(--pf-ink-muted)] tabular-nums leading-none max-w-full truncate',
-                    isH2 ? 'pf-donut-center-sub-sm' : isNarrowContainer ? 'text-[9px]' : 'text-[10px]'
-                  )}
-                >
-                  {centerDisplaySub}
-                </span>
-              )}
-            </div>
-          </div>
-        </div>
+        {legendSlot}
+        {donutSlot}
       </div>
     );
   }
@@ -504,9 +638,9 @@ export const CardCategoryBreakdown: React.FC<CardCategoryBreakdownProps> = ({
   const validSpotlightId =
     spotlightId && activeItems.some((item) => item.id === spotlightId) ? spotlightId : null;
 
-  return (
+  const barBody = (
     <div
-      ref={containerRef}
+      ref={heroSlot ? undefined : containerRef}
       data-category-breakdown="bar"
       className={clsx('w-full shrink-0 flex flex-col min-w-0', isCompact ? 'space-y-2' : 'space-y-2.5', className)}
     >
@@ -606,4 +740,15 @@ export const CardCategoryBreakdown: React.FC<CardCategoryBreakdownProps> = ({
       </div>
     </div>
   );
+
+  if (heroSlot) {
+    return (
+      <div ref={containerRef} className="w-full flex-1 min-h-0 min-w-0 flex flex-col justify-between">
+        <div className="shrink-0">{heroSlot}</div>
+        {barBody}
+      </div>
+    );
+  }
+
+  return barBody;
 };

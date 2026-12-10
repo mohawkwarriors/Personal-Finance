@@ -184,6 +184,11 @@ export const CARD_DESIGN_RULES = {
    *   at H2–H4 to `<CardCategoryBreakdown>` donut pie mode; when all balances fall under a single
    *   coarse category (e.g., 3 credit card debts), drill down into individual accounts (top 4 +
    *   Other), or render a seamless 360-degree ring when only 1 balance exists.
+   * - `roundLegendValues: true` + `tightLegendSubgrid: true`: Breakdown donut cards round legend
+   *   amounts cleanly (whole dollars on desktop/H3+, clean compact without trailing `.0` in donut
+   *   centers & narrow H2), tighten account-name-to-value columns via a 2-column CSS subgrid on
+   *   wide layouts, and allocate larger donut proportions across H2–H4 (`heroSlot` beside donut
+   *   at wide H2).
    * - `alignLabelsToBarSegments: true`: at H2 on general breakdown cards (or when <= 1 category
    *   is active), aligns each category title + value directly to the horizontal center of its
    *   respective bar segment using proportional column tracks (with minimum readable pixel floor).
@@ -196,6 +201,8 @@ export const CARD_DESIGN_RULES = {
     assetsLiabilitiesPieMinHeight: 2 as CardHeightUnit,
     assetsLiabilitiesAllowSingleSlicePie: true,
     drillDownSingleCategoryToAccounts: true,
+    roundLegendValues: true,
+    tightLegendSubgrid: true,
     alignLabelsToBarSegments: true,
     minSingleRowLabelPx: 76,
   },
