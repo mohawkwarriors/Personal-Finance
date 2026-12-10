@@ -137,6 +137,13 @@ function sanitizeDedicatedAccounts(raw: unknown): DedicatedGoalAccount[] | undef
       (item as any).manualBalance != null && (item as any).manualBalance !== ''
         ? clampFinite((item as any).manualBalance, 0, 500_000_000, 0)
         : undefined;
+    const rawBasisSource = (item as any).costBasisSource;
+    const costBasisSource =
+      rawBasisSource === 'manual'
+        ? 'manual'
+        : rawBasisSource === 'auto_holdings'
+          ? 'auto_holdings'
+          : undefined;
     cleaned.push({
       id: String((item as any).id || `ded_${i}_${Date.now()}`),
       accountId,
@@ -146,6 +153,7 @@ function sanitizeDedicatedAccounts(raw: unknown): DedicatedGoalAccount[] | undef
       expectedReturnPct: nullableFinite((item as any).expectedReturnPct, -20, 40),
       taxMode,
       costBasisPct: clampFinite((item as any).costBasisPct, 0, 100, 75),
+      ...(costBasisSource ? { costBasisSource } : {}),
       taxRatePct: clampFinite(
         (item as any).taxRatePct,
         0,

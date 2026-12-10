@@ -154,6 +154,25 @@ export async function initDatabase() {
       ON account_balance_snapshots (account_id, date);
     `);
 
+    await sqlite.execute(`
+      CREATE TABLE IF NOT EXISTS account_holdings (
+        id TEXT PRIMARY KEY,
+        account_id TEXT NOT NULL,
+        symbol TEXT,
+        description TEXT NOT NULL,
+        shares REAL,
+        market_value REAL NOT NULL,
+        cost_basis REAL,
+        purchase_price REAL,
+        currency TEXT DEFAULT 'USD',
+        updated_at INTEGER NOT NULL
+      );
+    `);
+    await sqlite.execute(`
+      CREATE INDEX IF NOT EXISTS idx_holdings_account_id
+      ON account_holdings (account_id);
+    `);
+
     // Clean up any legacy demo/seed rows from older installations so only real user data persists
     await sqlite.execute(`DELETE FROM transactions WHERE id LIKE 'seed_%' OR account_id LIKE 'demo_%';`);
     await sqlite.execute(`DELETE FROM accounts WHERE id LIKE 'demo_%';`);

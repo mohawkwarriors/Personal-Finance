@@ -50,3 +50,17 @@ export const accountBalanceSnapshots = sqliteTable('account_balance_snapshots', 
   balance: real('balance').notNull(),
   updatedAt: integer('updated_at').notNull(),
 });
+
+export const accountHoldings = sqliteTable('account_holdings', {
+  id: text('id').primaryKey(), // `${accountId}_${holdingId}`
+  accountId: text('account_id').notNull(),
+  symbol: text('symbol'),
+  description: text('description').notNull(),
+  shares: real('shares'),
+  marketValue: real('market_value').notNull(),
+  costBasis: real('cost_basis'), // Normalized TOTAL position cost basis (null when omitted/zero by institution)
+  purchasePrice: real('purchase_price'),
+  currency: text('currency').default('USD'),
+  updatedAt: integer('updated_at').notNull(),
+});
+

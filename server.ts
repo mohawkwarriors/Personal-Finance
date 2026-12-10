@@ -10,7 +10,7 @@ import bodyParser from 'body-parser';
 import dotenv from 'dotenv';
 import zlib from 'zlib';
 import { db, initDatabase, checkpointDatabase } from './src/db';
-import { transactions, investments, backupLogs, appSettings, accounts, accountBalanceSnapshots } from './src/db/schema';
+import { transactions, investments, backupLogs, appSettings, accounts, accountBalanceSnapshots, accountHoldings } from './src/db/schema';
 import {
   isCreditCardPaymentTransaction,
   isSelfTransferOrSelfZelle,
@@ -528,10 +528,40 @@ async function upsertAccountSnapshots(accs: { id: string; balance: number }[], e
   }
 }
 
+async function loadAccountsWithHoldings() {
+  const [allAccs, allHoldings] = await Promise.all([
+    db.select().from(accounts),
+    db.select().from(accountHoldings).catch(() => []),
+  ]);
+  const holdingsByAccount = new Map<string, any[]>();
+  for (const h of allHoldings) {
+    const list = holdingsByAccount.get(h.accountId) || [];
+    list.push({
+      id: h.id,
+      symbol: h.symbol || null,
+      description: h.description,
+      shares: h.shares != null ? Number(h.shares) : null,
+      marketValue: Number(h.marketValue) || 0,
+      costBasis: h.costBasis != null && Number.isFinite(Number(h.costBasis)) ? Number(h.costBasis) : null,
+      purchasePrice: h.purchasePrice != null && Number.isFinite(Number(h.purchasePrice)) ? Number(h.purchasePrice) : null,
+      currency: h.currency || 'USD',
+      updatedAt: h.updatedAt,
+    });
+    holdingsByAccount.set(h.accountId, list);
+  }
+  for (const list of holdingsByAccount.values()) {
+    list.sort((a, b) => (b.marketValue || 0) - (a.marketValue || 0));
+  }
+  return allAccs.map((acc) => ({
+    ...acc,
+    holdings: holdingsByAccount.get(acc.id) || [],
+  }));
+}
+
 app.get('/api/accounts', async (req, res) => {
   try {
-    const allAccs = await db.select().from(accounts);
-    res.json(allAccs);
+    const enriched = await loadAccountsWithHoldings();
+    res.json(enriched);
   } catch (error: any) {
     res.status(500).json({ error: error.message });
   }
@@ -1465,6 +1495,81 @@ interface SimpleFinFetchResult {
   errors: string[];
 }
 
+function parseOptionalNumber(val: unknown): number | null {
+  if (val === null || val === undefined || val === '') return null;
+  const n = typeof val === 'string' ? parseFloat(val) : Number(val);
+  return Number.isFinite(n) ? n : null;
+}
+
+const CASH_SWEEP_SYMBOL_RE = /^(USD|CASH|SPAXX|FDRXX|FZFXX|FCASH|VMFXX|VMMXX|SWVXX|SNVXX|MMF|CORE|QACDS)$/i;
+const CASH_SWEEP_DESC_RE = /\b(money\s*market|cash\s*sweep|cash\s*reserve|settlement\s*fund|u\.?s\.?\s*dollar|core\s*position)\b/i;
+
+function normalizeSimpleFinHolding(accountId: string, raw: any, idx: number, updatedAt: number) {
+  if (!raw || typeof raw !== 'object') return null;
+  const symbolRaw = typeof raw.symbol === 'string' ? raw.symbol.trim().toUpperCase() : '';
+  const symbol = symbolRaw || null;
+  const description = String(raw.description || symbol || `Holding ${idx + 1}`).trim();
+  const shares = parseOptionalNumber(raw.shares);
+  const marketValue = parseOptionalNumber(raw.market_value ?? raw.marketValue);
+  if (marketValue === null || marketValue <= 0) return null;
+
+  const rawCostBasis = parseOptionalNumber(raw.cost_basis ?? raw.costBasis);
+  const rawPurchasePrice = parseOptionalNumber(raw.purchase_price ?? raw.purchasePrice);
+  const positiveCostBasis = rawCostBasis !== null && rawCostBasis > 0 ? rawCostBasis : null;
+  const positivePurchasePrice = rawPurchasePrice !== null && rawPurchasePrice > 0 ? rawPurchasePrice : null;
+
+  // Normalize SimpleFIN cost_basis to TOTAL position cost basis.
+  // SimpleFIN protocol historically called cost_basis per-share, whereas many MX brokerages
+  // (Fidelity, Schwab, Vanguard, E*TRADE, Morgan Stanley, M1) transmit total position cost.
+  let totalCostBasis: number | null = null;
+  if (positiveCostBasis !== null) {
+    if (shares !== null && shares > 0) {
+      if (positivePurchasePrice !== null) {
+        const diffFromTotal = Math.abs(positiveCostBasis - positivePurchasePrice * shares);
+        const diffFromPerShare = Math.abs(positiveCostBasis - positivePurchasePrice);
+        if (shares > 1.25 && diffFromPerShare <= Math.max(0.01, positivePurchasePrice * 0.05) && diffFromPerShare < diffFromTotal) {
+          totalCostBasis = positiveCostBasis * shares;
+        } else if (diffFromTotal <= Math.max(0.01, positiveCostBasis * 0.05) || diffFromTotal <= diffFromPerShare) {
+          totalCostBasis = positiveCostBasis;
+        } else {
+          const distTotal = Math.abs(Math.log(positiveCostBasis / marketValue));
+          const distPerShare = Math.abs(Math.log((positiveCostBasis * shares) / marketValue));
+          totalCostBasis = distPerShare + 0.5 < distTotal ? positiveCostBasis * shares : positiveCostBasis;
+        }
+      } else if (shares >= 1.5 || shares <= 0.67) {
+        const distTotal = Math.abs(Math.log(positiveCostBasis / marketValue));
+        const distPerShare = Math.abs(Math.log((positiveCostBasis * shares) / marketValue));
+        totalCostBasis = distPerShare + 0.5 < distTotal ? positiveCostBasis * shares : positiveCostBasis;
+      } else {
+        totalCostBasis = positiveCostBasis;
+      }
+    } else {
+      totalCostBasis = positiveCostBasis;
+    }
+  } else if (positivePurchasePrice !== null && shares !== null && shares > 0) {
+    totalCostBasis = positivePurchasePrice * shares;
+  }
+
+  // Cash/money-market sweep positions carry 100% cost basis (no capital gain) when broker omits basis.
+  if (totalCostBasis === null && ((symbol && CASH_SWEEP_SYMBOL_RE.test(symbol)) || CASH_SWEEP_DESC_RE.test(description))) {
+    totalCostBasis = marketValue;
+  }
+
+  const rawHoldingId = raw.id != null && String(raw.id).trim() ? String(raw.id).trim() : `${symbol || 'pos'}_${idx}`;
+  return {
+    id: `${accountId}_${rawHoldingId}`,
+    accountId,
+    symbol,
+    description,
+    shares: shares !== null && shares >= 0 ? shares : null,
+    marketValue,
+    costBasis: totalCostBasis,
+    purchasePrice: positivePurchasePrice,
+    currency: typeof raw.currency === 'string' && raw.currency.trim() ? raw.currency.trim() : 'USD',
+    updatedAt,
+  };
+}
+
 async function fetchFromSimpleFin(
   accessUrl: string,
   options: SimpleFinFetchOptions = {}
@@ -1537,6 +1642,22 @@ async function fetchFromSimpleFin(
       ? parseFloat(account['available-balance'])
       : (account['available-balance'] !== undefined && account['available-balance'] !== null ? Number(account['available-balance']) : balance);
 
+    const nowTs = Date.now();
+    const rawHoldingsList = Array.isArray(account.holdings) ? account.holdings : [];
+    const seenHoldingIds = new Set<string>();
+    const normalizedHoldings: any[] = [];
+    for (let hIdx = 0; hIdx < rawHoldingsList.length; hIdx++) {
+      const parsed = normalizeSimpleFinHolding(String(account.id), rawHoldingsList[hIdx], hIdx, nowTs);
+      if (!parsed) continue;
+      let uniqueId = parsed.id;
+      let suffix = 1;
+      while (seenHoldingIds.has(uniqueId)) {
+        uniqueId = `${parsed.id}_${suffix++}`;
+      }
+      seenHoldingIds.add(uniqueId);
+      normalizedHoldings.push({ ...parsed, id: uniqueId });
+    }
+
     normalizedAccounts.push({
       id: String(account.id),
       name: accountName,
@@ -1545,7 +1666,8 @@ async function fetchFromSimpleFin(
       availableBalance: isNaN(avail) ? null : avail,
       currency: account.currency || 'USD',
       type: account.type || 'account',
-      updatedAt: Date.now(),
+      updatedAt: nowTs,
+      holdings: normalizedHoldings,
     });
 
     const txList = account.transactions || [];
@@ -1617,6 +1739,26 @@ async function processAccounts(incomingAccounts: any[]) {
           updatedAt: nowTs
         }
       });
+
+      // Replace holdings only when the provider returned a non-empty holdings array,
+      // preserving previously synced positions if a temporary sync omits holdings.
+      if (Array.isArray(acc.holdings) && acc.holdings.length > 0) {
+        await txDb.delete(accountHoldings).where(eq(accountHoldings.accountId, acc.id));
+        for (const h of acc.holdings) {
+          await txDb.insert(accountHoldings).values({
+            id: h.id,
+            accountId: acc.id,
+            symbol: h.symbol || null,
+            description: h.description || h.symbol || 'Position',
+            shares: h.shares ?? null,
+            marketValue: Number(h.marketValue) || 0,
+            costBasis: h.costBasis != null && Number.isFinite(Number(h.costBasis)) ? Number(h.costBasis) : null,
+            purchasePrice: h.purchasePrice != null && Number.isFinite(Number(h.purchasePrice)) ? Number(h.purchasePrice) : null,
+            currency: h.currency || 'USD',
+            updatedAt: nowTs,
+          });
+        }
+      }
     }
     await upsertAccountSnapshots(incomingAccounts, txDb);
   });
@@ -2449,7 +2591,7 @@ app.get('/api/bootstrap', async (req, res) => {
       loadLayoutPayload(),
       loadAccountSettingsPayload(),
       db.select().from(transactions).orderBy(desc(transactions.date)),
-      db.select().from(accounts),
+      loadAccountsWithHoldings(),
       db.select().from(accountBalanceSnapshots),
       getLearnedCategoryRules(),
       getStoredSimpleFinAccessUrl().catch(() => null),

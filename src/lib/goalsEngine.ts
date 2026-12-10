@@ -1,4 +1,7 @@
 import {
+  AccountHoldingSnapshot,
+  DedicatedAccountSourceBucket,
+  DedicatedAccountSubtypeTag,
   DedicatedAccountTaxMode,
   DetectedLiveIncomeStream,
   FinancialGoal,
@@ -8,6 +11,7 @@ import {
   GoalsSimulationOutput,
   IncomeOwnerTag,
   LiveBaselineSnapshot,
+  LiveFundingAccountSnapshot,
   LiveTaxableAccountSnapshot,
   LongTermTargetResult,
   ScenarioComparisonSeries,
@@ -89,8 +93,167 @@ export function computeMonthlyMortgagePI(
   return (p * r * factor) / (factor - 1);
 }
 
+export interface HoldingLiquidationSlice {
+  id: string;
+  symbol: string;
+  description: string;
+  allocatedValue: number;
+  allocatedCostBasis: number;
+  /** Cost basis as % of market value (e.g. 40 means 40% basis / 60% embedded gain) */
+  basisPct: number;
+  /** Unrealized return % over cost basis: (value - basis) / basis * 100 */
+  gainPct: number;
+}
+
+export interface DedicatedCostBasisResolution {
+  hasSyncedBasis: boolean;
+  hasHoldingsWithoutBasis: boolean;
+  effectiveCostBasisPct: number;
+  effectiveCostBasisDollars: number;
+  coveredDollars: number;
+  earmarkedDollars: number;
+  totalHoldingsMarketValue: number;
+  totalHoldingsCostBasis: number;
+  selectedSlices: HoldingLiquidationSlice[];
+}
+
+/**
+ * Computes exact starting cost basis for an earmarked slice of a linked investment
+ * account assuming the user liquidates their MOST APPRECIATED holdings first
+ * (lowest costBasis / marketValue ratio = highest unrealized capital gain per dollar sold).
+ * Never rounds intermediate values.
+ */
+export function computeMostAppreciatedCostBasis(params: {
+  earmarkedDollars: number;
+  accountBalance: number;
+  holdings?: AccountHoldingSnapshot[] | null;
+  fallbackCostBasisPct: number;
+  /** Optional mutable tracker of dollars already consumed from each holding ID by higher-priority goals */
+  consumedByHoldingId?: Map<string, number>;
+}): DedicatedCostBasisResolution {
+  const earmarked = Math.max(0, Number(params.earmarkedDollars) || 0);
+  const accountBalance = Math.max(0, Number(params.accountBalance) || 0);
+  const fallbackPct = Math.min(100, Math.max(0, Number(params.fallbackCostBasisPct) || 0));
+  const rawHoldings = Array.isArray(params.holdings) ? params.holdings : [];
+
+  const validHoldings = rawHoldings.filter(
+    (h) => h && Number.isFinite(Number(h.marketValue)) && Number(h.marketValue) > 0
+  );
+  const knownBasisHoldings = validHoldings.filter(
+    (h) => h.costBasis !== null && h.costBasis !== undefined && Number.isFinite(Number(h.costBasis)) && Number(h.costBasis) > 0
+  );
+  const unknownBasisValue = validHoldings
+    .filter((h) => !(h.costBasis !== null && h.costBasis !== undefined && Number.isFinite(Number(h.costBasis)) && Number(h.costBasis) > 0))
+    .reduce((sum, h) => sum + Number(h.marketValue), 0);
+
+  const totalHoldingsMarketValue = validHoldings.reduce((sum, h) => sum + Number(h.marketValue), 0);
+  const totalHoldingsCostBasis = knownBasisHoldings.reduce((sum, h) => sum + Number(h.costBasis), 0);
+
+  if (knownBasisHoldings.length === 0 || earmarked <= 0) {
+    const fallbackDollars = earmarked * (fallbackPct / 100);
+    return {
+      hasSyncedBasis: false,
+      hasHoldingsWithoutBasis: validHoldings.length > 0 && knownBasisHoldings.length === 0,
+      effectiveCostBasisPct: fallbackPct,
+      effectiveCostBasisDollars: fallbackDollars,
+      coveredDollars: 0,
+      earmarkedDollars: earmarked,
+      totalHoldingsMarketValue,
+      totalHoldingsCostBasis,
+      selectedSlices: [],
+    };
+  }
+
+  // Sort most-appreciated first: lowest costBasis/marketValue ratio (highest unrealized gain per $ sold).
+  // Tie-break by largest unrealized dollar gain descending.
+  const ranked = [...knownBasisHoldings].sort((a, b) => {
+    const ratioA = Number(a.costBasis) / Number(a.marketValue);
+    const ratioB = Number(b.costBasis) / Number(b.marketValue);
+    if (Math.abs(ratioA - ratioB) > 1e-9) return ratioA - ratioB;
+    const gainA = Number(a.marketValue) - Number(a.costBasis);
+    const gainB = Number(b.marketValue) - Number(b.costBasis);
+    return gainB - gainA;
+  });
+
+  let remaining = earmarked;
+  let usedBasis = 0;
+  let coveredDollars = 0;
+  const selectedSlices: HoldingLiquidationSlice[] = [];
+
+  for (const h of ranked) {
+    if (remaining <= 0.005) break;
+    const mv = Number(h.marketValue);
+    const cb = Number(h.costBasis);
+    const alreadyConsumed = params.consumedByHoldingId?.get(h.id) || 0;
+    const availMv = Math.max(0, mv - alreadyConsumed);
+    if (availMv <= 0.005) continue;
+
+    const take = Math.min(availMv, remaining);
+    const basisRatio = cb / mv;
+    const basisForTake = take * basisRatio;
+
+    if (params.consumedByHoldingId) {
+      params.consumedByHoldingId.set(h.id, alreadyConsumed + take);
+    }
+
+    usedBasis += basisForTake;
+    coveredDollars += take;
+    remaining -= take;
+
+    const sym = (h.symbol || '').trim().toUpperCase() || h.description.slice(0, 14);
+    selectedSlices.push({
+      id: h.id,
+      symbol: sym,
+      description: h.description,
+      allocatedValue: take,
+      allocatedCostBasis: basisForTake,
+      basisPct: basisRatio * 100,
+      gainPct: cb > 0 ? ((mv - cb) / cb) * 100 : 0,
+    });
+  }
+
+  // Handle any earmarked tail beyond holdings with reported cost basis:
+  // 1) Holdings whose broker omitted cost_basis use fallbackCostBasisPct
+  // 2) Positive uninvested cash gap (accountBalance - totalHoldingsMarketValue) has 100% basis
+  // 3) Any tiny residual uses weighted average of known holdings
+  if (remaining > 0.005) {
+    let tail = remaining;
+    if (unknownBasisValue > 0) {
+      const fromUnknown = Math.min(tail, unknownBasisValue);
+      usedBasis += fromUnknown * (fallbackPct / 100);
+      tail -= fromUnknown;
+    }
+    const impliedUninvestedCash = Math.max(0, accountBalance - totalHoldingsMarketValue);
+    if (tail > 0.005 && impliedUninvestedCash > 0) {
+      const fromCash = Math.min(tail, impliedUninvestedCash);
+      usedBasis += fromCash; // Cash carries 100% basis (0% capital gain)
+      tail -= fromCash;
+    }
+    if (tail > 0.005) {
+      const weightedKnownRatio =
+        coveredDollars > 0 ? usedBasis / (earmarked - tail) : fallbackPct / 100;
+      usedBasis += tail * weightedKnownRatio;
+    }
+  }
+
+  const effectiveCostBasisPct = earmarked > 0 ? (usedBasis / earmarked) * 100 : fallbackPct;
+
+  return {
+    hasSyncedBasis: selectedSlices.length > 0,
+    hasHoldingsWithoutBasis: false,
+    effectiveCostBasisPct,
+    effectiveCostBasisDollars: usedBasis,
+    coveredDollars,
+    earmarkedDollars: earmarked,
+    totalHoldingsMarketValue,
+    totalHoldingsCostBasis,
+    selectedSlices,
+  };
+}
+
 export interface DedicatedAccountProjection {
   startingGross: number;
+  startingCostBasis: number;
   totalContributions: number;
   projectedGross: number;
   projectedGrowth: number;
@@ -108,6 +271,8 @@ export function projectDedicatedAccount(params: {
   annualReturnPct: number;
   taxMode: DedicatedAccountTaxMode;
   costBasisPct: number;
+  /** Optional exact unrounded starting cost basis in dollars (from synced holdings); overrides costBasisPct when provided */
+  startingCostBasisDollars?: number;
   taxRatePct: number;
   annualContribution?: number;
   months: number;
@@ -121,7 +286,13 @@ export function projectDedicatedAccount(params: {
   const taxRate = Math.min(60, Math.max(0, Number(params.taxRatePct) || 0)) / 100;
 
   let gross = safeStart;
-  let basis = params.taxMode === 'ordinary_income' ? 0 : safeStart * basisFrac;
+  const startingBasis =
+    params.taxMode === 'ordinary_income'
+      ? 0
+      : params.startingCostBasisDollars !== undefined && Number.isFinite(params.startingCostBasisDollars)
+        ? Math.max(0, params.startingCostBasisDollars)
+        : safeStart * basisFrac;
+  let basis = startingBasis;
   let totalContributions = 0;
 
   for (let m = 1; m <= safeMonths; m++) {
@@ -142,6 +313,7 @@ export function projectDedicatedAccount(params: {
 
   return {
     startingGross: safeStart,
+    startingCostBasis: startingBasis,
     totalContributions,
     projectedGross: gross,
     projectedGrowth,
@@ -360,24 +532,96 @@ export function deriveLiveBaselineSnapshot(params: DeriveLiveBaselineParams): Li
     fallbackMonthlyIncome: fallbackIncome,
   });
 
-  const liveTaxableAccounts: LiveTaxableAccountSnapshot[] = (accounts || [])
+  const liveFundingAccounts: LiveFundingAccountSnapshot[] = (accounts || [])
     .filter((acc) => {
       if (!acc || acc.id == null) return false;
       const cat = getAccountCategory(acc, classifications);
-      return cat === 'investment_taxable' && (Number(acc.balance) || 0) > 0;
+      return (
+        (cat === 'cash' || cat === 'investment_taxable' || cat === 'investment_retirement') &&
+        (Number(acc.balance) || 0) > 0
+      );
     })
     .map((acc) => {
+      const cat = getAccountCategory(acc, classifications);
+      const accountBucket: DedicatedAccountSourceBucket =
+        cat === 'cash' ? 'cash' : cat === 'investment_retirement' ? 'retirement' : 'taxable';
       const hay = `${acc.name || ''} ${acc.type || ''} ${acc.subtype || ''} ${acc.institution || acc.orgName || ''}`;
+      const isLikelyRsu =
+        accountBucket === 'taxable' &&
+        /\b(rsus?|espp|stock\s*plans?|equit(?:y|ies)|grants?|vest(?:ed|ing)?|shareworks|carta|morgan\s*stanley)\b/i.test(hay);
+      const isCrypto =
+        accountBucket === 'taxable' && /\b(crypto|coinbase|bitcoin|btc|eth|kraken|gemini)\b/i.test(hay);
+      const isRoth = accountBucket === 'retirement' && /\broth\b/i.test(hay);
+      const isHsa = /\bhsa\b|health\s*savings/i.test(hay);
+      const is529 = /\b529\b|college\s*savings|education\s*savings/i.test(hay);
+      const isCd = accountBucket === 'cash' && /\b(cd|certificate\s*of\s*deposit)\b/i.test(hay);
+      const isHysa =
+        accountBucket === 'cash' &&
+        /\b(hysa|high[\s-]*yield|marcus|ally|wealthfront|sofi|amex\s*savings|money\s*market)\b/i.test(hay);
+      const isSavings = accountBucket === 'cash' && /\bsavings?\b/i.test(hay);
+
+      const subtypeTag: DedicatedAccountSubtypeTag =
+        accountBucket === 'cash'
+          ? isCd
+            ? 'CD'
+            : isHysa
+              ? 'HYSA'
+              : isSavings
+                ? 'Savings'
+                : 'Checking'
+          : accountBucket === 'retirement'
+            ? isRoth
+              ? 'Roth'
+              : isHsa
+                ? 'HSA'
+                : is529
+                  ? '529'
+                  : '401k / IRA'
+            : isLikelyRsu
+              ? 'RSU'
+              : isCrypto
+                ? 'Crypto'
+                : is529
+                  ? '529'
+                  : 'Brokerage';
+
+      const isTaxFreeAccount = accountBucket === 'cash' || isRoth || isHsa || is529;
+
+      const rawHoldings = Array.isArray(acc.holdings) ? acc.holdings : [];
+      const holdings: AccountHoldingSnapshot[] = rawHoldings
+        .filter((h: any) => h && Number(h.marketValue ?? h.market_value) > 0)
+        .map((h: any, hIdx: number) => {
+          const mv = Number(h.marketValue ?? h.market_value) || 0;
+          const rawCb = h.costBasis ?? h.cost_basis;
+          const cbNum = rawCb != null && rawCb !== '' ? Number(rawCb) : NaN;
+          return {
+            id: String(h.id || `${acc.id}_h_${hIdx}`),
+            symbol: typeof h.symbol === 'string' && h.symbol.trim() ? h.symbol.trim().toUpperCase() : null,
+            description: String(h.description || h.symbol || `Holding ${hIdx + 1}`),
+            shares: h.shares != null && Number.isFinite(Number(h.shares)) ? Number(h.shares) : null,
+            marketValue: mv,
+            costBasis: Number.isFinite(cbNum) && cbNum > 0 ? cbNum : null,
+          };
+        });
       return {
         id: String(acc.id),
-        name: String(acc.name || 'Investment Account'),
+        name: String(acc.name || (accountBucket === 'cash' ? 'Cash Account' : 'Investment Account')),
         institution: String(acc.institution || acc.orgName || ''),
         balance: Math.max(0, Number(acc.balance) || 0),
         ownership: getAccountOwnership(acc, ownership),
-        isLikelyRsu: /\b(rsus?|espp|stock\s*plans?|equit(?:y|ies)|grants?|vest(?:ed|ing)?|shareworks|carta|morgan\s*stanley)\b/i.test(hay),
+        isLikelyRsu,
+        accountBucket,
+        subtypeTag,
+        isRoth,
+        isTaxFreeAccount,
+        holdings,
       };
     })
     .sort((x, y) => y.balance - x.balance);
+
+  const liveTaxableAccounts: LiveTaxableAccountSnapshot[] = liveFundingAccounts.filter(
+    (acc) => acc.accountBucket === 'taxable'
+  );
 
   const a = plan.assumptions;
   const liquidCash = a.liquidCashOverride !== null ? a.liquidCashOverride : liveLiquidCash;
@@ -482,6 +726,7 @@ export function deriveLiveBaselineSnapshot(params: DeriveLiveBaselineParams): Li
     liveRentalNetCashflow,
     liveDetectedStreams,
     liveTaxableAccounts,
+    liveFundingAccounts,
     liquidCash,
     taxableInvestments,
     retirementBalance,
@@ -663,6 +908,7 @@ function simulateMonthlyCore(
   // Prepare active goals sorted strictly by priority & carve out linked dedicated accounts (zero double-counting!)
   interface DedicatedGoalLotState {
     isLinked: boolean;
+    sourceBucket: DedicatedAccountSourceBucket;
     startingGross: number;
     grossBalance: number;
     costBasis: number;
@@ -673,10 +919,15 @@ function simulateMonthlyCore(
     taxRate: number;
   }
 
-  const liveTaxableById = new Map<string, LiveTaxableAccountSnapshot>(
-    (baseline.liveTaxableAccounts || []).map((acc) => [acc.id, acc])
+  const liveFundingList =
+    Array.isArray(baseline.liveFundingAccounts) && baseline.liveFundingAccounts.length > 0
+      ? baseline.liveFundingAccounts
+      : baseline.liveTaxableAccounts || [];
+  const liveFundingById = new Map<string, LiveFundingAccountSnapshot>(
+    liveFundingList.map((acc) => [acc.id, acc])
   );
   const remainingPctByAccountId = new Map<string, number>();
+  const consumedHoldingsByAccountId = new Map<string, Map<string, number>>();
 
   const sortedGoals = [...plan.goals].sort((x, y) => x.priority - y.priority);
   const goalStates = sortedGoals.map((g) => {
@@ -687,9 +938,10 @@ function simulateMonthlyCore(
     const dedicatedLots: DedicatedGoalLotState[] = [];
     if (!g.completed && Array.isArray(g.dedicatedAccounts) && g.dedicatedAccounts.length > 0) {
       for (const d of g.dedicatedAccounts) {
-        const liveAcc = d.accountId ? liveTaxableById.get(d.accountId) : undefined;
+        const liveAcc = d.accountId ? liveFundingById.get(d.accountId) : undefined;
         let startGross = 0;
         let isLinked = false;
+        const sourceBucket: DedicatedAccountSourceBucket = liveAcc?.accountBucket || 'taxable';
 
         if (liveAcc) {
           const availPct = remainingPctByAccountId.get(liveAcc.id) ?? 100;
@@ -697,8 +949,16 @@ function simulateMonthlyCore(
           remainingPctByAccountId.set(liveAcc.id, Math.max(0, availPct - grantedPct));
           startGross = liveAcc.balance * (grantedPct / 100);
           isLinked = true;
-          const carve = Math.min(taxable, startGross);
-          taxable -= carve;
+          if (sourceBucket === 'cash') {
+            const carve = Math.min(cash, startGross);
+            cash -= carve;
+          } else if (sourceBucket === 'retirement') {
+            const carve = Math.min(retirement, startGross);
+            retirement -= carve;
+          } else {
+            const carve = Math.min(taxable, startGross);
+            taxable -= carve;
+          }
         } else if (!d.accountId) {
           startGross = Math.max(0, Number(d.manualBalance) || 0);
           isLinked = false;
@@ -709,18 +969,52 @@ function simulateMonthlyCore(
           isLinked = false;
         }
 
+        const defaultBucketReturnPct =
+          sourceBucket === 'cash'
+            ? a.cashYieldPct
+            : sourceBucket === 'retirement'
+              ? a.retirementReturnPct
+              : a.taxableReturnPct;
         const baseReturnPct =
           d.expectedReturnPct !== null && d.expectedReturnPct !== undefined
             ? d.expectedReturnPct
-            : a.taxableReturnPct;
+            : defaultBucketReturnPct;
         const effectiveReturnPct = Math.max(-20, baseReturnPct + cfg.returnRateShiftPct);
         const basisFrac = Math.min(100, Math.max(0, Number(d.costBasisPct) || 0)) / 100;
 
+        let initialCostBasis = d.taxMode === 'ordinary_income' ? 0 : startGross * basisFrac;
+        if (
+          d.taxMode === 'capital_gains' &&
+          liveAcc &&
+          sourceBucket !== 'cash' &&
+          d.costBasisSource !== 'manual' &&
+          Array.isArray(liveAcc.holdings) &&
+          liveAcc.holdings.length > 0 &&
+          startGross > 0
+        ) {
+          let consumedMap = consumedHoldingsByAccountId.get(liveAcc.id);
+          if (!consumedMap) {
+            consumedMap = new Map<string, number>();
+            consumedHoldingsByAccountId.set(liveAcc.id, consumedMap);
+          }
+          const basisRes = computeMostAppreciatedCostBasis({
+            earmarkedDollars: startGross,
+            accountBalance: liveAcc.balance,
+            holdings: liveAcc.holdings,
+            fallbackCostBasisPct: d.costBasisPct,
+            consumedByHoldingId: consumedMap,
+          });
+          if (basisRes.hasSyncedBasis) {
+            initialCostBasis = basisRes.effectiveCostBasisDollars;
+          }
+        }
+
         dedicatedLots.push({
           isLinked,
+          sourceBucket,
           startingGross: startGross,
           grossBalance: startGross,
-          costBasis: d.taxMode === 'ordinary_income' ? 0 : startGross * basisFrac,
+          costBasis: initialCostBasis,
           totalContributions: 0,
           monthlyRate: effectiveReturnPct / 100 / 12,
           monthlyContribution: Math.max(0, Number(d.annualContribution) || 0) / 12,
@@ -796,10 +1090,17 @@ function simulateMonthlyCore(
       };
     }
 
+    const returnToSourceBucket = (bucket: DedicatedAccountSourceBucket, amount: number) => {
+      if (amount <= 0) return;
+      if (bucket === 'cash') cash += amount;
+      else if (bucket === 'retirement') retirement += amount;
+      else taxable += amount;
+    };
+
     if (amountNeeded <= 0) {
       for (const lot of lots) {
         if (lot.isLinked) {
-          taxable += lot.grossBalance;
+          returnToSourceBucket(lot.sourceBucket, lot.grossBalance);
         }
         lot.grossBalance = 0;
         lot.costBasis = 0;
@@ -827,7 +1128,7 @@ function simulateMonthlyCore(
             ? lot.grossBalance * lot.taxRate
             : Math.max(0, lot.grossBalance - lot.costBasis) * lot.taxRate;
         if (lot.isLinked) {
-          taxable += lot.grossBalance * remFrac;
+          returnToSourceBucket(lot.sourceBucket, lot.grossBalance * remFrac);
         } else {
           taxable += Math.max(0, lot.grossBalance - lotTax) * remFrac;
         }
@@ -933,15 +1234,25 @@ function simulateMonthlyCore(
   let effectiveMonthlyIncome0 = 0;
   let effectiveMonthlyExpenses0 = 0;
   let effectiveMonthlySurplus0 = 0;
-  const initialLinkedDedicatedGross = goalStates.reduce((sum, gs) => {
-    if (gs.completed || gs.dedicatedLots.length === 0) return sum;
-    for (const lot of gs.dedicatedLots) {
-      if (lot.isLinked) sum += lot.grossBalance;
+  const sumLinkedDedicatedByBucket = () => {
+    let linkedCash = 0;
+    let linkedTaxable = 0;
+    let linkedRetirement = 0;
+    for (const gs of goalStates) {
+      if (gs.completed || gs.dedicatedLots.length === 0) continue;
+      for (const lot of gs.dedicatedLots) {
+        if (!lot.isLinked) continue;
+        if (lot.sourceBucket === 'cash') linkedCash += lot.grossBalance;
+        else if (lot.sourceBucket === 'retirement') linkedRetirement += lot.grossBalance;
+        else linkedTaxable += lot.grossBalance;
+      }
     }
-    return sum;
-  }, 0);
-  let finalInvestableAtTarget = cash + taxable + initialLinkedDedicatedGross + (lt.includeRetirement ? retirement : 0);
-  let finalTaxablePlusCashAtTarget = cash + taxable + initialLinkedDedicatedGross;
+    return { linkedCash, linkedTaxable, linkedRetirement };
+  };
+  const initLinked = sumLinkedDedicatedByBucket();
+  let finalInvestableAtTarget =
+    cash + initLinked.linkedCash + taxable + initLinked.linkedTaxable + (lt.includeRetirement ? retirement + initLinked.linkedRetirement : 0);
+  let finalTaxablePlusCashAtTarget = cash + initLinked.linkedCash + taxable + initLinked.linkedTaxable;
   let earliestTargetCrossMonth: number | null = null;
 
   // Helper to disburse upfront amount from a funding bucket while preserving floor
@@ -1214,16 +1525,13 @@ function simulateMonthlyCore(
       }
     }
 
-    const activeLinkedDedicatedGross = goalStates.reduce((sum, gs) => {
-      if (gs.completed || gs.dedicatedLots.length === 0) return sum;
-      for (const lot of gs.dedicatedLots) {
-        if (lot.isLinked) sum += lot.grossBalance;
-      }
-      return sum;
-    }, 0);
-    const effectiveTaxable = taxable + activeLinkedDedicatedGross;
-    const totalInvestable = cash + effectiveTaxable + (lt.includeRetirement ? retirement : 0);
-    const totalNetLiquid = cash + effectiveTaxable;
+    const activeLinked = sumLinkedDedicatedByBucket();
+    const effectiveCash = cash + activeLinked.linkedCash;
+    const effectiveTaxable = taxable + activeLinked.linkedTaxable;
+    const effectiveRetirement = retirement + activeLinked.linkedRetirement;
+    const totalInvestable =
+      effectiveCash + effectiveTaxable + (lt.includeRetirement ? effectiveRetirement : 0);
+    const totalNetLiquid = effectiveCash + effectiveTaxable;
 
     if (m === targetMonthIndex) {
       finalInvestableAtTarget = totalInvestable;
@@ -1259,12 +1567,12 @@ function simulateMonthlyCore(
           monthKey: formatMonthKeyFromOffset(baseYear, baseMonthZeroIdx, m),
           year: baseYear + Math.floor((baseMonthZeroIdx + m) / 12),
           age: Number((lt.currentAge + m / 12).toFixed(1)),
-          cash,
+          cash: effectiveCash,
           taxable: effectiveTaxable,
-          retirement,
+          retirement: effectiveRetirement,
           totalInvestable,
           totalNetLiquid,
-          totalAllBuckets: cash + effectiveTaxable + retirement,
+          totalAllBuckets: effectiveCash + effectiveTaxable + effectiveRetirement,
           realTotalInvestable: totalInvestable * deflator,
           monthlyIncome,
           monthlyExpenses,

@@ -17,6 +17,18 @@ export type GoalPurchaseMode = 'financed' | 'all_cash';
 
 export type DedicatedAccountTaxMode = 'capital_gains' | 'ordinary_income';
 
+export type DedicatedCostBasisSource = 'auto_holdings' | 'manual';
+
+export interface AccountHoldingSnapshot {
+  id: string;
+  symbol?: string | null;
+  description: string;
+  shares?: number | null;
+  marketValue: number;
+  /** Normalized TOTAL position cost basis in dollars (null if broker omitted or reported 0) */
+  costBasis: number | null;
+}
+
 export interface DedicatedGoalAccount {
   id: string;
   /** Linked live taxable investment account ID; null/undefined = manual/unlinked (e.g. unvested RSUs) */
@@ -30,13 +42,30 @@ export interface DedicatedGoalAccount {
   expectedReturnPct: number | null;
   /** Capital gains (gain above cost basis) vs ordinary income (full gross proceeds taxed) */
   taxMode: DedicatedAccountTaxMode;
-  /** Cost basis as % of starting value (0..100); used when taxMode === 'capital_gains' */
+  /** Manual/fallback cost basis as % of starting value (0..100); used when taxMode === 'capital_gains' */
   costBasisPct: number;
+  /** 'auto_holdings' (default for linked accounts) pulls live synced holdings cost basis using most-appreciated-first liquidation; 'manual' forces costBasisPct */
+  costBasisSource?: DedicatedCostBasisSource;
   /** Combined Federal + State liquidation/vest tax rate % (0..60) */
   taxRatePct: number;
   /** Optional future RSU vests / annual additions ($/yr) outside monthly salary surplus */
   annualContribution?: number;
 }
+
+export type DedicatedAccountSourceBucket = 'cash' | 'taxable' | 'retirement';
+
+export type DedicatedAccountSubtypeTag =
+  | 'Checking'
+  | 'Savings'
+  | 'HYSA'
+  | 'CD'
+  | 'RSU'
+  | 'Crypto'
+  | 'Brokerage'
+  | 'Roth'
+  | 'HSA'
+  | '529'
+  | '401k / IRA';
 
 export interface LiveTaxableAccountSnapshot {
   id: string;
@@ -45,7 +74,19 @@ export interface LiveTaxableAccountSnapshot {
   balance: number;
   ownership: 'joint' | 'saahir' | 'yasmeen';
   isLikelyRsu: boolean;
+  /** Asset bucket this account belongs to (for zero double-counting carve & default return rate) */
+  accountBucket?: DedicatedAccountSourceBucket;
+  /** Friendly badge label (e.g. HYSA, Savings, Checking, RSU, Brokerage, Roth, 401k / IRA, HSA, 529) */
+  subtypeTag?: DedicatedAccountSubtypeTag;
+  /** True for Roth IRA / Roth 401(k) accounts */
+  isRoth?: boolean;
+  /** True for accounts with 0% default liquidation tax (Cash/HYSA/CD, Roth, HSA, 529) */
+  isTaxFreeAccount?: boolean;
+  /** Synced holdings from SimpleFIN (if reported by institution) */
+  holdings?: AccountHoldingSnapshot[];
 }
+
+export type LiveFundingAccountSnapshot = LiveTaxableAccountSnapshot;
 
 export type GoalTargetMode = 'fixed_date' | 'projected';
 
@@ -225,6 +266,8 @@ export interface LiveBaselineSnapshot {
   liveDetectedStreams: DetectedLiveIncomeStream[];
   /** Individual live taxable investment / RSU accounts eligible for dedicated goal earmarking */
   liveTaxableAccounts: LiveTaxableAccountSnapshot[];
+  /** All positive live asset accounts (Cash/HYSA, Taxable/RSU/Crypto, Retirement/Roth/HSA/529) eligible for dedicated goal funding */
+  liveFundingAccounts: LiveFundingAccountSnapshot[];
   /** Effective starting values after applying overrides & active income streams */
   liquidCash: number;
   taxableInvestments: number;
