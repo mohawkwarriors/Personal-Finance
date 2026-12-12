@@ -1685,6 +1685,26 @@ html[data-motion="reduced"] .pf-check-draw {
 .recharts-pie-sector {
   overflow: visible;
 }
+/* Suppress UA focus rectangle around Recharts SVG surfaces & pie slices on click/tap */
+.recharts-wrapper,
+.recharts-wrapper:focus,
+.recharts-wrapper:focus-visible,
+.recharts-surface,
+.recharts-surface:focus,
+.recharts-surface:focus-visible,
+.recharts-layer:focus,
+.recharts-layer:focus-visible,
+.recharts-pie:focus,
+.recharts-pie:focus-visible,
+.recharts-pie-sector:focus,
+.recharts-pie-sector:focus-visible,
+.recharts-sector:focus,
+.recharts-sector:focus-visible,
+.pf-donut-slice:focus,
+.pf-donut-slice:focus-visible {
+  outline: none !important;
+  -webkit-tap-highlight-color: transparent;
+}
 .pf-donut-slice {
   transform-box: view-box;
   transition: transform var(--pf-dur-reveal) var(--pf-ease-expressive),

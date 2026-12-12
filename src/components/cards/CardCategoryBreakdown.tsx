@@ -8,7 +8,7 @@ import {
   shouldRenderCategoryPieChart,
 } from '../../cardDesignRules';
 import { CardSize, normalizeDensity } from '../../layoutConfig';
-import { CardSegmentedBar } from './CardPrimitives';
+import { CardSegmentedBar, usePieSliceInteraction } from './CardPrimitives';
 
 export interface CategoryBreakdownItem {
   id: string;
@@ -131,9 +131,16 @@ export const CardCategoryBreakdown: React.FC<CardCategoryBreakdownProps> = ({
   heroSlot,
   className,
 }) => {
-  const [hoveredId, setHoveredId] = useState<string | null>(null);
   const [spotlightId, setSpotlightId] = useState<string | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const {
+    activeId: hoveredId,
+    markTouch,
+    handleEnter,
+    handleLeave,
+    handleClick,
+    clearSelection,
+  } = usePieSliceInteraction(containerRef);
   const [containerWidth, setContainerWidth] = useState<number>(0);
 
   const normalizedDensity = normalizeDensity(density);
@@ -260,9 +267,9 @@ export const CardCategoryBreakdown: React.FC<CardCategoryBreakdownProps> = ({
           return (
             <div
               key={entry.id}
-              onMouseEnter={() => setHoveredId(entry.id)}
-              onMouseLeave={() => setHoveredId(null)}
-              onClick={() => setHoveredId(isHovered ? null : entry.id)}
+              onMouseEnter={() => handleEnter(entry.id)}
+              onMouseLeave={handleLeave}
+              onClick={() => handleClick(entry.id)}
               className={clsx(
                 'col-span-2 grid grid-cols-subgrid items-center rounded-lg transition-colors cursor-pointer min-w-0 border-b border-[var(--pf-border)] last:border-b-0',
                 isH2
@@ -306,9 +313,9 @@ export const CardCategoryBreakdown: React.FC<CardCategoryBreakdownProps> = ({
           return (
             <div
               key={entry.id}
-              onMouseEnter={() => setHoveredId(entry.id)}
-              onMouseLeave={() => setHoveredId(null)}
-              onClick={() => setHoveredId(isHovered ? null : entry.id)}
+              onMouseEnter={() => handleEnter(entry.id)}
+              onMouseLeave={handleLeave}
+              onClick={() => handleClick(entry.id)}
               className={clsx(
                 'flex items-center justify-between rounded-lg transition-colors cursor-pointer min-w-0',
                 isH2
@@ -391,6 +398,7 @@ export const CardCategoryBreakdown: React.FC<CardCategoryBreakdownProps> = ({
         <div className="absolute inset-0">
           <ResponsiveContainer width="100%" height="100%" debounce={60}>
             <PieChart
+              accessibilityLayer={false}
               margin={
                 isH2
                   ? { top: 2, right: 2, bottom: 2, left: 2 }
@@ -427,16 +435,17 @@ export const CardCategoryBreakdown: React.FC<CardCategoryBreakdownProps> = ({
                 dataKey="value"
                 nameKey="name"
                 stroke="none"
+                rootTabIndex={-1}
                 isAnimationActive={false}
                 shape={renderPieSlice(isH2 || isNarrowContainer ? 3 : 6)}
                 onMouseEnter={(data: any) => {
                   const id = data?.id ?? data?.payload?.id;
-                  if (id != null) setHoveredId(String(id));
+                  if (id != null) handleEnter(String(id));
                 }}
-                onMouseLeave={() => setHoveredId(null)}
+                onMouseLeave={handleLeave}
                 onClick={(data: any) => {
                   const id = data?.id ?? data?.payload?.id;
-                  if (id != null) setHoveredId((prev) => (prev === String(id) ? null : String(id)));
+                  if (id != null) handleClick(String(id));
                 }}
               >
                 {pieData.map((entry) => (
@@ -526,6 +535,7 @@ export const CardCategoryBreakdown: React.FC<CardCategoryBreakdownProps> = ({
       return (
         <div
           ref={containerRef}
+          onTouchStartCapture={markTouch}
           data-category-breakdown="pie"
           className="w-full flex-1 min-h-0 min-w-0 flex flex-row items-center justify-start gap-3 @card-wide:gap-6 overflow-hidden py-0.5"
         >
@@ -563,7 +573,11 @@ export const CardCategoryBreakdown: React.FC<CardCategoryBreakdownProps> = ({
 
     if (heroSlot) {
       return (
-        <div ref={containerRef} className="w-full flex-1 min-h-0 min-w-0 flex flex-col overflow-hidden">
+        <div
+          ref={containerRef}
+          onTouchStartCapture={markTouch}
+          className="w-full flex-1 min-h-0 min-w-0 flex flex-col overflow-hidden"
+        >
           <div className="shrink-0">{heroSlot}</div>
           <div
             data-category-breakdown="pie"
@@ -591,6 +605,7 @@ export const CardCategoryBreakdown: React.FC<CardCategoryBreakdownProps> = ({
     return (
       <div
         ref={containerRef}
+        onTouchStartCapture={markTouch}
         data-category-breakdown="pie"
         className={clsx(
           'w-full flex-1 min-h-0 min-w-0 flex overflow-hidden',
@@ -662,9 +677,9 @@ export const CardCategoryBreakdown: React.FC<CardCategoryBreakdownProps> = ({
         containerWidthPx={containerWidth}
         hoveredId={hoveredId}
         spotlightId={validSpotlightId}
-        onHoverChange={setHoveredId}
+        onHoverChange={(id) => (id ? handleEnter(id) : handleLeave())}
         onSelect={(id) => {
-          setHoveredId(null);
+          clearSelection();
           setSpotlightId((curr) => (curr === id ? null : id));
         }}
         ariaLabel={`${centerLabel} breakdown`}
@@ -698,11 +713,11 @@ export const CardCategoryBreakdown: React.FC<CardCategoryBreakdownProps> = ({
               data-metric-cell="true"
               aria-pressed={isSpotlight}
               onMouseEnter={() => {
-                if (!validSpotlightId) setHoveredId(item.id);
+                if (!validSpotlightId) handleEnter(item.id);
               }}
-              onMouseLeave={() => setHoveredId(null)}
+              onMouseLeave={handleLeave}
               onClick={() => {
-                setHoveredId(null);
+                clearSelection();
                 setSpotlightId((curr) => (curr === item.id ? null : item.id));
               }}
               style={{ opacity: isDimmed ? 0.42 : 1 }}

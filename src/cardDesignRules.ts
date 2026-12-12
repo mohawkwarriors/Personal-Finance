@@ -501,6 +501,12 @@ export const CARD_DESIGN_RULES = {
    * - `smoothDonutSliceHover: true`: Donut charts keep `outerRadius` constant and scale hovered/active
    *   slices radially via GPU `.pf-donut-slice` transforms around `(cx, cy)` rather than 1-frame SVG
    *   path radius jumps; all donut centers (including Zakat) apply `.pf-donut-center-*` protection.
+   * - `forbidChartSvgFocusBox: true`: Recharts `<PieChart>` disables the polar SVG focus wrapper
+   *   (`accessibilityLayer={false}` + `rootTabIndex={-1}` on `<Pie>`) and CSS suppresses UA focus
+   *   rectangles (`.recharts-surface:focus`) so tapping or clicking a pie slice never draws a box.
+   * - `pieClickMatchesDesktopHover: true`: All pie/donut charts use `usePieSliceInteraction` so
+   *   touch taps and desktop clicks highlight/unhighlight slices identically to desktop hover without
+   *   synthesized touch `mouseenter` + `click` self-cancellation, dismissing on outside tap.
    * - `useCustomRangeSliders: true`: Interactive range controls (Goals What-If Sandbox) render with
    *   `.pf-range-slider` live filled-track styling across Desktop and Mobile.
    * - `enableCollapsedRailTooltips: true`: Icon-only sidebar rail (`collapsed` or `md` tablet width)
@@ -519,6 +525,8 @@ export const CARD_DESIGN_RULES = {
     enableEditModeFlipReorder: true,
     enableThemeViewTransition: true,
     smoothDonutSliceHover: true,
+    forbidChartSvgFocusBox: true,
+    pieClickMatchesDesktopHover: true,
     useCustomRangeSliders: true,
     enableCollapsedRailTooltips: true,
     isolateCardPaint: true,

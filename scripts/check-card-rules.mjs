@@ -1192,7 +1192,73 @@ if (requireHeaderIconBadge) {
   }
 }
 
-console.log(`\nCard Rules Check (${files.length} files scanned | showDots=${statStripShowDots} | mobileSingleColumn=${mobileSingleColumn} | categoryPieMinH=${categoryPieMinHeight} | accountAvail=${showAccountAvailableBalance} | inlineTagging=${forbidTxRowDetailPopup} | txScroll=${allowScrollableTxMonthList} | uniformGraphControls=${forbidAdHocSolidTogglePill} | sankeyNoStretch=${forbidStretchedSankeyAspectRatio} | spendTrendSpotlight=${enableSpendTrendSpotlight} | barGeometry=${hasProportionalBarGeometry} | chartPalette=${hasChartPalette} | areaChart=${hasAreaChartRules} | uniformType=${isUniformHeroScale} | topRightTimeframes=${topRightTimeframePlacement} | radius=${hasRadiusRules ? `G2-B(${expectedCardRadiusPx}->${expectedG2CardRadiusPx}/pill${symmetricCardPadding ? '|sym14' : ''})` : 'legacy'} | dynamicLookback=${hasDynamicLookbackRule} | motion=${hasMotionRules} | graphColorCustomization=${hasGraphColorCustomization} | headerIconBadge=${requireHeaderIconBadge})`);
+// Rule X: Forbid UA SVG Focus Rectangles & Enforce Unified Pie Click/Hover Highlighting
+const forbidChartSvgFocusBox = /forbidChartSvgFocusBox:\s*true/.test(rulesSrc);
+const pieClickMatchesDesktopHover = /pieClickMatchesDesktopHover:\s*true/.test(rulesSrc);
+
+if (forbidChartSvgFocusBox) {
+  const indexCssPath = path.join(ROOT, 'src', 'index.css');
+  const indexCssSrc = fs.readFileSync(indexCssPath, 'utf8');
+  if (!indexCssSrc.includes('.recharts-surface:focus') || !/outline:\s*none\s*!important/.test(indexCssSrc)) {
+    addViolation(
+      indexCssPath,
+      1,
+      'PIE_NO_SVG_FOCUS_BOX',
+      'src/index.css must suppress UA focus rectangles on .recharts-surface:focus with outline: none !important.'
+    );
+  }
+
+  for (const file of files) {
+    const content = fs.readFileSync(file, 'utf8');
+    const importsRechartsPie = /import\s*\{[^}]*\bPieChart\b[^}]*\}\s*from\s*['"]recharts['"]/s.test(content);
+    if (!importsRechartsPie) continue;
+    const lines = content.split('\n');
+    for (let i = 0; i < lines.length; i++) {
+      if (/<PieChart\b/.test(lines[i])) {
+        const tagWindow = lines.slice(i, Math.min(lines.length, i + 10)).join(' ');
+        if (!tagWindow.includes('accessibilityLayer={false}')) {
+          addViolation(
+            file,
+            i + 1,
+            'PIE_NO_SVG_FOCUS_BOX',
+            'Every <PieChart> must set accessibilityLayer={false} (and rootTabIndex={-1} on <Pie>) to prevent white SVG focus boxes on tap/click.'
+          );
+        }
+      }
+    }
+  }
+}
+
+if (pieClickMatchesDesktopHover) {
+  const hookPath = path.join(ROOT, 'src', 'hooks', 'usePieSliceInteraction.ts');
+  if (!fs.existsSync(hookPath)) {
+    addViolation(hookPath, 1, 'PIE_UNIFIED_INTERACTION', 'Missing src/hooks/usePieSliceInteraction.ts.');
+  }
+  const primitivesPath = path.join(ROOT, 'src', 'components', 'cards', 'CardPrimitives.tsx');
+  const primitivesSrc = fs.readFileSync(primitivesPath, 'utf8');
+  if (!primitivesSrc.includes('usePieSliceInteraction')) {
+    addViolation(
+      primitivesPath,
+      1,
+      'PIE_UNIFIED_INTERACTION',
+      'CardPrimitives.tsx must re-export usePieSliceInteraction.'
+    );
+  }
+  for (const file of files) {
+    const content = fs.readFileSync(file, 'utf8');
+    const importsRechartsPie = /import\s*\{[^}]*\bPieChart\b[^}]*\}\s*from\s*['"]recharts['"]/s.test(content);
+    if (importsRechartsPie && /<PieChart\b/.test(content) && !content.includes('usePieSliceInteraction')) {
+      addViolation(
+        file,
+        1,
+        'PIE_UNIFIED_INTERACTION',
+        `${path.relative(ROOT, file)} renders a <PieChart> and must use usePieSliceInteraction so touch tap matches desktop hover.`
+      );
+    }
+  }
+}
+
+console.log(`\nCard Rules Check (${files.length} files scanned | showDots=${statStripShowDots} | mobileSingleColumn=${mobileSingleColumn} | categoryPieMinH=${categoryPieMinHeight} | accountAvail=${showAccountAvailableBalance} | inlineTagging=${forbidTxRowDetailPopup} | txScroll=${allowScrollableTxMonthList} | uniformGraphControls=${forbidAdHocSolidTogglePill} | sankeyNoStretch=${forbidStretchedSankeyAspectRatio} | spendTrendSpotlight=${enableSpendTrendSpotlight} | barGeometry=${hasProportionalBarGeometry} | chartPalette=${hasChartPalette} | areaChart=${hasAreaChartRules} | uniformType=${isUniformHeroScale} | topRightTimeframes=${topRightTimeframePlacement} | radius=${hasRadiusRules ? `G2-B(${expectedCardRadiusPx}->${expectedG2CardRadiusPx}/pill${symmetricCardPadding ? '|sym14' : ''})` : 'legacy'} | dynamicLookback=${hasDynamicLookbackRule} | motion=${hasMotionRules} | pieFocusClean=${forbidChartSvgFocusBox} | graphColorCustomization=${hasGraphColorCustomization} | headerIconBadge=${requireHeaderIconBadge})`);
 console.log(`  Violations: ${violations.length}`);
 if (warnings.length > 0) {
   console.log(`  Warnings:   ${warnings.length}`);

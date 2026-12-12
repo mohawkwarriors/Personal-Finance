@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   Calculator, Scale, Coins, ShieldCheck, HeartHandshake, CheckCircle2,
   AlertCircle, ChevronDown, ChevronUp, ArrowRight, RefreshCw, Sparkles,
@@ -8,7 +8,7 @@ import {
 import { ResponsiveContainer, PieChart, Pie, Cell, Sector } from 'recharts';
 import clsx from 'clsx';
 import { CardHeight, CardSize, getCardHeaderTitleClass, getCardPadding, getKpiAmountOffsetClass, getKpiHeroSizeClass, normalizeDensity } from '../../layoutConfig';
-import { CardIconBadge, CardMetricStrip, CardProgressBar, CardSegmentedBar, SegmentedPillControl } from '../cards/CardPrimitives';
+import { CardIconBadge, CardMetricStrip, CardProgressBar, CardSegmentedBar, SegmentedPillControl, usePieSliceInteraction } from '../cards/CardPrimitives';
 import { getPieSliceCornerRadiusPx } from '../../cardDesignRules';
 import { CurrencyDisplay } from '../CurrencyDisplay';
 
@@ -1177,7 +1177,14 @@ export const ZakatAssetBreakdownChartCard: React.FC<CardProps> = ({
   const isMobileEffective = Boolean(isMobile ?? (typeof window !== 'undefined' ? window.innerWidth < 768 : false));
 
   const [settings] = useZakatSettings();
-  const [hoveredAsset, setHoveredAsset] = useState<string | null>(null);
+  const zakatPieContainerRef = useRef<HTMLDivElement | null>(null);
+  const {
+    activeId: hoveredAsset,
+    markTouch,
+    handleEnter,
+    handleLeave,
+    handleClick,
+  } = usePieSliceInteraction(zakatPieContainerRef);
 
   const defaultCash = cashTotal ?? APP_DATA.cash;
   const defaultInv = investmentsTotal ?? APP_DATA.investments;
@@ -1208,7 +1215,12 @@ export const ZakatAssetBreakdownChartCard: React.FC<CardProps> = ({
   const annualObligation = totalZakatable >= nisabValue ? totalZakatable * zakatRate : 0;
 
   return (
-    <div key="zakat_asset_breakdown_chart" className={clsx("w-full h-full flex flex-col justify-between min-h-0 overflow-hidden select-text", padding)}>
+    <div
+      ref={zakatPieContainerRef}
+      onTouchStartCapture={markTouch}
+      key="zakat_asset_breakdown_chart"
+      className={clsx("w-full h-full flex flex-col justify-between min-h-0 overflow-hidden select-text", padding)}
+    >
       {/* Header */}
       <div className={clsx("flex items-center justify-between gap-2 shrink-0 min-w-0", !isH1 && "pb-1.5 border-b border-[var(--pf-border)]")}>
         <div className="flex items-center gap-2 min-w-0 flex-1">
@@ -1268,9 +1280,10 @@ export const ZakatAssetBreakdownChartCard: React.FC<CardProps> = ({
               <div className={clsx('w-full relative flex items-center justify-center shrink-0', isH2 ? 'h-[126px]' : 'h-[144px]')}>
                 <div className="absolute inset-0">
                   <ResponsiveContainer width="100%" height="100%" debounce={60}>
-                    <PieChart margin={{ top: 4, right: 4, bottom: 4, left: 4 }}>
+                    <PieChart accessibilityLayer={false} margin={{ top: 4, right: 4, bottom: 4, left: 4 }}>
                       <Pie
                         isAnimationActive={false}
+                        rootTabIndex={-1}
                         data={safePieData}
                         cx="50%"
                         cy="50%"
@@ -1315,9 +1328,13 @@ export const ZakatAssetBreakdownChartCard: React.FC<CardProps> = ({
                             />
                           );
                         }}
+                        onMouseEnter={(data: any) => {
+                          if (data && data.name != null) handleEnter(String(data.name));
+                        }}
+                        onMouseLeave={handleLeave}
                         onClick={(data: any) => {
                           const name = data?.name;
-                          if (name) setHoveredAsset(hoveredAsset === name ? null : name);
+                          if (name) handleClick(String(name));
                         }}
                       >
                         {safePieData.map((entry, index) => (
@@ -1356,7 +1373,9 @@ export const ZakatAssetBreakdownChartCard: React.FC<CardProps> = ({
                       key={entry.name}
                       type="button"
                       aria-pressed={isActive}
-                      onClick={() => setHoveredAsset(isActive ? null : entry.name)}
+                      onMouseEnter={() => handleEnter(entry.name)}
+                      onMouseLeave={handleLeave}
+                      onClick={() => handleClick(entry.name)}
                       className={clsx(
                         'w-full flex items-center justify-between gap-2 px-1.5 py-1.5 rounded-md text-left transition-colors cursor-pointer min-w-0',
                         isActive ? 'bg-[var(--pf-active-bg)]' : 'hover:bg-[var(--pf-surface-alt)]/50',
@@ -1401,8 +1420,9 @@ export const ZakatAssetBreakdownChartCard: React.FC<CardProps> = ({
                   return (
                     <div
                       key={entry.name}
-                      onMouseEnter={() => setHoveredAsset(entry.name)}
-                      onMouseLeave={() => setHoveredAsset(null)}
+                      onMouseEnter={() => handleEnter(entry.name)}
+                      onMouseLeave={handleLeave}
+                      onClick={() => handleClick(entry.name)}
                       style={isHovered ? { borderColor: entry.color } : undefined}
                       className={clsx(
                         "flex items-center justify-between p-2 rounded-xl bg-[var(--pf-surface-alt)]/55 border border-[var(--pf-border)] min-w-0 gap-2 transition-all cursor-pointer",
@@ -1433,9 +1453,10 @@ export const ZakatAssetBreakdownChartCard: React.FC<CardProps> = ({
               {/* Pie graph on Right (Center-readout only + active slice pop, no overlapping tooltip) */}
               <div className="w-1/2 h-full min-h-[120px] sm:min-h-[160px] overflow-hidden relative flex items-center justify-center shrink-0">
                 <ResponsiveContainer width="100%" height="100%" debounce={60}>
-                  <PieChart margin={{ top: 8, right: 8, bottom: 8, left: 8 }}>
+                  <PieChart accessibilityLayer={false} margin={{ top: 8, right: 8, bottom: 8, left: 8 }}>
                     <Pie
                       isAnimationActive={false}
+                      rootTabIndex={-1}
                       data={safePieData}
                       cx="50%"
                       cy="50%"
@@ -1481,9 +1502,12 @@ export const ZakatAssetBreakdownChartCard: React.FC<CardProps> = ({
                         );
                       }}
                       onMouseEnter={(data: any) => {
-                        if (data && data.name != null) setHoveredAsset(String(data.name));
+                        if (data && data.name != null) handleEnter(String(data.name));
                       }}
-                      onMouseLeave={() => setHoveredAsset(null)}
+                      onMouseLeave={handleLeave}
+                      onClick={(data: any) => {
+                        if (data && data.name != null) handleClick(String(data.name));
+                      }}
                     >
                       {safePieData.map((entry) => (
                         <Cell key={entry.name} fill={entry.color} />

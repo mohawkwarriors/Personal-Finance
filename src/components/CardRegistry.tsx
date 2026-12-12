@@ -58,7 +58,7 @@ import { CardHeight, CardSize, getCardPadding as getGlobalCardPadding, getKpiAmo
 import { getAccountCategory, getAccountOwnership, isAssetAccount, isLiabilityAccount, AccountClassificationMap, AccountOwnershipMap } from '../lib/accountClassification';
 import { aggregateAccountSnapshots, makeCurrencyAxisFormatter } from '../lib/chartPlottingUtils';
 import { GraphToggleChip, SegmentedPillControl } from './SegmentedPillControl';
-import { CardIconBadge, CardMetricStrip, CardSegmentedBar, UNIFIED_CHART_GRID_PROPS } from './cards/CardPrimitives';
+import { CardIconBadge, CardMetricStrip, CardSegmentedBar, UNIFIED_CHART_GRID_PROPS, usePieSliceInteraction } from './cards/CardPrimitives';
 import { InlineCategoryPillRail, getShortCategoryLabel } from './cards/InlineCategoryPillRail';
 import { useChartReplayWave } from '../lib/motionConfig';
 import { useScrollEdgeMask } from '../hooks/useScrollEdgeMask';
@@ -1991,7 +1991,14 @@ const SpendCategoryBreakdownCardComponent: React.FC<{
   const [isCategoryFilterOpen, setIsCategoryFilterOpen] = React.useState(false);
   const closeCategoryFilter = React.useCallback(() => setIsCategoryFilterOpen(false), []);
   const categoryFilterRef = useModalBehavior(isCategoryFilterOpen, closeCategoryFilter);
-  const [hoveredCategory, setHoveredCategory] = React.useState<string | null>(null);
+  const spendPieContainerRef = React.useRef<HTMLDivElement | null>(null);
+  const {
+    activeId: hoveredCategory,
+    markTouch,
+    handleEnter,
+    handleLeave,
+    handleClick,
+  } = usePieSliceInteraction(spendPieContainerRef);
   const [isMobileExpanded, setIsMobileExpanded] = React.useState(false);
   const allAvailableCategories = React.useMemo(() => {
     return APP_CATEGORIES.filter((c) => c !== 'Transfers' && c !== 'Rental Property Expenses' && c !== 'Investment');
@@ -2048,6 +2055,8 @@ const SpendCategoryBreakdownCardComponent: React.FC<{
   const effectivePadding = padding;
       return (
         <div
+          ref={spendPieContainerRef}
+          onTouchStartCapture={markTouch}
           key="ov_spending_category"
           className={clsx("w-full h-full flex flex-col select-text min-w-0", effectivePadding)}
         >
@@ -2248,7 +2257,7 @@ const SpendCategoryBreakdownCardComponent: React.FC<{
                   })}
                   size="micro"
                   hoveredId={hoveredCategory}
-                  onSelect={(name) => setHoveredCategory(hoveredCategory === name ? null : name)}
+                  onSelect={(name) => handleClick(name)}
                   ariaLabel="Monthly spending by category"
                 />
               </div>
@@ -2270,7 +2279,9 @@ const SpendCategoryBreakdownCardComponent: React.FC<{
                     key={entry.name}
                     type="button"
                     aria-pressed={isActive}
-                    onClick={() => setHoveredCategory(isActive ? null : entry.name)}
+                    onMouseEnter={() => handleEnter(entry.name)}
+                    onMouseLeave={handleLeave}
+                    onClick={() => handleClick(entry.name)}
                     className={clsx(
                       'w-full flex items-center justify-between gap-2 px-1.5 py-1.5 rounded-md text-left transition-colors cursor-pointer min-w-0',
                       isActive ? 'bg-[var(--pf-active-bg)]' : 'hover:bg-[var(--pf-surface-alt)]/50',
@@ -2299,7 +2310,7 @@ const SpendCategoryBreakdownCardComponent: React.FC<{
                   <div className={clsx('w-full relative flex items-center justify-center shrink-0', isH2 ? 'h-[156px]' : 'h-[178px]')}>
                     <div className="absolute inset-0">
                       <ResponsiveContainer width="100%" height="100%" debounce={60}>
-                        <PieChart margin={{ top: 4, right: 4, bottom: 4, left: 4 }}>
+                        <PieChart accessibilityLayer={false} margin={{ top: 4, right: 4, bottom: 4, left: 4 }}>
                           <Pie
                             data={props.spendingData}
                             cx="50%"
@@ -2310,13 +2321,14 @@ const SpendCategoryBreakdownCardComponent: React.FC<{
                             dataKey="value"
                             nameKey="name"
                             stroke="none"
+                            rootTabIndex={-1}
                             isAnimationActive={false}
                             shape={renderPieSlice(4)}
-                            onMouseEnter={(data: any) => setHoveredCategory(data?.name || null)}
-                            onMouseLeave={() => setHoveredCategory(null)}
+                            onMouseEnter={(data: any) => handleEnter(data?.name || null)}
+                            onMouseLeave={handleLeave}
                             onClick={(data: any) => {
                               const name = data?.name;
-                              if (name) setHoveredCategory(hoveredCategory === name ? null : name);
+                              if (name) handleClick(String(name));
                             }}
                           >
                             {props.spendingData.map((entry, idx) => (
@@ -2394,8 +2406,18 @@ const SpendCategoryBreakdownCardComponent: React.FC<{
                 <div className="flex-1 flex flex-col gap-1 min-w-0 overflow-hidden">
                   {props.spendingData.slice(0, 2).map((entry, idx) => {
                     const pct = props.totalSpending > 0 ? (entry.value / props.totalSpending) * 100 : 0;
+                    const isHovered = hoveredCategory === entry.name;
                     return (
-                      <div key={entry.name} className="flex items-center justify-between bg-[#18181B] px-1.5 py-0.5 rounded-md border border-[#27272A] text-[11px] min-w-0 gap-1.5">
+                      <div
+                        key={entry.name}
+                        onMouseEnter={() => handleEnter(entry.name)}
+                        onMouseLeave={handleLeave}
+                        onClick={() => handleClick(entry.name)}
+                        className={clsx(
+                          "flex items-center justify-between px-1.5 py-0.5 rounded-md border text-[11px] min-w-0 gap-1.5 cursor-pointer transition-colors",
+                          isHovered ? "bg-white/[0.08] border-white/20" : "bg-[#18181B] border-[#27272A]"
+                        )}
+                      >
                         <div className="flex items-center gap-1 min-w-0 flex-1">
                           <span
                             className="w-1.5 h-1.5 rounded-full shrink-0"
@@ -2413,7 +2435,7 @@ const SpendCategoryBreakdownCardComponent: React.FC<{
                 </div>
                 <div className="w-[54px] @card-std:w-1/3 h-[48px] relative flex items-center justify-center shrink-0">
                   <ResponsiveContainer width="100%" height="100%" debounce={60}>
-                    <PieChart margin={{ top: 4, right: 4, bottom: 4, left: 4 }}>
+                    <PieChart accessibilityLayer={false} margin={{ top: 4, right: 4, bottom: 4, left: 4 }}>
                       <Pie
                         data={props.spendingData}
                         cx="50%"
@@ -2424,12 +2446,16 @@ const SpendCategoryBreakdownCardComponent: React.FC<{
                         dataKey="value"
                         nameKey="name"
                         stroke="none"
+                        rootTabIndex={-1}
                         isAnimationActive={false}
                         shape={renderPieSlice(3)}
                         onMouseEnter={(data: any) => {
-                          if (data && data.name != null) setHoveredCategory(String(data.name));
+                          if (data && data.name != null) handleEnter(String(data.name));
                         }}
-                        onMouseLeave={() => setHoveredCategory(null)}
+                        onMouseLeave={handleLeave}
+                        onClick={(data: any) => {
+                          if (data && data.name != null) handleClick(String(data.name));
+                        }}
                       >
                         {props.spendingData.map((entry, index) => (
                           <Cell
@@ -2462,8 +2488,9 @@ const SpendCategoryBreakdownCardComponent: React.FC<{
                       return (
                         <div
                           key={entry.name}
-                          onMouseEnter={() => setHoveredCategory(entry.name)}
-                          onMouseLeave={() => setHoveredCategory(null)}
+                          onMouseEnter={() => handleEnter(entry.name)}
+                          onMouseLeave={handleLeave}
+                          onClick={() => handleClick(entry.name)}
                           className={clsx(
                             "flex items-center justify-between py-2 px-2 rounded-lg transition-colors cursor-pointer text-xs min-w-0 gap-2",
                             isHovered ? "bg-white/[0.06]" : "hover:bg-white/[0.03]"
@@ -2486,7 +2513,7 @@ const SpendCategoryBreakdownCardComponent: React.FC<{
                 {/* Pie graph on the Right Side */}
                 <div className="w-1/2 h-full min-h-[110px] relative flex items-center justify-center shrink-0">
                   <ResponsiveContainer width="100%" height="100%" debounce={60}>
-                    <PieChart margin={{ top: 6, right: 6, bottom: 6, left: 6 }}>
+                    <PieChart accessibilityLayer={false} margin={{ top: 6, right: 6, bottom: 6, left: 6 }}>
                       <Pie
                         data={props.spendingData}
                         cx="50%"
@@ -2497,12 +2524,16 @@ const SpendCategoryBreakdownCardComponent: React.FC<{
                         dataKey="value"
                         nameKey="name"
                         stroke="none"
+                        rootTabIndex={-1}
                         isAnimationActive={false}
                         shape={renderPieSlice(5)}
                         onMouseEnter={(data: any) => {
-                          if (data && data.name != null) setHoveredCategory(String(data.name));
+                          if (data && data.name != null) handleEnter(String(data.name));
                         }}
-                        onMouseLeave={() => setHoveredCategory(null)}
+                        onMouseLeave={handleLeave}
+                        onClick={(data: any) => {
+                          if (data && data.name != null) handleClick(String(data.name));
+                        }}
                       >
                         {props.spendingData.map((entry, index) => (
                           <Cell
@@ -2559,8 +2590,9 @@ const SpendCategoryBreakdownCardComponent: React.FC<{
                       return (
                         <div
                           key={entry.name}
-                          onMouseEnter={() => setHoveredCategory(entry.name)}
-                          onMouseLeave={() => setHoveredCategory(null)}
+                          onMouseEnter={() => handleEnter(entry.name)}
+                          onMouseLeave={handleLeave}
+                          onClick={() => handleClick(entry.name)}
                           className={clsx(
                             "flex items-center justify-between py-2.5 px-2 rounded-lg transition-colors cursor-pointer min-w-0 gap-2",
                             isHovered
@@ -2584,7 +2616,7 @@ const SpendCategoryBreakdownCardComponent: React.FC<{
                 {/* Pie Chart on the Right Side */}
                 <div className="w-1/2 h-full min-h-[160px] sm:min-h-[200px] relative flex items-center justify-center shrink-0">
                   <ResponsiveContainer width="100%" height="100%" debounce={60}>
-                    <PieChart margin={{ top: 8, right: 8, bottom: 8, left: 8 }}>
+                    <PieChart accessibilityLayer={false} margin={{ top: 8, right: 8, bottom: 8, left: 8 }}>
                       <Pie
                         data={props.spendingData}
                         cx="50%"
@@ -2595,12 +2627,16 @@ const SpendCategoryBreakdownCardComponent: React.FC<{
                         dataKey="value"
                         nameKey="name"
                         stroke="none"
+                        rootTabIndex={-1}
                         isAnimationActive={false}
                         shape={renderPieSlice(6)}
                         onMouseEnter={(data: any) => {
-                          if (data && data.name != null) setHoveredCategory(String(data.name));
+                          if (data && data.name != null) handleEnter(String(data.name));
                         }}
-                        onMouseLeave={() => setHoveredCategory(null)}
+                        onMouseLeave={handleLeave}
+                        onClick={(data: any) => {
+                          if (data && data.name != null) handleClick(String(data.name));
+                        }}
                       >
                         {props.spendingData.map((entry, index) => (
                           <Cell

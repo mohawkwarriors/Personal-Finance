@@ -806,3 +806,8 @@ export {
   type SegmentedPillControlProps,
   type GraphToggleChipProps,
 } from '../SegmentedPillControl';
+
+export {
+  usePieSliceInteraction,
+  type PieSliceInteraction,
+} from '../../hooks/usePieSliceInteraction';
