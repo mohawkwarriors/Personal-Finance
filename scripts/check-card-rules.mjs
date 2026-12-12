@@ -397,12 +397,16 @@ if (hasProportionalBarGeometry) {
       'Total Assets and Total Liabilities in AssetsLiabilitiesBreakdownCards.tsx must promote H2–H4 breakdown views to <CardCategoryBreakdown minPieHeight={...} minPieCategories={...}> using assetsLiabilitiesPieMinHeight.'
     );
   }
-  if (/tightLegendSubgrid:\s*true/.test(rulesSrc) && !breakdownSrc.includes('grid-cols-subgrid')) {
+  if (
+    /tightLegendSubgrid:\s*true/.test(rulesSrc) &&
+    (!breakdownSrc.includes('grid-cols-subgrid') ||
+      !breakdownSrc.includes('CARD_DESIGN_RULES.categoryBreakdown.legendColumnGapClass'))
+  ) {
     addViolation(
       CARD_BREAKDOWN_FILE,
       1,
       'TIGHT_LEGEND_SUBGRID',
-      'CARD_DESIGN_RULES.categoryBreakdown.tightLegendSubgrid is true; CardCategoryBreakdown must align legend names and values tightly using grid-cols-subgrid.'
+      'CARD_DESIGN_RULES.categoryBreakdown.tightLegendSubgrid is true; CardCategoryBreakdown must align legend names and values using grid-cols-subgrid and CARD_DESIGN_RULES.categoryBreakdown.legendColumnGapClass.'
     );
   }
   const hasOwnerBadgeRule = /ownerBadge:\s*\{/.test(rulesSrc);

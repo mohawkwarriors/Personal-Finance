@@ -184,11 +184,13 @@ export const CARD_DESIGN_RULES = {
    *   at H2–H4 to `<CardCategoryBreakdown>` donut pie mode; when all balances fall under a single
    *   coarse category (e.g., 3 credit card debts), drill down into individual accounts (top 4 +
    *   Other), or render a seamless 360-degree ring when only 1 balance exists.
-   * - `roundLegendValues: true` + `tightLegendSubgrid: true`: Breakdown donut cards round legend
-   *   amounts cleanly (whole dollars on desktop/H3+, clean compact without trailing `.0` in donut
-   *   centers & narrow H2), tighten account-name-to-value columns via a 2-column CSS subgrid on
-   *   wide layouts, and allocate larger donut proportions across H2–H4 (`heroSlot` beside donut
-   *   at wide H2).
+   * - `roundLegendValues: true` + `tightLegendSubgrid: true` + `legendColumnGapClass`: Breakdown donut
+   *   cards round legend amounts cleanly (whole dollars on desktop/H3+, clean compact without trailing `.0`
+   *   in donut centers & narrow H2), align category/account names and values via a 2-column CSS subgrid
+   *   with balanced column breathing room (`24px` standard `360–519px` / `32px` `@card-wide` `>=520px`
+   *   between the category/account label column and the value+`%` cluster, clearly wider than the
+   *   value-to-`%` spacing while staying tightly anchored beside the donut), and allocate larger donut
+   *   proportions across H2–H4 (`heroSlot` beside donut at wide H2).
    * - `alignLabelsToBarSegments: true`: at H2 on general breakdown cards (or when <= 1 category
    *   is active), aligns each category title + value directly to the horizontal center of its
    *   respective bar segment using proportional column tracks (with minimum readable pixel floor).
@@ -203,6 +205,8 @@ export const CARD_DESIGN_RULES = {
     drillDownSingleCategoryToAccounts: true,
     roundLegendValues: true,
     tightLegendSubgrid: true,
+    legendColumnGapClass: 'gap-x-6 @card-wide:gap-x-8',
+    legendColumnGapPx: { standard: 24, wide: 32 },
     alignLabelsToBarSegments: true,
     minSingleRowLabelPx: 76,
   },

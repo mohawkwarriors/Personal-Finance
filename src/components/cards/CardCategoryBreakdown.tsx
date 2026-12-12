@@ -249,7 +249,12 @@ export const CardCategoryBreakdown: React.FC<CardCategoryBreakdownProps> = ({
       : (centerSublabel ?? `${activeItems.length} categories`);
 
     const legendListContent = isWideHorizontal ? (
-      <div className="grid grid-cols-[minmax(0,max-content)_auto] w-fit max-w-full">
+      <div
+        className={clsx(
+          'grid grid-cols-[minmax(0,max-content)_auto] w-fit max-w-full',
+          CARD_DESIGN_RULES.categoryBreakdown.legendColumnGapClass
+        )}
+      >
         {pieData.slice(0, maxLegendRows).map((entry) => {
           const isHovered = hoveredId === entry.id;
           return (
@@ -259,7 +264,7 @@ export const CardCategoryBreakdown: React.FC<CardCategoryBreakdownProps> = ({
               onMouseLeave={() => setHoveredId(null)}
               onClick={() => setHoveredId(isHovered ? null : entry.id)}
               className={clsx(
-                'col-span-2 grid grid-cols-subgrid items-center gap-x-3.5 @card-wide:gap-x-4 rounded-lg transition-colors cursor-pointer min-w-0 border-b border-[var(--pf-border)] last:border-b-0',
+                'col-span-2 grid grid-cols-subgrid items-center rounded-lg transition-colors cursor-pointer min-w-0 border-b border-[var(--pf-border)] last:border-b-0',
                 isH2
                   ? (isCompact ? 'py-0.5 px-1.5 text-[11px]' : 'py-1 px-1.5 text-xs')
                   : (isCompact ? 'py-1 px-1.5 text-xs' : 'py-1.5 px-2 text-xs'),
@@ -309,9 +314,9 @@ export const CardCategoryBreakdown: React.FC<CardCategoryBreakdownProps> = ({
                 isH2
                   ? (isH2UltraNarrow
                       ? 'py-0.5 px-1 text-[10.5px] leading-tight gap-1'
-                      : 'py-0.5 px-1 text-[11px] leading-tight gap-1.5')
+                      : 'py-0.5 px-1 text-[11px] leading-tight gap-2.5')
                   : clsx(
-                      'gap-1.5 @card-std:gap-2',
+                      'gap-2.5 @card-std:gap-3',
                       isCompact ? 'py-0.5 px-1 text-[11px]' : 'py-1 px-1.5 text-xs'
                     ),
                 isHovered ? 'bg-[var(--pf-active-bg)]' : 'hover:bg-[var(--pf-surface-alt)]/60'

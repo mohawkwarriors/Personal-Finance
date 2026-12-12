@@ -399,18 +399,6 @@ export const EmergencyRunwayCard: React.FC<CardProps> = ({ cardHeight, layoutDen
     }
   };
 
-  const statusColor = runwayMonths >= targetMonths
-    ? "text-emerald-400 bg-emerald-500/10 border-emerald-500/20"
-    : runwayMonths >= 3
-    ? "text-blue-400 bg-blue-500/10 border-blue-500/20"
-    : "text-amber-400 bg-amber-500/10 border-amber-500/20";
-
-  const statusText = runwayMonths >= targetMonths
-    ? `Fully Funded (${targetMonths}+ Mo)`
-    : runwayMonths >= 3
-    ? `Adequate (${runwayMonths} Mo)`
-    : `Building Buffer (${runwayMonths} Mo)`;
-
   const filteredAccounts = effectiveAccounts.filter(acc =>
     (acc.name || '').toLowerCase().includes(searchFilter.toLowerCase()) ||
     (acc.orgName || '').toLowerCase().includes(searchFilter.toLowerCase())
@@ -448,16 +436,13 @@ export const EmergencyRunwayCard: React.FC<CardProps> = ({ cardHeight, layoutDen
       </div>
 
       {/* Band 2: Canonical Top-Left Hero Runway */}
-      <div className={clsx(isH1 ? "mt-1" : getKpiAmountOffsetClass(layoutDensity), "flex items-baseline justify-between gap-2 shrink-0 min-w-0")}>
+      <div className={clsx(isH1 ? "mt-1" : getKpiAmountOffsetClass(layoutDensity), "flex items-baseline gap-2 shrink-0 min-w-0")}>
         <div className="inline-flex items-baseline gap-1 min-w-0">
           <span className={clsx(getKpiHeroSizeClass(cardHeight), "kpi-hero font-semibold text-[var(--pf-ink)] leading-none")}>
             {runwayMonths > 90 ? '99+' : runwayMonths}
           </span>
           <span className="text-[11px] sm:text-xs font-medium text-[var(--pf-ink-muted)]">Mo</span>
         </div>
-        <span className={clsx("text-[10px] font-semibold px-1.5 py-0.5 rounded border whitespace-nowrap shrink-0", statusColor)}>
-          {statusText}
-        </span>
       </div>
 
       {/* Account Configuration Modal Dialog */}
