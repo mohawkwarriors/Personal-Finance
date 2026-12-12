@@ -5131,7 +5131,7 @@ export function renderCardComponent(
     // Cash Cards
     case 'cash_runway_emergency_fund':
     case 'ov_runway_emergency_fund':
-      return <EmergencyRunwayCard key="cash_runway_emergency_fund" cardHeight={cardHeight} cardWidth={cardWidth} layoutDensity={props.layoutDensity} THEME={THEME} accounts={props.accounts} transactions={props.transactions} isSimpleFinConnected={isSimpleFinConnected} />;
+      return <EmergencyRunwayCard key="cash_runway_emergency_fund" cardHeight={cardHeight} cardWidth={cardWidth} layoutDensity={props.layoutDensity} THEME={THEME} accounts={props.accounts} transactions={props.transactions} isSimpleFinConnected={isSimpleFinConnected} isEditMode={props.isEditMode} />;
 
     case 'cash_burn_breakdown_detail':
       return <CashBurnBreakdownDetailCard key="cash_burn_breakdown_detail" cardHeight={cardHeight} cardWidth={cardWidth} layoutDensity={props.layoutDensity} THEME={THEME} accounts={props.accounts} transactions={props.transactions} isSimpleFinConnected={isSimpleFinConnected} setActiveTab={props.setActiveTab} />;

@@ -48,6 +48,7 @@ interface CardProps {
   accounts?: any[];
   transactions?: any[];
   isSimpleFinConnected?: boolean;
+  isEditMode?: boolean;
 }
 
 const CustomTooltip = ({ active, payload, label }: any) => {
@@ -323,7 +324,7 @@ export const NetWorthVelocityCard: React.FC<CardProps> = ({ cardHeight, layoutDe
 };
 
 // 4. Emergency Runway & Savings Account Gauge
-export const EmergencyRunwayCard: React.FC<CardProps> = ({ cardHeight, layoutDensity, THEME, accounts = [], transactions = [], isSimpleFinConnected = false }) => {
+export const EmergencyRunwayCard: React.FC<CardProps> = ({ cardHeight, layoutDensity, THEME, accounts = [], transactions = [], isSimpleFinConnected = false, isEditMode = false }) => {
   const padding = getCardPadding(cardHeight, layoutDensity);
   const isH1 = cardHeight === 1;
 
@@ -344,7 +345,13 @@ export const EmergencyRunwayCard: React.FC<CardProps> = ({ cardHeight, layoutDen
 
   const [isConfigOpen, setIsConfigOpen] = useState(false);
   const [searchFilter, setSearchFilter] = useState('');
-  const configModalRef = useModalBehavior(isConfigOpen, () => setIsConfigOpen(false));
+  const configModalRef = useModalBehavior(isEditMode && isConfigOpen, () => setIsConfigOpen(false));
+
+  useEffect(() => {
+    if (!isEditMode) {
+      setIsConfigOpen(false);
+    }
+  }, [isEditMode]);
 
   const cashAccounts = useMemo(
     () => accounts.filter((a: any) => getAccountCategory(a) === 'cash'),
@@ -418,21 +425,23 @@ export const EmergencyRunwayCard: React.FC<CardProps> = ({ cardHeight, layoutDen
           </h2>
         </div>
 
-        <div className="flex items-center gap-1.5 shrink-0">
-          <button
-            type="button"
-            onClick={() => setIsConfigOpen(true)}
-            aria-label="Configure emergency savings account"
-            className="inline-flex items-center gap-1 px-1.5 @card-narrow:px-2 py-0.5 rounded-full text-[10px] font-medium bg-[#27272A] hover:bg-[#3F3F46] text-emerald-400 border border-[#3F3F46] transition-all cursor-pointer max-w-[130px]"
-            title="Configure dedicated single bank account or goal"
-          >
-            <SlidersHorizontal className="w-2.5 h-2.5 shrink-0" />
-            <span className="hidden @card-narrow:inline truncate">{isSingleAccountMode ? selectedAccount!.name : 'All Cash'}</span>
-          </button>
-          <span className="hidden @card-wide:inline text-[10px] text-[var(--pf-ink-muted)] shrink-0">
-            {isSingleAccountMode ? `(${selectedAccount?.orgName || 'Bank'})` : `${effectiveAccounts.length} accts`}
-          </span>
-        </div>
+        {isEditMode && (
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => setIsConfigOpen(true)}
+              aria-label="Configure emergency savings account"
+              className="inline-flex items-center gap-1 px-1.5 @card-narrow:px-2 py-0.5 rounded-full text-[10px] font-medium bg-[#27272A] hover:bg-[#3F3F46] text-emerald-400 border border-[#3F3F46] transition-all cursor-pointer max-w-[130px]"
+              title="Configure dedicated single bank account or goal"
+            >
+              <SlidersHorizontal className="w-2.5 h-2.5 shrink-0" />
+              <span className="hidden @card-narrow:inline truncate">{isSingleAccountMode ? selectedAccount!.name : 'All Cash'}</span>
+            </button>
+            <span className="hidden @card-wide:inline text-[10px] text-[var(--pf-ink-muted)] shrink-0">
+              {isSingleAccountMode ? `(${selectedAccount?.orgName || 'Bank'})` : `${effectiveAccounts.length} accts`}
+            </span>
+          </div>
+        )}
       </div>
 
       {/* Band 2: Canonical Top-Left Hero Runway */}
@@ -446,7 +455,7 @@ export const EmergencyRunwayCard: React.FC<CardProps> = ({ cardHeight, layoutDen
       </div>
 
       {/* Account Configuration Modal Dialog */}
-      {isConfigOpen && typeof document !== 'undefined' && createPortal(
+      {isEditMode && isConfigOpen && typeof document !== 'undefined' && createPortal(
         <div
           className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4"
           onClick={() => setIsConfigOpen(false)}
