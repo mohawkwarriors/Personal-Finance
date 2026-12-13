@@ -121,7 +121,7 @@ export const AuthLockScreen: React.FC<AuthLockScreenProps> = ({ status, onUnlock
   };
 
   return (
-    <div className="min-h-[100dvh] w-full bg-[var(--pf-bg)] text-[var(--pf-ink)] flex items-center justify-center p-4">
+    <div className="min-h-[100dvh] w-full bg-[var(--pf-canvas)] text-[var(--pf-ink)] flex items-center justify-center p-4">
       <div className="w-full max-w-md bg-[var(--pf-surface)] border border-[var(--pf-border-strong)] rounded-[var(--pf-radius-card)] p-6 sm:p-7 shadow-2xl space-y-5">
         <div className="flex flex-col items-center text-center space-y-2.5">
           <div className="w-12 h-12 rounded-full bg-[var(--pf-surface-alt)] border border-[var(--pf-border-strong)] flex items-center justify-center">
@@ -157,7 +157,7 @@ export const AuthLockScreen: React.FC<AuthLockScreenProps> = ({ status, onUnlock
               To prevent accidental exposure of banking data, production containers stay locked until both
               environment variables are configured in your ZimaOS compose / <code className="font-mono">.env</code>:
             </p>
-            <pre className="p-2.5 rounded-[var(--pf-radius-sm)] bg-[var(--pf-bg)] border border-[var(--pf-border)] font-mono text-[11px] text-[var(--pf-ink)] overflow-x-auto">
+            <pre className="p-2.5 rounded-[var(--pf-radius-sm)] bg-[var(--pf-canvas)] border border-[var(--pf-border)] font-mono text-[11px] text-[var(--pf-ink)] overflow-x-auto">
 {`APP_MASTER_PASSWORD=<strong-passphrase-8+-chars>
 DATABASE_ENCRYPTION_KEY=<strong-key-16+-chars>`}
             </pre>
@@ -172,7 +172,7 @@ DATABASE_ENCRYPTION_KEY=<strong-key-16+-chars>`}
                 type="button"
                 onClick={handleBiometricUnlock}
                 disabled={isBusy}
-                className="w-full py-3 px-4 rounded-full bg-[var(--pf-ink)] text-[var(--pf-bg)] font-semibold text-sm inline-flex items-center justify-center gap-2 hover:opacity-90 active:scale-[0.99] transition-all cursor-pointer disabled:opacity-50"
+                className="w-full py-3 px-4 rounded-full bg-[var(--pf-accent)] text-[var(--pf-on-accent)] font-semibold text-sm inline-flex items-center justify-center gap-2 hover:opacity-90 active:scale-[0.99] transition-all cursor-pointer disabled:opacity-50"
               >
                 {isBusy ? (
                   <RefreshCw className="w-4 h-4 animate-spin" />

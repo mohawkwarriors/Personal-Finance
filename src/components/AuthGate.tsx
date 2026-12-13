@@ -85,7 +85,7 @@ export const AuthGate: React.FC<{ children: React.ReactNode }> = ({ children }) 
 
   if (isLoading) {
     return (
-      <div className="min-h-[100dvh] w-full bg-[var(--pf-bg)] text-[var(--pf-ink-muted)] flex items-center justify-center p-6">
+      <div className="min-h-[100dvh] w-full bg-[var(--pf-canvas)] text-[var(--pf-ink-muted)] flex items-center justify-center p-6">
         <div className="flex flex-col items-center gap-3">
           <div className="w-8 h-8 rounded-full border-2 border-[var(--pf-border-strong)] border-t-[var(--pf-ink)] animate-spin" />
           <span className="text-xs font-medium tracking-wide">Checking vault security…</span>
@@ -96,7 +96,7 @@ export const AuthGate: React.FC<{ children: React.ReactNode }> = ({ children }) 
 
   if (fetchError) {
     return (
-      <div className="min-h-[100dvh] w-full bg-[var(--pf-bg)] text-[var(--pf-ink)] flex items-center justify-center p-4">
+      <div className="min-h-[100dvh] w-full bg-[var(--pf-canvas)] text-[var(--pf-ink)] flex items-center justify-center p-4">
         <div className="max-w-sm w-full bg-[var(--pf-surface)] border border-[var(--pf-border-strong)] rounded-[var(--pf-radius-card)] p-6 text-center space-y-3">
           <h1 className="text-base font-semibold">Access Restricted</h1>
           <p className="text-xs text-[var(--pf-ink-sec)] leading-relaxed">{fetchError}</p>
