@@ -77,8 +77,8 @@
       Waterfall priority roadmap for upcoming expenses, home purchases (All-Cash vs. Financing), vehicles, and sabbaticals — with synced holdings, RSU/investment liquidation &amp; tax modeling, and passive income FIRE projections.
     </td>
     <td width="50%" valign="top">
-      <h4>Multi-Stream Wealth, Real Estate &amp; Zakat</h4>
-      Tracks net worth asset/liability donuts, brokerage &amp; retirement compounding, rental property DSCR/cashflow/receipts, emergency runway, and opt-in Zakat calculations with live Nisab thresholds.
+      <h4>Multi-Stream Wealth &amp; Real Estate</h4>
+      Tracks net worth asset/liability donuts, brokerage &amp; retirement compounding, rental property DSCR/cashflow/receipts, and emergency fund runway in one cohesive interface.
     </td>
   </tr>
   <tr>
@@ -156,12 +156,6 @@ Dynamic `3M–12M` monthly burn rate (Fixed vs. Variable split), interactive cat
     <td width="50%" valign="top">
       <img src="docs/screenshots/web-retirement.png" alt="Retirement & FIRE Trajectory" />
       <p align="center"><sub><b>Retirement &amp; FIRE</b> &mdash; Tax-advantaged growth &amp; target-year compound simulator</sub></p>
-    </td>
-  </tr>
-  <tr>
-    <td colspan="2" align="center">
-      <img src="docs/screenshots/web-zakat.png" alt="Opt-In Zakat Calculator" width="70%" />
-      <p align="center"><sub><b>Zakat (Opt-In)</b> &mdash; Live Gold/Silver Nisab thresholds, Hijri/Solar rates &amp; zakatable asset mix</sub></p>
     </td>
   </tr>
 </table>
