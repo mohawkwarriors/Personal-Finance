@@ -18,9 +18,6 @@ import {
   AlertTriangle,
   ChevronDown,
   Search,
-  GitBranch,
-  Download,
-  History,
   Fingerprint,
   Lock,
   Trash2,
@@ -34,7 +31,6 @@ import { CollapsibleTray } from './MotionPrimitives';
 import { useScrollEdgeMask } from '../hooks/useScrollEdgeMask';
 import { useModalBehavior } from '../hooks/useModalBehavior';
 import { useAuth } from './AuthGate';
-import type { SystemUpdateState } from '../hooks/useSystemUpdater';
 import {
   AccountCategory,
   AccountClassificationMap,
@@ -70,18 +66,6 @@ export interface SyncTimestampInfo {
   isStale?: boolean;
 }
 
-export interface SimpleFinBackfillSummary {
-  completedAt: number;
-  months: number;
-  syncedCount: number;
-  accountsCount: number;
-  chunksFetched: number;
-  oldestDate: string | null;
-  newestDate: string | null;
-  partial: boolean;
-  warnings: string[];
-}
-
 export interface AccountsModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -106,8 +90,6 @@ export interface AccountsModalProps {
   isSyncing: boolean;
   onSync: () => void;
   isBackfillingHistory?: boolean;
-  onBackfillHistory?: () => void;
-  lastBackfill?: SimpleFinBackfillSummary | null;
   syncFeedback: { message: string; isError?: boolean } | null;
   tokenInput: string;
   onTokenInputChange: (val: string) => void;
@@ -115,15 +97,6 @@ export interface AccountsModalProps {
   isSubmittingToken: boolean;
   configError: string | null;
   configSuccess: string | null;
-  // System Git Auto-Update props
-  systemUpdate?: {
-    state: SystemUpdateState | null;
-    isChecking: boolean;
-    isApplying: boolean;
-    isWaitingReconnect: boolean;
-    onCheckUpdates: () => void;
-    onApplyUpdate: () => void;
-  };
 }
 
 const CATEGORIES: { id: AccountCategory; shortLabel: string; label: string }[] = [
@@ -159,8 +132,6 @@ export const AccountsModal: React.FC<AccountsModalProps> = ({
   isSyncing,
   onSync,
   isBackfillingHistory = false,
-  onBackfillHistory,
-  lastBackfill = null,
   syncFeedback,
   tokenInput,
   onTokenInputChange,
@@ -168,7 +139,6 @@ export const AccountsModal: React.FC<AccountsModalProps> = ({
   isSubmittingToken,
   configError,
   configSuccess,
-  systemUpdate,
 }) => {
   const modalRef = useModalBehavior(isOpen, onClose);
   const { authStatus, refreshAuthStatus, lockApp, lockAllDevices } = useAuth();
@@ -177,7 +147,7 @@ export const AccountsModal: React.FC<AccountsModalProps> = ({
   const [visibilityFilter, setVisibilityFilter] = useState<'all' | 'visible' | 'hidden'>('all');
   const [expandedAccountId, setExpandedAccountId] = useState<string | null>(null);
   const [draftName, setDraftName] = useState('');
-  const [activeDrawer, setActiveDrawer] = useState<null | 'bridge' | 'updates' | 'profiles' | 'security'>(null);
+  const [activeDrawer, setActiveDrawer] = useState<null | 'bridge' | 'profiles' | 'security'>(null);
   const [showToken, setShowToken] = useState(false);
 
   // Household Profiles local draft state
@@ -196,7 +166,7 @@ export const AccountsModal: React.FC<AccountsModalProps> = ({
   const [isCreatingBackup, setIsCreatingBackup] = useState(false);
   const [securityNotice, setSecurityNotice] = useState<{ message: string; isError?: boolean } | null>(null);
 
-  const toggleDrawer = (drawer: 'bridge' | 'updates' | 'profiles' | 'security') => {
+  const toggleDrawer = (drawer: 'bridge' | 'profiles' | 'security') => {
     setActiveDrawer((prev) => (prev === drawer ? null : drawer));
   };
 
@@ -347,12 +317,18 @@ export const AccountsModal: React.FC<AccountsModalProps> = ({
   } | null>(null);
   const popoverRef = useRef<HTMLDivElement | null>(null);
 
-  // Auto-open SimpleFIN connection drawer if no accounts are connected yet
+  // Auto-open SimpleFIN connection drawer if no accounts are connected yet, and close it once connected
   useEffect(() => {
     if (isOpen && !isSimpleFinConnected && accounts.length === 0) {
       setActiveDrawer('bridge');
     }
   }, [isOpen, isSimpleFinConnected, accounts.length]);
+
+  useEffect(() => {
+    if (isSimpleFinConnected && activeDrawer === 'bridge') {
+      setActiveDrawer(null);
+    }
+  }, [isSimpleFinConnected, activeDrawer]);
 
   // Close color popover on outside click or Escape
   useEffect(() => {
@@ -472,8 +448,7 @@ export const AccountsModal: React.FC<AccountsModalProps> = ({
     ownershipColors.partner !== DEFAULT_OWNERSHIP_COLORS.partner ||
     ownershipColors.joint !== DEFAULT_OWNERSHIP_COLORS.joint;
 
-  const showBridgePanel = activeDrawer === 'bridge';
-  const showUpdatesPanel = activeDrawer === 'updates';
+  const showBridgePanel = !isSimpleFinConnected && activeDrawer === 'bridge';
   const showProfilesPanel = activeDrawer === 'profiles';
   const showSecurityPanel = activeDrawer === 'security';
 
@@ -499,7 +474,7 @@ export const AccountsModal: React.FC<AccountsModalProps> = ({
               onClick={(e) => e.stopPropagation()}
               className="bg-[var(--pf-surface)] border border-[var(--pf-border-strong)] rounded-[var(--pf-radius-card)] w-full max-w-lg md:max-w-3xl lg:max-w-4xl shadow-2xl relative text-[var(--pf-ink)] flex flex-col max-h-[90vh] overflow-hidden"
             >
-              {/* Compact Single-Line Header with Inline Sync, Security, Profiles & Bridge Controls */}
+              {/* Compact Single-Line Header with Inline Sync, Security, Profiles & Conditional Bridge Controls */}
               <div className="px-4 sm:px-5 py-3 border-b border-[var(--pf-border)] flex flex-wrap items-center justify-between gap-2 shrink-0">
                 <div className="flex items-center gap-2.5 min-w-0">
                   <div className="w-8 h-8 rounded-[7px] bg-[var(--pf-pos-bg)] border border-[var(--pf-pos)]/25 flex items-center justify-center shrink-0">
@@ -542,42 +517,24 @@ export const AccountsModal: React.FC<AccountsModalProps> = ({
                     <span>{isSyncing ? 'Syncing…' : 'Sync'}</span>
                   </button>
 
-                  {isSimpleFinConnected && onBackfillHistory && (
+                  {!isSimpleFinConnected && (
                     <button
                       type="button"
-                      id="modal-backfill-18m-btn"
-                      onClick={onBackfillHistory}
-                      disabled={isSyncing || isBackfillingHistory}
-                      title="Pull past 18 months of transaction history from SimpleFIN (in 80-day windows)"
+                      onClick={() => toggleDrawer('bridge')}
+                      aria-expanded={showBridgePanel}
                       className={clsx(
-                        'px-2.5 py-1.5 rounded-[6px] text-xs font-medium border inline-flex items-center gap-1.5 transition-colors cursor-pointer',
-                        isBackfillingHistory
-                          ? 'border-[var(--pf-accent)]/40 bg-[var(--pf-accent-bg)] text-[var(--pf-accent-ink)] cursor-wait'
-                          : 'border-[var(--pf-border)] text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] hover:bg-[var(--pf-surface-alt)] disabled:opacity-50'
+                        'px-2.5 py-1.5 rounded-[6px] text-xs font-medium border inline-flex items-center gap-1 transition-colors cursor-pointer',
+                        showBridgePanel
+                          ? 'border-[var(--pf-accent)]/40 bg-[var(--pf-accent-bg)] text-[var(--pf-accent-ink)]'
+                          : 'border-[var(--pf-border)] text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] hover:bg-[var(--pf-surface-alt)]'
                       )}
+                      title="SimpleFIN Bridge bank connection settings"
                     >
-                      <History className={clsx('w-3.5 h-3.5', isBackfillingHistory && 'animate-spin text-[var(--pf-accent-ink)]')} />
-                      <span className="hidden sm:inline">{isBackfillingHistory ? 'Pulling 18M…' : '18M History'}</span>
-                      <span className="sm:hidden">{isBackfillingHistory ? '18M…' : '18M'}</span>
+                      <ShieldCheck className="w-3.5 h-3.5" />
+                      <span className="hidden sm:inline">Bridge</span>
+                      <ChevronDown className={clsx('w-3 h-3 transition-transform', showBridgePanel && 'rotate-180')} />
                     </button>
                   )}
-
-                  <button
-                    type="button"
-                    onClick={() => toggleDrawer('bridge')}
-                    aria-expanded={showBridgePanel}
-                    className={clsx(
-                      'px-2.5 py-1.5 rounded-[6px] text-xs font-medium border inline-flex items-center gap-1 transition-colors cursor-pointer',
-                      showBridgePanel
-                        ? 'border-[var(--pf-accent)]/40 bg-[var(--pf-accent-bg)] text-[var(--pf-accent-ink)]'
-                        : 'border-[var(--pf-border)] text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] hover:bg-[var(--pf-surface-alt)]'
-                    )}
-                    title="SimpleFIN Bridge bank connection settings"
-                  >
-                    <ShieldCheck className="w-3.5 h-3.5" />
-                    <span className="hidden sm:inline">Bridge</span>
-                    <ChevronDown className={clsx('w-3 h-3 transition-transform', showBridgePanel && 'rotate-180')} />
-                  </button>
 
                   {onUpdateOwnerProfiles && (
                     <button
@@ -617,30 +574,6 @@ export const AccountsModal: React.FC<AccountsModalProps> = ({
                     ) : null}
                     <ChevronDown className={clsx('w-3 h-3 transition-transform', showSecurityPanel && 'rotate-180')} />
                   </button>
-
-                  {systemUpdate && (
-                    <button
-                      type="button"
-                      onClick={() => toggleDrawer('updates')}
-                      aria-expanded={showUpdatesPanel}
-                      className={clsx(
-                        'px-2.5 py-1.5 rounded-[6px] text-xs font-medium border inline-flex items-center gap-1 transition-colors cursor-pointer relative',
-                        showUpdatesPanel
-                          ? 'border-[var(--pf-accent)]/40 bg-[var(--pf-accent-bg)] text-[var(--pf-accent-ink)]'
-                          : systemUpdate.state?.updateAvailable
-                            ? 'border-[var(--pf-pos)]/40 bg-[var(--pf-pos-bg)] text-[var(--pf-pos-ink)]'
-                            : 'border-[var(--pf-border)] text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] hover:bg-[var(--pf-surface-alt)]'
-                      )}
-                      title="GitHub Updates & Container Restart"
-                    >
-                      <GitBranch className="w-3.5 h-3.5" />
-                      <span className="hidden sm:inline">Updates</span>
-                      {systemUpdate.state?.updateAvailable && (
-                        <span className="w-1.5 h-1.5 rounded-full bg-[var(--pf-pos)] animate-pulse" />
-                      )}
-                      <ChevronDown className={clsx('w-3 h-3 transition-transform', showUpdatesPanel && 'rotate-180')} />
-                    </button>
-                  )}
 
                   <button
                     type="button"
@@ -918,97 +851,6 @@ export const AccountsModal: React.FC<AccountsModalProps> = ({
                 </form>
               )}
 
-              {/* Collapsible GitHub Auto-Update & Container Restart Drawer */}
-              {showUpdatesPanel && systemUpdate && (
-                <div className="px-4 sm:px-5 py-3.5 bg-[var(--pf-surface-alt)] border-b border-[var(--pf-border)] space-y-2.5 shrink-0">
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span className="font-medium text-[var(--pf-ink)]">App &amp; GitHub Updates</span>
-                      {systemUpdate.state?.currentCommit && (
-                        <span className="px-1.5 py-0.5 rounded bg-[var(--pf-surface)] border border-[var(--pf-border)] font-mono text-[10.5px] text-[var(--pf-ink-sec)]">
-                          {systemUpdate.state.branch}@{systemUpdate.state.currentCommit}
-                        </span>
-                      )}
-                    </div>
-                    <span className="text-[11px] text-[var(--pf-ink-muted)]">
-                      {systemUpdate.state?.autoPollEnabled
-                        ? `Checks every ${systemUpdate.state.pollIntervalMinutes}m${systemUpdate.state.autoRestartEnabled ? ' · Rebuilds only on new push' : ''}`
-                        : 'Manual update mode (recommended)'}
-                    </span>
-                  </div>
-
-                  {systemUpdate.state?.currentMessage && (
-                    <p className="text-[11px] text-[var(--pf-ink-muted)] truncate">
-                      Active: {systemUpdate.state.currentMessage}
-                    </p>
-                  )}
-
-                  {systemUpdate.state?.lastError && (
-                    <div className="p-2 rounded-[6px] bg-[var(--pf-neg-bg)] border border-[var(--pf-neg)]/30 text-[var(--pf-neg-ink)] text-[11px] flex items-center gap-1.5">
-                      <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                      <span className="truncate">{systemUpdate.state.lastError}</span>
-                    </div>
-                  )}
-
-                  <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
-                    <div className="text-xs">
-                      {systemUpdate.isWaitingReconnect || systemUpdate.state?.status === 'updating' || systemUpdate.state?.status === 'restarting' ? (
-                        <span className="text-[var(--pf-accent-ink)] font-medium inline-flex items-center gap-1.5">
-                          <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                          <span>
-                            {systemUpdate.state?.status === 'restarting'
-                              ? 'Restarting container — reloading automatically…'
-                              : 'Pulling & rebuilding bundle (zero downtime)…'}
-                          </span>
-                        </span>
-                      ) : systemUpdate.state?.updateAvailable ? (
-                        <span className="text-[var(--pf-pos-ink)] font-medium">
-                          Update ready: <code className="font-mono">{systemUpdate.state.remoteCommit}</code>
-                          {systemUpdate.state.remoteMessage ? ` — ${systemUpdate.state.remoteMessage}` : ''}
-                        </span>
-                      ) : systemUpdate.state?.gitAvailable ? (
-                        <span className="text-[var(--pf-ink-sec)]">
-                          Up to date with <code className="font-mono">origin/{systemUpdate.state.branch}</code>
-                        </span>
-                      ) : (
-                        <span className="text-[var(--pf-ink-muted)]">
-                          Git remote not initialized in this environment.
-                        </span>
-                      )}
-                    </div>
-
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <button
-                        type="button"
-                        onClick={systemUpdate.onCheckUpdates}
-                        disabled={systemUpdate.isChecking || systemUpdate.isWaitingReconnect}
-                        className="px-2.5 py-1.5 rounded-[6px] text-xs font-medium border border-[var(--pf-border-strong)] bg-[var(--pf-surface)] hover:bg-[var(--pf-active-bg)] text-[var(--pf-ink)] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-                      >
-                        <RefreshCw className={clsx('w-3.5 h-3.5', systemUpdate.isChecking && 'animate-spin')} />
-                        <span>{systemUpdate.isChecking ? 'Checking…' : 'Check Now'}</span>
-                      </button>
-
-                      {systemUpdate.state?.gitAvailable && (
-                        <button
-                          type="button"
-                          onClick={systemUpdate.onApplyUpdate}
-                          disabled={systemUpdate.isApplying || systemUpdate.isWaitingReconnect}
-                          className={clsx(
-                            'px-3 py-1.5 rounded-[6px] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 transition-opacity',
-                            systemUpdate.state.updateAvailable
-                              ? 'bg-[var(--pf-pos)] text-zinc-950 hover:opacity-90'
-                              : 'bg-[var(--pf-accent)] text-[var(--pf-on-accent)] hover:opacity-90'
-                          )}
-                        >
-                          <Download className="w-3.5 h-3.5" />
-                          <span>{systemUpdate.state.updateAvailable ? 'Update & Restart' : 'Rebuild'}</span>
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              )}
-
               {/* Collapsible SimpleFIN Bridge Connection Drawer */}
               {showBridgePanel && (
                 <div className="px-4 sm:px-5 py-3.5 bg-[var(--pf-surface-alt)] border-b border-[var(--pf-border)] space-y-3 shrink-0">
@@ -1083,36 +925,6 @@ export const AccountsModal: React.FC<AccountsModalProps> = ({
                     <div className="p-2.5 rounded-[6px] bg-[var(--pf-pos-bg)] border border-[var(--pf-pos)]/30 text-[var(--pf-pos-ink)] text-xs flex items-center gap-2">
                       <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
                       <span>{configSuccess}</span>
-                    </div>
-                  )}
-                  {isSimpleFinConnected && onBackfillHistory && (
-                    <div className="pt-2.5 border-t border-[var(--pf-border)] flex flex-wrap items-center justify-between gap-2">
-                      <div className="min-w-0">
-                        <div className="text-xs font-medium text-[var(--pf-ink)]">
-                          Historical Transaction Backfill (18 Months)
-                        </div>
-                        <div className="text-[11px] text-[var(--pf-ink-muted)] mt-0.5">
-                          {isBackfillingHistory
-                            ? 'Fetching 80-day windows from SimpleFIN Bridge…'
-                            : lastBackfill?.oldestDate && lastBackfill?.newestDate
-                              ? `Last pull: ${lastBackfill.syncedCount.toLocaleString()} txs (${lastBackfill.oldestDate} → ${lastBackfill.newestDate})`
-                              : 'Fetches up to 18 months of bank history in 80-day SimpleFIN windows.'}
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={onBackfillHistory}
-                        disabled={isSyncing || isBackfillingHistory}
-                        className={clsx(
-                          'px-3 py-1.5 rounded-[6px] text-xs font-medium border inline-flex items-center gap-1.5 shrink-0 transition-colors cursor-pointer',
-                          isBackfillingHistory
-                            ? 'border-[var(--pf-accent)]/40 bg-[var(--pf-accent-bg)] text-[var(--pf-accent-ink)] cursor-wait'
-                            : 'border-[var(--pf-border-strong)] bg-[var(--pf-surface)] hover:bg-[var(--pf-active-bg)] text-[var(--pf-ink)] disabled:opacity-50'
-                        )}
-                      >
-                        <History className={clsx('w-3.5 h-3.5', isBackfillingHistory && 'animate-spin')} />
-                        <span>{isBackfillingHistory ? 'Pulling 18M…' : 'Pull Past 18 Months'}</span>
-                      </button>
                     </div>
                   )}
                 </div>

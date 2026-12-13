@@ -800,10 +800,7 @@ export default function App() {
   const [syncFeedback, setSyncFeedback] = useState<{ message: string; isError?: boolean } | null>(null);
   const {
     updateState: systemUpdateState,
-    isChecking: isCheckingUpdates,
-    isApplying: isApplyingUpdate,
     isWaitingReconnect: isWaitingUpdateReconnect,
-    checkUpdates: handleCheckUpdates,
     applyUpdate: handleApplyUpdate,
   } = useSystemUpdater();
   const [transactions, setTransactions] = useState<Transaction[]>([]);
@@ -1259,7 +1256,6 @@ export default function App() {
       warnings: string[];
     } | null;
   } | null>(null);
-  const [isBackfillingHistory, setIsBackfillingHistory] = useState(false);
   const [isConfigModalOpen, setIsConfigModalOpen] = useState(false);
   useEffect(() => {
     if (isConfigModalOpen) setHasOpenedAccountsModal(true);
@@ -1884,49 +1880,6 @@ export default function App() {
     } finally {
       syncTimersRef.current.push(setTimeout(() => setIsSyncing(false), 1200));
       syncTimersRef.current.push(setTimeout(() => setSyncFeedback(null), 4000));
-    }
-  };
-
-  const handleBackfillHistory = async (months: number = 18) => {
-    if (isBackfillingHistory || simpleFinStatus?.backfillInProgress) return;
-    syncTimersRef.current.forEach((t) => clearTimeout(t));
-    syncTimersRef.current = [];
-    setIsBackfillingHistory(true);
-    setSyncFeedback({
-      message: `Pulling past ${months} months from SimpleFIN (in 80-day windows)…`,
-      isError: false,
-    });
-    try {
-      const res = await fetch('/api/sync/backfill', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ months }),
-      });
-      const data = await res.json();
-      if (res.ok && data.success) {
-        await fetchTransactions();
-        await fetchAccounts();
-        await fetchAccountSnapshots();
-        await fetchSimpleFinStatus();
-        setSyncFeedback({
-          message: data.message || `Pulled past ${months} months of transactions`,
-          isError: false,
-        });
-      } else {
-        setSyncFeedback({
-          message: data?.error || 'Historical backfill failed',
-          isError: true,
-        });
-      }
-    } catch (e) {
-      console.warn('Historical backfill connection warning', e);
-      setSyncFeedback({
-        message: 'Historical backfill connection error',
-        isError: true,
-      });
-    } finally {
-      setIsBackfillingHistory(false);
-      syncTimersRef.current.push(setTimeout(() => setSyncFeedback(null), 8000));
     }
   };
 
@@ -3074,9 +3027,7 @@ export default function App() {
             syncInfo={getSyncTimestampInfo(simpleFinStatus?.lastSyncedAt)}
             isSyncing={isSyncing}
             onSync={handleSync}
-            isBackfillingHistory={Boolean(isBackfillingHistory || simpleFinStatus?.backfillInProgress)}
-            onBackfillHistory={() => handleBackfillHistory(18)}
-            lastBackfill={simpleFinStatus?.lastBackfill ?? null}
+            isBackfillingHistory={Boolean(simpleFinStatus?.backfillInProgress)}
             syncFeedback={syncFeedback}
             tokenInput={tokenInput}
             onTokenInputChange={setTokenInput}
@@ -3084,14 +3035,6 @@ export default function App() {
             isSubmittingToken={isSubmittingToken}
             configError={configError}
             configSuccess={configSuccess}
-            systemUpdate={{
-              state: systemUpdateState,
-              isChecking: isCheckingUpdates,
-              isApplying: isApplyingUpdate,
-              isWaitingReconnect: isWaitingUpdateReconnect,
-              onCheckUpdates: handleCheckUpdates,
-              onApplyUpdate: handleApplyUpdate,
-            }}
           />
         </Suspense>
       )}
