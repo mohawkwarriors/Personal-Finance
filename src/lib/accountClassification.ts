@@ -5,7 +5,154 @@ export type AccountCategory =
   | 'credit_card'           // Credit Card
   | 'loan_debt';            // Loan, Mortgage, Liability
 
-export type AccountOwnership = 'joint' | 'saahir' | 'yasmeen';
+export type AccountOwnership = 'joint' | 'primary' | 'partner';
+
+export interface OwnerProfiles {
+  primaryName: string;
+  partnerName: string;
+  jointName: string;
+  primaryPayrollKeywords: string[];
+  partnerPayrollKeywords: string[];
+}
+
+export const DEFAULT_OWNER_PROFILES: OwnerProfiles = {
+  primaryName: 'Primary',
+  partnerName: 'Partner',
+  jointName: 'Joint',
+  primaryPayrollKeywords: [],
+  partnerPayrollKeywords: [],
+};
+
+let activeOwnerProfiles: OwnerProfiles = { ...DEFAULT_OWNER_PROFILES };
+
+function sanitizeKeywordList(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const item of raw) {
+    if (typeof item !== 'string') continue;
+    const clean = item.trim().toLowerCase().slice(0, 64);
+    if (clean && !seen.has(clean)) {
+      seen.add(clean);
+      out.push(clean);
+    }
+  }
+  return out.slice(0, 20);
+}
+
+export function normalizeOwnerProfiles(raw: any): OwnerProfiles {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return { ...DEFAULT_OWNER_PROFILES };
+  }
+  const primaryName =
+    typeof raw.primaryName === 'string' && raw.primaryName.trim()
+      ? raw.primaryName.trim().slice(0, 40)
+      : DEFAULT_OWNER_PROFILES.primaryName;
+  const partnerName =
+    typeof raw.partnerName === 'string' && raw.partnerName.trim()
+      ? raw.partnerName.trim().slice(0, 40)
+      : DEFAULT_OWNER_PROFILES.partnerName;
+  const jointName =
+    typeof raw.jointName === 'string' && raw.jointName.trim()
+      ? raw.jointName.trim().slice(0, 40)
+      : DEFAULT_OWNER_PROFILES.jointName;
+
+  return {
+    primaryName,
+    partnerName,
+    jointName,
+    primaryPayrollKeywords: sanitizeKeywordList(raw.primaryPayrollKeywords),
+    partnerPayrollKeywords: sanitizeKeywordList(raw.partnerPayrollKeywords),
+  };
+}
+
+export function getActiveOwnerProfiles(): OwnerProfiles {
+  return activeOwnerProfiles;
+}
+
+export function setActiveOwnerProfiles(profiles: OwnerProfiles, syncServer: boolean = false): OwnerProfiles {
+  const normalized = normalizeOwnerProfiles(profiles);
+  activeOwnerProfiles = normalized;
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('pf:owner-profiles-updated', { detail: normalized }));
+  }
+  if (syncServer && typeof fetch !== 'undefined') {
+    fetch('/api/account-settings', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ownerProfiles: normalized }),
+    }).catch(() => {});
+  }
+  return normalized;
+}
+
+export function getOwnerDisplayName(
+  owner: AccountOwnership,
+  profiles: OwnerProfiles = activeOwnerProfiles
+): string {
+  if (owner === 'primary') return profiles.primaryName || DEFAULT_OWNER_PROFILES.primaryName;
+  if (owner === 'partner') return profiles.partnerName || DEFAULT_OWNER_PROFILES.partnerName;
+  return profiles.jointName || DEFAULT_OWNER_PROFILES.jointName;
+}
+
+export function getConfiguredHouseholdTransferNames(
+  profiles: OwnerProfiles = activeOwnerProfiles
+): string[] {
+  const names: string[] = [];
+  const p = profiles.primaryName.trim().toLowerCase();
+  const s = profiles.partnerName.trim().toLowerCase();
+  if (p && p !== 'primary' && p.length >= 2) names.push(p);
+  if (s && s !== 'partner' && s.length >= 2) names.push(s);
+  return names;
+}
+
+export function matchOwnerByPayrollDescription(
+  description: string,
+  profiles: OwnerProfiles = activeOwnerProfiles
+): 'primary' | 'partner' | null {
+  const desc = (description || '').toLowerCase();
+  if (!desc) return null;
+
+  const pName = profiles.primaryName.trim().toLowerCase();
+  const sName = profiles.partnerName.trim().toLowerCase();
+
+  const partnerNeedles = [
+    ...(sName && sName !== 'partner' && sName.length >= 2 ? [sName] : []),
+    ...profiles.partnerPayrollKeywords,
+  ];
+  const primaryNeedles = [
+    ...(pName && pName !== 'primary' && pName.length >= 2 ? [pName] : []),
+    ...profiles.primaryPayrollKeywords,
+  ];
+
+  if (partnerNeedles.some((kw) => kw && desc.includes(kw))) return 'partner';
+  if (primaryNeedles.some((kw) => kw && desc.includes(kw))) return 'primary';
+  return null;
+}
+
+export function normalizeAccountOwnershipValue(raw: unknown): AccountOwnership {
+  if (typeof raw !== 'string') return 'joint';
+  const v = raw.trim().toLowerCase();
+  if (v === 'primary' || v === 'partner' || v === 'joint') return v;
+  return 'joint';
+}
+
+export function normalizeAccountOwnershipMap(raw: any): AccountOwnershipMap {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const out: AccountOwnershipMap = {};
+  const legacyNonJointOrder: string[] = [];
+  for (const [accId, val] of Object.entries(raw)) {
+    if (typeof val !== 'string') continue;
+    const lower = val.trim().toLowerCase();
+    if (lower === 'primary' || lower === 'partner' || lower === 'joint') {
+      out[accId] = lower;
+    } else if (lower) {
+      if (!legacyNonJointOrder.includes(lower)) legacyNonJointOrder.push(lower);
+      out[accId] = legacyNonJointOrder.indexOf(lower) === 0 ? 'primary' : 'partner';
+    }
+  }
+  return out;
+}
 
 export interface AccountClassificationMap {
   [accountId: string]: AccountCategory;
@@ -139,8 +286,8 @@ export const OWNERSHIP_COLOR_PALETTE: readonly OwnershipColorToken[] = [
 ] as const;
 
 export const DEFAULT_OWNERSHIP_COLORS: OwnershipColorMap = {
-  saahir: 'emerald',
-  yasmeen: 'purple',
+  primary: 'emerald',
+  partner: 'purple',
   joint: 'indigo',
 };
 
@@ -156,15 +303,29 @@ export function normalizeOwnershipColors(raw: any): OwnershipColorMap {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
     return { ...DEFAULT_OWNERSHIP_COLORS };
   }
+  const legacyOtherKeys = Object.keys(raw).filter(
+    (k) => k !== 'primary' && k !== 'partner' && k !== 'joint' && VALID_OWNERSHIP_COLOR_IDS.has(raw[k])
+  );
+  const primaryVal = VALID_OWNERSHIP_COLOR_IDS.has(raw.primary)
+    ? raw.primary
+    : legacyOtherKeys[0]
+      ? raw[legacyOtherKeys[0]]
+      : DEFAULT_OWNERSHIP_COLORS.primary;
+  const partnerVal = VALID_OWNERSHIP_COLOR_IDS.has(raw.partner)
+    ? raw.partner
+    : legacyOtherKeys[1]
+      ? raw[legacyOtherKeys[1]]
+      : DEFAULT_OWNERSHIP_COLORS.partner;
+
   return {
-    saahir: VALID_OWNERSHIP_COLOR_IDS.has(raw.saahir) ? (raw.saahir as OwnershipColorId) : DEFAULT_OWNERSHIP_COLORS.saahir,
-    yasmeen: VALID_OWNERSHIP_COLOR_IDS.has(raw.yasmeen) ? (raw.yasmeen as OwnershipColorId) : DEFAULT_OWNERSHIP_COLORS.yasmeen,
+    primary: primaryVal as OwnershipColorId,
+    partner: partnerVal as OwnershipColorId,
     joint: VALID_OWNERSHIP_COLOR_IDS.has(raw.joint) ? (raw.joint as OwnershipColorId) : DEFAULT_OWNERSHIP_COLORS.joint,
   };
 }
 
 /**
- * Applies `--pf-owner-{saahir|yasmeen|joint}` CSS custom properties onto `<html>`
+ * Applies `--pf-owner-{primary|partner|joint}` CSS custom properties onto `<html>`
  * so every badge, toggle, and chart across the app reflects the user's chosen colors live.
  */
 export function applyOwnershipColorCssVars(
@@ -174,7 +335,7 @@ export function applyOwnershipColorCssVars(
   if (typeof document === 'undefined') return;
   const root = document.documentElement;
   const normalized = normalizeOwnershipColors(colorMap);
-  (['saahir', 'yasmeen', 'joint'] as AccountOwnership[]).forEach((owner) => {
+  (['primary', 'partner', 'joint'] as AccountOwnership[]).forEach((owner) => {
     const token = getOwnershipColorToken(normalized[owner], DEFAULT_OWNERSHIP_COLORS[owner]);
     const palette = colorMode === 'light' ? token.light : token.dark;
     root.style.setProperty(`--pf-owner-${owner}`, palette.solid);
@@ -192,16 +353,16 @@ export const OWNERSHIP_CONFIG: Record<AccountOwnership, { label: string; badge: 
     activeClass: 'bg-[var(--pf-owner-joint)] text-[var(--pf-owner-joint-on)] border-[var(--pf-owner-joint)] shadow-sm font-semibold',
     icon: 'Users',
   },
-  saahir: {
-    label: 'Saahir',
-    badge: 'bg-[var(--pf-owner-saahir-bg)] text-[var(--pf-owner-saahir-ink)]',
-    activeClass: 'bg-[var(--pf-owner-saahir)] text-[var(--pf-owner-saahir-on)] border-[var(--pf-owner-saahir)] shadow-sm font-semibold',
+  primary: {
+    label: 'Primary',
+    badge: 'bg-[var(--pf-owner-primary-bg)] text-[var(--pf-owner-primary-ink)]',
+    activeClass: 'bg-[var(--pf-owner-primary)] text-[var(--pf-owner-primary-on)] border-[var(--pf-owner-primary)] shadow-sm font-semibold',
     icon: 'User',
   },
-  yasmeen: {
-    label: 'Yasmeen',
-    badge: 'bg-[var(--pf-owner-yasmeen-bg)] text-[var(--pf-owner-yasmeen-ink)]',
-    activeClass: 'bg-[var(--pf-owner-yasmeen)] text-[var(--pf-owner-yasmeen-on)] border-[var(--pf-owner-yasmeen)] shadow-sm font-semibold',
+  partner: {
+    label: 'Partner',
+    badge: 'bg-[var(--pf-owner-partner-bg)] text-[var(--pf-owner-partner-ink)]',
+    activeClass: 'bg-[var(--pf-owner-partner)] text-[var(--pf-owner-partner-on)] border-[var(--pf-owner-partner)] shadow-sm font-semibold',
     icon: 'User',
   },
 };
@@ -276,8 +437,7 @@ export function loadAccountOwnership(): AccountOwnershipMap {
   try {
     const raw = localStorage.getItem(OWNERSHIP_STORAGE_KEY);
     if (raw) {
-      const parsed = JSON.parse(raw);
-      return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+      return normalizeAccountOwnershipMap(JSON.parse(raw));
     }
   } catch {
     try { localStorage.removeItem(OWNERSHIP_STORAGE_KEY); } catch {}
@@ -286,8 +446,9 @@ export function loadAccountOwnership(): AccountOwnershipMap {
 }
 
 export function saveAccountOwnership(map: AccountOwnershipMap, syncServer: boolean = true) {
+  const normalized = normalizeAccountOwnershipMap(map);
   try {
-    localStorage.setItem(OWNERSHIP_STORAGE_KEY, JSON.stringify(map));
+    localStorage.setItem(OWNERSHIP_STORAGE_KEY, JSON.stringify(normalized));
   } catch (e) {
     console.warn('Failed to save account ownership', e);
   }
@@ -295,7 +456,7 @@ export function saveAccountOwnership(map: AccountOwnershipMap, syncServer: boole
     fetch('/api/account-settings', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ownership: map }),
+      body: JSON.stringify({ ownership: normalized }),
     }).catch(() => {});
   }
 }
@@ -337,10 +498,10 @@ export function isAccountHidden(account: any, visibilityMap: AccountVisibilityMa
 
 export function getAccountOwnership(account: any, ownershipMap: AccountOwnershipMap = {}): AccountOwnership {
   if (account && account.id && ownershipMap && ownershipMap[account.id]) {
-    return ownershipMap[account.id];
+    return normalizeAccountOwnershipValue(ownershipMap[account.id]);
   }
   const rawOwn = typeof account?.ownership === 'string' ? account.ownership.toLowerCase() : '';
-  if (rawOwn === 'saahir' || rawOwn === 'yasmeen' || rawOwn === 'joint') {
+  if (rawOwn === 'primary' || rawOwn === 'partner' || rawOwn === 'joint') {
     return rawOwn as AccountOwnership;
   }
   return 'joint';

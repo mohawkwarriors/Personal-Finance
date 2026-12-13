@@ -160,7 +160,7 @@ export const DynamicAccountCard: React.FC<DynamicAccountCardProps> = React.memo(
           </h2>
         </div>
         <div className="flex items-center gap-1.5 shrink-0">
-          {(account.ownership === 'saahir' || account.ownership === 'yasmeen' || account.ownership === 'joint') && (
+          {(account.ownership === 'primary' || account.ownership === 'partner' || account.ownership === 'joint') && (
             <OwnerBadge owner={account.ownership as AccountOwnership} />
           )}
         </div>

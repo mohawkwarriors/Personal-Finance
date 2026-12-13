@@ -116,7 +116,23 @@ export const PWAInstallModal: React.FC<PWAInstallModalProps> = ({ isOpen, onClos
     setHasCopiedTailscaleCmd(true);
     setTimeout(() => setHasCopiedTailscaleCmd(false), 2000);
   };
-  const pwaBuilderUrl = `https://www.pwabuilder.com/?url=${encodeURIComponent(currentAppUrl || 'https://ais-pre-lc36to6x5wa35gb2utyeub-393379263483.us-west1.run.app')}`;
+  const isPrivateOrTailnetOrigin = (() => {
+    if (!currentAppUrl) return true;
+    try {
+      const h = new URL(currentAppUrl).hostname.toLowerCase();
+      return (
+        h === 'localhost' ||
+        h.endsWith('.local') ||
+        h.endsWith('.ts.net') ||
+        /^(127\.|10\.|192\.168\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.|172\.(1[6-9]|2\d|3[01])\.)/.test(h)
+      );
+    } catch {
+      return true;
+    }
+  })();
+  const pwaBuilderUrl = isPrivateOrTailnetOrigin
+    ? 'https://www.pwabuilder.com/'
+    : `https://www.pwabuilder.com/?url=${encodeURIComponent(currentAppUrl)}`;
 
   const handleInstallClick = async () => {
     if (isInstallable) {

@@ -583,7 +583,7 @@ export const MonthlyExpenseTaggingModal: React.FC<MonthlyExpenseTaggingModalProp
     setShowReviewAllCats(false);
 
     try {
-      const res = await fetch(`/api/transactions/${txId}/category`, {
+      const res = await fetch(`/api/transactions/${encodeURIComponent(txId)}/category`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ category: newCategory, isUndo }),
@@ -721,7 +721,7 @@ export const MonthlyExpenseTaggingModal: React.FC<MonthlyExpenseTaggingModalProp
     try {
       await Promise.all(
         snapshot.entries.map((entry) =>
-          fetch(`/api/transactions/${entry.id}/category`, {
+          fetch(`/api/transactions/${encodeURIComponent(entry.id)}/category`, {
             method: 'PATCH',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ category: entry.prevCategory, isUndo: true }),

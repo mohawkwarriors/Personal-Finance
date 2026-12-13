@@ -5,7 +5,6 @@ process.env.DISABLE_HMR = 'true';
 
 import express from 'express';
 import path from 'path';
-import { createServer as createViteServer } from 'vite';
 import bodyParser from 'body-parser';
 import dotenv from 'dotenv';
 import zlib from 'zlib';
@@ -21,10 +20,28 @@ import {
 import { eq, desc, like, or, inArray } from 'drizzle-orm';
 import fs from 'fs';
 import crypto from 'crypto';
-import { exec } from 'child_process';
+import { execFile } from 'child_process';
 import util from 'util';
-const execAsync = util.promisify(exec);
+const execFileAsync = util.promisify(execFile);
 import * as archiverModule from 'archiver';
+import {
+  assertSafeGitBranch,
+  assertSafeSimpleFinUrl,
+  buildEphemeralGitEnv,
+  createEncryptedBackupFile,
+  createRateLimiter,
+  decryptSecretValue,
+  encryptSecretValue,
+  getEncryptionKeyStatus,
+  isPlaceholderSecret,
+  pruneBackupFiles,
+  safeClientError,
+  sanitizeGitHubRepoUrl,
+  sanitizeGitOutput,
+  stripDangerousKeys,
+  stripLegacyPlaidTokens,
+} from './src/server/security';
+import { registerAuthMiddlewareAndRoutes } from './src/server/auth';
 
 // Serialize async disk backup writes per file path to prevent overlapping read-modify-write races
 const fileWriteQueues = new Map<string, Promise<void>>();
@@ -63,6 +80,24 @@ function createTarArchive(options: any = {}) {
   throw new Error('Unsupported tar archive engine');
 }
 
+// Strict allowlist for opt-in project exports (never includes .env*, docker-compose.yml, tailscale-state, db/, backups/)
+const SAFE_PROJECT_EXPORT_GLOBS = [
+  'src/**/*',
+  'public/**/*',
+  'index.html',
+  'package.json',
+  'package-lock.json',
+  'tsconfig.json',
+  'vite.config.ts',
+  'server.ts',
+  'Dockerfile',
+  '.env.example',
+  '.gitignore',
+  '.dockerignore',
+  'README.md',
+  'ZIMAOS_SETUP.md',
+];
+
 // Load .env if it exists
 dotenv.config();
 
@@ -70,18 +105,48 @@ async function startServer() {
   await initDatabase();
   const app = express();
   app.disable('x-powered-by');
+  app.set('trust proxy', 1);
   const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 3000;
+  const HOST = (process.env.HOST || '0.0.0.0').trim();
 
-  // Baseline production security headers
+  // Production security headers (CSP, HSTS on HTTPS, COOP/CORP, anti-clickjacking)
   app.use((req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('X-Frame-Options', 'SAMEORIGIN');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
     res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
+    res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
+
+    const isHttps =
+      req.secure ||
+      String(req.get('x-forwarded-proto') || '').split(',')[0].trim().toLowerCase() === 'https';
+    if (isHttps) {
+      res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+    }
+
+    if (process.env.NODE_ENV === 'production') {
+      res.setHeader(
+        'Content-Security-Policy',
+        [
+          "default-src 'self'",
+          "script-src 'self' 'unsafe-inline'",
+          "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+          "font-src 'self' data: https://fonts.gstatic.com",
+          "img-src 'self' data: blob:",
+          "connect-src 'self'",
+          "worker-src 'self'",
+          "manifest-src 'self'",
+          "object-src 'none'",
+          "base-uri 'self'",
+          "frame-ancestors 'self'",
+        ].join('; ')
+      );
+    }
     next();
   });
 
-  // Content-Type-safe runtime gzip compression for JSON API payloads (>= 1024 B)
+  // Content-Type-safe async gzip compression for JSON API payloads (>= 1024 B)
   app.use((req, res, next) => {
     const acceptEnc = String(req.headers['accept-encoding'] || '');
     if (!/\bgzip\b/i.test(acceptEnc)) return next();
@@ -95,28 +160,78 @@ async function startServer() {
       if (!jsonStr || Buffer.byteLength(jsonStr, 'utf-8') < 1024) {
         return origJson(body);
       }
-      const gz = zlib.gzipSync(Buffer.from(jsonStr, 'utf-8'), { level: 6 });
-      res.setHeader('Content-Type', 'application/json; charset=utf-8');
-      res.setHeader('Content-Encoding', 'gzip');
-      res.setHeader('Vary', 'Accept-Encoding');
-      res.setHeader('Content-Length', String(gz.length));
-      return res.send(gz);
+      zlib.gzip(Buffer.from(jsonStr, 'utf-8'), { level: 6 }, (err, gz) => {
+        if (err || res.headersSent) {
+          if (!res.headersSent) origJson(body);
+          return;
+        }
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.setHeader('Content-Encoding', 'gzip');
+        res.setHeader('Vary', 'Accept-Encoding');
+        res.setHeader('Content-Length', String(gz.length));
+        res.send(gz);
+      });
+      return res;
     }) as typeof res.json;
 
     next();
   });
 
-  app.use(bodyParser.json({ limit: '5mb' }));
+  // Preserve raw bytes for HMAC webhook signature verification; cap standard JSON body size
+  const jsonVerify = (req: any, _res: express.Response, buf: Buffer) => {
+    req.rawBody = buf;
+  };
+  app.use('/api/account-settings', bodyParser.json({ limit: '5mb', verify: jsonVerify }));
+  app.use(bodyParser.json({ limit: '1mb', verify: jsonVerify }));
 
-  app.use('/api', (req, res, next) => {
+  // Prevent browser/proxy HTTP caching of financial API responses
+  app.use('/api', (_req, res, next) => {
     res.setHeader('Content-Type', 'application/json');
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+    res.setHeader('Pragma', 'no-cache');
     next();
   });
 
-  // --- 0. Project Download / NAS Export Endpoints ---
-  app.get('/api/export/project-zip', (req, res) => {
+  // Fail-closed authentication, Tailscale allowlist, CSRF & WebAuthn Biometric Passkeys
+  registerAuthMiddlewareAndRoutes(app);
+
+  // Scoped rate limiters for sensitive endpoints
+  const syncLimiter = createRateLimiter({
+    windowMs: 5 * 60 * 1000,
+    maxRequests: 15,
+    keyPrefix: 'sync',
+    message: 'Too many sync requests. Please wait a moment before syncing again.',
+  });
+  const backupLimiter = createRateLimiter({
+    windowMs: 10 * 60 * 1000,
+    maxRequests: 5,
+    keyPrefix: 'backup',
+    message: 'Too many backup requests. Please wait before creating another backup.',
+  });
+  const systemLimiter = createRateLimiter({
+    windowMs: 10 * 60 * 1000,
+    maxRequests: 12,
+    keyPrefix: 'system',
+    message: 'Too many system update requests. Please wait a few minutes.',
+  });
+  const exportLimiter = createRateLimiter({
+    windowMs: 10 * 60 * 1000,
+    maxRequests: 4,
+    keyPrefix: 'export',
+    message: 'Too many export requests.',
+  });
+
+  const isProjectExportEnabled = () => process.env.ENABLE_PROJECT_EXPORT === 'true';
+
+  // --- 0. Project Download / NAS Export Endpoints (Disabled by default; allowlist-only when opted in) ---
+  app.get('/api/export/project-zip', exportLimiter, (_req, res) => {
+    if (!isProjectExportEnabled()) {
+      return res.status(403).json({
+        error: 'Project source export is disabled for security. Set ENABLE_PROJECT_EXPORT=true to opt in.',
+      });
+    }
     try {
-      const archive = createZipArchive({ zlib: { level: 9 } });
+      const archive = createZipArchive({ zlib: { level: 6 } });
 
       res.setHeader('Content-Type', 'application/zip');
       res.setHeader('Content-Disposition', 'attachment; filename="personal-finance-dashboard.zip"');
@@ -124,78 +239,69 @@ async function startServer() {
       archive.on('error', (err: any) => {
         console.error('Archiver error:', err);
         if (!res.headersSent) {
-          res.status(500).json({ error: err.message });
+          res.status(500).json({ error: safeClientError(err, 'Archive creation failed') });
         }
       });
 
       archive.pipe(res);
 
-      archive.glob('**/*', {
-        cwd: process.cwd(),
-        ignore: [
-          'node_modules/**',
-          '.git/**',
-          '.cache/**',
-          '*.log',
-          '*.db',
-          '*.db-*',
-          '*.sqlite',
-          '*.sqlite3',
-          'finance.db*',
-          'db/**',
-          'backups/**',
-        ],
-        dot: true,
-      });
+      for (const pattern of SAFE_PROJECT_EXPORT_GLOBS) {
+        archive.glob(pattern, {
+          cwd: process.cwd(),
+          dot: false,
+          ignore: ['**/*.db', '**/*.db-*', '**/*.sqlite*', '**/*.enc', '**/.env', '**/.env.*'],
+        });
+      }
 
       archive.finalize();
     } catch (err: any) {
-      res.status(500).json({ error: err.message });
+      res.status(500).json({ error: safeClientError(err, 'Archive creation failed') });
     }
   });
 
-  app.get('/api/export/project-tar', (req, res) => {
+  app.get('/api/export/project-tar', exportLimiter, (_req, res) => {
+    if (!isProjectExportEnabled()) {
+      return res.status(403).json({
+        error: 'Project source export is disabled for security. Set ENABLE_PROJECT_EXPORT=true to opt in.',
+      });
+    }
     try {
-      const archive = createTarArchive({ gzip: true, gzipOptions: { level: 9 } });
+      const archive = createTarArchive({ gzip: true, gzipOptions: { level: 6 } });
 
       res.setHeader('Content-Type', 'application/gzip');
       res.setHeader('Content-Disposition', 'attachment; filename="personal-finance-dashboard.tar.gz"');
 
       archive.on('error', (err: any) => {
+        console.error('Tar archiver error:', err);
         if (!res.headersSent) {
-          res.status(500).json({ error: err.message });
+          res.status(500).json({ error: safeClientError(err, 'Archive creation failed') });
         }
       });
 
       archive.pipe(res);
 
-      archive.glob('**/*', {
-        cwd: process.cwd(),
-        ignore: [
-          'node_modules/**',
-          '.git/**',
-          '.cache/**',
-          '*.log',
-          '*.db',
-          '*.db-*',
-          '*.sqlite',
-          '*.sqlite3',
-          'finance.db*',
-          'db/**',
-          'backups/**',
-        ],
-        dot: true,
-      });
+      for (const pattern of SAFE_PROJECT_EXPORT_GLOBS) {
+        archive.glob(pattern, {
+          cwd: process.cwd(),
+          dot: false,
+          ignore: ['**/*.db', '**/*.db-*', '**/*.sqlite*', '**/*.enc', '**/.env', '**/.env.*'],
+        });
+      }
 
       archive.finalize();
     } catch (err: any) {
-      res.status(500).json({ error: err.message });
+      res.status(500).json({ error: safeClientError(err, 'Archive creation failed') });
     }
   });
 
-  app.get('/api/export/android-project-zip', (req, res) => {
+  app.get('/api/export/android-project-zip', exportLimiter, (req, res) => {
+    if (!isProjectExportEnabled()) {
+      return res.status(403).json({
+        error: 'Project source export is disabled for security. Set ENABLE_PROJECT_EXPORT=true to opt in.',
+      });
+    }
     try {
-      const archive = createZipArchive({ zlib: { level: 9 } });
+      const archive = createZipArchive({ zlib: { level: 6 } });
 
       res.setHeader('Content-Type', 'application/zip');
       res.setHeader('Content-Disposition', 'attachment; filename="personal-finance-android-twa.zip"');
@@ -203,22 +309,27 @@ async function startServer() {
       archive.on('error', (err: any) => {
         console.error('Android Archiver error:', err);
         if (!res.headersSent) {
-          res.status(500).json({ error: err.message });
+          res.status(500).json({ error: safeClientError(err, 'Android archive creation failed') });
         }
       });
 
       archive.pipe(res);
 
       const twaManifestPath = path.join(process.cwd(), 'twa-manifest.json');
-      let host = 'ais-pre-lc36to6x5wa35gb2utyeub-393379263483.us-west1.run.app';
-      if (fs.existsSync(twaManifestPath)) {
+      let host = 'personal-finance.your-tailnet.ts.net';
+      if (process.env.APP_URL) {
+        try {
+          host = new URL(process.env.APP_URL).hostname;
+        } catch {}
+      } else if (req.hostname && req.hostname !== 'localhost') {
+        host = req.hostname;
+      } else if (fs.existsSync(twaManifestPath)) {
         try {
           const raw = JSON.parse(fs.readFileSync(twaManifestPath, 'utf-8'));
-          if (raw.host) host = raw.host;
+          if (raw.host && typeof raw.host === 'string') host = raw.host;
         } catch (_) {}
       }
 
-      // Root build.gradle
       const rootBuildGradle = `buildscript {
     repositories {
         google()
@@ -241,7 +352,6 @@ task clean(type: Delete) {
 }
 `;
 
-      // app/build.gradle
       const appBuildGradle = `plugins {
     id 'com.android.application'
 }
@@ -283,12 +393,10 @@ dependencies {
 }
 `;
 
-      // settings.gradle
       const settingsGradle = `rootProject.name = "Personal Finance"
 include ':app'
 `;
 
-      // AndroidManifest.xml
       const androidManifest = `<?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.personalfinance.dashboard">
@@ -296,7 +404,7 @@ include ':app'
     <uses-permission android:name="android.permission.INTERNET" />
 
     <application
-        android:allowBackup="true"
+        android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:label="\${launcherName}"
         android:roundIcon="@mipmap/ic_launcher"
@@ -331,22 +439,25 @@ include ':app'
 </manifest>
 `;
 
-      // GitHub CI/CD Workflow
-      const githubWorkflow = `name: Build Android APK (TWA) with OTA Updates
+      const githubWorkflow = `name: Build Android APK (TWA)
 
 on:
-  push:
-    branches: [ main, master ]
   workflow_dispatch:
+
+permissions: {}
 
 jobs:
   build-android-apk:
-    name: Build Signed Android APK
+    name: Build Android APK
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
 
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Setup Java JDK 17
         uses: actions/setup-java@v4
@@ -360,36 +471,21 @@ jobs:
       - name: Build APK with Gradle
         run: |
           chmod +x ./gradlew || true
-          ./gradlew assembleRelease || ./gradlew assembleDebug
+          ./gradlew assembleRelease
 
       - name: Upload APK Artifact to GitHub
         uses: actions/upload-artifact@v4
         with:
           name: personal-finance-android-apk
           path: app/build/outputs/apk/**/*.apk
+          retention-days: 14
           if-no-files-found: warn
 `;
 
-      // Readme instructions
-      const readmeText = `# Personal Finance Android App (TWA + OTA Updates)
+      const readmeText = `# Personal Finance Android App (TWA)
 
-This Android project is configured using Google's **Trusted Web Activity (TWA)** architecture.
-
-## Why TWA is Ideal for GitHub OTA Updates
-1. The native APK wraps your secure production web application (https://${host}/).
-2. When users install this APK on Android, **every change you push to GitHub or deploy to the web automatically updates inside the app over the air (OTA)**!
-3. No manual APK re-installations are required for routine UI updates, new features, or bug fixes.
-
-## How to Build the APK
-### Method 1: Automated via GitHub Actions (Recommended)
-1. Push this project to your GitHub repository on main or master.
-2. Go to the Actions tab in GitHub.
-3. The workflow "Build Android APK (TWA) with OTA Updates" will automatically compile the APK and upload it as a downloadable release artifact!
-
-### Method 2: Local Build via Android Studio
-1. Open this directory in Android Studio.
-2. Select Build > Build Bundle(s) / APK(s) > Build APK(s).
-3. Install the generated .apk on your Android device.
+This Android project wraps your private HTTPS Personal Finance origin (https://${host}/).
+For most NAS setups, installing the PWA directly from Chrome over Tailscale Serve HTTPS is recommended.
 `;
 
       archive.append(rootBuildGradle, { name: 'build.gradle' });
@@ -410,7 +506,7 @@ This Android project is configured using Google's **Trusted Web Activity (TWA)**
 
       archive.finalize();
     } catch (err: any) {
-      res.status(500).json({ error: err.message });
+      res.status(500).json({ error: safeClientError(err, 'Android archive creation failed') });
     }
   });
 
@@ -592,41 +688,35 @@ app.get('/api/account-snapshots', async (req, res) => {
 
 app.patch('/api/accounts/:id', async (req, res) => {
   try {
-    const { id } = req.params;
+    const id = String(req.params.id || '').trim();
     const { name } = req.body;
-    if (!name || typeof name !== 'string' || !name.trim()) {
-      return res.status(400).json({ error: 'Account name is required' });
+    if (!id || id.length > 200) {
+      return res.status(400).json({ error: 'Valid account ID is required' });
+    }
+    if (!name || typeof name !== 'string' || !name.trim() || name.trim().length > 120) {
+      return res.status(400).json({ error: 'Account name is required (max 120 characters)' });
     }
     const newName = name.trim();
 
-    // Find current account to get old name
+    // Find current account to get old name (do not insert arbitrary nonexistent accounts)
     const existing = await db.select().from(accounts).where(eq(accounts.id, id)).limit(1);
-    if (existing.length > 0) {
-      const oldName = existing[0].name;
-      // Update account name
-      await db.update(accounts).set({ name: newName }).where(eq(accounts.id, id));
-      // Update transactions referencing old name or matching accountId
-      if (oldName && oldName !== newName) {
-        await db.update(transactions).set({ accountName: newName }).where(
-          or(eq(transactions.accountId, id), eq(transactions.accountName, oldName))
-        );
-      } else {
-        await db.update(transactions).set({ accountName: newName }).where(eq(transactions.accountId, id));
-      }
+    if (existing.length === 0) {
+      return res.status(404).json({ error: 'Account not found' });
+    }
+
+    const oldName = existing[0].name;
+    await db.update(accounts).set({ name: newName }).where(eq(accounts.id, id));
+    if (oldName && oldName !== newName) {
+      await db.update(transactions).set({ accountName: newName }).where(
+        or(eq(transactions.accountId, id), eq(transactions.accountName, oldName))
+      );
     } else {
-      // If not in DB yet, insert placeholder
-      await db.insert(accounts).values({
-        id,
-        name: newName,
-        balance: 0,
-        type: 'account',
-        updatedAt: Date.now()
-      });
+      await db.update(transactions).set({ accountName: newName }).where(eq(transactions.accountId, id));
     }
 
     res.json({ success: true, id, name: newName });
   } catch (error: any) {
-    res.status(500).json({ error: error.message });
+    res.status(500).json({ error: safeClientError(error, 'Failed to update account') });
   }
 });
 
@@ -635,7 +725,7 @@ app.get('/api/investments', async (req, res) => {
     const allInvs = await db.select().from(investments).orderBy(desc(investments.month));
     res.json(allInvs);
   } catch (error: any) {
-    res.status(500).json({ error: error.message });
+    res.status(500).json({ error: safeClientError(error, 'Failed to load investments') });
   }
 });
 
@@ -695,20 +785,17 @@ async function saveLearnedCategoryRules(rules: LearnedCategoryRule[]) {
   } catch (e) {
     console.error('Error saving learned category rules to DB', e);
   }
-  try {
-    const dbDir = path.dirname(RULES_BACKUP_PATH);
-    if (!fs.existsSync(dbDir)) fs.mkdirSync(dbDir, { recursive: true });
-    fs.writeFileSync(RULES_BACKUP_PATH, JSON.stringify(rules, null, 2), 'utf-8');
-  } catch (e) {
-    console.error('Error saving learned category rules to disk backup', e);
-  }
+  enqueueFileWrite(RULES_BACKUP_PATH, async () => {
+    await fs.promises.mkdir(path.dirname(RULES_BACKUP_PATH), { recursive: true });
+    await fs.promises.writeFile(RULES_BACKUP_PATH, JSON.stringify(rules, null, 2), { encoding: 'utf-8', mode: 0o600 });
+  });
 }
 
 function getCategoryOverridesFromDisk(): Record<string, string> {
   try {
     if (fs.existsSync(OVERRIDES_BACKUP_PATH)) {
       const raw = fs.readFileSync(OVERRIDES_BACKUP_PATH, 'utf-8');
-      return JSON.parse(raw) || {};
+      return stripDangerousKeys(JSON.parse(raw) || {});
     }
   } catch (e) {
     console.error('Error loading category overrides from disk', e);
@@ -721,7 +808,7 @@ async function getCategoryOverrides(): Promise<Record<string, string>> {
   try {
     const saved = await db.select().from(appSettings).where(eq(appSettings.key, 'finance_transaction_category_overrides')).limit(1);
     if (saved.length > 0 && saved[0].value) {
-      const dbOverrides = JSON.parse(saved[0].value) || {};
+      const dbOverrides = stripDangerousKeys(JSON.parse(saved[0].value) || {});
       return { ...disk, ...dbOverrides };
     }
   } catch {}
@@ -730,17 +817,19 @@ async function getCategoryOverrides(): Promise<Record<string, string>> {
 
 async function saveCategoryOverrideToDisk(txId: string, category: string) {
   try {
+    if (txId === '__proto__' || txId === 'constructor' || txId === 'prototype') return;
     const current = getCategoryOverridesFromDisk();
     current[txId] = category;
-    const dbDir = path.dirname(OVERRIDES_BACKUP_PATH);
-    if (!fs.existsSync(dbDir)) fs.mkdirSync(dbDir, { recursive: true });
-    fs.writeFileSync(OVERRIDES_BACKUP_PATH, JSON.stringify(current, null, 2), 'utf-8');
     await db.insert(appSettings).values({
       key: 'finance_transaction_category_overrides',
       value: JSON.stringify(current),
     }).onConflictDoUpdate({
       target: appSettings.key,
       set: { value: JSON.stringify(current) },
+    });
+    enqueueFileWrite(OVERRIDES_BACKUP_PATH, async () => {
+      await fs.promises.mkdir(path.dirname(OVERRIDES_BACKUP_PATH), { recursive: true });
+      await fs.promises.writeFile(OVERRIDES_BACKUP_PATH, JSON.stringify(current, null, 2), { encoding: 'utf-8', mode: 0o600 });
     });
   } catch (e) {
     console.error('Error saving category override to disk', e);
@@ -750,16 +839,22 @@ async function saveCategoryOverrideToDisk(txId: string, category: string) {
 async function saveBulkCategoryOverridesToDisk(overridesMap: Record<string, string>) {
   try {
     const current = getCategoryOverridesFromDisk();
-    Object.assign(current, overridesMap);
-    const dbDir = path.dirname(OVERRIDES_BACKUP_PATH);
-    if (!fs.existsSync(dbDir)) fs.mkdirSync(dbDir, { recursive: true });
-    fs.writeFileSync(OVERRIDES_BACKUP_PATH, JSON.stringify(current, null, 2), 'utf-8');
+    const sanitized = stripDangerousKeys(overridesMap || {});
+    for (const [k, v] of Object.entries(sanitized)) {
+      if (typeof v === 'string' && v.trim() && k.length <= 200) {
+        current[k] = v.trim().slice(0, 80);
+      }
+    }
     await db.insert(appSettings).values({
       key: 'finance_transaction_category_overrides',
       value: JSON.stringify(current),
     }).onConflictDoUpdate({
       target: appSettings.key,
       set: { value: JSON.stringify(current) },
+    });
+    enqueueFileWrite(OVERRIDES_BACKUP_PATH, async () => {
+      await fs.promises.mkdir(path.dirname(OVERRIDES_BACKUP_PATH), { recursive: true });
+      await fs.promises.writeFile(OVERRIDES_BACKUP_PATH, JSON.stringify(current, null, 2), { encoding: 'utf-8', mode: 0o600 });
     });
   } catch (e) {
     console.error('Error saving bulk category overrides to disk', e);
@@ -1436,11 +1531,24 @@ async function getStoredSimpleFinAccessUrl(): Promise<string | null> {
     }
   }
 
-  // 3. Database persistent setting
+  // 3. Database persistent setting (AES-256-GCM encrypted when DATABASE_ENCRYPTION_KEY is set)
   try {
     const saved = await db.select().from(appSettings).where(eq(appSettings.key, 'simplefin_access_url')).limit(1);
     if (saved.length > 0 && saved[0].value) {
-      return saved[0].value;
+      const { plaintext, needsReencryption } = decryptSecretValue(saved[0].value);
+      if (needsReencryption && plaintext.startsWith('https://')) {
+        // Transparently migrate legacy plaintext SimpleFIN access URL to encrypted format
+        try {
+          const encrypted = encryptSecretValue(plaintext);
+          await db
+            .insert(appSettings)
+            .values({ key: 'simplefin_access_url', value: encrypted })
+            .onConflictDoUpdate({ target: appSettings.key, set: { value: encrypted } });
+        } catch (migrateErr) {
+          console.warn('Could not re-encrypt legacy simplefin_access_url:', migrateErr);
+        }
+      }
+      return plaintext;
     }
   } catch (err) {
     console.warn('Error reading simplefin_access_url from db:', err);
@@ -1464,22 +1572,22 @@ async function claimSimpleFinSetupToken(tokenOrClaimUrl: string): Promise<string
     }
   }
 
-  if (!claimUrl.startsWith('http')) {
-    throw new Error('Invalid SimpleFIN setup token URL. It must resolve to a valid SimpleFIN claim endpoint.');
-  }
+  // Enforce HTTPS, allowlisted *.simplefin.org host, and public-only DNS resolution (SSRF protection)
+  const validatedClaim = await assertSafeSimpleFinUrl(claimUrl);
 
-  console.log('Claiming SimpleFIN access URL from claim endpoint...');
-  const claimRes = await fetch(claimUrl, { method: 'POST' });
+  console.log(`Claiming SimpleFIN access URL from ${validatedClaim.host}...`);
+  const claimRes = await fetch(validatedClaim.toString(), {
+    method: 'POST',
+    redirect: 'error',
+    signal: AbortSignal.timeout(15_000),
+  });
   if (!claimRes.ok) {
-    const text = await claimRes.text();
-    throw new Error(`Failed to claim SimpleFIN setup token (${claimRes.status}): ${text}`);
+    console.warn(`SimpleFIN claim failed with HTTP ${claimRes.status}`);
+    throw new Error(`Failed to claim SimpleFIN setup token (HTTP ${claimRes.status}). Make sure the token is unused and valid.`);
   }
 
   const accessUrl = (await claimRes.text()).trim();
-  if (!accessUrl.startsWith('http')) {
-    throw new Error('SimpleFIN claim endpoint did not return a valid HTTP access URL.');
-  }
-
+  await assertSafeSimpleFinUrl(accessUrl);
   return accessUrl;
 }
 
@@ -1575,7 +1683,7 @@ async function fetchFromSimpleFin(
   options: SimpleFinFetchOptions = {}
 ): Promise<SimpleFinFetchResult> {
   const baseUrl = accessUrl.replace(/\/+$/, '');
-  const targetUrl = new URL(`${baseUrl}/accounts`);
+  const targetUrl = await assertSafeSimpleFinUrl(`${baseUrl}/accounts`);
 
   // SimpleFIN Bridge caps each /accounts request window at 90 days (start-date .. end-date).
   // Regular sync defaults to the past 40 days; historical backfills pass explicit chunk bounds.
@@ -1607,10 +1715,14 @@ async function fetchFromSimpleFin(
       ? new Date(Math.floor(options.endDateSec) * 1000).toISOString().slice(0, 10)
       : 'now';
   console.log(`Polling SimpleFIN Bridge: ${targetUrl.origin}${targetUrl.pathname} (${startIso} -> ${endIso})`);
-  const response = await fetch(targetUrl.toString(), { headers });
+  const response = await fetch(targetUrl.toString(), {
+    headers,
+    redirect: 'error',
+    signal: AbortSignal.timeout(30_000),
+  });
   if (!response.ok) {
-    const errText = await response.text();
-    const err: any = new Error(`SimpleFIN Bridge returned HTTP ${response.status}: ${errText}`);
+    console.warn(`SimpleFIN Bridge returned HTTP ${response.status}`);
+    const err: any = new Error(`SimpleFIN Bridge request failed (HTTP ${response.status}).`);
     err.status = response.status;
     throw err;
   }
@@ -2148,20 +2260,10 @@ async function runSimpleFinHistoricalBackfill(
   }
 }
 
-app.get('/api/simplefin/status', async (req, res) => {
+app.get('/api/simplefin/status', async (_req, res) => {
   try {
     const accessUrl = await getStoredSimpleFinAccessUrl();
     const isLive = Boolean(accessUrl && accessUrl.startsWith('http'));
-    
-    let maskedUrl = null;
-    if (accessUrl) {
-      try {
-        const u = new URL(accessUrl);
-        maskedUrl = `${u.protocol}//${u.username ? '***:***@' : ''}${u.host}${u.pathname}`;
-      } catch {
-        maskedUrl = 'Configured (Encrypted)';
-      }
-    }
 
     let lastSyncedAt: number | null = null;
     try {
@@ -2178,18 +2280,17 @@ app.get('/api/simplefin/status', async (req, res) => {
     res.json({
       connected: isLive,
       mode: isLive ? 'live' : 'disconnected',
-      maskedUrl,
       lastSyncedAt,
       backfillInProgress: Boolean(activeHistoryBackfillPromise),
       backfillTargetMonths: activeHistoryBackfillPromise ? activeHistoryBackfillMonths : null,
       lastBackfill,
     });
   } catch (error: any) {
-    res.status(500).json({ error: error.message });
+    res.status(500).json({ error: safeClientError(error, 'Failed to check SimpleFIN status') });
   }
 });
 
-app.post('/api/simplefin/setup', async (req, res) => {
+app.post('/api/simplefin/setup', syncLimiter, async (req, res) => {
   try {
     const { tokenOrUrl } = req.body;
     if (!tokenOrUrl || typeof tokenOrUrl !== 'string' || tokenOrUrl.trim().length === 0) {
@@ -2209,20 +2310,23 @@ app.post('/api/simplefin/setup', async (req, res) => {
 
     let accessUrl = tokenOrUrl.trim();
     if (!accessUrl.startsWith('http')) {
-      // It's a setup token - claim it
+      // It's a setup token - claim it (SSRF-validated)
       accessUrl = await claimSimpleFinSetupToken(accessUrl);
+    } else {
+      await assertSafeSimpleFinUrl(accessUrl);
     }
 
     // Test connection by fetching recent accounts & transactions
     const testResult = await fetchFromSimpleFin(accessUrl);
 
-    // Save to persistent database setting
+    // Encrypt SimpleFIN Access URL with AES-256-GCM before storing in SQLite
+    const storedValue = encryptSecretValue(accessUrl);
     await db.insert(appSettings).values({
       key: 'simplefin_access_url',
-      value: accessUrl
+      value: storedValue
     }).onConflictDoUpdate({
       target: appSettings.key,
-      set: { value: accessUrl }
+      set: { value: storedValue }
     });
 
     process.env.SIMPLEFIN_ACCESS_URL = accessUrl;
@@ -2254,12 +2358,12 @@ app.post('/api/simplefin/setup', async (req, res) => {
       backfillStarted: true,
     });
   } catch (error: any) {
-    console.warn('SimpleFIN Setup Error:', error.message);
-    res.status(400).json({ error: error.message });
+    console.warn('SimpleFIN Setup Error:', error?.message || error);
+    res.status(400).json({ error: error?.message || 'Failed to connect SimpleFIN Bridge.' });
   }
 });
 
-app.post('/api/sync/backfill', async (req, res) => {
+app.post('/api/sync/backfill', syncLimiter, async (req, res) => {
   try {
     const accessUrl = await getStoredSimpleFinAccessUrl();
     if (!accessUrl) {
@@ -2291,17 +2395,17 @@ app.post('/api/sync/backfill', async (req, res) => {
       console.warn('[SimpleFIN Backfill Notice]:', bridgeErr.message);
       return res.json({
         success: false,
-        error: bridgeErr.message,
+        error: safeClientError(bridgeErr, 'SimpleFIN historical backfill failed.'),
         mode: 'live',
       });
     }
   } catch (error: any) {
     console.warn('Backfill handler notice:', error.message);
-    res.json({ success: false, error: error.message, mode: 'disconnected' });
+    res.json({ success: false, error: safeClientError(error, 'Backfill failed.'), mode: 'disconnected' });
   }
 });
 
-app.post('/api/sync', async (req, res) => {
+app.post('/api/sync', syncLimiter, async (req, res) => {
   try {
     const accessUrl = await getStoredSimpleFinAccessUrl();
 
@@ -2323,7 +2427,7 @@ app.post('/api/sync', async (req, res) => {
               error: "Your SimpleFIN Bridge authorization has expired or is forbidden (HTTP 403). Please reconnect your SimpleFIN Bridge token.",
             });
           }
-          return res.json({ success: false, error: bridgeErr.message, mode: 'live' });
+          return res.json({ success: false, error: safeClientError(bridgeErr, 'Sync failed.'), mode: 'live' });
         }
       }
 
@@ -2366,7 +2470,7 @@ app.post('/api/sync', async (req, res) => {
         console.warn('[SimpleFIN Sync Notice]:', bridgeErr.message);
         return res.json({
           success: false,
-          error: bridgeErr.message,
+          error: safeClientError(bridgeErr, 'SimpleFIN sync failed.'),
           mode: 'live'
         });
       }
@@ -2379,7 +2483,7 @@ app.post('/api/sync', async (req, res) => {
     });
   } catch (error: any) {
     console.warn('Sync handler notice:', error.message);
-    res.json({ success: false, error: error.message, mode: 'disconnected' });
+    res.json({ success: false, error: safeClientError(error, 'Sync failed.'), mode: 'disconnected' });
   }
 });
 
@@ -2416,32 +2520,42 @@ setInterval(async () => {
 }, 60 * 60 * 1000);
 
 
-// --- 5. Encrypted Backups ---
-app.post('/api/backup', async (req, res) => {
+// --- 5. Authenticated AES-256-GCM Encrypted Backups ---
+app.post('/api/backup', backupLimiter, async (_req, res) => {
   try {
-    const backupDir = path.join(process.cwd(), 'backups');
-    await fs.promises.mkdir(backupDir, { recursive: true });
-    
-    const dbPath = process.env.DATABASE_PATH || path.join(process.cwd(), 'db', 'finance.db');
-    const backupFileName = `backup_${Date.now()}.db.enc`; // Simulated encryption extension
-    const destPath = path.join(backupDir, backupFileName);
-    
-    if (fs.existsSync(dbPath)) {
-      await checkpointDatabase();
-      await fs.promises.copyFile(dbPath, destPath);
-      await db.insert(backupLogs).values({
-        timestamp: Date.now(),
-        status: 'SUCCESS',
-        details: `Backed up to ${backupFileName}`
+    const keyStatus = getEncryptionKeyStatus();
+    if (!keyStatus.configured) {
+      return res.status(400).json({
+        error: keyStatus.reason || 'DATABASE_ENCRYPTION_KEY must be configured (>=16 chars) before creating encrypted backups.',
       });
-      res.json({ success: true, message: 'Database backed up securely.' });
-    } else {
-      throw new Error(`No database file found to backup at path: ${dbPath}`);
     }
+
+    const backupDir = path.join(process.cwd(), 'backups');
+    await fs.promises.mkdir(backupDir, { recursive: true, mode: 0o700 });
+
+    const dbPath = process.env.DATABASE_PATH || path.join(process.cwd(), 'db', 'finance.db');
+    const backupFileName = `backup_${Date.now()}.db.enc`;
+    const destPath = path.join(backupDir, backupFileName);
+
+    if (!fs.existsSync(dbPath)) {
+      console.error(`Backup failed: database file not found at ${dbPath}`);
+      return res.status(404).json({ error: 'Database file not found.' });
+    }
+
+    await checkpointDatabase();
+    await createEncryptedBackupFile(dbPath, destPath);
+    await pruneBackupFiles(backupDir, 30);
+
+    await db.insert(backupLogs).values({
+      timestamp: Date.now(),
+      status: 'SUCCESS',
+      details: `Encrypted backup (AES-256-GCM): ${backupFileName}`
+    });
+    res.json({ success: true, filename: backupFileName, message: 'Database encrypted (AES-256-GCM) and backed up securely.' });
   } catch (error: any) {
     console.error('Backup Error:', error);
-    await db.insert(backupLogs).values({ timestamp: Date.now(), status: 'FAILED', details: error.message });
-    res.status(500).json({ error: error.message });
+    await db.insert(backupLogs).values({ timestamp: Date.now(), status: 'FAILED', details: 'Encrypted backup failed' }).catch(() => {});
+    res.status(500).json({ error: safeClientError(error, 'Failed to create encrypted backup.') });
   }
 });
 
@@ -2451,9 +2565,7 @@ async function loadLayoutPayload(): Promise<{ layoutConfig: any; updatedAt: numb
 
   const candidateBackupPaths = [
     path.join(process.cwd(), 'db', 'layout_backup.json'),
-    path.join(process.cwd(), 'layout_backup.json'),
     '/app/db/layout_backup.json',
-    '/app/layout_backup.json',
   ];
 
   if (savedLayout.length === 0) {
@@ -2515,6 +2627,7 @@ async function loadAccountSettingsPayload() {
           ['account_visibility', backupData.visibility],
           ['account_ownership', backupData.ownership],
           ['account_ownership_colors', backupData.ownershipColors],
+          ['owner_profiles', backupData.ownerProfiles],
           ['show_zakat_tab', backupData.showZakatTab !== undefined && backupData.showZakatTab !== null ? String(backupData.showZakatTab) : null],
           ['hidden_tabs', backupData.hiddenTabs],
           ['sidebar_nav_groups', backupData.sidebarNavGroups],
@@ -2523,7 +2636,7 @@ async function loadAccountSettingsPayload() {
           ['rental_properties', backupData.rentalProperties],
           ['rental_expenses', backupData.rentalExpenses],
           ['rental_upgrades', backupData.rentalUpgrades],
-          ['finance_tracker_data', backupData.financeTrackerData],
+          ['finance_tracker_data', stripLegacyPlaidTokens(backupData.financeTrackerData)],
           ['graph_account_filters', backupData.graphAccountFilters],
           ['spending_hidden_categories', backupData.spendingHiddenCategories],
           ['global_plot_granularity', backupData.globalPlotGranularity || null],
@@ -2556,6 +2669,7 @@ async function loadAccountSettingsPayload() {
     visibility: safeJsonParse(settingsMap['account_visibility'], {}),
     ownership: safeJsonParse(settingsMap['account_ownership'], {}),
     ownershipColors: safeJsonParse(settingsMap['account_ownership_colors'], null),
+    ownerProfiles: safeJsonParse(settingsMap['owner_profiles'], null),
     showZakatTab: settingsMap['show_zakat_tab'] ? settingsMap['show_zakat_tab'] === 'true' : null,
     hiddenTabs: safeJsonParse(settingsMap['hidden_tabs'], null),
     sidebarNavGroups: safeJsonParse(settingsMap['sidebar_nav_groups'], null),
@@ -2564,7 +2678,7 @@ async function loadAccountSettingsPayload() {
     rentalProperties: safeJsonParse(settingsMap['rental_properties'], null),
     rentalExpenses: safeJsonParse(settingsMap['rental_expenses'], null),
     rentalUpgrades: safeJsonParse(settingsMap['rental_upgrades'], null),
-    financeTrackerData: safeJsonParse(settingsMap['finance_tracker_data'], null),
+    financeTrackerData: stripLegacyPlaidTokens(safeJsonParse(settingsMap['finance_tracker_data'], null)),
     graphAccountFilters: safeJsonParse(settingsMap['graph_account_filters'], null),
     spendingHiddenCategories: safeJsonParse(settingsMap['spending_hidden_categories'], null),
     globalPlotGranularity: settingsMap['global_plot_granularity'] || null,
@@ -2576,7 +2690,7 @@ async function loadAccountSettingsPayload() {
 }
 
 // Single-roundtrip startup hydration endpoint (replaces 7 separate boot API requests)
-app.get('/api/bootstrap', async (req, res) => {
+app.get('/api/bootstrap', async (_req, res) => {
   try {
     const [
       layout,
@@ -2607,15 +2721,6 @@ app.get('/api/bootstrap', async (req, res) => {
     snaps.sort((a, b) => a.date.localeCompare(b.date));
 
     const isLive = Boolean(accessUrl && accessUrl.startsWith('http'));
-    let maskedUrl: string | null = null;
-    if (accessUrl) {
-      try {
-        const u = new URL(accessUrl);
-        maskedUrl = `${u.protocol}//${u.username ? '***:***@' : ''}${u.host}${u.pathname}`;
-      } catch {
-        maskedUrl = 'Configured (Encrypted)';
-      }
-    }
     const lastSyncedAt =
       savedSync.length > 0 && savedSync[0].value ? parseInt(savedSync[0].value, 10) : null;
 
@@ -2633,34 +2738,34 @@ app.get('/api/bootstrap', async (req, res) => {
       simpleFinStatus: {
         connected: isLive,
         mode: isLive ? 'live' : 'disconnected',
-        maskedUrl,
         lastSyncedAt,
       },
     });
   } catch (error: any) {
-    res.status(500).json({ error: error.message });
+    res.status(500).json({ error: safeClientError(error, 'Failed to load dashboard data') });
   }
 });
 
 // --- Layout & App Settings Persistence Endpoints ---
 
-app.get('/api/layout', async (req, res) => {
+app.get('/api/layout', async (_req, res) => {
   try {
     const payload = await loadLayoutPayload();
     return res.json(payload);
   } catch (error: any) {
-    res.status(500).json({ error: error.message });
+    res.status(500).json({ error: safeClientError(error, 'Failed to load layout') });
   }
 });
 
 app.post('/api/layout', async (req, res) => {
   try {
     const { layoutConfig, updatedAt } = req.body;
-    if (!layoutConfig || typeof layoutConfig !== 'object') {
+    if (!layoutConfig || typeof layoutConfig !== 'object' || Array.isArray(layoutConfig)) {
       return res.status(400).json({ error: 'Valid layoutConfig object is required' });
     }
 
-    const valueStr = JSON.stringify(layoutConfig);
+    const sanitizedLayout = stripDangerousKeys(layoutConfig);
+    const valueStr = JSON.stringify(sanitizedLayout);
     const timeVal = String(updatedAt || Date.now());
 
     await db.insert(appSettings).values({
@@ -2679,39 +2784,39 @@ app.post('/api/layout', async (req, res) => {
       set: { value: timeVal }
     });
 
+    // Write backup strictly inside persistent db/ directory (never into app root)
     const backupDir = path.join(process.cwd(), 'db');
-    const backupPayload = JSON.stringify({ layoutConfig, updatedAt: Number(timeVal) }, null, 2);
+    const backupPayload = JSON.stringify({ layoutConfig: sanitizedLayout, updatedAt: Number(timeVal) }, null, 2);
     enqueueFileWrite(path.join(backupDir, 'layout_backup.json'), async () => {
       await fs.promises.mkdir(backupDir, { recursive: true });
-      await Promise.allSettled([
-        fs.promises.writeFile(path.join(backupDir, 'layout_backup.json'), backupPayload, 'utf-8'),
-        fs.promises.writeFile(path.join(process.cwd(), 'layout_backup.json'), backupPayload, 'utf-8'),
-      ]);
+      await fs.promises.writeFile(path.join(backupDir, 'layout_backup.json'), backupPayload, { encoding: 'utf-8', mode: 0o600 });
     });
 
     res.json({ success: true, updatedAt: Number(timeVal) });
   } catch (error: any) {
-    res.status(500).json({ error: error.message });
+    res.status(500).json({ error: safeClientError(error, 'Failed to save layout') });
   }
 });
 
-app.get('/api/account-settings', async (req, res) => {
+app.get('/api/account-settings', async (_req, res) => {
   try {
     const payload = await loadAccountSettingsPayload();
     res.json(payload);
   } catch (error: any) {
-    res.status(500).json({ error: error.message });
+    res.status(500).json({ error: safeClientError(error, 'Failed to load settings') });
   }
 });
 
 app.post('/api/account-settings', async (req, res) => {
   try {
+    const cleanBody = stripDangerousKeys(req.body || {});
     const {
       customNames,
       classifications,
       visibility,
       ownership,
       ownershipColors,
+      ownerProfiles,
       showZakatTab,
       hiddenTabs,
       sidebarNavGroups,
@@ -2720,7 +2825,7 @@ app.post('/api/account-settings', async (req, res) => {
       rentalProperties,
       rentalExpenses,
       rentalUpgrades,
-      financeTrackerData,
+      financeTrackerData: rawFinanceTrackerData,
       graphAccountFilters,
       spendingHiddenCategories,
       globalPlotGranularity,
@@ -2728,46 +2833,54 @@ app.post('/api/account-settings', async (req, res) => {
       chartColors,
       emergencyFundAccountId,
       updatedAt,
-    } = req.body;
+    } = cleanBody;
 
+    const financeTrackerData = stripLegacyPlaidTokens(rawFinanceTrackerData);
     const timeVal = String(updatedAt || Date.now());
     let mergedPlotGrans: Record<string, string> | undefined = undefined;
     let mergedChartColors: Record<string, string> | undefined = undefined;
 
     await db.transaction(async (txDb) => {
-      if (customNames && typeof customNames === 'object') {
+      if (customNames && typeof customNames === 'object' && !Array.isArray(customNames)) {
         await txDb.insert(appSettings).values({
           key: 'custom_account_names',
           value: JSON.stringify(customNames),
         }).onConflictDoUpdate({ target: appSettings.key, set: { value: JSON.stringify(customNames) } });
       }
 
-      if (classifications && typeof classifications === 'object') {
+      if (classifications && typeof classifications === 'object' && !Array.isArray(classifications)) {
         await txDb.insert(appSettings).values({
           key: 'account_classifications',
           value: JSON.stringify(classifications),
         }).onConflictDoUpdate({ target: appSettings.key, set: { value: JSON.stringify(classifications) } });
       }
 
-      if (visibility && typeof visibility === 'object') {
+      if (visibility && typeof visibility === 'object' && !Array.isArray(visibility)) {
         await txDb.insert(appSettings).values({
           key: 'account_visibility',
           value: JSON.stringify(visibility),
         }).onConflictDoUpdate({ target: appSettings.key, set: { value: JSON.stringify(visibility) } });
       }
 
-      if (ownership && typeof ownership === 'object') {
+      if (ownership && typeof ownership === 'object' && !Array.isArray(ownership)) {
         await txDb.insert(appSettings).values({
           key: 'account_ownership',
           value: JSON.stringify(ownership),
         }).onConflictDoUpdate({ target: appSettings.key, set: { value: JSON.stringify(ownership) } });
       }
 
-      if (ownershipColors && typeof ownershipColors === 'object') {
+      if (ownershipColors && typeof ownershipColors === 'object' && !Array.isArray(ownershipColors)) {
         await txDb.insert(appSettings).values({
           key: 'account_ownership_colors',
           value: JSON.stringify(ownershipColors),
         }).onConflictDoUpdate({ target: appSettings.key, set: { value: JSON.stringify(ownershipColors) } });
+      }
+
+      if (ownerProfiles && typeof ownerProfiles === 'object' && !Array.isArray(ownerProfiles)) {
+        await txDb.insert(appSettings).values({
+          key: 'owner_profiles',
+          value: JSON.stringify(ownerProfiles),
+        }).onConflictDoUpdate({ target: appSettings.key, set: { value: JSON.stringify(ownerProfiles) } });
       }
 
       if (typeof showZakatTab === 'boolean') {
@@ -2791,14 +2904,14 @@ app.post('/api/account-settings', async (req, res) => {
         }).onConflictDoUpdate({ target: appSettings.key, set: { value: JSON.stringify(sidebarNavGroups) } });
       }
 
-      if (zakatSettings && typeof zakatSettings === 'object') {
+      if (zakatSettings && typeof zakatSettings === 'object' && !Array.isArray(zakatSettings)) {
         await txDb.insert(appSettings).values({
           key: 'zakat_settings',
           value: JSON.stringify(zakatSettings),
         }).onConflictDoUpdate({ target: appSettings.key, set: { value: JSON.stringify(zakatSettings) } });
       }
 
-      if (goalsPlan && typeof goalsPlan === 'object') {
+      if (goalsPlan && typeof goalsPlan === 'object' && !Array.isArray(goalsPlan)) {
         await txDb.insert(appSettings).values({
           key: 'goals_plan',
           value: JSON.stringify(goalsPlan),
@@ -2826,14 +2939,14 @@ app.post('/api/account-settings', async (req, res) => {
         }).onConflictDoUpdate({ target: appSettings.key, set: { value: JSON.stringify(rentalUpgrades) } });
       }
 
-      if (financeTrackerData && typeof financeTrackerData === 'object') {
+      if (financeTrackerData && typeof financeTrackerData === 'object' && !Array.isArray(financeTrackerData)) {
         await txDb.insert(appSettings).values({
           key: 'finance_tracker_data',
           value: JSON.stringify(financeTrackerData),
         }).onConflictDoUpdate({ target: appSettings.key, set: { value: JSON.stringify(financeTrackerData) } });
       }
 
-      if (graphAccountFilters && typeof graphAccountFilters === 'object') {
+      if (graphAccountFilters && typeof graphAccountFilters === 'object' && !Array.isArray(graphAccountFilters)) {
         await txDb.insert(appSettings).values({
           key: 'graph_account_filters',
           value: JSON.stringify(graphAccountFilters),
@@ -2861,11 +2974,11 @@ app.post('/api/account-settings', async (req, res) => {
         }).onConflictDoUpdate({ target: appSettings.key, set: { value: emergencyFundAccountId } });
       }
 
-      if (plotGranularities && typeof plotGranularities === 'object') {
+      if (plotGranularities && typeof plotGranularities === 'object' && !Array.isArray(plotGranularities)) {
         let existingGrans: Record<string, string> = {};
         try {
           const cur = await txDb.select().from(appSettings).where(eq(appSettings.key, 'plot_granularities')).limit(1);
-          if (cur[0]?.value) existingGrans = JSON.parse(cur[0].value);
+          if (cur[0]?.value) existingGrans = stripDangerousKeys(JSON.parse(cur[0].value));
         } catch {}
         mergedPlotGrans = { ...existingGrans, ...plotGranularities };
         await txDb.insert(appSettings).values({
@@ -2874,11 +2987,11 @@ app.post('/api/account-settings', async (req, res) => {
         }).onConflictDoUpdate({ target: appSettings.key, set: { value: JSON.stringify(mergedPlotGrans) } });
       }
 
-      if (chartColors && typeof chartColors === 'object') {
+      if (chartColors && typeof chartColors === 'object' && !Array.isArray(chartColors)) {
         let existingColors: Record<string, string> = {};
         try {
           const cur = await txDb.select().from(appSettings).where(eq(appSettings.key, 'chart_colors')).limit(1);
-          if (cur[0]?.value) existingColors = JSON.parse(cur[0].value);
+          if (cur[0]?.value) existingColors = stripDangerousKeys(JSON.parse(cur[0].value));
         } catch {}
         const nextColors: Record<string, string> = { ...existingColors };
         for (const [k, v] of Object.entries(chartColors)) {
@@ -2916,6 +3029,7 @@ app.post('/api/account-settings', async (req, res) => {
         visibility: visibility !== undefined ? visibility : existingBackup.visibility,
         ownership: ownership !== undefined ? ownership : existingBackup.ownership,
         ownershipColors: ownershipColors !== undefined ? ownershipColors : existingBackup.ownershipColors,
+        ownerProfiles: ownerProfiles !== undefined ? ownerProfiles : existingBackup.ownerProfiles,
         showZakatTab: showZakatTab !== undefined ? showZakatTab : existingBackup.showZakatTab,
         hiddenTabs: hiddenTabs !== undefined ? hiddenTabs : existingBackup.hiddenTabs,
         sidebarNavGroups: sidebarNavGroups !== undefined ? sidebarNavGroups : existingBackup.sidebarNavGroups,
@@ -2924,7 +3038,7 @@ app.post('/api/account-settings', async (req, res) => {
         rentalProperties: rentalProperties !== undefined ? rentalProperties : existingBackup.rentalProperties,
         rentalExpenses: rentalExpenses !== undefined ? rentalExpenses : existingBackup.rentalExpenses,
         rentalUpgrades: rentalUpgrades !== undefined ? rentalUpgrades : existingBackup.rentalUpgrades,
-        financeTrackerData: financeTrackerData !== undefined ? financeTrackerData : existingBackup.financeTrackerData,
+        financeTrackerData: financeTrackerData !== undefined ? financeTrackerData : stripLegacyPlaidTokens(existingBackup.financeTrackerData),
         graphAccountFilters: graphAccountFilters !== undefined ? graphAccountFilters : existingBackup.graphAccountFilters,
         spendingHiddenCategories: spendingHiddenCategories !== undefined ? spendingHiddenCategories : existingBackup.spendingHiddenCategories,
         globalPlotGranularity: globalPlotGranularity !== undefined ? globalPlotGranularity : existingBackup.globalPlotGranularity,
@@ -2933,27 +3047,24 @@ app.post('/api/account-settings', async (req, res) => {
         emergencyFundAccountId: emergencyFundAccountId !== undefined ? emergencyFundAccountId : existingBackup.emergencyFundAccountId,
         updatedAt: Number(timeVal),
       };
-      await fs.promises.writeFile(backupPath, JSON.stringify(mergedBackup, null, 2), 'utf-8');
+      await fs.promises.writeFile(backupPath, JSON.stringify(mergedBackup, null, 2), { encoding: 'utf-8', mode: 0o600 });
     });
 
     res.json({ success: true, updatedAt: Number(timeVal) });
   } catch (error: any) {
-    res.status(500).json({ error: error.message });
+    res.status(500).json({ error: safeClientError(error, 'Failed to save settings') });
   }
 });
 
-// --- 8. Background Git Auto-Updater & System Update Endpoints ---
+// --- 8. Hardened Git Updater & System Update Endpoints ---
 let activeHttpServer: any = null;
 
-function sanitizeGitOutput(text: string): string {
-  return String(text || '').replace(/https:\/\/[^@\s]+@/g, 'https://***@');
-}
-
 const isProductionMode = process.env.NODE_ENV === 'production';
-const rawPollMinutes = Number(process.env.AUTO_UPDATE_POLL_MINUTES ?? (isProductionMode ? 5 : 0));
+// Blind background auto-poll is disabled by default for supply-chain safety (set AUTO_UPDATE_POLL_MINUTES=5 to opt in)
+const rawPollMinutes = Number(process.env.AUTO_UPDATE_POLL_MINUTES ?? 0);
 const autoUpdatePollMinutes = Number.isFinite(rawPollMinutes) && rawPollMinutes > 0 ? Math.max(1, rawPollMinutes) : 0;
 const autoUpdateEnabled = process.env.AUTO_UPDATE_FROM_GIT !== 'false';
-const autoRestartOnGitPush = process.env.AUTO_RESTART_ON_GIT_PUSH !== 'false';
+const autoRestartOnGitPush = process.env.AUTO_RESTART_ON_GIT_PUSH === 'true';
 
 const systemUpdateState: {
   gitAvailable: boolean;
@@ -2990,37 +3101,44 @@ const systemUpdateState: {
 let updateCheckPromise: Promise<typeof systemUpdateState> | null = null;
 let updateApplyInProgress = false;
 
+async function runGit(args: string[], opts: { cwd: string; timeout?: number; withAuth?: boolean }) {
+  return execFileAsync('git', args, {
+    cwd: opts.cwd,
+    timeout: opts.timeout ?? 15_000,
+    env: opts.withAuth ? buildEphemeralGitEnv(process.env) : { ...process.env, GIT_TERMINAL_PROMPT: '0' },
+  });
+}
+
 async function ensureGitOriginConfigured(): Promise<boolean> {
   const cwd = process.cwd();
   const gitDir = path.join(cwd, '.git');
-  const repoUrl = process.env.GITHUB_REPO_URL;
-  const token = process.env.GITHUB_TOKEN;
-  const hasRealRepoUrl = Boolean(repoUrl && repoUrl !== 'https://github.com/your-username/your-repo-name.git');
-  const hasRealToken = Boolean(token && token !== 'ghp_yourPersonalAccessTokenHere');
+  const repoUrl = (process.env.GITHUB_REPO_URL || '').trim();
+  const hasRealRepoUrl = Boolean(
+    repoUrl &&
+      repoUrl !== 'https://github.com/your-username/your-repo-name.git' &&
+      !isPlaceholderSecret(repoUrl)
+  );
 
   if (!fs.existsSync(gitDir)) {
     if (!hasRealRepoUrl || !autoUpdateEnabled) return false;
     try {
-      await execAsync('git init', { cwd, timeout: 10000 });
-      let authUrl = repoUrl!;
-      if (hasRealToken && authUrl.includes('github.com')) {
-        authUrl = authUrl.replace(/^https:\/\/([^@]+@)?/, `https://oauth2:${token}@`);
-      }
-      await execAsync(`git remote add origin "${authUrl}"`, { cwd, timeout: 10000 }).catch(() =>
-        execAsync(`git remote set-url origin "${authUrl}"`, { cwd, timeout: 10000 })
+      const cleanUrl = sanitizeGitHubRepoUrl(repoUrl);
+      await runGit(['init'], { cwd, timeout: 10_000 });
+      await runGit(['remote', 'add', 'origin', cleanUrl], { cwd, timeout: 10_000 }).catch(() =>
+        runGit(['remote', 'set-url', 'origin', cleanUrl], { cwd, timeout: 10_000 })
       );
     } catch {
       return false;
     }
-  } else if (hasRealToken) {
+  } else {
+    // Scrub any legacy embedded PAT credentials out of .git/config on disk!
     try {
-      const { stdout: originRaw } = await execAsync('git remote get-url origin', { cwd, timeout: 5000 });
+      const { stdout: originRaw } = await runGit(['remote', 'get-url', 'origin'], { cwd, timeout: 5_000 });
       const originUrl = originRaw.trim();
-      if (originUrl.includes('github.com')) {
-        const authUrl = originUrl.replace(/^https:\/\/([^@]+@)?/, `https://oauth2:${token}@`);
-        if (authUrl !== originUrl) {
-          await execAsync(`git remote set-url origin "${authUrl}"`, { cwd, timeout: 5000 });
-        }
+      if (/^https:\/\/[^@\s]+@github\.com\//i.test(originUrl)) {
+        const cleanUrl = sanitizeGitHubRepoUrl(originUrl);
+        await runGit(['remote', 'set-url', 'origin', cleanUrl], { cwd, timeout: 5_000 });
+        console.log('[Security] Scrubbed embedded GitHub token from .git/config remote URL.');
       }
     } catch {
       // ignore if origin cannot be read
@@ -3035,12 +3153,16 @@ async function readLocalGitHead() {
   systemUpdateState.gitAvailable = true;
   try {
     const [{ stdout: branchOut }, { stdout: shaOut }, { stdout: msgOut }] = await Promise.all([
-      execAsync('git rev-parse --abbrev-ref HEAD', { cwd, timeout: 5000 }),
-      execAsync('git rev-parse --short HEAD', { cwd, timeout: 5000 }),
-      execAsync('git log -1 --format=%s', { cwd, timeout: 5000 }),
+      runGit(['rev-parse', '--abbrev-ref', 'HEAD'], { cwd, timeout: 5_000 }),
+      runGit(['rev-parse', '--short', 'HEAD'], { cwd, timeout: 5_000 }),
+      runGit(['log', '-1', '--format=%s'], { cwd, timeout: 5_000 }),
     ]);
-    const branch = branchOut.trim();
-    systemUpdateState.branch = branch && branch !== 'HEAD' ? branch : 'main';
+    const branchRaw = branchOut.trim();
+    try {
+      systemUpdateState.branch = branchRaw && branchRaw !== 'HEAD' ? assertSafeGitBranch(branchRaw) : 'main';
+    } catch {
+      systemUpdateState.branch = 'main';
+    }
     systemUpdateState.currentCommit = shaOut.trim() || null;
     systemUpdateState.currentMessage = msgOut.trim() || null;
   } catch {
@@ -3068,17 +3190,18 @@ async function checkForUpdates(): Promise<typeof systemUpdateState> {
       }
 
       await readLocalGitHead();
-      const targetBranch = systemUpdateState.branch || 'main';
-      await execAsync(`git fetch origin ${targetBranch} --quiet`, {
+      const targetBranch = assertSafeGitBranch(systemUpdateState.branch || 'main');
+      await runGit(['fetch', 'origin', '--', targetBranch, '--quiet'], {
         cwd,
-        timeout: 25000,
-        env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
+        timeout: 25_000,
+        withAuth: true,
       });
 
+      const remoteRef = `origin/${targetBranch}`;
       const [{ stdout: countOut }, { stdout: remoteShaOut }, { stdout: remoteMsgOut }] = await Promise.all([
-        execAsync(`git rev-list --count HEAD..origin/${targetBranch}`, { cwd, timeout: 5000 }),
-        execAsync(`git rev-parse --short origin/${targetBranch}`, { cwd, timeout: 5000 }),
-        execAsync(`git log -1 --format=%s origin/${targetBranch}`, { cwd, timeout: 5000 }),
+        runGit(['rev-list', '--count', `HEAD..${remoteRef}`], { cwd, timeout: 5_000 }),
+        runGit(['rev-parse', '--short', remoteRef], { cwd, timeout: 5_000 }),
+        runGit(['log', '-1', '--format=%s', remoteRef], { cwd, timeout: 5_000 }),
       ]);
 
       const behind = Number.parseInt(countOut.trim(), 10) || 0;
@@ -3102,6 +3225,9 @@ async function checkForUpdates(): Promise<typeof systemUpdateState> {
 }
 
 async function applyUpdateAndRestart(): Promise<{ started: boolean; message: string }> {
+  if (!autoUpdateEnabled) {
+    return { started: false, message: 'Git updates are disabled (AUTO_UPDATE_FROM_GIT=false).' };
+  }
   if (updateApplyInProgress) {
     return { started: true, message: 'Update is already in progress.' };
   }
@@ -3116,32 +3242,35 @@ async function applyUpdateAndRestart(): Promise<{ started: boolean; message: str
 
   (async () => {
     const cwd = process.cwd();
-    const targetBranch = systemUpdateState.branch || 'main';
+    const targetBranch = assertSafeGitBranch(systemUpdateState.branch || 'main');
+    const remoteRef = `origin/${targetBranch}`;
     try {
-      console.log(`[Auto-Update] Fetching latest commits from origin/${targetBranch}...`);
-      await execAsync(`git fetch origin ${targetBranch} --quiet`, {
+      console.log(`[Auto-Update] Fetching latest commits from ${remoteRef}...`);
+      await runGit(['fetch', 'origin', '--', targetBranch, '--quiet'], {
         cwd,
-        timeout: 30000,
-        env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
+        timeout: 30_000,
+        withAuth: true,
       });
 
-      const { stdout: diffOut } = await execAsync(
-        `git diff --name-only HEAD origin/${targetBranch}`,
-        { cwd, timeout: 10000 }
-      ).catch(() => ({ stdout: '' }));
+      const { stdout: diffOut } = await runGit(['diff', '--name-only', 'HEAD', remoteRef], {
+        cwd,
+        timeout: 10_000,
+      }).catch(() => ({ stdout: '' }));
       const changedFiles = diffOut.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
       const depsChanged = changedFiles.some((f) => f === 'package.json' || f === 'package-lock.json');
 
-      await execAsync(`git reset --hard origin/${targetBranch}`, { cwd, timeout: 20000 });
+      await runGit(['reset', '--hard', remoteRef], { cwd, timeout: 20_000 });
       await readLocalGitHead();
 
       if (depsChanged || !fs.existsSync(path.join(cwd, 'node_modules', '.bin', 'esbuild'))) {
-        console.log('[Auto-Update] Dependencies changed — running npm install...');
-        await execAsync('npm install --include=dev', { cwd, timeout: 180000 });
+        console.log('[Auto-Update] Dependencies changed — running npm ci...');
+        await execFileAsync('npm', ['ci', '--include=dev'], { cwd, timeout: 180_000 }).catch(() =>
+          execFileAsync('npm', ['install', '--include=dev'], { cwd, timeout: 180_000 })
+        );
       }
 
       console.log('[Auto-Update] Building updated production bundle...');
-      await execAsync('npm run build', { cwd, timeout: 180000 });
+      await execFileAsync('npm', ['run', 'build'], { cwd, timeout: 180_000 });
 
       systemUpdateState.commitsBehind = 0;
       systemUpdateState.updateAvailable = false;
@@ -3173,8 +3302,8 @@ async function applyUpdateAndRestart(): Promise<{ started: boolean; message: str
   return { started: true, message: 'Pulling latest commit and rebuilding production bundle...' };
 }
 
-// Initialize local git info at startup & run background poller in production
-readLocalGitHead().catch(() => {});
+// Initialize local git info at startup & scrub any legacy token from .git/config
+ensureGitOriginConfigured().then(() => readLocalGitHead()).catch(() => {});
 if (systemUpdateState.autoPollEnabled) {
   const pollMs = autoUpdatePollMinutes * 60 * 1000;
   setTimeout(() => {
@@ -3199,7 +3328,6 @@ if (systemUpdateState.autoPollEnabled) {
 app.get('/api/health', (_req, res) => {
   res.json({
     ok: true,
-    commit: systemUpdateState.currentCommit,
     status: systemUpdateState.status,
     uptimeSeconds: Math.floor(process.uptime()),
   });
@@ -3212,7 +3340,7 @@ app.get('/api/system/update-status', (_req, res) => {
   });
 });
 
-app.post('/api/system/check-updates', async (_req, res) => {
+app.post('/api/system/check-updates', systemLimiter, async (_req, res) => {
   const state = await checkForUpdates();
   res.json({
     ...state,
@@ -3220,7 +3348,7 @@ app.post('/api/system/check-updates', async (_req, res) => {
   });
 });
 
-app.post('/api/system/apply-update', async (_req, res) => {
+app.post('/api/system/apply-update', systemLimiter, async (_req, res) => {
   const result = await applyUpdateAndRestart();
   res.status(result.started ? 202 : 400).json({
     ...result,
@@ -3228,38 +3356,47 @@ app.post('/api/system/apply-update', async (_req, res) => {
   });
 });
 
-app.post('/api/system/webhook', async (req, res) => {
+app.post('/api/system/webhook', systemLimiter, async (req, res) => {
+  // Fail-closed: webhook is permanently disabled unless WEBHOOK_SECRET (>= 24 chars) is configured
   const expectedSecret = (process.env.WEBHOOK_SECRET || '').trim();
-  if (expectedSecret) {
-    const timingSafeEqualString = (a: string, b: string): boolean => {
-      const bufA = Buffer.from(a);
-      const bufB = Buffer.from(b);
-      if (bufA.length !== bufB.length) return false;
-      return crypto.timingSafeEqual(bufA, bufB);
-    };
+  if (!expectedSecret || expectedSecret.length < 24 || isPlaceholderSecret(expectedSecret)) {
+    return res.status(503).json({
+      started: false,
+      error: 'Webhook endpoint is disabled. Set a strong WEBHOOK_SECRET (>=24 chars) to enable.',
+    });
+  }
 
-    const headerSecret = (req.get('x-webhook-secret') || '').trim();
-    const authHeader = (req.get('authorization') || '').trim();
-    const bearerSecret = authHeader.toLowerCase().startsWith('bearer ')
-      ? authHeader.slice(7).trim()
-      : '';
-    const hubSignature = (req.get('x-hub-signature-256') || '').trim();
-    const expectedHubSig = `sha256=${crypto
-      .createHmac('sha256', expectedSecret)
-      .update(JSON.stringify(req.body ?? {}))
-      .digest('hex')}`;
+  const timingSafeEqualDigest = (a: string, b: string): boolean => {
+    const ha = crypto.createHash('sha256').update(a, 'utf8').digest();
+    const hb = crypto.createHash('sha256').update(b, 'utf8').digest();
+    return crypto.timingSafeEqual(ha, hb);
+  };
 
-    const isAuthorized =
-      (headerSecret && timingSafeEqualString(headerSecret, expectedSecret)) ||
-      (bearerSecret && timingSafeEqualString(bearerSecret, expectedSecret)) ||
-      (hubSignature && timingSafeEqualString(hubSignature, expectedHubSig));
+  const rawBody: Buffer = Buffer.isBuffer((req as any).rawBody)
+    ? (req as any).rawBody
+    : Buffer.from(JSON.stringify(req.body ?? {}), 'utf8');
 
-    if (!isAuthorized) {
-      return res.status(401).json({
-        started: false,
-        error: 'Invalid or missing webhook secret.',
-      });
-    }
+  const headerSecret = (req.get('x-webhook-secret') || '').trim();
+  const authHeader = (req.get('authorization') || '').trim();
+  const bearerSecret = authHeader.toLowerCase().startsWith('bearer ')
+    ? authHeader.slice(7).trim()
+    : '';
+  const hubSignature = (req.get('x-hub-signature-256') || '').trim();
+  const expectedHubSig = `sha256=${crypto
+    .createHmac('sha256', expectedSecret)
+    .update(rawBody)
+    .digest('hex')}`;
+
+  const isAuthorized =
+    (Boolean(headerSecret) && timingSafeEqualDigest(headerSecret, expectedSecret)) ||
+    (Boolean(bearerSecret) && timingSafeEqualDigest(bearerSecret, expectedSecret)) ||
+    (Boolean(hubSignature) && timingSafeEqualDigest(hubSignature, expectedHubSig));
+
+  if (!isAuthorized) {
+    return res.status(401).json({
+      started: false,
+      error: 'Invalid or missing webhook signature.',
+    });
   }
 
   const targetBranch = systemUpdateState.branch || 'main';
@@ -3298,7 +3435,7 @@ app.post('/api/system/webhook', async (req, res) => {
   });
 });
 
-app.get(['/sw.js', '/api/sw.js'], (req, res) => {
+app.get(['/sw.js', '/api/sw.js'], (_req, res) => {
   const distSw = path.join(process.cwd(), 'dist', 'sw.js');
   const pubSw = path.join(process.cwd(), 'public', 'sw.js');
   const targetPath = (process.env.NODE_ENV !== 'development' && fs.existsSync(distSw)) ? distSw : pubSw;
@@ -3311,7 +3448,7 @@ app.get(['/sw.js', '/api/sw.js'], (req, res) => {
   res.status(404).send('Service worker not found');
 });
 
-app.get(['/registerSW.js', '/api/registerSW.js'], (req, res) => {
+app.get(['/registerSW.js', '/api/registerSW.js'], (_req, res) => {
   const distFile = path.join(process.cwd(), 'dist', 'registerSW.js');
   if (fs.existsSync(distFile)) {
     res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
@@ -3333,7 +3470,7 @@ app.get(/^\/workbox-[a-zA-Z0-9_-]+\.js$/, (req, res) => {
   res.status(404).send('Workbox script not found');
 });
 
-app.get(['/manifest.json', '/manifest.webmanifest', '/api/manifest.json'], (req, res) => {
+app.get(['/manifest.json', '/manifest.webmanifest', '/api/manifest.json'], (_req, res) => {
   const distManifest = path.join(process.cwd(), 'dist', 'manifest.json');
   const pubManifest = path.join(process.cwd(), 'public', 'manifest.json');
   const manifestPath = (process.env.NODE_ENV !== 'development' && fs.existsSync(distManifest)) ? distManifest : pubManifest;
@@ -3345,7 +3482,7 @@ app.get(['/manifest.json', '/manifest.webmanifest', '/api/manifest.json'], (req,
   res.status(404).send('Manifest not found');
 });
 
-app.get('/twa-manifest.json', (req, res) => {
+app.get('/twa-manifest.json', (_req, res) => {
   const twaPath = path.join(process.cwd(), 'twa-manifest.json');
   if (fs.existsSync(twaPath)) {
     res.setHeader('Content-Type', 'application/json');
@@ -3405,22 +3542,22 @@ app.get(['/icon.svg', '/api/icon.svg', '/logo.svg', '/api/logo.svg', '/favicon.s
 });
 
   // Ensure any unmatched /api/* requests return a JSON 404 and NEVER fall through to Vite SPA index.html fallback
-  app.use('/api', (req, res) => {
-    res.status(404).json({ error: `API endpoint not found: ${req.method} ${req.originalUrl}` });
+  app.use('/api', (_req, res) => {
+    res.status(404).json({ error: 'API endpoint not found.' });
   });
 
   // Global error handler for /api routes
   app.use((err: any, req: express.Request, res: express.Response, next: express.NextFunction) => {
     console.error('[API Server Error]', err);
     if (req.path.startsWith('/api') || (req.originalUrl && req.originalUrl.startsWith('/api'))) {
-      return res.status(500).json({ error: err.message || 'Internal Server Error' });
+      return res.status(500).json({ error: safeClientError(err, 'Internal Server Error') });
     }
     next(err);
   });
 
-  // Vite middleware for development
-
+  // Vite middleware for development (lazy import so production bundles do not depend on Vite at runtime)
   if (process.env.NODE_ENV !== "production") {
+    const { createServer: createViteServer } = await import('vite');
     const isHmrDisabled = process.env.DISABLE_HMR === 'true';
     const vite = await createViteServer({
       server: {
@@ -3431,18 +3568,31 @@ app.get(['/icon.svg', '/api/icon.svg', '/logo.svg', '/api/logo.svg', '/favicon.s
     });
     app.use(vite.middlewares);
   } else {
-    const distPath = path.join(process.cwd(), 'dist');
-    const assetsPath = path.join(distPath, 'assets');
+    const distPath = path.resolve(process.cwd(), 'dist');
+    const assetsPath = path.resolve(distPath, 'assets');
 
-    // Serve pre-compressed Brotli (.br) / Gzip (.gz) content-hashed /assets with 1-year immutable caching
+    // Defense-in-depth: never expose compiled server bundles or source maps from static root
+    app.use((req, res, next) => {
+      const lowerPath = req.path.toLowerCase();
+      if (lowerPath.endsWith('.map') || /^\/server\.(c?js|mjs|ts)(\.|$)/i.test(lowerPath)) {
+        return res.status(404).send('Not found');
+      }
+      next();
+    });
+
+    // Serve pre-compressed Brotli (.br) / Gzip (.gz) content-hashed /assets with canonical path containment
     app.use('/assets', (req, res, next) => {
       if (req.method !== 'GET' && req.method !== 'HEAD') return next();
       const relPath = req.path.replace(/^\/+/, '');
-      if (!relPath || relPath.includes('..') || !/\.(js|css|svg)$/i.test(relPath)) {
+      if (!relPath || !/\.(js|css|svg)$/i.test(relPath)) {
         return next();
       }
+      const fullPath = path.resolve(assetsPath, relPath);
+      if (!fullPath.startsWith(assetsPath + path.sep)) {
+        return res.status(403).send('Forbidden');
+      }
+
       const acceptEnc = String(req.headers['accept-encoding'] || '');
-      const fullPath = path.join(assetsPath, relPath);
       const mimeType = relPath.endsWith('.js')
         ? 'application/javascript; charset=utf-8'
         : relPath.endsWith('.css')
@@ -3467,7 +3617,7 @@ app.get(['/icon.svg', '/api/icon.svg', '/logo.svg', '/api/logo.svg', '/favicon.s
     });
 
     app.use('/assets', express.static(assetsPath, { maxAge: '1y', immutable: true }));
-    app.use(express.static(distPath, { index: false, maxAge: '1h' }));
+    app.use(express.static(distPath, { index: false, maxAge: '1h', dotfiles: 'deny' }));
 
     app.get('*', (req, res) => {
       const indexFile = path.join(distPath, 'index.html');
@@ -3488,8 +3638,8 @@ app.get(['/icon.svg', '/api/icon.svg', '/logo.svg', '/api/logo.svg', '/favicon.s
     });
   }
 
-  activeHttpServer = app.listen(PORT, "0.0.0.0", () => {
-    console.log(`Server running on port ${PORT}`);
+  activeHttpServer = app.listen(PORT, HOST, () => {
+    console.log(`Server running on http://${HOST}:${PORT}`);
 
     // One-time automatic 18-month historical backfill for connected SimpleFIN instances
     setTimeout(async () => {
@@ -3514,3 +3664,4 @@ app.get(['/icon.svg', '/api/icon.svg', '/logo.svg', '/api/logo.svg', '/favicon.s
 }
 
 startServer();
+

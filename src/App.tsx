@@ -47,9 +47,15 @@ import {
   AccountCustomNamesMap,
   AccountVisibilityMap,
   AccountOwnershipMap,
+  OwnerProfiles,
   OwnershipColorId,
   OwnershipColorMap,
   DEFAULT_OWNERSHIP_COLORS,
+  getActiveOwnerProfiles,
+  setActiveOwnerProfiles,
+  normalizeOwnerProfiles,
+  getOwnerDisplayName,
+  normalizeAccountOwnershipMap,
   loadAccountClassifications,
   saveAccountClassifications,
   loadAccountCustomNames,
@@ -592,6 +598,7 @@ export default function App() {
   const [visibility, setVisibility] = useState<AccountVisibilityMap>(() => loadAccountVisibility());
   const [ownership, setOwnership] = useState<AccountOwnershipMap>(() => loadAccountOwnership());
   const [ownershipColors, setOwnershipColors] = useState<OwnershipColorMap>(() => loadAccountOwnershipColors());
+  const [ownerProfiles, setOwnerProfiles] = useState<OwnerProfiles>(() => getActiveOwnerProfiles());
   const [hasOpenedAccountsModal, setHasOpenedAccountsModal] = useState(false);
   const [isSmartRulesModalOpen, setIsSmartRulesModalOpen] = useState(false);
   const [hasOpenedSmartRulesModal, setHasOpenedSmartRulesModal] = useState(false);
@@ -634,6 +641,11 @@ export default function App() {
     saveAccountOwnershipColors(defaults);
   };
 
+  const handleUpdateOwnerProfiles = (nextProfiles: OwnerProfiles) => {
+    const normalized = setActiveOwnerProfiles(nextProfiles, true);
+    setOwnerProfiles(normalized);
+  };
+
   const handleResetClassifications = () => {
     setClassifications({});
     saveAccountClassifications({});
@@ -669,7 +681,7 @@ export default function App() {
 
     // 4. Send PATCH to backend API
     try {
-      await fetch(`/api/accounts/${accountId}`, {
+      await fetch(`/api/accounts/${encodeURIComponent(accountId)}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name: trimmed }),
@@ -1032,7 +1044,7 @@ export default function App() {
   }, [handleSelectTab]);
 
   // Retirement Projection Settings & Filter
-  const [retirementPersonFilter, setRetirementPersonFilter] = useState<'joint' | 'saahir' | 'yasmeen'>('joint');
+  const [retirementPersonFilter, setRetirementPersonFilter] = useState<'joint' | 'primary' | 'partner'>('joint');
   const [retirementAnnualReturn, setRetirementAnnualReturn] = useState<number>(7); // 7% annualized
   const [retirementTargetYear, setRetirementTargetYear] = useState<number>(2055);
 
@@ -1350,10 +1362,11 @@ export default function App() {
       }
     }
 
-    // Sync Ownership
+    // Sync Ownership (normalize any legacy personalized keys to primary/partner/joint)
     if (data.ownership && Object.keys(data.ownership).length > 0) {
+      const normalizedServerOwn = normalizeAccountOwnershipMap(data.ownership);
       setOwnership((prev) => {
-        const merged = { ...prev, ...data.ownership };
+        const merged = { ...prev, ...normalizedServerOwn };
         saveAccountOwnership(merged, false);
         return merged;
       });
@@ -1373,6 +1386,12 @@ export default function App() {
     } else if (localStorage.getItem('finance_account_ownership_colors') !== null) {
       needsServerPush = true;
       pushPayload.ownershipColors = loadAccountOwnershipColors();
+    }
+
+    // Sync SQLite-only Household Owner Profiles (display names & payroll keywords)
+    if (data.ownerProfiles && typeof data.ownerProfiles === 'object') {
+      const normalizedProfiles = setActiveOwnerProfiles(normalizeOwnerProfiles(data.ownerProfiles), false);
+      setOwnerProfiles(normalizedProfiles);
     }
 
     // Sync hiddenTabs (with seamless migration from legacy showZakatTab)
@@ -2203,14 +2222,14 @@ export default function App() {
     };
   }, [avgMonthlySpend, avgPriorYearSpend]);
 
-  // Full Household Retirement Accounts (Saahir, Yasmeen, Joint)
+  // Full Household Retirement Accounts (Primary, Partner, Joint)
   const activeRetirementAccounts = React.useMemo(() => {
     const liveRetirementAccs = activeVisibleAccounts.filter(a =>
       getAccountCategory(a, classifications) === 'investment_retirement'
     );
     return liveRetirementAccs.map((a) => {
       const own = getAccountOwnership(a, ownership);
-      const ownLabel = own === 'saahir' ? 'Saahir' : own === 'yasmeen' ? 'Yasmeen' : 'Joint';
+      const ownLabel = getOwnerDisplayName(own, ownerProfiles);
       return {
         id: a.id,
         name: a.name,
@@ -2221,10 +2240,10 @@ export default function App() {
         balance: Math.max(0, Number(a.balance) || 0),
         monthlyContribution: 500,
         employerMatchMonthly: 0,
-        color: own === 'saahir' ? '#10B981' : own === 'yasmeen' ? '#A855F7' : '#6366F1'
+        color: own === 'primary' ? '#10B981' : own === 'partner' ? '#A855F7' : '#6366F1'
       };
     });
-  }, [activeVisibleAccounts, classifications, ownership]);
+  }, [activeVisibleAccounts, classifications, ownership, ownerProfiles]);
 
   const retirementTotalBalance = React.useMemo(() => {
     return activeRetirementAccounts.reduce((acc, a) => acc + a.balance, 0);
@@ -2274,12 +2293,12 @@ export default function App() {
       getAccountCategory(a, classifications) === 'investment_taxable'
     );
 
-    const currentSaahir = liveInvestAccs
-      .filter(a => getAccountOwnership(a, ownership) === 'saahir')
+    const currentPrimary = liveInvestAccs
+      .filter(a => getAccountOwnership(a, ownership) === 'primary')
       .reduce((sum, a) => sum + Math.max(0, a.balance), 0);
 
-    const currentYasmeen = liveInvestAccs
-      .filter(a => getAccountOwnership(a, ownership) === 'yasmeen')
+    const currentPartner = liveInvestAccs
+      .filter(a => getAccountOwnership(a, ownership) === 'partner')
       .reduce((sum, a) => sum + Math.max(0, a.balance), 0);
 
     const currentJoint = liveInvestAccs
@@ -2289,16 +2308,16 @@ export default function App() {
     return months.map((m, idx) => {
       const distance = months.length - 1 - idx;
       const factor = distance === 0 ? 1 : 1 / Math.pow(1.12, distance / 12);
-      const saahir = currentSaahir > 0 ? currentSaahir * factor : 0;
-      const yasmeen = currentYasmeen > 0 ? currentYasmeen * factor : 0;
+      const primary = currentPrimary > 0 ? currentPrimary * factor : 0;
+      const partner = currentPartner > 0 ? currentPartner * factor : 0;
       const joint = currentJoint > 0 ? currentJoint * factor : 0;
-      const total = saahir + yasmeen + joint;
+      const total = primary + partner + joint;
 
       return {
         month: m.month,
         year: m.year,
-        saahir,
-        yasmeen,
+        primary,
+        partner,
         joint,
         total,
       };
@@ -3041,11 +3060,13 @@ export default function App() {
             visibility={visibility}
             ownership={ownership}
             ownershipColors={ownershipColors}
+            ownerProfiles={ownerProfiles}
             colorMode={colorMode}
             onUpdateClassification={handleUpdateClassification}
             onUpdateVisibility={handleUpdateVisibility}
             onUpdateOwnership={handleUpdateOwnership}
             onUpdateOwnershipColor={handleUpdateOwnershipColor}
+            onUpdateOwnerProfiles={handleUpdateOwnerProfiles}
             onResetOwnershipColors={handleResetOwnershipColors}
             onResetClassifications={handleResetClassifications}
             onUpdateAccountName={handleUpdateAccountName}

@@ -170,7 +170,13 @@ export default defineConfig(() => {
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
           navigateFallback: '/index.html',
-          navigateFallbackDenylist: [/^\/api\//],
+          navigateFallbackDenylist: [/^\/api(\/|$)/i],
+          runtimeCaching: [
+            {
+              urlPattern: ({ url }) => /^\/api(\/|$)/i.test(url.pathname),
+              handler: 'NetworkOnly',
+            },
+          ],
           clientsClaim: true,
           skipWaiting: true,
         },

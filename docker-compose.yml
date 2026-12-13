@@ -1,262 +1,179 @@
-version: '3.8'
 name: personal-finance
 
 services:
+  # Private Tailscale HTTPS Sidecar (Zero LAN/WAN ports exposed on the NAS)
+  # Enable MagicDNS + HTTPS Certificates in Tailscale Admin -> DNS.
+  # Generate a tagged auth key (tag:personal-finance) in Tailscale Admin -> Settings -> Keys.
+  # Your private HTTPS URL will be: https://personal-finance.<your-tailnet>.ts.net
+  tailscale:
+    image: tailscale/tailscale:stable
+    container_name: personal-finance-https
+    hostname: personal-finance
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 128
+    mem_limit: 256m
+    cpus: 0.5
+    environment:
+      - TS_AUTHKEY=${TS_AUTHKEY:-}
+      - TS_STATE_DIR=/var/lib/tailscale
+      - TS_SERVE_CONFIG=/config/serve.json
+      - TS_USERSPACE=true
+      - TS_EXTRA_ARGS=--advertise-tags=tag:personal-finance
+    volumes:
+      # Kept OUTSIDE /DATA/AppData/personal-finance so app processes cannot read Tailscale private keys
+      - /DATA/AppData/personal-finance-tailscale/state:/var/lib/tailscale
+      - /DATA/AppData/personal-finance/tailscale-config:/config:ro
+
   personal-finance:
-    image: node:20-alpine
+    image: node:22-alpine
     container_name: personal-finance-app
     restart: unless-stopped
-    ports:
-      - "3080:3000"
+    # Shares Tailscale sidecar network namespace — ZERO host/LAN ports (no 3080 exposed!)
+    network_mode: "service:tailscale"
+    depends_on:
+      - tailscale
     working_dir: /app
+    cap_drop:
+      - ALL
+    cap_add:
+      # Minimal bootstrap caps for apk + dropping privileges to unprivileged `node` user
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+      - SETUID
+      - SETGID
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 256
+    mem_limit: 1024m
+    cpus: 1.5
     volumes:
       - /DATA/AppData/personal-finance:/app
       - /DATA/AppData/personal-finance/db:/app/db
       - /DATA/AppData/personal-finance/backups:/app/backups
     environment:
       - NODE_ENV=production
+      - HOST=127.0.0.1
       - PORT=3000
-      - DATABASE_ENCRYPTION_KEY=my_secure_nas_passphrase_here
-      # Pull latest code from Git on container start:
-      - AUTO_UPDATE_FROM_GIT=true
-      # Smart background check every 5 min — only rebuilds/restarts when a new commit is pushed (0 to disable):
-      - AUTO_UPDATE_POLL_MINUTES=5
-      - AUTO_RESTART_ON_GIT_PUSH=true
-      # Fill in your private GitHub Repo URL and GitHub Personal Access Token (PAT):
-      - GITHUB_REPO_URL=https://github.com/your-username/your-repo-name.git
-      - GITHUB_TOKEN=ghp_yourPersonalAccessTokenHere
-      # Optional SimpleFIN credentials (or configure directly in the web UI):
-      # - SIMPLEFIN_ACCESS_URL=
-      # - SIMPLEFIN_SETUP_TOKEN=
+      # REQUIRED: Generate with `openssl rand -base64 32` (never commit real secrets)
+      - APP_MASTER_PASSWORD=${APP_MASTER_PASSWORD:?Set APP_MASTER_PASSWORD in your ZimaOS environment or .env}
+      - DATABASE_ENCRYPTION_KEY=${DATABASE_ENCRYPTION_KEY:?Set DATABASE_ENCRYPTION_KEY in your ZimaOS environment or .env}
+      # Optional: Restrict access to specific Tailscale login emails (comma-separated)
+      - ALLOWED_TAILSCALE_USERS=${ALLOWED_TAILSCALE_USERS:-}
+      - REQUIRE_TAILSCALE_USER=${REQUIRE_TAILSCALE_USER:-false}
+      # Hardened Git deploy: manual updates by default (no blind 5-minute remote code polling)
+      - AUTO_UPDATE_FROM_GIT=${AUTO_UPDATE_FROM_GIT:-true}
+      - AUTO_UPDATE_POLL_MINUTES=${AUTO_UPDATE_POLL_MINUTES:-0}
+      - AUTO_RESTART_ON_GIT_PUSH=${AUTO_RESTART_ON_GIT_PUSH:-false}
+      - AUTO_UPDATE_BRANCH=${AUTO_UPDATE_BRANCH:-main}
+      # Private GitHub Repo URL and fine-grained read-only Contents PAT (never written to .git/config)
+      - GITHUB_REPO_URL=${GITHUB_REPO_URL:-}
+      - GITHUB_TOKEN=${GITHUB_TOKEN:-}
+      # Optional: HMAC webhook secret (>=24 random chars) — endpoint fails closed when unset
+      - WEBHOOK_SECRET=${WEBHOOK_SECRET:-}
+      # Optional SimpleFIN credentials (or configure encrypted in the web UI under Accounts -> Bridge)
+      - SIMPLEFIN_ACCESS_URL=${SIMPLEFIN_ACCESS_URL:-}
+      - SIMPLEFIN_SETUP_TOKEN=${SIMPLEFIN_SETUP_TOKEN:-}
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      start_period: 60s
+      retries: 3
     command:
       - sh
       - -c
       - |
-        # 1. Install git if missing
-        apk add --no-cache git 2>/dev/null || true
+        set -e
 
-        # 2. If .git is missing (e.g. folder from ZIP) and GITHUB_REPO_URL is set, auto-initialize Git
-        if [ ! -d .git ] && [ -n "$$GITHUB_REPO_URL" ] && [ "$$GITHUB_REPO_URL" != "https://github.com/your-username/your-repo-name.git" ]; then
-          echo "Connecting unzipped folder to GitHub repository..."
-          git init
-          AUTH_URL="$$GITHUB_REPO_URL"
-          if [ -n "$$GITHUB_TOKEN" ] && [ "$$GITHUB_TOKEN" != "ghp_yourPersonalAccessTokenHere" ]; then
-            AUTH_URL=$$(echo "$$GITHUB_REPO_URL" | sed "s#https://[^@]*@#https://#" | sed "s#https://#https://oauth2:$$GITHUB_TOKEN@#")
-          fi
-          git remote add origin "$$AUTH_URL" 2>/dev/null || git remote set-url origin "$$AUTH_URL" 2>/dev/null || true
+        # 1. Install git and su-exec once if missing
+        if ! command -v git >/dev/null 2>&1 || ! command -v su-exec >/dev/null 2>&1; then
+          apk add --no-cache git su-exec >/dev/null
         fi
 
-        # 3. Pull latest commits from GitHub
-        if [ -d .git ] && [ "$$AUTO_UPDATE_FROM_GIT" != "false" ]; then
-          echo "=========================================="
-          echo "Checking for latest updates from GitHub..."
-          if [ -n "$$GITHUB_TOKEN" ] && [ "$$GITHUB_TOKEN" != "ghp_yourPersonalAccessTokenHere" ]; then
-            ORIGIN_URL=$$(git remote get-url origin 2>/dev/null || echo "$$GITHUB_REPO_URL")
-            if echo "$$ORIGIN_URL" | grep -q "github.com"; then
-              AUTH_URL=$$(echo "$$ORIGIN_URL" | sed "s#https://[^@]*@#https://#" | sed "s#https://#https://oauth2:$$GITHUB_TOKEN@#")
-              git remote set-url origin "$$AUTH_URL" 2>/dev/null || true
-            fi
+        # 2. Enforce strict ownership & permissions on database and backup volumes
+        mkdir -p /app/db /app/backups
+        chmod 700 /app/db /app/backups
+        chown -R node:node /app/db /app/backups
+
+        # 3. Scrub any legacy credentials embedded in .git/config and configure safe git directory
+        git config --global --add safe.directory /app 2>/dev/null || true
+        if [ -d .git ]; then
+          CURRENT_ORIGIN=$$(git remote get-url origin 2>/dev/null || true)
+          CLEAN_ORIGIN=$$(printf '%s' "$$CURRENT_ORIGIN" | sed -E 's#https://[^@]+@#https://#')
+          if [ -n "$$CLEAN_ORIGIN" ] && [ "$$CLEAN_ORIGIN" != "$$CURRENT_ORIGIN" ]; then
+            echo "Scrubbing legacy embedded credentials from .git/config..."
+            git remote set-url origin "$$CLEAN_ORIGIN" 2>/dev/null || true
           fi
-          git fetch origin main 2>/dev/null || git fetch origin 2>/dev/null || true
-          git reset --hard origin/main 2>/dev/null || git pull --ff-only 2>/dev/null || git pull 2>/dev/null || echo "Note: Git pull skipped."
+        fi
+
+        # 4. Initialize git remote cleanly (URL only, NEVER embedding GITHUB_TOKEN)
+        if [ ! -d .git ] && [ -n "$$GITHUB_REPO_URL" ]; then
+          CLEAN_REPO=$$(printf '%s' "$$GITHUB_REPO_URL" | sed -E 's#https://[^@]+@#https://#')
+          echo "Connecting folder to GitHub repository..."
+          git init
+          git remote add origin "$$CLEAN_REPO" 2>/dev/null || git remote set-url origin "$$CLEAN_REPO" 2>/dev/null || true
+        fi
+
+        # 5. Pull latest commits using ephemeral HTTP Authorization header (never touches .git/config or ps args)
+        if [ -d .git ] && [ "$$AUTO_UPDATE_FROM_GIT" != "false" ]; then
+          BRANCH="$${AUTO_UPDATE_BRANCH:-main}"
+          echo "=========================================="
+          echo "Checking for latest updates from GitHub ($$BRANCH)..."
+          if [ -n "$$GITHUB_TOKEN" ]; then
+            AUTH_B64=$$(node -e 'process.stdout.write(Buffer.from("x-access-token:" + (process.env.GITHUB_TOKEN || "")).toString("base64"))')
+            GIT_CONFIG_COUNT=1 \
+            GIT_CONFIG_KEY_0="http.https://github.com/.extraheader" \
+            GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $$AUTH_B64" \
+            git fetch --prune origin "$$BRANCH" || echo "Note: Git fetch skipped."
+            unset AUTH_B64
+          else
+            git fetch --prune origin "$$BRANCH" || echo "Note: Git fetch skipped."
+          fi
+          git reset --hard "origin/$$BRANCH" 2>/dev/null || echo "Note: Git reset skipped."
           echo "Active Git Commit: $$(git rev-parse --short HEAD 2>/dev/null || echo 'N/A')"
           echo "=========================================="
         fi
 
-        # 4. Heal any older server.ts or missing src/db files
-        mkdir -p src/db
-        if [ ! -f src/db/schema.ts ]; then
-          cat << 'EOF' > src/db/schema.ts
-import { sqliteTable, text, integer, real } from 'drizzle-orm/sqlite-core';
-
-export const transactions = sqliteTable('transactions', {
-  id: text('id').primaryKey(),
-  date: text('date').notNull(),
-  amount: real('amount').notNull(),
-  description: text('description').notNull(),
-  category: text('category'),
-  accountName: text('account_name').notNull(),
-  status: text('status').notNull(),
-  createdAt: integer('created_at').notNull().default(Date.now()),
-});
-
-export const investments = sqliteTable('investments', {
-  id: text('id').primaryKey(),
-  month: text('month').notNull(),
-  totalPortfolioValue: real('total_portfolio_value').notNull(),
-  netContributions: real('net_contributions').notNull(),
-  createdAt: integer('created_at').notNull().default(Date.now()),
-});
-
-export const backupLogs = sqliteTable('backup_logs', {
-  id: integer('id').primaryKey({ autoIncrement: true }),
-  timestamp: integer('timestamp').notNull(),
-  status: text('status').notNull(),
-  details: text('details'),
-});
-
-export const appSettings = sqliteTable('app_settings', {
-  key: text('key').primaryKey(),
-  value: text('value').notNull(),
-});
-
-export const accounts = sqliteTable('accounts', {
-  id: text('id').primaryKey(),
-  name: text('name').notNull(),
-  orgName: text('org_name'),
-  balance: real('balance').notNull(),
-  availableBalance: real('available_balance'),
-  currency: text('currency').default('USD'),
-  type: text('type'),
-  updatedAt: integer('updated_at').notNull(),
-});
-EOF
-        fi
-
-        if [ ! -f src/db/index.ts ]; then
-          cat << 'EOF' > src/db/index.ts
-import { drizzle } from 'drizzle-orm/libsql';
-import { createClient } from '@libsql/client';
-import * as schema from './schema';
-import path from 'path';
-import fs from 'fs';
-
-function getDatabasePath(): string {
-  if (process.env.DATABASE_PATH) return process.env.DATABASE_PATH;
-  if (fs.existsSync('/app/db') && fs.statSync('/app/db').isDirectory()) return '/app/db/finance.db';
-  const localDbDir = path.join(process.cwd(), 'db');
-  if (!fs.existsSync(localDbDir)) {
-    try { fs.mkdirSync(localDbDir, { recursive: true }); } catch {}
-  }
-  return path.join(localDbDir, 'finance.db');
-}
-
-const dbPath = getDatabasePath();
-const dbDir = path.dirname(dbPath);
-if (!fs.existsSync(dbDir)) {
-  try { fs.mkdirSync(dbDir, { recursive: true }); } catch {}
-}
-
-const sqlite = createClient({ url: `file:${dbPath}` });
-export const db = drizzle(sqlite, { schema });
-
-export async function initDatabase() {
-  try {
-    await sqlite.execute(`
-      CREATE TABLE IF NOT EXISTS transactions (
-        id TEXT PRIMARY KEY,
-        date TEXT NOT NULL,
-        amount REAL NOT NULL,
-        description TEXT NOT NULL,
-        category TEXT,
-        account_name TEXT NOT NULL,
-        status TEXT NOT NULL,
-        created_at INTEGER NOT NULL
-      );
-    `);
-    await sqlite.execute(`
-      CREATE TABLE IF NOT EXISTS investments (
-        id TEXT PRIMARY KEY,
-        month TEXT NOT NULL,
-        total_portfolio_value REAL NOT NULL,
-        net_contributions REAL NOT NULL,
-        created_at INTEGER NOT NULL
-      );
-    `);
-    await sqlite.execute(`
-      CREATE TABLE IF NOT EXISTS backup_logs (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        timestamp INTEGER NOT NULL,
-        status TEXT NOT NULL,
-        details TEXT
-      );
-    `);
-    await sqlite.execute(`
-      CREATE TABLE IF NOT EXISTS app_settings (
-        key TEXT PRIMARY KEY,
-        value TEXT NOT NULL
-      );
-    `);
-    await sqlite.execute(`
-      CREATE TABLE IF NOT EXISTS accounts (
-        id TEXT PRIMARY KEY,
-        name TEXT NOT NULL,
-        org_name TEXT,
-        balance REAL NOT NULL,
-        available_balance REAL,
-        currency TEXT DEFAULT 'USD',
-        type TEXT,
-        updated_at INTEGER NOT NULL
-      );
-    `);
-  } catch (error) {
-    console.error('Failed to initialize database tables:', error);
-  }
-}
-EOF
-        fi
-
-        if [ -f server.ts ]; then
-          sed -i '/createRequire/d' server.ts 2>/dev/null || true
-          sed -i 's/import\.meta\.url/__filename/g' server.ts 2>/dev/null || true
-        fi
-
-        # 5. Install dependencies if node_modules is missing or incomplete
+        # 6. Install dependencies if missing or lockfile changed
         if [ ! -d node_modules ] || [ ! -f node_modules/.bin/esbuild ]; then
           echo "Installing dependencies..."
-          npm install --include=dev
+          npm ci --include=dev || npm install --include=dev
         fi
 
-        # 6. Clean and build fresh production bundle
-        echo "Compiling latest production application bundle..."
-        rm -rf dist 2>/dev/null || true
-        npm run build || true
+        # 7. Clean and build fresh production client (dist/) and server (dist-server/server.cjs)
+        echo "Compiling production bundle..."
+        rm -rf dist dist-server
+        npm run build
 
-        # 7. Launch server with automatic TS fallback to prevent crash loops
-        echo "Launching Personal Finance Server on port 3000..."
-        if [ -f dist/server.cjs ]; then
-          node dist/server.cjs || npx tsx server.ts || (echo "Server failed to start, sleeping 30s to prevent fast loop..." && sleep 30)
-        else
-          npx tsx server.ts || (echo "Server failed to start, sleeping 30s to prevent fast loop..." && sleep 30)
-        fi
+        # Ensure unprivileged node user owns workspace before dropping privileges
+        chown -R node:node /app
+        chmod 700 /app/db /app/backups
+        [ -f /app/db/finance.db ] && chmod 600 /app/db/finance.db
 
-  # Optional: Dedicated Tailscale HTTPS Sidecar (Private to your Tailnet, enables Android WebAPK & iOS PWA)
-  # Uses the pre-included ./tailscale-config/serve.json (directory mount required by Tailscale Docker).
-  # Set TS_AUTHKEY from https://login.tailscale.com/admin/settings/keys and enable
-  # MagicDNS + HTTPS Certificates in Tailscale Admin -> DNS.
-  # Your private HTTPS URL will be: https://personal-finance.<your-tailnet>.ts.net
-  #
-  # tailscale:
-  #   image: tailscale/tailscale:latest
-  #   container_name: personal-finance-https
-  #   hostname: personal-finance
-  #   restart: unless-stopped
-  #   extra_hosts:
-  #     - "host.docker.internal:host-gateway"
-  #   environment:
-  #     - TS_AUTHKEY=tskey-auth-yourKeyHere
-  #     - TS_STATE_DIR=/var/lib/tailscale
-  #     - TS_SERVE_CONFIG=/config/serve.json
-  #     - TS_USERSPACE=true
-  #   volumes:
-  #     - /DATA/AppData/personal-finance/tailscale-state:/var/lib/tailscale
-  #     - /DATA/AppData/personal-finance/tailscale-config:/config:ro
+        # 8. Drop root privileges permanently and launch server bound only to 127.0.0.1:3000
+        echo "Launching hardened Personal Finance server as non-root user on 127.0.0.1:3000..."
+        exec su-exec node node dist-server/server.cjs
 
-# Native ZimaOS / CasaOS App Store Metadata & Icon
+# Native ZimaOS / CasaOS App Store Metadata
 x-casaos:
   architectures:
     - amd64
     - arm64
   main: personal-finance
   description:
-    en_us: "Private self-hosted personal finance dashboard with bank & credit card sync, net worth, real estate, and local encrypted SQLite storage."
+    en_us: "Hardened private personal finance dashboard behind Tailscale HTTPS with biometric passkey unlock and AES-256-GCM encrypted SQLite storage."
   tagline:
-    en_us: "Private Personal Finance Dashboard"
+    en_us: "Private Personal Finance Vault"
   developer: "Self-Hosted"
   author: "Personal Finance"
-  icon: "http://localhost:3080/icon.svg"
-  thumbnail: "http://localhost:3080/icon.svg"
-  port_map: "3080"
-  scheme: http
+  scheme: https
   title:
     en_us: "Personal Finance"

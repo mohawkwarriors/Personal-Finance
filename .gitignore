@@ -1,6 +1,7 @@
 node_modules/
 build/
 dist/
+dist-server/
 coverage/
 .DS_Store
 *.log
@@ -19,11 +20,18 @@ finance.db*
 !src/db/
 !src/db/**
 
-# Local automated backups & encryption keys
+# Local automated backups, layout snapshots, Tailscale state & keys
 backups/
 data/
 *.enc
+layout_backup.json
+tailscale-state/
+secrets/
+docker-compose.override.yml
+*.key
+*.pem
+*.jks
+*.keystore
 
 # Card layout audit artifacts
 .audit-artifacts/
-

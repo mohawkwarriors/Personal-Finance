@@ -55,7 +55,7 @@ const MonthlyExpenseTaggingModal = React.lazy(() =>
   import('./modals/MonthlyExpenseTaggingModal').then(m => ({ default: m.MonthlyExpenseTaggingModal }))
 );
 import { CardHeight, CardSize, getCardPadding as getGlobalCardPadding, getKpiAmountOffsetClass, getKpiHeroSizeClass, DisplayDensity } from '../layoutConfig';
-import { getAccountCategory, getAccountOwnership, isAssetAccount, isLiabilityAccount, AccountClassificationMap, AccountOwnershipMap } from '../lib/accountClassification';
+import { getAccountCategory, getAccountOwnership, getOwnerDisplayName, matchOwnerByPayrollDescription, isAssetAccount, isLiabilityAccount, AccountClassificationMap, AccountOwnershipMap } from '../lib/accountClassification';
 import { aggregateAccountSnapshots, makeCurrencyAxisFormatter } from '../lib/chartPlottingUtils';
 import { GraphToggleChip, SegmentedPillControl } from './SegmentedPillControl';
 import { CardIconBadge, CardMetricStrip, CardSegmentedBar, UNIFIED_CHART_GRID_PROPS, usePieSliceInteraction } from './cards/CardPrimitives';
@@ -310,8 +310,8 @@ export interface CardRenderProps {
   retirementChartHorizon: 'trend' | 'projection';
   setRetirementChartHorizon: (horizon: 'trend' | 'projection') => void;
   retirementMonthlyData: any[];
-  retirementPersonFilter: 'joint' | 'saahir' | 'yasmeen';
-  setRetirementPersonFilter: (filter: 'joint' | 'saahir' | 'yasmeen') => void;
+  retirementPersonFilter: 'joint' | 'primary' | 'partner';
+  setRetirementPersonFilter: (filter: 'joint' | 'primary' | 'partner') => void;
   retirementAnnualReturn: number;
   setRetirementAnnualReturn: (rate: number) => void;
   retirementTargetYear: number;
@@ -1556,7 +1556,7 @@ const SpendRecentExpensesCard: React.FC<{
 
     setUpdatingTxId(txId);
     try {
-      const res = await fetch(`/api/transactions/${txId}/category`, {
+      const res = await fetch(`/api/transactions/${encodeURIComponent(txId)}/category`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ category: newCategory, isUndo }),
@@ -2755,7 +2755,7 @@ const PayrollEarnerInflowsCard: React.FC<{
   cardTitle: string;
   orgName: string;
   earnerName: string;
-  isSaahir: boolean;
+  isPrimary: boolean;
   themeColor: string;
   badgeClass: string;
   textAccent: string;
@@ -2775,7 +2775,7 @@ const PayrollEarnerInflowsCard: React.FC<{
   cardTitle,
   orgName,
   earnerName,
-  isSaahir,
+  isPrimary,
   themeColor: _themeColor,
   badgeClass,
   textAccent,
@@ -2791,7 +2791,7 @@ const PayrollEarnerInflowsCard: React.FC<{
   recentTxDate,
   isEditMode = false,
 }) => {
-  const defaultColorId = isSaahir ? 'emerald' : 'purple';
+  const defaultColorId = isPrimary ? 'emerald' : 'purple';
   const { cssColor: resolvedThemeColor } = useChartColor(cardId, defaultColorId);
   const [hoveredIdx, setHoveredIdx] = React.useState<number | null>(null);
   const [pinnedIdx, setPinnedIdx] = React.useState<number | null>(null);
@@ -2802,8 +2802,8 @@ const PayrollEarnerInflowsCard: React.FC<{
       ? chartData[activeIdx]
       : null;
 
-  const pillBg = isSaahir ? 'var(--pf-pos-bg)' : 'var(--pf-owner-yasmeen-bg)';
-  const pillInk = isSaahir ? 'var(--pf-pos-ink)' : 'var(--pf-owner-yasmeen-ink)';
+  const pillBg = isPrimary ? 'var(--pf-owner-primary-bg)' : 'var(--pf-owner-partner-bg)';
+  const pillInk = isPrimary ? 'var(--pf-owner-primary-ink)' : 'var(--pf-owner-partner-ink)';
 
   const handleChartMouseMove = React.useCallback((state: any) => {
     const idx = state?.activeTooltipIndex;
@@ -4658,15 +4658,15 @@ export function renderCardComponent(
     }
 
     // ----------------------------------------------------
-    // INCOME TAB CARDS - SEPARATED BY EARNER (SAAHIR & YASMEEN)
+    // INCOME TAB CARDS - SEPARATED BY EARNER (PRIMARY & PARTNER)
     // ----------------------------------------------------
-    case 'income_card_salary_saahir':
-    case 'income_card_salary_yasmeen': {
-      const isSaahir = cardId === 'income_card_salary_saahir';
-      const earnerKey = isSaahir ? 'saahir' : 'yasmeen';
-      const earnerName = isSaahir ? 'Saahir' : 'Yasmeen';
-      const orgName = isSaahir ? 'Tech Corp' : 'Medical Group';
-      const themeColor = isSaahir ? 'var(--pf-pos)' : '#9B82C9';
+    case 'income_card_salary_primary':
+    case 'income_card_salary_partner': {
+      const isPrimary = cardId === 'income_card_salary_primary';
+      const earnerKey = isPrimary ? 'primary' : 'partner';
+      const earnerName = getOwnerDisplayName(earnerKey);
+      const orgName = isPrimary ? 'Primary Payroll' : 'Partner Payroll';
+      const themeColor = isPrimary ? 'var(--pf-owner-primary)' : 'var(--pf-owner-partner)';
       const badgeClass = 'bg-[var(--pf-surface-alt)] text-[var(--pf-ink-sec)] border-[var(--pf-border)]';
       const textAccent = 'text-emerald-400';
 
@@ -4694,18 +4694,18 @@ export function renderCardComponent(
         );
       });
 
-      const getTransactionOwner = (tx: any) => {
+      const getTransactionOwner = (tx: any): 'primary' | 'partner' => {
         if (tx.accountId && accountsList.length > 0) {
           const acc = accountsList.find((a: any) => String(a.id) === String(tx.accountId));
           if (acc) {
             const own = getAccountOwnership(acc, ownership);
-            if (own === 'saahir' || own === 'yasmeen') return own;
+            if (own === 'primary' || own === 'partner') return own;
           }
         }
         const desc = (tx.description || tx.name || '').toLowerCase();
-        if (desc.includes('saahir') || desc.includes('tech corp')) return 'saahir';
-        if (desc.includes('yasmeen') || desc.includes('medical') || desc.includes('health') || desc.includes('hospital') || desc.includes('clinic')) return 'yasmeen';
-        return 'saahir';
+        const matched = matchOwnerByPayrollDescription(desc);
+        if (matched) return matched;
+        return 'primary';
       };
 
       const currentYear = new Date().getFullYear();
@@ -4717,7 +4717,7 @@ export function renderCardComponent(
         t.date && new Date(String(t.date).includes('T') ? t.date : `${t.date}T12:00:00`).getFullYear() === currentYear
       );
 
-      let monthlyAvg = isSimpleFinConnected ? 0 : (isSaahir ? 5800.00 : 5300.00);
+      let monthlyAvg = isSimpleFinConnected ? 0 : (isPrimary ? 5000.00 : 4500.00);
       let ytdAmount = monthlyAvg * activeMonthsCount;
 
       if (earnerTxs.length > 0) {
@@ -4757,7 +4757,7 @@ export function renderCardComponent(
           : monthlyAvg * activeMonthsCount;
       }
 
-      const cardTitle = getTitle(cardId, `${earnerName}'s Payroll Inflows`);
+      const cardTitle = getTitle(cardId, `${earnerName} Payroll Inflows`);
 
       // Trim 6-month bar window to 3 months when a live earner feed has <6 months of payroll history
       const earnerHistory = isSimpleFinConnected
@@ -4792,7 +4792,7 @@ export function renderCardComponent(
           return {
             month: data.month,
             fullLabel: data.fullLabel,
-            amount: isSaahir ? 5800 : 5300
+            amount: isPrimary ? 5000 : 4500
           };
         }
         return data;
@@ -4809,7 +4809,7 @@ export function renderCardComponent(
           cardTitle={cardTitle}
           orgName={orgName}
           earnerName={earnerName}
-          isSaahir={isSaahir}
+          isPrimary={isPrimary}
           themeColor={themeColor}
           badgeClass={badgeClass}
           textAccent={textAccent}
@@ -4833,8 +4833,8 @@ export function renderCardComponent(
       if (cardWidth === 'large') {
         return (
           <div key="income_card_salary" className="w-full h-full grid grid-cols-1 @card-wide:grid-cols-2 gap-3 min-w-0">
-            {renderCardComponent('income_card_salary_saahir', props, cardHeight, 'medium', resolvedMetrics)}
-            {renderCardComponent('income_card_salary_yasmeen', props, cardHeight, 'medium', resolvedMetrics)}
+            {renderCardComponent('income_card_salary_primary', props, cardHeight, 'medium', resolvedMetrics)}
+            {renderCardComponent('income_card_salary_partner', props, cardHeight, 'medium', resolvedMetrics)}
           </div>
         );
       }

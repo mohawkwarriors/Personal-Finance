@@ -32,6 +32,8 @@ import {
   AccountClassificationMap,
   AccountOwnershipMap,
   getAccountOwnership,
+  getOwnerDisplayName,
+  matchOwnerByPayrollDescription,
 } from '../../lib/accountClassification';
 import { RentalProperty } from '../../types/rental';
 import { useChartReplayWave } from '../../lib/motionConfig';
@@ -105,10 +107,10 @@ function truncateLabel(label: string, maxLen: number): string {
 
 function getMobileShortLabel(item: FlowItem): string {
   switch (item.id) {
-    case 'in_saahir':
-      return 'Saahir';
-    case 'in_yasmeen':
-      return 'Yasmeen';
+    case 'in_primary':
+      return truncateLabel(getOwnerDisplayName('primary'), 11);
+    case 'in_partner':
+      return truncateLabel(getOwnerDisplayName('partner'), 11);
     case 'in_rental':
       return 'Rentals';
     case 'in_yield':
@@ -319,7 +321,7 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
       [rentalPropsList]
     );
 
-    // Compute combined household inflows (Saahir + Yasmeen + Rental + Dividends/Yield)
+    // Compute combined household inflows (Primary + Partner + Rental + Dividends/Yield)
     // and outflows (Consumption Categories + Explicit Investments + Net Cash Retained)
     const sankeyData = useMemo(() => {
       const accountById = new Map<string, any>();
@@ -329,30 +331,22 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
         if (acc?.name) accountByName.set(String(acc.name).toLowerCase(), acc);
       }
 
-      const resolveEarner = (tx: any): 'saahir' | 'yasmeen' => {
+      const resolveEarner = (tx: any): 'primary' | 'partner' => {
         if (tx?.accountId && accountById.has(String(tx.accountId))) {
           const own = getAccountOwnership(accountById.get(String(tx.accountId)), ownership);
-          if (own === 'saahir' || own === 'yasmeen') return own;
+          if (own === 'primary' || own === 'partner') return own;
         }
         if (tx?.accountName && accountByName.has(String(tx.accountName).toLowerCase())) {
           const own = getAccountOwnership(
             accountByName.get(String(tx.accountName).toLowerCase()),
             ownership
           );
-          if (own === 'saahir' || own === 'yasmeen') return own;
+          if (own === 'primary' || own === 'partner') return own;
         }
         const desc = String(tx?.description || tx?.name || '').toLowerCase();
-        if (
-          desc.includes('yasmeen') ||
-          desc.includes('medical') ||
-          desc.includes('health') ||
-          desc.includes('hospital') ||
-          desc.includes('clinic') ||
-          desc.includes('wife')
-        ) {
-          return 'yasmeen';
-        }
-        return 'saahir';
+        const matched = matchOwnerByPayrollDescription(desc);
+        if (matched) return matched;
+        return 'primary';
       };
 
       const isPassiveDividendOrInterest = (tx: any): boolean => {
@@ -417,8 +411,8 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
         }
       }
 
-      let saahirIncome = 0;
-      let yasmeenIncome = 0;
+      let primaryIncome = 0;
+      let partnerIncome = 0;
       let passiveYieldIncome = 0;
       let bankRentalIncome = 0;
       let smallBusinessIncome = 0;
@@ -471,10 +465,10 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
             bankRentalIncome += amt / incomeDivisor;
           } else if (isSmallBusinessIncome(tx)) {
             smallBusinessIncome += amt / incomeDivisor;
-          } else if (resolveEarner(tx) === 'yasmeen') {
-            yasmeenIncome += amt / incomeDivisor;
+          } else if (resolveEarner(tx) === 'partner') {
+            partnerIncome += amt / incomeDivisor;
           } else {
-            saahirIncome += amt / incomeDivisor;
+            primaryIncome += amt / incomeDivisor;
           }
         }
         passiveYieldIncome += invFlow.cashDividendDistributions;
@@ -553,10 +547,10 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
           );
         }
 
-        const saahirMonths = new Set<string>();
-        const yasmeenMonths = new Set<string>();
-        let saahirSum = 0;
-        let yasmeenSum = 0;
+        const primaryMonths = new Set<string>();
+        const partnerMonths = new Set<string>();
+        let primarySum = 0;
+        let partnerSum = 0;
         let passiveSum = 0;
         let bankRentalSum = 0;
         let smallBusinessSum = 0;
@@ -577,12 +571,12 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
             bankRentalSum += amt;
           } else if (isSmallBusinessIncome(tx)) {
             smallBusinessSum += amt;
-          } else if (resolveEarner(tx) === 'yasmeen') {
-            yasmeenSum += amt;
-            if (ym) yasmeenMonths.add(ym);
+          } else if (resolveEarner(tx) === 'partner') {
+            partnerSum += amt;
+            if (ym) partnerMonths.add(ym);
           } else {
-            saahirSum += amt;
-            if (ym) saahirMonths.add(ym);
+            primarySum += amt;
+            if (ym) primaryMonths.add(ym);
           }
         }
         passiveSum += invFlow.cashDividendDistributions;
@@ -598,22 +592,22 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
 
         if (isCumulativeTotal) {
           // Exact cumulative dollar totals across the selected trailing window
-          saahirIncome = saahirSum;
-          yasmeenIncome = yasmeenSum;
+          primaryIncome = primarySum;
+          partnerIncome = partnerSum;
           passiveYieldIncome = passiveSum;
           bankRentalIncome = bankRentalSum;
           smallBusinessIncome = smallBusinessSum;
         } else {
           // Divide each earner's regular payroll by their own active payroll months (so a recently linked
-          // spouse account isn't diluted across earlier unlinked months), while dividing passive yield,
+          // partner account isn't diluted across earlier unlinked months), while dividing passive yield,
           // bank rental income, expenses, and investments by the shared household window denominator.
-          saahirIncome =
-            saahirSum > 0
-              ? saahirSum / Math.max(1, Math.min(unifiedMonthsCount, saahirMonths.size || allActiveIncomeMonths))
+          primaryIncome =
+            primarySum > 0
+              ? primarySum / Math.max(1, Math.min(unifiedMonthsCount, primaryMonths.size || allActiveIncomeMonths))
               : 0;
-          yasmeenIncome =
-            yasmeenSum > 0
-              ? yasmeenSum / Math.max(1, Math.min(unifiedMonthsCount, yasmeenMonths.size || allActiveIncomeMonths))
+          partnerIncome =
+            partnerSum > 0
+              ? partnerSum / Math.max(1, Math.min(unifiedMonthsCount, partnerMonths.size || allActiveIncomeMonths))
               : 0;
           passiveYieldIncome = passiveSum > 0 ? passiveSum / unifiedMonthsCount : 0;
           bankRentalIncome = bankRentalSum > 0 ? bankRentalSum / unifiedMonthsCount : 0;
@@ -653,23 +647,23 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
         kind: 'inflow' | 'deficit';
       }> = [];
 
-      if (saahirIncome > 1) {
+      if (primaryIncome > 1) {
         rawInflows.push({
-          id: 'in_saahir',
-          label: 'Saahir (Me)',
+          id: 'in_primary',
+          label: getOwnerDisplayName('primary'),
           sublabel: 'Primary Payroll',
-          amount: saahirIncome,
-          color: 'var(--pf-owner-saahir)',
+          amount: primaryIncome,
+          color: 'var(--pf-owner-primary)',
           kind: 'inflow',
         });
       }
-      if (yasmeenIncome > 1) {
+      if (partnerIncome > 1) {
         rawInflows.push({
-          id: 'in_yasmeen',
-          label: 'Yasmeen (Wife)',
+          id: 'in_partner',
+          label: getOwnerDisplayName('partner'),
           sublabel: 'Partner Payroll',
-          amount: yasmeenIncome,
-          color: 'var(--pf-owner-yasmeen)',
+          amount: partnerIncome,
+          color: 'var(--pf-owner-partner)',
           kind: 'inflow',
         });
       }
@@ -1866,10 +1860,10 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
                 const useSingleLine = node.h < 27;
                 const shortLabel = truncateLabel(node.label, useSingleLine ? (isSmall ? 12 : 17) : (isSmall ? 14 : 18));
                 const textColor =
-                  node.id === 'in_saahir'
-                    ? 'var(--pf-owner-saahir-ink)'
-                    : node.id === 'in_yasmeen'
-                      ? 'var(--pf-owner-yasmeen-ink)'
+                  node.id === 'in_primary'
+                    ? 'var(--pf-owner-primary-ink)'
+                    : node.id === 'in_partner'
+                      ? 'var(--pf-owner-partner-ink)'
                       : node.id === 'in_yield'
                         ? 'var(--pf-ochre-ink)'
                         : node.color;

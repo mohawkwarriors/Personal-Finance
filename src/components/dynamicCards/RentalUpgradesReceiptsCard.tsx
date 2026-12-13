@@ -34,7 +34,7 @@ import clsx from 'clsx';
 import { CardHeight, CardSize, getCardHeaderTitleClass, getCardPadding, getKpiAmountOffsetClass, getKpiHeroSizeClass } from '../../layoutConfig';
 import { CardMetricStrip } from '../cards/CardPrimitives';
 import { PropertyUpgrade, RentalProperty, UpgradeCategory, TaxTreatmentType } from '../../types/rental';
-import { calculateTaxUpgradeSummary } from '../../lib/rentalStorage';
+import { calculateTaxUpgradeSummary, isSafeReceiptDataUrl } from '../../lib/rentalStorage';
 import { useModalBehavior } from '../../hooks/useModalBehavior';
 import { getLocalIsoDate, parseLocalDate } from '../../lib/transactionUtils';
 import { CurrencyDisplay } from '../CurrencyDisplay';
@@ -102,8 +102,14 @@ export function RentalUpgradesReceiptsCard({
     new Set(upgrades.map((u) => String(u.taxYear || parseLocalDate(u.completionDate).getFullYear())))
   ).sort().reverse();
 
-  // Export CSV for CPA / Tax Filing
+  // Export CSV for CPA / Tax Filing (hardened against CSV formula injection)
   const handleExportCSV = () => {
+    const csvCell = (val: string | number | boolean | null | undefined): string => {
+      const str = String(val ?? '');
+      const safe = /^[=+\-@\t\r]/.test(str) ? `'${str}` : str;
+      return `"${safe.replace(/"/g, '""')}"`;
+    };
+
     const headers = [
       'Property Address',
       'Date Completed',
@@ -120,32 +126,30 @@ export function RentalUpgradesReceiptsCard({
     ];
 
     const rows = upgrades.map((u) => [
-      `"${property.address}"`,
-      `"${u.completionDate}"`,
-      `"${u.title.replace(/"/g, '""')}"`,
-      `"${u.category.toUpperCase()}"`,
-      `"${(u.contractorOrVendor || '').replace(/"/g, '""')}"`,
-      `"${(u.invoiceOrReceiptNumber || '').replace(/"/g, '""')}"`,
+      csvCell(property.address),
+      csvCell(u.completionDate),
+      csvCell(u.title),
+      csvCell(u.category.toUpperCase()),
+      csvCell(u.contractorOrVendor || ''),
+      csvCell(u.invoiceOrReceiptNumber || ''),
       u.totalCost.toFixed(2),
-      `"${getTaxTreatmentLabel(u.taxTreatment)}"`,
-      u.taxYear,
-      u.adjustedBasisImpact ? 'Increases Cost Basis' : 'Current Year Write-Off',
-      u.receiptAttachment ? `Yes (${u.receiptAttachment.fileName})` : 'No',
-      `"${(u.notes || '').replace(/"/g, '""')}"`,
+      csvCell(getTaxTreatmentLabel(u.taxTreatment)),
+      String(u.taxYear),
+      csvCell(u.adjustedBasisImpact ? 'Increases Cost Basis' : 'Current Year Write-Off'),
+      csvCell(u.receiptAttachment ? `Yes (${u.receiptAttachment.fileName})` : 'No'),
+      csvCell(u.notes || ''),
     ]);
 
-    const csvContent =
-      'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map((e) => e.join(','))].join('\n');
-    const encodedUri = encodeURI(csvContent);
+    const csvText = [headers.map(csvCell).join(','), ...rows.map((e) => e.join(','))].join('\n');
+    const blob = new Blob([csvText], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
-    link.setAttribute(
-      'download',
-      `Schedule_E_Rental_Upgrades_Tax_Filing_${property.name.replace(/\s+/g, '_')}_${currentYear}.csv`
-    );
+    link.href = url;
+    link.download = `Schedule_E_Rental_Upgrades_Tax_Filing_${property.name.replace(/[^a-z0-9_-]/gi, '_')}_${currentYear}.csv`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    URL.revokeObjectURL(url);
   };
 
   const handleCopyTaxSummary = () => {
@@ -687,9 +691,23 @@ function UpgradeEditModal({ upgrade, propertyId, onClose, onSave }: UpgradeEditM
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  const ALLOWED_RECEIPT_MIME_TYPES = new Set([
+    'image/jpeg',
+    'image/jpg',
+    'image/png',
+    'image/webp',
+    'image/gif',
+    'application/pdf',
+  ]);
+
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+
+    if (!ALLOWED_RECEIPT_MIME_TYPES.has((file.type || '').toLowerCase())) {
+      setFormError('Unsupported file type. Please upload a JPEG, PNG, WebP, GIF image or PDF receipt.');
+      return;
+    }
 
     if (file.size > 10 * 1024 * 1024) {
       setFormError('File exceeds 10MB limit. Please upload a smaller image or compressed PDF.');
@@ -699,10 +717,14 @@ function UpgradeEditModal({ upgrade, propertyId, onClose, onSave }: UpgradeEditM
 
     const reader = new FileReader();
     reader.onload = (event) => {
-      const dataUrl = event.target?.result as string;
+      const dataUrl = event.target?.result;
+      if (!isSafeReceiptDataUrl(dataUrl)) {
+        setFormError('Receipt file could not be validated. Please upload a standard image or PDF.');
+        return;
+      }
       setReceiptAttachment({
         fileName: file.name,
-        fileType: file.type || 'application/octet-stream',
+        fileType: file.type,
         fileSize: file.size,
         dataUrl,
         uploadDate: getLocalIsoDate(),
@@ -960,7 +982,7 @@ function UpgradeEditModal({ upgrade, propertyId, onClose, onSave }: UpgradeEditM
             {receiptAttachment ? (
               <div className="p-2.5 rounded-lg bg-[#18181B] border border-purple-500/30 flex items-center justify-between gap-3">
                 <div className="flex items-center gap-2.5 min-w-0">
-                  {receiptAttachment.dataUrl && (receiptAttachment.fileType.startsWith('image/') || receiptAttachment.dataUrl.startsWith('data:image/')) ? (
+                  {isSafeReceiptDataUrl(receiptAttachment.dataUrl) && receiptAttachment.dataUrl.toLowerCase().startsWith('data:image/') ? (
                     <img
                       src={receiptAttachment.dataUrl}
                       alt="Receipt thumbnail preview"
@@ -1005,7 +1027,7 @@ function UpgradeEditModal({ upgrade, propertyId, onClose, onSave }: UpgradeEditM
               type="file"
               ref={fileInputRef}
               onChange={handleFileUpload}
-              accept="image/*,application/pdf"
+              accept="image/jpeg,image/png,image/webp,image/gif,application/pdf"
               className="hidden"
             />
           </div>
@@ -1060,14 +1082,13 @@ interface ReceiptLightboxModalProps {
 function ReceiptLightboxModal({ upgrade, property, onClose }: ReceiptLightboxModalProps) {
   const modalRef = useModalBehavior(true, onClose);
   const receipt = upgrade.receiptAttachment;
-  const isImage = Boolean(
-    receipt?.dataUrl && (receipt.fileType.startsWith('image/') || receipt.dataUrl.startsWith('data:image/'))
-  );
+  const safeReceiptUrl = isSafeReceiptDataUrl(receipt?.dataUrl) ? receipt.dataUrl : null;
+  const isImage = Boolean(safeReceiptUrl && safeReceiptUrl.toLowerCase().startsWith('data:image/'));
   const [imageLoading, setImageLoading] = useState(true);
   const [imageError, setImageError] = useState(false);
 
   const handleDownload = () => {
-    if (!receipt?.dataUrl) {
+    if (!safeReceiptUrl) {
       // Export digital text receipt
       const text = [
         '====================================================',
@@ -1097,10 +1118,21 @@ function ReceiptLightboxModal({ upgrade, property, onClose }: ReceiptLightboxMod
       return;
     }
 
+    const match = safeReceiptUrl.match(/^data:([^;]+);base64,(.+)$/i);
+    if (!match) return;
+    const mime = match[1];
+    const binary = atob(match[2].replace(/\s+/g, ''));
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i += 1) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    const blob = new Blob([bytes], { type: mime });
+    const blobUrl = URL.createObjectURL(blob);
     const link = document.createElement('a');
-    link.href = receipt.dataUrl;
-    link.download = receipt.fileName || `receipt-${upgrade.title.replace(/[^a-z0-9]/gi, '_')}`;
+    link.href = blobUrl;
+    link.download = (receipt?.fileName || `receipt-${upgrade.title}`).replace(/[^a-z0-9._-]/gi, '_');
     link.click();
+    URL.revokeObjectURL(blobUrl);
   };
 
   if (typeof document === 'undefined') return null;

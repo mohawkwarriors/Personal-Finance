@@ -171,7 +171,7 @@ function sanitizeTargetMode(v: unknown): GoalTargetMode {
 }
 
 function sanitizeOwnerTag(v: unknown): IncomeOwnerTag {
-  if (v === 'saahir' || v === 'yasmeen' || v === 'joint' || v === 'custom') return v;
+  if (v === 'primary' || v === 'partner' || v === 'joint' || v === 'custom') return v;
   return 'custom';
 }
 

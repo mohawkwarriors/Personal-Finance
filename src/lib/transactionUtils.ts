@@ -4,6 +4,7 @@ import {
   monthsToTimeframeId,
   type DynamicLookbackMonths,
 } from './historyWindowUtils';
+import { getConfiguredHouseholdTransferNames } from './accountClassification';
 
 /**
  * Cleans messy raw bank/credit transaction descriptions into human-readable merchant names.
@@ -856,7 +857,7 @@ export function isCreditCardPaymentTransaction(
 
 /**
  * Determines if a transaction is a self-transfer or Zelling/Venmoing oneself, another owned account,
- * or another household account owner (Saahir / Yasmeen).
+ * or another household account owner configured in local SQLite OwnerProfiles.
  */
 export function isSelfTransferOrSelfZelle(
   tx: any,
@@ -867,7 +868,7 @@ export function isSelfTransferOrSelfZelle(
   const desc = (tx.description || tx.name || '').toLowerCase();
 
   // Never classify an employer paycheck / direct deposit / dividend as a self-transfer
-  // (Bank ACH payroll lines frequently include "INDN:SAAHIR" or "FOR SAAHIR")
+  // (Bank ACH payroll lines frequently include "INDN:<NAME>" or "FOR <NAME>")
   if (
     /\b(?:payroll|salary|paycheck|direct\s*dep(?:osit)?|dir\s*dep|wages|compensation|employer|dividend|interest\s+paid|interest\s+earned)\b/i.test(
       desc
@@ -877,16 +878,28 @@ export function isSelfTransferOrSelfZelle(
   }
 
   // 1. Explicit self-Zelle / self-Venmo / self-transfer patterns
+  const p2pOrTransferRe = /\b(?:zelle|venmo|cash\s*app|cashapp|paypal|apple\s*cash|p2p|quickpay|transfer|xfer|tfr|ach|wire)\b/i;
   if (
-    /\b(?:zelle|venmo|cash\s*app|cashapp|paypal|apple\s*cash|p2p|quickpay|transfer|xfer|tfr|ach|wire)\b.*\b(?:to|from|into|for|between)\s+(?:self|myself|my\s+account|own\s+account|my\s+checking|my\s+savings|my\s+brokerage|saahir|yasmeen)\b/i.test(
+    /\b(?:zelle|venmo|cash\s*app|cashapp|paypal|apple\s*cash|p2p|quickpay|transfer|xfer|tfr|ach|wire)\b.*\b(?:to|from|into|for|between)\s+(?:self|myself|my\s+account|own\s+account|my\s+checking|my\s+savings|my\s+brokerage)\b/i.test(
       desc
     ) ||
-    /\b(?:zelle|venmo|cash\s*app|cashapp|p2p|quickpay|transfer|xfer|tfr)\b.*\b(?:saahir|yasmeen|self|myself)\b/i.test(desc) ||
+    /\b(?:zelle|venmo|cash\s*app|cashapp|p2p|quickpay|transfer|xfer|tfr)\b.*\b(?:self|myself)\b/i.test(desc) ||
     /\b(?:self\s+transfer|transfer\s+to\s+self|transfer\s+from\s+self|zelle\s+self|zelle\s+myself|venmo\s+self|me\s+to\s+me)\b/i.test(
       desc
     )
   ) {
     return true;
+  }
+
+  // 1b. Dynamic household owner P2P/transfer detection from SQLite-stored owner profiles
+  const householdNames = getConfiguredHouseholdTransferNames();
+  if (householdNames.length > 0 && p2pOrTransferRe.test(desc)) {
+    for (const rawName of householdNames) {
+      const escaped = rawName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      if (new RegExp(`\\b${escaped}\\b`, 'i').test(desc)) {
+        return true;
+      }
+    }
   }
 
   // 2. Zelle / Venmo / P2P / Transfer targeting an account type ("Zelle to Savings", "Zelle to Checking", "Transfer to Joint Checking")

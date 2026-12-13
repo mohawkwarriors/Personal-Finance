@@ -93,8 +93,8 @@ function cardBodyUsesEditMode(cardId: string): boolean {
     cardId === 'inv_retirement_projection' ||
     cardId === 'ret_projection_calculator' ||
     cardId === 'income_card_salary' ||
-    cardId === 'income_card_salary_saahir' ||
-    cardId === 'income_card_salary_yasmeen' ||
+    cardId === 'income_card_salary_primary' ||
+    cardId === 'income_card_salary_partner' ||
     cardId === 'rental_property_overview' ||
     cardId === 'rental_cashflow_trend' ||
     cardId === 'rental_equity_over_time' ||
@@ -130,8 +130,8 @@ function isGraphicOrChartCard(cardId: string, height: CardHeight): boolean {
     cardId === 'ret_projection_calculator' ||
     cardId === 'spend_trend_overlays' ||
     cardId === 'income_card_salary' ||
-    cardId === 'income_card_salary_saahir' ||
-    cardId === 'income_card_salary_yasmeen' ||
+    cardId === 'income_card_salary_primary' ||
+    cardId === 'income_card_salary_partner' ||
     cardId === 'nw_card_total_assets' ||
     cardId === 'nw_card_total_liabilities' ||
     cardId === 'rental_cashflow_trend' ||

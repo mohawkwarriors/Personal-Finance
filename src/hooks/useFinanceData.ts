@@ -29,9 +29,10 @@ export function loadFinanceTrackerData(): FinanceData {
             return !(t.includes('loan') || t.includes('mortgage') || n.includes('loan') || n.includes('mortgage'));
           })
         : [];
+      const { plaidAccessTokens: _strippedPlaidTokens, ...cleanParsed } = parsed;
       return {
         ...defaultFinanceData,
-        ...parsed,
+        ...cleanParsed,
         assets: safeAssets,
         liabilities: safeLiabilities,
         monthlyIncome: Number.isFinite(Number(parsed.monthlyIncome)) ? Number(parsed.monthlyIncome) : 0,
@@ -48,15 +49,16 @@ export function loadFinanceTrackerData(): FinanceData {
 
 export function saveFinanceTrackerData(data: FinanceData) {
   if (typeof window === 'undefined' || !window.localStorage) return;
+  const { plaidAccessTokens: _stripped, ...safeData } = data as FinanceData & { plaidAccessTokens?: unknown };
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(safeData));
   } catch (e) {
     console.error('Failed to save finance tracker data', e);
   }
   fetch('/api/account-settings', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ financeTrackerData: data }),
+    body: JSON.stringify({ financeTrackerData: safeData }),
   }).catch(() => {});
 }
 
@@ -87,31 +89,22 @@ export function useFinanceData() {
     setData((prev) => ({ ...prev, ...updates }));
   };
 
-  const addPlaidAccessToken = (token: string) => {
-    setData((prev) => ({ 
-      ...prev, 
-      plaidAccessTokens: [...(prev.plaidAccessTokens || []), token] 
-    }));
-  };
-
   const updatePlaidAccounts = (plaidAccounts: any[]) => {
     setData(prev => {
-      // Very basic sync: just replace existing Plaid assets/liabilities or add new ones
       const nonPlaidAssets = prev.assets.filter(a => !a.isPlaid);
       const nonPlaidLiabilities = prev.liabilities.filter(l => !l.isPlaid);
-      
+
       const plaidAssets: Asset[] = [];
       const plaidLiabilities: Liability[] = [];
 
       plaidAccounts.forEach(acc => {
-        // Simple mapping
         if (acc.type === 'depository' || acc.type === 'investment' || acc.type === 'brokerage') {
           plaidAssets.push({
             id: acc.account_id,
             name: acc.name,
             type: acc.type === 'depository' ? 'cash' : 'investment',
             value: acc.balances.current || 0,
-            zakatable: true, // simplified default
+            zakatable: true,
             growthRate: acc.type === 'depository' ? 1 : 7,
             isPlaid: true,
           });
@@ -179,7 +172,6 @@ export function useFinanceData() {
     addLiability,
     removeLiability,
     updateGeneralData,
-    addPlaidAccessToken,
     updatePlaidAccounts,
     updatePlaidTransactions,
   };

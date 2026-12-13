@@ -213,7 +213,7 @@ export const RentalTaggedExpensesCard: React.FC<RentalTaggedExpensesCardProps> =
 
     setUpdatingTxId(txId);
     try {
-      const res = await fetch(`/api/transactions/${txId}/category`, {
+      const res = await fetch(`/api/transactions/${encodeURIComponent(txId)}/category`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ category: newCategory, isUndo }),

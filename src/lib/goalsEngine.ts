@@ -24,6 +24,8 @@ import {
   AccountOwnershipMap,
   getAccountCategory,
   getAccountOwnership,
+  getOwnerDisplayName,
+  matchOwnerByPayrollDescription,
 } from './accountClassification';
 import { isTrueIncomeTransaction } from './transactionUtils';
 import { DEFAULT_WHAT_IF_OVERRIDES } from './goalsStorage';
@@ -417,15 +419,16 @@ function detectLiveIncomeStreams(params: {
       (tx.accountName && accountByName.get(String(tx.accountName).toLowerCase())) ||
       null;
     const own = acc ? getAccountOwnership(acc, ownership) : null;
-    if (own === 'saahir') return { key: 'live_saahir', ownerTag: 'saahir', label: 'Saahir' };
-    if (own === 'yasmeen') return { key: 'live_yasmeen', ownerTag: 'yasmeen', label: 'Yasmeen' };
+    if (own === 'primary') return { key: 'live_primary_earner', ownerTag: 'primary', label: getOwnerDisplayName('primary') };
+    if (own === 'partner') return { key: 'live_partner_earner', ownerTag: 'partner', label: getOwnerDisplayName('partner') };
 
     const desc = String(tx.description || tx.name || '').toLowerCase();
-    if (desc.includes('yasmeen')) {
-      return { key: 'live_yasmeen', ownerTag: 'yasmeen', label: 'Yasmeen' };
+    const matchedOwner = matchOwnerByPayrollDescription(desc);
+    if (matchedOwner === 'partner') {
+      return { key: 'live_partner_earner', ownerTag: 'partner', label: getOwnerDisplayName('partner') };
     }
-    if (desc.includes('saahir')) {
-      return { key: 'live_saahir', ownerTag: 'saahir', label: 'Saahir' };
+    if (matchedOwner === 'primary') {
+      return { key: 'live_primary_earner', ownerTag: 'primary', label: getOwnerDisplayName('primary') };
     }
     return { key: 'live_primary', ownerTag: 'joint', label: 'Primary Income' };
   };

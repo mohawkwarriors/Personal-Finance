@@ -420,8 +420,8 @@ export const PlanningAssumptionsModal: React.FC<PlanningAssumptionsModalProps> =
                               className="col-span-2 sm:col-span-3 px-2 py-1.5 rounded-[6px] bg-[var(--pf-surface)] border border-[var(--pf-border-strong)] text-[11px]"
                             >
                               <option value="joint">Household</option>
-                              <option value="saahir">Earner A</option>
-                              <option value="yasmeen">Earner B</option>
+                              <option value="primary">Earner A</option>
+                              <option value="partner">Earner B</option>
                               <option value="custom">Custom</option>
                             </select>
                             <div className="col-span-1 sm:col-span-2 flex items-center justify-end gap-1.5">

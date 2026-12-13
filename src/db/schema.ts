@@ -64,3 +64,27 @@ export const accountHoldings = sqliteTable('account_holdings', {
   updatedAt: integer('updated_at').notNull(),
 });
 
+export const authSessions = sqliteTable('auth_sessions', {
+  tokenHash: text('token_hash').primaryKey(),
+  csrfToken: text('csrf_token').notNull(),
+  authMethod: text('auth_method').notNull(), // 'password' | 'passkey'
+  userAgent: text('user_agent'),
+  tailscaleUser: text('tailscale_user'),
+  createdAt: integer('created_at').notNull(),
+  lastSeenAt: integer('last_seen_at').notNull(),
+  expiresAt: integer('expires_at').notNull(),
+});
+
+export const webauthnCredentials = sqliteTable('webauthn_credentials', {
+  id: text('id').primaryKey(), // base64url credential ID
+  publicKey: text('public_key').notNull(), // base64url COSE public key
+  counter: integer('counter').notNull().default(0),
+  transports: text('transports'), // JSON array of AuthenticatorTransportFuture
+  deviceType: text('device_type'), // 'singleDevice' | 'multiDevice'
+  backedUp: integer('backed_up').notNull().default(0),
+  name: text('name').notNull(),
+  createdAt: integer('created_at').notNull(),
+  lastUsedAt: integer('last_used_at'),
+});
+
+

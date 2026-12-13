@@ -212,6 +212,25 @@ export const DEFAULT_PROPERTY_UPGRADES: PropertyUpgrade[] = [
   },
 ];
 
+const SAFE_RECEIPT_DATA_URL_RE = /^data:(image\/(jpeg|jpg|png|webp|gif)|application\/pdf);base64,[a-zA-Z0-9+/=\s]+$/i;
+
+export function isSafeReceiptDataUrl(url: unknown): url is string {
+  return typeof url === 'string' && SAFE_RECEIPT_DATA_URL_RE.test(url.trim());
+}
+
+function sanitizeUpgradeReceipt(u: any): PropertyUpgrade {
+  if (u?.receiptAttachment?.dataUrl && !isSafeReceiptDataUrl(u.receiptAttachment.dataUrl)) {
+    return {
+      ...u,
+      receiptAttachment: {
+        ...u.receiptAttachment,
+        dataUrl: undefined,
+      },
+    };
+  }
+  return u;
+}
+
 export function loadPropertyUpgrades(): PropertyUpgrade[] {
   if (typeof window === 'undefined') return DEFAULT_PROPERTY_UPGRADES;
   try {
@@ -221,7 +240,7 @@ export function loadPropertyUpgrades(): PropertyUpgrade[] {
     if (!raw) return DEFAULT_PROPERTY_UPGRADES;
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return DEFAULT_PROPERTY_UPGRADES;
-    const valid = parsed.filter((u: any) => u && typeof u === 'object');
+    const valid = parsed.filter((u: any) => u && typeof u === 'object').map(sanitizeUpgradeReceipt);
     return valid.length > 0 || parsed.length === 0 ? valid : DEFAULT_PROPERTY_UPGRADES;
   } catch {
     try {
@@ -446,17 +465,18 @@ export function syncRentalDataFromServer(serverData: any): void {
     if (Array.isArray(serverData.rentalProperties)) {
       const payload = JSON.stringify(serverData.rentalProperties);
       localStorage.setItem(RENTAL_STORAGE_KEY, payload);
-      localStorage.setItem(LEGACY_RENTAL_STORAGE_KEY, payload);
+      localStorage.removeItem(LEGACY_RENTAL_STORAGE_KEY);
     }
     if (Array.isArray(serverData.rentalExpenses)) {
       const payload = JSON.stringify(serverData.rentalExpenses);
       localStorage.setItem(EXPENSES_STORAGE_KEY, payload);
-      localStorage.setItem(LEGACY_EXPENSES_STORAGE_KEY, payload);
+      localStorage.removeItem(LEGACY_EXPENSES_STORAGE_KEY);
     }
     if (Array.isArray(serverData.rentalUpgrades)) {
-      const payload = JSON.stringify(serverData.rentalUpgrades);
+      const sanitized = serverData.rentalUpgrades.map(sanitizeUpgradeReceipt);
+      const payload = JSON.stringify(sanitized);
       localStorage.setItem(UPGRADES_STORAGE_KEY, payload);
-      localStorage.setItem(LEGACY_UPGRADES_STORAGE_KEY, payload);
+      localStorage.removeItem(LEGACY_UPGRADES_STORAGE_KEY);
     }
   } catch (e) {
     console.error('Failed to sync rental data from server', e);

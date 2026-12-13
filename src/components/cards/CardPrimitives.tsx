@@ -15,6 +15,7 @@ import {
   getCardIconBadgeClass,
 } from '../../cardDesignRules';
 import { CurrencyDisplay } from '../CurrencyDisplay';
+import { getActiveOwnerProfiles, getOwnerDisplayName } from '../../lib/accountClassification';
 
 export interface CardFrameProps {
   height: CardHeight;
@@ -555,22 +556,16 @@ export const CardProgressBar: React.FC<CardProgressBarProps> = ({
 };
 
 export interface OwnerBadgeProps {
-  owner: 'saahir' | 'yasmeen' | 'joint';
+  owner: 'primary' | 'partner' | 'joint';
   /** 'default' = 28px (h-7) card header chip; 'compact' = 22px inline list row tag */
   size?: 'default' | 'compact';
   label?: string;
   className?: string;
 }
 
-const OWNER_DEFAULT_LABELS: Record<'saahir' | 'yasmeen' | 'joint', string> = {
-  saahir: 'Saahir',
-  yasmeen: 'Yasmeen',
-  joint: 'Joint',
-};
-
-const OWNER_TONAL_CLASSES: Record<'saahir' | 'yasmeen' | 'joint', string> = {
-  saahir: 'bg-[var(--pf-owner-saahir-bg)] text-[var(--pf-owner-saahir-ink)]',
-  yasmeen: 'bg-[var(--pf-owner-yasmeen-bg)] text-[var(--pf-owner-yasmeen-ink)]',
+const OWNER_TONAL_CLASSES: Record<'primary' | 'partner' | 'joint', string> = {
+  primary: 'bg-[var(--pf-owner-primary-bg)] text-[var(--pf-owner-primary-ink)]',
+  partner: 'bg-[var(--pf-owner-partner-bg)] text-[var(--pf-owner-partner-ink)]',
   joint: 'bg-[var(--pf-owner-joint-bg)] text-[var(--pf-owner-joint-ink)]',
 };
 
@@ -584,7 +579,15 @@ export const OwnerBadge: React.FC<OwnerBadgeProps> = ({
   label,
   className,
 }) => {
-  const displayLabel = label ?? OWNER_DEFAULT_LABELS[owner];
+  const [profiles, setProfiles] = React.useState(() => getActiveOwnerProfiles());
+
+  React.useEffect(() => {
+    const onUpdated = () => setProfiles(getActiveOwnerProfiles());
+    window.addEventListener('pf:owner-profiles-updated', onUpdated);
+    return () => window.removeEventListener('pf:owner-profiles-updated', onUpdated);
+  }, []);
+
+  const displayLabel = label ?? getOwnerDisplayName(owner, profiles);
   return (
     <span
       data-owner-badge={owner}

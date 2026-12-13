@@ -5,7 +5,7 @@ import {
 } from 'lucide-react';
 import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip, BarChart, Bar, CartesianGrid } from 'recharts';
 import clsx from 'clsx';
-import { getAccountCategory, getAccountOwnership, AccountClassificationMap, AccountOwnershipMap } from '../../lib/accountClassification';
+import { getAccountCategory, getAccountOwnership, getOwnerDisplayName, AccountClassificationMap, AccountOwnershipMap } from '../../lib/accountClassification';
 import { CardHeight, CardSize, getCardPadding, getKpiHeroSizeClass } from '../../layoutConfig';
 import {
   CARD_DESIGN_RULES,
@@ -61,11 +61,13 @@ const VIEW_MODE_OPTIONS = [
   { id: 'total' as const, label: 'Total' },
 ];
 
-const PERSON_FILTER_OPTIONS = [
-  { id: 'joint' as const, label: 'Joint' },
-  { id: 'saahir' as const, label: 'Saahir' },
-  { id: 'yasmeen' as const, label: 'Yasmeen' },
-];
+function getPersonFilterOptions() {
+  return [
+    { id: 'joint' as const, label: getOwnerDisplayName('joint') },
+    { id: 'primary' as const, label: getOwnerDisplayName('primary') },
+    { id: 'partner' as const, label: getOwnerDisplayName('partner') },
+  ];
+}
 
 const GraphAccountFilterPortal: React.FC<{
   title: string;
@@ -872,10 +874,17 @@ export const InvestPortfolioTrendCard: React.FC<InvestPortfolioTrendCardProps> =
   });
   const { cssColor: invStroke } = useChartColor('inv_portfolio_trend', 'emerald');
   const invTotalGradId = useStableGradientId('invNonRetTotalGradDynamic');
-  const invSaahirGradId = useStableGradientId('invNonRetSaahirGradDynamic');
-  const invYasmeenGradId = useStableGradientId('invNonRetYasmeenGradDynamic');
+  const invPrimaryGradId = useStableGradientId('invNonRetPrimaryGradDynamic');
+  const invPartnerGradId = useStableGradientId('invNonRetPartnerGradDynamic');
   const invJointGradId = useStableGradientId('invNonRetJointGradDynamic');
   const invChartWave = useChartReplayWave(`${props.investmentsTimeframe}|${granularity}|${props.investmentsViewMode}`);
+  const [, setProfileTick] = useState(0);
+
+  useEffect(() => {
+    const onProfiles = () => setProfileTick((n) => n + 1);
+    window.addEventListener('pf:owner-profiles-updated', onProfiles);
+    return () => window.removeEventListener('pf:owner-profiles-updated', onProfiles);
+  }, []);
 
   useEffect(() => {
     const onSync = () => setGranularity(getSavedPlotGranularity('inv_portfolio_trend', 'monthly'));
@@ -888,15 +897,15 @@ export const InvestPortfolioTrendCard: React.FC<InvestPortfolioTrendCardProps> =
     savePlotGranularity('inv_portfolio_trend', opt);
   };
 
-  const fullSaahir = useMemo(() => candidateAccounts.filter(a => getAccountOwnership(a, ownership) === 'saahir').reduce((sum, a) => sum + Math.max(0, Number(a.balance) || 0), 0), [candidateAccounts, ownership]);
-  const fullYasmeen = useMemo(() => candidateAccounts.filter(a => getAccountOwnership(a, ownership) === 'yasmeen').reduce((sum, a) => sum + Math.max(0, Number(a.balance) || 0), 0), [candidateAccounts, ownership]);
+  const fullPrimary = useMemo(() => candidateAccounts.filter(a => getAccountOwnership(a, ownership) === 'primary').reduce((sum, a) => sum + Math.max(0, Number(a.balance) || 0), 0), [candidateAccounts, ownership]);
+  const fullPartner = useMemo(() => candidateAccounts.filter(a => getAccountOwnership(a, ownership) === 'partner').reduce((sum, a) => sum + Math.max(0, Number(a.balance) || 0), 0), [candidateAccounts, ownership]);
   const fullJoint = useMemo(() => candidateAccounts.filter(a => getAccountOwnership(a, ownership) === 'joint').reduce((sum, a) => sum + Math.max(0, Number(a.balance) || 0), 0), [candidateAccounts, ownership]);
 
-  const currentSaahir = useMemo(() => candidateAccounts.filter(a => selectedIds.includes(a.id) && getAccountOwnership(a, ownership) === 'saahir').reduce((sum, a) => sum + Math.max(0, Number(a.balance) || 0), 0), [selectedIds, candidateAccounts, ownership]);
-  const currentYasmeen = useMemo(() => candidateAccounts.filter(a => selectedIds.includes(a.id) && getAccountOwnership(a, ownership) === 'yasmeen').reduce((sum, a) => sum + Math.max(0, Number(a.balance) || 0), 0), [selectedIds, candidateAccounts, ownership]);
+  const currentPrimary = useMemo(() => candidateAccounts.filter(a => selectedIds.includes(a.id) && getAccountOwnership(a, ownership) === 'primary').reduce((sum, a) => sum + Math.max(0, Number(a.balance) || 0), 0), [selectedIds, candidateAccounts, ownership]);
+  const currentPartner = useMemo(() => candidateAccounts.filter(a => selectedIds.includes(a.id) && getAccountOwnership(a, ownership) === 'partner').reduce((sum, a) => sum + Math.max(0, Number(a.balance) || 0), 0), [selectedIds, candidateAccounts, ownership]);
   const currentJoint = useMemo(() => candidateAccounts.filter(a => selectedIds.includes(a.id) && getAccountOwnership(a, ownership) === 'joint').reduce((sum, a) => sum + Math.max(0, Number(a.balance) || 0), 0), [selectedIds, candidateAccounts, ownership]);
 
-  const displayTrendTotal = currentSaahir + currentYasmeen + currentJoint;
+  const displayTrendTotal = currentPrimary + currentPartner + currentJoint;
 
   const investSnapshots = useMemo(
     () => aggregateAccountSnapshots(selectedIds, props.accountSnapshots),
@@ -916,36 +925,36 @@ export const InvestPortfolioTrendCard: React.FC<InvestPortfolioTrendCardProps> =
         undefined,
         { reconstructFromTransactions: false, snapshots: investSnapshots }
       );
-      const sRatio = displayTrendTotal > 0 ? currentSaahir / displayTrendTotal : 0;
-      const yRatio = displayTrendTotal > 0 ? currentYasmeen / displayTrendTotal : 0;
+      const pRatio = displayTrendTotal > 0 ? currentPrimary / displayTrendTotal : 0;
+      const sRatio = displayTrendTotal > 0 ? currentPartner / displayTrendTotal : 0;
       const jRatio = displayTrendTotal > 0 ? currentJoint / displayTrendTotal : 0;
       return basePoints.map(pt => ({
         ...pt,
         month: pt.label,
         total: pt.amount,
-        saahir: Number((pt.amount * sRatio).toFixed(2)),
-        yasmeen: Number((pt.amount * yRatio).toFixed(2)),
+        primary: Number((pt.amount * pRatio).toFixed(2)),
+        partner: Number((pt.amount * sRatio).toFixed(2)),
         joint: Number((pt.amount * jRatio).toFixed(2)),
       }));
     }
 
-    const sRatio = fullSaahir > 0 ? currentSaahir / fullSaahir : 0;
-    const yRatio = fullYasmeen > 0 ? currentYasmeen / fullYasmeen : 0;
+    const pRatio = fullPrimary > 0 ? currentPrimary / fullPrimary : 0;
+    const sRatio = fullPartner > 0 ? currentPartner / fullPartner : 0;
     const jRatio = fullJoint > 0 ? currentJoint / fullJoint : 0;
 
     return props.nonRetirementInvestmentsMonthlyData.map(d => {
-      const saahir = Number((d.saahir * sRatio).toFixed(2));
-      const yasmeen = Number((d.yasmeen * yRatio).toFixed(2));
-      const joint = Number((d.joint * jRatio).toFixed(2));
+      const primary = Number(((d.primary ?? 0) * pRatio).toFixed(2));
+      const partner = Number(((d.partner ?? 0) * sRatio).toFixed(2));
+      const joint = Number(((d.joint ?? 0) * jRatio).toFixed(2));
       return {
         ...d,
-        saahir,
-        yasmeen,
+        primary,
+        partner,
         joint,
-        total: Number((saahir + yasmeen + joint).toFixed(2)),
+        total: Number((primary + partner + joint).toFixed(2)),
       };
     });
-  }, [granularity, displayTrendTotal, props.investmentsTimeframe, selectedIds, fullSaahir, fullYasmeen, fullJoint, currentSaahir, currentYasmeen, currentJoint, props.nonRetirementInvestmentsMonthlyData, hasLiveAccounts, investSnapshots]);
+  }, [granularity, displayTrendTotal, props.investmentsTimeframe, selectedIds, fullPrimary, fullPartner, fullJoint, currentPrimary, currentPartner, currentJoint, props.nonRetirementInvestmentsMonthlyData, hasLiveAccounts, investSnapshots]);
 
   const [scrubPoint, setScrubPoint] = useState<{ label: string; amount: number } | null>(null);
 
@@ -953,7 +962,7 @@ export const InvestPortfolioTrendCard: React.FC<InvestPortfolioTrendCardProps> =
     () => makeCurrencyAxisFormatter(
       props.investmentsViewMode === 'total'
         ? scaledData.map(d => d.total)
-        : scaledData.flatMap(d => [d.saahir, d.yasmeen, ...(currentJoint > 0 ? [d.joint] : [])])
+        : scaledData.flatMap(d => [d.primary, d.partner, ...(currentJoint > 0 ? [d.joint] : [])])
     ),
     [scaledData, props.investmentsViewMode, currentJoint]
   );
@@ -963,7 +972,7 @@ export const InvestPortfolioTrendCard: React.FC<InvestPortfolioTrendCardProps> =
       getEdgeMinMaxLabels(
         props.investmentsViewMode === 'total'
           ? scaledData.map(d => d.total)
-          : scaledData.flatMap(d => [d.saahir, d.yasmeen, ...(currentJoint > 0 ? [d.joint] : [])]),
+          : scaledData.flatMap(d => [d.primary, d.partner, ...(currentJoint > 0 ? [d.joint] : [])]),
         yAxisTickFormatter
       ),
     [scaledData, props.investmentsViewMode, currentJoint, yAxisTickFormatter]
@@ -978,10 +987,10 @@ export const InvestPortfolioTrendCard: React.FC<InvestPortfolioTrendCardProps> =
         if (d.total < minVal) minVal = d.total;
         if (d.total > maxVal) maxVal = d.total;
       } else {
-        if (d.saahir < minVal) minVal = d.saahir;
-        if (d.saahir > maxVal) maxVal = d.saahir;
-        if (d.yasmeen < minVal) minVal = d.yasmeen;
-        if (d.yasmeen > maxVal) maxVal = d.yasmeen;
+        if (d.primary < minVal) minVal = d.primary;
+        if (d.primary > maxVal) maxVal = d.primary;
+        if (d.partner < minVal) minVal = d.partner;
+        if (d.partner > maxVal) maxVal = d.partner;
         if (currentJoint > 0) {
           if (d.joint < minVal) minVal = d.joint;
           if (d.joint > maxVal) maxVal = d.joint;
@@ -1140,13 +1149,13 @@ export const InvestPortfolioTrendCard: React.FC<InvestPortfolioTrendCardProps> =
                   <stop offset="0%" stopColor={invStroke} stopOpacity={CARD_DESIGN_RULES.areaChart.gradientTopOpacity} />
                   <stop offset="100%" stopColor={invStroke} stopOpacity={CARD_DESIGN_RULES.areaChart.gradientBottomOpacity} />
                 </linearGradient>
-                <linearGradient id={invSaahirGradId} x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="var(--pf-owner-saahir)" stopOpacity={CARD_DESIGN_RULES.areaChart.gradientTopOpacity} />
-                  <stop offset="100%" stopColor="var(--pf-owner-saahir)" stopOpacity={CARD_DESIGN_RULES.areaChart.gradientBottomOpacity} />
+                <linearGradient id={invPrimaryGradId} x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="var(--pf-owner-primary)" stopOpacity={CARD_DESIGN_RULES.areaChart.gradientTopOpacity} />
+                  <stop offset="100%" stopColor="var(--pf-owner-primary)" stopOpacity={CARD_DESIGN_RULES.areaChart.gradientBottomOpacity} />
                 </linearGradient>
-                <linearGradient id={invYasmeenGradId} x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="var(--pf-owner-yasmeen)" stopOpacity={CARD_DESIGN_RULES.areaChart.gradientTopOpacity} />
-                  <stop offset="100%" stopColor="var(--pf-owner-yasmeen)" stopOpacity={CARD_DESIGN_RULES.areaChart.gradientBottomOpacity} />
+                <linearGradient id={invPartnerGradId} x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="var(--pf-owner-partner)" stopOpacity={CARD_DESIGN_RULES.areaChart.gradientTopOpacity} />
+                  <stop offset="100%" stopColor="var(--pf-owner-partner)" stopOpacity={CARD_DESIGN_RULES.areaChart.gradientBottomOpacity} />
                 </linearGradient>
                 <linearGradient id={invJointGradId} x1="0" y1="0" x2="0" y2="1">
                   <stop offset="0%" stopColor="var(--pf-owner-joint)" stopOpacity={CARD_DESIGN_RULES.areaChart.gradientTopOpacity} />
@@ -1180,31 +1189,31 @@ export const InvestPortfolioTrendCard: React.FC<InvestPortfolioTrendCardProps> =
                 <>
                   <Area
                     type="monotone"
-                    dataKey="saahir"
-                    name={`Saahir's Investments ($${(currentSaahir/1000).toFixed(1)}k)`}
-                    stroke="var(--pf-owner-saahir)"
+                    dataKey="primary"
+                    name={`${getOwnerDisplayName('primary')} Investments ($${(currentPrimary/1000).toFixed(1)}k)`}
+                    stroke="var(--pf-owner-primary)"
                     strokeWidth={CARD_DESIGN_RULES.areaChart.secondaryStrokeWidthPx}
-                    fill={`url(#${invSaahirGradId})`}
+                    fill={`url(#${invPrimaryGradId})`}
                     isAnimationActive={false}
                     dot={false}
-                    activeDot={getNordicActiveDot('var(--pf-owner-saahir)')}
+                    activeDot={getNordicActiveDot('var(--pf-owner-primary)')}
                   />
                   <Area
                     type="monotone"
-                    dataKey="yasmeen"
-                    name={`Yasmeen's Investments ($${(currentYasmeen/1000).toFixed(1)}k)`}
-                    stroke="var(--pf-owner-yasmeen)"
+                    dataKey="partner"
+                    name={`${getOwnerDisplayName('partner')} Investments ($${(currentPartner/1000).toFixed(1)}k)`}
+                    stroke="var(--pf-owner-partner)"
                     strokeWidth={CARD_DESIGN_RULES.areaChart.secondaryStrokeWidthPx}
-                    fill={`url(#${invYasmeenGradId})`}
+                    fill={`url(#${invPartnerGradId})`}
                     isAnimationActive={false}
                     dot={false}
-                    activeDot={getNordicActiveDot('var(--pf-owner-yasmeen)')}
+                    activeDot={getNordicActiveDot('var(--pf-owner-partner)')}
                   />
                   {currentJoint > 0 && (
                     <Area
                       type="monotone"
                       dataKey="joint"
-                      name={`Joint Investments ($${(currentJoint/1000).toFixed(1)}k)`}
+                      name={`${getOwnerDisplayName('joint')} Investments ($${(currentJoint/1000).toFixed(1)}k)`}
                       stroke="var(--pf-owner-joint)"
                       strokeWidth={CARD_DESIGN_RULES.areaChart.secondaryStrokeWidthPx}
                       fill={`url(#${invJointGradId})`}
@@ -1235,8 +1244,8 @@ interface RetirementMonthlyTrendCardProps extends CommonProps {
   setRetirementViewMode: (mode: 'breakout' | 'total') => void;
   retirementTotalBalance: number;
   retirementTotalMonthlyContribution: number;
-  retirementPersonFilter: 'joint' | 'saahir' | 'yasmeen';
-  setRetirementPersonFilter: (filter: 'joint' | 'saahir' | 'yasmeen') => void;
+  retirementPersonFilter: 'joint' | 'primary' | 'partner';
+  setRetirementPersonFilter: (filter: 'joint' | 'primary' | 'partner') => void;
   retirementChartHorizon?: 'trend' | 'projection';
   setRetirementChartHorizon?: (horizon: 'trend' | 'projection') => void;
 }
@@ -1258,9 +1267,16 @@ const RETURN_RATE_OPTIONS = [
 export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProps> = React.memo(function RetirementMonthlyTrendCard(props) {
   const { cardHeight, THEME, accountsList, classifications, ownership, isSimpleFinConnected, padding, isH1, getTitle } = props;
   const [isOptionsOpen, setIsOptionsOpen] = useState(false);
+  const [, setProfileTick] = useState(0);
+
+  useEffect(() => {
+    const onProfiles = () => setProfileTick((n) => n + 1);
+    window.addEventListener('pf:owner-profiles-updated', onProfiles);
+    return () => window.removeEventListener('pf:owner-profiles-updated', onProfiles);
+  }, []);
 
   // Local card-only ownership filter so toggling it changes only this card's graph while other cards remain as is
-  const [cardPersonFilter, setCardPersonFilter] = useState<'joint' | 'saahir' | 'yasmeen'>('joint');
+  const [cardPersonFilter, setCardPersonFilter] = useState<'joint' | 'primary' | 'partner'>('joint');
 
   const hasLiveAccounts = accountsList.length > 0;
   
@@ -1271,11 +1287,11 @@ export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProp
 
   // Candidate accounts filtered by THIS card's ownership toggle
   const candidateAccounts = useMemo(() => {
-    if (cardPersonFilter === 'saahir') {
-      return allRetirementAccounts.filter(a => getAccountOwnership(a, ownership) === 'saahir');
+    if (cardPersonFilter === 'primary') {
+      return allRetirementAccounts.filter(a => getAccountOwnership(a, ownership) === 'primary');
     }
-    if (cardPersonFilter === 'yasmeen') {
-      return allRetirementAccounts.filter(a => getAccountOwnership(a, ownership) === 'yasmeen');
+    if (cardPersonFilter === 'partner') {
+      return allRetirementAccounts.filter(a => getAccountOwnership(a, ownership) === 'partner');
     }
     return allRetirementAccounts;
   }, [allRetirementAccounts, cardPersonFilter, ownership]);
@@ -1316,8 +1332,8 @@ export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProp
 
   const cardMonthlyContribution = useMemo(() => {
     if (!hasLiveAccounts && !isSimpleFinConnected) {
-      if (cardPersonFilter === 'saahir') return 1400;
-      if (cardPersonFilter === 'yasmeen') return 1250;
+      if (cardPersonFilter === 'primary') return 1400;
+      if (cardPersonFilter === 'partner') return 1250;
       return 2650;
     }
     const fullTotal = allRetirementAccounts.reduce((sum, a) => sum + Math.max(0, Number(a.balance) || 0), 0);
@@ -1509,7 +1525,7 @@ export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProp
           <div className="flex items-center gap-1.5">
             <span className="text-[var(--pf-ink-muted)] text-[11px] font-medium">Ownership:</span>
             <SegmentedPillControl
-              options={PERSON_FILTER_OPTIONS}
+              options={getPersonFilterOptions()}
               value={cardPersonFilter}
               onChange={(val) => {
                 setScrubPoint(null);

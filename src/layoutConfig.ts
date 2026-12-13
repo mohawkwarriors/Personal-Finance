@@ -187,8 +187,8 @@ export const DEFAULT_CARD_SIZES: Record<CardId, CardSize> = {
 
   // Income Tab Cards
   income_inflow_outflow_sankey: 'large',
-  income_card_salary_saahir: 'medium',
-  income_card_salary_yasmeen: 'medium',
+  income_card_salary_primary: 'medium',
+  income_card_salary_partner: 'medium',
   income_card_salary: 'large',
   income_card_dividends: 'medium',
   income_recent_inflows: 'medium',
@@ -332,8 +332,8 @@ export const DEFAULT_CARD_HEIGHTS: Record<CardId, CardHeight> = {
 
   // Income Tab Cards
   income_inflow_outflow_sankey: 3,
-  income_card_salary_saahir: 2,
-  income_card_salary_yasmeen: 2,
+  income_card_salary_primary: 2,
+  income_card_salary_partner: 2,
   income_card_salary: 2,
   income_card_dividends: 1,
   income_recent_inflows: 2,
@@ -774,8 +774,8 @@ export const DEFAULT_LAYOUT: LayoutConfig = {
     cardOrder: [
       'income_inflow_outflow_sankey',
       'income_account_balance_history',
-      'income_card_salary_saahir',
-      'income_card_salary_yasmeen',
+      'income_card_salary_primary',
+      'income_card_salary_partner',
       'income_card_dividends',
       'income_recent_inflows',
       'income_tax_withholding_tracker',
@@ -791,8 +791,8 @@ export const DEFAULT_LAYOUT: LayoutConfig = {
     cardSizes: {
       income_inflow_outflow_sankey: 'large',
       income_account_balance_history: 'large',
-      income_card_salary_saahir: 'medium',
-      income_card_salary_yasmeen: 'medium',
+      income_card_salary_primary: 'medium',
+      income_card_salary_partner: 'medium',
       income_card_salary: 'large',
       income_card_dividends: 'medium',
       income_recent_inflows: 'medium',
@@ -803,8 +803,8 @@ export const DEFAULT_LAYOUT: LayoutConfig = {
     cardHeights: {
       income_inflow_outflow_sankey: 3,
       income_account_balance_history: 3,
-      income_card_salary_saahir: 2,
-      income_card_salary_yasmeen: 2,
+      income_card_salary_primary: 2,
+      income_card_salary_partner: 2,
       income_card_salary: 2,
       income_card_dividends: 1,
       income_recent_inflows: 3,
@@ -999,9 +999,9 @@ export const TAB_CARD_DEFINITIONS: Record<string, CardDefinition[]> = {
     },
     {
       id: 'ov_inflow_outflow_sankey',
-      title: 'Household Cashflow Sankey (Me & Wife)',
+      title: 'Household Cashflow Sankey',
       category: 'Cashflow Diagram',
-      description: 'Interactive Sankey diagram combining Saahir & Yasmeen inflows into category outflows and net savings, with 1M and dynamic 3M–12M Avg/Total controls',
+      description: 'Interactive Sankey diagram combining household member inflows into category outflows and net savings, with 1M and dynamic 3M–12M Avg/Total controls',
     },
     {
       id: 'ov_group_credit_cards',
@@ -1327,9 +1327,9 @@ export const TAB_CARD_DEFINITIONS: Record<string, CardDefinition[]> = {
     },
     {
       id: 'spend_inflow_outflow_sankey',
-      title: 'Household Cashflow Sankey (Me & Wife)',
+      title: 'Household Cashflow Sankey',
       category: 'Cashflow Diagram',
-      description: 'Interactive Sankey diagram combining Saahir & Yasmeen inflows into category outflows and net savings, with 1M and dynamic 3M–12M Avg/Total controls',
+      description: 'Interactive Sankey diagram combining household member inflows into category outflows and net savings, with 1M and dynamic 3M–12M Avg/Total controls',
     },
     {
       id: 'spend_monthly_burn_rate',
@@ -1425,9 +1425,9 @@ export const TAB_CARD_DEFINITIONS: Record<string, CardDefinition[]> = {
   income: [
     {
       id: 'income_inflow_outflow_sankey',
-      title: 'Household Cashflow Sankey (Me & Wife)',
+      title: 'Household Cashflow Sankey',
       category: 'Cashflow Diagram',
-      description: 'Interactive Sankey diagram combining Saahir & Yasmeen inflows into category outflows and net savings, with 1M and dynamic 3M–12M Avg/Total controls',
+      description: 'Interactive Sankey diagram combining household inflows into category outflows and net savings, with 1M and dynamic 3M–12M Avg/Total controls',
     },
     {
       id: 'income_account_balance_history',
@@ -1436,22 +1436,22 @@ export const TAB_CARD_DEFINITIONS: Record<string, CardDefinition[]> = {
       description: 'Dropdown inspector for income direct deposit accounts with YTD, 3M, 6M, 1Y timeframe buttons and plot controls',
     },
     {
-      id: 'income_card_salary_saahir',
-      title: "Saahir's Payroll Inflows",
+      id: 'income_card_salary_primary',
+      title: 'Primary Payroll Inflows',
       category: 'Inflow',
-      description: 'Tech payroll direct deposit inflow card for Saahir ($5,800.00/mo)',
+      description: 'Direct deposit payroll inflow card for the Primary household earner',
     },
     {
-      id: 'income_card_salary_yasmeen',
-      title: "Yasmeen's Payroll Inflows",
+      id: 'income_card_salary_partner',
+      title: 'Partner Payroll Inflows',
       category: 'Inflow',
-      description: 'Medical & health payroll direct deposit inflow card for Yasmeen ($5,300.00/mo)',
+      description: 'Direct deposit payroll inflow card for the Partner household earner',
     },
     {
       id: 'income_card_salary',
       title: 'Household Payroll Inflows',
       category: 'Inflow',
-      description: 'Combined bi-weekly tech & medical payroll direct deposit inflow card',
+      description: 'Combined household payroll direct deposit inflow card',
     },
     {
       id: 'income_card_dividends',
@@ -1710,9 +1710,28 @@ const LEGACY_GROUP_MIGRATION: Record<string, string[]> = {
   nw_assets_liabilities_summary: ['nw_card_total_assets', 'nw_card_total_liabilities'],
   cash_accounts_summary: ['cash_card_chase_checking', 'cash_card_ally_savings'],
   inv_taxable_quick_cards: ['inv_card_vanguard', 'inv_card_fidelity'],
-  income_sources_summary: ['income_card_salary_saahir', 'income_card_salary_yasmeen', 'income_card_dividends'],
-  income_card_salary: ['income_card_salary_saahir', 'income_card_salary_yasmeen'],
+  income_sources_summary: ['income_card_salary_primary', 'income_card_salary_partner', 'income_card_dividends'],
+  income_card_salary: ['income_card_salary_primary', 'income_card_salary_partner'],
 };
+
+function createLegacyCardIdRemapper() {
+  const legacySalaryMap = new Map<string, string>();
+  const targets = ['income_card_salary_primary', 'income_card_salary_partner'];
+  return (id: string): string => {
+    if (
+      id.startsWith('income_card_salary_') &&
+      id !== 'income_card_salary_primary' &&
+      id !== 'income_card_salary_partner'
+    ) {
+      if (!legacySalaryMap.has(id)) {
+        const nextTarget = targets[Math.min(legacySalaryMap.size, targets.length - 1)];
+        legacySalaryMap.set(id, nextTarget);
+      }
+      return legacySalaryMap.get(id)!;
+    }
+    return id;
+  };
+}
 
 export function parseLayoutConfigObject(parsed: any): LayoutConfig {
   if (!parsed || typeof parsed !== 'object') return DEFAULT_LAYOUT;
@@ -1723,15 +1742,18 @@ export function parseLayoutConfigObject(parsed: any): LayoutConfig {
 
   for (const tabKey of allTabs) {
     if (parsed[tabKey] && typeof parsed[tabKey] === 'object') {
+      const remapCardId = createLegacyCardIdRemapper();
       const defaultCards = DEFAULT_LAYOUT[tabKey]?.cardOrder || [];
       const defaultHidden = DEFAULT_LAYOUT[tabKey]?.hiddenCards || [];
       const rawSavedOrder = Array.isArray(parsed[tabKey].cardOrder)
         ? parsed[tabKey].cardOrder
         : defaultCards;
 
-      // Migrate any legacy grouped IDs into their individual constituent cards
+      // Migrate any legacy grouped or personalized salary IDs into their canonical constituent cards
       const expandedSavedOrder: string[] = [];
-      for (const id of rawSavedOrder) {
+      for (const rawId of rawSavedOrder) {
+        if (typeof rawId !== 'string') continue;
+        const id = remapCardId(rawId);
         if (LEGACY_GROUP_MIGRATION[id]) {
           expandedSavedOrder.push(...LEGACY_GROUP_MIGRATION[id]);
         } else {
@@ -1757,7 +1779,9 @@ export function parseLayoutConfigObject(parsed: any): LayoutConfig {
         ? parsed[tabKey].hiddenCards
         : defaultHidden;
       const expandedHidden: string[] = [];
-      for (const id of rawSavedHidden) {
+      for (const rawId of rawSavedHidden) {
+        if (typeof rawId !== 'string') continue;
+        const id = remapCardId(rawId);
         if (id === 'income_card_salary') {
           expandedHidden.push(id);
         } else if (LEGACY_GROUP_MIGRATION[id]) {
@@ -1772,10 +1796,10 @@ export function parseLayoutConfigObject(parsed: any): LayoutConfig {
           validHidden.push(id);
         }
       }
-      // Keep legacy combined income_card_salary hidden when individual Saahir/Yasmeen payroll cards are present
+      // Keep legacy combined income_card_salary hidden when individual Primary/Partner payroll cards are present
       if (
         tabKey === 'income' &&
-        (validSavedOrder.includes('income_card_salary_saahir') || validSavedOrder.includes('income_card_salary_yasmeen')) &&
+        (validSavedOrder.includes('income_card_salary_primary') || validSavedOrder.includes('income_card_salary_partner')) &&
         !rawSavedOrder.includes('income_card_salary') &&
         !validHidden.includes('income_card_salary')
       ) {
@@ -1788,7 +1812,8 @@ export function parseLayoutConfigObject(parsed: any): LayoutConfig {
           ? parsed[tabKey].cardSizes
           : {};
       const mergedSizes: Record<CardId, CardSize> = { ...(DEFAULT_LAYOUT[tabKey]?.cardSizes || {}) };
-      for (const [cardId, sz] of Object.entries(savedSizes)) {
+      for (const [rawCardId, sz] of Object.entries(savedSizes)) {
+        const cardId = remapCardId(rawCardId);
         if (typeof sz === 'string' && ['small', 'medium', 'large'].includes(sz)) {
           mergedSizes[cardId] = sz as CardSize;
         }
@@ -1802,7 +1827,8 @@ export function parseLayoutConfigObject(parsed: any): LayoutConfig {
       const mergedHeights: Record<CardId, CardHeight> = {
         ...(DEFAULT_LAYOUT[tabKey]?.cardHeights || {}),
       };
-      for (const [cardId, ht] of Object.entries(savedHeights)) {
+      for (const [rawCardId, ht] of Object.entries(savedHeights)) {
+        const cardId = remapCardId(rawCardId);
         if ([1, 2, 3, 4].includes(Number(ht))) {
           mergedHeights[cardId] = Number(ht) as CardHeight;
         }

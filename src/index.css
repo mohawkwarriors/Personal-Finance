@@ -53,17 +53,17 @@
   --pf-sankey-surplus: #6EE7B7;
 
   /* Default Ownership Palette (overridden dynamically by user selection via applyOwnershipColorCssVars) */
-  --pf-owner-saahir: #64B88E;
-  --pf-owner-saahir-on: #0B0E11;
-  --pf-owner-saahir-ink: #7CD1A6;
-  --pf-owner-saahir-bg: rgba(100, 184, 142, 0.21);
-  --pf-owner-saahir-border: rgba(100, 184, 142, 0.34);
+  --pf-owner-primary: #64B88E;
+  --pf-owner-primary-on: #0B0E11;
+  --pf-owner-primary-ink: #7CD1A6;
+  --pf-owner-primary-bg: rgba(100, 184, 142, 0.21);
+  --pf-owner-primary-border: rgba(100, 184, 142, 0.34);
 
-  --pf-owner-yasmeen: #9B82C9;
-  --pf-owner-yasmeen-on: #0B0E11;
-  --pf-owner-yasmeen-ink: #C5B3EA;
-  --pf-owner-yasmeen-bg: rgba(155, 130, 201, 0.22);
-  --pf-owner-yasmeen-border: rgba(155, 130, 201, 0.36);
+  --pf-owner-partner: #9B82C9;
+  --pf-owner-partner-on: #0B0E11;
+  --pf-owner-partner-ink: #C5B3EA;
+  --pf-owner-partner-bg: rgba(155, 130, 201, 0.22);
+  --pf-owner-partner-border: rgba(155, 130, 201, 0.36);
 
   --pf-owner-joint: #7C85C9;
   --pf-owner-joint-on: #0B0E11;
@@ -175,17 +175,17 @@
   --pf-sankey-surplus: #065F46;
 
   /* Default Ownership Palette (Light Mode) */
-  --pf-owner-saahir: #1E6B47;
-  --pf-owner-saahir-on: #FFFFFF;
-  --pf-owner-saahir-ink: #195E3E;
-  --pf-owner-saahir-bg: rgba(30, 107, 71, 0.14);
-  --pf-owner-saahir-border: rgba(30, 107, 71, 0.28);
+  --pf-owner-primary: #1E6B47;
+  --pf-owner-primary-on: #FFFFFF;
+  --pf-owner-primary-ink: #195E3E;
+  --pf-owner-primary-bg: rgba(30, 107, 71, 0.14);
+  --pf-owner-primary-border: rgba(30, 107, 71, 0.28);
 
-  --pf-owner-yasmeen: #6D4C9E;
-  --pf-owner-yasmeen-on: #FFFFFF;
-  --pf-owner-yasmeen-ink: #5B3B8C;
-  --pf-owner-yasmeen-bg: rgba(109, 76, 158, 0.15);
-  --pf-owner-yasmeen-border: rgba(109, 76, 158, 0.30);
+  --pf-owner-partner: #6D4C9E;
+  --pf-owner-partner-on: #FFFFFF;
+  --pf-owner-partner-ink: #5B3B8C;
+  --pf-owner-partner-bg: rgba(109, 76, 158, 0.15);
+  --pf-owner-partner-border: rgba(109, 76, 158, 0.30);
 
   --pf-owner-joint: #5B64B0;
   --pf-owner-joint-on: #FFFFFF;

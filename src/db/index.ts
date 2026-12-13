@@ -173,6 +173,44 @@ export async function initDatabase() {
       ON account_holdings (account_id);
     `);
 
+    await sqlite.execute(`
+      CREATE TABLE IF NOT EXISTS auth_sessions (
+        token_hash TEXT PRIMARY KEY,
+        csrf_token TEXT NOT NULL,
+        auth_method TEXT NOT NULL,
+        user_agent TEXT,
+        tailscale_user TEXT,
+        created_at INTEGER NOT NULL,
+        last_seen_at INTEGER NOT NULL,
+        expires_at INTEGER NOT NULL
+      );
+    `);
+    await sqlite.execute(`
+      CREATE INDEX IF NOT EXISTS idx_auth_sessions_expires_at
+      ON auth_sessions (expires_at);
+    `);
+
+    await sqlite.execute(`
+      CREATE TABLE IF NOT EXISTS webauthn_credentials (
+        id TEXT PRIMARY KEY,
+        public_key TEXT NOT NULL,
+        counter INTEGER NOT NULL DEFAULT 0,
+        transports TEXT,
+        device_type TEXT,
+        backed_up INTEGER NOT NULL DEFAULT 0,
+        name TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        last_used_at INTEGER
+      );
+    `);
+
+    // Tighten local SQLite database file permissions where supported by the host filesystem
+    try {
+      if (fs.existsSync(dbPath)) {
+        fs.chmodSync(dbPath, 0o600);
+      }
+    } catch {}
+
     // Clean up any legacy demo/seed rows from older installations so only real user data persists
     await sqlite.execute(`DELETE FROM transactions WHERE id LIKE 'seed_%' OR account_id LIKE 'demo_%';`);
     await sqlite.execute(`DELETE FROM accounts WHERE id LIKE 'demo_%';`);
@@ -180,5 +218,6 @@ export async function initDatabase() {
     console.error('Failed to initialize database tables:', error);
   }
 }
+
 
 

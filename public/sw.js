@@ -40,19 +40,20 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   const { request } = event;
   const url = new URL(request.url);
+  const lowerPath = url.pathname.toLowerCase();
 
-  // Do not intercept non-GET requests or external API calls
-  if (request.method !== 'GET' || !url.origin.includes(self.location.origin)) {
+  // Do not intercept non-GET requests or cross-origin requests (strict equality)
+  if (request.method !== 'GET' || url.origin !== self.location.origin) {
     return;
   }
 
-  // Never intercept API requests or Vite HMR/dev module paths
+  // Never intercept or cache API requests (case-insensitive) or dev module paths
   if (
-    url.pathname.startsWith('/api/') ||
-    url.pathname.startsWith('/@') ||
-    url.pathname.startsWith('/src/') ||
-    url.pathname.startsWith('/node_modules/') ||
-    url.pathname.includes('?v=') ||
+    lowerPath === '/api' ||
+    lowerPath.startsWith('/api/') ||
+    lowerPath.startsWith('/@') ||
+    lowerPath.startsWith('/src/') ||
+    lowerPath.startsWith('/node_modules/') ||
     url.search.includes('import')
   ) {
     return;
@@ -63,23 +64,29 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
       fetch(request)
         .then((networkResponse) => {
-          if (networkResponse && networkResponse.status === 200) {
+          if (networkResponse && networkResponse.status === 200 && networkResponse.type === 'basic') {
             const clone = networkResponse.clone();
             caches.open(CACHE_NAME).then((cache) => cache.put('/', clone));
           }
           return networkResponse;
         })
-        .catch(() => caches.match('/') || caches.match(request))
+        .catch(async () => (await caches.match('/')) || (await caches.match(request)))
     );
     return;
   }
 
-  // Stale-while-revalidate for static assets
+  // Stale-while-revalidate for non-JSON static assets only
   event.respondWith(
     caches.match(request).then((cachedResponse) => {
       const fetchPromise = fetch(request)
         .then((networkResponse) => {
-          if (networkResponse && networkResponse.status === 200 && networkResponse.type === 'basic') {
+          const contentType = (networkResponse?.headers?.get('content-type') || '').toLowerCase();
+          if (
+            networkResponse &&
+            networkResponse.status === 200 &&
+            networkResponse.type === 'basic' &&
+            !contentType.includes('application/json')
+          ) {
             const responseToCache = networkResponse.clone();
             caches.open(CACHE_NAME).then((cache) => {
               cache.put(request, responseToCache);
@@ -93,3 +100,4 @@ self.addEventListener('fetch', (event) => {
     })
   );
 });
+

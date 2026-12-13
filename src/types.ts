@@ -46,7 +46,6 @@ export interface FinanceData {
   monthlyIncome: number;
   monthlyExpenses: number;
   anticipatedTaxesYearly: number;
-  plaidAccessTokens?: string[];
   transactions?: Transaction[];
   incomeType?: 'single' | 'dual';
   person1Income?: number;

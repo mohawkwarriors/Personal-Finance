@@ -72,7 +72,7 @@ export interface LiveTaxableAccountSnapshot {
   name: string;
   institution: string;
   balance: number;
-  ownership: 'joint' | 'saahir' | 'yasmeen';
+  ownership: 'joint' | 'primary' | 'partner';
   isLikelyRsu: boolean;
   /** Asset bucket this account belongs to (for zero double-counting carve & default return rate) */
   accountBucket?: DedicatedAccountSourceBucket;
@@ -134,7 +134,7 @@ export interface FinancialGoal {
   templateMeta?: Record<string, number>;
 }
 
-export type IncomeOwnerTag = 'saahir' | 'yasmeen' | 'joint' | 'custom';
+export type IncomeOwnerTag = 'primary' | 'partner' | 'joint' | 'custom';
 export type IncomeSourceKind = 'salary' | 'business' | 'rental' | 'other';
 
 export interface IncomeStream {
