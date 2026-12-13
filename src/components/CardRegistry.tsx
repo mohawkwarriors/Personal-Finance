@@ -5258,6 +5258,7 @@ export function renderCardComponent(
           classifications={classifications}
           visibility={(props as any).visibility}
           isSimpleFinConnected={isSimpleFinConnected}
+          isEditMode={props.isEditMode}
           customTitle={props.customTitles?.['spend_monthly_burn_rate']}
         />
       );

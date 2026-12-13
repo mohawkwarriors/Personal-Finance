@@ -541,6 +541,7 @@ if (hasAreaChartRules) {
     { name: 'TrendChartCards.tsx', requireTimeframes: true, requireRechartsPrimitives: true },
     { name: 'AccountHistoryDeepDiveCard.tsx', requireTimeframes: true, requireRechartsPrimitives: true },
     { name: 'AssetsLiabilitiesBreakdownCards.tsx', requireTimeframes: false, requireRechartsPrimitives: true },
+    { name: 'MonthlyBurnRateCard.tsx', requireTimeframes: false, requireRechartsPrimitives: true },
     { name: 'OverviewDynamicCards.tsx', requireTimeframes: false, requireRechartsPrimitives: true },
     { name: 'RentalPropertyCards.tsx', requireTimeframes: false, requireRechartsPrimitives: true },
     { name: 'GoalsPlanningCards.tsx', requireTimeframes: false, requireRechartsPrimitives: true },
@@ -618,6 +619,7 @@ if (hasAreaChartRules) {
       'AccountHistoryDeepDiveCard.tsx',
       'WealthStatTelemetryCard.tsx',
       'AssetsLiabilitiesBreakdownCards.tsx',
+      'MonthlyBurnRateCard.tsx',
     ]) {
       const targetPath = path.join(DYNAMIC_DIR, deltaCardFile);
       const targetSrc = fs.readFileSync(targetPath, 'utf8');
@@ -697,6 +699,7 @@ if (hasAreaChartRules) {
     for (const domainFile of [
       'AssetsLiabilitiesBreakdownCards.tsx',
       'TrendChartCards.tsx',
+      'MonthlyBurnRateCard.tsx',
       'RentalPropertyCards.tsx',
       'GoalsPlanningCards.tsx',
     ]) {
@@ -729,7 +732,7 @@ if (hasAreaChartRules) {
     }
   }
 
-  for (const iconGraphFile of ['RentalPropertyCards.tsx', 'OverviewDynamicCards.tsx', 'InvestSpendIncomeCards.tsx']) {
+  for (const iconGraphFile of ['RentalPropertyCards.tsx', 'OverviewDynamicCards.tsx', 'InvestSpendIncomeCards.tsx', 'MonthlyBurnRateCard.tsx']) {
     const fpath = path.join(DYNAMIC_DIR, iconGraphFile);
     const fsrc = fs.readFileSync(fpath, 'utf8');
     if (!fsrc.includes('<CardIconBadge')) {
@@ -844,6 +847,7 @@ if (topRightTimeframePlacement) {
     'AccountHistoryDeepDiveCard.tsx',
     'InflowOutflowSankeyCard.tsx',
     'AssetsLiabilitiesBreakdownCards.tsx',
+    'MonthlyBurnRateCard.tsx',
   ];
   for (const fname of topRightFiles) {
     const fpath = path.join(DYNAMIC_DIR, fname);
@@ -1022,6 +1026,19 @@ if (hasDynamicLookbackRule) {
       'MonthlyBurnRateCard.tsx must not hardcode static 12M Avg or Monthly Burn Rate (12M) labels.'
     );
   }
+  if (
+    !burnCardSrc.includes('<CardCategoryBreakdown') ||
+    !burnCardSrc.includes('<CardFooter') ||
+    !burnCardSrc.includes('<CardMetricStrip') ||
+    /bg-\[#18181B\]|border-\[#27272A\]|text-rose-400/.test(burnCardSrc)
+  ) {
+    addViolation(
+      burnCardFile,
+      1,
+      'BURN_RATE_DUAL_MODE_CONTRACT',
+      'MonthlyBurnRateCard.tsx must use <CardCategoryBreakdown>, <CardFooter>, and <CardMetricStrip> with semantic --pf-* tokens (zero hardcoded #18181B/#27272A/text-rose-400 regressions).'
+    );
+  }
 
   const balCashFile = path.join(DYNAMIC_DIR, 'BalanceCashDynamicCards.tsx');
   const balCashSrc = fs.readFileSync(balCashFile, 'utf8');
@@ -1106,7 +1123,7 @@ if (hasGraphColorCustomization) {
     );
   }
 
-  for (const hookFile of ['TrendChartCards.tsx', 'AccountHistoryDeepDiveCard.tsx', 'WealthStatTelemetryCard.tsx']) {
+  for (const hookFile of ['TrendChartCards.tsx', 'AccountHistoryDeepDiveCard.tsx', 'WealthStatTelemetryCard.tsx', 'MonthlyBurnRateCard.tsx']) {
     const fullPath = path.join(DYNAMIC_DIR, hookFile);
     const src = fs.readFileSync(fullPath, 'utf8');
     if (!src.includes('useChartColor')) {

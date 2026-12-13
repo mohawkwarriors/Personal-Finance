@@ -74,6 +74,7 @@ function cardBodyUsesEditMode(cardId: string): boolean {
   return (
     cardId === 'ov_spending_category' ||
     cardId === 'spend_category_pie' ||
+    cardId === 'spend_monthly_burn_rate' ||
     cardId === 'ov_stat_networth' ||
     cardId === 'ov_stat_cash' ||
     cardId === 'cash_stat_total_balance' ||
@@ -128,6 +129,7 @@ function isGraphicOrChartCard(cardId: string, height: CardHeight): boolean {
     cardId === 'ret_portfolio_trend' ||
     cardId === 'ret_bento_breakdown' ||
     cardId === 'ret_projection_calculator' ||
+    cardId === 'spend_monthly_burn_rate' ||
     cardId === 'spend_trend_overlays' ||
     cardId === 'income_card_salary' ||
     cardId === 'income_card_salary_primary' ||

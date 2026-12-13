@@ -3018,6 +3018,15 @@ export function calculateInvestmentCashflow(
   return result;
 }
 
+export interface MonthlyBurnSeriesPoint {
+  monthKey: string;
+  label: string;
+  fullLabel: string;
+  amount: number;
+  fixed: number;
+  variable: number;
+}
+
 export interface TrailingYearBurnRate {
   avgMonthlyBurn: number;
   fixedOutflow: number;
@@ -3030,11 +3039,13 @@ export interface TrailingYearBurnRate {
     monthlyAvg: number;
     pct: number;
   }>;
+  monthlySeries: MonthlyBurnSeriesPoint[];
 }
 
 /**
- * Calculates accurate trailing average monthly burn rate and category outflows across a
- * dynamic (`3 | 6 | 9 | 12`) milestone window, avoiding single-month or partial-month distortions.
+ * Calculates accurate trailing average monthly burn rate, per-category outflows, and
+ * chronological monthly burn time series across a dynamic (`3 | 6 | 9 | 12`) milestone
+ * window, avoiding single-month or partial-month distortions.
  */
 export function calculateTrailingYearMonthlyBurn(
   transactions: any[] = [],
@@ -3070,6 +3081,7 @@ export function calculateTrailingYearMonthlyBurn(
   }
 
   const windowTimeframe = monthsToTimeframeId(effectiveWindowMonths);
+  let usedAllFallback = false;
   let categorySpendingWindow = calculateCategorySpending(
     txList,
     windowTimeframe,
@@ -3082,6 +3094,7 @@ export function calculateTrailingYearMonthlyBurn(
     !requestedWindowMonths &&
     txList.some((t: any) => Number(t.amount) < 0)
   ) {
+    usedAllFallback = true;
     categorySpendingWindow = calculateCategorySpending(txList, 'all', {}, accounts, classifications);
   }
 
@@ -3147,6 +3160,101 @@ export function calculateTrailingYearMonthlyBurn(
     }))
     .sort((a, b) => b.monthlyAvg - a.monthlyAvg);
 
+  // Build exact unrounded chronological monthly burn series reusing calculateCategorySpending eligibility & refund netting
+  const sanitizedTxs = deduplicateAndSanitizeTransactions(txList, accounts, classifications);
+  const internalTransferIds = identifyInternalTransfersAndDuplicates(sanitizedTxs, accounts, classifications);
+  const eligibleCandidates = sanitizedTxs.filter((tx) => {
+    const txId = tx.id || tx.transaction_id;
+    if (tx._isInternalTransfer || (txId && internalTransferIds.has(String(txId)))) return false;
+    if (!isEligibleSpendTransaction(tx, accounts, classifications, {}, sanitizedTxs)) return false;
+    const resolvedCat = resolveTransactionCategory(tx);
+    if (resolvedCat === 'Transfers') return false;
+    return true;
+  });
+
+  const toExclude = new Set<string>();
+  for (let i = 0; i < eligibleCandidates.length; i++) {
+    const tx1 = eligibleCandidates[i];
+    const id1 = tx1.id || tx1.transaction_id;
+    if (!id1 || toExclude.has(id1)) continue;
+    const isTx1Transfer = isTransferTransaction(tx1, accounts, classifications) || tx1.category === 'Transfers';
+    if (!isTx1Transfer) continue;
+
+    for (let j = i + 1; j < eligibleCandidates.length; j++) {
+      const tx2 = eligibleCandidates[j];
+      const id2 = tx2.id || tx2.transaction_id;
+      if (!id2 || toExclude.has(id2)) continue;
+      const isTx2Transfer = isTransferTransaction(tx2, accounts, classifications) || tx2.category === 'Transfers';
+      if (!isTx2Transfer) continue;
+
+      const sameAmount = Math.abs(Math.abs(Number(tx1.amount)) - Math.abs(Number(tx2.amount))) < 0.005;
+      const oppositeSigns = Number(tx1.amount) * Number(tx2.amount) < 0;
+      if (sameAmount && oppositeSigns) {
+        toExclude.add(id1);
+        toExclude.add(id2);
+        break;
+      }
+    }
+  }
+
+  const monthBuckets = new Map<string, { year: number; monthIndex: number; totalNet: number; fixedNet: number }>();
+  for (const tx of eligibleCandidates) {
+    const txId = tx.id || tx.transaction_id;
+    if (txId && toExclude.has(txId)) continue;
+    if (!tx.date) continue;
+    const d = new Date(String(tx.date).includes('T') ? tx.date : `${tx.date}T12:00:00`);
+    if (Number.isNaN(d.getTime())) continue;
+    if (!usedAllFallback && (d < windowStart || d > endOfCurrentMonth)) continue;
+
+    const amt = Number(tx.amount);
+    if (Number.isNaN(amt)) continue;
+
+    let delta = 0;
+    if (amt < 0) {
+      delta = Math.abs(amt);
+    } else if (isGenuineMerchantRefund(tx, accounts, classifications)) {
+      delta = -amt;
+    } else {
+      continue;
+    }
+
+    const resolvedCat = resolveTransactionCategory(tx);
+    const assignedCat = (resolvedCat === 'Needs Review' || isUnsureTransaction(tx)) ? 'Needs Review' : resolvedCat;
+    const monthKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+    const existing = monthBuckets.get(monthKey);
+    if (existing) {
+      existing.totalNet += delta;
+      if (FIXED_CATEGORY_SET.has(assignedCat)) {
+        existing.fixedNet += delta;
+      }
+    } else {
+      monthBuckets.set(monthKey, {
+        year: d.getFullYear(),
+        monthIndex: d.getMonth(),
+        totalNet: delta,
+        fixedNet: FIXED_CATEGORY_SET.has(assignedCat) ? delta : 0,
+      });
+    }
+  }
+
+  const monthlySeries: MonthlyBurnSeriesPoint[] = Array.from(monthBuckets.entries())
+    .sort(([a], [b]) => a.localeCompare(b))
+    .slice(-effectiveWindowMonths)
+    .map(([monthKey, bucket]) => {
+      const monthDate = new Date(bucket.year, bucket.monthIndex, 15, 12, 0, 0);
+      const amount = Math.max(0, bucket.totalNet);
+      const fixed = Math.max(0, Math.min(amount, bucket.fixedNet));
+      const variable = Math.max(0, amount - fixed);
+      return {
+        monthKey,
+        label: monthDate.toLocaleDateString('en-US', { month: 'short' }),
+        fullLabel: monthDate.toLocaleDateString('en-US', { month: 'short', year: 'numeric' }),
+        amount,
+        fixed,
+        variable,
+      };
+    });
+
   const result: TrailingYearBurnRate = {
     avgMonthlyBurn,
     fixedOutflow,
@@ -3154,6 +3262,7 @@ export function calculateTrailingYearMonthlyBurn(
     monthsCount,
     windowMonths: effectiveWindowMonths,
     categories,
+    monthlySeries,
   };
 
   if (cachedEntries) {

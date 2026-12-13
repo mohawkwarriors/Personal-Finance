@@ -170,7 +170,8 @@ export const CARD_DESIGN_RULES = {
   /**
    * Multi-category breakdown visualization rules (Total Assets, Total Liabilities,
    * Liquidity Distribution, 50/30/20 Budget, Income Diversification, Paycheck Flow,
-   * and Overview WealthStatTelemetryCard cards: Net Worth, Cash Balance, Investments, Retirement).
+   * Monthly Burn Rate, and Overview WealthStatTelemetryCard cards: Net Worth, Cash Balance,
+   * Investments, Retirement).
    * - `pieChartMinHeight: 3` (height > 2 -> H3 & H4) + `pieChartMinCategories: 2` (> 1 category):
    *   automatically promotes general multi-category breakdown cards to an interactive Spending-style
    *   donut pie chart with hairline legend and center hover readout.
@@ -184,6 +185,9 @@ export const CARD_DESIGN_RULES = {
    *   at H2–H4 to `<CardCategoryBreakdown>` donut pie mode; when all balances fall under a single
    *   coarse category (e.g., 3 credit card debts), drill down into individual accounts (top 4 +
    *   Other), or render a seamless 360-degree ring when only 1 balance exists.
+   * - `burnRatePieMinHeight: 2` + `burnRateDefaultViewMode: 'breakdown'`:
+   *   `MonthlyBurnRateCard` promotes H2–H4 Breakdown mode to `<CardCategoryBreakdown>` donut with
+   *   an instant persisted toggle to Option D Minimalist Nordic Hairline Trend mode.
    * - `roundLegendValues: true` + `tightLegendSubgrid: true` + `legendColumnGapClass`: Breakdown donut
    *   cards round legend amounts cleanly (whole dollars on desktop/H3+, clean compact without trailing `.0`
    *   in donut centers & narrow H2), align category/account names and values via a 2-column CSS subgrid
@@ -201,6 +205,8 @@ export const CARD_DESIGN_RULES = {
     promoteWealthTelemetryToPieAtMinHeight: true,
     wealthTelemetryPieMinHeight: 2 as CardHeightUnit,
     assetsLiabilitiesPieMinHeight: 2 as CardHeightUnit,
+    burnRatePieMinHeight: 2 as CardHeightUnit,
+    burnRateDefaultViewMode: 'breakdown' as 'breakdown' | 'trend',
     assetsLiabilitiesAllowSingleSlicePie: true,
     drillDownSingleCategoryToAccounts: true,
     roundLegendValues: true,
@@ -312,9 +318,9 @@ export const CARD_DESIGN_RULES = {
   /**
    * Unified Area / Line / Sparkline Chart Contract (Option D — Minimalist Nordic Hairline).
    * Guarantees KPI sparklines (`WealthStatTelemetryCard`) and full trend charts (`TrendChartCards`,
-   * `AccountHistoryDeepDiveCard`, `AssetsLiabilitiesBreakdownCards`, `RentalPropertyCards`,
-   * `GoalsPlanningCards`, `OverviewDynamicCards`) share one cohesive visual language across
-   * Desktop & Mobile, Dark & Light modes:
+   * `AccountHistoryDeepDiveCard`, `AssetsLiabilitiesBreakdownCards`, `MonthlyBurnRateCard`,
+   * `RentalPropertyCards`, `GoalsPlanningCards`, `OverviewDynamicCards`) share one cohesive visual
+   * language across Desktop & Mobile, Dark & Light modes:
    * - `primaryStrokeWidthPx: 1.75` / `secondaryStrokeWidthPx: 1.5`: Crisp editorial line weight.
    * - `gradientTopOpacity: 0.12` -> `0`: Subtle whisper wash instead of heavy gradient puddles.
    * - `showGridlines: false` + `edgeMinMaxTicks: true`: Zero background `<CartesianGrid>` clutter;
