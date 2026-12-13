@@ -17,7 +17,7 @@
     "@libsql/client": "^0.18.0",
     "@simplewebauthn/browser": "^13.3.0",
     "@simplewebauthn/server": "^13.3.3",
-    "@tailwindcss/vite": "^4.1.14",
+    "@tailwindcss/vite": "^4.3.5",
     "@vitejs/plugin-react": "^5.0.4",
     "archiver": "^8.0.0",
     "body-parser": "^2.3.0",
