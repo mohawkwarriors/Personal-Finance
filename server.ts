@@ -3191,7 +3191,7 @@ async function checkForUpdates(): Promise<typeof systemUpdateState> {
 
       await readLocalGitHead();
       const targetBranch = assertSafeGitBranch(systemUpdateState.branch || 'main');
-      await runGit(['fetch', 'origin', '--', targetBranch, '--quiet'], {
+      await runGit(['fetch', '--quiet', 'origin', '--', targetBranch], {
         cwd,
         timeout: 25_000,
         withAuth: true,
@@ -3246,7 +3246,7 @@ async function applyUpdateAndRestart(): Promise<{ started: boolean; message: str
     const remoteRef = `origin/${targetBranch}`;
     try {
       console.log(`[Auto-Update] Fetching latest commits from ${remoteRef}...`);
-      await runGit(['fetch', 'origin', '--', targetBranch, '--quiet'], {
+      await runGit(['fetch', '--quiet', 'origin', '--', targetBranch], {
         cwd,
         timeout: 30_000,
         withAuth: true,
