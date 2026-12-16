@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useId } from 'react';
 
 interface BrandIconProps {
   className?: string;
@@ -8,14 +8,18 @@ interface BrandIconProps {
 }
 
 /**
- * Currency Sigil - Minimalist monochrome/slate emblem for Personal Finance
+ * Currency Sigil - Minimalist midnight-slate & Nordic sage emblem for Personal Finance
  */
 export const BrandIcon: React.FC<BrandIconProps> = ({
   className = 'w-full h-full',
   size,
   showContainer = true,
 }) => {
+  const uid = useId().replace(/:/g, '');
+  const bgId = `pf-brand-bg-${uid}`;
+  const sageId = `pf-brand-sage-${uid}`;
   const sizeStyle = size ? { width: size, height: size } : undefined;
+  const strokePaint = showContainer ? `url(#${sageId})` : 'currentColor';
 
   return (
     <svg
@@ -29,20 +33,41 @@ export const BrandIcon: React.FC<BrandIconProps> = ({
       style={sizeStyle}
     >
       {showContainer && (
+        <defs>
+          <linearGradient id={bgId} x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stopColor="#192024" />
+            <stop offset="100%" stopColor="#0D1114" />
+          </linearGradient>
+          <linearGradient id={sageId} gradientUnits="userSpaceOnUse" x1="17" y1="11.5" x2="31" y2="36.5">
+            <stop offset="0%" stopColor="#86DCB0" />
+            <stop offset="100%" stopColor="#4FA87E" />
+          </linearGradient>
+        </defs>
+      )}
+
+      {showContainer && (
         <rect
           width="48"
           height="48"
           rx="12"
-          fill="#18181B"
-          stroke="rgba(255,255,255,0.12)"
-          strokeWidth="1.25"
+          fill={`url(#${bgId})`}
         />
       )}
 
+      <line
+        x1="24"
+        y1="11.5"
+        x2="24"
+        y2="36.5"
+        stroke={strokePaint}
+        strokeWidth="2.4"
+        strokeLinecap="round"
+      />
       <path
-        d="M24 12.5V35.5M28 16.5H21.5C19.2909 16.5 17.5 18.2909 17.5 20.5C17.5 22.7091 19.2909 24.5 21.5 24.5H26.5C28.7091 24.5 30.5 26.2909 30.5 28.5C30.5 30.7091 28.7091 32.5 26.5 32.5H19.5"
-        stroke={showContainer ? "#F4F4F5" : "currentColor"}
-        strokeWidth="2.5"
+        d="M28.5 17.6C27.4 16.2 25.6 15.4 23.6 15.4C20.2 15.4 18 17.3 18 19.9C18 22.4 20 23.5 24 24.3C28 25 30 26.3 30 28.9C30 31.5 27.6 32.9 23.9 32.9C21.4 32.9 19.3 32 18.2 30.6"
+        fill="none"
+        stroke={strokePaint}
+        strokeWidth="2.75"
         strokeLinecap="round"
         strokeLinejoin="round"
       />

@@ -1,36 +1,37 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="100%" height="100%">
   <defs>
-    <!-- Background Gradient: Obsidian Slate Container -->
-    <linearGradient id="iconBg" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#18181b" />
-      <stop offset="100%" stop-color="#09090b" />
+    <linearGradient id="pfIconBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#192024" />
+      <stop offset="100%" stop-color="#0D1114" />
     </linearGradient>
-
-    <!-- Emerald Sigil Gradient -->
-    <linearGradient id="iconSigil" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#34d399" />
-      <stop offset="50%" stop-color="#10b981" />
-      <stop offset="100%" stop-color="#059669" />
+    <radialGradient id="pfIconSheen" cx="32%" cy="20%" r="65%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.04" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="pfIconSage" gradientUnits="userSpaceOnUse" x1="184" y1="126" x2="328" y2="386">
+      <stop offset="0%" stop-color="#86DCB0" />
+      <stop offset="100%" stop-color="#4FA87E" />
     </linearGradient>
-
-    <!-- Subtle Emerald Drop Shadow -->
-    <filter id="sigilGlow" x="-20%" y="-20%" width="140%" height="140%">
-      <feDropShadow dx="0" dy="8" stdDeviation="16" flood-color="#10b981" flood-opacity="0.4" />
-    </filter>
   </defs>
 
-  <!-- App Icon Squircle Base matching Sigil Container -->
-  <rect x="16" y="16" width="480" height="480" rx="120" fill="url(#iconBg)" stroke="#27272a" stroke-width="16" />
-  <rect x="24" y="24" width="464" height="464" rx="112" fill="none" stroke="#10b981" stroke-width="6" stroke-opacity="0.25" />
+  <rect width="512" height="512" rx="124" fill="url(#pfIconBg)" />
+  <rect width="512" height="512" rx="124" fill="url(#pfIconSheen)" />
 
-  <!-- Selected Currency Sigil Emblem -->
-  <g filter="url(#sigilGlow)">
-    <path
-      d="M256 128V384M298 176H229.333C205.77 176 186.667 195.103 186.667 218.667C186.667 242.23 205.77 261.333 229.333 261.333H282.667C306.23 261.333 325.333 280.436 325.333 304C325.333 327.564 306.23 346.667 282.667 346.667H208"
-      stroke="url(#iconSigil)"
-      stroke-width="28"
-      stroke-linecap="round"
-      stroke-linejoin="round"
-    />
-  </g>
+  <line
+    x1="256"
+    y1="126"
+    x2="256"
+    y2="386"
+    stroke="url(#pfIconSage)"
+    stroke-width="24"
+    stroke-linecap="round"
+  />
+  <path
+    d="M303 189C291 174 273 166 252 166C216 166 192 186 192 213C192 240 213 251 256 259C299 267 320 280 320 308C320 335 294 350 255 350C228 350 206 340 194 326"
+    fill="none"
+    stroke="url(#pfIconSage)"
+    stroke-width="28"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
 </svg>
