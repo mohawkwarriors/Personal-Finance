@@ -21,6 +21,8 @@ import { BrandIcon } from './components/BrandIcon';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { ToastBanner, ToastItem } from './components/ToastBanner';
 import { MobileBottomNav } from './components/MobileBottomNav';
+import { MobilePullToRefresh } from './components/MobilePullToRefresh';
+import type { PullRefreshResult } from './hooks/usePullToRefresh';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { AccountDetailDrawer } from './components/AccountDetailDrawer';
 import { DesktopSidebar, SidebarTabBalanceMap } from './components/DesktopSidebar';
@@ -751,7 +753,14 @@ export default function App() {
     });
   }, [handleSelectTab]);
 
+  const mainContentRef = useRef<HTMLElement | null>(null);
+
+  const handleTouchCancel = useCallback(() => {
+    touchSwipeRef.current = { startX: null, startY: null, endX: null, endY: null };
+  }, []);
+
   const handleTouchStart = useCallback((e: React.TouchEvent) => {
+    touchSwipeRef.current = { startX: null, startY: null, endX: null, endY: null };
     const target = e.target as HTMLElement | null;
     if (
       target?.closest(
@@ -1265,11 +1274,19 @@ export default function App() {
   const [configError, setConfigError] = useState<string | null>(null);
   const [configSuccess, setConfigSuccess] = useState<string | null>(null);
 
+  const simpleFinStatusRef = useRef(simpleFinStatus);
+  simpleFinStatusRef.current = simpleFinStatus;
+
   const txFetchSeqRef = useRef(0);
   const syncTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const isMountedRef = useRef(true);
+  const syncInFlightRef = useRef<Promise<PullRefreshResult> | null>(null);
+  const pullRefreshInFlightRef = useRef<Promise<PullRefreshResult> | null>(null);
 
   useEffect(() => {
+    isMountedRef.current = true;
     return () => {
+      isMountedRef.current = false;
       syncTimersRef.current.forEach((t) => clearTimeout(t));
       syncTimersRef.current = [];
     };
@@ -1750,13 +1767,13 @@ export default function App() {
     }
   };
 
-  const fetchAccounts = useCallback(async () => {
+  const fetchAccountsWithStatus = useCallback(async (): Promise<boolean> => {
     try {
       const res = await fetch('/api/accounts', { headers: { 'Accept': 'application/json' } });
       const contentType = res.headers.get('content-type') || '';
       if (res.ok && contentType.includes('application/json')) {
         const data = await res.json();
-        if (Array.isArray(data)) {
+        if (isMountedRef.current && Array.isArray(data)) {
           const savedCustomNames = loadAccountCustomNames();
           const mapped = data.map((acc: any) => ({
             ...acc,
@@ -1764,39 +1781,62 @@ export default function App() {
           }));
           setAccounts(mapped);
         }
+        return true;
       }
+      return false;
     } catch (e) {
-      console.error('Failed to load accounts', e);
+      console.warn('Failed to load accounts', e);
+      return false;
     }
   }, []);
 
-  const fetchAccountSnapshots = async () => {
+  const fetchAccounts = useCallback(async () => {
+    await fetchAccountsWithStatus();
+  }, [fetchAccountsWithStatus]);
+
+  const fetchAccountSnapshotsWithStatus = useCallback(async (): Promise<boolean> => {
     try {
       const res = await fetch('/api/account-snapshots', { headers: { 'Accept': 'application/json' } });
       const contentType = res.headers.get('content-type') || '';
       if (res.ok && contentType.includes('application/json')) {
         const data = await res.json();
-        if (Array.isArray(data)) {
+        if (isMountedRef.current && Array.isArray(data)) {
           setAccountSnapshots(data);
         }
+        return true;
       }
+      return false;
     } catch (e) {
-      console.error('Failed to load account snapshots', e);
+      console.warn('Failed to load account snapshots', e);
+      return false;
     }
-  };
+  }, []);
 
-  const fetchSimpleFinStatus = async () => {
+  const fetchAccountSnapshots = useCallback(async () => {
+    await fetchAccountSnapshotsWithStatus();
+  }, [fetchAccountSnapshotsWithStatus]);
+
+  const fetchSimpleFinStatusWithStatus = useCallback(async (): Promise<boolean> => {
     try {
       const res = await fetch('/api/simplefin/status', { headers: { 'Accept': 'application/json' } });
       const contentType = res.headers.get('content-type') || '';
       if (res.ok && contentType.includes('application/json')) {
         const data = await res.json();
-        setSimpleFinStatus(data);
+        if (isMountedRef.current) {
+          setSimpleFinStatus(data);
+        }
+        return true;
       }
+      return false;
     } catch (e) {
       console.warn('Failed to load SimpleFIN status', e);
+      return false;
     }
-  };
+  }, []);
+
+  const fetchSimpleFinStatus = useCallback(async () => {
+    await fetchSimpleFinStatusWithStatus();
+  }, [fetchSimpleFinStatusWithStatus]);
 
   const handleSaveSimpleFin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -1810,7 +1850,7 @@ export default function App() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ tokenOrUrl: tokenInput.trim() }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (res.ok && data.success) {
         setConfigSuccess(data.message);
         setTokenInput('');
@@ -1827,7 +1867,7 @@ export default function App() {
     }
   };
 
-  const fetchTransactions = useCallback(async () => {
+  const fetchTransactionsWithStatus = useCallback(async (): Promise<boolean> => {
     const seq = ++txFetchSeqRef.current;
     try {
       const resPromise = fetch('/api/transactions', { headers: { 'Accept': 'application/json' } });
@@ -1835,53 +1875,203 @@ export default function App() {
 
       const res = await resPromise;
       const contentType = res.headers.get('content-type') || '';
-      if (seq !== txFetchSeqRef.current) return;
+      // Superseded by a newer in-flight fetch — not a failure
+      if (seq !== txFetchSeqRef.current) return true;
       if (res.ok && contentType.includes('application/json')) {
         const data = await res.json();
-        if (seq !== txFetchSeqRef.current) return;
-        if (Array.isArray(data)) {
+        if (seq !== txFetchSeqRef.current) return true;
+        if (isMountedRef.current && Array.isArray(data)) {
           setTransactions(data);
         }
+        return true;
       }
+      return false;
     } catch (e) {
       console.warn('Failed to fetch transactions', e);
+      return false;
     }
   }, [syncLocalRulesInBackground]);
 
-  const handleSync = async () => {
-    syncTimersRef.current.forEach((t) => clearTimeout(t));
-    syncTimersRef.current = [];
-    setIsSyncing(true);
-    setSyncFeedback(null);
-    try {
-      const res = await fetch('/api/sync', { method: 'POST' });
-      const data = await res.json();
-      if (res.ok && data.success) {
-        await fetchTransactions();
-        await fetchAccounts();
-        await fetchAccountSnapshots();
-        await fetchSimpleFinStatus();
-        setSyncFeedback({
-          message: 'Synced with SimpleFIN',
-          isError: false
-        });
-      } else {
-        setSyncFeedback({
-          message: data?.error || 'Sync failed',
-          isError: true
-        });
-      }
-    } catch (e) {
-      console.warn('Sync connection warning', e);
-      setSyncFeedback({
-        message: 'Sync connection error',
-        isError: true
-      });
-    } finally {
-      syncTimersRef.current.push(setTimeout(() => setIsSyncing(false), 1200));
-      syncTimersRef.current.push(setTimeout(() => setSyncFeedback(null), 4000));
+  const fetchTransactions = useCallback(async () => {
+    await fetchTransactionsWithStatus();
+  }, [fetchTransactionsWithStatus]);
+
+  const handleSync = useCallback(async (): Promise<PullRefreshResult> => {
+    if (syncInFlightRef.current) {
+      return syncInFlightRef.current;
     }
-  };
+
+    const run = (async (): Promise<PullRefreshResult> => {
+      syncTimersRef.current.forEach((t) => clearTimeout(t));
+      syncTimersRef.current = [];
+      if (isMountedRef.current) {
+        setIsSyncing(true);
+        setSyncFeedback(null);
+      }
+      const startedAt = Date.now();
+      let outcome: PullRefreshResult = { ok: false, message: 'Sync failed' };
+
+      try {
+        const res = await fetch('/api/sync', { method: 'POST' });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data?.success) {
+          const [txOk, accOk, snapOk, statusOk] = await Promise.all([
+            fetchTransactionsWithStatus(),
+            fetchAccountsWithStatus(),
+            fetchAccountSnapshotsWithStatus(),
+            fetchSimpleFinStatusWithStatus(),
+          ]);
+          const allRefreshed = txOk && accOk && snapOk && statusOk;
+          outcome = allRefreshed
+            ? { ok: true, message: 'Synced with SimpleFIN' }
+            : { ok: true, message: 'Synced · partial refresh' };
+          if (isMountedRef.current) {
+            setSyncFeedback({
+              message: outcome.message,
+              isError: false,
+            });
+          }
+        } else {
+          if (data?.mode === 'disconnected') {
+            void fetchSimpleFinStatusWithStatus();
+          }
+          const errMessage =
+            typeof data?.error === 'string' && data.error.trim().length > 0
+              ? data.error
+              : res.status === 429
+                ? 'Too many sync requests. Please wait a moment.'
+                : 'Sync failed';
+          outcome = { ok: false, message: errMessage };
+          if (isMountedRef.current) {
+            setSyncFeedback({
+              message: errMessage,
+              isError: true,
+            });
+          }
+        }
+      } catch (e) {
+        console.warn('Sync connection warning', e);
+        outcome = { ok: false, message: 'Sync connection error' };
+        if (isMountedRef.current) {
+          setSyncFeedback({
+            message: outcome.message,
+            isError: true,
+          });
+        }
+      } finally {
+        const elapsed = Date.now() - startedAt;
+        if (elapsed < 350) {
+          await new Promise<void>((resolve) => {
+            const t = setTimeout(resolve, 350 - elapsed);
+            syncTimersRef.current.push(t);
+          });
+        }
+        syncInFlightRef.current = null;
+        if (isMountedRef.current) {
+          setIsSyncing(false);
+          syncTimersRef.current.push(
+            setTimeout(() => {
+              if (isMountedRef.current) {
+                setSyncFeedback(null);
+              }
+            }, 4000)
+          );
+        }
+      }
+
+      return outcome;
+    })();
+
+    syncInFlightRef.current = run;
+    return run;
+  }, [
+    fetchTransactionsWithStatus,
+    fetchAccountsWithStatus,
+    fetchAccountSnapshotsWithStatus,
+    fetchSimpleFinStatusWithStatus,
+  ]);
+
+  const handleMobilePullRefresh = useCallback(async (): Promise<PullRefreshResult> => {
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      // OfflineIndicator already displays the persistent offline banner; avoid duplicate toast
+      return { ok: false, offline: true, message: 'Offline' };
+    }
+
+    if (pullRefreshInFlightRef.current) {
+      return pullRefreshInFlightRef.current;
+    }
+
+    const run = (async (): Promise<PullRefreshResult> => {
+      try {
+        const status = simpleFinStatusRef.current;
+        if (status?.connected && !status?.backfillInProgress) {
+          const outcome = await handleSync();
+          if (!outcome.ok) {
+            if (isMountedRef.current) {
+              pushToast(outcome.message, 'warning');
+            }
+            return {
+              ok: false,
+              message: 'Sync failed',
+            };
+          }
+          if (outcome.message.toLowerCase().includes('partial')) {
+            if (isMountedRef.current) {
+              pushToast('Synced with SimpleFIN, but some data failed to refresh', 'warning');
+            }
+            return {
+              ok: true,
+              message: 'Synced · partial refresh',
+            };
+          }
+          return {
+            ok: true,
+            message: 'Synced',
+          };
+        }
+
+        // Local-only / disconnected mode or server-side backfill already active: refresh all data in parallel
+        if (isMountedRef.current) {
+          setIsSyncing(true);
+        }
+        try {
+          const [txOk, accOk, snapOk, statusOk] = await Promise.all([
+            fetchTransactionsWithStatus(),
+            fetchAccountsWithStatus(),
+            fetchAccountSnapshotsWithStatus(),
+            fetchSimpleFinStatusWithStatus(),
+          ]);
+          const allOk = txOk && accOk && snapOk && statusOk;
+          if (!allOk) {
+            if (isMountedRef.current) {
+              pushToast('Unable to refresh data', 'warning');
+            }
+            return { ok: false, message: 'Refresh failed' };
+          }
+          return {
+            ok: true,
+            message: status?.backfillInProgress ? 'Refreshed · Backfill active' : 'Data refreshed',
+          };
+        } finally {
+          if (isMountedRef.current) {
+            setIsSyncing(false);
+          }
+        }
+      } finally {
+        pullRefreshInFlightRef.current = null;
+      }
+    })();
+
+    pullRefreshInFlightRef.current = run;
+    return run;
+  }, [
+    handleSync,
+    pushToast,
+    fetchTransactionsWithStatus,
+    fetchAccountsWithStatus,
+    fetchAccountSnapshotsWithStatus,
+    fetchSimpleFinStatusWithStatus,
+  ]);
 
   // If a server-side background 18M backfill is active (e.g. startup or post-setup), refresh transactions when it finishes
   useEffect(() => {
@@ -2839,6 +3029,7 @@ export default function App() {
       onTouchStart={handleTouchStart}
       onTouchMove={handleTouchMove}
       onTouchEnd={handleTouchEnd}
+      onTouchCancel={handleTouchCancel}
     >
       {/* Desktop Collapsible Grouped Sidebar (md+) */}
       <DesktopSidebar
@@ -2895,23 +3086,38 @@ export default function App() {
             <button
               type="button"
               onClick={handleOpenSimpleFinModal}
+              aria-haspopup="dialog"
+              aria-expanded={isConfigModalOpen}
               className="pf-pressable min-h-[44px] min-w-[44px] p-2 rounded-[6px] border border-[var(--pf-border)] bg-[var(--pf-surface)] text-[var(--pf-ink-sec)] transition-colors cursor-pointer flex items-center justify-center relative"
               title={
-                simpleFinStatus?.connected
-                  ? `Accounts · ${activeVisibleAccounts.length} ${activeVisibleAccounts.length === 1 ? 'account' : 'accounts'} · Synced ${headerSyncInfo.relative}`
-                  : `Accounts · ${activeVisibleAccounts.length} ${activeVisibleAccounts.length === 1 ? 'account' : 'accounts'} · Not connected`
+                isSyncing
+                  ? 'Syncing financial data…'
+                  : simpleFinStatus?.connected
+                    ? `Accounts · ${activeVisibleAccounts.length} ${activeVisibleAccounts.length === 1 ? 'account' : 'accounts'} · Synced ${headerSyncInfo.relative}`
+                    : `Accounts · ${activeVisibleAccounts.length} ${activeVisibleAccounts.length === 1 ? 'account' : 'accounts'} · Not connected`
               }
               aria-label={
-                simpleFinStatus?.connected
-                  ? `Accounts — ${activeVisibleAccounts.length} ${activeVisibleAccounts.length === 1 ? 'account' : 'accounts'}, Synced ${headerSyncInfo.relative}`
-                  : 'Accounts — Connect Bank'
+                isSyncing
+                  ? 'Accounts — Syncing financial data'
+                  : simpleFinStatus?.connected
+                    ? `Accounts — ${activeVisibleAccounts.length} ${activeVisibleAccounts.length === 1 ? 'account' : 'accounts'}, Synced ${headerSyncInfo.relative}`
+                    : 'Accounts — Connect Bank'
               }
             >
-              <ShieldCheck className="w-4 h-4" />
+              {isSyncing ? (
+                <RefreshCw className="w-4 h-4 text-[var(--pf-accent-ink)] animate-spin" aria-hidden="true" />
+              ) : (
+                <ShieldCheck className="w-4 h-4" aria-hidden="true" />
+              )}
               <span
+                aria-hidden="true"
                 className={clsx(
                   "absolute top-2 right-2 w-1.5 h-1.5 rounded-full",
-                  simpleFinStatus?.connected ? "bg-[var(--pf-pos)]" : "bg-[var(--pf-ochre)]"
+                  isSyncing
+                    ? "bg-[var(--pf-accent)] animate-pulse"
+                    : simpleFinStatus?.connected
+                      ? "bg-[var(--pf-pos)]"
+                      : "bg-[var(--pf-ochre)]"
                 )}
               />
             </button>
@@ -2919,6 +3125,7 @@ export default function App() {
             <button
               type="button"
               onClick={handleToggleEditModeCallback}
+              aria-pressed={isEditLayoutMode}
               className={clsx(
                 "pf-pressable min-h-[44px] min-w-[44px] p-2 rounded-[6px] border transition-colors cursor-pointer flex items-center justify-center",
                 isEditLayoutMode
@@ -2928,7 +3135,7 @@ export default function App() {
               title={isEditLayoutMode ? "Exit Edit Mode" : "Enter Edit Mode"}
               aria-label={isEditLayoutMode ? "Exit Edit Mode" : "Enter Edit Mode"}
             >
-              <Settings className={clsx("w-4 h-4 transition-transform duration-300", isEditLayoutMode && "rotate-90")} />
+              <Settings className={clsx("w-4 h-4 transition-transform duration-300", isEditLayoutMode && "rotate-90")} aria-hidden="true" />
             </button>
           </div>
         </div>
@@ -2936,7 +3143,17 @@ export default function App() {
 
       {/* Main Content Workspace Column */}
       <div className="flex-1 min-w-0 flex flex-col">
+        {isMobile && (
+          <MobilePullToRefresh
+            targetRef={mainContentRef}
+            enabled={!isBootstrapping && !isEditLayoutMode}
+            isSimpleFinConnected={Boolean(simpleFinStatus?.connected)}
+            onRefresh={handleMobilePullRefresh}
+            onPullEngage={handleTouchCancel}
+          />
+        )}
         <main
+          ref={mainContentRef}
           className="w-full max-w-[1320px] mx-auto px-3 sm:px-5 lg:px-7 py-3 sm:py-6 pb-24 md:pb-12"
         >
           {/* Unified Tab Page Header (Desktop & Mobile) */}

@@ -13,6 +13,11 @@ const activeModalStack: ModalStackEntry[] = [];
 let savedBodyOverflow: string | null = null;
 let globalListenerBound = false;
 
+/** Returns true whenever any modal or drawer managed by useModalBehavior is currently open. */
+export function hasOpenModal(): boolean {
+  return activeModalStack.length > 0;
+}
+
 const FOCUSABLE_SELECTOR =
   'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
