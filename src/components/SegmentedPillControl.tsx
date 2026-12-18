@@ -8,9 +8,12 @@ export interface SegmentedPillOption<T extends string> {
   label: React.ReactNode;
   /** Optional compact label shown on narrow containers / mobile (e.g. "1M" vs "Live (1M)") */
   shortLabel?: React.ReactNode;
+  /** Optional class applied to the label span (e.g. "hidden @card-wide:inline" for icon-only narrow mode) */
+  labelClassName?: string;
   /** Optional leading icon rendered inside the segment */
   icon?: React.ReactNode;
   title?: string;
+  ariaLabel?: string;
   disabled?: boolean;
 }
 
@@ -126,6 +129,8 @@ function SegmentedPillControlInner<T extends string>({
       {options.map((opt) => {
         const isActive = opt.id === value;
         const hasShortLabel = opt.shortLabel !== undefined;
+        const isPrimitiveLabel = typeof opt.label === 'string' || typeof opt.label === 'number';
+        const isPrimitiveShort = typeof opt.shortLabel === 'string' || typeof opt.shortLabel === 'number';
         return (
           <button
             key={opt.id}
@@ -136,6 +141,7 @@ function SegmentedPillControlInner<T extends string>({
             type="button"
             disabled={opt.disabled}
             aria-pressed={isActive}
+            aria-label={opt.ariaLabel}
             title={opt.title}
             onClick={() => onChange(opt.id)}
             className={clsx(
@@ -149,11 +155,34 @@ function SegmentedPillControlInner<T extends string>({
             {opt.icon && <span className="inline-flex items-center shrink-0">{opt.icon}</span>}
             {hasShortLabel ? (
               <>
-                <span className="relative z-10 @card-std:hidden">{opt.shortLabel}</span>
-                <span className="relative z-10 hidden @card-std:inline">{opt.label}</span>
+                <span
+                  className={clsx(
+                    'relative z-10 @card-std:hidden',
+                    !isPrimitiveShort && 'inline-flex items-center gap-1'
+                  )}
+                >
+                  {opt.shortLabel}
+                </span>
+                <span
+                  className={clsx(
+                    'relative z-10 hidden',
+                    isPrimitiveLabel ? '@card-std:inline' : '@card-std:inline-flex items-center gap-1',
+                    opt.labelClassName
+                  )}
+                >
+                  {opt.label}
+                </span>
               </>
             ) : (
-              <span className="relative z-10">{opt.label}</span>
+              <span
+                className={clsx(
+                  'relative z-10',
+                  !isPrimitiveLabel && 'inline-flex items-center gap-1',
+                  opt.labelClassName
+                )}
+              >
+                {opt.label}
+              </span>
             )}
           </button>
         );
@@ -219,7 +248,11 @@ export const GraphToggleChip: React.FC<GraphToggleChipProps> = React.memo(functi
       )}
     >
       {icon && <span className="inline-flex items-center shrink-0">{icon}</span>}
-      {children}
+      {typeof children === 'string' || typeof children === 'number' ? (
+        <span>{children}</span>
+      ) : (
+        children
+      )}
     </button>
   );
 });

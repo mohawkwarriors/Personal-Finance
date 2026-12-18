@@ -509,7 +509,9 @@ export const CARD_DESIGN_RULES = {
    *   path radius jumps; all donut centers (including Zakat) apply `.pf-donut-center-*` protection.
    * - `forbidChartSvgFocusBox: true`: Recharts `<PieChart>` disables the polar SVG focus wrapper
    *   (`accessibilityLayer={false}` + `rootTabIndex={-1}` on `<Pie>`) and CSS suppresses UA focus
-   *   rectangles (`.recharts-surface:focus`) so tapping or clicking a pie slice never draws a box.
+   *   rectangles globally across ALL charts (`.recharts-surface:focus`, `.recharts-wrapper *:focus`,
+   *   Recharts v3 `recharts-zIndex-layer_*` `<g>` portals, and SVG graphics) so tapping or scrubbing
+   *   any chart never draws a focus box.
    * - `pieClickMatchesDesktopHover: true`: All pie/donut charts use `usePieSliceInteraction` so
    *   touch taps and desktop clicks highlight/unhighlight slices identically to desktop hover without
    *   synthesized touch `mouseenter` + `click` self-cancellation, dismissing on outside tap.

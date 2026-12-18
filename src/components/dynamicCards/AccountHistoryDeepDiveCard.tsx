@@ -487,10 +487,10 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
       style={{ maxWidth: isH2 ? 180 : CARD_DESIGN_RULES.graphControls.maxInlineSelectWidthPx }}
       className={clsx(
         "inline-flex items-center gap-1.5 rounded-full bg-[var(--pf-surface-alt)] hover:bg-[var(--pf-surface-alt)]/80 border border-[var(--pf-border)] hover:border-[var(--pf-border-strong)] text-[var(--pf-ink)] font-medium transition-colors cursor-pointer min-w-0 max-w-full",
-        isH2 ? "h-6 px-2.5 text-[11px]" : "h-7 px-3 text-xs"
+        isH2 ? "h-7 sm:h-6 px-2.5 text-[11px]" : "h-7 px-3 text-xs"
       )}
     >
-      <span className="truncate">{accountTriggerLabel}</span>
+      <span className="truncate leading-snug">{accountTriggerLabel}</span>
       <ChevronDown
         className={clsx(
           "w-3.5 h-3.5 text-[var(--pf-ink-muted)] shrink-0 transition-transform duration-150",

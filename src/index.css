@@ -399,22 +399,61 @@ th,
   }
 }
 
-/* Optical text alignment: strip vertical half-leading ghost space inside badges, pills & buttons */
+/* Optical text alignment: strip vertical half-leading ghost space inside text-only badges, pills & buttons
+   (exclude wrapper spans containing SVGs/flex containers so taller children never overflow upward,
+    and exclude .truncate / overflow-hidden elements so descenders like g/y/p/q are never clipped at the baseline) */
 @supports (text-box: trim-both cap alphabetic) {
-  button,
-  button > span,
-  .ui-trim,
-  span.rounded-full[class*="px-"],
-  span.rounded[class*="px-"],
-  span.rounded-md[class*="px-"] {
+  button:not(.truncate):not([class*="overflow-hidden"]),
+  button > span:not(.truncate):not([class*="overflow-hidden"]):not(:has(svg, [class*="flex"])),
+  .ui-trim:not(.truncate):not([class*="overflow-hidden"]),
+  span.rounded-full[class*="px-"]:not(.truncate):not([class*="overflow-hidden"]),
+  span.rounded[class*="px-"]:not(.truncate):not([class*="overflow-hidden"]),
+  span.rounded-md[class*="px-"]:not(.truncate):not([class*="overflow-hidden"]) {
     text-box: trim-both cap alphabetic;
   }
+}
+
+/* Clean pointer/touch interaction: suppress UA focus rectangles & mobile tap flashes on buttons/controls,
+   while preserving Nordic Cobalt :focus-visible rings for keyboard navigation */
+button,
+a,
+[role="button"],
+[role="option"],
+[role="tab"],
+[tabindex] {
+  -webkit-tap-highlight-color: transparent;
+}
+
+button:focus:not(:focus-visible),
+a:focus:not(:focus-visible),
+[role="button"]:focus:not(:focus-visible),
+[role="option"]:focus:not(:focus-visible),
+[role="tab"]:focus:not(:focus-visible),
+[tabindex="-1"]:focus,
+[tabindex="-1"]:focus-visible {
+  outline: none !important;
 }
 
 /* Accessible keyboard focus indicator (Nordic Cobalt) */
 :focus-visible {
   outline: 2px solid var(--pf-accent);
   outline-offset: 2px;
+}
+
+/* On coarse-pointer touch devices, never leave sticky focus rings on tapped buttons/pills/tabs */
+@media (hover: none) and (pointer: coarse) {
+  button:focus,
+  button:focus-visible,
+  a:focus,
+  a:focus-visible,
+  [role="button"]:focus,
+  [role="button"]:focus-visible,
+  [role="option"]:focus,
+  [role="option"]:focus-visible,
+  [role="tab"]:focus,
+  [role="tab"]:focus-visible {
+    outline: none !important;
+  }
 }
 
 /* =========================================================================
@@ -1650,6 +1689,7 @@ html[data-motion="reduced"]::view-transition-new(root) {
 .pf-nudge-right,
 .pf-nudge-diag {
   display: inline-flex;
+  align-items: center;
   transition: transform var(--pf-dur-micro) var(--pf-ease-expressive),
               color var(--pf-dur-micro) ease,
               opacity var(--pf-dur-micro) ease;
@@ -1685,10 +1725,21 @@ html[data-motion="reduced"] .pf-check-draw {
 .recharts-pie-sector {
   overflow: visible;
 }
-/* Suppress UA focus rectangle around Recharts SVG surfaces & pie slices on click/tap */
+/* Suppress UA focus rectangles & touch tap highlights across ALL Recharts charts
+   (including Recharts v3 internal <g tabindex="-1" class="recharts-zIndex-layer_*"> portals,
+    tooltip wrappers, AreaChart/BarChart/ComposedChart/LineChart/PieChart surfaces) & SVG graphics */
+.recharts-responsive-container,
+.recharts-responsive-container:focus,
+.recharts-responsive-container:focus-visible,
+.recharts-responsive-container *,
+.recharts-responsive-container *:focus,
+.recharts-responsive-container *:focus-visible,
 .recharts-wrapper,
 .recharts-wrapper:focus,
 .recharts-wrapper:focus-visible,
+.recharts-wrapper *,
+.recharts-wrapper *:focus,
+.recharts-wrapper *:focus-visible,
 .recharts-surface,
 .recharts-surface:focus,
 .recharts-surface:focus-visible,
@@ -1701,7 +1752,11 @@ html[data-motion="reduced"] .pf-check-draw {
 .recharts-sector:focus,
 .recharts-sector:focus-visible,
 .pf-donut-slice:focus,
-.pf-donut-slice:focus-visible {
+.pf-donut-slice:focus-visible,
+svg:focus,
+svg:focus-visible,
+svg *:focus,
+svg *:focus-visible {
   outline: none !important;
   -webkit-tap-highlight-color: transparent;
 }

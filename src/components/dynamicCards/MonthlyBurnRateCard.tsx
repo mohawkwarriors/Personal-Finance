@@ -349,22 +349,18 @@ export const MonthlyBurnRateCard: React.FC<MonthlyBurnRateCardProps> = React.mem
         {
           id: 'breakdown' as const,
           title: 'Category donut breakdown',
-          label: (
-            <span className="inline-flex items-center gap-1" aria-label="Breakdown">
-              <PieChart className="w-3 h-3 shrink-0" aria-hidden="true" />
-              <span className="hidden @card-wide:inline">Breakdown</span>
-            </span>
-          ),
+          ariaLabel: 'Breakdown',
+          icon: <PieChart className="w-3 h-3 shrink-0" aria-hidden="true" />,
+          label: 'Breakdown',
+          labelClassName: 'hidden @card-wide:inline',
         },
         {
           id: 'trend' as const,
           title: 'Monthly burn trend',
-          label: (
-            <span className="inline-flex items-center gap-1" aria-label="Trend">
-              <TrendingUp className="w-3 h-3 shrink-0" aria-hidden="true" />
-              <span className="hidden @card-wide:inline">Trend</span>
-            </span>
-          ),
+          ariaLabel: 'Trend',
+          icon: <TrendingUp className="w-3 h-3 shrink-0" aria-hidden="true" />,
+          label: 'Trend',
+          labelClassName: 'hidden @card-wide:inline',
         },
       ],
       []

@@ -1216,12 +1216,16 @@ const pieClickMatchesDesktopHover = /pieClickMatchesDesktopHover:\s*true/.test(r
 if (forbidChartSvgFocusBox) {
   const indexCssPath = path.join(ROOT, 'src', 'index.css');
   const indexCssSrc = fs.readFileSync(indexCssPath, 'utf8');
-  if (!indexCssSrc.includes('.recharts-surface:focus') || !/outline:\s*none\s*!important/.test(indexCssSrc)) {
+  if (
+    !indexCssSrc.includes('.recharts-surface:focus') ||
+    !indexCssSrc.includes('.recharts-wrapper *:focus') ||
+    !/outline:\s*none\s*!important/.test(indexCssSrc)
+  ) {
     addViolation(
       indexCssPath,
       1,
       'PIE_NO_SVG_FOCUS_BOX',
-      'src/index.css must suppress UA focus rectangles on .recharts-surface:focus with outline: none !important.'
+      'src/index.css must suppress UA focus rectangles on .recharts-surface:focus and .recharts-wrapper *:focus (Recharts v3 zIndex portal layers) with outline: none !important.'
     );
   }
 
