@@ -155,6 +155,7 @@ function isGraphicOrChartCard(cardId: string, height: CardHeight): boolean {
       cardId === 'inv_dividend_calendar' ||
       cardId === 'nw_liquid_vs_illiquid_ratio' ||
       cardId === 'spend_50_30_20_diagnostic' ||
+      cardId === 'spend_obligations_tracker' ||
       cardId === 'income_streams_diversification' ||
       cardId === 'income_paycheck_splitter' ||
       cardId === 'goals_goal_breakdown')

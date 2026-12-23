@@ -10,9 +10,12 @@ import { CARD_DESIGN_RULES, UNIFIED_BAR_RADIUS_TUPLE } from '../../cardDesignRul
 import { CardIconBadge, CardMetricStrip, CardProgressBar, CardSegmentedBar, UNIFIED_CHART_GRID_PROPS } from '../cards/CardPrimitives';
 import { CardCategoryBreakdown, CategoryBreakdownItem } from '../cards/CardCategoryBreakdown';
 import { cleanTransactionName, isTrueIncomeTransaction, isEligibleSpendTransaction, resolveTransactionCategory, calculateTrailingYearMonthlyBurn } from '../../lib/transactionUtils';
-import { getAccountCategory, getRealBankAssets } from '../../lib/accountClassification';
+import { getAccountCategory, getRealBankAssets, type AccountClassificationMap } from '../../lib/accountClassification';
+import { calculateRentalMetrics, loadRentalProperties } from '../../lib/rentalStorage';
 import { ChartColorPicker, useChartColor } from '../../lib/chartColorUtils';
 import { CurrencyDisplay } from '../CurrencyDisplay';
+
+const DEFAULT_DEMO_RENTAL_ADDRESS = '742 Evergreen Terrace, Unit A & B';
 
 interface CardProps {
   cardHeight: CardHeight;
@@ -30,6 +33,8 @@ interface CardProps {
   };
   accounts?: any[];
   transactions?: any[];
+  classifications?: AccountClassificationMap;
+  rentalProperties?: any[];
   isSimpleFinConnected?: boolean;
   totalSpending?: number;
 }
@@ -858,25 +863,103 @@ export const IncomeDiversificationCard: React.FC<CardProps> = ({
   THEME,
   accounts = [],
   transactions = [],
+  classifications,
+  rentalProperties,
   isSimpleFinConnected = false,
 }) => {
   const padding = getCardPadding(cardHeight, layoutDensity);
   const isH1 = cardHeight === 1;
 
-  const inflows = transactions.filter(t => isTrueIncomeTransaction(t, accounts));
-  const passiveTxs = inflows.filter(t => {
-    const d = (t.description || '').toLowerCase();
-    return d.includes('dividend') || d.includes('interest') || d.includes('yield');
-  });
+  const isPassiveIncome = (t: any): boolean => {
+    const d = String(t?.description || t?.name || '').toLowerCase();
+    const c = String(t?.category || '').toLowerCase();
+    return (
+      d.includes('dividend') ||
+      d.includes('interest') ||
+      d.includes('yield') ||
+      c === 'dividend' ||
+      c === 'dividends' ||
+      c === 'interest'
+    );
+  };
 
-  const totalInflow = inflows.reduce((sum, t) => sum + Number(t.amount), 0);
-  const distinctInflowMonths = Math.max(1, new Set(inflows.map(t => (t.date || '').slice(0, 7)).filter(Boolean)).size);
+  const isBankRentalIncome = (t: any): boolean => {
+    const d = String(t?.description || t?.name || '').toLowerCase();
+    const c = String(t?.category || '').toLowerCase();
+    return d.includes('rental income') || d.includes('tenant rent') || c === 'rental income';
+  };
+
+  const inflows = transactions.filter((t) =>
+    isTrueIncomeTransaction(t, accounts, classifications, transactions)
+  );
+
+  let bankSalaryTotal = 0;
+  let bankRentalTotal = 0;
+  let passiveTotal = 0;
+
+  for (const t of inflows) {
+    const amt = Number(t.amount) || 0;
+    if (amt <= 0) continue;
+    if (isPassiveIncome(t)) {
+      passiveTotal += amt;
+    } else if (isBankRentalIncome(t)) {
+      bankRentalTotal += amt;
+    } else {
+      bankSalaryTotal += amt;
+    }
+  }
+
+  const distinctInflowMonths = Math.max(
+    1,
+    new Set(inflows.map((t) => String(t.date || '').slice(0, 7)).filter(Boolean)).size
+  );
+
+  const rentalPropsList = (
+    rentalProperties !== undefined ? rentalProperties : loadRentalProperties()
+  ).filter((prop: any) => prop && prop.address !== DEFAULT_DEMO_RENTAL_ADDRESS);
+
+  const configuredRentalMonthlyIncome = rentalPropsList.reduce(
+    (sum: number, prop: any) => sum + calculateRentalMetrics(prop).grossMonthlyRent,
+    0
+  );
+
+  // Deduplicate bank rental deposits against Rental Properties module over the same month window
+  const configuredRentalWindowTotal = configuredRentalMonthlyIncome * distinctInflowMonths;
+  const effectiveRentalTotal = Math.max(configuredRentalWindowTotal, bankRentalTotal);
+  const usesConfiguredRental = configuredRentalWindowTotal > bankRentalTotal;
+
+  const activeSalary = Math.max(0, bankSalaryTotal);
+  const totalInflow = activeSalary + effectiveRentalTotal + passiveTotal;
   const annualizedInflow = (totalInflow / distinctInflowMonths) * 12;
-  const passiveTotal = passiveTxs.reduce((sum, t) => sum + Number(t.amount), 0);
-  const activeSalary = Math.max(0, totalInflow - passiveTotal);
 
-  const salaryPct = totalInflow > 0 ? Math.round((activeSalary / totalInflow) * 100) : (isSimpleFinConnected ? 0 : 93.5);
-  const passivePct = totalInflow > 0 ? Math.round((passiveTotal / totalInflow) * 100) : (isSimpleFinConnected ? 0 : 6.5);
+  const hasAnyIncome = totalInflow > 0;
+  const salaryPct = hasAnyIncome ? Math.round((activeSalary / totalInflow) * 100) : (isSimpleFinConnected ? 0 : 93.5);
+  const rentalPct = hasAnyIncome ? Math.round((effectiveRentalTotal / totalInflow) * 100) : 0;
+  const passivePct = hasAnyIncome ? Math.round((passiveTotal / totalInflow) * 100) : (isSimpleFinConnected ? 0 : 6.5);
+
+  const incomeItems: CategoryBreakdownItem[] = [
+    {
+      id: 'salary',
+      label: 'Salary',
+      value: activeSalary,
+      color: '#64B88E',
+      formattedValue: `$${Math.round(activeSalary).toLocaleString()}`,
+    },
+    {
+      id: 'rental',
+      label: 'Rental',
+      value: effectiveRentalTotal,
+      color: 'var(--pf-ochre)',
+      formattedValue: `$${Math.round(effectiveRentalTotal).toLocaleString()}`,
+    },
+    {
+      id: 'passive',
+      label: 'Passive',
+      value: passiveTotal,
+      color: '#5C9CE6',
+      formattedValue: `$${Math.round(passiveTotal).toLocaleString()}`,
+    },
+  ].filter((c) => c.value > 0);
 
   return (
     <div className={clsx("w-full h-full flex flex-col justify-between select-text min-w-0", padding)}>
@@ -888,7 +971,14 @@ export const IncomeDiversificationCard: React.FC<CardProps> = ({
           <h2 className={getCardHeaderTitleClass(cardHeight)}>Income Diversification</h2>
         </div>
         <span className="text-[10px] font-semibold px-1.5 @card-std:px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 shrink-0 whitespace-nowrap">
-          {isSimpleFinConnected ? `${inflows.length} Inflows` : '2 Streams'}
+          {isSimpleFinConnected ? (
+            <>
+              {inflows.length} Inflows
+              {usesConfiguredRental && <span className="hidden @card-std:inline"> + Rent</span>}
+            </>
+          ) : (
+            `${incomeItems.length || 2} Streams`
+          )}
         </span>
       </div>
 
@@ -898,55 +988,38 @@ export const IncomeDiversificationCard: React.FC<CardProps> = ({
             size="micro"
             items={[
               { id: 'salary', pct: salaryPct, color: '#64B88E' },
+              { id: 'rental', pct: rentalPct, color: 'var(--pf-ochre)' },
               { id: 'passive', pct: passivePct, color: '#5C9CE6' },
             ]}
             ariaLabel="Income diversification"
           />
           <div className="flex justify-between gap-2 text-[10px] text-[var(--pf-ink-muted)] min-w-0">
             <span className="text-[var(--pf-pos-ink)] truncate">Salary ({salaryPct}%)</span>
+            {rentalPct > 0 && (
+              <span className="text-[var(--pf-ochre)] shrink-0">Rental ({rentalPct}%)</span>
+            )}
             <span className="text-[var(--pf-accent-ink)] shrink-0">Passive ({passivePct}%)</span>
           </div>
         </div>
       )}
 
-      {!isH1 && (() => {
-        const incomeItems: CategoryBreakdownItem[] = [
-          {
-            id: 'salary',
-            label: 'Salary',
-            value: activeSalary,
-            color: '#64B88E',
-            formattedValue: `$${Math.round(activeSalary).toLocaleString()}`,
-          },
-          {
-            id: 'passive',
-            label: 'Passive',
-            value: passiveTotal,
-            color: '#5C9CE6',
-            formattedValue: `$${Math.round(passiveTotal).toLocaleString()}`,
-          },
-        ].filter((c) => c.value > 0);
-
-        if (incomeItems.length === 0) {
-          return (
-            <div className="my-auto text-center text-xs text-[var(--pf-ink-muted)] py-2">
-              No income streams recorded yet
-            </div>
-          );
-        }
-
-        return (
+      {!isH1 && (
+        incomeItems.length === 0 ? (
+          <div className="my-auto text-center text-xs text-[var(--pf-ink-muted)] py-2">
+            No income streams recorded yet
+          </div>
+        ) : (
           <CardCategoryBreakdown
             items={incomeItems}
             height={cardHeight}
             width={cardWidth}
             density={layoutDensity}
             centerLabel="Income Mix"
-            centerSublabel={`${incomeItems.length} Streams`}
+            centerSublabel={`${incomeItems.length} ${incomeItems.length === 1 ? 'Stream' : 'Streams'}`}
             className={cardHeight >= 3 && incomeItems.length > 1 ? "mt-1" : "my-auto"}
           />
-        );
-      })()}
+        )
+      )}
 
       {!isH1 && (
         <div className="pt-1.5 border-t border-[#27272A]/80 text-[11px] text-[#A1A1AA] flex items-center justify-between gap-2 shrink-0 min-w-0">

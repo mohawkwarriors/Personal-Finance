@@ -475,11 +475,15 @@ export const CARD_DESIGN_RULES = {
    * - `enableLegendSpotlight: true`: Clicking any category in the colored-dot bottom legend
    *   ghosts the total bar (`var(--pf-bar-ghost)`) and spotlights only that category's monthly spend.
    * - `averageLineStroke: 'var(--pf-neg)'`: Matches the Nordic muted rose tone of the card's header controls.
+   * - `obligationCategories`: Non-discretionary obligations (Taxes, Charity/Zakat) excluded from
+   *   `Monthly Spending Trend` so lump-sum tax/giving payments don't distort lifestyle spend scale
+   *   or averages, and surfaced instead inside the dedicated `ObligationsCard` (`spend_obligations_tracker`).
    */
   spendingTrendChart: {
     perMonthTopCategories: true,
     topCategoryCount: 3,
     excludedTopCategories: ['Other'] as readonly string[],
+    obligationCategories: ['Taxes', 'Charity', 'Zakat'] as readonly string[],
     barRadiusPx: 3.5,
     segmentGapPx: 3,
     isolateHoveredMonth: true,

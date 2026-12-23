@@ -154,6 +154,9 @@ const MicroTransactionsRadarCard = lazyNamed(loadAwareness, 'MicroTransactionsRa
 const SinkingFundsPlannerCard = lazyNamed(loadAwareness, 'SinkingFundsPlannerCard');
 const WeekendVelocityMeterCard = lazyNamed(loadAwareness, 'WeekendVelocityMeterCard');
 
+const loadObligations = () => import('./dynamicCards/ObligationsCard');
+const ObligationsCard = lazyNamed(loadObligations, 'ObligationsCard');
+
 const loadRentalCards = () => import('./dynamicCards/RentalPropertyCards');
 const RentalPropertyOverviewCard = lazyNamed(loadRentalCards, 'RentalPropertyOverviewCard');
 const RentalCashflowPnlCard = lazyNamed(loadRentalCards, 'RentalCashflowPnlCard');
@@ -617,21 +620,24 @@ const SpendTrendOverlaysCard: React.FC<{
     const {
       topCategoryCount,
       excludedTopCategories,
+      obligationCategories,
       otherSegmentFill,
     } = CARD_DESIGN_RULES.spendingTrendChart;
     const excludedSet = new Set<string>(excludedTopCategories);
+    const obligationSet = new Set<string>(obligationCategories);
     const totalsByCat: Record<string, number> = {};
 
-    // Pass 1: Normalize per-month category maps and aggregate totals across timeframe
+    // Pass 1: Normalize per-month category maps (excluding non-discretionary obligations) and aggregate totals
     const normalizedMonths = (props.filteredSpendingMonthlyData || []).map((d: any) => {
       const rawCatMap: Record<string, number> = d.categories || {};
+      const hasCategoryBreakdown = Object.keys(rawCatMap).length > 0;
       const entries = Object.entries(rawCatMap)
-        .filter(([, amt]) => Number(amt) > 0.01)
+        .filter(([cat, amt]) => Number(amt) > 0.01 && !obligationSet.has(cat))
         .sort((a, b) => Number(b[1]) - Number(a[1]) || a[0].localeCompare(b[0]));
 
-      // Fallback when mock/legacy data only provides scalar `current` without category map
+      // Fallback only when mock/legacy data provides scalar `current` without any category map
       const effectiveEntries: Array<[string, number]> =
-        entries.length > 0
+        hasCategoryBreakdown
           ? entries.map(([cat, amt]) => [cat, Number(amt)])
           : Number(d.current) > 0.01
             ? [['Other', Number(d.current)]]
@@ -652,7 +658,7 @@ const SpendTrendOverlaysCard: React.FC<{
 
       return {
         raw: d,
-        monthTotal: monthTotal > 0 ? monthTotal : Number(d.current) || 0,
+        monthTotal: hasCategoryBreakdown ? monthTotal : (monthTotal > 0 ? monthTotal : Number(d.current) || 0),
         categoryMap,
         rankedCategories,
       };
@@ -789,12 +795,20 @@ const SpendTrendOverlaysCard: React.FC<{
       ),
     [props.spendingHistoryProfile]
   );
+  const coreTotalInWindow = React.useMemo(
+    () => stackedData.reduce((sum: number, row: any) => sum + (Number(row.current) || 0), 0),
+    [stackedData]
+  );
+  const coreAvgMonthlySpend = coreTotalInWindow / monthCount;
+  const coreCurrentMonthSpend =
+    stackedData.length > 0 ? Number(stackedData[stackedData.length - 1]?.current) || 0 : 0;
+
   const spotlightTotal = spotlightCategory ? categoryTotals[spotlightCategory] || 0 : 0;
-  const spotlightAvg = spotlightCategory ? spotlightTotal / monthCount : props.avgMonthlySpend;
+  const spotlightAvg = spotlightCategory ? spotlightTotal / monthCount : coreAvgMonthlySpend;
   const spotlightColor = spotlightCategory
     ? categoryColorMap[spotlightCategory] || CARD_DESIGN_RULES.spendingTrendChart.averageLineStroke
     : CARD_DESIGN_RULES.spendingTrendChart.averageLineStroke;
-  const activeReferenceAvg = spotlightCategory ? spotlightAvg : props.avgMonthlySpend;
+  const activeReferenceAvg = spotlightCategory ? spotlightAvg : coreAvgMonthlySpend;
 
   return (
     <div className={clsx("w-full h-full flex flex-col justify-between select-text min-w-0", padding)}>
@@ -899,7 +913,7 @@ const SpendTrendOverlaysCard: React.FC<{
             >
               <span className="inline-flex items-baseline min-w-0 shrink-0">
                 <CurrencyDisplay
-                  value={Math.round(props.avgMonthlySpend)}
+                  value={Math.round(coreAvgMonthlySpend)}
                   showCents={false}
                   animate
                   className={clsx(getKpiHeroSizeClass(cardHeight), "font-semibold text-[var(--pf-ink)] leading-none")}
@@ -907,7 +921,7 @@ const SpendTrendOverlaysCard: React.FC<{
                 <span className="text-xs font-medium text-[var(--pf-ink-muted)] ml-0.5 leading-none">/mo</span>
               </span>
               <span className="text-[11px] sm:text-xs font-medium text-[var(--pf-ink-muted)] truncate leading-none">
-                avg monthly spend
+                avg spend<span className="hidden @card-std:inline"> · excl. taxes &amp; giving</span>
               </span>
             </div>
           )
@@ -922,12 +936,12 @@ const SpendTrendOverlaysCard: React.FC<{
           items={[
             {
               label: 'Current',
-              value: `$${Math.round(props.totalSpending).toLocaleString()}`,
+              value: `$${Math.round(coreCurrentMonthSpend).toLocaleString()}`,
               valueClassName: 'text-[var(--pf-ink)]',
             },
             {
               label: 'Mo Avg',
-              value: `$${Math.round(props.avgMonthlySpend).toLocaleString()}`,
+              value: `$${Math.round(coreAvgMonthlySpend).toLocaleString()}`,
               valueClassName: 'text-[var(--pf-ink)]',
             },
             {
@@ -975,7 +989,7 @@ const SpendTrendOverlaysCard: React.FC<{
                     (dataMax: number) => {
                       const safeMax = Math.max(
                         Number.isFinite(dataMax) ? dataMax : 0,
-                        Number.isFinite(props.avgMonthlySpend) ? props.avgMonthlySpend : 0
+                        Number.isFinite(coreAvgMonthlySpend) ? coreAvgMonthlySpend : 0
                       );
                       return Math.max(100, Math.ceil((safeMax * 1.2) / 100) * 100);
                     },
@@ -4487,6 +4501,23 @@ export function renderCardComponent(
       );
     }
 
+    case 'spend_obligations_tracker': {
+      return (
+        <ObligationsCard
+          key="spend_obligations_tracker"
+          cardHeight={cardHeight}
+          cardWidth={cardWidth}
+          layoutDensity={props.layoutDensity}
+          title={props.customTitles?.spend_obligations_tracker}
+          filteredSpendingMonthlyData={props.filteredSpendingMonthlyData}
+          spendingTimeframe={props.spendingTimeframe}
+          setSpendingTimeframe={props.setSpendingTimeframe}
+          spendingHistoryProfile={props.spendingHistoryProfile}
+          transactions={props.transactions}
+        />
+      );
+    }
+
     case 'spend_credit_card_snapshot': {
       const card = props.currentCard;
       const ccTitle = getTitle('spend_credit_card_snapshot', 'Credit Cards Snapshot');
@@ -5437,6 +5468,8 @@ export function renderCardComponent(
           THEME={THEME}
           accounts={props.accounts}
           transactions={props.transactions}
+          classifications={classifications}
+          rentalProperties={rentalPropsList}
           isSimpleFinConnected={props.isSimpleFinConnected}
         />
       );
