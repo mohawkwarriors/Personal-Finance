@@ -83,9 +83,12 @@ function cardBodyUsesEditMode(cardId: string): boolean {
     cardId === 'ov_stat_retirement' ||
     cardId === 'ret_stat_total_balance' ||
     cardId === 'ov_budget_pacing_meter' ||
+    cardId === 'nw_monthly_trend' ||
     cardId === 'nw_projection_10yr' ||
     cardId === 'nw_assets_liabilities_history' ||
     cardId === 'cash_monthly_trend' ||
+    cardId === 'cash_runway_emergency_fund' ||
+    cardId === 'ov_runway_emergency_fund' ||
     cardId === 'inv_portfolio_trend' ||
     cardId === 'inv_dividend_calendar' ||
     cardId === 'ret_portfolio_trend' ||
@@ -120,6 +123,7 @@ function isGraphicOrChartCard(cardId: string, height: CardHeight): boolean {
     cardId === 'ov_stat_retirement' ||
     cardId === 'ret_stat_total_balance' ||
     cardId === 'ret_stat_total_nest_egg' ||
+    cardId === 'nw_monthly_trend' ||
     cardId === 'nw_projection_10yr' ||
     cardId === 'nw_assets_liabilities_history' ||
     cardId === 'cash_monthly_trend' ||

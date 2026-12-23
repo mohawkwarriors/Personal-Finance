@@ -131,6 +131,7 @@ const NetWorthProjectionCard = lazyNamed(loadAssetsLiab, 'NetWorthProjectionCard
 const loadTrendCharts = () => import('./dynamicCards/TrendChartCards');
 const AssetsLiabilitiesHistoryCard = lazyNamed(loadTrendCharts, 'AssetsLiabilitiesHistoryCard');
 const CashMonthlyTrendCard = lazyNamed(loadTrendCharts, 'CashMonthlyTrendCard');
+const NetWorthMonthlyTrendCard = lazyNamed(loadTrendCharts, 'NetWorthMonthlyTrendCard');
 const InvestPortfolioTrendCard = lazyNamed(loadTrendCharts, 'InvestPortfolioTrendCard');
 const RetirementMonthlyTrendCard = lazyNamed(loadTrendCharts, 'RetirementMonthlyTrendCard');
 const RetirementProjectionCard = lazyNamed(loadTrendCharts, 'RetirementProjectionCard');
@@ -3779,6 +3780,31 @@ export function renderCardComponent(
       );
     }
 
+    case 'nw_monthly_trend': {
+      return (
+        <NetWorthMonthlyTrendCard
+          key="nw_monthly_trend"
+          cardHeight={cardHeight}
+          cardWidth={cardWidth}
+          layoutDensity={props.layoutDensity}
+          THEME={THEME}
+          accountsList={accountsList}
+          classifications={classifications}
+          ownership={ownership}
+          isSimpleFinConnected={isSimpleFinConnected}
+          padding={padding}
+          isH1={isH1}
+          getTitle={getTitle}
+          isEditMode={props.isEditMode}
+          assetsLiabilitiesMonthlyData={props.assetsLiabilitiesMonthlyData}
+          netWorthTimeframe={props.netWorthTimeframe}
+          setNetWorthTimeframe={props.setNetWorthTimeframe}
+          accountSnapshots={props.accountSnapshots}
+          rentalProperties={rentalPropsList}
+        />
+      );
+    }
+
     // ----------------------------------------------------
     // CASH TAB CARDS
     // ----------------------------------------------------
@@ -5167,7 +5193,7 @@ export function renderCardComponent(
     // Cash Cards
     case 'cash_runway_emergency_fund':
     case 'ov_runway_emergency_fund':
-      return <EmergencyRunwayCard key="cash_runway_emergency_fund" cardHeight={cardHeight} cardWidth={cardWidth} layoutDensity={props.layoutDensity} THEME={THEME} accounts={props.accounts} transactions={props.transactions} isSimpleFinConnected={isSimpleFinConnected} isEditMode={props.isEditMode} />;
+      return <EmergencyRunwayCard key="cash_runway_emergency_fund" cardHeight={cardHeight} cardWidth={cardWidth} layoutDensity={props.layoutDensity} THEME={THEME} accounts={props.accounts} transactions={props.transactions} classifications={classifications} isSimpleFinConnected={isSimpleFinConnected} isEditMode={props.isEditMode} />;
 
     case 'cash_burn_breakdown_detail':
       return <CashBurnBreakdownDetailCard key="cash_burn_breakdown_detail" cardHeight={cardHeight} cardWidth={cardWidth} layoutDensity={props.layoutDensity} THEME={THEME} accounts={props.accounts} transactions={props.transactions} isSimpleFinConnected={isSimpleFinConnected} setActiveTab={props.setActiveTab} />;

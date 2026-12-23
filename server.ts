@@ -2643,6 +2643,7 @@ async function loadAccountSettingsPayload() {
           ['plot_granularities', backupData.plotGranularities],
           ['chart_colors', backupData.chartColors],
           ['emergency_fund_account_id', backupData.emergencyFundAccountId || null],
+          ['emergency_fund_config', backupData.emergencyFundConfig || null],
           ['settings_updated_at', String(backupData.updatedAt || Date.now())],
         ];
 
@@ -2685,6 +2686,7 @@ async function loadAccountSettingsPayload() {
     plotGranularities: safeJsonParse(settingsMap['plot_granularities'], null),
     chartColors: safeJsonParse(settingsMap['chart_colors'], null),
     emergencyFundAccountId: settingsMap['emergency_fund_account_id'] || null,
+    emergencyFundConfig: safeJsonParse(settingsMap['emergency_fund_config'], null),
     updatedAt: settingsMap['settings_updated_at'] ? Number(settingsMap['settings_updated_at']) : 0,
   };
 }
@@ -2832,8 +2834,40 @@ app.post('/api/account-settings', async (req, res) => {
       plotGranularities,
       chartColors,
       emergencyFundAccountId,
+      emergencyFundConfig,
       updatedAt,
     } = cleanBody;
+
+    let sanitizedEmergencyFundConfig: {
+      mode: 'all' | 'custom';
+      accountIds: string[];
+      targetMonths: number;
+      updatedAt: number;
+    } | undefined = undefined;
+    if (emergencyFundConfig && typeof emergencyFundConfig === 'object' && !Array.isArray(emergencyFundConfig)) {
+      const cfgMode = emergencyFundConfig.mode === 'custom' ? 'custom' : 'all';
+      const rawIds = Array.isArray(emergencyFundConfig.accountIds) ? emergencyFundConfig.accountIds : [];
+      const accountIds: string[] =
+        cfgMode === 'custom'
+          ? Array.from(
+              new Set<string>(
+                rawIds
+                  .filter((id: unknown): id is string => typeof id === 'string')
+                  .map((id: string) => id.trim())
+                  .filter((id: string) => Boolean(id) && id !== 'all' && id !== 'custom')
+              )
+            )
+          : [];
+      const rawTarget = Number(emergencyFundConfig.targetMonths);
+      const targetMonths = Number.isFinite(rawTarget) && rawTarget >= 1 && rawTarget <= 36 ? Math.round(rawTarget) : 6;
+      const rawCfgUpdatedAt = Number(emergencyFundConfig.updatedAt);
+      sanitizedEmergencyFundConfig = {
+        mode: cfgMode,
+        accountIds,
+        targetMonths,
+        updatedAt: Number.isFinite(rawCfgUpdatedAt) && rawCfgUpdatedAt > 0 ? rawCfgUpdatedAt : Number(updatedAt || Date.now()),
+      };
+    }
 
     const financeTrackerData = stripLegacyPlaidTokens(rawFinanceTrackerData);
     const timeVal = String(updatedAt || Date.now());
@@ -2974,6 +3008,26 @@ app.post('/api/account-settings', async (req, res) => {
         }).onConflictDoUpdate({ target: appSettings.key, set: { value: emergencyFundAccountId } });
       }
 
+      if (sanitizedEmergencyFundConfig !== undefined) {
+        const cfgStr = JSON.stringify(sanitizedEmergencyFundConfig);
+        await txDb.insert(appSettings).values({
+          key: 'emergency_fund_config',
+          value: cfgStr,
+        }).onConflictDoUpdate({ target: appSettings.key, set: { value: cfgStr } });
+        if (typeof emergencyFundAccountId !== 'string') {
+          const legacyVal =
+            sanitizedEmergencyFundConfig.mode === 'all'
+              ? 'all'
+              : sanitizedEmergencyFundConfig.accountIds.length === 1
+                ? sanitizedEmergencyFundConfig.accountIds[0]
+                : 'custom';
+          await txDb.insert(appSettings).values({
+            key: 'emergency_fund_account_id',
+            value: legacyVal,
+          }).onConflictDoUpdate({ target: appSettings.key, set: { value: legacyVal } });
+        }
+      }
+
       if (plotGranularities && typeof plotGranularities === 'object' && !Array.isArray(plotGranularities)) {
         let existingGrans: Record<string, string> = {};
         try {
@@ -3045,6 +3099,7 @@ app.post('/api/account-settings', async (req, res) => {
         plotGranularities: mergedPlotGrans !== undefined ? mergedPlotGrans : existingBackup.plotGranularities,
         chartColors: mergedChartColors !== undefined ? mergedChartColors : existingBackup.chartColors,
         emergencyFundAccountId: emergencyFundAccountId !== undefined ? emergencyFundAccountId : existingBackup.emergencyFundAccountId,
+        emergencyFundConfig: sanitizedEmergencyFundConfig !== undefined ? sanitizedEmergencyFundConfig : existingBackup.emergencyFundConfig,
         updatedAt: Number(timeVal),
       };
       await fs.promises.writeFile(backupPath, JSON.stringify(mergedBackup, null, 2), { encoding: 'utf-8', mode: 0o600 });

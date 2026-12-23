@@ -5,7 +5,7 @@ import {
 } from 'lucide-react';
 import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip, BarChart, Bar, CartesianGrid } from 'recharts';
 import clsx from 'clsx';
-import { getAccountCategory, getAccountOwnership, getOwnerDisplayName, AccountClassificationMap, AccountOwnershipMap } from '../../lib/accountClassification';
+import { getAccountCategory, getAccountOwnership, getOwnerDisplayName, isAssetAccount, isLiabilityAccount, AccountClassificationMap, AccountOwnershipMap } from '../../lib/accountClassification';
 import { CardHeight, CardSize, getCardPadding, getKpiHeroSizeClass } from '../../layoutConfig';
 import {
   CARD_DESIGN_RULES,
@@ -832,6 +832,368 @@ export const CashMonthlyTrendCard: React.FC<CashMonthlyTrendCardProps> = React.m
                 isAnimationActive={false}
                 dot={false}
                 activeDot={getNordicActiveDot(cashStroke)}
+              />
+            </AreaChart>
+          </ResponsiveContainer>
+        </div>
+      )}
+    </div>
+  );
+});
+
+
+// -------------------------------------------------------------------------
+// 2b. Net Worth Monthly Trend Card (matches Monthly Cash Balance shell)
+// -------------------------------------------------------------------------
+interface NetWorthMonthlyTrendCardProps extends CommonProps {
+  assetsLiabilitiesMonthlyData: any[];
+  netWorthTimeframe: 'YTD' | '3M' | '6M' | '1Y';
+  setNetWorthTimeframe: (tf: 'YTD' | '3M' | '6M' | '1Y') => void;
+  rentalProperties?: any[];
+}
+
+export const NetWorthMonthlyTrendCard: React.FC<NetWorthMonthlyTrendCardProps> = React.memo(function NetWorthMonthlyTrendCard(props) {
+  const { cardHeight, accountsList, classifications, isSimpleFinConnected, padding, isH1, getTitle, rentalProperties = [] } = props;
+
+  const hasLiveAccounts = accountsList.length > 0;
+  const candidateAccounts = useMemo(() => {
+    const bankEntries: any[] = [];
+    accountsList.forEach((a) => {
+      if (isAssetAccount(a, classifications)) {
+        bankEntries.push({
+          ...a,
+          __nwKind: 'asset' as const,
+          __nwSignedBalance: Number(a.balance) || 0,
+        });
+        return;
+      }
+      if (isLiabilityAccount(a, classifications)) {
+        const t = (a.type || '').toLowerCase();
+        const n = (a.name || '').toLowerCase();
+        const resolvedCat = getAccountCategory(a, classifications);
+        // Mirror getRealBankLiabilities: exclude non-rental loans/mortgages so total matches Net Worth KPI 1:1
+        if (t.includes('loan') || t.includes('mortgage') || n.includes('loan') || n.includes('mortgage') || resolvedCat === 'loan_debt') {
+          return;
+        }
+        const absBal = Math.abs(Number(a.balance) || 0);
+        bankEntries.push({
+          ...a,
+          balance: -absBal,
+          __nwKind: 'liability' as const,
+          __nwSignedBalance: -absBal,
+        });
+      }
+    });
+
+    const rentalEntries: any[] = [];
+    (Array.isArray(rentalProperties) ? rentalProperties : []).forEach((p: any) => {
+      if (!p || typeof p !== 'object') return;
+      const val = Number(p.estimatedMarketValue) || 0;
+      const mort = Number(p.mortgageBalance) || 0;
+      if (val > 0) {
+        rentalEntries.push({
+          id: `rental_asset_${p.id}`,
+          name: `${p.name || 'Rental Property'} (Real Estate)`,
+          balance: val,
+          category: 'real_estate',
+          orgName: p.address || 'Real Estate Portfolio',
+          __nwKind: 'asset' as const,
+          __nwIsRental: true,
+          __nwSignedBalance: val,
+        });
+      }
+      if (mort > 0) {
+        rentalEntries.push({
+          id: `rental_liab_${p.id}`,
+          name: `${p.name || 'Rental Property'} Mortgage`,
+          balance: -mort,
+          category: 'loan_debt',
+          orgName: p.address || 'Real Estate Mortgage',
+          __nwKind: 'liability' as const,
+          __nwIsRental: true,
+          __nwSignedBalance: -mort,
+        });
+      }
+    });
+
+    return [...bankEntries, ...rentalEntries];
+  }, [accountsList, classifications, rentalProperties]);
+
+  const { selectedIds, toggleAccount, selectAll, selectNone } = useSyncedGraphAccounts(
+    'nw_monthly_trend',
+    candidateAccounts,
+    hasLiveAccounts || candidateAccounts.length > 0
+  );
+
+  const [granularity, setGranularity] = useState<PlotGranularity>(() => {
+    return getSavedPlotGranularity('nw_monthly_trend', 'monthly');
+  });
+  const { cssColor: nwStroke } = useChartColor('nw_monthly_trend', 'emerald');
+  const nwGradId = useStableGradientId('netWorthGradientDynamic');
+
+  useEffect(() => {
+    const onSync = () => setGranularity(getSavedPlotGranularity('nw_monthly_trend', 'monthly'));
+    window.addEventListener('plot-granularity-sync', onSync);
+    return () => window.removeEventListener('plot-granularity-sync', onSync);
+  }, []);
+
+  const handleSelectGranularity = (opt: PlotGranularity) => {
+    setGranularity(opt);
+    savePlotGranularity('nw_monthly_trend', opt);
+  };
+
+  const selectedIdSet = useMemo(() => new Set(selectedIds), [selectedIds]);
+  const selectedAccounts = useMemo(
+    () => candidateAccounts.filter((a) => selectedIdSet.has(a.id)),
+    [candidateAccounts, selectedIdSet]
+  );
+
+  const activeAssetsTotal = useMemo(
+    () => selectedAccounts.filter((a) => a.__nwKind === 'asset').reduce((sum, a) => sum + (Number(a.__nwSignedBalance) || 0), 0),
+    [selectedAccounts]
+  );
+
+  const activeLiabilitiesTotal = useMemo(
+    () => selectedAccounts.filter((a) => a.__nwKind === 'liability').reduce((sum, a) => sum + Math.abs(Number(a.__nwSignedBalance) || 0), 0),
+    [selectedAccounts]
+  );
+
+  const activeNetWorth = activeAssetsTotal - activeLiabilitiesTotal;
+
+  // Build normalized signed daily snapshots across selected bank accounts + constant selected rental equity
+  const netWorthSnapshots = useMemo(() => {
+    if (!props.accountSnapshots || props.accountSnapshots.length === 0) return [];
+    const selectedBank = selectedAccounts.filter((a) => !a.__nwIsRental);
+    if (selectedBank.length === 0) return [];
+
+    const liabilityIdSet = new Set(
+      selectedBank.filter((a) => a.__nwKind === 'liability').map((a) => String(a.id))
+    );
+    const bankIds = selectedBank.map((a) => String(a.id));
+    const bankIdSet = new Set(bankIds);
+
+    const normalizedSnaps = props.accountSnapshots
+      .filter((s) => s && bankIdSet.has(String(s.accountId)))
+      .map((s) => {
+        const rawBal = Number(s.balance) || 0;
+        const signedBal = liabilityIdSet.has(String(s.accountId)) ? -Math.abs(rawBal) : rawBal;
+        return { ...s, balance: signedBal };
+      });
+
+    const combinedBank = aggregateAccountSnapshots(bankIds, normalizedSnaps);
+    if (combinedBank.length === 0) return [];
+
+    const selectedRentalNet = selectedAccounts
+      .filter((a) => a.__nwIsRental)
+      .reduce((sum, a) => sum + (Number(a.__nwSignedBalance) || 0), 0);
+
+    if (selectedRentalNet === 0) return combinedBank;
+    return combinedBank.map((pt) => ({ ...pt, balance: pt.balance + selectedRentalNet }));
+  }, [selectedAccounts, props.accountSnapshots]);
+
+  const nwChartWave = useChartReplayWave(`${props.netWorthTimeframe}|${granularity}`);
+
+  const scaledData = useMemo(() => {
+    if (granularity !== 'monthly' || (hasLiveAccounts && isSimpleFinConnected && netWorthSnapshots.length > 1)) {
+      return generateAccountTrajectory(
+        activeNetWorth,
+        props.netWorthTimeframe,
+        granularity,
+        'moderate',
+        0,
+        undefined,
+        undefined,
+        undefined,
+        { reconstructFromTransactions: false, snapshots: netWorthSnapshots }
+      );
+    }
+
+    const fullAssets = candidateAccounts
+      .filter((a) => a.__nwKind === 'asset')
+      .reduce((sum, a) => sum + (Number(a.__nwSignedBalance) || 0), 0);
+    const fullLiab = candidateAccounts
+      .filter((a) => a.__nwKind === 'liability')
+      .reduce((sum, a) => sum + Math.abs(Number(a.__nwSignedBalance) || 0), 0);
+
+    const assetsRatio = fullAssets > 0 ? activeAssetsTotal / fullAssets : 0;
+    const liabRatio = fullLiab > 0 ? activeLiabilitiesTotal / fullLiab : 0;
+
+    return props.assetsLiabilitiesMonthlyData.map((d) => {
+      const assets = (Number(d.assets) || 0) * assetsRatio;
+      const liabilities = (Number(d.liabilities) || 0) * liabRatio;
+      return {
+        ...d,
+        label: d.month,
+        assets,
+        liabilities,
+        amount: assets - liabilities,
+      };
+    });
+  }, [
+    granularity,
+    hasLiveAccounts,
+    isSimpleFinConnected,
+    netWorthSnapshots,
+    activeNetWorth,
+    activeAssetsTotal,
+    activeLiabilitiesTotal,
+    candidateAccounts,
+    props.netWorthTimeframe,
+    props.assetsLiabilitiesMonthlyData,
+  ]);
+
+  const [scrubPoint, setScrubPoint] = useState<{ label: string; amount: number } | null>(null);
+
+  const yAxisTickFormatter = useMemo(
+    () => makeCurrencyAxisFormatter(scaledData.map((d) => d.amount)),
+    [scaledData]
+  );
+
+  const edgeTicks = useMemo(
+    () => getEdgeMinMaxLabels(scaledData.map((d) => d.amount), yAxisTickFormatter),
+    [scaledData, yAxisTickFormatter]
+  );
+
+  const periodDelta = useMemo(() => {
+    if (!scaledData || scaledData.length < 2) return null;
+    const first = Number(scaledData[0]?.amount);
+    const last = Number(scaledData[scaledData.length - 1]?.amount);
+    if (!Number.isFinite(first) || !Number.isFinite(last)) return null;
+    const diff = last - first;
+    const pct = Math.abs(first) > 0.01 ? (diff / Math.abs(first)) * 100 : 0;
+    return { diff, pct };
+  }, [scaledData]);
+
+  const yDomain = useMemo(
+    () => computeAreaYDomain(scaledData.map((d) => d.amount), { floorZero: false, padRatio: 0.03, minPad: 500 }),
+    [scaledData]
+  );
+
+  return (
+    <div key="nw_monthly_trend" className={clsx("w-full h-full flex flex-col justify-between min-h-0 overflow-hidden select-text relative", padding || getCardPadding(cardHeight))}>
+      <div className={clsx("flex flex-col gap-1 shrink-0 min-w-0", !isH1 && "mb-1.5")}>
+        <div className="flex items-center justify-between gap-2 min-w-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1">
+            <CardIconBadge height={cardHeight}>
+              <Landmark className="w-3.5 h-3.5" />
+            </CardIconBadge>
+            <h2 className={getCardHeaderTitleClass(cardHeight)}>
+              {getTitle('nw_monthly_trend', 'Monthly Net Worth')}
+            </h2>
+
+            {props.isEditMode && !isH1 && (
+              <GraphAccountFilterPortal
+                title="Display Net Worth Accounts"
+                buttonTitle="Choose displayed assets, liabilities, and rental properties"
+                candidateAccounts={candidateAccounts}
+                selectedIds={selectedIds}
+                toggleAccount={toggleAccount}
+                selectAll={selectAll}
+                selectNone={selectNone}
+                showNegativeColor={true}
+              />
+            )}
+          </div>
+
+          {!isH1 && (
+            <div className="flex items-center gap-1.5 shrink-0 max-w-full overflow-x-auto no-scrollbar">
+              <SegmentedPillControl
+                options={TF_OPTIONS}
+                value={props.netWorthTimeframe}
+                onChange={(tf) => {
+                  setScrubPoint(null);
+                  props.setNetWorthTimeframe(tf);
+                }}
+                tone="emerald"
+                ariaLabel="Net worth timeframe"
+              />
+            </div>
+          )}
+        </div>
+
+        <div
+          data-chart-delta-placement={CARD_DESIGN_RULES.areaChart.deltaPlacement}
+          className={clsx(
+            "flex items-baseline justify-start flex-wrap tabular-nums min-w-0",
+            CARD_DESIGN_RULES.areaChart.deltaGapClass,
+            isH1 && "my-auto"
+          )}
+        >
+          <CurrencyDisplay
+            value={scrubPoint ? scrubPoint.amount : activeNetWorth}
+            animate
+            instant={Boolean(scrubPoint)}
+            className={clsx(getKpiHeroSizeClass(cardHeight), "font-semibold text-[var(--pf-ink)] leading-none shrink-0")}
+          />
+          {!isH1 && scrubPoint ? (
+            <span className="inline-flex items-center gap-1 text-[11px] sm:text-xs font-medium text-[var(--pf-ink-sec)] shrink-0 whitespace-nowrap leading-none">
+              <span>{scrubPoint.label}</span>
+            </span>
+          ) : periodDelta ? (
+            <ChartPeriodDelta
+              isPositive={periodDelta.diff >= 0}
+              amountLabel={`${periodDelta.diff >= 0 ? '+' : ''}${formatTrendCompactDelta(periodDelta.diff)}`}
+              detail={` (${periodDelta.diff >= 0 ? '+' : ''}${periodDelta.pct.toFixed(1)}% ${props.netWorthTimeframe})`}
+              className={isH1 ? 'hidden @card-std:inline-flex' : undefined}
+            />
+          ) : null}
+        </div>
+      </div>
+
+      {props.isEditMode && !isH1 && (
+        <PlotGranularityBar
+          granularity={granularity}
+          onChange={handleSelectGranularity}
+          colorCardId="nw_monthly_trend"
+          defaultColorId="emerald"
+          colorLabel="Monthly Net Worth"
+          className="mb-2 shrink-0"
+        />
+      )}
+
+      {!isH1 && (
+        <div data-chart-wave={nwChartWave} className="w-full flex-1 min-h-[76px] overflow-hidden relative">
+          <ChartEdgeMinMaxTicks minLabel={edgeTicks.minLabel} maxLabel={edgeTicks.maxLabel} />
+          <ResponsiveContainer width="100%" height="100%" debounce={60}>
+            <AreaChart
+              data={scaledData}
+              margin={NORDIC_AREA_CHART_MARGIN}
+              onMouseMove={(state: any) => {
+                if (!state || state.isTooltipActive === false) return;
+                const rawIdx = state.activeTooltipIndex;
+                const idx = typeof rawIdx === 'number' ? rawIdx : Number(rawIdx);
+                const pt =
+                  state.activePayload?.[0]?.payload ??
+                  (Number.isInteger(idx) && idx >= 0 && idx < scaledData.length ? scaledData[idx] : null);
+                if (pt && typeof pt.amount === 'number') {
+                  const lbl = String(granularity === 'monthly' ? (pt.month ?? pt.label ?? '') : (pt.label ?? pt.month ?? ''));
+                  setScrubPoint({ label: lbl, amount: pt.amount });
+                }
+              }}
+              onMouseLeave={() => setScrubPoint(null)}
+            >
+              <defs>
+                <linearGradient id={nwGradId} x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor={nwStroke} stopOpacity={CARD_DESIGN_RULES.areaChart.gradientTopOpacity} />
+                  <stop offset="100%" stopColor={nwStroke} stopOpacity={CARD_DESIGN_RULES.areaChart.gradientBottomOpacity} />
+                </linearGradient>
+              </defs>
+              <XAxis dataKey={granularity === 'monthly' ? 'month' : 'label'} stroke="var(--pf-border)" tick={{ fill: 'var(--pf-ink-muted)', fontSize: 10 }} axisLine={false} tickLine={false} minTickGap={22} />
+              <YAxis hide domain={yDomain} padding={NORDIC_AREA_YAXIS_PADDING} />
+              <Tooltip
+                cursor={NORDIC_AREA_CURSOR}
+                content={<NordicDateChipTooltip />}
+              />
+              <Area
+                type="monotone"
+                dataKey="amount"
+                stroke={nwStroke}
+                strokeWidth={CARD_DESIGN_RULES.areaChart.primaryStrokeWidthPx}
+                fillOpacity={1}
+                fill={`url(#${nwGradId})`}
+                isAnimationActive={false}
+                dot={false}
+                activeDot={getNordicActiveDot(nwStroke)}
               />
             </AreaChart>
           </ResponsiveContainer>

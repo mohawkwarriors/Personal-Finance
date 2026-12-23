@@ -123,6 +123,7 @@ export const DEFAULT_CARD_SIZES: Record<CardId, CardSize> = {
   // Net Worth Tab Cards
   nw_card_total_assets: 'medium',
   nw_card_total_liabilities: 'medium',
+  nw_monthly_trend: 'medium',
   nw_projection_10yr: 'medium',
   nw_assets_liabilities_history: 'large',
   nw_debt_payoff_snowball: 'medium',
@@ -270,6 +271,7 @@ export const DEFAULT_CARD_HEIGHTS: Record<CardId, CardHeight> = {
   // Net Worth Tab Cards
   nw_card_total_assets: 2,
   nw_card_total_liabilities: 2,
+  nw_monthly_trend: 3,
   nw_projection_10yr: 3,
   nw_assets_liabilities_history: 3,
   nw_debt_payoff_snowball: 2,
@@ -550,6 +552,7 @@ export const DEFAULT_LAYOUT: LayoutConfig = {
     cardOrder: [
       'nw_card_total_assets',
       'nw_card_total_liabilities',
+      'nw_monthly_trend',
       'nw_account_balance_history',
       'nw_projection_10yr',
       'nw_assets_liabilities_history',
@@ -565,6 +568,7 @@ export const DEFAULT_LAYOUT: LayoutConfig = {
     cardSizes: {
       nw_card_total_assets: 'medium',
       nw_card_total_liabilities: 'medium',
+      nw_monthly_trend: 'medium',
       nw_account_balance_history: 'large',
       nw_projection_10yr: 'medium',
       nw_assets_liabilities_history: 'large',
@@ -575,6 +579,7 @@ export const DEFAULT_LAYOUT: LayoutConfig = {
     cardHeights: {
       nw_card_total_assets: 2,
       nw_card_total_liabilities: 2,
+      nw_monthly_trend: 3,
       nw_account_balance_history: 3,
       nw_projection_10yr: 3,
       nw_assets_liabilities_history: 3,
@@ -1112,6 +1117,12 @@ export const TAB_CARD_DEFINITIONS: Record<string, CardDefinition[]> = {
       title: '10-Year Net Worth Projection',
       category: 'Forecast',
       description: 'Compound growth trajectory chart at 7% CAGR across 10 years',
+    },
+    {
+      id: 'nw_monthly_trend',
+      title: 'Monthly Net Worth',
+      category: 'Historical',
+      description: 'Monthly net worth trend chart across assets, liabilities, and rental equity with 3M, 6M, YTD, 1Y views and account filtering',
     },
     {
       id: 'nw_assets_liabilities_history',

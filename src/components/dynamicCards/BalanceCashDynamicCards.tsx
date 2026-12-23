@@ -3,13 +3,13 @@ import { createPortal } from 'react-dom';
 import {
   Flame, Layers, TrendingUp, ShieldCheck, ArrowRightLeft,
   Banknote, ArrowUpRight, CheckCircle2, DollarSign,
-  SlidersHorizontal, Settings2, Check, X, Landmark, PiggyBank
+  SlidersHorizontal, Settings2, Check, X, Landmark, PiggyBank, Search
 } from 'lucide-react';
 import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, BarChart, Bar, Cell } from 'recharts';
 import clsx from 'clsx';
 import { getDynamicLookbackPillOptions } from '../../cardDesignRules';
 import { CardHeight, CardSize, getCardHeaderTitleClass, getCardPadding, getKpiAmountOffsetClass, getKpiHeroSizeClass, normalizeDensity } from '../../layoutConfig';
-import { CardMetricStrip, CardFooter, CardSegmentedBar, CardProgressBar, SegmentedPillControl } from '../cards/CardPrimitives';
+import { CardMetricStrip, CardFooter, CardSegmentedBar, CardProgressBar, CardIconBadge, SegmentedPillControl } from '../cards/CardPrimitives';
 import { CardCategoryBreakdown, CategoryBreakdownItem } from '../cards/CardCategoryBreakdown';
 import {
   isTransferTransaction,
@@ -28,7 +28,17 @@ import {
   type DynamicLookbackMonths,
   type DynamicLookbackPillId,
 } from '../../lib/historyWindowUtils';
-import { getAccountCategory, isLiabilityAccount, getRealBankAssets, getRealBankLiabilities, getEffectiveCreditLimit } from '../../lib/accountClassification';
+import { getAccountCategory, isLiabilityAccount, getRealBankAssets, getRealBankLiabilities, getEffectiveCreditLimit, type AccountClassificationMap } from '../../lib/accountClassification';
+import {
+  type EmergencyFundConfig,
+  EMERGENCY_FUND_CONFIG_KEY,
+  EMERGENCY_FUND_LEGACY_ACCOUNT_ID_KEY,
+  EMERGENCY_FUND_TARGET_MONTHS_KEY,
+  EMERGENCY_FUND_SYNC_EVENT,
+  loadEmergencyFundConfig,
+  saveEmergencyFundConfig,
+  resolveSelectedEmergencyAccounts,
+} from '../../lib/emergencyFundStorage';
 import { useModalBehavior } from '../../hooks/useModalBehavior';
 import { CurrencyDisplay } from '../CurrencyDisplay';
 
@@ -47,6 +57,7 @@ interface CardProps {
   };
   accounts?: any[];
   transactions?: any[];
+  classifications?: AccountClassificationMap;
   isSimpleFinConnected?: boolean;
   isEditMode?: boolean;
 }
@@ -323,26 +334,27 @@ export const NetWorthVelocityCard: React.FC<CardProps> = ({ cardHeight, layoutDe
   );
 };
 
+const EMERGENCY_TARGET_OPTIONS = [
+  { id: '3' as const, label: '3M' },
+  { id: '6' as const, label: '6M' },
+  { id: '9' as const, label: '9M' },
+  { id: '12' as const, label: '12M' },
+];
+
 // 4. Emergency Runway & Savings Account Gauge
-export const EmergencyRunwayCard: React.FC<CardProps> = ({ cardHeight, layoutDensity, THEME, accounts = [], transactions = [], isSimpleFinConnected = false, isEditMode = false }) => {
+export const EmergencyRunwayCard: React.FC<CardProps> = ({
+  cardHeight,
+  layoutDensity,
+  accounts = [],
+  transactions = [],
+  classifications,
+  isSimpleFinConnected = false,
+  isEditMode = false,
+}) => {
   const padding = getCardPadding(cardHeight, layoutDensity);
   const isH1 = cardHeight === 1;
 
-  const [selectedAccountId, setSelectedAccountId] = useState<string>(() => {
-    if (typeof window !== 'undefined') {
-      return localStorage.getItem('emergency_fund_account_id') || 'all';
-    }
-    return 'all';
-  });
-
-  const [targetMonths, setTargetMonths] = useState<number>(() => {
-    if (typeof window !== 'undefined') {
-      const saved = Number(localStorage.getItem('emergency_fund_target_months'));
-      if (saved && saved > 0) return saved;
-    }
-    return 6;
-  });
-
+  const [config, setConfig] = useState<EmergencyFundConfig>(() => loadEmergencyFundConfig());
   const [isConfigOpen, setIsConfigOpen] = useState(false);
   const [searchFilter, setSearchFilter] = useState('');
   const configModalRef = useModalBehavior(isEditMode && isConfigOpen, () => setIsConfigOpen(false));
@@ -350,21 +362,54 @@ export const EmergencyRunwayCard: React.FC<CardProps> = ({ cardHeight, layoutDen
   useEffect(() => {
     if (!isEditMode) {
       setIsConfigOpen(false);
+      setSearchFilter('');
     }
   }, [isEditMode]);
 
+  // Keep all Emergency Fund cards, browser tabs, and devices synchronized in real time
+  useEffect(() => {
+    const syncLocal = () => {
+      setConfig(loadEmergencyFundConfig());
+    };
+    const handleStorage = (e: StorageEvent) => {
+      if (
+        e.key === null ||
+        e.key === EMERGENCY_FUND_CONFIG_KEY ||
+        e.key === EMERGENCY_FUND_LEGACY_ACCOUNT_ID_KEY ||
+        e.key === EMERGENCY_FUND_TARGET_MONTHS_KEY
+      ) {
+        syncLocal();
+      }
+    };
+    window.addEventListener(EMERGENCY_FUND_SYNC_EVENT, syncLocal);
+    window.addEventListener('storage', handleStorage);
+    return () => {
+      window.removeEventListener(EMERGENCY_FUND_SYNC_EVENT, syncLocal);
+      window.removeEventListener('storage', handleStorage);
+    };
+  }, []);
+
   const cashAccounts = useMemo(
-    () => accounts.filter((a: any) => getAccountCategory(a) === 'cash'),
-    [accounts]
+    () => accounts.filter((a: any) => getAccountCategory(a, classifications) === 'cash'),
+    [accounts, classifications]
   );
 
   const effectiveAccounts = cashAccounts;
-
   const totalAllCash = effectiveAccounts.reduce((sum, a: any) => sum + Math.max(0, Number(a.balance) || 0), 0);
 
-  const selectedAccount = selectedAccountId !== 'all' ? effectiveAccounts.find((a: any) => a.id === selectedAccountId) : null;
-  const emergencyFundBalance = selectedAccount ? Math.max(0, Number(selectedAccount.balance) || 0) : totalAllCash;
-  const isSingleAccountMode = Boolean(selectedAccount);
+  const { mode: effectiveMode, selectedAccounts } = useMemo(
+    () => resolveSelectedEmergencyAccounts(config, effectiveAccounts),
+    [config, effectiveAccounts]
+  );
+
+  const selectedIdSet = useMemo(() => new Set(config.accountIds), [config.accountIds]);
+  const isAllMode = effectiveMode === 'all';
+  const isSingleAccountMode = !isAllMode && selectedAccounts.length === 1;
+  const emergencyFundBalance = isAllMode
+    ? totalAllCash
+    : selectedAccounts.reduce((sum, a: any) => sum + Math.max(0, Number(a.balance) || 0), 0);
+
+  const targetMonths = config.targetMonths;
 
   // Use trailing dynamic milestone monthly burn rate without intermediate rounding
   const {
@@ -372,8 +417,8 @@ export const EmergencyRunwayCard: React.FC<CardProps> = ({ cardHeight, layoutDen
     monthsCount: burnMonthsCount,
     windowMonths: burnWindowMonths,
   } = useMemo(
-    () => calculateTrailingYearMonthlyBurn(transactions, accounts, {}, isSimpleFinConnected),
-    [transactions, accounts, isSimpleFinConnected]
+    () => calculateTrailingYearMonthlyBurn(transactions, accounts, classifications || {}, isSimpleFinConnected),
+    [transactions, accounts, classifications, isSimpleFinConnected]
   );
 
   const runwayMonthsExact = actualMonthlyBurn > 0 ? emergencyFundBalance / actualMonthlyBurn : (emergencyFundBalance > 0 ? 99 : 0);
@@ -381,44 +426,103 @@ export const EmergencyRunwayCard: React.FC<CardProps> = ({ cardHeight, layoutDen
   const targetCushionExact = actualMonthlyBurn * targetMonths;
   const targetCushionRequired = Math.round(targetCushionExact);
   const goalFundedPct = targetCushionExact > 0 ? Math.min(100, Math.round((emergencyFundBalance / targetCushionExact) * 100)) : (emergencyFundBalance > 0 ? 100 : 0);
-  const remainingToGoal = Math.max(0, Math.round(targetCushionExact - emergencyFundBalance));
 
-  const handleSelectAccount = (id: string) => {
-    setSelectedAccountId(id);
-    if (typeof window !== 'undefined') {
-      try {
-        localStorage.setItem('emergency_fund_account_id', id);
-      } catch (e) {}
-      fetch('/api/account-settings', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ emergencyFundAccountId: id }),
-      }).catch(() => {});
+  const commitConfig = (next: Omit<EmergencyFundConfig, 'updatedAt'>) => {
+    const saved = saveEmergencyFundConfig(next, true);
+    setConfig(saved);
+  };
+
+  const handleSelectAllCash = () => {
+    commitConfig({
+      mode: 'all',
+      accountIds: [],
+      targetMonths: config.targetMonths,
+    });
+  };
+
+  const handleClearSelection = () => {
+    commitConfig({
+      mode: 'custom',
+      accountIds: [],
+      targetMonths: config.targetMonths,
+    });
+  };
+
+  const handleToggleAccount = (accountId: string) => {
+    // When switching from 'all' mode, start from the single clicked account so users can quickly pick 1+ accounts
+    if (config.mode === 'all') {
+      commitConfig({
+        mode: 'custom',
+        accountIds: [accountId],
+        targetMonths: config.targetMonths,
+      });
+      return;
     }
+
+    const nextIds = config.accountIds.includes(accountId)
+      ? config.accountIds.filter((id) => id !== accountId)
+      : [...config.accountIds, accountId];
+
+    // Automatically normalize back to 'all' if every live cash account is checked
+    const allLiveIds = effectiveAccounts.map((a: any) => a.id);
+    const nextSet = new Set(nextIds);
+    const matchesAllLive = allLiveIds.length > 0 && allLiveIds.every((id) => nextSet.has(id));
+
+    if (matchesAllLive) {
+      handleSelectAllCash();
+      return;
+    }
+
+    commitConfig({
+      mode: 'custom',
+      accountIds: nextIds,
+      targetMonths: config.targetMonths,
+    });
   };
 
   const handleSetTargetMonths = (months: number) => {
-    setTargetMonths(months);
-    if (typeof window !== 'undefined') {
-      try {
-        localStorage.setItem('emergency_fund_target_months', String(months));
-      } catch (e) {}
-    }
+    commitConfig({
+      mode: config.mode,
+      accountIds: config.accountIds,
+      targetMonths: months,
+    });
   };
 
-  const filteredAccounts = effectiveAccounts.filter(acc =>
+  const filteredAccounts = effectiveAccounts.filter((acc) =>
     (acc.name || '').toLowerCase().includes(searchFilter.toLowerCase()) ||
     (acc.orgName || '').toLowerCase().includes(searchFilter.toLowerCase())
   );
+
+  const selectionChipLabel = isAllMode
+    ? 'All Cash'
+    : selectedAccounts.length === 0
+      ? '0 Accts'
+      : isSingleAccountMode
+        ? selectedAccounts[0].name
+        : `${selectedAccounts.length} Accts`;
+
+  const selectionSubLabel = isAllMode
+    ? `${effectiveAccounts.length} accts`
+    : isSingleAccountMode
+      ? `(${selectedAccounts[0].orgName || 'Bank'})`
+      : `${selectedAccounts.length} of ${effectiveAccounts.length}`;
+
+  const progressScopeLabel = isAllMode
+    ? 'Emergency Cash'
+    : selectedAccounts.length === 0
+      ? 'No Accounts Selected'
+      : isSingleAccountMode
+        ? `in ${selectedAccounts[0].name}`
+        : `in ${selectedAccounts.length} Accounts`;
 
   return (
     <div className={clsx("w-full h-full flex flex-col select-text relative", padding)}>
       {/* Band 1: Single-line Header */}
       <div className="h-5 sm:h-6 flex items-center justify-between gap-1.5 sm:gap-2 shrink-0">
         <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
-          <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-emerald-500/10 flex items-center justify-center shrink-0">
-            <ShieldCheck className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-emerald-400" />
-          </div>
+          <CardIconBadge height={cardHeight}>
+            <ShieldCheck className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[var(--pf-pos-ink)]" />
+          </CardIconBadge>
           <h2 className={getCardHeaderTitleClass(cardHeight)}>
             <span className="@card-std:hidden">Emergency Runway</span>
             <span className="hidden @card-std:inline">Emergency Fund &amp; Runway</span>
@@ -430,15 +534,15 @@ export const EmergencyRunwayCard: React.FC<CardProps> = ({ cardHeight, layoutDen
             <button
               type="button"
               onClick={() => setIsConfigOpen(true)}
-              aria-label="Configure emergency savings account"
-              className="inline-flex items-center gap-1 px-1.5 @card-narrow:px-2 py-0.5 rounded-full text-[10px] font-medium bg-[#27272A] hover:bg-[#3F3F46] text-emerald-400 border border-[#3F3F46] transition-all cursor-pointer max-w-[130px]"
-              title="Configure dedicated single bank account or goal"
+              aria-label="Configure emergency fund accounts"
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-[var(--pf-surface-alt)] hover:bg-[var(--pf-control-track)] text-[var(--pf-pos-ink)] border border-[var(--pf-border)] hover:border-[var(--pf-border-strong)] transition-all cursor-pointer max-w-[160px]"
+              title="Choose which cash account(s) count toward your emergency fund and runway target"
             >
-              <SlidersHorizontal className="w-2.5 h-2.5 shrink-0" />
-              <span className="hidden @card-narrow:inline truncate">{isSingleAccountMode ? selectedAccount!.name : 'All Cash'}</span>
+              <SlidersHorizontal className="w-3 h-3 shrink-0" />
+              <span className="hidden @card-narrow:inline truncate">{selectionChipLabel}</span>
             </button>
-            <span className="hidden @card-wide:inline text-[10px] text-[var(--pf-ink-muted)] shrink-0">
-              {isSingleAccountMode ? `(${selectedAccount?.orgName || 'Bank'})` : `${effectiveAccounts.length} accts`}
+            <span className="hidden @card-wide:inline text-[10px] text-[var(--pf-ink-muted)] shrink-0 tabular-nums">
+              {selectionSubLabel}
             </span>
           </div>
         )}
@@ -457,143 +561,185 @@ export const EmergencyRunwayCard: React.FC<CardProps> = ({ cardHeight, layoutDen
       {/* Account Configuration Modal Dialog */}
       {isEditMode && isConfigOpen && typeof document !== 'undefined' && createPortal(
         <div
-          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4"
           onClick={() => setIsConfigOpen(false)}
           role="dialog"
           aria-modal="true"
-          aria-label="Configure Emergency Savings Account"
+          aria-label="Configure Emergency Fund Accounts"
         >
           <div
             ref={configModalRef}
-            className="w-full max-w-md p-4 sm:p-5 bg-[#18181B] border border-[#3F3F46] rounded-2xl shadow-2xl flex flex-col justify-between overflow-hidden gap-3"
+            className="w-full max-w-md p-4 sm:p-5 bg-[var(--pf-surface)] border border-[var(--pf-border-strong)] rounded-[var(--pf-radius-menu)] shadow-2xl flex flex-col justify-between overflow-hidden gap-3 text-[var(--pf-ink)]"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="space-y-3">
-              <div className="flex items-center justify-between pb-2 border-b border-[#27272A]">
-                <div className="flex items-center gap-2 min-w-0">
-                  <div className="w-6 h-6 rounded-full bg-emerald-500/10 flex items-center justify-center shrink-0">
-                    <SlidersHorizontal className="w-3.5 h-3.5 text-emerald-400" />
-                  </div>
-                  <div>
-                    <h3 className="font-semibold text-[#F4F4F5] text-xs sm:text-sm">Configure Emergency Savings Account</h3>
-                    <p className="text-[10px] text-zinc-400">Select a single bank account or combine all cash accounts</p>
+              <div className="flex items-start justify-between gap-2 pb-2.5 border-b border-[var(--pf-border)]">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <CardIconBadge height={2}>
+                    <SlidersHorizontal className="w-3.5 h-3.5 text-[var(--pf-pos-ink)]" />
+                  </CardIconBadge>
+                  <div className="min-w-0">
+                    <h3 className="font-semibold text-[var(--pf-ink)] text-xs sm:text-sm truncate">Emergency Fund Accounts</h3>
+                    <p className="text-[11px] text-[var(--pf-ink-muted)]">Pick one, multiple, or all cash accounts — syncs across devices</p>
                   </div>
                 </div>
                 <button
                   type="button"
                   onClick={() => setIsConfigOpen(false)}
                   aria-label="Close modal"
-                  className="text-zinc-400 hover:text-zinc-200 p-1 rounded-lg bg-[#27272A] hover:bg-[#3F3F46] transition-colors"
+                  className="text-[var(--pf-ink-muted)] hover:text-[var(--pf-ink)] p-1 rounded-[var(--pf-radius-sm)] bg-[var(--pf-surface-alt)] hover:bg-[var(--pf-control-track)] transition-colors cursor-pointer shrink-0"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
 
               {/* Target Months Selector */}
-              <div className="flex items-center justify-between gap-2 p-2 rounded-xl bg-[#27272A]/40 border border-[#27272A] text-xs">
-                <span className="text-[#A1A1AA] text-[11px] font-medium">Target Runway:</span>
-                <div className="flex items-center gap-1">
-                  {[3, 6, 9, 12].map((m) => (
-                    <button
-                      key={m}
-                      type="button"
-                      onClick={() => handleSetTargetMonths(m)}
-                      className={clsx(
-                        "px-2 py-0.5 rounded text-[10px] font-semibold transition-all",
-                        targetMonths === m
-                          ? "bg-emerald-500 text-white shadow-sm"
-                          : "bg-[#27272A] text-zinc-400 hover:text-white"
-                      )}
-                    >
-                      {m}M
-                    </button>
-                  ))}
+              <div className="flex items-center justify-between gap-2 p-2.5 rounded-[var(--pf-radius-sm)] bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] text-xs">
+                <span className="text-[var(--pf-ink-sec)] text-[11px] font-medium">Target Runway</span>
+                <SegmentedPillControl
+                  options={EMERGENCY_TARGET_OPTIONS}
+                  value={String(targetMonths) as '3' | '6' | '9' | '12'}
+                  onChange={(val) => handleSetTargetMonths(Number(val))}
+                  tone="emerald"
+                  ariaLabel="Emergency fund target runway months"
+                />
+              </div>
+
+              {/* Quick Actions & Search */}
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] text-[var(--pf-ink-muted)] tabular-nums">
+                  {isAllMode
+                    ? `All ${effectiveAccounts.length} cash accounts included`
+                    : `${selectedAccounts.length} of ${effectiveAccounts.length} selected`}
+                </span>
+                <div className="flex items-center gap-2 text-[11px]">
+                  <button
+                    type="button"
+                    onClick={handleSelectAllCash}
+                    className="text-[var(--pf-accent-ink)] hover:underline cursor-pointer font-medium"
+                  >
+                    All Cash
+                  </button>
+                  <span className="text-[var(--pf-ink-muted)]">·</span>
+                  <button
+                    type="button"
+                    onClick={handleClearSelection}
+                    className="text-[var(--pf-ink-muted)] hover:text-[var(--pf-ink)] hover:underline cursor-pointer font-medium"
+                  >
+                    Clear
+                  </button>
                 </div>
               </div>
 
+              {effectiveAccounts.length > 4 && (
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 text-[var(--pf-ink-muted)] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={searchFilter}
+                    onChange={(e) => setSearchFilter(e.target.value)}
+                    placeholder="Filter cash accounts..."
+                    className="w-full pl-8 pr-3 py-1.5 rounded-[var(--pf-radius-sm)] bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] focus:border-[var(--pf-border-strong)] focus:outline-none text-xs text-[var(--pf-ink)] placeholder:text-[var(--pf-ink-muted)]"
+                  />
+                </div>
+              )}
+
               {/* Bank Accounts List */}
-              <div className="space-y-1.5 max-h-64 overflow-y-auto pr-1 card-scroll-container">
+              <div className="space-y-1.5 max-h-64 overflow-y-auto pr-1 card-scroll-container" data-allow-vertical-scroll="true">
                 {/* Option: All cash accounts combined */}
                 <button
                   type="button"
-                  onClick={() => handleSelectAccount('all')}
+                  onClick={handleSelectAllCash}
+                  aria-pressed={isAllMode}
                   className={clsx(
-                    "w-full flex items-center justify-between p-2 rounded-xl text-left transition-all border",
-                    selectedAccountId === 'all'
-                      ? "bg-emerald-500/15 border-emerald-500/50 text-[#F4F4F5] ring-1 ring-emerald-500/30"
-                      : "bg-[#27272A]/40 border-transparent hover:bg-[#27272A] text-zinc-300"
+                    "w-full flex items-center justify-between p-2.5 rounded-[var(--pf-radius-sm)] text-left transition-all border cursor-pointer",
+                    isAllMode
+                      ? "bg-[var(--pf-pos-bg,rgba(16,185,129,0.12))] border-[var(--pf-pos)]/40 text-[var(--pf-ink)]"
+                      : "bg-[var(--pf-surface-alt)] border-transparent hover:border-[var(--pf-border)] text-[var(--pf-ink-sec)]"
                   )}
                 >
-                  <div className="flex items-center gap-2 min-w-0">
-                    <div className="w-6 h-6 rounded-full bg-emerald-500/10 flex items-center justify-center shrink-0">
-                      <Landmark className="w-3.5 h-3.5 text-emerald-400" />
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-6 h-6 rounded-full bg-[var(--pf-surface)] border border-[var(--pf-border)] flex items-center justify-center shrink-0">
+                      <Landmark className="w-3.5 h-3.5 text-[var(--pf-pos-ink)]" />
                     </div>
                     <div className="truncate">
-                      <span className="truncate font-medium text-xs block">All Cash Accounts Combined</span>
-                      <span className="text-[10px] text-zinc-400 block">{effectiveAccounts.length} depository accounts</span>
+                      <span className="truncate font-medium text-xs block text-[var(--pf-ink)]">All Cash Accounts Combined</span>
+                      <span className="text-[10px] text-[var(--pf-ink-muted)] block">{effectiveAccounts.length} depository accounts</span>
                     </div>
                   </div>
                   <div className="flex items-center gap-2 shrink-0 tabular-nums text-xs">
-                    <span className="font-semibold">${totalAllCash.toLocaleString(undefined, { maximumFractionDigits: 0 })}</span>
-                    {selectedAccountId === 'all' ? (
-                      <div className="w-4 h-4 rounded-full bg-emerald-500 flex items-center justify-center text-white">
+                    <span className="font-semibold text-[var(--pf-ink)]">${totalAllCash.toLocaleString(undefined, { maximumFractionDigits: 0 })}</span>
+                    {isAllMode ? (
+                      <div className="w-4 h-4 rounded-full bg-[var(--pf-pos)] flex items-center justify-center text-white">
                         <Check className="w-2.5 h-2.5" />
                       </div>
                     ) : (
-                      <div className="w-4 h-4 rounded-full border border-zinc-600" />
+                      <div className="w-4 h-4 rounded-full border border-[var(--pf-border-strong)]" />
                     )}
                   </div>
                 </button>
 
-                {/* Individual Single Bank Accounts */}
+                {/* Individual Cash Accounts (Multi-Select Checkboxes) */}
                 {filteredAccounts.map((acc: any) => {
-                  const isSelected = selectedAccountId === acc.id;
-                  const bal = Number(acc.balance) || 0;
+                  const isChecked = !isAllMode && selectedIdSet.has(acc.id);
+                  const bal = Math.max(0, Number(acc.balance) || 0);
                   return (
                     <button
                       key={acc.id}
                       type="button"
-                      onClick={() => handleSelectAccount(acc.id)}
+                      role="checkbox"
+                      aria-checked={isChecked}
+                      onClick={() => handleToggleAccount(acc.id)}
                       className={clsx(
-                        "w-full flex items-center justify-between p-2 rounded-xl text-left transition-all border",
-                        isSelected
-                          ? "bg-emerald-500/15 border-emerald-500/50 text-[#F4F4F5] ring-1 ring-emerald-500/30"
-                          : "bg-[#27272A]/40 border-transparent hover:bg-[#27272A] text-zinc-300"
+                        "w-full flex items-center justify-between p-2.5 rounded-[var(--pf-radius-sm)] text-left transition-all border cursor-pointer",
+                        isChecked
+                          ? "bg-[var(--pf-pos-bg,rgba(16,185,129,0.12))] border-[var(--pf-pos)]/40 text-[var(--pf-ink)]"
+                          : "bg-[var(--pf-surface-alt)] border-transparent hover:border-[var(--pf-border)] text-[var(--pf-ink-sec)]"
                       )}
                     >
-                      <div className="flex items-center gap-2 min-w-0">
-                        <div className="w-6 h-6 rounded-full bg-blue-500/10 flex items-center justify-center shrink-0">
-                          <PiggyBank className="w-3.5 h-3.5 text-blue-400" />
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="w-6 h-6 rounded-full bg-[var(--pf-surface)] border border-[var(--pf-border)] flex items-center justify-center shrink-0">
+                          <PiggyBank className="w-3.5 h-3.5 text-[var(--pf-ink-sec)]" />
                         </div>
                         <div className="truncate">
-                          <span className="truncate font-medium text-xs block">{acc.name}</span>
-                          <span className="text-[10px] text-zinc-400 block">{acc.orgName || acc.type || 'Bank Account'}</span>
+                          <span className="truncate font-medium text-xs block text-[var(--pf-ink)]">{acc.name}</span>
+                          <span className="text-[10px] text-[var(--pf-ink-muted)] block">{acc.orgName || acc.type || 'Bank Account'}</span>
                         </div>
                       </div>
                       <div className="flex items-center gap-2 shrink-0 tabular-nums text-xs">
-                        <span className="font-semibold">${bal.toLocaleString(undefined, { maximumFractionDigits: 0 })}</span>
-                        {isSelected ? (
-                          <div className="w-4 h-4 rounded-full bg-emerald-500 flex items-center justify-center text-white">
+                        <span className="font-semibold text-[var(--pf-ink)]">${bal.toLocaleString(undefined, { maximumFractionDigits: 0 })}</span>
+                        {isChecked ? (
+                          <div className="w-4 h-4 rounded-[4px] bg-[var(--pf-pos)] flex items-center justify-center text-white">
                             <Check className="w-2.5 h-2.5" />
                           </div>
                         ) : (
-                          <div className="w-4 h-4 rounded-full border border-zinc-600" />
+                          <div className="w-4 h-4 rounded-[4px] border border-[var(--pf-border-strong)]" />
                         )}
                       </div>
                     </button>
                   );
                 })}
+
+                {filteredAccounts.length === 0 && (
+                  <p className="text-center text-[11px] text-[var(--pf-ink-muted)] py-3">
+                    No cash accounts match &ldquo;{searchFilter}&rdquo;.
+                  </p>
+                )}
               </div>
             </div>
 
-            <div className="pt-2 border-t border-[#27272A] flex items-center justify-between text-xs">
-              <span className="text-[11px] text-zinc-400">
-                Runway: <strong className="text-emerald-400">{runwayMonths} Months</strong>
-              </span>
+            <div className="pt-2.5 border-t border-[var(--pf-border)] flex items-center justify-between gap-2 text-xs">
+              <div className="min-w-0 tabular-nums">
+                <span className="text-[11px] text-[var(--pf-ink-muted)] block">
+                  Selected: <strong className="text-[var(--pf-ink)]">${emergencyFundBalance.toLocaleString(undefined, { maximumFractionDigits: 0 })}</strong>
+                  {' · '}
+                  <strong className="text-[var(--pf-pos-ink)]">{runwayMonths > 90 ? '99+' : runwayMonths} Mo</strong>
+                </span>
+              </div>
               <button
                 type="button"
                 onClick={() => setIsConfigOpen(false)}
-                className="px-3 py-1 bg-emerald-600 hover:bg-emerald-500 text-white font-medium rounded-lg text-xs transition-colors"
+                className="px-3.5 py-1.5 bg-[var(--pf-ink)] hover:opacity-90 text-[var(--pf-surface)] font-medium rounded-[var(--pf-radius-sm)] text-xs transition-opacity cursor-pointer shrink-0"
               >
                 Done
               </button>
@@ -615,11 +761,11 @@ export const EmergencyRunwayCard: React.FC<CardProps> = ({ cardHeight, layoutDen
 
         return (
           <div className={clsx(isH1 ? "mt-auto shrink-0 space-y-0.5" : "space-y-1.5 my-auto")}>
-            <div className={clsx("flex items-center justify-between gap-2 min-w-0 text-[#A1A1AA]", isH1 ? "text-[10px] leading-tight" : "text-[11px]")}>
-              <span className="font-medium text-zinc-300 truncate">
-                ${(emergencyFundBalance / 1000).toFixed(1)}k<span className="hidden @card-std:inline"> {isSingleAccountMode ? `in ${selectedAccount!.name}` : 'Emergency Cash'}</span>
+            <div className={clsx("flex items-center justify-between gap-2 min-w-0 text-[var(--pf-ink-muted)]", isH1 ? "text-[10px] leading-tight" : "text-[11px]")}>
+              <span className="font-medium text-[var(--pf-ink-sec)] truncate">
+                ${(emergencyFundBalance / 1000).toFixed(1)}k<span className="hidden @card-std:inline"> {progressScopeLabel}</span>
               </span>
-              <span className="shrink-0 text-zinc-400 tabular-nums">
+              <span className="shrink-0 text-[var(--pf-ink-muted)] tabular-nums">
                 Goal ${(targetCushionRequired / 1000).toFixed(0)}k<span className="hidden @card-std:inline"> ({targetMonths} Mo)</span>
               </span>
             </div>
@@ -639,7 +785,7 @@ export const EmergencyRunwayCard: React.FC<CardProps> = ({ cardHeight, layoutDen
               )}
             </div>
             {!isH1 && (
-              <div className="relative h-4 text-[10px] text-zinc-500 tabular-nums select-none">
+              <div className="relative h-4 text-[10px] text-[var(--pf-ink-muted)] tabular-nums select-none">
                 <span className="absolute left-0 top-0">0M</span>
                 {standardTicks.map((m) => {
                   const pct = (m / scaleMaxMonths) * 100;
@@ -658,7 +804,7 @@ export const EmergencyRunwayCard: React.FC<CardProps> = ({ cardHeight, layoutDen
                 })}
                 <span
                   className={clsx(
-                    'absolute top-0 text-emerald-400 font-semibold whitespace-nowrap',
+                    'absolute top-0 text-[var(--pf-pos-ink)] font-semibold whitespace-nowrap',
                     targetMarkerPct >= 95 ? 'right-0' : '-translate-x-1/2'
                   )}
                   style={targetMarkerPct >= 95 ? undefined : { left: `${targetMarkerPct}%` }}
@@ -679,7 +825,7 @@ export const EmergencyRunwayCard: React.FC<CardProps> = ({ cardHeight, layoutDen
           density={layoutDensity}
           left={`$${actualMonthlyBurn.toLocaleString(undefined, { maximumFractionDigits: 0 })}/mo ${formatLookbackWindowLabel(burnWindowMonths === 12 && burnMonthsCount >= 12 ? 12 : burnMonthsCount, 'burn_footer')} avg burn`}
           right={
-            <span className="text-emerald-400 font-medium tabular-nums">
+            <span className="text-[var(--pf-pos-ink)] font-medium tabular-nums">
               {goalFundedPct}% Funded
             </span>
           }

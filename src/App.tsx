@@ -109,6 +109,7 @@ import {
   saveGoalsPlan,
   syncGoalsPlanFromServer,
 } from './lib/goalsStorage';
+import { syncEmergencyFundConfigFromServer } from './lib/emergencyFundStorage';
 import {
   deriveLiveBaselineSnapshot,
   runGoalsSimulation,
@@ -1328,9 +1329,15 @@ export default function App() {
     }
   }, []);
 
-  const applyAccountSettings = useCallback((data: any): AccountCustomNamesMap => {
+  const lastAppliedSettingsUpdatedAtRef = useRef<number>(0);
+
+  const applyAccountSettings = useCallback((data: any, options?: { allowPush?: boolean }): AccountCustomNamesMap => {
+    const allowPush = options?.allowPush !== false;
     let effectiveCustomNames = loadAccountCustomNames();
     if (!data || typeof data !== 'object') return effectiveCustomNames;
+    if (typeof data.updatedAt === 'number' && data.updatedAt > lastAppliedSettingsUpdatedAtRef.current) {
+      lastAppliedSettingsUpdatedAtRef.current = data.updatedAt;
+    }
 
     let needsServerPush = false;
     const pushPayload: any = {};
@@ -1610,8 +1617,26 @@ export default function App() {
       }
     }
 
+    // Sync Emergency Fund Config (multi-account selection + target runway months)
+    {
+      const { config: syncedEmergencyConfig, shouldPushLocal } = syncEmergencyFundConfigFromServer(
+        data.emergencyFundConfig,
+        data.emergencyFundAccountId
+      );
+      if (shouldPushLocal) {
+        needsServerPush = true;
+        pushPayload.emergencyFundConfig = syncedEmergencyConfig;
+        pushPayload.emergencyFundAccountId =
+          syncedEmergencyConfig.mode === 'all'
+            ? 'all'
+            : syncedEmergencyConfig.accountIds.length === 1
+              ? syncedEmergencyConfig.accountIds[0]
+              : 'custom';
+      }
+    }
+
     // If server was missing any client slice, push all populated local slices in one request
-    if (needsServerPush && Object.keys(pushPayload).length > 0) {
+    if (allowPush && needsServerPush && Object.keys(pushPayload).length > 0) {
       fetch('/api/account-settings', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -1740,6 +1765,60 @@ export default function App() {
       controller.abort();
     };
   }, []);
+
+  // Re-sync account settings (including Emergency Fund config) across devices when returning to a tab/window
+  useEffect(() => {
+    let lastCheckedAt = 0;
+    let inFlight = false;
+    let disposed = false;
+
+    const refreshSettings = async () => {
+      if (disposed || inFlight) return;
+      const now = Date.now();
+      if (now - lastCheckedAt < 2000) return;
+      lastCheckedAt = now;
+      inFlight = true;
+      try {
+        const res = await fetch('/api/account-settings', {
+          headers: { Accept: 'application/json' },
+          cache: 'no-store',
+        });
+        const contentType = res.headers.get('content-type') || '';
+        if (!disposed && res.ok && contentType.includes('application/json')) {
+          const payload = await res.json();
+          if (disposed || !payload || typeof payload !== 'object') return;
+          const serverUpdatedAt = Number(payload.updatedAt) || 0;
+          if (serverUpdatedAt > lastAppliedSettingsUpdatedAtRef.current) {
+            applyAccountSettings(payload, { allowPush: false });
+          } else {
+            // Ensure emergency fund config reconciles even if legacy/clock skew kept top-level updatedAt equal
+            syncEmergencyFundConfigFromServer(payload.emergencyFundConfig, payload.emergencyFundAccountId);
+          }
+        }
+      } catch {
+        // Silent background refresh
+      } finally {
+        inFlight = false;
+      }
+    };
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        void refreshSettings();
+      }
+    };
+    const handleFocus = () => {
+      void refreshSettings();
+    };
+
+    document.addEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('focus', handleFocus);
+    return () => {
+      disposed = true;
+      document.removeEventListener('visibilitychange', handleVisibility);
+      window.removeEventListener('focus', handleFocus);
+    };
+  }, [applyAccountSettings]);
 
   // Refresh local accounts & transactions from backend hourly (backend handles actual SimpleFIN hourly sync job)
   useEffect(() => {
