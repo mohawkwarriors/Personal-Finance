@@ -225,6 +225,7 @@ export const DEFAULT_CARD_SIZES: Record<CardId, CardSize> = {
   zakat_calculator_card: 'large',
   zakat_distribution_planner: 'medium',
   zakat_gold_silver_card: 'medium',
+  zakat_history_card: 'large',
   zakat_asset_breakdown_chart: 'medium',
   ov_stat_zakat: 'small',
 
@@ -372,6 +373,7 @@ export const DEFAULT_CARD_HEIGHTS: Record<CardId, CardHeight> = {
   zakat_calculator_card: 3,
   zakat_distribution_planner: 3,
   zakat_gold_silver_card: 3,
+  zakat_history_card: 3,
   zakat_asset_breakdown_chart: 3,
   ov_stat_zakat: 1,
   goals_account_balance_history: 3,
@@ -887,17 +889,25 @@ export const DEFAULT_LAYOUT: LayoutConfig = {
   },
   zakat: {
     cardOrder: [
+      'zakat_calculator_card',
+      'zakat_distribution_planner',
+      'zakat_gold_silver_card',
+      'zakat_history_card',
       'zakat_stat_obligation',
       'zakat_stat_net_zakatable',
       'zakat_stat_nisab',
       'zakat_stat_pacing',
-      'zakat_calculator_card',
-      'zakat_distribution_planner',
-      'zakat_gold_silver_card',
       'zakat_asset_breakdown_chart',
       'zakat_account_balance_history',
     ],
-    hiddenCards: [],
+    hiddenCards: [
+      'zakat_stat_obligation',
+      'zakat_stat_net_zakatable',
+      'zakat_stat_nisab',
+      'zakat_stat_pacing',
+      'zakat_asset_breakdown_chart',
+      'zakat_account_balance_history',
+    ],
     cardSizes: {
       zakat_account_balance_history: 'large',
       zakat_stat_obligation: 'small',
@@ -907,6 +917,7 @@ export const DEFAULT_LAYOUT: LayoutConfig = {
       zakat_calculator_card: 'large',
       zakat_distribution_planner: 'medium',
       zakat_gold_silver_card: 'medium',
+      zakat_history_card: 'large',
       zakat_asset_breakdown_chart: 'medium',
     },
     cardHeights: {
@@ -918,6 +929,7 @@ export const DEFAULT_LAYOUT: LayoutConfig = {
       zakat_calculator_card: 3,
       zakat_distribution_planner: 3,
       zakat_gold_silver_card: 3,
+      zakat_history_card: 3,
       zakat_asset_breakdown_chart: 3,
     },
   },
@@ -1659,6 +1671,12 @@ export const TAB_CARD_DEFINITIONS: Record<string, CardDefinition[]> = {
       description: 'Itemized Gold (karat purity) and Silver (fineness) tracker valued automatically with live USD/gram spot prices',
     },
     {
+      id: 'zakat_history_card',
+      title: 'Zakat History & Year-over-Year Giving',
+      category: 'History',
+      description: 'Multi-year Zakat ledger and bar chart comparing target vs. paid giving across lunar years, with quick snapshot switching and past-year logging',
+    },
+    {
       id: 'zakat_asset_breakdown_chart',
       title: 'Zakatable Composition Chart',
       category: 'Visualizations',
@@ -1906,7 +1924,7 @@ export function parseLayoutConfigObject(parsed: any): LayoutConfig {
     }
   }
 
-  // One-time migration to streamlined Overview layout (eliminates redundant duplicate group cards without overwriting custom cardOrder)
+  // One-time migration to streamlined Overview & Zakat layouts (without overwriting custom card choices)
   if (typeof window !== 'undefined' && window.localStorage) {
     try {
       const migratedV2 = localStorage.getItem('finance_overview_curated_v2');
@@ -1918,6 +1936,40 @@ export function parseLayoutConfigObject(parsed: any): LayoutConfig {
           hiddenCards: nextHidden,
         };
         localStorage.setItem('finance_overview_curated_v2', 'true');
+      }
+
+      const migratedZakatV1 = localStorage.getItem('finance_zakat_curated_v1');
+      if (migratedZakatV1 !== 'true' && merged.zakat) {
+        const secondaryZakatCards = [
+          'zakat_stat_obligation',
+          'zakat_stat_net_zakatable',
+          'zakat_stat_nisab',
+          'zakat_stat_pacing',
+          'zakat_asset_breakdown_chart',
+          'zakat_account_balance_history',
+        ];
+        if ((merged.zakat.hiddenCards || []).length === 0) {
+          merged.zakat = {
+            ...merged.zakat,
+            cardOrder: [
+              'zakat_calculator_card',
+              'zakat_distribution_planner',
+              'zakat_gold_silver_card',
+              'zakat_history_card',
+              ...merged.zakat.cardOrder.filter(
+                (id) =>
+                  ![
+                    'zakat_calculator_card',
+                    'zakat_distribution_planner',
+                    'zakat_gold_silver_card',
+                    'zakat_history_card',
+                  ].includes(id)
+              ),
+            ],
+            hiddenCards: secondaryZakatCards,
+          };
+        }
+        localStorage.setItem('finance_zakat_curated_v1', 'true');
       }
     } catch {}
   }

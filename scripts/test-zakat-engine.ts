@@ -3,6 +3,7 @@ import {
   countNetworkDays,
   addDaysIso,
   computeZakatCalculation,
+  computeZakatHistorySummary,
   createLockedSnapshot,
   deriveAccountCapitalGain,
   inferDefaultZakatRule,
@@ -14,6 +15,7 @@ import {
 } from '../src/lib/zakatEngine';
 import {
   createDefaultZakatStore,
+  createHistoricalZakatYear,
   createNewZakatYear,
   getActiveYearRecord,
   migrateV1ToV2,
@@ -300,6 +302,89 @@ function approxEqual(actual: number, expected: number, eps = 0.01, label = '') {
 
   const migrated2 = migrateV1ToV2({ selectedYear: 2026 });
   assert.equal(migrated2.version, 2);
+
+  // Legacy 'solar' rateType in stored JSON must always sanitize to 'lunar' (2.5% fixed)
+  const sanitizedSolar = sanitizeZakatSettings({
+    version: 2,
+    activeYearId: '2026',
+    rateType: 'solar',
+    years: migrated2.years,
+  });
+  assert.equal(sanitizedSolar.rateType, 'lunar', 'Legacy solar rateType must normalize to lunar');
+  const solarCalc = computeZakatCalculation({
+    store: sanitizedSolar,
+    accounts: [{ id: 'a1', name: 'Checking', type: 'checking', balance: 100000 }],
+    transactions: [],
+    classifications: {},
+    ownership: {},
+    spotPrices: { goldPerGram: 100, silverPerGram: 2, fxRates: { USD: 1 }, cryptoPrices: {}, source: 'test', updatedAt: null },
+  });
+  assert.equal(solarCalc.zakatRate, 0.025, 'Zakat rate must always be locked at 2.5%');
+  approxEqual(solarCalc.zakatOwed, 2500, 0.01, '2.5% of $100,000 must be $2,500');
 }
 
-console.log('✅ All Zakat engine, pitfall guard, snapshot, and migration tests passed!');
+// 9. Historical Year Logging & Multi-Year Zakat History Summary
+{
+  let histStore = createDefaultZakatStore();
+  histStore.activeYearId = '2026';
+  const y2026 = getActiveYearRecord(histStore);
+  y2026.yearId = '2026';
+  y2026.label = '2026';
+  y2026.zakatDate = '2026-03-09';
+  y2026.extraFloat = 100;
+  y2026.distributions = [
+    { id: 'd26_1', recipient: 'Org A', amount: 1500, distributed: true },
+    { id: 'd26_2', recipient: 'Org B', amount: 1100, distributed: false },
+  ];
+  histStore.years = { '2026': y2026 };
+
+  // Log two historical completed years out of order to verify chronological sorting
+  histStore = createHistoricalZakatYear(histStore, {
+    yearId: '2024',
+    zakatDate: '2024-03-30',
+    netZakatableWealth: 120000,
+    zakatPaid: 3100,
+    extraFloat: 100,
+  });
+  histStore = createHistoricalZakatYear(histStore, {
+    yearId: '2025',
+    zakatDate: '2025-03-20',
+    netZakatableWealth: 160000,
+    zakatPaid: 4000,
+    extraFloat: 0,
+  });
+
+  assert.equal(histStore.years['2024'].status, 'locked');
+  assert.equal(histStore.years['2025'].status, 'locked');
+  assert.equal(histStore.activeYearId, '2026', 'Logging past years must not switch active year');
+
+  const activeCalc = computeZakatCalculation({
+    store: histStore,
+    accounts: [{ id: 'chk', name: 'Checking', type: 'checking', balance: 100000 }],
+    transactions: [],
+    classifications: {},
+    ownership: {},
+    spotPrices: { goldPerGram: 100, silverPerGram: 2, fxRates: { USD: 1 }, cryptoPrices: {}, source: 'test', updatedAt: null },
+  });
+
+  const summary = computeZakatHistorySummary(histStore, activeCalc);
+  assert.deepEqual(
+    summary.entries.map((e) => e.yearId),
+    ['2026', '2025', '2024'],
+    'History entries must sort newest first'
+  );
+  assert.deepEqual(
+    summary.chartEntries.map((e) => e.yearId),
+    ['2024', '2025', '2026'],
+    'Chart entries must sort oldest to newest'
+  );
+  // Lifetime paid = 1500 (2026 checked) + 4000 (2025) + 3100 (2024) = 8600
+  approxEqual(summary.lifetimePaid, 8600, 0.01, 'Lifetime Zakat Paid');
+  // 2024 target = 3000 + 100 = 3100 (paid 3100 -> done), 2025 target = 4000 (paid 4000 -> done), 2026 target = 2600 (paid 1500 -> in progress)
+  assert.equal(summary.completedYearsCount, 2, 'Two completed historical years');
+  assert.equal(summary.entries[0].isActive, true);
+  assert.equal(summary.entries[1].isLocked, true);
+  assert.equal(summary.entries[2].isLocked, true);
+}
+
+console.log('✅ All Zakat engine, pitfall guard, snapshot, history, and migration tests passed!');

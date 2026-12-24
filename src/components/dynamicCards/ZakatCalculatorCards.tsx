@@ -17,8 +17,21 @@ import {
   Plus,
   Gem,
   AlertCircle,
+  History,
 } from 'lucide-react';
-import { ResponsiveContainer, PieChart, Pie, Cell, Sector } from 'recharts';
+import {
+  ResponsiveContainer,
+  PieChart,
+  Pie,
+  Cell,
+  Sector,
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+} from 'recharts';
 import clsx from 'clsx';
 import {
   CardHeight,
@@ -36,9 +49,15 @@ import {
   CardProgressBar,
   CardSegmentedBar,
   SegmentedPillControl,
+  UnifiedChartTooltip,
   usePieSliceInteraction,
 } from '../cards/CardPrimitives';
-import { getPieSliceCornerRadiusPx } from '../../cardDesignRules';
+import {
+  UNIFIED_BAR_RADIUS_TUPLE,
+  UNIFIED_CHART_GRID_PROPS,
+  getPieSliceCornerRadiusPx,
+} from '../../cardDesignRules';
+import { makeCurrencyAxisFormatter } from '../../lib/chartPlottingUtils';
 import { CurrencyDisplay } from '../CurrencyDisplay';
 import type { AccountClassificationMap, AccountOwnershipMap } from '../../lib/accountClassification';
 import {
@@ -57,6 +76,7 @@ import {
 import {
   TROY_OUNCE_GRAMS,
   computeZakatCalculation,
+  computeZakatHistorySummary,
   createLockedSnapshot,
   type ZakatCalculationResult,
 } from '../../lib/zakatEngine';
@@ -213,11 +233,10 @@ export const ZakatStatObligationCard: React.FC<CardProps> = (props) => {
   const { cardHeight, layoutDensity } = props;
   const padding = getCardPadding(cardHeight, layoutDensity);
   const isH1 = cardHeight === 1;
-  const { store, activeYear, calc } = useZakatLiveModel(props);
+  const { activeYear, calc } = useZakatLiveModel(props);
 
   const amountOffset = getKpiAmountOffsetClass(layoutDensity);
   const heroSizeClass = getKpiHeroSizeClass(cardHeight);
-  const rateLabel = store.rateType === 'solar' ? '2.577%' : '2.50%';
 
   return (
     <div key="zakat_stat_obligation" className={clsx('w-full h-full flex flex-col select-text min-w-0 overflow-hidden', padding)}>
@@ -240,7 +259,7 @@ export const ZakatStatObligationCard: React.FC<CardProps> = (props) => {
           )}
         >
           {calc.isNisabMet && <CheckCircle2 className="w-2.5 h-2.5" />}
-          {calc.isNisabMet ? `Nisab Met (${rateLabel})` : 'Below Nisab'}
+          {calc.isNisabMet ? 'Nisab Met (2.5%)' : 'Below Nisab'}
         </span>
       </div>
 
@@ -503,22 +522,23 @@ export const ZakatCalculatorCard: React.FC<CardProps> = (props) => {
   const [copied, setCopied] = useState(false);
 
   const yearKeys = Object.keys(store.years).sort().reverse();
-  const ratePctLabel = store.rateType === 'solar' ? '2.577%' : '2.50%';
+  const includedRetCount = calc.accountLines.filter(
+    (a) => a.bucket === 'retirement' && a.rule !== 'exempt'
+  ).length;
 
   const handleCopySummary = () => {
     const text =
-      `Zakat Calculation — ${activeYear.label} (${calc.zakatDate}${calc.hijriDate ? ` / ${calc.hijriDate}` : ''})\n` +
-      `Savings (Net): ${fmtUsd(calc.savingsNet, 2)}\n` +
-      `Retirement (After-Tax/Penalty): ${fmtUsd(calc.retirementNet, 2)}\n` +
-      `Stocks (After Cap-Gains Tax): ${fmtUsd(calc.stocksNet, 2)}\n` +
+      `Zakat Summary — ${activeYear.label} (${calc.zakatDate}${calc.hijriDate ? ` / ${calc.hijriDate}` : ''})\n` +
+      `Savings & Cash: ${fmtUsd(calc.savingsNet, 2)}\n` +
+      `Investments (After Cap-Gains Tax): ${fmtUsd(calc.stocksNet, 2)}\n` +
+      `Retirement (After Tax & Penalty): ${fmtUsd(calc.retirementNet, 2)}\n` +
       `Gold & Silver: ${fmtUsd(calc.goldSilverTotal, 2)}\n` +
-      `Net Zakatable Wealth: ${fmtUsd(calc.netZakatableWealth, 2)}\n` +
-      `Exact Zakat Owed (${ratePctLabel}): ${fmtUsd(calc.zakatOwed, 2)}\n` +
-      `Rounded Base (CEILING $50): ${fmtUsd(calc.roundedZakatBase)}\n` +
+      `Total Zakatable Wealth: ${fmtUsd(calc.netZakatableWealth, 2)}\n` +
+      `2.5% Zakat Owed: ${fmtUsd(calc.zakatOwed, 2)}\n` +
+      `Rounded Up ($50): ${fmtUsd(calc.roundedZakatBase)}\n` +
       `Extra Float: +$${calc.extraFloat}\n` +
-      `Total Target to Distribute: ${fmtUsd(calc.totalTargetToDistribute)}\n` +
-      `Planned: ${fmtUsd(calc.plannedTotal)} | Unallocated: ${fmtUsd(calc.remainingUnallocated)}\n` +
-      `Distributed (Checked): ${fmtUsd(calc.distributedTotal)} | Remaining to Send: ${fmtUsd(calc.remainingToDistribute)}`;
+      `Total to Distribute: ${fmtUsd(calc.totalTargetToDistribute)}\n` +
+      `Distributed: ${fmtUsd(calc.distributedTotal)} | Remaining to Send: ${fmtUsd(calc.remainingToDistribute)}`;
     navigator.clipboard?.writeText(text).catch(() => {});
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
@@ -543,30 +563,33 @@ export const ZakatCalculatorCard: React.FC<CardProps> = (props) => {
   }> = [
     {
       id: 'savings',
-      label: 'Savings (Net)',
-      sub: `Bank + Cash + Pay Owed (${fmtCompact(calc.payOwedTotal)}) − Debt`,
+      label: 'Savings & Cash',
+      sub:
+        calc.payOwedTotal > 0
+          ? `Banks, cash & ${fmtCompact(calc.payOwedTotal)} pay owed − debt`
+          : 'Synced banks & cash minus credit cards',
       amount: calc.savingsNet,
       dotColor: 'var(--pf-chart-blue, #60A5FA)',
       tab: 'accounts',
     },
     {
       id: 'stocks',
-      label: 'Stocks & Investments',
+      label: 'Investments',
       sub:
         calc.capGainsTaxDeduction > 0
-          ? `Gross ${fmtCompact(calc.stocksGross)} − ${fmtCompact(calc.capGainsTaxDeduction)} CG tax`
-          : `Gross ${fmtCompact(calc.stocksGross)} · Live synced`,
+          ? `After −${fmtCompact(calc.capGainsTaxDeduction)} est. cap-gains tax`
+          : 'Taxable brokerages & HSA',
       amount: calc.stocksNet,
       dotColor: 'var(--pf-pos)',
       tab: 'accounts',
     },
     {
       id: 'retirement',
-      label: 'Retirement (After-Tax)',
+      label: 'Retirement',
       sub:
-        calc.retirementGross > 0
-          ? `Gross ${fmtCompact(calc.retirementGross)} − ${fmtCompact(calc.retirementTaxDeduction)} tax/pen`
-          : 'Per-account opt-in · 0 included',
+        includedRetCount > 0
+          ? `${includedRetCount} included · after tax & penalty`
+          : 'None included (click to choose)',
       amount: calc.retirementNet,
       dotColor: 'var(--pf-chart-purple, #A78BFA)',
       tab: 'accounts',
@@ -574,7 +597,10 @@ export const ZakatCalculatorCard: React.FC<CardProps> = (props) => {
     {
       id: 'metals',
       label: 'Gold & Silver',
-      sub: `${calc.goldPureGrams.toFixed(1)}g Au · ${calc.silverPureGrams.toFixed(1)}g Ag (live spot)`,
+      sub:
+        calc.goldTotalGrams > 0 || calc.silverTotalGrams > 0
+          ? `${calc.goldPureGrams.toFixed(1)}g gold · ${calc.silverPureGrams.toFixed(1)}g silver`
+          : `Live spot: Au $${calc.effectiveGoldPerGram.toFixed(0)}/g`,
       amount: calc.goldSilverTotal,
       dotColor: 'var(--pf-ochre)',
       tab: 'metals',
@@ -587,7 +613,7 @@ export const ZakatCalculatorCard: React.FC<CardProps> = (props) => {
         key="zakat_calculator_card"
         className={clsx('w-full h-full flex flex-col justify-between select-text min-w-0 overflow-hidden', padding)}
       >
-        {/* Band 1 Header */}
+        {/* Band 1 Header: Clean title + year + lunar day + Edit Inputs */}
         <div
           className={clsx(
             'flex items-center justify-between gap-2 shrink-0 min-w-0',
@@ -623,50 +649,46 @@ export const ZakatCalculatorCard: React.FC<CardProps> = (props) => {
                     {activeYear.label}
                   </span>
                 )}
+                <span
+                  className={clsx(
+                    'hidden @card-wide:inline-flex items-center gap-1 text-[10.5px] font-semibold px-2 py-0.5 rounded-full shrink-0',
+                    calc.isNisabMet
+                      ? 'bg-[var(--pf-pos-bg)] text-[var(--pf-pos-ink)]'
+                      : 'bg-[var(--pf-surface-alt)] text-[var(--pf-ink-muted)]'
+                  )}
+                >
+                  {calc.isNisabMet && <CheckCircle2 className="w-2.5 h-2.5" />}
+                  {calc.isNisabMet ? 'Nisab Met' : 'Below Nisab'}
+                </span>
               </div>
               {!isH1 && !isH2 && !(isH3 && isCompact) && (
                 <p className="hidden @card-wide:block text-[11px] text-[var(--pf-ink-muted)] mt-0.5 truncate tabular-nums">
                   {calc.lunarAnniversary ? (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => setModalTab('settings')}
-                        className="font-medium text-[var(--pf-pos-ink)] hover:underline cursor-pointer"
-                      >
-                        {calc.lunarAnniversary.label}
-                      </button>
-                      {calc.lunarAnniversary.nextOccurrence
-                        ? ` · Next ${calc.lunarAnniversary.nextOccurrence.gregorianDate} (${calc.lunarAnniversary.nextOccurrence.daysUntil === 0 ? 'today' : `in ${calc.lunarAnniversary.nextOccurrence.daysUntil}d`})`
-                        : ''}
-                      {' · '}
-                    </>
+                    <button
+                      type="button"
+                      onClick={() => setModalTab('settings')}
+                      className="font-medium text-[var(--pf-pos-ink)] hover:underline cursor-pointer"
+                    >
+                      {calc.lunarAnniversary.label}
+                    </button>
                   ) : null}
-                  Active: {calc.zakatDate}
-                  {calc.hijriDate ? ` (${calc.hijriDate})` : ''}
+                  {calc.lunarAnniversary?.nextOccurrence
+                    ? ` · Next: ${calc.lunarAnniversary.nextOccurrence.gregorianDate} (${calc.lunarAnniversary.nextOccurrence.daysUntil === 0 ? 'today' : `in ${calc.lunarAnniversary.nextOccurrence.daysUntil}d`})`
+                    : ''}
                 </p>
               )}
             </div>
           </div>
 
           {!isH1 && (
-            <div className="flex items-center gap-1.5 shrink-0 max-w-full overflow-x-auto no-scrollbar">
-              <SegmentedPillControl
-                options={[
-                  { id: 'lunar' as const, label: '2.50%', shortLabel: '2.5%', title: 'Lunar Hijri year (2.50%)' },
-                  { id: 'solar' as const, label: '2.577%', shortLabel: '2.58%', title: 'Solar Gregorian year (2.577%)' },
-                ]}
-                value={store.rateType}
-                onChange={(val) => persistStore({ ...store, rateType: val })}
-                ariaLabel="Zakat calendar rate"
-              />
-
+            <div className="flex items-center gap-1.5 shrink-0">
               <button
                 type="button"
                 onClick={() => setModalTab('accounts')}
-                className="inline-flex items-center gap-1 h-7 px-2.5 rounded-full bg-[var(--pf-surface-alt)] border border-[var(--pf-border-strong)] text-xs font-medium text-[var(--pf-ink)] hover:brightness-105 transition-all cursor-pointer shrink-0"
+                className="inline-flex items-center gap-1.5 h-7 px-3 rounded-full bg-[var(--pf-surface-alt)] border border-[var(--pf-border-strong)] text-xs font-medium text-[var(--pf-ink)] hover:brightness-105 transition-all cursor-pointer shrink-0"
               >
                 <SlidersHorizontal className="w-3 h-3" />
-                <span className="hidden @card-std:inline">Worksheet</span>
+                <span>Edit Inputs</span>
                 {calc.accountsNeedingReview.length > 0 && (
                   <span className="w-4 h-4 rounded-full bg-[var(--pf-ochre-bg)] text-[var(--pf-ochre-ink)] text-[10px] font-bold flex items-center justify-center">
                     {calc.accountsNeedingReview.length}
@@ -679,7 +701,7 @@ export const ZakatCalculatorCard: React.FC<CardProps> = (props) => {
                 onClick={handleCopySummary}
                 aria-label="Copy Zakat summary"
                 title="Copy Zakat summary"
-                className="hidden @card-wide:inline-flex items-center justify-center w-7 h-7 rounded-full bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] text-[var(--pf-ink-muted)] hover:text-[var(--pf-ink)] transition-colors cursor-pointer shrink-0"
+                className="hidden @card-std:inline-flex items-center justify-center w-7 h-7 rounded-full bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] text-[var(--pf-ink-muted)] hover:text-[var(--pf-ink)] transition-colors cursor-pointer shrink-0"
               >
                 {copied ? <Check className="w-3.5 h-3.5 text-[var(--pf-pos-ink)]" /> : <Copy className="w-3.5 h-3.5" />}
               </button>
@@ -695,8 +717,8 @@ export const ZakatCalculatorCard: React.FC<CardProps> = (props) => {
             compact
             items={[
               { id: 'base', label: 'Zakatable', value: fmtCompact(calc.netZakatableWealth), valueClassName: 'text-[var(--pf-ink)]' },
-              { id: 'owed', label: 'Exact Owed', value: fmtUsd(calc.zakatOwed), valueClassName: 'text-[var(--pf-ink)]' },
-              { id: 'target', label: 'Target', value: fmtUsd(calc.totalTargetToDistribute), valueClassName: 'text-[var(--pf-pos-ink)]' },
+              { id: 'owed', label: '2.5% Owed', value: fmtUsd(calc.zakatOwed), valueClassName: 'text-[var(--pf-ink)]' },
+              { id: 'target', label: 'To Distribute', value: fmtUsd(calc.totalTargetToDistribute), valueClassName: 'text-[var(--pf-pos-ink)]' },
             ]}
           />
         ) : isH2 ? (
@@ -707,7 +729,7 @@ export const ZakatCalculatorCard: React.FC<CardProps> = (props) => {
                   key={b.id}
                   type="button"
                   onClick={() => setModalTab(b.tab)}
-                  className="flex items-center justify-between p-2 rounded-[var(--pf-radius-btn)] bg-[var(--pf-surface-alt)]/55 border border-[var(--pf-border)] hover:border-[var(--pf-border-strong)] transition-colors min-w-0 gap-1.5 text-left cursor-pointer"
+                  className="flex items-center justify-between px-2.5 py-2 rounded-[var(--pf-radius-btn)] bg-[var(--pf-surface-alt)]/55 border border-[var(--pf-border)] hover:border-[var(--pf-border-strong)] transition-colors min-w-0 gap-1.5 text-left cursor-pointer"
                 >
                   <div className="flex items-center gap-1.5 min-w-0">
                     <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: b.dotColor }} />
@@ -722,14 +744,14 @@ export const ZakatCalculatorCard: React.FC<CardProps> = (props) => {
 
             <div className="col-span-1 @card-wide:col-span-5 bg-[var(--pf-surface-alt)]/55 rounded-[var(--pf-radius-btn)] border border-[var(--pf-border)] p-2.5 flex items-center justify-between gap-2 min-w-0">
               <div className="min-w-0">
-                <span className="text-[10px] text-[var(--pf-ink-muted)] block uppercase font-medium truncate">
-                  Target (+${calc.extraFloat} Float)
+                <span className="text-[10.5px] text-[var(--pf-ink-muted)] block font-medium truncate">
+                  Total to Distribute
                 </span>
                 <div className={clsx(getKpiHeroSizeClass(cardHeight), 'font-semibold text-[var(--pf-pos-ink)]')}>
                   <CurrencyDisplay value={calc.totalTargetToDistribute} animate compactLargeOnMobile={false} />
                 </div>
-                <span className="text-[10px] text-[var(--pf-ink-muted)] block truncate tabular-nums">
-                  Owed: {fmtUsd(calc.zakatOwed, 2)}
+                <span className="text-[10.5px] text-[var(--pf-ink-muted)] block truncate tabular-nums">
+                  2.5% owed: {fmtUsd(calc.zakatOwed, 2)}
                 </span>
               </div>
               <div className="shrink-0">
@@ -743,37 +765,24 @@ export const ZakatCalculatorCard: React.FC<CardProps> = (props) => {
             </div>
           </div>
         ) : (
-          /* H3 & H4 Full Calculator Layout */
+          /* H3 & H4 Clean 2-Column Flow: Left = Your Wealth, Right = Simple 2.5% Receipt */
           <div
             className={clsx(
               'grid grid-cols-1 @card-wide:grid-cols-12 flex-1 min-h-0 overflow-hidden min-w-0',
-              isH3 && isCompact ? 'gap-2 py-1' : 'gap-3 py-1.5'
+              isH3 && isCompact ? 'gap-2.5 py-1' : 'gap-3 py-2'
             )}
           >
-            {/* Left Column: 4 Section-4 Zakatable Buckets */}
-            <div className="hidden @card-wide:flex @card-wide:col-span-7 flex-col justify-between min-h-0 min-w-0 gap-1.5">
+            {/* Left Column: Plain-English Zakatable Wealth Rows */}
+            <div className="hidden @card-wide:flex @card-wide:col-span-7 flex-col justify-between min-h-0 min-w-0">
               <div className="space-y-1.5 min-w-0">
-                <div className="flex items-center justify-between gap-2 min-w-0">
-                  <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--pf-ink-muted)] truncate">
-                    4. Zakatable Wealth Breakdown
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setModalTab('payowed')}
-                    className="text-[11px] text-[var(--pf-pos-ink)] hover:underline shrink-0 cursor-pointer tabular-nums"
-                  >
-                    Pay Owed: {fmtUsd(calc.payOwedTotal)}
-                  </button>
-                </div>
-
                 {buckets.map((b) => (
                   <button
                     key={b.id}
                     type="button"
                     onClick={() => setModalTab(b.tab)}
                     className={clsx(
-                      'w-full flex items-center justify-between gap-2 rounded-[var(--pf-radius-btn)] bg-[var(--pf-surface-alt)]/55 border border-[var(--pf-border)] hover:border-[var(--pf-border-strong)] transition-colors text-left cursor-pointer min-w-0',
-                      isH3 ? 'px-2.5 py-1.5' : 'px-3 py-2'
+                      'w-full flex items-center justify-between gap-2 rounded-[var(--pf-radius-btn)] bg-[var(--pf-surface-alt)]/50 border border-[var(--pf-border)] hover:border-[var(--pf-border-strong)] transition-colors text-left cursor-pointer min-w-0',
+                      isH3 ? 'px-3 py-1.5' : 'px-3 py-2'
                     )}
                   >
                     <div className="flex items-center gap-2 min-w-0 flex-1">
@@ -781,109 +790,93 @@ export const ZakatCalculatorCard: React.FC<CardProps> = (props) => {
                       <div className="min-w-0">
                         <div className="text-xs font-medium text-[var(--pf-ink)] truncate">{b.label}</div>
                         {!(isH3 && isCompact) && (
-                          <div className="text-[10.5px] text-[var(--pf-ink-muted)] truncate tabular-nums">{b.sub}</div>
+                          <div className="text-[11px] text-[var(--pf-ink-muted)] truncate tabular-nums">{b.sub}</div>
                         )}
                       </div>
                     </div>
                     <span className="text-xs font-semibold text-[var(--pf-ink)] shrink-0 tabular-nums">
-                      {fmtUsd(b.amount, 2)}
+                      {fmtUsd(b.amount)}
                     </span>
                   </button>
                 ))}
               </div>
 
-              {calc.accountsNeedingReview.length > 0 ? (
-                <button
-                  type="button"
-                  onClick={() => setModalTab('accounts')}
-                  className="text-[11px] text-[var(--pf-ochre-ink)] flex items-center gap-1.5 hover:underline text-left min-w-0 cursor-pointer"
-                >
-                  <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                  <span className="truncate">
-                    {calc.accountsNeedingReview.length} synced {calc.accountsNeedingReview.length === 1 ? 'account needs' : 'accounts need'} retirement/cost-basis review
-                  </span>
-                </button>
-              ) : (
-                <div className="text-[11px] text-[var(--pf-ink-muted)] flex items-center justify-between gap-2 min-w-0 tabular-nums">
-                  <span className="truncate">
-                    Deductions: −{fmtCompact(calc.totalDebtDeductions)} debt · −{fmtCompact(calc.totalTaxAndFeeDeductions)} est. tax/penalty
-                  </span>
-                </div>
-              )}
+              {/* Clean Total Row (or Review Callout if new synced accounts appeared) */}
+              <div className="pt-1.5 border-t border-[var(--pf-border)] flex items-center justify-between gap-2 text-xs min-w-0 tabular-nums">
+                {calc.accountsNeedingReview.length > 0 ? (
+                  <button
+                    type="button"
+                    onClick={() => setModalTab('accounts')}
+                    className="text-[11px] text-[var(--pf-ochre-ink)] flex items-center gap-1.5 hover:underline text-left min-w-0 cursor-pointer"
+                  >
+                    <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                    <span className="truncate">
+                      {calc.accountsNeedingReview.length} new {calc.accountsNeedingReview.length === 1 ? 'account' : 'accounts'} to review
+                    </span>
+                  </button>
+                ) : (
+                  <span className="font-medium text-[var(--pf-ink-sec)] truncate">Total Zakatable Wealth</span>
+                )}
+                <span className="font-semibold text-[var(--pf-ink)] shrink-0">
+                  {fmtUsd(calc.netZakatableWealth, 2)}
+                </span>
+              </div>
             </div>
 
-            {/* Right Column: Section 5 Zakat Amount + Static Extra Float Selector */}
+            {/* Right Column: Clean 3-Line Zakat Receipt + Extra Float */}
             <div
               className={clsx(
                 'col-span-1 @card-wide:col-span-5 bg-[var(--pf-surface-alt)]/55 rounded-[var(--pf-radius-btn)] border border-[var(--pf-border)] flex flex-col justify-between min-h-0 min-w-0',
-                isH3 && isCompact ? 'p-2' : 'p-2.5 sm:p-3'
+                isH3 && isCompact ? 'p-2.5' : 'p-3'
               )}
             >
-              <div className="min-w-0 space-y-1.5">
-                <div className="flex items-start justify-between gap-2 pb-1.5 border-b border-[var(--pf-border)] min-w-0">
-                  <div className="min-w-0">
-                    <span className="text-[10px] text-[var(--pf-ink-muted)] block uppercase font-medium truncate">
-                      Total Target to Distribute
-                    </span>
-                    <div className={clsx(getKpiHeroSizeClass(cardHeight), 'font-semibold text-[var(--pf-pos-ink)]')}>
-                      <CurrencyDisplay value={calc.totalTargetToDistribute} animate compactLargeOnMobile={false} />
-                    </div>
-                  </div>
-                  <span
-                    className={clsx(
-                      'text-[10px] font-semibold px-2 py-0.5 rounded-full shrink-0 whitespace-nowrap',
-                      calc.isNisabMet
-                        ? 'bg-[var(--pf-pos-bg)] text-[var(--pf-pos-ink)]'
-                        : 'bg-[var(--pf-surface)] text-[var(--pf-ink-muted)]'
-                    )}
-                  >
-                    {calc.isNisabMet ? 'Due' : 'Exempt'}
+              <div className="min-w-0 space-y-2">
+                <div className="pb-2 border-b border-[var(--pf-border)] min-w-0">
+                  <span className="text-[11px] text-[var(--pf-ink-muted)] block font-medium truncate">
+                    Total to Distribute
                   </span>
+                  <div className={clsx(getKpiHeroSizeClass(cardHeight), 'font-semibold text-[var(--pf-pos-ink)] mt-0.5')}>
+                    <CurrencyDisplay value={calc.totalTargetToDistribute} animate compactLargeOnMobile={false} />
+                  </div>
                 </div>
 
-                {/* Formula Steps */}
-                <div className="space-y-1 text-xs tabular-nums">
+                {/* Simple 3-Step Math */}
+                <div className="space-y-1.5 text-xs tabular-nums">
                   <div className="flex justify-between items-center gap-2 text-[var(--pf-ink-muted)]">
-                    <span className="truncate">Net Zakatable Wealth</span>
-                    <span className="font-medium text-[var(--pf-ink)] shrink-0">{fmtUsd(calc.netZakatableWealth, 2)}</span>
-                  </div>
-                  <div className="flex justify-between items-center gap-2 text-[var(--pf-ink-muted)]">
-                    <span className="truncate">Exact Zakat Owed ({ratePctLabel})</span>
+                    <span className="truncate">2.5% Zakat Owed</span>
                     <span className="font-medium text-[var(--pf-ink)] shrink-0">{fmtUsd(calc.zakatOwed, 2)}</span>
                   </div>
                   <div className="flex justify-between items-center gap-2 text-[var(--pf-ink-muted)]">
-                    <span className="truncate">Rounded Up (CEILING $50)</span>
-                    <span className="font-semibold text-[var(--pf-ink)] shrink-0">{fmtUsd(calc.roundedZakatBase)}</span>
+                    <span className="truncate">Rounded up to $50</span>
+                    <span className="font-medium text-[var(--pf-ink)] shrink-0">{fmtUsd(calc.roundedZakatBase)}</span>
                   </div>
-                </div>
-
-                {/* Static Extra Float Control ($0 | $50 | $100 | $200) */}
-                <div className="pt-1.5 border-t border-[var(--pf-border)] flex items-center justify-between gap-2 min-w-0">
-                  <span className="text-[11px] font-medium text-[var(--pf-ink-sec)] shrink-0">Extra Float</span>
-                  <SegmentedPillControl
-                    options={ZAKAT_EXTRA_FLOAT_OPTIONS.map((v) => ({ id: String(v), label: `$${v}` }))}
-                    value={String(activeYear.extraFloat)}
-                    onChange={(val) => updateActiveYear((yr) => ({ ...yr, extraFloat: Number(val) as ZakatExtraFloat }))}
-                    ariaLabel="Zakat extra float"
-                  />
+                  <div className="pt-1.5 border-t border-[var(--pf-border)] flex items-center justify-between gap-2 min-w-0">
+                    <span className="text-[11px] font-medium text-[var(--pf-ink-sec)] shrink-0">Extra Float</span>
+                    <SegmentedPillControl
+                      options={ZAKAT_EXTRA_FLOAT_OPTIONS.map((v) => ({ id: String(v), label: `$${v}` }))}
+                      value={String(activeYear.extraFloat)}
+                      onChange={(val) => updateActiveYear((yr) => ({ ...yr, extraFloat: Number(val) as ZakatExtraFloat }))}
+                      ariaLabel="Zakat extra float"
+                    />
+                  </div>
                 </div>
               </div>
 
-              <div className="pt-1.5 border-t border-[var(--pf-border)] flex items-center justify-between gap-2 text-[11px] min-w-0">
+              <div className="pt-2 border-t border-[var(--pf-border)] flex items-center justify-between gap-2 text-[11px] min-w-0">
                 <button
                   type="button"
                   onClick={handleQuickToggleLock}
                   className="inline-flex items-center gap-1 text-[var(--pf-ink-muted)] hover:text-[var(--pf-ink)] transition-colors cursor-pointer shrink-0"
                 >
                   <Lock className="w-3 h-3" />
-                  <span>{calc.isLocked ? 'Unlock Snapshot' : 'Lock Snapshot'}</span>
+                  <span>{calc.isLocked ? 'Unlock Year' : `Lock ${activeYear.label}`}</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setModalTab('settings')}
                   className="text-[var(--pf-pos-ink)] font-medium hover:underline cursor-pointer shrink-0 whitespace-nowrap"
                 >
-                  Years &amp; Taxes →
+                  Years &amp; Date →
                 </button>
               </div>
             </div>
@@ -895,8 +888,7 @@ export const ZakatCalculatorCard: React.FC<CardProps> = (props) => {
           <CardFooter
             left={
               <span className="tabular-nums truncate">
-                CEILING({fmtUsd(calc.zakatOwed, 2)}, $50) + ${calc.extraFloat} ={' '}
-                <strong className="text-[var(--pf-ink)]">{fmtUsd(calc.totalTargetToDistribute)}</strong>
+                2.5% of {fmtUsd(calc.netZakatableWealth)} → {fmtUsd(calc.roundedZakatBase)} + ${calc.extraFloat} float
               </span>
             }
             right={
@@ -1375,7 +1367,310 @@ export const ZakatGoldSilverCard: React.FC<CardProps> = (props) => {
 };
 
 // ========================================================
-// 8. Zakatable Asset Composition Chart (zakat_asset_breakdown_chart)
+// 8. Zakat History Card (zakat_history_card)
+// ========================================================
+export const ZakatHistoryCard: React.FC<CardProps> = (props) => {
+  const { cardHeight, layoutDensity } = props;
+  const padding = getCardPadding(cardHeight, layoutDensity);
+  const density = normalizeDensity(layoutDensity);
+  const isCompact = density === 'compact';
+  const isH1 = cardHeight === 1;
+  const isH2 = cardHeight === 2;
+  const isH4 = cardHeight === 4;
+
+  const { store, persistStore, calc, spotPrices } = useZakatLiveModel(props);
+  const [modalOpen, setModalOpen] = useState(false);
+
+  const history = useMemo(() => computeZakatHistorySummary(store, calc), [store, calc]);
+
+  const amountOffset = getKpiAmountOffsetClass(layoutDensity);
+  const heroSizeClass = getKpiHeroSizeClass(cardHeight);
+
+  const showChart = !isH1 && !isH2 && history.chartEntries.length >= 2;
+
+  const chartData = useMemo(
+    () =>
+      history.chartEntries.map((entry) => ({
+        yearId: entry.yearId,
+        label: entry.label,
+        zakatDate: entry.zakatDate,
+        hijriDate: entry.hijriDate,
+        Target: Math.round(entry.targetTotal),
+        Paid: Math.round(entry.distributedTotal),
+        NetWealth: Math.round(entry.netZakatableWealth),
+      })),
+    [history.chartEntries]
+  );
+
+  const maxChartVal = useMemo(
+    () => chartData.reduce((m, row) => Math.max(m, row.Target, row.Paid), 0),
+    [chartData]
+  );
+  const yAxisFormatter = useMemo(() => makeCurrencyAxisFormatter([0, maxChartVal]), [maxChartVal]);
+
+  const maxRows = isH2
+    ? 2
+    : showChart
+      ? isH4
+        ? isCompact
+          ? 3
+          : 4
+        : 2
+      : isH4
+        ? 5
+        : isCompact
+          ? 2
+          : 3;
+
+  const visibleEntries = history.entries.slice(0, maxRows);
+  const latestEntry = history.entries[0] ?? null;
+
+  const handleSelectYear = (yearId: string) => {
+    if (yearId === store.activeYearId) return;
+    persistStore({ ...store, activeYearId: yearId });
+  };
+
+  return (
+    <>
+      <div
+        key="zakat_history_card"
+        className={clsx('w-full h-full flex flex-col justify-between select-text min-w-0 overflow-hidden', padding)}
+      >
+        {/* Band 1 Header */}
+        <div
+          className={clsx(
+            'flex items-center justify-between gap-2 shrink-0 min-w-0',
+            !isH1 && 'pb-1.5 border-b border-[var(--pf-border)]'
+          )}
+        >
+          <div className="flex items-center gap-2 min-w-0 flex-1">
+            <CardIconBadge height={cardHeight}>
+              <History className="w-3.5 h-3.5" />
+            </CardIconBadge>
+            <h2 className={getCardHeaderTitleClass(cardHeight)}>Zakat History</h2>
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            {isH1 ? (
+              <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[var(--pf-surface-alt)] text-[var(--pf-ink-muted)] tabular-nums">
+                {history.entries.length} {history.entries.length === 1 ? 'Yr' : 'Yrs'}
+              </span>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setModalOpen(true)}
+                className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[var(--pf-surface-alt)] border border-[var(--pf-border-strong)] hover:brightness-105 text-[11px] font-medium text-[var(--pf-ink)] cursor-pointer transition-all"
+              >
+                <Plus className="w-3 h-3" />
+                <span>Log Year</span>
+              </button>
+            )}
+          </div>
+        </div>
+
+        {isH1 ? (
+          <>
+            <div className={clsx(amountOffset, 'flex items-baseline shrink-0 min-w-0')}>
+              <CurrencyDisplay
+                value={history.lifetimePaid > 0 ? history.lifetimePaid : history.lifetimeTarget}
+                animate
+                className={clsx(heroSizeClass, 'font-semibold text-[var(--pf-pos-ink)]')}
+              />
+            </div>
+            <div className="mt-auto pt-0.5 text-[10.5px] sm:text-[11px] text-[var(--pf-ink-muted)] truncate tabular-nums">
+              {history.lifetimePaid > 0
+                ? `${fmtUsd(history.lifetimePaid)} lifetime paid · ${history.completedYearsCount}/${history.entries.length} completed`
+                : `${history.entries.length} ${history.entries.length === 1 ? 'year' : 'years'} tracked · Click Log Year to add past years`}
+            </div>
+          </>
+        ) : (
+          <div className="flex-1 min-h-0 flex flex-col justify-between gap-2 py-1.5 overflow-hidden">
+            {/* Top Summary Strip */}
+            <CardMetricStrip
+              divided
+              compact={isH2 || isCompact}
+              items={[
+                {
+                  id: 'lifetime_paid',
+                  label: 'Lifetime Paid',
+                  value: fmtUsd(history.lifetimePaid),
+                  valueClassName: 'text-[var(--pf-pos-ink)]',
+                },
+                {
+                  id: 'years_tracked',
+                  label: 'Years Tracked',
+                  value: `${history.entries.length}`,
+                  valueClassName: 'text-[var(--pf-ink)]',
+                },
+                {
+                  id: 'latest_target',
+                  label: latestEntry ? `${latestEntry.label} Target` : 'Target',
+                  value: fmtUsd(latestEntry ? latestEntry.targetTotal : calc.totalTargetToDistribute),
+                  valueClassName: 'text-[var(--pf-ink)]',
+                },
+              ]}
+            />
+
+            {/* Multi-Year Bar Chart at H3 / H4 when 2+ years exist */}
+            {showChart ? (
+              <div className={clsx('w-full min-h-[82px] shrink-0', isH4 ? 'h-[126px]' : 'h-[98px]')}>
+                <ResponsiveContainer width="100%" height="100%" debounce={60}>
+                  <BarChart data={chartData} margin={{ top: 6, right: 6, left: -12, bottom: 0 }} barGap={3}>
+                    <CartesianGrid {...UNIFIED_CHART_GRID_PROPS} />
+                    <XAxis
+                      dataKey="label"
+                      tick={{ fill: 'var(--pf-ink-muted)', fontSize: 10.5 }}
+                      axisLine={false}
+                      tickLine={false}
+                    />
+                    <YAxis
+                      tickCount={4}
+                      tickFormatter={yAxisFormatter}
+                      tick={{ fill: 'var(--pf-ink-muted)', fontSize: 10.5 }}
+                      axisLine={false}
+                      tickLine={false}
+                      width={52}
+                    />
+                    <Tooltip
+                      cursor={false}
+                      content={
+                        <UnifiedChartTooltip
+                          labelFormatter={(lbl, pl) => {
+                            const row = pl?.[0]?.payload;
+                            return row?.zakatDate ? `${lbl} · ${row.zakatDate}` : lbl;
+                          }}
+                        />
+                      }
+                    />
+                    <Bar
+                      dataKey="Target"
+                      fill="var(--pf-border-strong)"
+                      radius={UNIFIED_BAR_RADIUS_TUPLE}
+                      maxBarSize={22}
+                      isAnimationActive={false}
+                    />
+                    <Bar
+                      dataKey="Paid"
+                      fill="var(--pf-pos)"
+                      radius={UNIFIED_BAR_RADIUS_TUPLE}
+                      maxBarSize={22}
+                      isAnimationActive={false}
+                    />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            ) : (
+              !isH2 && (
+                <div className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-[var(--pf-radius-btn)] bg-[var(--pf-surface-alt)]/55 border border-dashed border-[var(--pf-border-strong)] text-xs min-w-0 shrink-0">
+                  <span className="text-[var(--pf-ink-muted)] truncate">
+                    Log past Zakat years (e.g. 2022–2025) to compare year-over-year giving.
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setModalOpen(true)}
+                    className="text-[11px] font-medium text-[var(--pf-pos-ink)] hover:underline shrink-0 cursor-pointer"
+                  >
+                    + Log Past Year
+                  </button>
+                </div>
+              )
+            )}
+
+            {/* Year-by-Year Ledger Rows */}
+            <div className="space-y-1 min-h-0 overflow-hidden">
+              {visibleEntries.map((entry) => {
+                const isDone = entry.distributedTotal > 0 && entry.remainingToDistribute === 0;
+                return (
+                  <button
+                    key={entry.yearId}
+                    type="button"
+                    onClick={() => handleSelectYear(entry.yearId)}
+                    className={clsx(
+                      'w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-[var(--pf-radius-btn)] border text-left text-xs min-w-0 cursor-pointer transition-colors pf-interactive-row',
+                      entry.isActive
+                        ? 'bg-[var(--pf-active-bg)] border-[var(--pf-border-strong)]'
+                        : 'bg-[var(--pf-surface-alt)]/45 border-[var(--pf-border)] hover:border-[var(--pf-border-strong)]'
+                    )}
+                  >
+                    <span className="flex items-center gap-2 min-w-0 flex-1">
+                      <span
+                        className={clsx(
+                          'w-2 h-2 rounded-full shrink-0',
+                          isDone ? 'bg-[var(--pf-pos)]' : entry.isActive ? 'bg-[var(--pf-accent)]' : 'bg-[var(--pf-ink-muted)]'
+                        )}
+                      />
+                      <span className="font-semibold text-[var(--pf-ink)] shrink-0 tabular-nums">{entry.label}</span>
+                      {entry.isLocked && <Lock className="w-3 h-3 text-[var(--pf-ink-muted)] shrink-0" />}
+                      <span className="hidden @card-std:inline text-[11px] text-[var(--pf-ink-muted)] truncate">
+                        {entry.zakatDate}
+                        {entry.netZakatableWealth > 0 ? ` · ${fmtCompact(entry.netZakatableWealth)} wealth` : ''}
+                      </span>
+                    </span>
+
+                    <span className="flex items-center gap-2 shrink-0 tabular-nums">
+                      <span className="font-semibold text-[var(--pf-ink)]">
+                        {fmtUsd(entry.distributedTotal)}
+                        <span className="text-[10.5px] font-normal text-[var(--pf-ink-muted)]">
+                          {' '}/ {fmtUsd(entry.targetTotal)}
+                        </span>
+                      </span>
+                      <span
+                        className={clsx(
+                          'text-[10px] font-semibold px-1.5 py-0.5 rounded-full shrink-0',
+                          isDone
+                            ? 'bg-[var(--pf-pos-bg)] text-[var(--pf-pos-ink)]'
+                            : entry.isActive
+                              ? 'bg-[var(--pf-surface)] border border-[var(--pf-border-strong)] text-[var(--pf-ink)]'
+                              : 'bg-[var(--pf-surface)] text-[var(--pf-ink-muted)]'
+                        )}
+                      >
+                        {isDone ? 'Paid' : `${entry.paidPct}%`}
+                      </span>
+                    </span>
+                  </button>
+                );
+              })}
+
+              {history.entries.length > visibleEntries.length && (
+                <button
+                  type="button"
+                  onClick={() => setModalOpen(true)}
+                  className="w-full text-center text-[11px] font-medium text-[var(--pf-pos-ink)] hover:underline cursor-pointer"
+                >
+                  View all {history.entries.length} years
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+
+        {!isH1 && (
+          <CardFooter
+            left={<span className="truncate">Click any year to inspect or switch active snapshot</span>}
+            right={
+              <span className="hidden @card-std:inline shrink-0 tabular-nums">
+                {history.completedYearsCount}/{history.entries.length} paid
+              </span>
+            }
+          />
+        )}
+      </div>
+
+      <ZakatWorksheetModal
+        isOpen={modalOpen}
+        initialTab="settings"
+        onClose={() => setModalOpen(false)}
+        store={store}
+        onSaveStore={persistStore}
+        calc={calc}
+        spotPrices={spotPrices}
+      />
+    </>
+  );
+};
+
+// ========================================================
+// 9. Zakatable Asset Composition Chart (zakat_asset_breakdown_chart)
 // ========================================================
 export const ZakatAssetBreakdownChartCard: React.FC<CardProps> = (props) => {
   const { cardHeight, layoutDensity, isMobile } = props;
@@ -1384,7 +1679,7 @@ export const ZakatAssetBreakdownChartCard: React.FC<CardProps> = (props) => {
   const isH2 = cardHeight === 2;
   const isMobileEffective = Boolean(isMobile ?? (typeof window !== 'undefined' ? window.innerWidth < 768 : false));
 
-  const { store, calc } = useZakatLiveModel(props);
+  const { calc } = useZakatLiveModel(props);
   const zakatPieContainerRef = useRef<HTMLDivElement | null>(null);
   const {
     activeId: hoveredAsset,
@@ -1409,7 +1704,7 @@ export const ZakatAssetBreakdownChartCard: React.FC<CardProps> = (props) => {
 
   const totalPieVal = safePieData.reduce((acc, d) => acc + d.value, 0);
   const hoveredSlice = hoveredAsset ? safePieData.find((d) => d.name === hoveredAsset) : null;
-  const ratePctLabel = store.rateType === 'solar' ? '2.577%' : '2.5%';
+  const ratePctLabel = '2.5%';
 
   return (
     <div
@@ -1734,17 +2029,17 @@ export const ZakatAssetBreakdownChartCard: React.FC<CardProps> = (props) => {
 };
 
 // ========================================================
-// 9. Overview Stat Card for Zakat (ov_stat_zakat)
+// 10. Overview Stat Card for Zakat (ov_stat_zakat)
 // ========================================================
 export const OverviewStatZakatCard: React.FC<CardProps> = (props) => {
   const { cardHeight, layoutDensity, setActiveTab } = props;
   const padding = getCardPadding(cardHeight, layoutDensity);
   const isH1 = cardHeight === 1;
-  const { store, calc } = useZakatLiveModel(props);
+  const { calc } = useZakatLiveModel(props);
 
   const amountOffset = getKpiAmountOffsetClass(layoutDensity);
   const heroSizeClass = getKpiHeroSizeClass(cardHeight);
-  const ratePctLabel = store.rateType === 'solar' ? '2.577%' : '2.5%';
+  const ratePctLabel = '2.5%';
 
   return (
     <div key="ov_stat_zakat" className={clsx('w-full h-full flex flex-col select-text min-w-0 overflow-hidden', padding)}>

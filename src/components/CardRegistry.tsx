@@ -186,6 +186,7 @@ const ZakatStatPacingCard = lazyNamed(loadZakatCards, 'ZakatStatPacingCard');
 const ZakatCalculatorCard = lazyNamed(loadZakatCards, 'ZakatCalculatorCard');
 const ZakatDistributionPlannerCard = lazyNamed(loadZakatCards, 'ZakatDistributionPlannerCard');
 const ZakatGoldSilverCard = lazyNamed(loadZakatCards, 'ZakatGoldSilverCard');
+const ZakatHistoryCard = lazyNamed(loadZakatCards, 'ZakatHistoryCard');
 const ZakatAssetBreakdownChartCard = lazyNamed(loadZakatCards, 'ZakatAssetBreakdownChartCard');
 const OverviewStatZakatCard = lazyNamed(loadZakatCards, 'OverviewStatZakatCard');
 
@@ -5745,6 +5746,7 @@ export function renderCardComponent(
     case 'zakat_calculator_card':
     case 'zakat_distribution_planner':
     case 'zakat_gold_silver_card':
+    case 'zakat_history_card':
     case 'zakat_asset_breakdown_chart': {
       const sharedZakatProps = {
         cardHeight,
@@ -5781,6 +5783,8 @@ export function renderCardComponent(
           return <ZakatDistributionPlannerCard key="zakat_distribution_planner" {...sharedZakatProps} />;
         case 'zakat_gold_silver_card':
           return <ZakatGoldSilverCard key="zakat_gold_silver_card" {...sharedZakatProps} />;
+        case 'zakat_history_card':
+          return <ZakatHistoryCard key="zakat_history_card" {...sharedZakatProps} />;
         case 'zakat_asset_breakdown_chart':
           return <ZakatAssetBreakdownChartCard key="zakat_asset_breakdown_chart" {...sharedZakatProps} />;
       }

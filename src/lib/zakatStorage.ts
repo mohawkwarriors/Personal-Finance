@@ -5,7 +5,7 @@ export const ZAKAT_UPDATED_EVENT = 'zakat-settings-updated';
 export type ZakatExtraFloat = 0 | 50 | 100 | 200;
 export const ZAKAT_EXTRA_FLOAT_OPTIONS: readonly ZakatExtraFloat[] = [0, 50, 100, 200] as const;
 
-export type ZakatRateType = 'lunar' | 'solar';
+export type ZakatRateType = 'lunar';
 export type ZakatNisabStandard = 'gold' | 'silver';
 export type ZakatNisabWeightStandard = 'standard' | 'hanafi';
 export type ZakatOwnerScope = 'all' | 'primary' | 'partner';
@@ -578,8 +578,7 @@ export function migrateV1ToV2(raw: LegacyZakatSettingsV1): ZakatStore {
   return {
     ...store,
     activeYearId: yearId,
-    // Keep lunar (2.5%) default unless explicitly configured; preserve nisab standard
-    rateType: raw.rateType === 'solar' ? 'solar' : 'lunar',
+    rateType: 'lunar',
     nisabStandard: raw.nisabStandard === 'silver' ? 'silver' : 'gold',
     years: {
       [yearId]: yearRec,
@@ -671,7 +670,7 @@ export function sanitizeZakatSettings(raw: any): ZakatStore {
     return {
       ...def,
       updatedAt: safeUpdatedAt,
-      rateType: raw.rateType === 'solar' ? 'solar' : 'lunar',
+      rateType: 'lunar',
       nisabStandard: raw.nisabStandard === 'silver' ? 'silver' : 'gold',
       nisabWeightStandard: raw.nisabWeightStandard === 'hanafi' ? 'hanafi' : 'standard',
       defaultExtraFloat: defaultFloat,
@@ -693,7 +692,7 @@ export function sanitizeZakatSettings(raw: any): ZakatStore {
     version: 2,
     updatedAt: safeUpdatedAt,
     activeYearId,
-    rateType: raw.rateType === 'solar' ? 'solar' : 'lunar',
+    rateType: 'lunar',
     nisabStandard: raw.nisabStandard === 'silver' ? 'silver' : 'gold',
     nisabWeightStandard: raw.nisabWeightStandard === 'hanafi' ? 'hanafi' : 'standard',
     defaultExtraFloat: defaultFloat,
@@ -768,6 +767,86 @@ export function createNewZakatYear(
     years: {
       ...store.years,
       [cleanId]: newYear,
+    },
+  };
+}
+
+/**
+ * Records a completed historical Zakat year as a locked snapshot (so past years from
+ * prior spreadsheets like 2022–2025 appear cleanly in Zakat History without touching live balances).
+ */
+export function createHistoricalZakatYear(
+  store: ZakatStore,
+  params: {
+    yearId: string;
+    zakatDate: string;
+    netZakatableWealth: number;
+    zakatPaid: number;
+    extraFloat?: ZakatExtraFloat;
+    recipientSummary?: string;
+    note?: string;
+  }
+): ZakatStore {
+  const cleanId = params.yearId.trim().slice(0, 32) || params.zakatDate.slice(0, 4);
+  const netWealth = Math.max(0, Number(params.netZakatableWealth) || 0);
+  const paid = Math.max(0, Number(params.zakatPaid) || 0);
+  const owed = netWealth > 0 ? netWealth * 0.025 : paid;
+  const roundedBase = owed > 0 ? Math.ceil(owed / 50) * 50 : paid;
+  const extraFloat: ZakatExtraFloat = params.extraFloat ?? 0;
+
+  const yearRec: ZakatYearRecord = {
+    ...createDefaultYearRecord(cleanId, params.zakatDate, extraFloat),
+    status: 'locked',
+    distributions:
+      paid > 0
+        ? [
+            {
+              id: createId('dist'),
+              recipient: (params.recipientSummary || 'Historical Zakat Distributed').trim().slice(0, 80),
+              amount: paid,
+              distributed: true,
+              distributedDate: params.zakatDate,
+              note: params.note?.trim().slice(0, 140),
+            },
+          ]
+        : [],
+    lockedSnapshot: {
+      lockedAt: new Date().toISOString(),
+      goldPerGram: 0,
+      silverPerGram: 0,
+      spotSource: 'historical-entry',
+      fxRates: { USD: 1 },
+      cryptoPrices: {},
+      accounts: [],
+      primaryPayDetected: null,
+      partnerPayDetected: null,
+      summary: {
+        savingsNet: netWealth,
+        retirementGross: 0,
+        retirementTaxDeduction: 0,
+        retirementNet: 0,
+        stocksGross: 0,
+        totalCapitalGains: 0,
+        capGainsTaxDeduction: 0,
+        stocksNet: 0,
+        goldTotal: 0,
+        silverTotal: 0,
+        goldSilverTotal: 0,
+        netZakatableWealth: netWealth,
+        nisabThreshold: 0,
+        isNisabMet: netWealth > 0 || paid > 0,
+        zakatRate: 0.025,
+        zakatOwed: owed,
+        roundedZakatBase: roundedBase,
+      },
+    },
+  };
+
+  return {
+    ...store,
+    years: {
+      ...store.years,
+      [cleanId]: yearRec,
     },
   };
 }

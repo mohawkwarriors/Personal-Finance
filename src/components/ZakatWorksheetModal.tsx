@@ -25,6 +25,7 @@ import { useModalBehavior } from '../hooks/useModalBehavior';
 import {
   ZAKAT_EXTRA_FLOAT_OPTIONS,
   DEFAULT_ZAKAT_TAX_RATES,
+  createHistoricalZakatYear,
   createId,
   createNewZakatYear,
   getActiveYearRecord,
@@ -93,6 +94,12 @@ export const ZakatWorksheetModal: React.FC<ZakatWorksheetModalProps> = ({
   const [newYearOpen, setNewYearOpen] = useState(false);
   const [newYearLabel, setNewYearLabel] = useState('');
   const [newYearDate, setNewYearDate] = useState('');
+  const [pastYearOpen, setPastYearOpen] = useState(false);
+  const [pastYearLabel, setPastYearLabel] = useState('');
+  const [pastYearDate, setPastYearDate] = useState('');
+  const [pastYearNetWealth, setPastYearNetWealth] = useState('');
+  const [pastYearPaid, setPastYearPaid] = useState('');
+  const [pastYearNote, setPastYearNote] = useState('');
 
   React.useEffect(() => {
     if (isOpen) {
@@ -152,7 +159,40 @@ export const ZakatWorksheetModal: React.FC<ZakatWorksheetModalProps> = ({
     const uniqueLabel = store.years[suggestedYear] ? `${suggestedYear} (${suggestedDate.slice(5)})` : suggestedYear;
     setNewYearLabel(uniqueLabel);
     setNewYearDate(suggestedDate);
+    setPastYearOpen(false);
     setNewYearOpen(true);
+  };
+
+  const handleOpenPastYear = () => {
+    const existingNums = Object.keys(store.years)
+      .map((k) => Number(k.slice(0, 4)))
+      .filter((n) => Number.isFinite(n));
+    const prevYr = (existingNums.length > 0 ? Math.min(...existingNums) : new Date().getFullYear()) - 1;
+    const lunar = store.lunarZakatDay || { month: 9, day: 20 };
+    const resolvedDate = resolveLunarDayForGregorianYear(lunar, prevYr)?.gregorianDate || `${prevYr}-03-20`;
+    setPastYearLabel(String(prevYr));
+    setPastYearDate(resolvedDate);
+    setPastYearNetWealth('');
+    setPastYearPaid('');
+    setPastYearNote('');
+    setNewYearOpen(false);
+    setPastYearOpen(true);
+  };
+
+  const handleSavePastYear = () => {
+    if (!pastYearLabel.trim() || !/^\d{4}-\d{2}-\d{2}$/.test(pastYearDate)) return;
+    const netWealth = Math.max(0, Number(pastYearNetWealth) || 0);
+    const paid = Math.max(0, Number(pastYearPaid) || 0);
+    if (netWealth === 0 && paid === 0) return;
+    const nextStore = createHistoricalZakatYear(store, {
+      yearId: pastYearLabel.trim(),
+      zakatDate: pastYearDate,
+      netZakatableWealth: netWealth,
+      zakatPaid: paid,
+      recipientSummary: pastYearNote.trim() || `${pastYearLabel.trim()} Zakat Distributed`,
+    });
+    onSaveStore(nextStore);
+    setPastYearOpen(false);
   };
 
   const handleCreateNewYear = () => {
@@ -189,7 +229,7 @@ export const ZakatWorksheetModal: React.FC<ZakatWorksheetModalProps> = ({
       ``,
       `## Zakat Due`,
       `- Nisab (${store.nisabStandard === 'gold' ? `${calc.goldNisabGrams}g Gold` : `${calc.silverNisabGrams}g Silver`}): ${fmtUsd(calc.nisabThreshold)} (${calc.isNisabMet ? 'Met' : 'Below Nisab'})`,
-      `- Exact Zakat Owed (${(calc.zakatRate * 100).toFixed(store.rateType === 'solar' ? 3 : 2)}%): ${fmtUsd(calc.zakatOwed)}`,
+      `- Exact Zakat Owed (2.5%): ${fmtUsd(calc.zakatOwed)}`,
       `- Rounded Base (CEILING $50): ${fmtUsd(calc.roundedZakatBase, 0)}`,
       `- Extra Float: +${fmtUsd(calc.extraFloat, 0)}`,
       `- **Total Target to Distribute**: ${fmtUsd(calc.totalTargetToDistribute, 0)}`,
@@ -282,7 +322,7 @@ export const ZakatWorksheetModal: React.FC<ZakatWorksheetModalProps> = ({
             </div>
             <p className="text-xs text-[var(--pf-ink-muted)] mt-0.5 tabular-nums truncate">
               Target: <strong className="text-[var(--pf-pos-ink)]">{fmtUsd(calc.totalTargetToDistribute, 0)}</strong>
-              {' · '}Owed ({(calc.zakatRate * 100).toFixed(store.rateType === 'solar' ? 3 : 2)}%): {fmtUsd(calc.zakatOwed)}
+              {' · '}Owed (2.5%): {fmtUsd(calc.zakatOwed)}
               {' · '}Net Wealth: {fmtUsd(calc.netZakatableWealth, 0)}
               {calc.hijriDate ? ` · ${calc.hijriDate}` : ''}
             </p>
@@ -1965,6 +2005,13 @@ export const ZakatWorksheetModal: React.FC<ZakatWorksheetModalProps> = ({
                     </button>
                     <button
                       type="button"
+                      onClick={handleOpenPastYear}
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-[var(--pf-surface)] border border-[var(--pf-border-strong)] text-xs font-medium text-[var(--pf-ink)] cursor-pointer"
+                    >
+                      <Plus className="w-3.5 h-3.5" /> Log Past Year
+                    </button>
+                    <button
+                      type="button"
                       onClick={handleOpenNewYear}
                       className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-[var(--pf-pos-bg)] text-[var(--pf-pos-ink)] text-xs font-semibold cursor-pointer"
                     >
@@ -2022,7 +2069,7 @@ export const ZakatWorksheetModal: React.FC<ZakatWorksheetModalProps> = ({
                       />
                     </label>
                     <label className="space-y-1 text-[11px] text-[var(--pf-ink-muted)]">
-                      <span>Zakat Date (Suggested Next Hijri Anniversary)</span>
+                      <span>Zakat Date (Next Lunar Anniversary)</span>
                       <input
                         type="date"
                         value={newYearDate}
@@ -2048,6 +2095,84 @@ export const ZakatWorksheetModal: React.FC<ZakatWorksheetModalProps> = ({
                       >
                         Create Year
                       </button>
+                    </div>
+                  </div>
+                )}
+
+                {pastYearOpen && (
+                  <div className="p-3 rounded-[var(--pf-radius-btn)] bg-[var(--pf-surface)] border border-[var(--pf-border-strong)] space-y-2.5">
+                    <div className="text-xs font-semibold text-[var(--pf-ink)]">
+                      Log Completed Past Year (Saves Locked to Zakat History)
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                      <label className="space-y-1 text-[11px] text-[var(--pf-ink-muted)]">
+                        <span>Year Label</span>
+                        <input
+                          type="text"
+                          placeholder="2025"
+                          value={pastYearLabel}
+                          onChange={(e) => setPastYearLabel(e.target.value)}
+                          className={clsx(inputCls, 'w-full')}
+                        />
+                      </label>
+                      <label className="space-y-1 text-[11px] text-[var(--pf-ink-muted)]">
+                        <span>Zakat Date</span>
+                        <input
+                          type="date"
+                          value={pastYearDate}
+                          onChange={(e) => setPastYearDate(e.target.value)}
+                          className={clsx(inputCls, 'w-full')}
+                        />
+                      </label>
+                      <label className="space-y-1 text-[11px] text-[var(--pf-ink-muted)]">
+                        <span>Net Zakatable Wealth ($)</span>
+                        <input
+                          type="number"
+                          min="0"
+                          step="any"
+                          placeholder="Optional"
+                          value={pastYearNetWealth}
+                          onChange={(e) => setPastYearNetWealth(e.target.value)}
+                          className={clsx(inputCls, 'w-full text-right')}
+                        />
+                      </label>
+                      <label className="space-y-1 text-[11px] text-[var(--pf-ink-muted)]">
+                        <span>Total Zakat Paid ($)</span>
+                        <input
+                          type="number"
+                          min="0"
+                          step="any"
+                          placeholder="e.g. 11100"
+                          value={pastYearPaid}
+                          onChange={(e) => setPastYearPaid(e.target.value)}
+                          className={clsx(inputCls, 'w-full text-right')}
+                        />
+                      </label>
+                    </div>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <input
+                        type="text"
+                        placeholder="Optional note / recipients summary"
+                        value={pastYearNote}
+                        onChange={(e) => setPastYearNote(e.target.value)}
+                        className={clsx(inputCls, 'flex-1 min-w-[180px]')}
+                      />
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => setPastYearOpen(false)}
+                          className="px-2.5 py-1.5 rounded-full text-xs text-[var(--pf-ink-muted)] cursor-pointer"
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleSavePastYear}
+                          className="px-3 py-1.5 rounded-full bg-[var(--pf-pos-bg)] text-[var(--pf-pos-ink)] text-xs font-semibold cursor-pointer"
+                        >
+                          Save to History
+                        </button>
+                      </div>
                     </div>
                   </div>
                 )}
@@ -2181,25 +2306,16 @@ export const ZakatWorksheetModal: React.FC<ZakatWorksheetModalProps> = ({
                     />
                   </label>
                   {calc.hijriDate && (
-                    <div className="text-[11px] text-[var(--pf-pos-ink)] flex items-center gap-1.5">
-                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                      <span>
+                    <div className="text-[11px] text-[var(--pf-pos-ink)] flex items-center justify-between gap-2">
+                      <span className="flex items-center gap-1.5">
+                        <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
                         Active Hijri Date: <strong>{calc.hijriDate}</strong>
+                      </span>
+                      <span className="text-[10.5px] font-semibold px-2 py-0.5 rounded-full bg-[var(--pf-surface)] border border-[var(--pf-border)] text-[var(--pf-ink-sec)]">
+                        2.5% Lunar
                       </span>
                     </div>
                   )}
-                  <div className="pt-1 flex items-center justify-between gap-2">
-                    <span className="text-[11px] text-[var(--pf-ink-muted)]">Zakat Rate</span>
-                    <SegmentedPillControl
-                      options={[
-                        { id: 'lunar' as const, label: 'Lunar 2.50%' },
-                        { id: 'solar' as const, label: 'Solar 2.577%' },
-                      ]}
-                      value={store.rateType}
-                      onChange={(val) => onSaveStore({ ...store, rateType: val })}
-                      ariaLabel="Zakat rate standard"
-                    />
-                  </div>
                 </div>
 
                 <div className="p-3.5 rounded-[var(--pf-radius-btn)] border border-[var(--pf-border)] bg-[var(--pf-surface-alt)]/30 space-y-2.5">

@@ -1279,7 +1279,7 @@ export function computeZakatCalculation(input: ZakatCalculationInput): ZakatCalc
   const isNisabMet = snap ? snap.summary.isNisabMet : netZakatableWealth >= nisabThreshold && netZakatableWealth > 0;
   const nisabMultiple = nisabThreshold > 0 ? netZakatableWealth / nisabThreshold : 0;
 
-  const zakatRate = snap ? snap.summary.zakatRate : store.rateType === 'solar' ? 0.02577 : 0.025;
+  const zakatRate = snap ? snap.summary.zakatRate : 0.025;
   const zakatOwed = snap ? snap.summary.zakatOwed : isNisabMet ? netZakatableWealth * zakatRate : 0;
   const roundedZakatBase = snap
     ? snap.summary.roundedZakatBase
@@ -1459,5 +1459,113 @@ export function createLockedSnapshot(
       zakatOwed: calc.zakatOwed,
       roundedZakatBase: calc.roundedZakatBase,
     },
+  };
+}
+
+export interface ZakatHistoryYearEntry {
+  yearId: string;
+  label: string;
+  zakatDate: string;
+  hijriDate: string;
+  isLocked: boolean;
+  isActive: boolean;
+  netZakatableWealth: number;
+  zakatOwed: number;
+  targetTotal: number;
+  plannedTotal: number;
+  distributedTotal: number;
+  remainingToDistribute: number;
+  paidPct: number;
+  checkedCount: number;
+  totalDistributionsCount: number;
+}
+
+export interface ZakatHistorySummary {
+  entries: ZakatHistoryYearEntry[]; // newest first
+  chartEntries: ZakatHistoryYearEntry[]; // oldest -> newest for bar chart
+  lifetimePaid: number;
+  lifetimeTarget: number;
+  completedYearsCount: number;
+}
+
+/**
+ * Builds a clean multi-year history summary combining locked historical snapshots
+ * with live computed totals for the active unlocked year.
+ */
+export function computeZakatHistorySummary(
+  store: ZakatStore,
+  activeCalc: ZakatCalculationResult
+): ZakatHistorySummary {
+  const entries: ZakatHistoryYearEntry[] = Object.values(store.years).map((yr) => {
+    const isActive = yr.yearId === store.activeYearId;
+    const isLocked = yr.status === 'locked' && Boolean(yr.lockedSnapshot);
+
+    const plannedTotal = yr.distributions.reduce((s, d) => s + Math.max(0, d.amount), 0);
+    const distributedTotal = yr.distributions.reduce(
+      (s, d) => s + (d.distributed ? Math.max(0, d.amount) : 0),
+      0
+    );
+    const checkedCount = yr.distributions.filter((d) => d.distributed).length;
+
+    let netZakatableWealth = 0;
+    let zakatOwed = 0;
+    let targetTotal = 0;
+
+    if (isActive) {
+      netZakatableWealth = activeCalc.netZakatableWealth;
+      zakatOwed = activeCalc.zakatOwed;
+      targetTotal = activeCalc.totalTargetToDistribute;
+    } else if (isLocked && yr.lockedSnapshot) {
+      netZakatableWealth = yr.lockedSnapshot.summary.netZakatableWealth;
+      zakatOwed = yr.lockedSnapshot.summary.zakatOwed;
+      const base = yr.lockedSnapshot.summary.roundedZakatBase;
+      targetTotal = base > 0 ? base + yr.extraFloat : distributedTotal;
+    } else {
+      // Unlocked non-active year: fall back to planned/distributed figures until opened
+      targetTotal = Math.max(plannedTotal, distributedTotal);
+      zakatOwed = targetTotal;
+    }
+
+    const remainingToDistribute = Math.max(0, targetTotal - distributedTotal);
+    const paidPct =
+      targetTotal > 0
+        ? Math.min(100, Math.round((distributedTotal / targetTotal) * 100))
+        : distributedTotal > 0
+          ? 100
+          : 0;
+
+    return {
+      yearId: yr.yearId,
+      label: yr.label,
+      zakatDate: yr.zakatDate,
+      hijriDate: formatHijriDate(yr.zakatDate),
+      isLocked,
+      isActive,
+      netZakatableWealth,
+      zakatOwed,
+      targetTotal,
+      plannedTotal,
+      distributedTotal,
+      remainingToDistribute,
+      paidPct,
+      checkedCount,
+      totalDistributionsCount: yr.distributions.length,
+    };
+  });
+
+  // Sort newest first by zakatDate (fallback yearId)
+  entries.sort((a, b) => b.zakatDate.localeCompare(a.zakatDate) || b.yearId.localeCompare(a.yearId));
+  const chartEntries = [...entries].reverse();
+
+  const lifetimePaid = entries.reduce((s, e) => s + e.distributedTotal, 0);
+  const lifetimeTarget = entries.reduce((s, e) => s + e.targetTotal, 0);
+  const completedYearsCount = entries.filter((e) => e.distributedTotal > 0 && e.remainingToDistribute === 0).length;
+
+  return {
+    entries,
+    chartEntries,
+    lifetimePaid,
+    lifetimeTarget,
+    completedYearsCount,
   };
 }
