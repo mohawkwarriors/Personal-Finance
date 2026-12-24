@@ -185,6 +185,7 @@ const ZakatStatNisabCard = lazyNamed(loadZakatCards, 'ZakatStatNisabCard');
 const ZakatStatPacingCard = lazyNamed(loadZakatCards, 'ZakatStatPacingCard');
 const ZakatCalculatorCard = lazyNamed(loadZakatCards, 'ZakatCalculatorCard');
 const ZakatDistributionPlannerCard = lazyNamed(loadZakatCards, 'ZakatDistributionPlannerCard');
+const ZakatGoldSilverCard = lazyNamed(loadZakatCards, 'ZakatGoldSilverCard');
 const ZakatAssetBreakdownChartCard = lazyNamed(loadZakatCards, 'ZakatAssetBreakdownChartCard');
 const OverviewStatZakatCard = lazyNamed(loadZakatCards, 'OverviewStatZakatCard');
 
@@ -5737,143 +5738,54 @@ export function renderCardComponent(
     // ZAKAT TAB CARDS & OVERVIEW ZAKAT STAT
     // ----------------------------------------------------
     case 'ov_stat_zakat':
-      return (
-        <OverviewStatZakatCard
-          key="ov_stat_zakat"
-          cardHeight={cardHeight}
-          cardWidth={cardWidth}
-          layoutDensity={props.layoutDensity}
-          THEME={THEME}
-          setActiveTab={props.setActiveTab}
-          cashTotal={realLiquidCash}
-          investmentsTotal={investTotal}
-          retirementTotal={retirementTotal}
-          liabilitiesTotal={realBankLiabilities}
-          netWorthTotal={realNetWorth}
-          isSimpleFinConnected={isSimpleFinConnected}
-        />
-      );
-
     case 'zakat_stat_obligation':
-      return (
-        <ZakatStatObligationCard
-          key="zakat_stat_obligation"
-          cardHeight={cardHeight}
-          cardWidth={cardWidth}
-          layoutDensity={props.layoutDensity}
-          THEME={THEME}
-          setActiveTab={props.setActiveTab}
-          cashTotal={realLiquidCash}
-          investmentsTotal={investTotal}
-          retirementTotal={retirementTotal}
-          liabilitiesTotal={realBankLiabilities}
-          netWorthTotal={realNetWorth}
-          isSimpleFinConnected={isSimpleFinConnected}
-        />
-      );
-
     case 'zakat_stat_net_zakatable':
-      return (
-        <ZakatStatNetZakatableCard
-          key="zakat_stat_net_zakatable"
-          cardHeight={cardHeight}
-          cardWidth={cardWidth}
-          layoutDensity={props.layoutDensity}
-          THEME={THEME}
-          cashTotal={realLiquidCash}
-          investmentsTotal={investTotal}
-          retirementTotal={retirementTotal}
-          liabilitiesTotal={realBankLiabilities}
-          netWorthTotal={realNetWorth}
-          isSimpleFinConnected={isSimpleFinConnected}
-        />
-      );
-
     case 'zakat_stat_nisab':
-      return (
-        <ZakatStatNisabCard
-          key="zakat_stat_nisab"
-          cardHeight={cardHeight}
-          cardWidth={cardWidth}
-          layoutDensity={props.layoutDensity}
-          THEME={THEME}
-          cashTotal={realLiquidCash}
-          investmentsTotal={investTotal}
-          retirementTotal={retirementTotal}
-          liabilitiesTotal={realBankLiabilities}
-          netWorthTotal={realNetWorth}
-          isSimpleFinConnected={isSimpleFinConnected}
-        />
-      );
-
     case 'zakat_stat_pacing':
-      return (
-        <ZakatStatPacingCard
-          key="zakat_stat_pacing"
-          cardHeight={cardHeight}
-          cardWidth={cardWidth}
-          layoutDensity={props.layoutDensity}
-          THEME={THEME}
-          cashTotal={realLiquidCash}
-          investmentsTotal={investTotal}
-          retirementTotal={retirementTotal}
-          liabilitiesTotal={realBankLiabilities}
-          netWorthTotal={realNetWorth}
-          isSimpleFinConnected={isSimpleFinConnected}
-        />
-      );
-
     case 'zakat_calculator_card':
-      return (
-        <ZakatCalculatorCard
-          key="zakat_calculator_card"
-          cardHeight={cardHeight}
-          cardWidth={cardWidth}
-          layoutDensity={props.layoutDensity}
-          THEME={THEME}
-          cashTotal={realLiquidCash}
-          investmentsTotal={investTotal}
-          retirementTotal={retirementTotal}
-          liabilitiesTotal={realBankLiabilities}
-          netWorthTotal={realNetWorth}
-          isSimpleFinConnected={isSimpleFinConnected}
-        />
-      );
-
     case 'zakat_distribution_planner':
-      return (
-        <ZakatDistributionPlannerCard
-          key="zakat_distribution_planner"
-          cardHeight={cardHeight}
-          cardWidth={cardWidth}
-          layoutDensity={props.layoutDensity}
-          THEME={THEME}
-          cashTotal={realLiquidCash}
-          investmentsTotal={investTotal}
-          retirementTotal={retirementTotal}
-          liabilitiesTotal={realBankLiabilities}
-          netWorthTotal={realNetWorth}
-          isSimpleFinConnected={isSimpleFinConnected}
-        />
-      );
-
-    case 'zakat_asset_breakdown_chart':
-      return (
-        <ZakatAssetBreakdownChartCard
-          key="zakat_asset_breakdown_chart"
-          cardHeight={cardHeight}
-          cardWidth={cardWidth}
-          layoutDensity={props.layoutDensity}
-          THEME={THEME}
-          cashTotal={realLiquidCash}
-          investmentsTotal={investTotal}
-          retirementTotal={retirementTotal}
-          liabilitiesTotal={realBankLiabilities}
-          netWorthTotal={realNetWorth}
-          isSimpleFinConnected={isSimpleFinConnected}
-          isMobile={isMobile}
-        />
-      );
+    case 'zakat_gold_silver_card':
+    case 'zakat_asset_breakdown_chart': {
+      const sharedZakatProps = {
+        cardHeight,
+        cardWidth,
+        layoutDensity: props.layoutDensity,
+        THEME,
+        setActiveTab: props.setActiveTab,
+        cashTotal: realLiquidCash,
+        investmentsTotal: investTotal,
+        retirementTotal: retirementTotal,
+        liabilitiesTotal: realBankLiabilities,
+        netWorthTotal: realNetWorth,
+        accountsList,
+        transactions: props.transactions,
+        classifications,
+        ownership,
+        isSimpleFinConnected,
+        isMobile,
+      };
+      switch (cardId) {
+        case 'ov_stat_zakat':
+          return <OverviewStatZakatCard key="ov_stat_zakat" {...sharedZakatProps} />;
+        case 'zakat_stat_obligation':
+          return <ZakatStatObligationCard key="zakat_stat_obligation" {...sharedZakatProps} />;
+        case 'zakat_stat_net_zakatable':
+          return <ZakatStatNetZakatableCard key="zakat_stat_net_zakatable" {...sharedZakatProps} />;
+        case 'zakat_stat_nisab':
+          return <ZakatStatNisabCard key="zakat_stat_nisab" {...sharedZakatProps} />;
+        case 'zakat_stat_pacing':
+          return <ZakatStatPacingCard key="zakat_stat_pacing" {...sharedZakatProps} />;
+        case 'zakat_calculator_card':
+          return <ZakatCalculatorCard key="zakat_calculator_card" {...sharedZakatProps} />;
+        case 'zakat_distribution_planner':
+          return <ZakatDistributionPlannerCard key="zakat_distribution_planner" {...sharedZakatProps} />;
+        case 'zakat_gold_silver_card':
+          return <ZakatGoldSilverCard key="zakat_gold_silver_card" {...sharedZakatProps} />;
+        case 'zakat_asset_breakdown_chart':
+          return <ZakatAssetBreakdownChartCard key="zakat_asset_breakdown_chart" {...sharedZakatProps} />;
+      }
+      return null;
+    }
 
     // ----------------------------------------------------
     // GOALS & FUTURE FINANCIAL PLANNING CARDS

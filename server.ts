@@ -3380,6 +3380,262 @@ if (systemUpdateState.autoPollEnabled) {
   }, pollMs);
 }
 
+// ============================================================================
+// ZAKAT LIVE SPOT PRICES (Gold, Silver, Crypto, FX) with Cache & SQLite Fallback
+// ============================================================================
+const ZAKAT_TROY_OZ_GRAMS = 31.1034768;
+const ZAKAT_SPOT_CACHE_KEY = 'zakat_spot_prices_cache';
+const METALS_CACHE_TTL_MS = 30 * 60 * 1000; // 30 minutes
+const FX_CACHE_TTL_MS = 6 * 60 * 60 * 1000;   // 6 hours
+const CRYPTO_CACHE_TTL_MS = 15 * 60 * 1000; // 15 minutes
+const FORCE_REFRESH_COOLDOWN_MS = 15 * 1000;
+
+interface ZakatMetalsCache {
+  goldPerGram: number;
+  silverPerGram: number;
+  source: string;
+  updatedAt: string;
+  fetchedAtMs: number;
+}
+
+interface ZakatFxCache {
+  rates: Record<string, number>;
+  updatedAt: string;
+  fetchedAtMs: number;
+}
+
+let zakatMetalsCache: ZakatMetalsCache | null = null;
+let zakatFxCache: ZakatFxCache | null = null;
+let zakatLastForceRefreshMs = 0;
+const zakatCryptoCache = new Map<string, { priceUsd: number; fetchedAtMs: number }>();
+
+async function fetchJsonWithTimeout(url: string, timeoutMs = 5000): Promise<any> {
+  const res = await fetch(url, {
+    headers: {
+      'User-Agent': 'PersonalFinanceDashboard/1.0',
+      Accept: 'application/json',
+    },
+    signal: AbortSignal.timeout(timeoutMs),
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.json();
+}
+
+async function fetchLiveMetalsSpot(): Promise<{ goldPerGram: number; silverPerGram: number; source: string } | null> {
+  // Tier 1: gold-api.com (keyless, fast, USD per troy ounce)
+  try {
+    const [xau, xag] = await Promise.all([
+      fetchJsonWithTimeout('https://api.gold-api.com/price/XAU', 5000),
+      fetchJsonWithTimeout('https://api.gold-api.com/price/XAG', 5000),
+    ]);
+    const xauOz = Number(xau?.price);
+    const xagOz = Number(xag?.price);
+    if (Number.isFinite(xauOz) && xauOz > 500 && Number.isFinite(xagOz) && xagOz > 5) {
+      return {
+        goldPerGram: xauOz / ZAKAT_TROY_OZ_GRAMS,
+        silverPerGram: xagOz / ZAKAT_TROY_OZ_GRAMS,
+        source: 'gold-api.com',
+      };
+    }
+  } catch {}
+
+  // Tier 2: goldprice.org live USD feed (USD per troy ounce)
+  try {
+    const data = await fetchJsonWithTimeout('https://data-asg.goldprice.org/dbXRates/USD', 5000);
+    const item = Array.isArray(data?.items) ? data.items[0] : null;
+    const xauOz = Number(item?.xauPrice);
+    const xagOz = Number(item?.xagPrice);
+    if (Number.isFinite(xauOz) && xauOz > 500 && Number.isFinite(xagOz) && xagOz > 5) {
+      return {
+        goldPerGram: xauOz / ZAKAT_TROY_OZ_GRAMS,
+        silverPerGram: xagOz / ZAKAT_TROY_OZ_GRAMS,
+        source: 'goldprice.org',
+      };
+    }
+  } catch {}
+
+  // Tier 3: Yahoo Finance futures chart (GC=F gold, SI=F silver, USD per troy ounce)
+  try {
+    const [gc, si] = await Promise.all([
+      fetchJsonWithTimeout('https://query1.finance.yahoo.com/v8/finance/chart/GC=F?interval=1d&range=1d', 5000),
+      fetchJsonWithTimeout('https://query1.finance.yahoo.com/v8/finance/chart/SI=F?interval=1d&range=1d', 5000),
+    ]);
+    const xauOz = Number(gc?.chart?.result?.[0]?.meta?.regularMarketPrice);
+    const xagOz = Number(si?.chart?.result?.[0]?.meta?.regularMarketPrice);
+    if (Number.isFinite(xauOz) && xauOz > 500 && Number.isFinite(xagOz) && xagOz > 5) {
+      return {
+        goldPerGram: xauOz / ZAKAT_TROY_OZ_GRAMS,
+        silverPerGram: xagOz / ZAKAT_TROY_OZ_GRAMS,
+        source: 'yahoo-finance',
+      };
+    }
+  } catch {}
+
+  return null;
+}
+
+async function fetchLiveFxRates(): Promise<Record<string, number> | null> {
+  try {
+    const data = await fetchJsonWithTimeout('https://open.er-api.com/v6/latest/USD', 5000);
+    if (data?.rates && typeof data.rates === 'object' && Number(data.rates.USD) === 1) {
+      const cleaned: Record<string, number> = { USD: 1 };
+      for (const [k, v] of Object.entries(data.rates)) {
+        const n = Number(v);
+        if (/^[A-Z]{3}$/.test(k) && Number.isFinite(n) && n > 0) {
+          cleaned[k] = n;
+        }
+      }
+      return cleaned;
+    }
+  } catch {}
+  return null;
+}
+
+async function fetchLiveCryptoSpot(symbol: string): Promise<number | null> {
+  try {
+    const data = await fetchJsonWithTimeout(
+      `https://api.coinbase.com/v2/prices/${encodeURIComponent(symbol)}-USD/spot`,
+      4500
+    );
+    const amt = Number(data?.data?.amount);
+    if (Number.isFinite(amt) && amt > 0) return amt;
+  } catch {}
+  return null;
+}
+
+app.get('/api/zakat/spot-prices', async (req, res) => {
+  try {
+    const now = Date.now();
+    const wantsForce = req.query.force === '1' || req.query.force === 'true';
+    const allowForce = wantsForce && now - zakatLastForceRefreshMs >= FORCE_REFRESH_COOLDOWN_MS;
+    if (allowForce) {
+      zakatLastForceRefreshMs = now;
+    }
+
+    // Hydrate from SQLite fallback if memory cache is empty
+    if (!zakatMetalsCache || !zakatFxCache) {
+      try {
+        const saved = await db
+          .select()
+          .from(appSettings)
+          .where(eq(appSettings.key, ZAKAT_SPOT_CACHE_KEY))
+          .limit(1);
+        if (saved.length > 0 && saved[0].value) {
+          const parsed = JSON.parse(saved[0].value);
+          if (!zakatMetalsCache && Number(parsed?.goldPerGram) > 0 && Number(parsed?.silverPerGram) > 0) {
+            zakatMetalsCache = {
+              goldPerGram: Number(parsed.goldPerGram),
+              silverPerGram: Number(parsed.silverPerGram),
+              source: String(parsed.source || 'cached'),
+              updatedAt: String(parsed.updatedAt || new Date(0).toISOString()),
+              fetchedAtMs: Number(parsed.fetchedAtMs) || 0,
+            };
+          }
+          if (!zakatFxCache && parsed?.fxRates && typeof parsed.fxRates === 'object') {
+            zakatFxCache = {
+              rates: parsed.fxRates,
+              updatedAt: String(parsed.fxUpdatedAt || parsed.updatedAt || new Date(0).toISOString()),
+              fetchedAtMs: Number(parsed.fxFetchedAtMs) || 0,
+            };
+          }
+        }
+      } catch {}
+    }
+
+    let metalsStale = false;
+    const metalsExpired = !zakatMetalsCache || now - zakatMetalsCache.fetchedAtMs >= METALS_CACHE_TTL_MS;
+    if (allowForce || metalsExpired) {
+      const fresh = await fetchLiveMetalsSpot();
+      if (fresh) {
+        zakatMetalsCache = {
+          goldPerGram: Number(fresh.goldPerGram.toFixed(4)),
+          silverPerGram: Number(fresh.silverPerGram.toFixed(4)),
+          source: fresh.source,
+          updatedAt: new Date(now).toISOString(),
+          fetchedAtMs: now,
+        };
+      } else {
+        metalsStale = true;
+      }
+    }
+
+    const fxExpired = !zakatFxCache || now - zakatFxCache.fetchedAtMs >= FX_CACHE_TTL_MS;
+    if (allowForce || fxExpired) {
+      const freshFx = await fetchLiveFxRates();
+      if (freshFx) {
+        zakatFxCache = {
+          rates: freshFx,
+          updatedAt: new Date(now).toISOString(),
+          fetchedAtMs: now,
+        };
+      }
+    }
+
+    // Persist updated cache to SQLite so offline restarts keep the last known spot prices
+    if (zakatMetalsCache && !metalsStale && (allowForce || metalsExpired || fxExpired)) {
+      try {
+        const payload = JSON.stringify({
+          goldPerGram: zakatMetalsCache.goldPerGram,
+          silverPerGram: zakatMetalsCache.silverPerGram,
+          source: zakatMetalsCache.source,
+          updatedAt: zakatMetalsCache.updatedAt,
+          fetchedAtMs: zakatMetalsCache.fetchedAtMs,
+          fxRates: zakatFxCache?.rates || { USD: 1 },
+          fxUpdatedAt: zakatFxCache?.updatedAt || zakatMetalsCache.updatedAt,
+          fxFetchedAtMs: zakatFxCache?.fetchedAtMs || 0,
+        });
+        await db
+          .insert(appSettings)
+          .values({ key: ZAKAT_SPOT_CACHE_KEY, value: payload })
+          .onConflictDoUpdate({ target: appSettings.key, set: { value: payload } });
+      } catch {}
+    }
+
+    // Optional crypto symbol spot lookup (strictly validated alphanumeric tickers, max 12)
+    const rawCrypto = typeof req.query.crypto === 'string' ? req.query.crypto : '';
+    const cryptoSymbols = Array.from(
+      new Set(
+        rawCrypto
+          .split(',')
+          .map((s) => s.trim().toUpperCase())
+          .filter((s) => /^[A-Z0-9]{2,10}$/.test(s))
+      )
+    ).slice(0, 12);
+
+    const cryptoPrices: Record<string, number> = {};
+    if (cryptoSymbols.length > 0) {
+      await Promise.all(
+        cryptoSymbols.map(async (sym) => {
+          const cached = zakatCryptoCache.get(sym);
+          if (!allowForce && cached && now - cached.fetchedAtMs < CRYPTO_CACHE_TTL_MS) {
+            cryptoPrices[sym] = cached.priceUsd;
+            return;
+          }
+          const freshPrice = await fetchLiveCryptoSpot(sym);
+          if (freshPrice !== null) {
+            zakatCryptoCache.set(sym, { priceUsd: freshPrice, fetchedAtMs: now });
+            cryptoPrices[sym] = freshPrice;
+          } else if (cached) {
+            cryptoPrices[sym] = cached.priceUsd;
+          }
+        })
+      );
+    }
+
+    res.json({
+      goldPerGram: zakatMetalsCache?.goldPerGram ?? 95.0,
+      silverPerGram: zakatMetalsCache?.silverPerGram ?? 1.1,
+      source: zakatMetalsCache?.source ?? 'fallback',
+      updatedAt: zakatMetalsCache?.updatedAt ?? null,
+      stale: metalsStale || !zakatMetalsCache,
+      fxRates: zakatFxCache?.rates ?? { USD: 1 },
+      cryptoPrices,
+    });
+  } catch (error: any) {
+    res.status(500).json({ error: safeClientError(error, 'Failed to fetch Zakat spot prices') });
+  }
+});
+
 app.get('/api/health', (_req, res) => {
   res.json({
     ok: true,

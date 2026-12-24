@@ -1460,9 +1460,13 @@ export default function App() {
       pushPayload.sidebarNavGroups = loadSidebarNavGroups();
     }
 
-    // Sync Zakat settings
+    // Sync Zakat settings (timestamp-safe so fresh local edits are never clobbered)
     if (data.zakatSettings && typeof data.zakatSettings === 'object') {
-      syncZakatSettingsFromServer(data.zakatSettings);
+      const { shouldPushLocal, store: syncedZakat } = syncZakatSettingsFromServer(data.zakatSettings);
+      if (shouldPushLocal) {
+        needsServerPush = true;
+        pushPayload.zakatSettings = syncedZakat;
+      }
     } else if (
       localStorage.getItem('personal_finance_zakat_settings_v1') !== null ||
       localStorage.getItem('persoanal_finance_zakat_settings_v1') !== null
