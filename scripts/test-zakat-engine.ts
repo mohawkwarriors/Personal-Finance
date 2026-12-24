@@ -8,6 +8,9 @@ import {
   inferDefaultZakatRule,
   suggestNextHijriZakatDate,
   formatHijriDate,
+  formatLunarDayLabel,
+  getHijriDateParts,
+  resolveUpcomingLunarOccurrences,
 } from '../src/lib/zakatEngine';
 import {
   createDefaultZakatStore,
@@ -249,10 +252,28 @@ function approxEqual(actual: number, expected: number, eps = 0.01, label = '') {
   approxEqual(postLock.zakatOwed, preLock.zakatOwed, 0.001, 'Locked snapshot must remain immutable');
   assert.equal(postLock.totalTargetToDistribute, preLock.totalTargetToDistribute);
 
-  // 7. Multi-year creation carries forward recipients (unchecked) & Hijri anniversary date
-  const nextDate = suggestNextHijriZakatDate('2026-03-09');
-  assert.equal(nextDate, '2027-02-26', '+354 lunar days from 2026-03-09');
+  // 7. Multi-year creation carries forward recipients (unchecked) & exact Umm al-Qura Hijri anniversary date
+  assert.deepEqual(getHijriDateParts('2024-03-30'), { year: 1445, month: 9, day: 20 }, '2024-03-30 = 20 Ramadan 1445');
+  assert.deepEqual(getHijriDateParts('2025-03-20'), { year: 1446, month: 9, day: 20 }, '2025-03-20 = 20 Ramadan 1446');
+  assert.deepEqual(getHijriDateParts('2026-03-09'), { year: 1447, month: 9, day: 20 }, '2026-03-09 = 20 Ramadan 1447');
+  assert.equal(formatLunarDayLabel({ month: 9, day: 20 }), '20th of Ramadan');
+
+  const nextDate = suggestNextHijriZakatDate('2026-03-09', { month: 9, day: 20 });
+  assert.equal(nextDate, '2027-02-27', 'Exact 20 Ramadan 1448 AH must be 2027-02-27 (zero +354 drift)');
+  assert.deepEqual(getHijriDateParts(nextDate), { year: 1448, month: 9, day: 20 });
   assert.ok(formatHijriDate('2026-03-09').length > 0, 'Hijri date formatter must return a date string');
+
+  const upcoming3 = resolveUpcomingLunarOccurrences({ month: 9, day: 20 }, '2026-03-10', 3);
+  assert.equal(upcoming3.length, 3);
+  assert.equal(upcoming3[0].gregorianDate, '2027-02-27');
+  assert.deepEqual(getHijriDateParts(upcoming3[1].gregorianDate), { year: 1449, month: 9, day: 20 });
+  assert.deepEqual(getHijriDateParts(upcoming3[2].gregorianDate), { year: 1450, month: 9, day: 20 });
+
+  // Day 30 fallback in 29-day lunar months must still resolve cleanly without skipping a year
+  const day30Check = resolveUpcomingLunarOccurrences({ month: 9, day: 30 }, '2026-01-01', 2);
+  assert.equal(day30Check.length, 2);
+  assert.ok(day30Check[0].hijriMonth === 9 && (day30Check[0].hijriDay === 29 || day30Check[0].hijriDay === 30));
+
   const store2027 = createNewZakatYear(store, '2027', nextDate);
   assert.equal(store2027.activeYearId, '2027');
   assert.equal(store2027.goldItems.length, 2, 'Gold items carry forward');

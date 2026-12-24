@@ -454,6 +454,11 @@ export const ZakatStatPacingCard: React.FC<CardProps> = (props) => {
       </div>
 
       <div className={clsx('shrink-0', isH1 ? 'mt-auto pt-0.5' : 'mt-1.5')}>
+        {isH1 && calc.lunarAnniversary?.nextOccurrence && (
+          <div className="text-[10px] leading-tight text-[var(--pf-ink-muted)] tabular-nums truncate mb-1">
+            {calc.lunarAnniversary.label} · {calc.lunarAnniversary.nextOccurrence.daysUntil === 0 ? 'Due today' : `in ${calc.lunarAnniversary.nextOccurrence.daysUntil}d`}
+          </div>
+        )}
         <CardProgressBar
           pct={calc.distributionPct}
           color="var(--pf-pos)"
@@ -469,14 +474,11 @@ export const ZakatStatPacingCard: React.FC<CardProps> = (props) => {
             <span className="font-medium text-[var(--pf-ochre-ink)]">{fmtUsd(calc.remainingToDistribute)}</span>
           </div>
           <div className="flex justify-between items-center text-[var(--pf-ink-muted)]">
-            <span>Remaining Unallocated</span>
-            <span
-              className={clsx(
-                'font-medium',
-                calc.remainingUnallocated === 0 ? 'text-[var(--pf-pos-ink)]' : 'text-[var(--pf-ink)]'
-              )}
-            >
-              {fmtUsd(calc.remainingUnallocated)}
+            <span>{calc.lunarAnniversary ? `Hawl (${calc.lunarAnniversary.label})` : 'Remaining Unallocated'}</span>
+            <span className="font-medium text-[var(--pf-ink)]">
+              {calc.lunarAnniversary?.nextOccurrence
+                ? `${calc.lunarAnniversary.nextOccurrence.gregorianDate} (${calc.lunarAnniversary.nextOccurrence.daysUntil}d)`
+                : fmtUsd(calc.remainingUnallocated)}
             </span>
           </div>
         </div>
@@ -623,9 +625,24 @@ export const ZakatCalculatorCard: React.FC<CardProps> = (props) => {
                 )}
               </div>
               {!isH1 && !isH2 && !(isH3 && isCompact) && (
-                <p className="hidden @card-wide:block text-[11px] text-[var(--pf-ink-muted)] mt-0.5 truncate">
-                  {calc.zakatDate}
-                  {calc.hijriDate ? ` (${calc.hijriDate})` : ''} · Auto-synced accounts, holdings cap gains, payroll accrual &amp; live spot
+                <p className="hidden @card-wide:block text-[11px] text-[var(--pf-ink-muted)] mt-0.5 truncate tabular-nums">
+                  {calc.lunarAnniversary ? (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => setModalTab('settings')}
+                        className="font-medium text-[var(--pf-pos-ink)] hover:underline cursor-pointer"
+                      >
+                        {calc.lunarAnniversary.label}
+                      </button>
+                      {calc.lunarAnniversary.nextOccurrence
+                        ? ` · Next ${calc.lunarAnniversary.nextOccurrence.gregorianDate} (${calc.lunarAnniversary.nextOccurrence.daysUntil === 0 ? 'today' : `in ${calc.lunarAnniversary.nextOccurrence.daysUntil}d`})`
+                        : ''}
+                      {' · '}
+                    </>
+                  ) : null}
+                  Active: {calc.zakatDate}
+                  {calc.hijriDate ? ` (${calc.hijriDate})` : ''}
                 </p>
               )}
             </div>

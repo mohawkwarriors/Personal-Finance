@@ -12,10 +12,12 @@ import {
 import { isTrueIncomeTransaction } from './transactionUtils';
 import {
   getActiveYearRecord,
+  getTodayIsoDate,
   type ZakatAccountRule,
   type ZakatEarnerPayConfig,
   type ZakatLockedAccountLine,
   type ZakatLockedSnapshot,
+  type ZakatLunarAnniversary,
   type ZakatStore,
   type ZakatTaxRates,
   type ZakatYearRecord,
@@ -172,6 +174,80 @@ export function countNetworkDays(startIso: string, endIso: string): number {
   return sign * weekdays;
 }
 
+export const HIJRI_MONTHS: ReadonlyArray<{ month: number; name: string }> = [
+  { month: 1, name: 'Muharram' },
+  { month: 2, name: 'Safar' },
+  { month: 3, name: "Rabi' al-Awwal" },
+  { month: 4, name: "Rabi' al-Thani" },
+  { month: 5, name: 'Jumada al-Ula' },
+  { month: 6, name: 'Jumada al-Akhirah' },
+  { month: 7, name: 'Rajab' },
+  { month: 8, name: "Sha'ban" },
+  { month: 9, name: 'Ramadan' },
+  { month: 10, name: 'Shawwal' },
+  { month: 11, name: "Dhu al-Qi'dah" },
+  { month: 12, name: 'Dhu al-Hijjah' },
+] as const;
+
+let cachedHijriPartsFormatter: Intl.DateTimeFormat | null | undefined;
+function getHijriPartsFormatter(): Intl.DateTimeFormat | null {
+  if (cachedHijriPartsFormatter !== undefined) return cachedHijriPartsFormatter;
+  try {
+    cachedHijriPartsFormatter = new Intl.DateTimeFormat('en-u-ca-islamic-umalqura', {
+      day: 'numeric',
+      month: 'numeric',
+      year: 'numeric',
+      timeZone: 'UTC',
+    });
+  } catch {
+    cachedHijriPartsFormatter = null;
+  }
+  return cachedHijriPartsFormatter;
+}
+
+export interface HijriDateParts {
+  year: number;
+  month: number;
+  day: number;
+}
+
+/** Parses a Gregorian ISO YYYY-MM-DD into exact Umm al-Qura Hijri numeric parts */
+export function getHijriDateParts(isoDate: string): HijriDateParts | null {
+  const dt = parseIsoUtc(isoDate);
+  const fmt = getHijriPartsFormatter();
+  if (!dt || !fmt) return null;
+  try {
+    const parts = fmt.formatToParts(dt);
+    const y = Number(parts.find((p) => p.type === 'year')?.value);
+    const m = Number(parts.find((p) => p.type === 'month')?.value);
+    const d = Number(parts.find((p) => p.type === 'day')?.value);
+    if (Number.isFinite(y) && Number.isFinite(m) && Number.isFinite(d)) {
+      return { year: y, month: m, day: d };
+    }
+  } catch {}
+  return null;
+}
+
+function getOrdinalSuffix(n: number): string {
+  const mod100 = n % 100;
+  if (mod100 >= 11 && mod100 <= 13) return `${n}th`;
+  switch (n % 10) {
+    case 1:
+      return `${n}st`;
+    case 2:
+      return `${n}nd`;
+    case 3:
+      return `${n}rd`;
+    default:
+      return `${n}th`;
+  }
+}
+
+export function formatLunarDayLabel(lunarDay: ZakatLunarAnniversary): string {
+  const monthName = HIJRI_MONTHS.find((m) => m.month === lunarDay.month)?.name || `Month ${lunarDay.month}`;
+  return `${getOrdinalSuffix(lunarDay.day)} of ${monthName}`;
+}
+
 /** Formats a Gregorian ISO date into its Islamic Hijri (Umm al-Qura) date string, e.g. "20 Ramadan 1447 AH" */
 export function formatHijriDate(isoDate: string): string {
   const dt = parseIsoUtc(isoDate);
@@ -188,8 +264,125 @@ export function formatHijriDate(isoDate: string): string {
   }
 }
 
-/** Suggests the next Hijri lunar anniversary (+354 days) for creating a new Zakat year */
-export function suggestNextHijriZakatDate(prevZakatDateIso: string): string {
+export interface LunarOccurrence {
+  gregorianDate: string;
+  hijriYear: number;
+  hijriMonth: number;
+  hijriDay: number;
+  hijriLabel: string;
+  daysUntil: number;
+}
+
+/**
+ * Finds the exact Gregorian ISO date matching `(hijriMonth, hijriDay)` on or after `startIso`
+ * using the Umm al-Qura Islamic lunar calendar (gracefully clamping day 30 to day 29 if a lunar
+ * month has 29 days in that Hijri year). Zero drift across decades.
+ */
+export function resolveNextLunarZakatAnniversary(
+  lunarDay: ZakatLunarAnniversary,
+  fromIsoDate: string = getTodayIsoDate()
+): LunarOccurrence | null {
+  const baseDt = parseIsoUtc(fromIsoDate);
+  if (!baseDt) return null;
+
+  const targetMonth = Math.max(1, Math.min(12, Math.round(lunarDay.month)));
+  const targetDay = Math.max(1, Math.min(30, Math.round(lunarDay.day)));
+
+  // Scan up to 380 UTC days (~1.07 lunar years) for exact match; if targetDay === 30 and that
+  // month only has 29 days, record day 29 as fallback once the month transitions.
+  let day29Fallback: LunarOccurrence | null = null;
+  let seenTargetMonth = false;
+
+  for (let offset = 0; offset <= 380; offset++) {
+    const candidateIso = addDaysIso(fromIsoDate, offset);
+    const hp = getHijriDateParts(candidateIso);
+    if (!hp) break;
+
+    if (hp.month === targetMonth) {
+      seenTargetMonth = true;
+      if (hp.day === targetDay) {
+        return {
+          gregorianDate: candidateIso,
+          hijriYear: hp.year,
+          hijriMonth: hp.month,
+          hijriDay: hp.day,
+          hijriLabel: formatHijriDate(candidateIso),
+          daysUntil: offset,
+        };
+      }
+      if (targetDay === 30 && hp.day === 29) {
+        day29Fallback = {
+          gregorianDate: candidateIso,
+          hijriYear: hp.year,
+          hijriMonth: hp.month,
+          hijriDay: hp.day,
+          hijriLabel: formatHijriDate(candidateIso),
+          daysUntil: offset,
+        };
+      }
+    } else if (seenTargetMonth && day29Fallback) {
+      return day29Fallback;
+    }
+  }
+
+  return day29Fallback;
+}
+
+/** Returns the next `count` annual occurrences of the configured lunar Zakat day */
+export function resolveUpcomingLunarOccurrences(
+  lunarDay: ZakatLunarAnniversary,
+  fromIsoDate: string = getTodayIsoDate(),
+  count = 3
+): LunarOccurrence[] {
+  const out: LunarOccurrence[] = [];
+  let cursor = fromIsoDate;
+  for (let i = 0; i < count; i++) {
+    const next = resolveNextLunarZakatAnniversary(lunarDay, cursor);
+    if (!next) break;
+    const baseDt = parseIsoUtc(fromIsoDate);
+    const targetDt = parseIsoUtc(next.gregorianDate);
+    const daysFromOrigin =
+      baseDt && targetDt ? Math.round((targetDt.getTime() - baseDt.getTime()) / 86_400_000) : next.daysUntil;
+    out.push({ ...next, daysUntil: daysFromOrigin });
+    cursor = addDaysIso(next.gregorianDate, 20);
+  }
+  return out;
+}
+
+/** Resolves the exact Gregorian date of `lunarDay` within a given Gregorian year (e.g. 2026 -> 2026-03-09) */
+export function resolveLunarDayForGregorianYear(
+  lunarDay: ZakatLunarAnniversary,
+  gregorianYear: number
+): LunarOccurrence | null {
+  const startIso = `${gregorianYear}-01-01`;
+  const found = resolveNextLunarZakatAnniversary(lunarDay, startIso);
+  if (found && found.gregorianDate.startsWith(`${gregorianYear}-`)) {
+    return found;
+  }
+  return found;
+}
+
+/**
+ * Suggests the exact next Hijri lunar anniversary date strictly after `prevZakatDateIso`.
+ * Uses the configured `lunarDay` (e.g. 20th of Ramadan) when supplied, or infers the Hijri
+ * month/day directly from `prevZakatDateIso`, eliminating ±1 day drift from a fixed +354 offset.
+ */
+export function suggestNextHijriZakatDate(
+  prevZakatDateIso: string,
+  lunarDay?: ZakatLunarAnniversary | null
+): string {
+  const target: ZakatLunarAnniversary | null =
+    lunarDay ||
+    (() => {
+      const hp = getHijriDateParts(prevZakatDateIso);
+      return hp ? { month: hp.month, day: hp.day } : null;
+    })();
+
+  if (target) {
+    const startSearch = addDaysIso(prevZakatDateIso, 300);
+    const resolved = resolveNextLunarZakatAnniversary(target, startSearch);
+    if (resolved) return resolved.gregorianDate;
+  }
   return addDaysIso(prevZakatDateIso, 354);
 }
 
@@ -511,10 +704,20 @@ export interface ZakatCalculationInput {
   spotPrices?: Partial<ZakatSpotPrices>;
 }
 
+export interface LunarAnniversarySummary {
+  configuredDay: ZakatLunarAnniversary;
+  label: string;
+  nextOccurrence: LunarOccurrence | null;
+  upcomingOccurrences: LunarOccurrence[];
+  activeYearResolvedDate: string | null;
+  activeDateMatchesLunarDay: boolean;
+}
+
 export interface ZakatCalculationResult {
   yearId: string;
   zakatDate: string;
   hijriDate: string;
+  lunarAnniversary: LunarAnniversarySummary | null;
   isLocked: boolean;
   ownerScope: 'all' | 'primary' | 'partner';
   effectiveGoldPerGram: number;
@@ -1101,10 +1304,37 @@ export function computeZakatCalculation(input: ZakatCalculationInput): ZakatCalc
       ? Math.min(100, Math.round((distributedTotal / totalTargetToDistribute) * 100))
       : 0;
 
+  const todayIso = getTodayIsoDate();
+  const activeHijriParts = getHijriDateParts(year.zakatDate);
+  const lunarAnniversary: LunarAnniversarySummary | null = store.lunarZakatDay
+    ? (() => {
+        const upcoming = resolveUpcomingLunarOccurrences(store.lunarZakatDay!, todayIso, 3);
+        const yearNum = Number(year.yearId.slice(0, 4));
+        const activeYearResolved = Number.isFinite(yearNum)
+          ? resolveLunarDayForGregorianYear(store.lunarZakatDay!, yearNum)?.gregorianDate ?? null
+          : null;
+        const matches = Boolean(
+          activeHijriParts &&
+            activeHijriParts.month === store.lunarZakatDay!.month &&
+            (activeHijriParts.day === store.lunarZakatDay!.day ||
+              (store.lunarZakatDay!.day === 30 && activeHijriParts.day === 29))
+        );
+        return {
+          configuredDay: store.lunarZakatDay!,
+          label: formatLunarDayLabel(store.lunarZakatDay!),
+          nextOccurrence: upcoming[0] ?? null,
+          upcomingOccurrences: upcoming,
+          activeYearResolvedDate: activeYearResolved,
+          activeDateMatchesLunarDay: matches,
+        };
+      })()
+    : null;
+
   return {
     yearId: year.yearId,
     zakatDate: year.zakatDate,
     hijriDate: formatHijriDate(year.zakatDate),
+    lunarAnniversary,
     isLocked,
     ownerScope: year.ownerScope,
     effectiveGoldPerGram,

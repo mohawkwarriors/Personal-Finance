@@ -188,6 +188,18 @@ export interface ZakatYearRecord {
   lockedSnapshot: ZakatLockedSnapshot | null;
 }
 
+export interface ZakatLunarAnniversary {
+  /** Hijri lunar month (1 = Muharram ... 9 = Ramadan ... 12 = Dhu al-Hijjah) */
+  month: number;
+  /** Hijri day of month (1..30) */
+  day: number;
+}
+
+export const DEFAULT_LUNAR_ZAKAT_DAY: ZakatLunarAnniversary = {
+  month: 9, // Ramadan
+  day: 20,  // 20th of Ramadan
+};
+
 export interface ZakatStore {
   version: 2;
   updatedAt: number;
@@ -196,6 +208,8 @@ export interface ZakatStore {
   nisabStandard: ZakatNisabStandard;
   nisabWeightStandard: ZakatNisabWeightStandard;
   defaultExtraFloat: ZakatExtraFloat;
+  /** Configured recurring Hijri lunar Zakat anniversary day (e.g. 20th of Ramadan) */
+  lunarZakatDay: ZakatLunarAnniversary | null;
   taxRates: ZakatTaxRates;
   /** Carry-forward precious metals inventory */
   goldItems: ZakatGoldItem[];
@@ -302,6 +316,7 @@ export function createDefaultZakatStore(): ZakatStore {
     nisabStandard: 'gold',
     nisabWeightStandard: 'standard',
     defaultExtraFloat: 100,
+    lunarZakatDay: { ...DEFAULT_LUNAR_ZAKAT_DAY },
     taxRates: { ...DEFAULT_ZAKAT_TAX_RATES },
     goldItems: [],
     silverItems: [],
@@ -640,6 +655,17 @@ export function sanitizeZakatSettings(raw: any): ZakatStore {
   const parsedUpdatedAt = Number(raw.updatedAt);
   const safeUpdatedAt = Number.isFinite(parsedUpdatedAt) && parsedUpdatedAt > 0 ? parsedUpdatedAt : 0;
 
+  let safeLunarDay: ZakatLunarAnniversary | null = { ...DEFAULT_LUNAR_ZAKAT_DAY };
+  if (raw.lunarZakatDay === null) {
+    safeLunarDay = null;
+  } else if (raw.lunarZakatDay && typeof raw.lunarZakatDay === 'object') {
+    const m = Math.round(Number(raw.lunarZakatDay.month));
+    const d = Math.round(Number(raw.lunarZakatDay.day));
+    if (Number.isFinite(m) && m >= 1 && m <= 12 && Number.isFinite(d) && d >= 1 && d <= 30) {
+      safeLunarDay = { month: m, day: d };
+    }
+  }
+
   if (yearKeys.length === 0) {
     const def = createDefaultZakatStore();
     return {
@@ -649,6 +675,7 @@ export function sanitizeZakatSettings(raw: any): ZakatStore {
       nisabStandard: raw.nisabStandard === 'silver' ? 'silver' : 'gold',
       nisabWeightStandard: raw.nisabWeightStandard === 'hanafi' ? 'hanafi' : 'standard',
       defaultExtraFloat: defaultFloat,
+      lunarZakatDay: safeLunarDay,
       taxRates,
       goldItems,
       silverItems,
@@ -670,6 +697,7 @@ export function sanitizeZakatSettings(raw: any): ZakatStore {
     nisabStandard: raw.nisabStandard === 'silver' ? 'silver' : 'gold',
     nisabWeightStandard: raw.nisabWeightStandard === 'hanafi' ? 'hanafi' : 'standard',
     defaultExtraFloat: defaultFloat,
+    lunarZakatDay: safeLunarDay,
     taxRates,
     goldItems,
     silverItems,

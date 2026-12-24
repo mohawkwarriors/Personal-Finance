@@ -36,11 +36,13 @@ import {
   type ZakatYearRecord,
 } from '../lib/zakatStorage';
 import {
+  HIJRI_MONTHS,
   TROY_OUNCE_GRAMS,
   ZAKAT_ACCOUNT_RULE_OPTIONS,
   createLockedSnapshot,
   formatHijriDate,
   getZakatRuleMeta,
+  resolveLunarDayForGregorianYear,
   suggestNextHijriZakatDate,
   type ZakatCalculationResult,
   type ZakatSpotPrices,
@@ -145,7 +147,7 @@ export const ZakatWorksheetModal: React.FC<ZakatWorksheetModalProps> = ({
   };
 
   const handleOpenNewYear = () => {
-    const suggestedDate = suggestNextHijriZakatDate(year.zakatDate);
+    const suggestedDate = suggestNextHijriZakatDate(year.zakatDate, store.lunarZakatDay);
     const suggestedYear = suggestedDate.slice(0, 4);
     const uniqueLabel = store.years[suggestedYear] ? `${suggestedYear} (${suggestedDate.slice(5)})` : suggestedYear;
     setNewYearLabel(uniqueLabel);
@@ -2051,15 +2053,125 @@ export const ZakatWorksheetModal: React.FC<ZakatWorksheetModalProps> = ({
                 )}
               </section>
 
-              {/* Date, Hijri, Nisab & Scope */}
+              {/* Date, Lunar Anniversary, Nisab & Scope */}
               <section className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 <div className="p-3.5 rounded-[var(--pf-radius-btn)] border border-[var(--pf-border)] bg-[var(--pf-surface-alt)]/30 space-y-2.5">
-                  <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--pf-ink)]">
-                    <Calendar className="w-3.5 h-3.5 text-[var(--pf-pos-ink)]" />
-                    Zakat Date &amp; Calendar Rate
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--pf-ink)]">
+                      <Calendar className="w-3.5 h-3.5 text-[var(--pf-pos-ink)]" />
+                      Lunar Zakat Day &amp; Calculation Date
+                    </div>
+                    {calc.lunarAnniversary?.nextOccurrence && (
+                      <span className="text-[10.5px] font-semibold px-2 py-0.5 rounded-full bg-[var(--pf-pos-bg)] text-[var(--pf-pos-ink)] tabular-nums shrink-0">
+                        {calc.lunarAnniversary.nextOccurrence.daysUntil === 0
+                          ? 'Due today'
+                          : `In ${calc.lunarAnniversary.nextOccurrence.daysUntil}d`}
+                      </span>
+                    )}
                   </div>
+
+                  {/* Configurable Recurring Lunar Zakat Day (e.g. 20th of Ramadan) */}
+                  <div className="p-2.5 rounded-[var(--pf-radius-btn)] bg-[var(--pf-surface)] border border-[var(--pf-border)] space-y-2">
+                    <div className="flex items-center justify-between gap-2 text-[11px]">
+                      <span className="font-medium text-[var(--pf-ink-sec)]">Annual Lunar Pay Day (Hijri Hawl)</span>
+                      {calc.lunarAnniversary && (
+                        <span className="font-semibold text-[var(--pf-pos-ink)]">
+                          {calc.lunarAnniversary.label}
+                        </span>
+                      )}
+                    </div>
+                    <div className="grid grid-cols-12 gap-2">
+                      <select
+                        aria-label="Lunar Zakat Hijri day"
+                        value={store.lunarZakatDay?.day ?? 20}
+                        onChange={(e) => {
+                          const day = Math.max(1, Math.min(30, Number(e.target.value) || 20));
+                          const month = store.lunarZakatDay?.month ?? 9;
+                          const nextLunar = { month, day };
+                          const yrNum = Number(year.yearId.slice(0, 4));
+                          const resolved = !isLocked && Number.isFinite(yrNum)
+                            ? resolveLunarDayForGregorianYear(nextLunar, yrNum)?.gregorianDate
+                            : null;
+                          onSaveStore({
+                            ...store,
+                            lunarZakatDay: nextLunar,
+                            years: resolved
+                              ? { ...store.years, [year.yearId]: { ...year, zakatDate: resolved } }
+                              : store.years,
+                          });
+                        }}
+                        className={clsx(inputCls, 'col-span-4')}
+                      >
+                        {Array.from({ length: 30 }, (_, i) => i + 1).map((d) => (
+                          <option key={d} value={d}>
+                            Day {d}
+                          </option>
+                        ))}
+                      </select>
+                      <select
+                        aria-label="Lunar Zakat Hijri month"
+                        value={store.lunarZakatDay?.month ?? 9}
+                        onChange={(e) => {
+                          const month = Math.max(1, Math.min(12, Number(e.target.value) || 9));
+                          const day = store.lunarZakatDay?.day ?? 20;
+                          const nextLunar = { month, day };
+                          const yrNum = Number(year.yearId.slice(0, 4));
+                          const resolved = !isLocked && Number.isFinite(yrNum)
+                            ? resolveLunarDayForGregorianYear(nextLunar, yrNum)?.gregorianDate
+                            : null;
+                          onSaveStore({
+                            ...store,
+                            lunarZakatDay: nextLunar,
+                            years: resolved
+                              ? { ...store.years, [year.yearId]: { ...year, zakatDate: resolved } }
+                              : store.years,
+                          });
+                        }}
+                        className={clsx(inputCls, 'col-span-8')}
+                      >
+                        {HIJRI_MONTHS.map((m) => (
+                          <option key={m.month} value={m.month}>
+                            {m.month}. {m.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    {calc.lunarAnniversary && calc.lunarAnniversary.upcomingOccurrences.length > 0 && (
+                      <div className="flex flex-wrap items-center gap-1.5 pt-0.5 text-[10.5px] text-[var(--pf-ink-muted)] tabular-nums">
+                        <span>Upcoming:</span>
+                        {calc.lunarAnniversary.upcomingOccurrences.map((occ) => (
+                          <span
+                            key={occ.gregorianDate}
+                            className="px-1.5 py-0.5 rounded-full bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] text-[var(--pf-ink-sec)]"
+                            title={occ.hijriLabel}
+                          >
+                            {occ.gregorianDate} ({occ.hijriYear} AH)
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
                   <label className="block space-y-1 text-[11px] text-[var(--pf-ink-muted)]">
-                    <span>Calculation Date (drives NETWORKDAYS pay accrual)</span>
+                    <div className="flex items-center justify-between gap-2">
+                      <span>Active Year Date (drives NETWORKDAYS pay accrual)</span>
+                      {!isLocked &&
+                        calc.lunarAnniversary?.activeYearResolvedDate &&
+                        !calc.lunarAnniversary.activeDateMatchesLunarDay && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateYear((yr) => ({
+                                ...yr,
+                                zakatDate: calc.lunarAnniversary!.activeYearResolvedDate!,
+                              }))
+                            }
+                            className="text-[10.5px] font-semibold text-[var(--pf-pos-ink)] hover:underline cursor-pointer shrink-0"
+                          >
+                            Snap to {calc.lunarAnniversary.activeYearResolvedDate}
+                          </button>
+                        )}
+                    </div>
                     <input
                       type="date"
                       disabled={isLocked}
@@ -2070,8 +2182,10 @@ export const ZakatWorksheetModal: React.FC<ZakatWorksheetModalProps> = ({
                   </label>
                   {calc.hijriDate && (
                     <div className="text-[11px] text-[var(--pf-pos-ink)] flex items-center gap-1.5">
-                      <CheckCircle2 className="w-3.5 h-3.5" />
-                      Hijri Date: <strong>{calc.hijriDate}</strong>
+                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                      <span>
+                        Active Hijri Date: <strong>{calc.hijriDate}</strong>
+                      </span>
                     </div>
                   )}
                   <div className="pt-1 flex items-center justify-between gap-2">
