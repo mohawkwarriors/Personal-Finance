@@ -112,13 +112,14 @@ export function getConfiguredHouseholdTransferNames(
   return names;
 }
 
-function matchesOwnerNeedle(desc: string, needle: string): boolean {
-  if (!needle) return false;
-  if (needle.length <= 4) {
-    const escaped = needle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+function matchesPayrollNeedle(desc: string, rawNeedle: string): boolean {
+  const kw = rawNeedle.trim().toLowerCase();
+  if (!kw) return false;
+  if (kw.length <= 4) {
+    const escaped = kw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     return new RegExp(`\\b${escaped}\\b`, 'i').test(desc);
   }
-  return desc.includes(needle);
+  return desc.includes(kw);
 }
 
 export function matchOwnerByPayrollDescription(
@@ -128,20 +129,21 @@ export function matchOwnerByPayrollDescription(
   const desc = (description || '').toLowerCase();
   if (!desc) return null;
 
+  // 1. Explicit user-configured payroll keywords take precedence over owner display names
+  const partnerExplicit = profiles.partnerPayrollKeywords.some((kw) => matchesPayrollNeedle(desc, kw));
+  const primaryExplicit = profiles.primaryPayrollKeywords.some((kw) => matchesPayrollNeedle(desc, kw));
+  if (partnerExplicit && !primaryExplicit) return 'partner';
+  if (primaryExplicit && !partnerExplicit) return 'primary';
+  if (partnerExplicit) return 'partner';
+
+  // 2. Fall back to owner display names (with word-boundary guard for short names <= 4 chars)
   const pName = profiles.primaryName.trim().toLowerCase();
   const sName = profiles.partnerName.trim().toLowerCase();
-
-  const partnerNeedles = [
-    ...(sName && sName !== 'partner' && sName.length >= 2 ? [sName] : []),
-    ...profiles.partnerPayrollKeywords,
-  ];
-  const primaryNeedles = [
-    ...(pName && pName !== 'primary' && pName.length >= 2 ? [pName] : []),
-    ...profiles.primaryPayrollKeywords,
-  ];
-
-  if (partnerNeedles.some((kw) => matchesOwnerNeedle(desc, kw))) return 'partner';
-  if (primaryNeedles.some((kw) => matchesOwnerNeedle(desc, kw))) return 'primary';
+  const partnerNameMatch = Boolean(sName && sName !== 'partner' && sName.length >= 2 && matchesPayrollNeedle(desc, sName));
+  const primaryNameMatch = Boolean(pName && pName !== 'primary' && pName.length >= 2 && matchesPayrollNeedle(desc, pName));
+  if (partnerNameMatch && !primaryNameMatch) return 'partner';
+  if (primaryNameMatch && !partnerNameMatch) return 'primary';
+  if (partnerNameMatch) return 'partner';
   return null;
 }
 
@@ -579,13 +581,38 @@ export function saveAccountClassifications(map: AccountClassificationMap, syncSe
   }
 }
 
+const RETIREMENT_ACCOUNT_RE =
+  /(?:\b401\s*(?:\([ka]\)|[ka]\b)|\b403\s*(?:\(b\)|b\b)|\b457\s*(?:\([bf]\)|[bf]\b)|\b(?:ira|roth|tsp|pension|retirement|retire)\b|\b(?:sep|simple)[\s-]*ira\b|\bthrift\s*savings\b)/i;
+
+const LOAN_DEBT_ACCOUNT_RE =
+  /\b(?:mortgage|heloc|home\s*equity\s*loan|auto\s*loan|car\s*loan|vehicle\s*loan|student\s*loan|personal\s*loan|installment\s*loan|loan|debt)\b/i;
+
+const DEPOSITORY_GUARD_RE = /\b(?:checking|savings|depository|hysa|money\s*market|debit|gift)\b/i;
+
+const CREDIT_CARD_EXPLICIT_RE =
+  /\b(?:credit\s*card|double\s*cash|active\s*cash|blue\s*cash|customized\s*cash|cash\s*rewards|cash\s*back|sapphire|savor(?:one)?|freedom|venture|quicksilver|apple\s*card|ink\s*(?:business|cash|preferred|unlimited))\b/i;
+
+const CREDIT_CARD_NETWORK_RE =
+  /\b(?:credit(?!\s+union)|visa|mastercard|amex|american\s*express|discover|platinum|card)\b/i;
+
+const NON_CREDIT_INVEST_RE = /\b(?:brokerage|invest|crypto|cardano|bitcoin|ethereum|stock|trading)\b/i;
+
+const EXPLICIT_CASH_RE =
+  /\b(?:checking|savings|depository|hysa|money\s*market|cash\s*management|cash\s*reserve)\b/i;
+
+const TAXABLE_INVESTMENT_RE =
+  /\b(?:invest(?:ment|ing)?|brokerage|taxable|stock|stocks|crypto|trading|rsu|espp|shareworks|carta|stock\s*plan|equity\s*award|portfolio|robinhood|e\*?trade|webull|coinbase|vanguard|fidelity|schwab|wealthfront|betterment|m1\s*finance|merrill|interactive\s*brokers|morgan\s*stanley|cardano|bitcoin|ethereum)\b/i;
+
+const BROKERAGE_ORG_RE =
+  /\b(?:fidelity|vanguard|schwab|morgan\s*stanley|e\*?trade|robinhood|wealthfront|betterment|m1(?:\s*finance)?|coinbase|webull|interactive\s*brokers|merrill|td\s*ameritrade|shareworks|carta|acorns|stash|kraken|gemini|binance)\b/i;
+
 /**
  * Resolves the effective category for an account.
  * Uses explicit user classification if set, or falls back to automatic detection heuristics.
  */
 export function getAccountCategory(account: any, customMap?: AccountClassificationMap): AccountCategory {
   if (!account) return 'cash';
-  const map = customMap !== undefined ? customMap : (cachedClassifications ?? loadAccountClassifications());
+  const map = customMap ?? (cachedClassifications ?? loadAccountClassifications());
   if (account.id) {
     const explicit = map[account.id];
     if (explicit) {
@@ -609,55 +636,48 @@ export function getAccountCategory(account: any, customMap?: AccountClassificati
 
   const t = (account.type || '').toLowerCase();
   const n = (account.name || '').toLowerCase();
+  const o = (account.orgName || '').toLowerCase();
+  const tn = `${t} ${n}`.trim();
   const bal = Number(account.balance) || 0;
+  const hasHoldings = Array.isArray(account.holdings) && account.holdings.length > 0;
 
-  // 1. Retirement heuristic (word boundaries on short tokens like ira, sep, tsp so Mirage/Admiral/Joseph never match)
-  const retirementRe = /\b(?:retirement|retire\w*|401\s*\(?k\)?|401|403\s*\(?b\)?|403|457\s*\(?b\)?|457|ira|roth|pension|sep|tsp|thrift)\b/i;
-  if (retirementRe.test(t) || retirementRe.test(n)) {
+  // 1. Retirement heuristic (word-bounded so last-4 suffixes like ...0401 and ordinary words never collide)
+  if (RETIREMENT_ACCOUNT_RE.test(tn)) {
     return 'investment_retirement';
   }
 
-  // 2. Loan / Debt heuristic (avoid generic "auto" matching "Auto-Save")
-  const loanTypeRe = /\b(?:loan|mortgage|debt|heloc)\b/i;
-  const loanNameRe = /\b(?:mortgage|loan|auto\s*loan|car\s*loan|vehicle\s*loan|student\s*loan|heloc|home\s*equity\s*loan|installment)\b/i;
-  if (loanTypeRe.test(t) || loanNameRe.test(n)) {
+  // 2. Loan / Debt heuristic (requires explicit loan/mortgage/debt terms; never bare 'auto' or 'student')
+  const isPositiveDepository = /\b(?:checking|savings)\b/i.test(tn) && bal >= 0;
+  if (!isPositiveDepository && LOAN_DEBT_ACCOUNT_RE.test(tn)) {
     return 'loan_debt';
   }
 
-  // 3. Explicit depository account types (e.g., checking/savings/depository) BEFORE card/brokerage name heuristics
-  const explicitCashTypeRe = /\b(?:checking|savings|depository)\b/i;
-  const isCashAccountName = /\b(?:checking|savings|hysa|high[\s-]*yield|money\s*market|cash\s*management|certificate\s*of\s*deposit)\b/i.test(n);
-
-  // 4. Credit card heuristic (evaluated BEFORE generic n.includes('cash') so "Citi Double Cash" / "Active Cash" / "Customized Cash" classify as credit cards)
-  const creditTypeRe = /\bcredit(?:\s*card)?\b/i;
-  const creditNameRe = /\b(?:credit\s*card|credit|visa|mastercard|amex|american\s*express|discover|sapphire|apple\s*card|double\s*cash|active\s*cash|customized\s*cash|quicksilver|cash\s*back|cash\s*rewards|blue\s*cash|freedom\s*(?:unlimited|flex|rise)|savor|venture\s*x?|platinum\s*card|gold\s*card)\b/i;
-  const hasStandaloneCard = /\bcard\b/i.test(n) && !/\bdebit\s*card\b/i.test(n) && !isCashAccountName;
+  // 3. Credit card heuristic (checked BEFORE cash so "Citi Double Cash" / "Blue Cash Preferred" classify as credit cards)
   if (
-    creditTypeRe.test(t) ||
-    (!explicitCashTypeRe.test(t) && (creditNameRe.test(n) || hasStandaloneCard))
+    /\bcredit\b/i.test(t) ||
+    (CREDIT_CARD_EXPLICIT_RE.test(tn) && !DEPOSITORY_GUARD_RE.test(tn)) ||
+    (CREDIT_CARD_NETWORK_RE.test(tn) && !DEPOSITORY_GUARD_RE.test(tn) && !NON_CREDIT_INVEST_RE.test(tn))
   ) {
     return 'credit_card';
   }
 
-  // 5. Cash & Depository heuristic (Checking, Savings, HYSA, Cash Management, Money Market)
-  if (explicitCashTypeRe.test(t) || /\bcash\b/i.test(t) || isCashAccountName || /\bcash\b/i.test(n)) {
+  // 4. Cash & Depository heuristic (Checking, Savings, HYSA, Money Market, Cash Management, or pure Cash accounts)
+  const isExplicitInvestment = TAXABLE_INVESTMENT_RE.test(tn);
+  if (
+    EXPLICIT_CASH_RE.test(tn) ||
+    (/\bcash\b/i.test(tn) && !isExplicitInvestment && !hasHoldings)
+  ) {
     return 'cash';
   }
 
-  // 6. Negative balance fallback (non-investment negative balances are liabilities/credit cards)
-  if (bal < 0 && !/\b(?:invest\w*|brokerage|stock|crypto|trading)\b/i.test(t)) {
+  // 5. Negative-balance credit card fallback (when not an investment/brokerage account)
+  const isBrokerageOrg = BROKERAGE_ORG_RE.test(o);
+  if (bal < 0 && !isExplicitInvestment && !isBrokerageOrg && !hasHoldings) {
     return 'credit_card';
   }
 
-  // 7. Taxable investment heuristic (Brokerage, Stocks, Taxable, Crypto, RSU / Equity Plans, etc.)
-  if (
-    t.includes('invest') || t.includes('brokerage') || t.includes('stock') || t.includes('crypto') || t.includes('trading') ||
-    n.includes('brokerage') || n.includes('taxable') || n.includes('invest') || n.includes('stock') || n.includes('crypto') ||
-    n.includes('robinhood') || n.includes('e*trade') || n.includes('webull') || n.includes('coinbase') ||
-    n.includes('vanguard') || n.includes('fidelity') || n.includes('schwab') ||
-    /\b(?:rsu|espp)\b/i.test(n) || n.includes('shareworks') || n.includes('carta') ||
-    n.includes('stock plan') || n.includes('equity award') || n.includes('morgan stanley')
-  ) {
+  // 6. Taxable investment heuristic (keywords, synced holdings, or brokerage orgName)
+  if (isExplicitInvestment || hasHoldings || isBrokerageOrg) {
     return 'investment_taxable';
   }
 

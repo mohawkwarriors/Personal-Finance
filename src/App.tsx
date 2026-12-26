@@ -1586,49 +1586,50 @@ export default function App() {
       pushPayload.customNames = effectiveCustomNames;
     }
 
-    // Sync Classifications
-    if (data.classifications && Object.keys(data.classifications).length > 0) {
-      setClassifications((prev) => {
-        const merged = { ...prev, ...data.classifications };
-        saveAccountClassifications(merged, false);
-        return merged;
-      });
-    } else {
-      const localClass = loadAccountClassifications();
-      if (Object.keys(localClass).length > 0) {
-        needsServerPush = true;
-        pushPayload.classifications = localClass;
+    const hasServerSettings = typeof data.updatedAt === 'number' && data.updatedAt > 0;
+
+    // Sync Classifications (authoritative when server has saved settings so resets aren't resurrected)
+    if (data.classifications && typeof data.classifications === 'object' && !Array.isArray(data.classifications)) {
+      if (hasServerSettings || Object.keys(data.classifications).length > 0) {
+        const nextClass = { ...data.classifications };
+        setClassifications(nextClass);
+        saveAccountClassifications(nextClass, false);
+      } else {
+        const localClass = loadAccountClassifications();
+        if (Object.keys(localClass).length > 0) {
+          needsServerPush = true;
+          pushPayload.classifications = localClass;
+        }
       }
     }
 
-    // Sync Visibility
-    if (data.visibility && Object.keys(data.visibility).length > 0) {
-      setVisibility((prev) => {
-        const merged = { ...prev, ...data.visibility };
-        saveAccountVisibility(merged, false);
-        return merged;
-      });
-    } else {
-      const localVis = loadAccountVisibility();
-      if (Object.keys(localVis).length > 0) {
-        needsServerPush = true;
-        pushPayload.visibility = localVis;
+    // Sync Visibility (authoritative when server has saved settings so unhides aren't resurrected)
+    if (data.visibility && typeof data.visibility === 'object' && !Array.isArray(data.visibility)) {
+      if (hasServerSettings || Object.keys(data.visibility).length > 0) {
+        const nextVis = { ...data.visibility };
+        setVisibility(nextVis);
+        saveAccountVisibility(nextVis, false);
+      } else {
+        const localVis = loadAccountVisibility();
+        if (Object.keys(localVis).length > 0) {
+          needsServerPush = true;
+          pushPayload.visibility = localVis;
+        }
       }
     }
 
-    // Sync Ownership (normalize any legacy personalized keys to primary/partner/joint)
-    if (data.ownership && Object.keys(data.ownership).length > 0) {
-      const normalizedServerOwn = normalizeAccountOwnershipMap(data.ownership);
-      setOwnership((prev) => {
-        const merged = { ...prev, ...normalizedServerOwn };
-        saveAccountOwnership(merged, false);
-        return merged;
-      });
-    } else {
-      const localOwn = loadAccountOwnership();
-      if (Object.keys(localOwn).length > 0) {
-        needsServerPush = true;
-        pushPayload.ownership = localOwn;
+    // Sync Ownership (authoritative when server has saved settings; normalize legacy personalized keys)
+    if (data.ownership && typeof data.ownership === 'object' && !Array.isArray(data.ownership)) {
+      if (hasServerSettings || Object.keys(data.ownership).length > 0) {
+        const normalizedServerOwn = normalizeAccountOwnershipMap(data.ownership);
+        setOwnership(normalizedServerOwn);
+        saveAccountOwnership(normalizedServerOwn, false);
+      } else {
+        const localOwn = loadAccountOwnership();
+        if (Object.keys(localOwn).length > 0) {
+          needsServerPush = true;
+          pushPayload.ownership = localOwn;
+        }
       }
     }
 
@@ -2003,6 +2004,22 @@ export default function App() {
             setBootstrapError('Could not reach the server to refresh workspace data.');
           }
         }
+        // Fall back to /api/account-settings on abort/error so fresh browsers never stay on an empty default ZakatStore
+        if (!cancelled) {
+          try {
+            const fallbackRes = await fetch('/api/account-settings', {
+              headers: { Accept: 'application/json' },
+              cache: 'no-store',
+            });
+            const fbType = fallbackRes.headers.get('content-type') || '';
+            if (!cancelled && fallbackRes.ok && fbType.includes('application/json')) {
+              const fbPayload = await fallbackRes.json();
+              if (!cancelled && fbPayload && typeof fbPayload === 'object') {
+                applyAccountSettings(fbPayload, { allowPush: false });
+              }
+            }
+          } catch {}
+        }
       } finally {
         clearTimeout(timeoutId);
         if (!cancelled) {
@@ -2021,7 +2038,7 @@ export default function App() {
     };
   }, [bootstrapRetryNonce]);
 
-  // Re-sync account settings (including Emergency Fund config) across devices when returning to a tab/window
+  // Re-sync account settings (including Emergency Fund & Zakat config) across devices when returning to a tab/window
   useEffect(() => {
     let lastCheckedAt = 0;
     let inFlight = false;
@@ -2046,8 +2063,11 @@ export default function App() {
           if (serverUpdatedAt > lastAppliedSettingsUpdatedAtRef.current) {
             applyAccountSettings(payload, { allowPush: false });
           } else {
-            // Ensure emergency fund config reconciles even if legacy/clock skew kept top-level updatedAt equal
+            // Ensure emergency fund & Zakat settings reconcile even if legacy/clock skew kept top-level updatedAt <= ref
             syncEmergencyFundConfigFromServer(payload.emergencyFundConfig, payload.emergencyFundAccountId);
+            if (payload.zakatSettings && typeof payload.zakatSettings === 'object') {
+              syncZakatSettingsFromServer(payload.zakatSettings);
+            }
           }
         }
       } catch {
@@ -3071,7 +3091,7 @@ export default function App() {
     pushToast('Loaded editable example plan', 'info');
   }, [liveGoalsBaseline, pushToast]);
 
-  const cardRenderProps: CardRenderProps = useMemo(
+  const cardRenderProps = useMemo<CardRenderProps & { ownerProfiles?: OwnerProfiles }>(
     () => ({
       THEME,
       accounts: activeVisibleAccounts,
@@ -3079,6 +3099,7 @@ export default function App() {
       accountSnapshots,
       visibility,
       ownership,
+      ownerProfiles,
       customTitles: EMPTY_STR_RECORD,
       customIcons: EMPTY_STR_RECORD,
       transactions: visibleEffectiveTransactions,
@@ -3191,6 +3212,7 @@ export default function App() {
       accountSnapshots,
       visibility,
       ownership,
+      ownerProfiles,
       visibleEffectiveTransactions,
       transactionsByAccount,
       learnedRules,

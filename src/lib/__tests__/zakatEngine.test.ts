@@ -54,8 +54,8 @@ describe('zakatEngine', () => {
     expect(liveCalc.totalTargetToDistribute).toBeGreaterThanOrEqual(liveCalc.zakatOwed);
 
     const snapshot = createLockedSnapshot(liveCalc, SPOT);
-    expect(snapshot.goldItems?.length).toBe(1);
-    expect(snapshot.silverItems?.length).toBe(1);
+    expect(snapshot.goldLines?.length).toBe(1);
+    expect(snapshot.silverLines?.length).toBe(1);
 
     // Lock snapshot and verify totals remain frozen even if live balances/spot change drastically
     yr.status = 'locked';

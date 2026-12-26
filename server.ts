@@ -1124,7 +1124,10 @@ async function upsertAccountSnapshots(accs: { id: string; balance: number }[], e
 async function loadAccountsWithHoldings() {
   const [allAccs, allHoldings] = await Promise.all([
     db.select().from(accounts),
-    db.select().from(accountHoldings).catch(() => []),
+    db.select().from(accountHoldings).catch((err) => {
+      console.warn('[loadAccountsWithHoldings] Failed to load account holdings:', err?.message || err);
+      return [];
+    }),
   ]);
   const holdingsByAccount = new Map<string, any[]>();
   for (const h of allHoldings) {
@@ -2343,8 +2346,8 @@ function parseOptionalNumber(val: unknown): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
-const CASH_SWEEP_SYMBOL_RE = /^(USD|CASH|SPAXX|FDRXX|FZFXX|FCASH|VMFXX|VMMXX|SWVXX|SNVXX|MMF|CORE|QACDS)$/i;
-const CASH_SWEEP_DESC_RE = /\b(money\s*market|cash\s*sweep|cash\s*reserve|settlement\s*fund|u\.?s\.?\s*dollar|core\s*position)\b/i;
+const CASH_SWEEP_SYMBOL_RE = /^(USD|CASH|SPAXX|FDRXX|FZFXX|FCASH|SPRXX|FDLXX|VMFXX|VMMXX|VUSXX|VMRXX|SWVXX|SNVXX|SWGXX|SNSXX|MMF|BDP|QACDS)\*{0,2}$/i;
+const CASH_SWEEP_DESC_RE = /\b(money\s*market|cash\s*sweep|cash\s*reserve|settlement\s*fund|core\s*position|fdic\s*insured\s*deposit)\b/i;
 
 function normalizeSimpleFinHolding(accountId: string, raw: any, idx: number, updatedAt: number) {
   if (!raw || typeof raw !== 'object') return null;
@@ -2369,7 +2372,7 @@ function normalizeSimpleFinHolding(accountId: string, raw: any, idx: number, upd
       if (positivePurchasePrice !== null) {
         const diffFromTotal = Math.abs(positiveCostBasis - positivePurchasePrice * shares);
         const diffFromPerShare = Math.abs(positiveCostBasis - positivePurchasePrice);
-        if (shares > 1.25 && diffFromPerShare <= Math.max(0.01, positivePurchasePrice * 0.05) && diffFromPerShare < diffFromTotal) {
+        if (Math.abs(shares - 1) > 0.05 && diffFromPerShare <= Math.max(0.01, positivePurchasePrice * 0.05) && diffFromPerShare < diffFromTotal) {
           totalCostBasis = positiveCostBasis * shares;
         } else if (diffFromTotal <= Math.max(0.01, positiveCostBasis * 0.05) || diffFromTotal <= diffFromPerShare) {
           totalCostBasis = positiveCostBasis;
@@ -2378,10 +2381,20 @@ function normalizeSimpleFinHolding(accountId: string, raw: any, idx: number, upd
           const distPerShare = Math.abs(Math.log((positiveCostBasis * shares) / marketValue));
           totalCostBasis = distPerShare + 0.5 < distTotal ? positiveCostBasis * shares : positiveCostBasis;
         }
-      } else if (shares >= 1.5 || shares <= 0.67) {
-        const distTotal = Math.abs(Math.log(positiveCostBasis / marketValue));
-        const distPerShare = Math.abs(Math.log((positiveCostBasis * shares) / marketValue));
-        totalCostBasis = distPerShare + 0.5 < distTotal ? positiveCostBasis * shares : positiveCostBasis;
+      } else if (shares >= 5 || shares <= 0.25) {
+        // Without purchase_price, MX/SimpleFIN brokerages almost always transmit TOTAL cost_basis.
+        // Only treat positiveCostBasis as per-share when raw cost_basis is implausibly far from
+        // marketValue AND multiplying by shares lands cleanly inside a realistic basis/value band.
+        const rawRatio = positiveCostBasis / marketValue;
+        const scaledRatio = (positiveCostBasis * shares) / marketValue;
+        const distTotal = Math.abs(Math.log(rawRatio));
+        const distPerShare = Math.abs(Math.log(scaledRatio));
+        const looksPerShare =
+          ((shares >= 5 && rawRatio < 0.08) || (shares <= 0.25 && rawRatio > 4)) &&
+          scaledRatio >= 0.3 &&
+          scaledRatio <= 2.0 &&
+          distPerShare + 1.2 < distTotal;
+        totalCostBasis = looksPerShare ? positiveCostBasis * shares : positiveCostBasis;
       } else {
         totalCostBasis = positiveCostBasis;
       }
@@ -2407,7 +2420,7 @@ function normalizeSimpleFinHolding(accountId: string, raw: any, idx: number, upd
     marketValue,
     costBasis: totalCostBasis,
     purchasePrice: positivePurchasePrice,
-    currency: typeof raw.currency === 'string' && raw.currency.trim() ? raw.currency.trim() : 'USD',
+    currency: typeof raw.currency === 'string' && raw.currency.trim() ? raw.currency.trim().toUpperCase() : 'USD',
     updatedAt,
   };
 }
@@ -2510,7 +2523,7 @@ async function fetchFromSimpleFin(
       orgName: account.org?.name || null,
       balance: isNaN(balance) ? 0 : balance,
       availableBalance: isNaN(avail) ? null : avail,
-      currency: account.currency || 'USD',
+      currency: typeof account.currency === 'string' && account.currency.trim() ? account.currency.trim().toUpperCase() : 'USD',
       type: account.type || 'account',
       updatedAt: nowTs,
       holdings: normalizedHoldings,
@@ -2586,8 +2599,10 @@ async function processAccounts(incomingAccounts: any[]) {
         }
       });
 
-      // Replace holdings whenever provider returned a holdings array (including [] when positions are liquidated)
-      if (Array.isArray(acc.holdings)) {
+      // Replace holdings when the provider returns positions; when holdings is empty, prune stale
+      // rows if the account was liquidated or its balance dropped significantly below stored holdings
+      // (while preserving holdings against transient empty-array glitches on unchanged accounts).
+      if (Array.isArray(acc.holdings) && acc.holdings.length > 0) {
         await txDb.delete(accountHoldings).where(eq(accountHoldings.accountId, acc.id));
         for (const h of acc.holdings) {
           await txDb.insert(accountHoldings).values({
@@ -2602,6 +2617,18 @@ async function processAccounts(incomingAccounts: any[]) {
             currency: h.currency || 'USD',
             updatedAt: nowTs,
           });
+        }
+      } else if (Array.isArray(acc.holdings) && acc.holdings.length === 0) {
+        const existingHoldings = await txDb
+          .select({ marketValue: accountHoldings.marketValue })
+          .from(accountHoldings)
+          .where(eq(accountHoldings.accountId, acc.id));
+        if (existingHoldings.length > 0) {
+          const existingTotal = existingHoldings.reduce((sum, h) => sum + Math.max(0, Number(h.marketValue) || 0), 0);
+          const currentBalAbs = Math.abs(Number(acc.balance) || 0);
+          if (currentBalAbs < 1 || existingTotal > Math.max(100, currentBalAbs * 1.25)) {
+            await txDb.delete(accountHoldings).where(eq(accountHoldings.accountId, acc.id));
+          }
         }
       }
     }
@@ -3960,10 +3987,29 @@ app.post('/api/account-settings', validateBody(accountSettingsSchema), async (re
       }
 
       if (isPlainObj(zakatSettings)) {
-        await txDb.insert(appSettings).values({
-          key: 'zakat_settings',
-          value: JSON.stringify(zakatSettings),
-        }).onConflictDoUpdate({ target: appSettings.key, set: { value: JSON.stringify(zakatSettings) } });
+        const incomingRawTs = Number(zakatSettings.updatedAt);
+        const incomingTs = Number.isFinite(incomingRawTs) && incomingRawTs > 0 ? incomingRawTs : 0;
+        let existingUpdatedAt = 0;
+        try {
+          const cur = await txDb
+            .select()
+            .from(appSettings)
+            .where(eq(appSettings.key, 'zakat_settings'))
+            .limit(1);
+          if (cur[0]?.value) {
+            const existingParsed = JSON.parse(cur[0].value);
+            const curTs = Number(existingParsed?.updatedAt);
+            if (Number.isFinite(curTs) && curTs > 0) existingUpdatedAt = curTs;
+          }
+        } catch {}
+
+        // Reject stale overwrites when SQLite already holds a strictly newer ZakatStore
+        if (!(existingUpdatedAt > 0 && incomingTs < existingUpdatedAt)) {
+          await txDb.insert(appSettings).values({
+            key: 'zakat_settings',
+            value: JSON.stringify(zakatSettings),
+          }).onConflictDoUpdate({ target: appSettings.key, set: { value: JSON.stringify(zakatSettings) } });
+        }
       }
 
       if (isPlainObj(goalsPlan)) {
@@ -4570,6 +4616,7 @@ app.get('/api/zakat/spot-prices', async (req, res) => {
     }
 
     // Hydrate from SQLite fallback if memory cache is empty
+    let savedSpotCache: any = null;
     if (!zakatMetalsCache || !zakatFxCache) {
       try {
         const saved = await db
@@ -4579,6 +4626,7 @@ app.get('/api/zakat/spot-prices', async (req, res) => {
           .limit(1);
         if (saved.length > 0 && saved[0].value) {
           const parsed = JSON.parse(saved[0].value);
+          savedSpotCache = parsed;
           if (!zakatMetalsCache && Number(parsed?.goldPerGram) > 0 && Number(parsed?.silverPerGram) > 0) {
             zakatMetalsCache = {
               goldPerGram: Number(parsed.goldPerGram),
@@ -4588,7 +4636,12 @@ app.get('/api/zakat/spot-prices', async (req, res) => {
               fetchedAtMs: Number(parsed.fetchedAtMs) || 0,
             };
           }
-          if (!zakatFxCache && parsed?.fxRates && typeof parsed.fxRates === 'object') {
+          if (
+            !zakatFxCache &&
+            parsed?.fxRates &&
+            typeof parsed.fxRates === 'object' &&
+            Object.keys(parsed.fxRates).length > 1
+          ) {
             zakatFxCache = {
               rates: parsed.fxRates,
               updatedAt: String(parsed.fxUpdatedAt || parsed.updatedAt || new Date(0).toISOString()),
@@ -4600,6 +4653,7 @@ app.get('/api/zakat/spot-prices', async (req, res) => {
     }
 
     let metalsStale = false;
+    let metalsUpdated = false;
     const metalsExpired = !zakatMetalsCache || now - zakatMetalsCache.fetchedAtMs >= METALS_CACHE_TTL_MS;
     if (allowForce || metalsExpired) {
       const fresh = await fetchLiveMetalsSpotCoalesced();
@@ -4611,12 +4665,16 @@ app.get('/api/zakat/spot-prices', async (req, res) => {
           updatedAt: new Date(now).toISOString(),
           fetchedAtMs: now,
         };
+        metalsUpdated = true;
       } else {
         metalsStale = true;
       }
     }
 
-    const fxExpired = !zakatFxCache || now - zakatFxCache.fetchedAtMs >= FX_CACHE_TTL_MS;
+    let fxStale = false;
+    let fxUpdated = false;
+    const hasMemoryLiveFx = Boolean(zakatFxCache && Object.keys(zakatFxCache.rates || {}).length > 1);
+    const fxExpired = !hasMemoryLiveFx || now - zakatFxCache!.fetchedAtMs >= FX_CACHE_TTL_MS;
     if (allowForce || fxExpired) {
       const freshFx = await fetchLiveFxRatesCoalesced();
       if (freshFx) {
@@ -4625,21 +4683,49 @@ app.get('/api/zakat/spot-prices', async (req, res) => {
           updatedAt: new Date(now).toISOString(),
           fetchedAtMs: now,
         };
+        fxUpdated = true;
+      } else {
+        fxStale = true;
       }
     }
+    if (!zakatFxCache || Object.keys(zakatFxCache.rates || {}).length <= 1) {
+      fxStale = true;
+    }
 
-    // Persist updated cache to SQLite so offline restarts keep the last known spot prices
-    if (zakatMetalsCache && !metalsStale && (allowForce || metalsExpired || fxExpired)) {
+    // Persist updated metals and/or FX cache to SQLite without ever overwriting cached FX rates with { USD: 1 }
+    if (metalsUpdated || fxUpdated) {
       try {
+        let prevCache: any = savedSpotCache;
+        if (!prevCache) {
+          try {
+            const existingRow = await db
+              .select()
+              .from(appSettings)
+              .where(eq(appSettings.key, ZAKAT_SPOT_CACHE_KEY))
+              .limit(1);
+            if (existingRow[0]?.value) {
+              prevCache = JSON.parse(existingRow[0].value);
+            }
+          } catch {}
+        }
+
+        const hasLiveFx = Boolean(zakatFxCache && Object.keys(zakatFxCache.rates || {}).length > 1);
+        const prevHasLiveFx = Boolean(
+          prevCache?.fxRates && typeof prevCache.fxRates === 'object' && Object.keys(prevCache.fxRates).length > 1
+        );
         const payload = JSON.stringify({
-          goldPerGram: zakatMetalsCache.goldPerGram,
-          silverPerGram: zakatMetalsCache.silverPerGram,
-          source: zakatMetalsCache.source,
-          updatedAt: zakatMetalsCache.updatedAt,
-          fetchedAtMs: zakatMetalsCache.fetchedAtMs,
-          fxRates: zakatFxCache?.rates || { USD: 1 },
-          fxUpdatedAt: zakatFxCache?.updatedAt || zakatMetalsCache.updatedAt,
-          fxFetchedAtMs: zakatFxCache?.fetchedAtMs || 0,
+          goldPerGram: zakatMetalsCache?.goldPerGram ?? prevCache?.goldPerGram ?? null,
+          silverPerGram: zakatMetalsCache?.silverPerGram ?? prevCache?.silverPerGram ?? null,
+          source: zakatMetalsCache?.source ?? prevCache?.source ?? 'cached',
+          updatedAt: zakatMetalsCache?.updatedAt ?? prevCache?.updatedAt ?? null,
+          fetchedAtMs: zakatMetalsCache?.fetchedAtMs ?? prevCache?.fetchedAtMs ?? 0,
+          fxRates: hasLiveFx ? zakatFxCache!.rates : prevHasLiveFx ? prevCache.fxRates : { USD: 1 },
+          fxUpdatedAt: hasLiveFx
+            ? zakatFxCache!.updatedAt
+            : prevHasLiveFx
+              ? prevCache.fxUpdatedAt || prevCache.updatedAt || null
+              : null,
+          fxFetchedAtMs: hasLiveFx ? zakatFxCache!.fetchedAtMs : prevHasLiveFx ? Number(prevCache.fxFetchedAtMs) || 0 : 0,
         });
         await db
           .insert(appSettings)
@@ -4648,7 +4734,7 @@ app.get('/api/zakat/spot-prices', async (req, res) => {
       } catch {}
     }
 
-    // Optional crypto symbol spot lookup (strictly validated alphanumeric tickers, max 12)
+    // Optional crypto symbol spot lookup (strictly validated alphanumeric tickers, max 30)
     const rawCrypto = typeof req.query.crypto === 'string' ? req.query.crypto : '';
     const cryptoSymbols = Array.from(
       new Set(
@@ -4657,9 +4743,10 @@ app.get('/api/zakat/spot-prices', async (req, res) => {
           .map((s) => s.trim().toUpperCase())
           .filter((s) => /^[A-Z0-9]{2,10}$/.test(s))
       )
-    ).slice(0, 12);
+    ).slice(0, 30);
 
     const cryptoPrices: Record<string, number> = {};
+    const missingCryptoSymbols: string[] = [];
     if (cryptoSymbols.length > 0) {
       await Promise.all(
         cryptoSymbols.map(async (sym) => {
@@ -4674,6 +4761,8 @@ app.get('/api/zakat/spot-prices', async (req, res) => {
             cryptoPrices[sym] = freshPrice;
           } else if (cached) {
             cryptoPrices[sym] = cached.priceUsd;
+          } else {
+            missingCryptoSymbols.push(sym);
           }
         })
       );
@@ -4684,9 +4773,11 @@ app.get('/api/zakat/spot-prices', async (req, res) => {
       silverPerGram: zakatMetalsCache?.silverPerGram ?? 1.1,
       source: zakatMetalsCache?.source ?? 'fallback',
       updatedAt: zakatMetalsCache?.updatedAt ?? null,
-      stale: metalsStale || !zakatMetalsCache,
+      stale: metalsStale || !zakatMetalsCache || fxStale,
+      fxStale,
       fxRates: zakatFxCache?.rates ?? { USD: 1 },
       cryptoPrices,
+      missingCryptoSymbols: missingCryptoSymbols.sort(),
     });
   } catch (error: any) {
     res.status(500).json({ error: safeClientError(error, 'Failed to fetch Zakat spot prices') });
