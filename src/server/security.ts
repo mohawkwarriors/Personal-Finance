@@ -126,8 +126,12 @@ export function decryptSecretValue(stored: string): {
   const authTag = Buffer.from(tagB64, 'base64');
   const ciphertext = Buffer.from(ctB64, 'base64');
 
+  if (salt.length !== 16 || iv.length !== 12 || authTag.length !== 16) {
+    throw new Error('Stored encrypted secret metadata is invalid.');
+  }
+
   const key = deriveAesKey(passphrase, salt);
-  const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv);
+  const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv, { authTagLength: 16 });
   decipher.setAuthTag(authTag);
   const plaintext = Buffer.concat([decipher.update(ciphertext), decipher.final()]).toString('utf8');
 
@@ -167,7 +171,7 @@ export function decryptBufferAesGcm(encryptedData: Buffer, passphrase: string): 
   const ciphertext = encryptedData.subarray(offset);
 
   const key = deriveAesKey(passphrase, salt);
-  const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv);
+  const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv, { authTagLength: 16 });
   decipher.setAuthTag(authTag);
   return Buffer.concat([decipher.update(ciphertext), decipher.final()]);
 }
@@ -200,44 +204,150 @@ export async function pruneBackupFiles(backupDir: string, keepCount = MAX_BACKUP
   }
 }
 
+function parseIpv4Octets(ip: string): number[] | null {
+  if (net.isIP(ip) !== 4) return null;
+  const octets = ip.split('.').map((n) => Number.parseInt(n, 10));
+  if (octets.length !== 4 || octets.some((o) => !Number.isInteger(o) || o < 0 || o > 255)) {
+    return null;
+  }
+  return octets;
+}
+
+function parseIpv6Groups(ipRaw: string): number[] | null {
+  const zoneIdx = ipRaw.indexOf('%');
+  const ip = (zoneIdx >= 0 ? ipRaw.slice(0, zoneIdx) : ipRaw).trim().toLowerCase();
+  if (net.isIP(ip) !== 6) return null;
+
+  let normalized = ip;
+  const lastColon = ip.lastIndexOf(':');
+  const tail = lastColon >= 0 ? ip.slice(lastColon + 1) : '';
+  if (tail.includes('.')) {
+    const octets = parseIpv4Octets(tail);
+    if (!octets) return null;
+    const hi = ((octets[0] << 8) | octets[1]).toString(16);
+    const lo = ((octets[2] << 8) | octets[3]).toString(16);
+    normalized = `${ip.slice(0, lastColon + 1)}${hi}:${lo}`;
+  }
+
+  const doubleColonParts = normalized.split('::');
+  if (doubleColonParts.length > 2) return null;
+
+  const left = doubleColonParts[0] ? doubleColonParts[0].split(':').filter(Boolean) : [];
+  const right =
+    doubleColonParts.length === 2 && doubleColonParts[1]
+      ? doubleColonParts[1].split(':').filter(Boolean)
+      : [];
+
+  let groupsHex: string[];
+  if (doubleColonParts.length === 2) {
+    const missing = 8 - (left.length + right.length);
+    if (missing < 1) return null;
+    groupsHex = [...left, ...Array<string>(missing).fill('0'), ...right];
+  } else {
+    if (left.length !== 8) return null;
+    groupsHex = left;
+  }
+
+  const groups = groupsHex.map((g) => Number.parseInt(g, 16));
+  if (groups.length !== 8 || groups.some((n) => !Number.isInteger(n) || n < 0 || n > 0xffff)) {
+    return null;
+  }
+  return groups;
+}
+
+function ipv4FromTwoGroups(hi: number, lo: number): string {
+  return `${(hi >> 8) & 0xff}.${hi & 0xff}.${(lo >> 8) & 0xff}.${lo & 0xff}`;
+}
+
+export function isLoopbackAddress(addrRaw: string | undefined | null): boolean {
+  if (!addrRaw) return false;
+  const ip = addrRaw.trim().toLowerCase();
+  const ipType = net.isIP(ip);
+  if (ipType === 4) {
+    const octets = parseIpv4Octets(ip);
+    return Boolean(octets && octets[0] === 127);
+  }
+  if (ipType === 6) {
+    const g = parseIpv6Groups(ip);
+    if (!g) return false;
+    const zeroPrefix5 = g[0] === 0 && g[1] === 0 && g[2] === 0 && g[3] === 0 && g[4] === 0;
+    // ::1 (in any expanded or compressed form)
+    if (zeroPrefix5 && g[5] === 0 && g[6] === 0 && g[7] === 1) return true;
+    // IPv4-mapped loopback ::ffff:127.0.0.0/104 (including expanded & hex forms)
+    if (zeroPrefix5 && g[5] === 0xffff) {
+      return ((g[6] >> 8) & 0xff) === 127;
+    }
+    return false;
+  }
+  return false;
+}
+
 /**
  * Checks whether an IPv4 or IPv6 address belongs to a private, loopback,
- * link-local, CGNAT, multicast, or unspecified range.
+ * link-local, CGNAT, multicast, documentation/test-net, NAT64-private, or unspecified range.
  */
 export function isPrivateOrReservedIp(ipRaw: string): boolean {
   const ip = ipRaw.trim().toLowerCase();
   const ipType = net.isIP(ip);
   if (ipType === 4) {
-    const octets = ip.split('.').map((n) => Number.parseInt(n, 10));
-    if (octets.length !== 4 || octets.some((o) => !Number.isInteger(o) || o < 0 || o > 255)) {
-      return true;
-    }
-    const [a, b] = octets;
+    const octets = parseIpv4Octets(ip);
+    if (!octets) return true;
+    const [a, b, c] = octets;
     if (a === 0) return true; // 0.0.0.0/8
     if (a === 10) return true; // 10.0.0.0/8 RFC1918
     if (a === 100 && b >= 64 && b <= 127) return true; // 100.64.0.0/10 CGNAT / Tailscale
     if (a === 127) return true; // 127.0.0.0/8 loopback
     if (a === 169 && b === 254) return true; // 169.254.0.0/16 link-local / cloud metadata
     if (a === 172 && b >= 16 && b <= 31) return true; // 172.16.0.0/12 RFC1918 / Docker bridges
-    if (a === 192 && b === 0 && octets[2] === 0) return true;
-    if (a === 192 && b === 0 && octets[2] === 2) return true;
+    if (a === 192 && b === 0 && c === 0) return true; // 192.0.0.0/24 IETF protocol assignments
+    if (a === 192 && b === 0 && c === 2) return true; // 192.0.2.0/24 TEST-NET-1
+    if (a === 192 && b === 88 && c === 99) return true; // 192.88.99.0/24 6to4 relay anycast
     if (a === 192 && b === 168) return true; // 192.168.0.0/16 RFC1918
-    if (a === 198 && (b === 18 || b === 19)) return true; // benchmark
-    if (a >= 224) return true; // multicast / reserved
+    if (a === 198 && (b === 18 || b === 19)) return true; // 198.18.0.0/15 benchmarking
+    if (a === 198 && b === 51 && c === 100) return true; // 198.51.100.0/24 TEST-NET-2
+    if (a === 203 && b === 0 && c === 113) return true; // 203.0.113.0/24 TEST-NET-3
+    if (a >= 224) return true; // multicast / reserved / broadcast
     return false;
   }
 
   if (ipType === 6) {
-    // IPv4-mapped IPv6 (e.g. ::ffff:127.0.0.1 or ::ffff:7f00:1)
-    if (ip.startsWith('::ffff:')) {
-      const tail = ip.slice(7);
-      if (net.isIP(tail) === 4) return isPrivateOrReservedIp(tail);
+    const g = parseIpv6Groups(ip);
+    if (!g) return true;
+    const [g0, g1, g2, g3, g4, g5, g6, g7] = g;
+    const zeroPrefix5 = g0 === 0 && g1 === 0 && g2 === 0 && g3 === 0 && g4 === 0;
+
+    // ::/96 (unspecified ::, loopback ::1, deprecated IPv4-compatible ::a.b.c.d)
+    if (zeroPrefix5 && g5 === 0) return true;
+    // ::ffff:0:0/96 IPv4-mapped IPv6 (compressed, expanded, dotted, or hex forms)
+    if (zeroPrefix5 && g5 === 0xffff) {
+      return isPrivateOrReservedIp(ipv4FromTwoGroups(g6, g7));
+    }
+    // ::ffff:0:0:0/96 IPv4-translated (RFC 2765)
+    if (g0 === 0 && g1 === 0 && g2 === 0 && g3 === 0 && g4 === 0xffff && g5 === 0) {
       return true;
     }
-    if (ip === '::' || ip === '::1') return true;
-    if (/^f[cd][0-9a-f]{2}:/.test(ip)) return true; // fc00::/7 ULA
-    if (/^fe[89ab][0-9a-f]:/.test(ip)) return true; // fe80::/10 link-local
-    if (/^ff[0-9a-f]{2}:/.test(ip)) return true; // ff00::/8 multicast
+    // 64:ff9b::/96 NAT64 well-known prefix (RFC 6052) -> inspect embedded IPv4
+    if (g0 === 0x0064 && g1 === 0xff9b && g2 === 0 && g3 === 0 && g4 === 0 && g5 === 0) {
+      return isPrivateOrReservedIp(ipv4FromTwoGroups(g6, g7));
+    }
+    // 64:ff9b:1::/48 NAT64 local-use prefix (RFC 8215)
+    if (g0 === 0x0064 && g1 === 0xff9b && g2 === 0x0001) return true;
+    // 100::/64 Discard-Only (RFC 6666)
+    if (g0 === 0x0100 && g1 === 0 && g2 === 0 && g3 === 0) return true;
+    // 2001::/32 Teredo, 2001:2::/48 benchmarking, 2001:db8::/32 documentation
+    if (g0 === 0x2001 && (g1 === 0x0000 || g1 === 0x0db8 || (g1 === 0x0002 && g2 === 0x0000))) {
+      return true;
+    }
+    // 2002::/16 6to4 -> inspect embedded IPv4 in g1:g2
+    if (g0 === 0x2002) {
+      return isPrivateOrReservedIp(ipv4FromTwoGroups(g1, g2));
+    }
+    // fc00::/7 Unique Local Address (ULA)
+    if ((g0 & 0xfe00) === 0xfc00) return true;
+    // fe80::/10 Link-Local & fec0::/10 deprecated Site-Local
+    if ((g0 & 0xffc0) === 0xfe80 || (g0 & 0xffc0) === 0xfec0) return true;
+    // ff00::/8 Multicast
+    if ((g0 & 0xff00) === 0xff00) return true;
     return false;
   }
 
@@ -346,13 +456,31 @@ export function sanitizeGitHubRepoUrl(rawUrl: string): string {
   return parsed.toString();
 }
 
+const CHILD_PROCESS_SECRET_ENV_RE =
+  /^(?:APP_MASTER_PASSWORD(?:_HASH)?|DATABASE_ENCRYPTION_KEY|SIMPLEFIN_.*|WEBHOOK_SECRET|GITHUB_TOKEN|TS_AUTHKEY)$/i;
+
+/**
+ * Returns a copy of `baseEnv` with application & credential secrets stripped so
+ * child `git` hooks and `npm` lifecycle scripts cannot read them.
+ */
+export function buildSanitizedChildEnv(baseEnv: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = {};
+  for (const [key, val] of Object.entries(baseEnv)) {
+    if (val === undefined) continue;
+    if (CHILD_PROCESS_SECRET_ENV_RE.test(key)) continue;
+    env[key] = val;
+  }
+  return env;
+}
+
 /**
  * Passes GITHUB_TOKEN ephemerally via GIT_CONFIG_* environment variables so the PAT
- * is NEVER written into `.git/config` on NAS disk or exposed in `/proc/<pid>/cmdline`.
+ * is NEVER written into `.git/config` on NAS disk or exposed in `/proc/<pid>/cmdline`,
+ * while stripping all other application secrets from the child environment.
  */
 export function buildEphemeralGitEnv(baseEnv: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {
-    ...baseEnv,
+    ...buildSanitizedChildEnv(baseEnv),
     GIT_TERMINAL_PROMPT: '0',
   };
   const token = (baseEnv.GITHUB_TOKEN || '').trim();
@@ -402,13 +530,17 @@ export function safeClientError(err: unknown, fallback = 'Internal server error'
   return fallback;
 }
 
+const DEFAULT_MAX_RATE_LIMIT_BUCKETS = 5_000;
+
 export function createRateLimiter(options: {
   windowMs: number;
   maxRequests: number;
   message?: string;
   keyPrefix?: string;
+  maxBuckets?: number;
 }) {
   const buckets = new Map<string, { count: number; resetAt: number }>();
+  const maxBuckets = Math.max(100, options.maxBuckets ?? DEFAULT_MAX_RATE_LIMIT_BUCKETS);
 
   // Periodic sweep to keep memory bounded
   const sweep = setInterval(() => {
@@ -421,11 +553,27 @@ export function createRateLimiter(options: {
 
   return (req: Request, res: Response, next: NextFunction) => {
     const now = Date.now();
-    const ip = req.ip || req.socket.remoteAddress || 'unknown';
-    const key = `${options.keyPrefix || 'rl'}:${ip}`;
+    const remoteAddr = req.socket?.remoteAddress;
+    const tsUser = isLoopbackAddress(remoteAddr)
+      ? (req.get('tailscale-user-login') || '').trim().toLowerCase()
+      : '';
+    const ip = req.ip || remoteAddr || 'unknown';
+    const subject = tsUser ? `ts:${tsUser}` : ip;
+    const key = `${options.keyPrefix || 'rl'}:${subject}`;
     const existing = buckets.get(key);
 
     if (!existing || existing.resetAt <= now) {
+      if (!existing && buckets.size >= maxBuckets) {
+        for (const [k, v] of buckets.entries()) {
+          if (v.resetAt <= now) buckets.delete(k);
+          if (buckets.size < maxBuckets) break;
+        }
+        while (buckets.size >= maxBuckets) {
+          const oldestKey = buckets.keys().next().value;
+          if (oldestKey === undefined) break;
+          buckets.delete(oldestKey);
+        }
+      }
       buckets.set(key, { count: 1, resetAt: now + options.windowMs });
       return next();
     }

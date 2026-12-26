@@ -7,7 +7,7 @@ const LEGACY_EXPENSES_STORAGE_KEY = 'persoanal_finance_rental_expenses_v1';
 const UPGRADES_STORAGE_KEY = 'personal_finance_rental_upgrades_v1';
 const LEGACY_UPGRADES_STORAGE_KEY = 'persoanal_finance_rental_upgrades_v1';
 
-export const DEFAULT_RENTAL_PROPERTIES: RentalProperty[] = [
+export const SAMPLE_RENTAL_PROPERTIES: RentalProperty[] = [
   {
     id: 'prop-1',
     name: 'Evergreen Heights Duplex',
@@ -70,7 +70,9 @@ export const DEFAULT_RENTAL_PROPERTIES: RentalProperty[] = [
   },
 ];
 
-export const DEFAULT_MAINTENANCE_EXPENSES: MaintenanceExpense[] = [
+export const DEFAULT_RENTAL_PROPERTIES: RentalProperty[] = SAMPLE_RENTAL_PROPERTIES;
+
+export const SAMPLE_MAINTENANCE_EXPENSES: MaintenanceExpense[] = [
   {
     id: 'maint-1',
     propertyId: 'prop-1',
@@ -121,7 +123,9 @@ export const DEFAULT_MAINTENANCE_EXPENSES: MaintenanceExpense[] = [
   },
 ];
 
-export const DEFAULT_PROPERTY_UPGRADES: PropertyUpgrade[] = [
+export const DEFAULT_MAINTENANCE_EXPENSES: MaintenanceExpense[] = SAMPLE_MAINTENANCE_EXPENSES;
+
+export const SAMPLE_PROPERTY_UPGRADES: PropertyUpgrade[] = [
   {
     id: 'upg-1',
     propertyId: 'prop-1',
@@ -212,6 +216,26 @@ export const DEFAULT_PROPERTY_UPGRADES: PropertyUpgrade[] = [
   },
 ];
 
+export const DEFAULT_PROPERTY_UPGRADES: PropertyUpgrade[] = SAMPLE_PROPERTY_UPGRADES;
+
+export function getSampleRentalBundle(): {
+  properties: RentalProperty[];
+  expenses: MaintenanceExpense[];
+  upgrades: PropertyUpgrade[];
+} {
+  return {
+    properties: SAMPLE_RENTAL_PROPERTIES.map((p) => ({
+      ...p,
+      units: p.units.map((u) => ({ ...u })),
+    })),
+    expenses: SAMPLE_MAINTENANCE_EXPENSES.map((e) => ({ ...e })),
+    upgrades: SAMPLE_PROPERTY_UPGRADES.map((u) => ({
+      ...u,
+      receiptAttachment: u.receiptAttachment ? { ...u.receiptAttachment } : undefined,
+    })),
+  };
+}
+
 const SAFE_RECEIPT_DATA_URL_RE = /^data:(image\/(jpeg|jpg|png|webp|gif)|application\/pdf);base64,[a-zA-Z0-9+/=\s]+$/i;
 
 export function isSafeReceiptDataUrl(url: unknown): url is string {
@@ -232,22 +256,21 @@ function sanitizeUpgradeReceipt(u: any): PropertyUpgrade {
 }
 
 export function loadPropertyUpgrades(): PropertyUpgrade[] {
-  if (typeof window === 'undefined') return DEFAULT_PROPERTY_UPGRADES;
+  if (typeof window === 'undefined') return [];
   try {
     const raw =
       localStorage.getItem(UPGRADES_STORAGE_KEY) ??
       localStorage.getItem(LEGACY_UPGRADES_STORAGE_KEY);
-    if (!raw) return DEFAULT_PROPERTY_UPGRADES;
+    if (!raw) return [];
     const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return DEFAULT_PROPERTY_UPGRADES;
-    const valid = parsed.filter((u: any) => u && typeof u === 'object').map(sanitizeUpgradeReceipt);
-    return valid.length > 0 || parsed.length === 0 ? valid : DEFAULT_PROPERTY_UPGRADES;
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((u: any) => u && typeof u === 'object').map(sanitizeUpgradeReceipt);
   } catch {
     try {
       localStorage.removeItem(UPGRADES_STORAGE_KEY);
       localStorage.removeItem(LEGACY_UPGRADES_STORAGE_KEY);
     } catch {}
-    return DEFAULT_PROPERTY_UPGRADES;
+    return [];
   }
 }
 
@@ -260,10 +283,13 @@ export function savePropertyUpgrades(upgrades: PropertyUpgrade[]): void {
   } catch (err) {
     console.warn('Failed to save property upgrades to localStorage', err);
   }
+  const now = Date.now();
+  markLocalRentalUpdatedAt(now);
+  notifyRentalDataUpdated();
   fetch('/api/account-settings', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ rentalUpgrades: upgrades }),
+    body: JSON.stringify({ rentalUpgrades: upgrades, rentalUpdatedAt: now }),
   }).catch(() => {});
 }
 
@@ -283,20 +309,23 @@ export function calculateTaxUpgradeSummary(upgrades: PropertyUpgrade[]): TaxUpgr
   let deMinimisDeduction = 0;
   let routineRepairs = 0;
   let receiptsCount = 0;
+  let validCount = 0;
   const taxYearTotals: Record<number, number> = {};
+  const fallbackYear = new Date().getFullYear();
 
   for (const upg of (Array.isArray(upgrades) ? upgrades : [])) {
     if (!upg || typeof upg !== 'object') continue;
-    const cost = Number(upg.totalCost) || 0;
+    validCount++;
+    const cost = Math.max(0, toFiniteNumber(upg.totalCost, 0));
     totalSpent += cost;
 
     const parsedDateYear = upg.completionDate
       ? parseInt(String(upg.completionDate).slice(0, 4), 10)
       : NaN;
-    const year = upg.taxYear || (Number.isFinite(parsedDateYear) ? parsedDateYear : 2026);
+    const year = toFiniteNumber(upg.taxYear, 0) || (Number.isFinite(parsedDateYear) ? parsedDateYear : fallbackYear);
     taxYearTotals[year] = (taxYearTotals[year] || 0) + cost;
 
-    if (upg.receiptAttachment) {
+    if (upg.receiptAttachment || upg.receiptAttachmentId) {
       receiptsCount++;
     }
 
@@ -316,45 +345,126 @@ export function calculateTaxUpgradeSummary(upgrades: PropertyUpgrade[]): TaxUpgr
     deMinimisDeduction,
     routineRepairs,
     taxYearTotals,
-    upgradesCount: Array.isArray(upgrades) ? upgrades.length : 0,
+    upgradesCount: validCount,
     receiptsCount,
   };
 }
 
+const RENTAL_UPDATED_AT_KEY = 'personal_finance_rental_updated_at_v1';
+export const RENTAL_DATA_UPDATED_EVENT = 'rental-data-updated';
+
+function toFiniteNumber(val: unknown, fallback = 0): number {
+  if (val === null || val === undefined || val === '') return fallback;
+  const n = Number(val);
+  return Number.isFinite(n) ? n : fallback;
+}
+
+function getLocalRentalUpdatedAt(): number {
+  if (typeof window === 'undefined') return 0;
+  try {
+    const raw = Number(localStorage.getItem(RENTAL_UPDATED_AT_KEY) || 0);
+    return Number.isFinite(raw) && raw > 0 ? raw : 0;
+  } catch {
+    return 0;
+  }
+}
+
+function markLocalRentalUpdatedAt(ts: number = Date.now()): void {
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.setItem(RENTAL_UPDATED_AT_KEY, String(ts));
+  } catch {}
+}
+
+function notifyRentalDataUpdated(): void {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent(RENTAL_DATA_UPDATED_EVENT));
+  }
+}
+
+function createNeutralPropertyTemplate(idx: number): RentalProperty {
+  const yr = new Date().getFullYear();
+  return {
+    id: `prop-${idx + 1}`,
+    name: 'Rental Property',
+    address: '',
+    city: '',
+    state: '',
+    zip: '',
+    propertyType: 'single_family',
+    yearAcquired: yr,
+    acquireDate: `${yr}-01-15`,
+    purchasePrice: 0,
+    estimatedMarketValue: 0,
+    landValue: 0,
+    financingType: 'cash',
+    mortgageBalance: 0,
+    interestRate: 0,
+    monthlyMortgagePI: 0,
+    monthlyPropertyTax: 0,
+    monthlyInsurance: 0,
+    monthlyHoa: 0,
+    annualPropertyTax: 0,
+    annualInsurance: 0,
+    annualHoa: 0,
+    annualMaintenance: 0,
+    monthlyManagementFee: 0,
+    isSelfManaged: true,
+    maintenanceReserveFund: 0,
+    maintenanceReserveTarget: 10000,
+    initialCashInvested: 0,
+    units: [],
+  };
+}
+
 export function loadRentalProperties(): RentalProperty[] {
-  if (typeof window === 'undefined') return DEFAULT_RENTAL_PROPERTIES;
+  if (typeof window === 'undefined') return [];
   try {
     const raw =
       localStorage.getItem(RENTAL_STORAGE_KEY) ??
       localStorage.getItem(LEGACY_RENTAL_STORAGE_KEY);
-    if (!raw) return DEFAULT_RENTAL_PROPERTIES;
+    if (!raw) return [];
     const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return DEFAULT_RENTAL_PROPERTIES;
-
+    if (!Array.isArray(parsed)) return [];
     const validObjects = parsed.filter(
       (p: any) => p && typeof p === 'object' && !Array.isArray(p) && (typeof p.name === 'string' || Array.isArray(p.units))
     );
-    if (validObjects.length === 0 && parsed.length > 0) {
-      return DEFAULT_RENTAL_PROPERTIES;
+    if (validObjects.length === 0) {
+      return [];
     }
 
-    // Migrate properties so default is cash purchase and annual expenses are normalized
+    // Normalize properties without bleeding demo property data into user records
     return validObjects.map((p: any, idx: number) => {
-      const year = Number(p.yearAcquired) || 2021;
+      const neutral = createNeutralPropertyTemplate(idx);
+      const year = toFiniteNumber(p.yearAcquired, neutral.yearAcquired);
       const acquireDate = p.acquireDate || `${year}-01-15`;
-      const annualPropertyTax = p.annualPropertyTax !== undefined ? Number(p.annualPropertyTax) : (Number(p.monthlyPropertyTax) || 0) * 12;
-      const annualInsurance = p.annualInsurance !== undefined ? Number(p.annualInsurance) : (Number(p.monthlyInsurance) || 0) * 12;
-      const annualHoa = p.annualHoa !== undefined ? Number(p.annualHoa) : (Number(p.monthlyHoa) || 0) * 12;
-      const annualMaintenance = p.annualMaintenance !== undefined ? Number(p.annualMaintenance) : 2400;
+      const annualPropertyTax =
+        p.annualPropertyTax !== undefined && p.annualPropertyTax !== null
+          ? toFiniteNumber(p.annualPropertyTax, 0)
+          : toFiniteNumber(p.monthlyPropertyTax, 0) * 12;
+      const annualInsurance =
+        p.annualInsurance !== undefined && p.annualInsurance !== null
+          ? toFiniteNumber(p.annualInsurance, 0)
+          : toFiniteNumber(p.monthlyInsurance, 0) * 12;
+      const annualHoa =
+        p.annualHoa !== undefined && p.annualHoa !== null
+          ? toFiniteNumber(p.annualHoa, 0)
+          : toFiniteNumber(p.monthlyHoa, 0) * 12;
+      const annualMaintenance =
+        p.annualMaintenance !== undefined && p.annualMaintenance !== null
+          ? toFiniteNumber(p.annualMaintenance, 0)
+          : 2400;
       const units = Array.isArray(p.units)
         ? p.units.filter((u: any) => u && typeof u === 'object')
-        : DEFAULT_RENTAL_PROPERTIES[0].units;
+        : [];
+      const mortgageBal = toFiniteNumber(p.mortgageBalance, 0);
 
-      // If legacy property had the $286,400 demo mortgage and no explicit financingType, update to cash
+      // Migrate legacy demo property with $286,400 mortgage and no explicit financingType
       if (p.financingType === undefined) {
-        if (p.mortgageBalance === 286400 || !p.mortgageBalance) {
+        const isLegacyDemoCash = p.id === 'prop-1' && p.mortgageBalance === 286400;
+        if (isLegacyDemoCash || mortgageBal <= 0) {
           return {
-            ...DEFAULT_RENTAL_PROPERTIES[0],
+            ...neutral,
             ...p,
             id: p.id || `prop-${idx + 1}`,
             units,
@@ -364,15 +474,18 @@ export function loadRentalProperties(): RentalProperty[] {
             annualInsurance,
             annualHoa,
             annualMaintenance,
-            financingType: 'cash',
+            financingType: 'cash' as const,
             mortgageBalance: 0,
             interestRate: 0,
             monthlyMortgagePI: 0,
-            initialCashInvested: p.initialCashInvested === 85000 ? p.purchasePrice : p.initialCashInvested,
+            initialCashInvested:
+              isLegacyDemoCash && p.initialCashInvested === 85000
+                ? toFiniteNumber(p.purchasePrice, 0)
+                : toFiniteNumber(p.initialCashInvested, toFiniteNumber(p.purchasePrice, 0)),
           };
         }
         return {
-          ...DEFAULT_RENTAL_PROPERTIES[0],
+          ...neutral,
           ...p,
           id: p.id || `prop-${idx + 1}`,
           units,
@@ -382,11 +495,11 @@ export function loadRentalProperties(): RentalProperty[] {
           annualInsurance,
           annualHoa,
           annualMaintenance,
-          financingType: p.mortgageBalance > 0 ? 'mortgage' : 'cash',
+          financingType: 'mortgage' as const,
         };
       }
       return {
-        ...DEFAULT_RENTAL_PROPERTIES[0],
+        ...neutral,
         ...p,
         id: p.id || `prop-${idx + 1}`,
         units,
@@ -403,12 +516,14 @@ export function loadRentalProperties(): RentalProperty[] {
       localStorage.removeItem(RENTAL_STORAGE_KEY);
       localStorage.removeItem(LEGACY_RENTAL_STORAGE_KEY);
     } catch {}
-    return DEFAULT_RENTAL_PROPERTIES;
+    return [];
   }
 }
 
 export function saveRentalProperties(properties: RentalProperty[]): void {
   if (typeof window === 'undefined') return;
+  const now = Date.now();
+  markLocalRentalUpdatedAt(now);
   try {
     const payload = JSON.stringify(properties);
     localStorage.setItem(RENTAL_STORAGE_KEY, payload);
@@ -416,35 +531,37 @@ export function saveRentalProperties(properties: RentalProperty[]): void {
   } catch (err) {
     console.warn('Failed to save rental properties to localStorage', err);
   }
+  notifyRentalDataUpdated();
   fetch('/api/account-settings', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ rentalProperties: properties }),
+    body: JSON.stringify({ rentalProperties: properties, rentalUpdatedAt: now }),
   }).catch(() => {});
 }
 
 export function loadMaintenanceExpenses(): MaintenanceExpense[] {
-  if (typeof window === 'undefined') return DEFAULT_MAINTENANCE_EXPENSES;
+  if (typeof window === 'undefined') return [];
   try {
     const raw =
       localStorage.getItem(EXPENSES_STORAGE_KEY) ??
       localStorage.getItem(LEGACY_EXPENSES_STORAGE_KEY);
-    if (!raw) return DEFAULT_MAINTENANCE_EXPENSES;
+    if (!raw) return [];
     const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return DEFAULT_MAINTENANCE_EXPENSES;
-    const valid = parsed.filter((e: any) => e && typeof e === 'object');
-    return valid.length > 0 || parsed.length === 0 ? valid : DEFAULT_MAINTENANCE_EXPENSES;
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((e: any) => e && typeof e === 'object');
   } catch {
     try {
       localStorage.removeItem(EXPENSES_STORAGE_KEY);
       localStorage.removeItem(LEGACY_EXPENSES_STORAGE_KEY);
     } catch {}
-    return DEFAULT_MAINTENANCE_EXPENSES;
+    return [];
   }
 }
 
 export function saveMaintenanceExpenses(expenses: MaintenanceExpense[]): void {
   if (typeof window === 'undefined') return;
+  const now = Date.now();
+  markLocalRentalUpdatedAt(now);
   try {
     const payload = JSON.stringify(expenses);
     localStorage.setItem(EXPENSES_STORAGE_KEY, payload);
@@ -452,31 +569,49 @@ export function saveMaintenanceExpenses(expenses: MaintenanceExpense[]): void {
   } catch (err) {
     console.warn('Failed to save rental expenses to localStorage', err);
   }
+  notifyRentalDataUpdated();
   fetch('/api/account-settings', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ rentalExpenses: expenses }),
+    body: JSON.stringify({ rentalExpenses: expenses, rentalUpdatedAt: now }),
   }).catch(() => {});
 }
 
 export function syncRentalDataFromServer(serverData: any): void {
   if (!serverData || typeof window === 'undefined') return;
   try {
+    const localUpdatedAt = getLocalRentalUpdatedAt();
+    const serverUpdatedAt = toFiniteNumber(serverData.rentalUpdatedAt ?? serverData.updatedAt, 0);
+    // Protect fresh local edits from stale boot GET races when local timestamp is strictly newer
+    if (localUpdatedAt > 0 && serverUpdatedAt > 0 && localUpdatedAt > serverUpdatedAt) {
+      return;
+    }
+
+    let didUpdate = false;
     if (Array.isArray(serverData.rentalProperties)) {
       const payload = JSON.stringify(serverData.rentalProperties);
       localStorage.setItem(RENTAL_STORAGE_KEY, payload);
       localStorage.removeItem(LEGACY_RENTAL_STORAGE_KEY);
+      didUpdate = true;
     }
     if (Array.isArray(serverData.rentalExpenses)) {
       const payload = JSON.stringify(serverData.rentalExpenses);
       localStorage.setItem(EXPENSES_STORAGE_KEY, payload);
       localStorage.removeItem(LEGACY_EXPENSES_STORAGE_KEY);
+      didUpdate = true;
     }
     if (Array.isArray(serverData.rentalUpgrades)) {
       const sanitized = serverData.rentalUpgrades.map(sanitizeUpgradeReceipt);
       const payload = JSON.stringify(sanitized);
       localStorage.setItem(UPGRADES_STORAGE_KEY, payload);
       localStorage.removeItem(LEGACY_UPGRADES_STORAGE_KEY);
+      didUpdate = true;
+    }
+    if (didUpdate) {
+      if (serverUpdatedAt > 0) {
+        markLocalRentalUpdatedAt(serverUpdatedAt);
+      }
+      notifyRentalDataUpdated();
     }
   } catch (e) {
     console.error('Failed to sync rental data from server', e);
@@ -490,22 +625,36 @@ export function calculateRentalMetrics(
 ): RentalCalculations {
   const safeUnits = Array.isArray(property?.units) ? property.units : [];
   const grossMonthlyRent = safeUnits.reduce((acc, u) => {
-    return u && u.status !== 'vacant' ? acc + (Number(u.monthlyRent) || 0) : acc;
+    return u && u.status !== 'vacant' ? acc + Math.max(0, toFiniteNumber(u.monthlyRent, 0)) : acc;
   }, 0);
 
   const annualGrossRent = grossMonthlyRent * 12;
 
-  // Annual operating expenses converted to monthly
-  const annualTax = property.annualPropertyTax !== undefined ? Number(property.annualPropertyTax) : (Number(property.monthlyPropertyTax) || 0) * 12;
-  const annualIns = property.annualInsurance !== undefined ? Number(property.annualInsurance) : (Number(property.monthlyInsurance) || 0) * 12;
-  const annualHoa = property.annualHoa !== undefined ? Number(property.annualHoa) : (Number(property.monthlyHoa) || 0) * 12;
-  const annualMaint = property.annualMaintenance !== undefined ? Number(property.annualMaintenance) : 2400;
-  const annualMgmt = (Number(property.monthlyManagementFee) || 0) * 12;
+  // Annual operating expenses converted to monthly (NaN-safe)
+  const annualTax =
+    property.annualPropertyTax !== undefined && property.annualPropertyTax !== null
+      ? Math.max(0, toFiniteNumber(property.annualPropertyTax, 0))
+      : Math.max(0, toFiniteNumber(property.monthlyPropertyTax, 0)) * 12;
+  const annualIns =
+    property.annualInsurance !== undefined && property.annualInsurance !== null
+      ? Math.max(0, toFiniteNumber(property.annualInsurance, 0))
+      : Math.max(0, toFiniteNumber(property.monthlyInsurance, 0)) * 12;
+  const annualHoa =
+    property.annualHoa !== undefined && property.annualHoa !== null
+      ? Math.max(0, toFiniteNumber(property.annualHoa, 0))
+      : Math.max(0, toFiniteNumber(property.monthlyHoa, 0)) * 12;
+  const annualMaint =
+    property.annualMaintenance !== undefined && property.annualMaintenance !== null
+      ? Math.max(0, toFiniteNumber(property.annualMaintenance, 0))
+      : 2400;
+  const annualMgmt = Math.max(0, toFiniteNumber(property.monthlyManagementFee, 0)) * 12;
 
   const annualOperatingExpenses = annualTax + annualIns + annualHoa + annualMaint + annualMgmt;
   const monthlyOperatingExpenses = annualOperatingExpenses / 12;
 
-  const monthlyDebtService = Number(property.monthlyMortgagePI) || 0;
+  const isExplicitCash = property.financingType === 'cash';
+  const mortgage = isExplicitCash ? 0 : Math.max(0, toFiniteNumber(property.mortgageBalance, 0));
+  const monthlyDebtService = isExplicitCash ? 0 : Math.max(0, toFiniteNumber(property.monthlyMortgagePI, 0));
   const totalMonthlyOutflows = monthlyOperatingExpenses + monthlyDebtService;
 
   // Net Operating Income (NOI) = Gross Operating Income - Operating Expenses (before debt service)
@@ -516,11 +665,13 @@ export function calculateRentalMetrics(
   const monthlyNetCashFlow = grossMonthlyRent - totalMonthlyOutflows;
   const annualNetCashFlow = monthlyNetCashFlow * 12;
 
-  const marketValue = Number(property.estimatedMarketValue) || Number(property.purchasePrice) || 0;
+  const purchasePrice = Math.max(0, toFiniteNumber(property.purchasePrice, 0));
+  const marketValue = Math.max(0, toFiniteNumber(property.estimatedMarketValue, 0)) || purchasePrice;
   const capRate = marketValue > 0 ? (annualNOI / marketValue) * 100 : 0;
 
-  const mortgage = Number(property.mortgageBalance) || 0;
-  const initialInvested = Number(property.initialCashInvested) || Math.max(0, (Number(property.purchasePrice) || 0) - mortgage);
+  const initialInvested =
+    Math.max(0, toFiniteNumber(property.initialCashInvested, 0)) ||
+    Math.max(0, purchasePrice - mortgage);
   const cashOnCashReturn = initialInvested > 0 ? (annualNetCashFlow / initialInvested) * 100 : 0;
 
   const loanToValue = marketValue > 0 ? (mortgage / marketValue) * 100 : 0;
@@ -532,40 +683,72 @@ export function calculateRentalMetrics(
 
   const equity = Math.max(0, marketValue - mortgage);
 
-  // Straight-line 27.5-year depreciation + MACRS capital improvements from upgrades
-  const propUpgrades = upgrades.filter((u) => !u.propertyId || u.propertyId === property.id);
+  // Straight-line 27.5-year / 39-year depreciation + MACRS capital improvements from upgrades (strictly mutually exclusive with immediate write-offs)
+  const propUpgrades = (Array.isArray(upgrades) ? upgrades : []).filter(
+    (u) => u && typeof u === 'object' && (!u.propertyId || u.propertyId === property.id)
+  );
+  const isImmediateUpgrade = (u: PropertyUpgrade) =>
+    u.taxTreatment === 'de_minimis_safe_harbor' || u.taxTreatment === 'routine_repair_schedule_e';
+
   const cap27_5 = propUpgrades
-    .filter((u) => u.taxTreatment === 'capital_improvement_27_5' || (u.adjustedBasisImpact && u.taxTreatment !== 'capital_improvement_15' && u.taxTreatment !== 'capital_improvement_5'))
-    .reduce((sum, u) => sum + (Number(u.totalCost) || 0), 0);
+    .filter(
+      (u) =>
+        !isImmediateUpgrade(u) &&
+        (u.taxTreatment === 'capital_improvement_27_5' ||
+          (u.adjustedBasisImpact &&
+            u.taxTreatment !== 'capital_improvement_15' &&
+            u.taxTreatment !== 'capital_improvement_5'))
+    )
+    .reduce((sum, u) => sum + Math.max(0, toFiniteNumber(u.totalCost, 0)), 0);
   const cap15 = propUpgrades
     .filter((u) => u.taxTreatment === 'capital_improvement_15')
-    .reduce((sum, u) => sum + (Number(u.totalCost) || 0), 0);
+    .reduce((sum, u) => sum + Math.max(0, toFiniteNumber(u.totalCost, 0)), 0);
   const cap5 = propUpgrades
     .filter((u) => u.taxTreatment === 'capital_improvement_5')
-    .reduce((sum, u) => sum + (Number(u.totalCost) || 0), 0);
+    .reduce((sum, u) => sum + Math.max(0, toFiniteNumber(u.totalCost, 0)), 0);
+
+  // Scope immediate Schedule E write-offs to the current tax year so prior-year repairs never deduct forever
+  const currentTaxYear = new Date().getFullYear();
+  const extractYear = (dateStr?: string): number | null => {
+    if (!dateStr) return null;
+    const m = String(dateStr).match(/^(\d{4})/);
+    return m ? Number(m[1]) : null;
+  };
   const immediateUpgradeWriteoffs = propUpgrades
-    .filter((u) => u.taxTreatment === 'de_minimis_safe_harbor' || u.taxTreatment === 'routine_repair_schedule_e')
-    .reduce((sum, u) => sum + (Number(u.totalCost) || 0), 0);
-  const propMaint = maintenanceExpenses.filter((m) => !m.propertyId || m.propertyId === property.id);
+    .filter((u) => {
+      if (!isImmediateUpgrade(u)) return false;
+      const yr = toFiniteNumber(u.taxYear, 0) || extractYear(u.completionDate) || currentTaxYear;
+      return yr === currentTaxYear;
+    })
+    .reduce((sum, u) => sum + Math.max(0, toFiniteNumber(u.totalCost, 0)), 0);
+
+  const propMaint = (Array.isArray(maintenanceExpenses) ? maintenanceExpenses : []).filter(
+    (m) => m && typeof m === 'object' && (!m.propertyId || m.propertyId === property.id)
+  );
   const immediateMaintDeductions = propMaint
-    .filter((m) => m.taxDeductibleType === 'immediate_expense')
-    .reduce((sum, m) => sum + (Number(m.amount) || 0), 0);
+    .filter((m) => {
+      if (m.taxDeductibleType !== 'immediate_expense') return false;
+      const yr = extractYear(m.date) || currentTaxYear;
+      return yr === currentTaxYear;
+    })
+    .reduce((sum, m) => sum + Math.max(0, toFiniteNumber(m.amount, 0)), 0);
   const capexMaintBasis = propMaint
     .filter((m) => m.taxDeductibleType === 'depreciable_capex')
-    .reduce((sum, m) => sum + (Number(m.amount) || 0), 0);
+    .reduce((sum, m) => sum + Math.max(0, toFiniteNumber(m.amount, 0)), 0);
 
   const recoveryYears = property.propertyType === 'commercial' ? 39 : 27.5;
-  const depreciableBasis = Math.max(0, (Number(property.purchasePrice) || 0) - (Number(property.landValue) || 0) + cap27_5 + capexMaintBasis);
+  const landVal = Math.max(0, toFiniteNumber(property.landValue, 0));
+  const depreciableBasis = Math.max(0, purchasePrice - landVal + cap27_5 + capexMaintBasis);
   const annualDepreciation = (depreciableBasis / recoveryYears) + (cap15 / 15) + (cap5 / 5);
 
-  // Schedule E taxable rental income: Gross Rent - OpEx - Mortgage Interest - Depreciation - Immediate Write-offs
-  const interestRatePct = Number(property.interestRate) || 0;
+  // Schedule E taxable rental income: Gross Rent - OpEx (deduping budgeted vs logged maintenance) - Mortgage Interest - Depreciation - Current-Year Immediate Write-offs
+  const interestRatePct = Math.max(0, toFiniteNumber(property.interestRate, 0));
   let estimatedAnnualInterest = 0;
   if (mortgage > 0 && interestRatePct > 0) {
     const monthlyRate = (interestRatePct / 100) / 12;
     if (monthlyDebtService > 0) {
       let runningPrincipal = mortgage;
-      for (let m = 0; m < 12; m++) {
+      for (let m = 0; m < 12 && runningPrincipal > 0; m++) {
         const mInterest = runningPrincipal * monthlyRate;
         const mPrincipal = Math.max(0, monthlyDebtService - mInterest);
         estimatedAnnualInterest += mInterest;
@@ -578,16 +761,21 @@ export function calculateRentalMetrics(
     estimatedAnnualInterest = monthlyDebtService * 12 * 0.65;
   }
 
+  // Avoid double-deducting budgeted annualMaintenance + logged current-year repairs
+  const incrementalMaintAboveBudget = Math.max(0, immediateMaintDeductions - annualMaint);
   const annualOpEx = monthlyOperatingExpenses * 12;
-  const immediateDeductions = immediateUpgradeWriteoffs + immediateMaintDeductions;
+  const immediateDeductions = immediateUpgradeWriteoffs + incrementalMaintAboveBudget;
+  const preDepreciationNetIncome = Math.max(0, annualGrossRent - annualOpEx - estimatedAnnualInterest);
   const taxableRentalIncome = Math.max(
     0,
-    annualGrossRent - annualOpEx - estimatedAnnualInterest - annualDepreciation - immediateDeductions
+    preDepreciationNetIncome - annualDepreciation - immediateDeductions
   );
-  const taxShieldedIncome = Math.max(0, annualGrossRent - taxableRentalIncome);
+  // Tax-shielded income = positive operating profit (after cash OpEx & interest) sheltered by depreciation & current-year write-offs
+  const taxShieldedIncome = Math.max(0, preDepreciationNetIncome - taxableRentalIncome);
 
-  const totalUnits = property.units.length;
-  const occupiedUnits = property.units.filter((u) => u.status === 'occupied').length;
+  const totalUnits = safeUnits.length;
+  // Treat both 'occupied' and 'notice_given' as currently occupied (consistent with grossMonthlyRent)
+  const occupiedUnits = safeUnits.filter((u) => u && u.status !== 'vacant').length;
   const occupancyRate = totalUnits > 0 ? (occupiedUnits / totalUnits) * 100 : 100;
 
   return {

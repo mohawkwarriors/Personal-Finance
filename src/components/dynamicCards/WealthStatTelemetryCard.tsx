@@ -547,7 +547,7 @@ export const WealthStatTelemetryCard: React.FC<WealthStatTelemetryCardProps> = R
                 isRealData && 'cursor-crosshair',
                 showTightH2
                   ? isSmall
-                    ? 'h-9 md:h-7 xl:h-9 my-0.5 shrink-0'
+                    ? 'h-7 @card-std:h-9 my-0.5 shrink-0'
                     : 'h-9 my-0.5 shrink-0'
                   : isH2
                     ? 'h-12 my-1 shrink-0'
@@ -670,7 +670,7 @@ export const WealthStatTelemetryCard: React.FC<WealthStatTelemetryCardProps> = R
                   className={clsx(
                     'flex min-w-0',
                     isSmall
-                      ? 'flex-row items-center gap-1.5 md:flex-col md:items-start md:gap-0.5 xl:flex-row xl:items-center xl:gap-1.5'
+                      ? 'flex-col items-start gap-0.5 @card-std:flex-row @card-std:items-center @card-std:gap-1.5'
                       : 'flex-row items-center gap-1.5'
                   )}
                 >
@@ -697,7 +697,7 @@ export const WealthStatTelemetryCard: React.FC<WealthStatTelemetryCardProps> = R
                   className={clsx(
                     'flex min-w-0',
                     isSmall
-                      ? 'flex-row items-center gap-1.5 md:flex-col md:items-end md:gap-0.5 xl:flex-row xl:items-center xl:gap-1.5'
+                      ? 'flex-col items-end gap-0.5 @card-std:flex-row @card-std:items-center @card-std:gap-1.5'
                       : 'flex-row items-center gap-1.5'
                   )}
                 >

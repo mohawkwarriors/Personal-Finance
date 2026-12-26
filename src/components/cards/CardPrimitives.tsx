@@ -700,7 +700,7 @@ export const ChartEdgeMinMaxTicks: React.FC<{
   maxLabel?: string | null;
   bottomOffsetClass?: string;
   className?: string;
-}> = ({ minLabel, maxLabel, bottomOffsetClass = 'bottom-[22px]', className }) => {
+}> = ({ minLabel, maxLabel, bottomOffsetClass = 'bottom-[32px]', className }) => {
   if (!maxLabel && !minLabel) return null;
   return (
     <div

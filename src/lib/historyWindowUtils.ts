@@ -242,7 +242,11 @@ export function computeBalanceHistoryProfile({
   const trailingStart = new Date(curY, curM - 11, 1, 0, 0, 0, 0);
   const endOfCurrentMonth = new Date(curY, curM + 1, 0, 23, 59, 59, 999);
 
-  let earliestParsed: ParsedLocalDateKey | null = null;
+  const currentMonthKey = toMonthKey(curY, curM);
+  const prevMonthDate = new Date(curY, curM - 1, 1);
+  const prevMonthKey = toMonthKey(prevMonthDate.getFullYear(), prevMonthDate.getMonth());
+
+  let earliestTrailingParsed: ParsedLocalDateKey | null = null;
   const activeMonths = new Set<string>();
 
   for (let i = 0; i < snapshots.length; i++) {
@@ -250,11 +254,11 @@ export function computeBalanceHistoryProfile({
     if (!s?.date || !Number.isFinite(Number(s.balance))) continue;
     const parsed = parseDateKeyLocal(s.date, now);
     if (!parsed) continue;
-    if (!earliestParsed || parsed.dayKey < earliestParsed.dayKey) {
-      earliestParsed = parsed;
-    }
     if (parsed.date >= trailingStart && parsed.date <= endOfCurrentMonth) {
       activeMonths.add(parsed.monthKey);
+      if (!earliestTrailingParsed || parsed.dayKey < earliestTrailingParsed.dayKey) {
+        earliestTrailingParsed = parsed;
+      }
     }
   }
 
@@ -264,26 +268,31 @@ export function computeBalanceHistoryProfile({
       if (!tx?.date) continue;
       const parsed = parseDateKeyLocal(tx.date, now);
       if (!parsed) continue;
-      if (!earliestParsed || parsed.dayKey < earliestParsed.dayKey) {
-        earliestParsed = parsed;
-      }
       if (parsed.date >= trailingStart && parsed.date <= endOfCurrentMonth) {
         activeMonths.add(parsed.monthKey);
+        if (!earliestTrailingParsed || parsed.dayKey < earliestTrailingParsed.dayKey) {
+          earliestTrailingParsed = parsed;
+        }
       }
     }
   }
 
-  if (!earliestParsed) {
+  const activeDataMonths = activeMonths.size;
+  if (activeDataMonths === 0 || !earliestTrailingParsed) {
     return buildProfileFromCoveredMonths(1, 0, null, true);
   }
 
-  const rawSpanMonths = (curY - earliestParsed.year) * 12 + (curM - earliestParsed.month) + 1;
-  const coveredMonths = Math.max(1, Math.min(12, rawSpanMonths));
+  const applyNewMonthGrace =
+    now.getDate() <= 7 &&
+    !activeMonths.has(currentMonthKey) &&
+    activeMonths.has(prevMonthKey);
+
+  const coveredMonths = Math.max(1, Math.min(12, activeDataMonths + (applyNewMonthGrace ? 1 : 0)));
 
   return buildProfileFromCoveredMonths(
     coveredMonths,
-    Math.max(activeMonths.size, coveredMonths),
-    earliestParsed.dayKey,
+    activeDataMonths,
+    earliestTrailingParsed.dayKey,
     true
   );
 }

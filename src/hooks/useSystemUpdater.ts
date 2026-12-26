@@ -108,7 +108,12 @@ export function useSystemUpdater() {
     }
   }, []);
 
+  const isCheckingRef = useRef(false);
+  const isApplyingRef = useRef(false);
+
   const checkUpdates = useCallback(async () => {
+    if (isCheckingRef.current) return null;
+    isCheckingRef.current = true;
     setIsChecking(true);
     try {
       const res = await fetch('/api/system/check-updates', { method: 'POST' });
@@ -120,12 +125,15 @@ export function useSystemUpdater() {
     } catch {
       // ignore transient network errors
     } finally {
+      isCheckingRef.current = false;
       setIsChecking(false);
     }
     return null;
   }, []);
 
   const applyUpdate = useCallback(async () => {
+    if (isApplyingRef.current) return;
+    isApplyingRef.current = true;
     setIsApplying(true);
     setIsWaitingReconnect(true);
     sawRestartRef.current = true;
@@ -142,6 +150,7 @@ export function useSystemUpdater() {
     } catch {
       // ignore if server closes connection quickly
     } finally {
+      isApplyingRef.current = false;
       setIsApplying(false);
     }
   }, []);

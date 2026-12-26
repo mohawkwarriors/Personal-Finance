@@ -49,10 +49,11 @@ export type TaxTreatmentType =
   | 'routine_repair_schedule_e';
 
 export interface ReceiptAttachment {
+  receiptId?: string; // Server encrypted binary receipt UUID (/api/receipts/:id)
   fileName: string;
   fileType: string;
   fileSize?: number;
-  dataUrl?: string; // Base64 data URL for instant image display / receipt preview
+  dataUrl?: string; // Legacy inline base64 data URL fallback
   uploadDate: string;
 }
 
@@ -69,6 +70,7 @@ export interface PropertyUpgrade {
   paymentMethod?: string;
   taxTreatment: TaxTreatmentType;
   taxYear: number;
+  receiptAttachmentId?: string; // Server encrypted binary receipt UUID (/api/receipts/:id)
   receiptAttachment?: ReceiptAttachment;
   notes?: string;
   adjustedBasisImpact: boolean; // True if it increases property capital cost basis

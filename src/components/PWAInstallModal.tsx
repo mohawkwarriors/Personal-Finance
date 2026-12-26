@@ -1,9 +1,8 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Download,
   Smartphone,
-  GitBranch,
   RefreshCw,
   Share2,
   CheckCircle2,
@@ -14,7 +13,6 @@ import {
   Check,
   Copy,
   Box,
-  HardDrive
 } from 'lucide-react';
 import clsx from 'clsx';
 import { usePWAInstall } from './usePWAInstall';
@@ -38,13 +36,12 @@ export const PWAInstallModal: React.FC<PWAInstallModalProps> = ({ isOpen, onClos
     isInstallable,
     isInstalled,
     isIOS,
-    isAndroid,
     isSecureContext,
     hasServiceWorker,
     manifestLoaded,
     install,
   } = usePWAInstall();
-  const [activeTab, setActiveTab] = useState<'pwa' | 'apk' | 'ios' | 'zimaos'>(isIOS ? 'ios' : 'pwa');
+  const [activeTab, setActiveTab] = useState<'pwa' | 'apk' | 'ios' | 'zimaos'>(() => (isIOS ? 'ios' : 'pwa'));
   const [hasCopiedWorkflow, setHasCopiedWorkflow] = useState(false);
   const [hasCopiedSvgUrl, setHasCopiedSvgUrl] = useState(false);
   const [hasCopiedPngUrl, setHasCopiedPngUrl] = useState(false);
@@ -52,6 +49,28 @@ export const PWAInstallModal: React.FC<PWAInstallModalProps> = ({ isOpen, onClos
   const [hasCopiedTailscaleCmd, setHasCopiedTailscaleCmd] = useState(false);
   const [installStatus, setInstallStatus] = useState<string | null>(null);
   const [iconError, setIconError] = useState(false);
+  const timersRef = useRef<number[]>([]);
+
+  useEffect(() => {
+    if (isOpen && isIOS) {
+      setActiveTab('ios');
+    }
+  }, [isOpen, isIOS]);
+
+  useEffect(() => {
+    return () => {
+      timersRef.current.forEach((id) => window.clearTimeout(id));
+      timersRef.current = [];
+    };
+  }, []);
+
+  const scheduleTimer = (fn: () => void, ms: number) => {
+    const id = window.setTimeout(() => {
+      timersRef.current = timersRef.current.filter((t) => t !== id);
+      fn();
+    }, ms);
+    timersRef.current.push(id);
+  };
 
   if (!isOpen || typeof document === 'undefined') return null;
 
@@ -95,26 +114,26 @@ export const PWAInstallModal: React.FC<PWAInstallModalProps> = ({ isOpen, onClos
   const copySvgUrl = () => {
     copyText(svgIconUrl);
     setHasCopiedSvgUrl(true);
-    setTimeout(() => setHasCopiedSvgUrl(false), 2000);
+    scheduleTimer(() => setHasCopiedSvgUrl(false), 2000);
   };
 
   const copyPngUrl = () => {
     copyText(pngIconUrl);
     setHasCopiedPngUrl(true);
-    setTimeout(() => setHasCopiedPngUrl(false), 2000);
+    scheduleTimer(() => setHasCopiedPngUrl(false), 2000);
   };
 
   const copyOriginUrl = () => {
     if (!currentAppUrl) return;
     copyText(currentAppUrl);
     setHasCopiedOrigin(true);
-    setTimeout(() => setHasCopiedOrigin(false), 2000);
+    scheduleTimer(() => setHasCopiedOrigin(false), 2000);
   };
 
   const copyTailscaleCmd = () => {
     copyText(tailscaleServeCmd);
     setHasCopiedTailscaleCmd(true);
-    setTimeout(() => setHasCopiedTailscaleCmd(false), 2000);
+    scheduleTimer(() => setHasCopiedTailscaleCmd(false), 2000);
   };
   const isPrivateOrTailnetOrigin = (() => {
     if (!currentAppUrl) return true;
@@ -140,7 +159,7 @@ export const PWAInstallModal: React.FC<PWAInstallModalProps> = ({ isOpen, onClos
       const accepted = await install();
       if (accepted) {
         setInstallStatus('Installed as Android Chrome Web App!');
-        setTimeout(() => onClose(), 1500);
+        scheduleTimer(() => onClose(), 1500);
       } else {
         setInstallStatus('Prompt dismissed. You can tap Chrome menu (⋮) → Install app anytime.');
       }
@@ -191,202 +210,218 @@ jobs:
   const copyWorkflow = () => {
     copyText(sampleWorkflowCode);
     setHasCopiedWorkflow(true);
-    setTimeout(() => setHasCopiedWorkflow(false), 2000);
+    scheduleTimer(() => setHasCopiedWorkflow(false), 2000);
   };
 
   return createPortal(
     <div
       ref={modalRef}
-      className="fixed inset-0 z-[80] flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm animate-fadeIn"
-      onClick={onClose}
+      className="fixed inset-0 z-[95] flex items-center justify-center p-3 sm:p-4 bg-black/70 backdrop-blur-sm animate-fadeIn"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
       role="dialog"
       aria-modal="true"
       aria-label="Install Personal Finance App"
     >
-      <div 
-        className="w-full max-w-xl bg-[#121214] border border-[#27272A] rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]"
-        onClick={(e) => e.stopPropagation()}
+      <div
+        className="w-full max-w-xl bg-[var(--pf-surface)] border border-[var(--pf-border-strong)] rounded-[var(--pf-radius-card)] shadow-2xl overflow-hidden flex flex-col max-h-[90dvh] text-[var(--pf-ink)]"
+        onMouseDown={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="p-4 sm:p-5 border-b border-[#27272A] flex items-center justify-between shrink-0 bg-[#18181B]/50">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400 shrink-0">
+        <div className="p-4 sm:p-5 border-b border-[var(--pf-border)] flex items-center justify-between gap-2 shrink-0 bg-[var(--pf-surface-alt)]/55">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-full bg-[var(--pf-pos-bg)] border border-[var(--pf-pos)]/25 flex items-center justify-center text-[var(--pf-pos-ink)] shrink-0">
               <Smartphone className="w-5 h-5" />
             </div>
-            <div>
-              <h2 className="text-base sm:text-lg font-bold text-zinc-100 flex items-center gap-2">
-                Install as Android App
+            <div className="min-w-0">
+              <h2 className="text-base sm:text-lg font-bold text-[var(--pf-ink)] flex items-center gap-2 flex-wrap">
+                <span>Install App</span>
                 {isInstalled && (
-                  <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[var(--pf-pos-bg)] text-[var(--pf-pos-ink)] border border-[var(--pf-pos)]/30">
                     Installed
                   </span>
                 )}
               </h2>
-              <p className="text-xs text-zinc-400">
-                PWA WebAPK & Standalone APK with GitHub Over-The-Air (OTA) Updates
+              <p className="text-xs text-[var(--pf-ink-sec)] truncate">
+                WebAPK, Standalone APK &amp; iOS Safari Setup
               </p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-100 hover:bg-[#27272A] transition cursor-pointer"
+            className="p-2 min-h-[40px] min-w-[40px] flex items-center justify-center rounded-[var(--pf-radius-btn)] text-[var(--pf-ink-muted)] hover:text-[var(--pf-ink)] hover:bg-[var(--pf-surface-alt)] transition cursor-pointer shrink-0"
             aria-label="Close"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        {/* Navigation Tabs */}
-        <div className="flex overflow-x-auto no-scrollbar border-b border-[#27272A] px-4 sm:px-5 bg-[#18181B]/30 shrink-0">
+        {/* Navigation Tabs: compact labels fit cleanly on 390px phones with smooth scroll fade */}
+        <div
+          role="tablist"
+          aria-label="Install method"
+          className="flex overflow-x-auto no-scrollbar pf-scroll-fade-r border-b border-[var(--pf-border)] px-3 sm:px-5 bg-[var(--pf-surface-alt)]/30 shrink-0 gap-1"
+        >
           <button
             type="button"
+            role="tab"
+            aria-selected={activeTab === 'pwa'}
             onClick={() => setActiveTab('pwa')}
             className={clsx(
-              "py-3 px-3 text-xs sm:text-sm font-medium border-b-2 transition flex items-center gap-2 cursor-pointer whitespace-nowrap shrink-0",
+              "py-2.5 px-2.5 text-xs font-medium border-b-2 transition flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0",
               activeTab === 'pwa'
-                ? "border-emerald-500 text-emerald-400 font-semibold"
-                : "border-transparent text-zinc-400 hover:text-zinc-200"
+                ? "border-[var(--pf-pos)] text-[var(--pf-pos-ink)] font-semibold"
+                : "border-transparent text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)]"
             )}
           >
-            <Smartphone className="w-4 h-4" />
-            <span>1. Android Web App (WebAPK)</span>
+            <Smartphone className="w-3.5 h-3.5 shrink-0" />
+            <span>WebAPK</span>
           </button>
 
           <button
             type="button"
+            role="tab"
+            aria-selected={activeTab === 'apk'}
             onClick={() => setActiveTab('apk')}
             className={clsx(
-              "py-3 px-3 text-xs sm:text-sm font-medium border-b-2 transition flex items-center gap-2 cursor-pointer whitespace-nowrap shrink-0",
+              "py-2.5 px-2.5 text-xs font-medium border-b-2 transition flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0",
               activeTab === 'apk'
-                ? "border-emerald-500 text-emerald-400 font-semibold"
-                : "border-transparent text-zinc-400 hover:text-zinc-200"
+                ? "border-[var(--pf-pos)] text-[var(--pf-pos-ink)] font-semibold"
+                : "border-transparent text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)]"
             )}
           >
-            <GithubIcon className="w-4 h-4" />
-            <span>2. APK + GitHub OTA</span>
+            <GithubIcon className="w-3.5 h-3.5 shrink-0" />
+            <span>APK + OTA</span>
           </button>
 
           <button
             type="button"
+            role="tab"
+            aria-selected={activeTab === 'ios'}
             onClick={() => setActiveTab('ios')}
             className={clsx(
-              "py-3 px-3 text-xs sm:text-sm font-medium border-b-2 transition flex items-center gap-2 cursor-pointer whitespace-nowrap shrink-0",
+              "py-2.5 px-2.5 text-xs font-medium border-b-2 transition flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0",
               activeTab === 'ios'
-                ? "border-emerald-500 text-emerald-400 font-semibold"
-                : "border-transparent text-zinc-400 hover:text-zinc-200"
+                ? "border-[var(--pf-pos)] text-[var(--pf-pos-ink)] font-semibold"
+                : "border-transparent text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)]"
             )}
           >
-            <Share2 className="w-4 h-4" />
-            <span>3. iOS Safari</span>
+            <Share2 className="w-3.5 h-3.5 shrink-0" />
+            <span>iOS Safari</span>
           </button>
 
           <button
             type="button"
+            role="tab"
+            aria-selected={activeTab === 'zimaos'}
             onClick={() => setActiveTab('zimaos')}
             className={clsx(
-              "py-3 px-3 text-xs sm:text-sm font-medium border-b-2 transition flex items-center gap-2 cursor-pointer whitespace-nowrap shrink-0",
+              "py-2.5 px-2.5 text-xs font-medium border-b-2 transition flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0",
               activeTab === 'zimaos'
-                ? "border-emerald-500 text-emerald-400 font-semibold"
-                : "border-transparent text-zinc-400 hover:text-zinc-200"
+                ? "border-[var(--pf-pos)] text-[var(--pf-pos-ink)] font-semibold"
+                : "border-transparent text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)]"
             )}
           >
-            <Box className="w-4 h-4" />
-            <span>4. ZimaOS & Container Icon</span>
+            <Box className="w-3.5 h-3.5 shrink-0" />
+            <span>ZimaOS Icon</span>
           </button>
         </div>
 
         {/* Tab Body */}
-        <div className="p-4 sm:p-6 overflow-y-auto space-y-4 flex-1">
+        <div className="p-4 sm:p-6 overflow-y-auto space-y-4 flex-1 card-scroll-container">
           {/* TAB 1: Android PWA (WebAPK) */}
           {activeTab === 'pwa' && (
             <div className="space-y-4">
-              <div className="p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-xs sm:text-sm text-emerald-200 flex items-start gap-3">
-                <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" />
+              <div className="p-3.5 rounded-[var(--pf-radius-sm)] bg-[var(--pf-pos-bg)] border border-[var(--pf-pos)]/25 text-xs sm:text-sm text-[var(--pf-ink)] flex items-start gap-3">
+                <CheckCircle2 className="w-5 h-5 text-[var(--pf-pos-ink)] shrink-0 mt-0.5" />
                 <div>
-                  <strong className="text-emerald-300 block font-semibold mb-0.5">
+                  <strong className="text-[var(--pf-pos-ink)] block font-semibold mb-0.5">
                     Recommended for Android: Google WebAPK with Auto OTA Updates
                   </strong>
-                  Installing via Chrome on Android automatically mints a native <strong>WebAPK</strong>.
-                  It sits in your Android App Drawer, supports Android notifications, runs full screen without a browser URL bar, and <strong>automatically updates over the air</strong> whenever you push code changes!
+                  <span className="text-[var(--pf-ink-sec)]">
+                    Installing via Chrome on Android automatically mints a native <strong className="text-[var(--pf-ink)]">WebAPK</strong>.
+                    It sits in your Android App Drawer, supports notifications, runs full screen without a browser URL bar, and <strong className="text-[var(--pf-ink)]">automatically updates over the air</strong>.
+                  </span>
                 </div>
               </div>
 
               {/* Live WebAPK Readiness Diagnostics */}
-              <div className="p-3.5 rounded-xl bg-[#18181B] border border-[#27272A] space-y-2.5">
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400 block">
+              <div className="p-3.5 rounded-[var(--pf-radius-sm)] bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] space-y-2.5">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--pf-ink-muted)] block truncate">
                   Chrome WebAPK Readiness ({currentAppUrl || 'current host'})
                 </span>
-                <div className="grid grid-cols-2 gap-2 text-xs">
-                  <div className="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-[#121214] border border-[#27272A]">
-                    <span className="text-zinc-300">HTTPS Secure</span>
-                    <span className={isSecureContext ? 'text-emerald-400 font-semibold' : 'text-amber-400 font-semibold'}>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                  <div className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-[var(--pf-radius-btn)] bg-[var(--pf-surface)] border border-[var(--pf-border)]">
+                    <span className="text-[var(--pf-ink-sec)] truncate">HTTPS Secure</span>
+                    <span className={clsx('font-semibold whitespace-nowrap shrink-0', isSecureContext ? 'text-[var(--pf-pos-ink)]' : 'text-[var(--pf-ochre-ink)]')}>
                       {isSecureContext ? 'Ready' : 'HTTP Only'}
                     </span>
                   </div>
-                  <div className="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-[#121214] border border-[#27272A]">
-                    <span className="text-zinc-300">Service Worker</span>
-                    <span className={hasServiceWorker ? 'text-emerald-400 font-semibold' : 'text-amber-400 font-semibold'}>
+                  <div className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-[var(--pf-radius-btn)] bg-[var(--pf-surface)] border border-[var(--pf-border)]">
+                    <span className="text-[var(--pf-ink-sec)] truncate">Service Worker</span>
+                    <span className={clsx('font-semibold whitespace-nowrap shrink-0', hasServiceWorker ? 'text-[var(--pf-pos-ink)]' : 'text-[var(--pf-ochre-ink)]')}>
                       {hasServiceWorker ? 'Active' : 'Inactive'}
                     </span>
                   </div>
-                  <div className="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-[#121214] border border-[#27272A]">
-                    <span className="text-zinc-300">Web Manifest</span>
-                    <span className={manifestLoaded ? 'text-emerald-400 font-semibold' : 'text-amber-400 font-semibold'}>
+                  <div className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-[var(--pf-radius-btn)] bg-[var(--pf-surface)] border border-[var(--pf-border)]">
+                    <span className="text-[var(--pf-ink-sec)] truncate">Web Manifest</span>
+                    <span className={clsx('font-semibold whitespace-nowrap shrink-0', manifestLoaded ? 'text-[var(--pf-pos-ink)]' : 'text-[var(--pf-ochre-ink)]')}>
                       {manifestLoaded ? 'Valid PNGs' : 'Missing'}
                     </span>
                   </div>
-                  <div className="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-[#121214] border border-[#27272A]">
-                    <span className="text-zinc-300">Install Prompt</span>
-                    <span className={isInstallable ? 'text-emerald-400 font-semibold' : 'text-zinc-400 font-medium'}>
+                  <div className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-[var(--pf-radius-btn)] bg-[var(--pf-surface)] border border-[var(--pf-border)]">
+                    <span className="text-[var(--pf-ink-sec)] truncate">Install Prompt</span>
+                    <span className={clsx('font-semibold whitespace-nowrap shrink-0', isInstallable ? 'text-[var(--pf-pos-ink)]' : 'text-[var(--pf-ink-muted)]')}>
                       {isInstallable ? 'Ready' : isInstalled ? 'Installed' : 'Waiting'}
                     </span>
                   </div>
                 </div>
 
                 {!isSecureContext && (
-                  <div className="p-3 rounded-lg bg-amber-500/10 border border-amber-500/25 text-xs text-amber-200 space-y-2.5">
-                    <strong className="text-amber-300 block font-semibold">
+                  <div className="p-3 rounded-[var(--pf-radius-btn)] bg-[var(--pf-ochre-bg)] border border-[var(--pf-ochre)]/30 text-xs text-[var(--pf-ink)] space-y-2.5">
+                    <strong className="text-[var(--pf-ochre-ink)] block font-semibold">
                       {isTailscaleHost
                         ? 'Tailscale IP over HTTP detected — enable private Tailscale HTTPS:'
                         : 'Why Chrome shows "This app cannot be installed" / "Create shortcut":'}
                     </strong>
-                    <p className="text-amber-100/90 leading-relaxed">
-                      You are viewing this app over plain <code>http://</code>. Android Chrome only mints a standalone <strong>WebAPK</strong> (and iOS Safari only enables offline Service Worker caching) over <strong>HTTPS</strong>.
+                    <p className="text-[var(--pf-ink-sec)] leading-relaxed">
+                      You are viewing this app over plain <code className="font-mono text-[var(--pf-ink)]">http://</code>. Android Chrome only mints a standalone <strong className="text-[var(--pf-ink)]">WebAPK</strong> (and iOS Safari only enables offline Service Worker caching) over <strong className="text-[var(--pf-ink)]">HTTPS</strong>.
                     </p>
-                    <ol className="list-decimal pl-4 space-y-1 text-amber-100/85">
-                      <li>In Tailscale Admin (<strong>DNS</strong>), enable <strong>MagicDNS</strong> and <strong>HTTPS Certificates</strong>.</li>
+                    <ol className="list-decimal pl-4 space-y-1 text-[var(--pf-ink-sec)]">
+                      <li>In Tailscale Admin (<strong className="text-[var(--pf-ink)]">DNS</strong>), enable <strong className="text-[var(--pf-ink)]">MagicDNS</strong> and <strong className="text-[var(--pf-ink)]">HTTPS Certificates</strong>.</li>
                       <li>Run this on your NAS / ZimaOS host (private to your Tailnet — not public):</li>
                     </ol>
                     <div className="flex items-center gap-2">
-                      <code className="flex-1 min-w-0 px-2.5 py-1.5 rounded bg-black/40 border border-amber-500/20 text-[11px] text-emerald-300 font-mono truncate">
+                      <code className="flex-1 min-w-0 px-2.5 py-1.5 rounded-[6px] bg-[var(--pf-canvas)] border border-[var(--pf-border)] text-[11px] text-[var(--pf-pos-ink)] font-mono truncate">
                         {tailscaleServeCmd}
                       </code>
                       <button
                         type="button"
                         onClick={copyTailscaleCmd}
-                        className="px-2.5 py-1.5 rounded bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-200 border border-emerald-500/30 text-[11px] font-semibold flex items-center gap-1 cursor-pointer shrink-0"
+                        className="px-2.5 py-1.5 rounded-[6px] bg-[var(--pf-pos-bg)] hover:opacity-90 text-[var(--pf-pos-ink)] border border-[var(--pf-pos)]/30 text-[11px] font-semibold flex items-center gap-1 cursor-pointer shrink-0"
                       >
                         {hasCopiedTailscaleCmd ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
                         <span>{hasCopiedTailscaleCmd ? 'Copied' : 'Copy'}</span>
                       </button>
                     </div>
-                    <p className="text-[11px] text-amber-100/80 leading-relaxed">
-                      Run <code>tailscale serve status</code> to get your <code>https://&lt;nas&gt;.&lt;tailnet&gt;.ts.net:8443</code> URL, open it in Chrome (Android) or Safari (iOS), and tap <strong>Install</strong>.
+                    <p className="text-[11px] text-[var(--pf-ink-sec)] leading-relaxed">
+                      Run <code className="font-mono text-[var(--pf-ink)]">tailscale serve status</code> to get your <code className="font-mono text-[var(--pf-ink)]">https://&lt;nas&gt;.&lt;tailnet&gt;.ts.net:8443</code> URL, open it in Chrome (Android) or Safari (iOS), and tap <strong className="text-[var(--pf-ink)]">Install</strong>.
                     </p>
                     {currentAppUrl && !isTailscaleHost && (
-                      <div className="pt-1 border-t border-amber-500/20 space-y-1.5">
-                        <span className="text-[11px] text-amber-100/75 block">
+                      <div className="pt-1.5 border-t border-[var(--pf-ochre)]/25 space-y-1.5">
+                        <span className="text-[11px] text-[var(--pf-ink-sec)] block">
                           Current HTTP origin (or use Cloudflare Tunnel / reverse proxy with Let&apos;s Encrypt):
                         </span>
                         <div className="flex items-center gap-2">
-                          <code className="flex-1 min-w-0 px-2.5 py-1.5 rounded bg-black/40 border border-amber-500/20 text-[11px] text-amber-200 truncate">
+                          <code className="flex-1 min-w-0 px-2.5 py-1.5 rounded-[6px] bg-[var(--pf-canvas)] border border-[var(--pf-border)] text-[11px] text-[var(--pf-ochre-ink)] font-mono truncate">
                             {currentAppUrl}
                           </code>
                           <button
                             type="button"
                             onClick={copyOriginUrl}
-                            className="px-2.5 py-1.5 rounded bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-500/30 text-[11px] font-semibold flex items-center gap-1 cursor-pointer shrink-0"
+                            className="px-2.5 py-1.5 rounded-[6px] bg-[var(--pf-surface)] hover:bg-[var(--pf-active-bg)] text-[var(--pf-ink)] border border-[var(--pf-border-strong)] text-[11px] font-semibold flex items-center gap-1 cursor-pointer shrink-0"
                           >
                             {hasCopiedOrigin ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
                             <span>{hasCopiedOrigin ? 'Copied' : 'Copy'}</span>
@@ -399,16 +434,16 @@ jobs:
               </div>
 
               {/* Direct Install Button */}
-              <div className="p-4 rounded-xl bg-[#18181B] border border-[#27272A] space-y-3">
+              <div className="p-4 rounded-[var(--pf-radius-sm)] bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] space-y-3">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div>
-                    <span className="text-sm font-medium text-zinc-200 block">Direct Installation</span>
-                    <span className="text-xs text-zinc-400">Install onto your Android home screen right now</span>
+                    <span className="text-sm font-medium text-[var(--pf-ink)] block">Direct Installation</span>
+                    <span className="text-xs text-[var(--pf-ink-sec)]">Install onto your Android home screen right now</span>
                   </div>
                   <button
                     type="button"
                     onClick={handleInstallClick}
-                    className="px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 active:scale-95 text-zinc-950 font-bold text-xs sm:text-sm transition flex items-center justify-center gap-2 shadow-lg shadow-emerald-500/20 cursor-pointer shrink-0"
+                    className="pf-pressable px-4 py-2.5 rounded-[var(--pf-radius-btn)] bg-[var(--pf-pos)] hover:opacity-90 text-[var(--pf-on-pos)] font-bold text-xs sm:text-sm transition flex items-center justify-center gap-2 shadow-sm cursor-pointer shrink-0"
                   >
                     <Download className="w-4 h-4" />
                     <span>{isInstallable ? 'Install Web App (WebAPK)' : 'Install on Android'}</span>
@@ -416,7 +451,7 @@ jobs:
                 </div>
 
                 {installStatus && (
-                  <div className="text-xs text-amber-300 bg-amber-500/10 p-2.5 rounded-lg border border-amber-500/20">
+                  <div className="text-xs text-[var(--pf-ochre-ink)] bg-[var(--pf-ochre-bg)] p-2.5 rounded-[var(--pf-radius-btn)] border border-[var(--pf-ochre)]/30">
                     {installStatus}
                   </div>
                 )}
@@ -424,24 +459,24 @@ jobs:
 
               {/* Manual Chrome Menu Instructions */}
               <div className="space-y-2">
-                <h3 className="text-xs font-semibold text-zinc-300 uppercase tracking-wider">
+                <h3 className="text-xs font-semibold text-[var(--pf-ink-sec)] uppercase tracking-wider">
                   If the browser prompt does not pop up automatically:
                 </h3>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
-                  <div className="p-3 rounded-xl bg-[#18181B] border border-[#27272A]">
-                    <span className="w-5 h-5 rounded-full bg-zinc-800 text-zinc-300 flex items-center justify-center font-bold text-[10px] mb-2">1</span>
-                    <span className="font-medium text-zinc-200 block mb-1">Open Chrome Menu</span>
-                    <span className="text-zinc-400">Tap the <strong>three dots (⋮)</strong> in Chrome's top-right corner.</span>
+                  <div className="p-3 rounded-[var(--pf-radius-sm)] bg-[var(--pf-surface-alt)] border border-[var(--pf-border)]">
+                    <span className="w-5 h-5 rounded-full bg-[var(--pf-surface)] border border-[var(--pf-border)] text-[var(--pf-ink)] flex items-center justify-center font-bold text-[10px] mb-2">1</span>
+                    <span className="font-medium text-[var(--pf-ink)] block mb-1">Open Chrome Menu</span>
+                    <span className="text-[var(--pf-ink-sec)]">Tap the <strong className="text-[var(--pf-ink)]">three dots (⋮)</strong> in Chrome&apos;s top-right corner.</span>
                   </div>
-                  <div className="p-3 rounded-xl bg-[#18181B] border border-[#27272A]">
-                    <span className="w-5 h-5 rounded-full bg-zinc-800 text-zinc-300 flex items-center justify-center font-bold text-[10px] mb-2">2</span>
-                    <span className="font-medium text-zinc-200 block mb-1">Tap Install</span>
-                    <span className="text-zinc-400">Tap <strong>"Install App"</strong> or <strong>"Add to Home screen"</strong>.</span>
+                  <div className="p-3 rounded-[var(--pf-radius-sm)] bg-[var(--pf-surface-alt)] border border-[var(--pf-border)]">
+                    <span className="w-5 h-5 rounded-full bg-[var(--pf-surface)] border border-[var(--pf-border)] text-[var(--pf-ink)] flex items-center justify-center font-bold text-[10px] mb-2">2</span>
+                    <span className="font-medium text-[var(--pf-ink)] block mb-1">Tap Install</span>
+                    <span className="text-[var(--pf-ink-sec)]">Tap <strong className="text-[var(--pf-ink)]">&ldquo;Install App&rdquo;</strong> or <strong className="text-[var(--pf-ink)]">&ldquo;Add to Home screen&rdquo;</strong>.</span>
                   </div>
-                  <div className="p-3 rounded-xl bg-[#18181B] border border-[#27272A]">
-                    <span className="w-5 h-5 rounded-full bg-zinc-800 text-zinc-300 flex items-center justify-center font-bold text-[10px] mb-2">3</span>
-                    <span className="font-medium text-zinc-200 block mb-1">Enjoy WebAPK</span>
-                    <span className="text-zinc-400">Android creates the native WebAPK with full OTA updates.</span>
+                  <div className="p-3 rounded-[var(--pf-radius-sm)] bg-[var(--pf-surface-alt)] border border-[var(--pf-border)]">
+                    <span className="w-5 h-5 rounded-full bg-[var(--pf-surface)] border border-[var(--pf-border)] text-[var(--pf-ink)] flex items-center justify-center font-bold text-[10px] mb-2">3</span>
+                    <span className="font-medium text-[var(--pf-ink)] block mb-1">Enjoy WebAPK</span>
+                    <span className="text-[var(--pf-ink-sec)]">Android creates the native WebAPK with full OTA updates.</span>
                   </div>
                 </div>
               </div>
@@ -451,83 +486,86 @@ jobs:
           {/* TAB 2: Android APK tied to GitHub for OTA */}
           {activeTab === 'apk' && (
             <div className="space-y-4 text-xs sm:text-sm">
-              <div className="p-3.5 rounded-xl bg-blue-500/10 border border-blue-500/20 text-blue-200 flex items-start gap-3">
-                <RefreshCw className="w-5 h-5 text-blue-400 shrink-0 mt-0.5" />
+              <div className="p-3.5 rounded-[var(--pf-radius-sm)] bg-[var(--pf-accent-bg)] border border-[var(--pf-accent)]/25 text-[var(--pf-ink)] flex items-start gap-3">
+                <RefreshCw className="w-5 h-5 text-[var(--pf-accent-ink)] shrink-0 mt-0.5" />
                 <div>
-                  <strong className="text-blue-300 block font-semibold mb-0.5">
+                  <strong className="text-[var(--pf-accent-ink)] block font-semibold mb-0.5">
                     How APKs with GitHub Over-The-Air (OTA) Updates Work
                   </strong>
-                  Android Trusted Web Activity (TWA) wraps your web application into a signed <code className="px-1 py-0.5 rounded bg-blue-900/50 text-blue-300 font-mono text-xs">.apk</code> file.
-                  Because the APK loads the web shell, <strong>every GitHub commit or deployment instantly updates the app on Android over the air</strong> with zero re-installations needed.
+                  <span className="text-[var(--pf-ink-sec)]">
+                    Android Trusted Web Activity (TWA) wraps your web application into a signed <code className="px-1 py-0.5 rounded bg-[var(--pf-surface)] text-[var(--pf-accent-ink)] font-mono text-xs">.apk</code> file.
+                    Because the APK loads the web shell, <strong className="text-[var(--pf-ink)]">every GitHub commit or deployment instantly updates the app on Android over the air</strong>.
+                  </span>
                 </div>
               </div>
 
-              {/* Option A: Direct Android Project & APK Package Download */}
-              <div className="p-4 rounded-xl bg-[#18181B] border border-[#27272A] space-y-2.5">
-                <div className="flex items-center justify-between gap-2">
+              {/* Option A */}
+              <div className="p-4 rounded-[var(--pf-radius-sm)] bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] space-y-2.5">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
                   <div className="flex items-center gap-2">
-                    <Download className="w-4 h-4 text-emerald-400" />
-                    <span className="font-bold text-zinc-200">Option A: Download Android Project Package (.zip)</span>
+                    <Download className="w-4 h-4 text-[var(--pf-pos-ink)] shrink-0" />
+                    <span className="font-bold text-[var(--pf-ink)]">Option A: Download Android Project Package (.zip)</span>
                   </div>
-                  <span className="text-[10px] px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-400 font-semibold">Direct Download</span>
+                  <span className="text-[10px] px-2 py-0.5 rounded-full bg-[var(--pf-pos-bg)] text-[var(--pf-pos-ink)] font-semibold">Direct Download</span>
                 </div>
-                <p className="text-xs text-zinc-400">
-                  Includes complete Gradle structure, AndroidManifest.xml, icons, and preconfigured GitHub Actions workflow. Ready to open in Android Studio or push directly to GitHub for automated OTA builds.
+                <p className="text-xs text-[var(--pf-ink-sec)]">
+                  Includes complete Gradle structure, AndroidManifest.xml, icons, and preconfigured GitHub Actions workflow.
                 </p>
                 <a
                   href="/api/export/android-project-zip"
                   download="personal-finance-android-twa.zip"
-                  className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs sm:text-sm transition cursor-pointer"
+                  className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-[var(--pf-radius-btn)] bg-[var(--pf-pos)] hover:opacity-90 text-[var(--pf-on-pos)] font-semibold text-xs sm:text-sm transition cursor-pointer"
                 >
                   <Download className="w-4 h-4" />
                   <span>Download Android TWA Project (.zip)</span>
                 </a>
               </div>
 
-              {/* Option B: PWABuilder 1-click APK */}
-              <div className="p-4 rounded-xl bg-[#18181B] border border-[#27272A] space-y-2.5">
-                <div className="flex items-center justify-between gap-2">
+              {/* Option B */}
+              <div className="p-4 rounded-[var(--pf-radius-sm)] bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] space-y-2.5">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
                   <div className="flex items-center gap-2">
-                    <ShieldCheck className="w-4 h-4 text-blue-400" />
-                    <span className="font-bold text-zinc-200">Option B: 1-Click APK Generator (PWABuilder)</span>
+                    <ShieldCheck className="w-4 h-4 text-[var(--pf-accent-ink)] shrink-0" />
+                    <span className="font-bold text-[var(--pf-ink)]">Option B: 1-Click APK Generator (PWABuilder)</span>
                   </div>
-                  <span className="text-[10px] px-2 py-0.5 rounded bg-blue-500/20 text-blue-400 font-semibold">Fastest (30 sec)</span>
+                  <span className="text-[10px] px-2 py-0.5 rounded-full bg-[var(--pf-accent-bg)] text-[var(--pf-accent-ink)] font-semibold">Fastest (30 sec)</span>
                 </div>
-                <p className="text-xs text-zinc-400">
-                  Microsoft & Google's official PWABuilder inspects this app's manifest and generates a signed Android APK (`.apk` & `.aab`) ready for sideloading or Google Play.
+                <p className="text-xs text-[var(--pf-ink-sec)]">
+                  Microsoft &amp; Google&apos;s official PWABuilder inspects this app&apos;s manifest and generates a signed Android APK ready for sideloading or Google Play.
                 </p>
                 <a
                   href={pwaBuilderUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-semibold text-xs sm:text-sm transition cursor-pointer"
+                  className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-[var(--pf-radius-btn)] bg-[var(--pf-accent)] hover:opacity-90 text-[var(--pf-on-accent)] font-semibold text-xs sm:text-sm transition cursor-pointer"
                 >
                   <span>Generate Signed Android APK on PWABuilder</span>
                   <ExternalLink className="w-4 h-4" />
                 </a>
               </div>
 
-              {/* Option C: GitHub Actions Automated CI/CD */}
-              <div className="p-4 rounded-xl bg-[#18181B] border border-[#27272A] space-y-2.5">
-                <div className="flex items-center justify-between gap-2">
+              {/* Option C */}
+              <div className="p-4 rounded-[var(--pf-radius-sm)] bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] space-y-2.5">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
                   <div className="flex items-center gap-2">
-                    <GithubIcon className="w-4 h-4 text-purple-400" />
-                    <span className="font-bold text-zinc-200">Option C: Automated GitHub Actions CI/CD</span>
+                    <GithubIcon className="w-4 h-4 text-[var(--pf-accent-ink)] shrink-0" />
+                    <span className="font-bold text-[var(--pf-ink)]">Option C: Automated GitHub Actions CI/CD</span>
                   </div>
-                  <span className="text-[10px] px-2 py-0.5 rounded bg-purple-500/20 text-purple-400 font-semibold">Automated</span>
+                  <span className="text-[10px] px-2 py-0.5 rounded-full bg-[var(--pf-accent-bg)] text-[var(--pf-accent-ink)] font-semibold">Automated</span>
                 </div>
-                <p className="text-xs text-zinc-400">
-                  Configured in <code className="px-1 py-0.5 rounded bg-zinc-800 text-zinc-300 font-mono text-[11px]">.github/workflows/build-apk.yml</code>. Whenever you push commits to GitHub, GitHub Actions compiles the Android APK and attaches it to Releases/Artifacts!
+                <p className="text-xs text-[var(--pf-ink-sec)]">
+                  Configured in <code className="px-1 py-0.5 rounded bg-[var(--pf-surface)] text-[var(--pf-ink)] font-mono text-[11px]">.github/workflows/build-apk.yml</code>. Whenever you push commits, GitHub Actions compiles the Android APK and attaches it to Artifacts.
                 </p>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <button
+                    type="button"
                     onClick={copyWorkflow}
-                    className="px-3 py-1.5 rounded-lg bg-[#27272A] hover:bg-zinc-700 text-zinc-200 font-medium text-xs flex items-center gap-1.5 transition cursor-pointer"
+                    className="px-3 py-1.5 rounded-[var(--pf-radius-btn)] bg-[var(--pf-surface)] hover:bg-[var(--pf-active-bg)] text-[var(--pf-ink)] border border-[var(--pf-border-strong)] font-medium text-xs flex items-center gap-1.5 transition cursor-pointer"
                   >
-                    {hasCopiedWorkflow ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                    {hasCopiedWorkflow ? <Check className="w-3.5 h-3.5 text-[var(--pf-pos-ink)]" /> : <Copy className="w-3.5 h-3.5" />}
                     <span>{hasCopiedWorkflow ? 'Copied Workflow YAML' : 'Copy GitHub Workflow YAML'}</span>
                   </button>
-                  <span className="text-[11px] text-zinc-400">Configured in <code className="text-zinc-300">.github/workflows/</code></span>
+                  <span className="text-[11px] text-[var(--pf-ink-muted)]">Configured in <code className="text-[var(--pf-ink-sec)]">.github/workflows/</code></span>
                 </div>
               </div>
             </div>
@@ -536,46 +574,46 @@ jobs:
           {/* TAB 3: iOS Safari */}
           {activeTab === 'ios' && (
             <div className="space-y-4">
-              <div className="p-3.5 rounded-xl bg-purple-500/10 border border-purple-500/20 text-xs sm:text-sm text-purple-200">
-                <strong className="text-purple-300 block font-semibold mb-1">
-                  Apple iOS Safari Installation (iPhone & iPad)
+              <div className="p-3.5 rounded-[var(--pf-radius-sm)] bg-[var(--pf-accent-bg)] border border-[var(--pf-accent)]/25 text-xs sm:text-sm text-[var(--pf-ink-sec)]">
+                <strong className="text-[var(--pf-accent-ink)] block font-semibold mb-1">
+                  Apple iOS Safari Installation (iPhone &amp; iPad)
                 </strong>
                 iOS installs standalone web apps directly from Safari&apos;s Share sheet — with your app icon, fullscreen mode (no URL bar), and automatic updates:
               </div>
 
               {!isSecureContext && (
-                <div className="p-3 rounded-lg bg-amber-500/10 border border-amber-500/25 text-xs text-amber-200 space-y-2">
-                  <strong className="text-amber-300 block font-semibold">
+                <div className="p-3 rounded-[var(--pf-radius-btn)] bg-[var(--pf-ochre-bg)] border border-[var(--pf-ochre)]/30 text-xs text-[var(--pf-ink-sec)] space-y-2">
+                  <strong className="text-[var(--pf-ochre-ink)] block font-semibold">
                     Recommended: Open over Tailscale HTTPS first
                   </strong>
-                  <p className="text-amber-100/90 leading-relaxed">
-                    Safari requires <strong>HTTPS</strong> for offline Service Worker caching and reliable standalone PWA storage. Run <code>{tailscaleServeCmd}</code> on your NAS, then open your <code>https://&lt;nas&gt;.&lt;tailnet&gt;.ts.net:8443</code> URL in Safari before adding to Home Screen.
+                  <p className="leading-relaxed">
+                    Safari requires <strong className="text-[var(--pf-ink)]">HTTPS</strong> for offline Service Worker caching and reliable standalone PWA storage. Run <code className="font-mono text-[var(--pf-ink)]">{tailscaleServeCmd}</code> on your NAS, then open your <code className="font-mono text-[var(--pf-ink)]">https://&lt;nas&gt;.&lt;tailnet&gt;.ts.net:8443</code> URL in Safari before adding to Home Screen.
                   </p>
                 </div>
               )}
 
               <div className="space-y-3 text-xs sm:text-sm">
-                <div className="p-3.5 rounded-xl bg-[#18181B] border border-[#27272A] flex items-start gap-3">
-                  <span className="w-6 h-6 rounded-full bg-purple-500/20 text-purple-400 flex items-center justify-center font-bold text-xs shrink-0 mt-0.5">1</span>
+                <div className="p-3.5 rounded-[var(--pf-radius-sm)] bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] flex items-start gap-3">
+                  <span className="w-6 h-6 rounded-full bg-[var(--pf-accent-bg)] text-[var(--pf-accent-ink)] flex items-center justify-center font-bold text-xs shrink-0 mt-0.5">1</span>
                   <div>
-                    <span className="font-semibold text-zinc-200 block mb-0.5">Tap the Share Icon</span>
-                    <span className="text-zinc-400">In Safari's bottom toolbar, tap the <strong>Share</strong> button (the square with an arrow pointing up).</span>
+                    <span className="font-semibold text-[var(--pf-ink)] block mb-0.5">Tap the Share Icon</span>
+                    <span className="text-[var(--pf-ink-sec)]">In Safari&apos;s bottom toolbar, tap the <strong className="text-[var(--pf-ink)]">Share</strong> button (the square with an arrow pointing up).</span>
                   </div>
                 </div>
 
-                <div className="p-3.5 rounded-xl bg-[#18181B] border border-[#27272A] flex items-start gap-3">
-                  <span className="w-6 h-6 rounded-full bg-purple-500/20 text-purple-400 flex items-center justify-center font-bold text-xs shrink-0 mt-0.5">2</span>
+                <div className="p-3.5 rounded-[var(--pf-radius-sm)] bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] flex items-start gap-3">
+                  <span className="w-6 h-6 rounded-full bg-[var(--pf-accent-bg)] text-[var(--pf-accent-ink)] flex items-center justify-center font-bold text-xs shrink-0 mt-0.5">2</span>
                   <div>
-                    <span className="font-semibold text-zinc-200 block mb-0.5">Add to Home Screen</span>
-                    <span className="text-zinc-400">Scroll down in the share sheet and tap <strong>"Add to Home Screen"</strong>, then tap <strong>Add</strong> in the top right.</span>
+                    <span className="font-semibold text-[var(--pf-ink)] block mb-0.5">Add to Home Screen</span>
+                    <span className="text-[var(--pf-ink-sec)]">Scroll down in the share sheet and tap <strong className="text-[var(--pf-ink)]">&ldquo;Add to Home Screen&rdquo;</strong>, then tap <strong className="text-[var(--pf-ink)]">Add</strong> in the top right.</span>
                   </div>
                 </div>
 
-                <div className="p-3.5 rounded-xl bg-[#18181B] border border-[#27272A] flex items-start gap-3">
-                  <span className="w-6 h-6 rounded-full bg-purple-500/20 text-purple-400 flex items-center justify-center font-bold text-xs shrink-0 mt-0.5">3</span>
+                <div className="p-3.5 rounded-[var(--pf-radius-sm)] bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] flex items-start gap-3">
+                  <span className="w-6 h-6 rounded-full bg-[var(--pf-accent-bg)] text-[var(--pf-accent-ink)] flex items-center justify-center font-bold text-xs shrink-0 mt-0.5">3</span>
                   <div>
-                    <span className="font-semibold text-zinc-200 block mb-0.5">Launch Like Native App</span>
-                    <span className="text-zinc-400">The app icon will appear on your home screen and run standalone with full offline caching.</span>
+                    <span className="font-semibold text-[var(--pf-ink)] block mb-0.5">Launch Like Native App</span>
+                    <span className="text-[var(--pf-ink-sec)]">The app icon will appear on your home screen and run standalone with full offline caching.</span>
                   </div>
                 </div>
               </div>
@@ -585,10 +623,10 @@ jobs:
           {/* TAB 4: ZimaOS & Docker Container Icon */}
           {activeTab === 'zimaos' && (
             <div className="space-y-4 text-xs sm:text-sm">
-              <div className="p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-200 flex items-start gap-3">
-                <Box className="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" />
+              <div className="p-3.5 rounded-[var(--pf-radius-sm)] bg-[var(--pf-pos-bg)] border border-[var(--pf-pos)]/25 text-[var(--pf-ink-sec)] flex items-start gap-3">
+                <Box className="w-5 h-5 text-[var(--pf-pos-ink)] shrink-0 mt-0.5" />
                 <div>
-                  <strong className="text-emerald-300 block font-semibold mb-0.5">
+                  <strong className="text-[var(--pf-pos-ink)] block font-semibold mb-0.5">
                     Match ZimaOS / CasaOS Container Icon to the Application
                   </strong>
                   ZimaOS and self-hosted Docker dashboards (CasaOS, Unraid, Portainer) fetch app icons directly from your deployed app or accept custom icon URLs.
@@ -596,9 +634,9 @@ jobs:
               </div>
 
               {/* Live Application Icon Preview & Direct Copy URLs */}
-              <div className="p-4 rounded-xl bg-[#18181B] border border-[#27272A] space-y-4">
+              <div className="p-4 rounded-[var(--pf-radius-sm)] bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] space-y-4">
                 <div className="flex items-center gap-4">
-                  <div className="w-16 h-16 rounded-2xl bg-[#09090b] border border-[#27272A] p-2 flex items-center justify-center shrink-0 shadow-lg overflow-hidden">
+                  <div className="w-16 h-16 rounded-[var(--pf-radius-sm)] bg-[var(--pf-canvas)] border border-[var(--pf-border)] p-2 flex items-center justify-center shrink-0 shadow-sm overflow-hidden">
                     {!iconError ? (
                       <img
                         src="/icon.svg"
@@ -611,52 +649,54 @@ jobs:
                         className="w-12 h-12 object-contain"
                       />
                     ) : (
-                      <BrandIcon showContainer={false} size={48} className="w-12 h-12 text-emerald-400" />
+                      <BrandIcon showContainer={false} size={48} className="w-12 h-12 text-[var(--pf-pos-ink)]" />
                     )}
                   </div>
-                  <div>
-                    <h3 className="text-sm font-bold text-zinc-100">Official Emerald Sigil Icon</h3>
-                    <p className="text-xs text-zinc-400">Identical high-res logo used for Web, Android WebAPK, PWA & ZimaOS containers</p>
+                  <div className="min-w-0">
+                    <h3 className="text-sm font-bold text-[var(--pf-ink)]">Official Emerald Sigil Icon</h3>
+                    <p className="text-xs text-[var(--pf-ink-sec)]">Identical high-res logo used for Web, Android WebAPK, PWA &amp; ZimaOS containers</p>
                   </div>
                 </div>
 
-                <div className="space-y-2 pt-2 border-t border-[#27272A]">
-                  <label className="text-xs font-semibold text-zinc-300 block">ZimaOS Container Icon URLs</label>
-                  
+                <div className="space-y-2 pt-2 border-t border-[var(--pf-border)]">
+                  <label className="text-xs font-semibold text-[var(--pf-ink-sec)] block">ZimaOS Container Icon URLs</label>
+
                   {/* SVG Icon URL */}
-                  <div className="flex items-center justify-between gap-2 p-2.5 rounded-lg bg-[#09090b] border border-[#27272A]">
-                    <div className="truncate font-mono text-[11px] text-emerald-400">
+                  <div className="flex items-center justify-between gap-2 p-2.5 rounded-[var(--pf-radius-btn)] bg-[var(--pf-canvas)] border border-[var(--pf-border)]">
+                    <div className="truncate font-mono text-[11px] text-[var(--pf-pos-ink)]">
                       {svgIconUrl}
                     </div>
                     <button
+                      type="button"
                       onClick={copySvgUrl}
-                      className="px-3 py-1 rounded-md bg-[#27272A] hover:bg-zinc-700 text-zinc-200 font-medium text-xs flex items-center gap-1.5 transition shrink-0 cursor-pointer"
+                      className="px-3 py-1 rounded-[6px] bg-[var(--pf-surface)] hover:bg-[var(--pf-active-bg)] text-[var(--pf-ink)] border border-[var(--pf-border-strong)] font-medium text-xs flex items-center gap-1.5 transition shrink-0 cursor-pointer"
                     >
-                      {hasCopiedSvgUrl ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-                      <span>{hasCopiedSvgUrl ? 'Copied SVG URL' : 'Copy SVG URL'}</span>
+                      {hasCopiedSvgUrl ? <Check className="w-3.5 h-3.5 text-[var(--pf-pos-ink)]" /> : <Copy className="w-3.5 h-3.5" />}
+                      <span>{hasCopiedSvgUrl ? 'Copied' : 'Copy SVG'}</span>
                     </button>
                   </div>
 
                   {/* PNG Icon URL */}
-                  <div className="flex items-center justify-between gap-2 p-2.5 rounded-lg bg-[#09090b] border border-[#27272A]">
-                    <div className="truncate font-mono text-[11px] text-emerald-400">
+                  <div className="flex items-center justify-between gap-2 p-2.5 rounded-[var(--pf-radius-btn)] bg-[var(--pf-canvas)] border border-[var(--pf-border)]">
+                    <div className="truncate font-mono text-[11px] text-[var(--pf-pos-ink)]">
                       {pngIconUrl}
                     </div>
                     <button
+                      type="button"
                       onClick={copyPngUrl}
-                      className="px-3 py-1 rounded-md bg-[#27272A] hover:bg-zinc-700 text-zinc-200 font-medium text-xs flex items-center gap-1.5 transition shrink-0 cursor-pointer"
+                      className="px-3 py-1 rounded-[6px] bg-[var(--pf-surface)] hover:bg-[var(--pf-active-bg)] text-[var(--pf-ink)] border border-[var(--pf-border-strong)] font-medium text-xs flex items-center gap-1.5 transition shrink-0 cursor-pointer"
                     >
-                      {hasCopiedPngUrl ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-                      <span>{hasCopiedPngUrl ? 'Copied PNG URL' : 'Copy PNG URL'}</span>
+                      {hasCopiedPngUrl ? <Check className="w-3.5 h-3.5 text-[var(--pf-pos-ink)]" /> : <Copy className="w-3.5 h-3.5" />}
+                      <span>{hasCopiedPngUrl ? 'Copied' : 'Copy PNG'}</span>
                     </button>
                   </div>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[#27272A]">
+                <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[var(--pf-border)]">
                   <a
                     href="/icon.svg"
                     download="personal-finance-zimaos-icon.svg"
-                    className="px-3 py-2 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-400 border border-emerald-500/30 font-semibold text-xs flex items-center gap-1.5 transition cursor-pointer"
+                    className="px-3 py-2 rounded-[var(--pf-radius-btn)] bg-[var(--pf-pos-bg)] hover:opacity-90 text-[var(--pf-pos-ink)] border border-[var(--pf-pos)]/30 font-semibold text-xs flex items-center gap-1.5 transition cursor-pointer"
                   >
                     <Download className="w-3.5 h-3.5" />
                     <span>Download SVG Icon</span>
@@ -664,34 +704,34 @@ jobs:
                   <a
                     href="/pwa-512x512.png"
                     download="personal-finance-zimaos-icon.png"
-                    className="px-3 py-2 rounded-xl bg-[#27272A] hover:bg-zinc-700 text-zinc-200 border border-[#3f3f46] font-semibold text-xs flex items-center gap-1.5 transition cursor-pointer"
+                    className="px-3 py-2 rounded-[var(--pf-radius-btn)] bg-[var(--pf-surface)] hover:bg-[var(--pf-active-bg)] text-[var(--pf-ink)] border border-[var(--pf-border-strong)] font-semibold text-xs flex items-center gap-1.5 transition cursor-pointer"
                   >
                     <Download className="w-3.5 h-3.5" />
-                    <span>Download PNG Icon (512x512)</span>
+                    <span>Download PNG (512×512)</span>
                   </a>
                 </div>
               </div>
 
               {/* 3-Step ZimaOS Instructions */}
               <div className="space-y-2">
-                <h3 className="text-xs font-semibold text-zinc-300 uppercase tracking-wider">
+                <h3 className="text-xs font-semibold text-[var(--pf-ink-sec)] uppercase tracking-wider">
                   3-Step ZimaOS / CasaOS Instructions:
                 </h3>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
-                  <div className="p-3 rounded-xl bg-[#18181B] border border-[#27272A]">
-                    <span className="w-5 h-5 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center font-bold text-[10px] mb-2">1</span>
-                    <span className="font-medium text-zinc-200 block mb-1">Edit App in ZimaOS</span>
-                    <span className="text-zinc-400">In ZimaOS dashboard, hover over the container and click <strong>"..." &rarr; "Edit App"</strong>.</span>
+                  <div className="p-3 rounded-[var(--pf-radius-sm)] bg-[var(--pf-surface-alt)] border border-[var(--pf-border)]">
+                    <span className="w-5 h-5 rounded-full bg-[var(--pf-pos-bg)] text-[var(--pf-pos-ink)] flex items-center justify-center font-bold text-[10px] mb-2">1</span>
+                    <span className="font-medium text-[var(--pf-ink)] block mb-1">Edit App in ZimaOS</span>
+                    <span className="text-[var(--pf-ink-sec)]">In ZimaOS dashboard, hover over the container and click <strong className="text-[var(--pf-ink)]">&ldquo;...&rdquo; &rarr; &ldquo;Edit App&rdquo;</strong>.</span>
                   </div>
-                  <div className="p-3 rounded-xl bg-[#18181B] border border-[#27272A]">
-                    <span className="w-5 h-5 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center font-bold text-[10px] mb-2">2</span>
-                    <span className="font-medium text-zinc-200 block mb-1">Paste Icon URL</span>
-                    <span className="text-zinc-400">In the <strong>Icon URL</strong> field, paste <code className="text-emerald-400 font-mono text-[10px]">{svgIconUrl}</code> or relative path <code className="text-emerald-400 font-mono text-[10px]">/icon.svg</code>.</span>
+                  <div className="p-3 rounded-[var(--pf-radius-sm)] bg-[var(--pf-surface-alt)] border border-[var(--pf-border)]">
+                    <span className="w-5 h-5 rounded-full bg-[var(--pf-pos-bg)] text-[var(--pf-pos-ink)] flex items-center justify-center font-bold text-[10px] mb-2">2</span>
+                    <span className="font-medium text-[var(--pf-ink)] block mb-1">Paste Icon URL</span>
+                    <span className="text-[var(--pf-ink-sec)]">In the <strong className="text-[var(--pf-ink)]">Icon URL</strong> field, paste <code className="text-[var(--pf-pos-ink)] font-mono text-[10px] break-all">{svgIconUrl}</code> or <code className="text-[var(--pf-pos-ink)] font-mono text-[10px]">/icon.svg</code>.</span>
                   </div>
-                  <div className="p-3 rounded-xl bg-[#18181B] border border-[#27272A]">
-                    <span className="w-5 h-5 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center font-bold text-[10px] mb-2">3</span>
-                    <span className="font-medium text-zinc-200 block mb-1">Save & Enjoy</span>
-                    <span className="text-zinc-400">Click <strong>Save</strong> — ZimaOS dashboard now displays the exact application icon!</span>
+                  <div className="p-3 rounded-[var(--pf-radius-sm)] bg-[var(--pf-surface-alt)] border border-[var(--pf-border)]">
+                    <span className="w-5 h-5 rounded-full bg-[var(--pf-pos-bg)] text-[var(--pf-pos-ink)] flex items-center justify-center font-bold text-[10px] mb-2">3</span>
+                    <span className="font-medium text-[var(--pf-ink)] block mb-1">Save &amp; Enjoy</span>
+                    <span className="text-[var(--pf-ink-sec)]">Click <strong className="text-[var(--pf-ink)]">Save</strong> — ZimaOS dashboard now displays the exact application icon!</span>
                   </div>
                 </div>
               </div>
@@ -700,15 +740,15 @@ jobs:
         </div>
 
         {/* Footer */}
-        <div className="p-4 border-t border-[#27272A] bg-[#18181B]/40 flex items-center justify-between shrink-0">
-          <div className="flex items-center gap-2 text-xs text-zinc-400">
-            <Layers className="w-4 h-4 text-emerald-400" />
-            <span>Standalone PWA & WebAPK Ready</span>
+        <div className="p-4 border-t border-[var(--pf-border)] bg-[var(--pf-surface-alt)]/40 flex items-center justify-between gap-2 shrink-0">
+          <div className="flex items-center gap-2 text-xs text-[var(--pf-ink-sec)] min-w-0">
+            <Layers className="w-4 h-4 text-[var(--pf-pos-ink)] shrink-0" />
+            <span className="truncate">Standalone PWA &amp; WebAPK Ready</span>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="min-h-[44px] sm:min-h-0 px-4 py-2 rounded-xl bg-[#27272A] hover:bg-zinc-700 text-zinc-200 text-xs font-semibold transition cursor-pointer"
+            className="pf-pressable min-h-[40px] sm:min-h-0 px-4 py-2 rounded-[var(--pf-radius-btn)] bg-[var(--pf-surface-alt)] hover:bg-[var(--pf-active-bg)] text-[var(--pf-ink)] border border-[var(--pf-border-strong)] text-xs font-semibold transition cursor-pointer shrink-0"
           >
             Done
           </button>

@@ -8,6 +8,8 @@ import {
 import clsx from 'clsx';
 import { CardHeight, CardSize, getCardHeaderTitleClass, getCardPadding, getKpiAmountOffsetClass, getKpiHeroSizeClass, normalizeDensity } from '../../layoutConfig';
 import { detectRecurringObligations, cleanTransactionName } from '../../lib/transactionUtils';
+import { computeCashflowForecast, detectCashflowAnomalies } from '../../lib/cashflowForecast';
+import { CardMetricStrip } from '../cards/CardPrimitives';
 import { ContainerIcon } from '../ContainerIcon';
 import { CurrencyDisplay } from '../CurrencyDisplay';
 import { useModalBehavior } from '../../hooks/useModalBehavior';
@@ -208,12 +210,14 @@ export const RecurringSubscriptionsCard: React.FC<CardProps> = ({
       const normName = (item.name || item.description || '').trim().toLowerCase();
       if (normName && !seenNames.has(normName)) {
         seenNames.add(normName);
+        const safeKey = item.id || normName.replace(/[^a-z0-9]+/g, '_');
+        const freqRaw = String(item.frequency || '').toLowerCase();
         list.push({
-          id: `prop_${item.id || Math.random()}`,
+          id: `prop_${safeKey}`,
           name: item.name || item.description,
           category: item.category || 'Subscriptions',
           amount: Number(item.amount || 0),
-          frequency: 'Monthly',
+          frequency: (freqRaw === 'annual' || freqRaw === 'yearly') ? 'Annual' : 'Monthly',
           dueDay: item.dueDay || 1,
           paidFrom: item.paidFrom || 'Primary Account',
           isAutoDetected: item.isAutoDetected,
@@ -240,6 +244,20 @@ export const RecurringSubscriptionsCard: React.FC<CardProps> = ({
       }));
   }, [transactions, recurringExpensesList, customSubs, pausedIds, isSimpleFinConnected]);
 
+  const [formError, setFormError] = useState<string | null>(null);
+
+  const formatOrdinalDay = (dueDay: number | string) => {
+    if (typeof dueDay !== 'number' || !Number.isFinite(dueDay)) return String(dueDay);
+    const n = Math.trunc(dueDay);
+    const mod100 = n % 100;
+    if (mod100 >= 11 && mod100 <= 13) return `${n}th`;
+    const mod10 = n % 10;
+    if (mod10 === 1) return `${n}st`;
+    if (mod10 === 2) return `${n}nd`;
+    if (mod10 === 3) return `${n}rd`;
+    return `${n}th`;
+  };
+
   // Compute stats
   const activeSubs = useMemo(() => allSubscriptions.filter(s => s.isActive), [allSubscriptions]);
   const totalMonthly = useMemo(() => {
@@ -254,26 +272,69 @@ export const RecurringSubscriptionsCard: React.FC<CardProps> = ({
   // Next upcoming renewal calculate
   const nextRenewal = useMemo(() => {
     if (activeSubs.length === 0) return null;
-    const currentDay = new Date().getDate();
+    const now = new Date();
+    const currentDay = now.getDate();
+    const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
     const sortedByDay = [...activeSubs].sort((a, b) => {
       const dayA = typeof a.dueDay === 'number' ? a.dueDay : parseInt(String(a.dueDay)) || 15;
       const dayB = typeof b.dueDay === 'number' ? b.dueDay : parseInt(String(b.dueDay)) || 15;
-      const diffA = dayA >= currentDay ? dayA - currentDay : dayA + 30 - currentDay;
-      const diffB = dayB >= currentDay ? dayB - currentDay : dayB + 30 - currentDay;
+      const diffA = dayA >= currentDay ? dayA - currentDay : dayA + daysInMonth - currentDay;
+      const diffB = dayB >= currentDay ? dayB - currentDay : dayB + daysInMonth - currentDay;
       return diffA - diffB;
     });
     return sortedByDay[0];
   }, [activeSubs]);
 
-  // Filter & Sort
+  const cashflowForecast = useMemo(
+    () =>
+      computeCashflowForecast({
+        accounts,
+        transactions,
+        recurringBills: allSubscriptions,
+      }),
+    [accounts, transactions, allSubscriptions]
+  );
+
+  const anomalies = useMemo(
+    () =>
+      detectCashflowAnomalies({
+        transactions,
+        accounts,
+      }),
+    [transactions, accounts]
+  );
+
+  const subAlertCount = anomalies.priceHikes.length + anomalies.duplicateCharges.length;
+  const topSubAlertLabel = useMemo(() => {
+    if (anomalies.priceHikes.length > 0) {
+      const h = anomalies.priceHikes[0];
+      return `${h.merchant} +$${h.deltaAmount.toFixed(0)} (${h.deltaPct.toFixed(0)}%)`;
+    }
+    if (anomalies.duplicateCharges.length > 0) {
+      const d = anomalies.duplicateCharges[0];
+      return `Possible dup: ${d.merchant} $${d.amount.toFixed(0)}`;
+    }
+    return null;
+  }, [anomalies]);
+
+  const fmtForecast = (v: number) => {
+    const sign = v < 0 ? '-' : '';
+    const abs = Math.abs(v);
+    if (abs >= 1_000_000) return `${sign}$${(abs / 1_000_000).toFixed(1)}M`;
+    if (abs >= 1000) return `${sign}$${(abs / 1000).toFixed(1)}k`;
+    return `${sign}$${Math.round(abs)}`;
+  };
+
+  // Filter & Sort (sort cost by monthly-equivalent so Annual vs Monthly bills compare fairly)
   const filteredSubscriptions = useMemo(() => {
+    const toMonthlyEq = (s: SubscriptionItem) => (s.frequency === 'Annual' ? s.amount / 12 : s.amount);
     return allSubscriptions.filter(sub => {
       const matchCat = selectedCategory === 'All' || (sub.category || '').toLowerCase().includes(selectedCategory.toLowerCase());
       const matchSearch = searchQuery === '' || (sub.name || '').toLowerCase().includes(searchQuery.toLowerCase()) || (sub.paidFrom || '').toLowerCase().includes(searchQuery.toLowerCase());
       return matchCat && matchSearch;
     }).sort((a, b) => {
-      if (sortBy === 'amount_desc') return b.amount - a.amount;
-      if (sortBy === 'amount_asc') return a.amount - b.amount;
+      if (sortBy === 'amount_desc') return toMonthlyEq(b) - toMonthlyEq(a);
+      if (sortBy === 'amount_asc') return toMonthlyEq(a) - toMonthlyEq(b);
       if (sortBy === 'name') return a.name.localeCompare(b.name);
       if (sortBy === 'due_date') {
         const dayA = typeof a.dueDay === 'number' ? a.dueDay : parseInt(String(a.dueDay)) || 15;
@@ -299,23 +360,40 @@ export const RecurringSubscriptionsCard: React.FC<CardProps> = ({
 
   const handleAddSubscriptionSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newSubName.trim() || !newSubAmount || isNaN(Number(newSubAmount))) return;
+    const trimmedName = newSubName.trim();
+    const parsedAmt = Number(newSubAmount);
+    if (!trimmedName || !Number.isFinite(parsedAmt) || parsedAmt <= 0) {
+      setFormError('Enter a valid name and a cost greater than $0.');
+      return;
+    }
 
-    const newSub: SubscriptionItem = {
+    const candidate: SubscriptionItem = {
       id: `custom_${Date.now()}`,
-      name: newSubName.trim(),
+      name: trimmedName,
       category: newSubCategory,
-      amount: Math.abs(Number(newSubAmount)),
+      amount: Math.abs(parsedAmt),
       frequency: newSubFrequency,
-      dueDay: newSubDueDay,
+      dueDay: Math.max(1, Math.min(31, Number(newSubDueDay) || 15)),
       paidFrom: newSubPaidFrom.trim() || 'Primary Account',
       isAutoDetected: false,
       isActive: true,
     };
 
-    setCustomSubs([newSub, ...customSubs]);
+    if (isHomeOrResidenceExpense(candidate)) {
+      setFormError('Home/residence bills belong in the Home & Primary Residence Spending card.');
+      return;
+    }
+
+    const normNew = trimmedName.toLowerCase();
+    if (allSubscriptions.some((s) => (s.name || '').trim().toLowerCase() === normNew)) {
+      setFormError(`"${trimmedName}" is already listed in your subscriptions.`);
+      return;
+    }
+
+    setCustomSubs([candidate, ...customSubs]);
 
     // Reset form
+    setFormError(null);
     setNewSubName('');
     setNewSubAmount('');
     setNewSubPaidFrom('');
@@ -337,6 +415,15 @@ export const RecurringSubscriptionsCard: React.FC<CardProps> = ({
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
+          {subAlertCount > 0 && (
+            <span
+              title={topSubAlertLabel || `${subAlertCount} billing alert${subAlertCount > 1 ? 's' : ''}`}
+              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-[var(--pf-ochre-bg)] border border-[var(--pf-ochre)]/30 text-[10px] font-semibold text-[var(--pf-ochre-ink)] shrink-0 whitespace-nowrap"
+            >
+              <AlertCircle className="w-2.5 h-2.5 shrink-0" aria-hidden="true" />
+              <span>{subAlertCount}</span>
+            </span>
+          )}
           <span className="hidden @card-std:inline text-[10.5px] text-[var(--pf-ink-muted)] tabular-nums shrink-0">{activeSubs.length} Active</span>
           {!isH1 && (
             <button
@@ -390,7 +477,7 @@ export const RecurringSubscriptionsCard: React.FC<CardProps> = ({
           )}
 
           <div className="divide-y divide-white/[0.06] overflow-hidden no-scrollbar flex-1 min-h-0 min-w-0">
-            {filteredSubscriptions.slice(0, 2).map((sub) => (
+            {filteredSubscriptions.slice(0, subAlertCount > 0 ? 1 : 2).map((sub) => (
               <div
                 key={sub.id}
                 className={clsx(
@@ -406,7 +493,7 @@ export const RecurringSubscriptionsCard: React.FC<CardProps> = ({
                     )}
                   </div>
                   <div className="text-[11px] text-[#A1A1AA] mt-0.5 truncate">
-                    {sub.category} · {sub.paidFrom} · Due {sub.dueDay}
+                    {sub.category} · {sub.paidFrom} · Due {formatOrdinalDay(sub.dueDay)}
                   </div>
                 </div>
                 <div className="text-right shrink-0">
@@ -416,21 +503,53 @@ export const RecurringSubscriptionsCard: React.FC<CardProps> = ({
               </div>
             ))}
           </div>
+
+          {topSubAlertLabel && (
+            <div className="px-2 py-0.5 rounded-md bg-[var(--pf-ochre-bg)] border border-[var(--pf-ochre)]/25 flex items-center gap-1.5 text-[10.5px] text-[var(--pf-ochre-ink)] shrink-0 min-w-0">
+              <AlertCircle className="w-3 h-3 shrink-0" aria-hidden="true" />
+              <span className="truncate">{topSubAlertLabel}</span>
+            </div>
+          )}
         </div>
       )}
 
       {/* TALL H3 / H4 RENDER (FULL INTERACTIVE CARD) */}
       {(isH3 || isH4) && (
-        <div className="flex-1 min-h-0 flex flex-col justify-between md:my-auto space-y-2">
+        <div className="flex-1 min-h-0 flex flex-col justify-between @card-std:my-auto space-y-2">
+          {cashflowForecast.hasSufficientData && (
+            <div className="rounded-lg bg-[var(--pf-surface-alt)]/75 border border-[var(--pf-border)] px-2 py-1 shrink-0">
+              <CardMetricStrip
+                compact
+                divided
+                items={cashflowForecast.buckets.map((b) => ({
+                  id: `fc_${b.horizonDays}`,
+                  label: `${b.horizonDays}d Est. Cash`,
+                  value: fmtForecast(b.projectedBalance),
+                  valueClassName: b.projectedBalance < 0 ? 'text-[var(--pf-neg-ink)]' : 'text-[var(--pf-ink)]',
+                }))}
+              />
+            </div>
+          )}
+          {topSubAlertLabel && (
+            <div className="px-2 py-1 rounded-md bg-[var(--pf-ochre-bg)] border border-[var(--pf-ochre)]/25 flex items-center justify-between gap-2 text-[11px] text-[var(--pf-ochre-ink)] shrink-0 min-w-0">
+              <span className="flex items-center gap-1.5 min-w-0 truncate">
+                <AlertCircle className="w-3 h-3 shrink-0" aria-hidden="true" />
+                <span className="truncate">{topSubAlertLabel}</span>
+              </span>
+              {subAlertCount > 1 && (
+                <span className="text-[10px] font-semibold shrink-0">+{subAlertCount - 1} more</span>
+              )}
+            </div>
+          )}
           {/* SEARCH & CATEGORY FILTER BAR */}
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2 shrink-0 min-w-0">
+          <div className="flex flex-col @card-wide:flex-row items-stretch @card-wide:items-center justify-between gap-2 shrink-0 min-w-0">
             {/* Category Tabs with horizontal scroll fade cue */}
-            <div className="relative w-full max-w-full min-w-0 sm:flex-1">
+            <div className="relative w-full max-w-full min-w-0 @card-wide:flex-1">
               <div className={clsx(
                 "w-full flex items-center gap-0.5 p-0.5 bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] rounded-lg overflow-x-auto overflow-y-hidden no-scrollbar",
-                cardWidth === 'large' ? "pr-4 xl:pr-0.5" : "pr-4"
+                cardWidth === 'large' ? "pr-4 @card-wide:pr-0.5" : "pr-4"
               )}>
-                {['All', 'Entertainment', 'Software & AI', 'Utilities & Phone', 'Health & Fitness', 'Housing & Bills'].map((cat) => (
+                {['All', 'Subscriptions', 'Entertainment', 'Software & AI', 'Utilities & Phone', 'Health & Fitness', 'Housing & Bills', 'Household'].map((cat) => (
                   <button
                     type="button"
                     key={cat}
@@ -449,7 +568,7 @@ export const RecurringSubscriptionsCard: React.FC<CardProps> = ({
               <div
                 className={clsx(
                   "pointer-events-none absolute right-0.5 top-0.5 bottom-0.5 w-4 rounded-r-md bg-gradient-to-l from-[var(--pf-surface-alt)] via-[var(--pf-surface-alt)]/80 to-transparent",
-                  cardWidth === 'large' && "xl:hidden"
+                  cardWidth === 'large' && "@card-wide:hidden"
                 )}
                 aria-hidden="true"
               />
@@ -626,6 +745,11 @@ export const RecurringSubscriptionsCard: React.FC<CardProps> = ({
             </div>
 
             <form onSubmit={handleAddSubscriptionSubmit} className="space-y-3.5 text-xs">
+              {formError && (
+                <div role="alert" className="px-3 py-2 rounded-lg bg-[var(--pf-neg-bg)] border border-[var(--pf-neg)]/30 text-[var(--pf-neg-ink)] text-[11px] font-medium">
+                  {formError}
+                </div>
+              )}
               <div>
                 <label htmlFor="sub-name-input" className="block text-[#A1A1AA] mb-1 font-medium">Service / Merchant Name</label>
                 <input
@@ -634,7 +758,7 @@ export const RecurringSubscriptionsCard: React.FC<CardProps> = ({
                   required
                   placeholder="e.g. Netflix, ChatGPT, Gym, Internet"
                   value={newSubName}
-                  onChange={(e) => setNewSubName(e.target.value)}
+                  onChange={(e) => { setNewSubName(e.target.value); if (formError) setFormError(null); }}
                   className="w-full bg-zinc-900 border border-white/[0.08] rounded-lg px-3 py-2 text-white placeholder-zinc-500 focus:outline-none focus:border-zinc-500"
                 />
               </div>

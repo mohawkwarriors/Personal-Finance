@@ -23,6 +23,7 @@ import {
   Trash2,
   DatabaseBackup,
   LogOut,
+  Plus,
 } from 'lucide-react';
 import { browserSupportsWebAuthn, startRegistration } from '@simplewebauthn/browser';
 import clsx from 'clsx';
@@ -97,7 +98,21 @@ export interface AccountsModalProps {
   isSubmittingToken: boolean;
   configError: string | null;
   configSuccess: string | null;
+  initialDrawer?: null | 'bridge' | 'profiles' | 'security' | 'manual';
+  onDataUpdated?: () => void;
 }
+
+type ManualAccountKind = 'real_estate' | 'rsu_equity' | 'vehicle' | 'hsa_529' | 'cash' | 'credit' | 'loan';
+
+const MANUAL_KIND_OPTIONS: Array<{ id: ManualAccountKind; label: string }> = [
+  { id: 'real_estate', label: 'Real Estate' },
+  { id: 'rsu_equity', label: 'RSU / Private Equity' },
+  { id: 'vehicle', label: 'Vehicle' },
+  { id: 'hsa_529', label: 'HSA / 529' },
+  { id: 'cash', label: 'Cash Reserve' },
+  { id: 'credit', label: 'Credit Card' },
+  { id: 'loan', label: 'Loan / Debt' },
+];
 
 const CATEGORIES: { id: AccountCategory; shortLabel: string; label: string }[] = [
   { id: 'cash', shortLabel: 'Cash', label: 'Cash (Checking / Savings)' },
@@ -112,6 +127,8 @@ const OWNER_ORDER: readonly AccountOwnership[] = ['primary', 'partner', 'joint']
 export const AccountsModal: React.FC<AccountsModalProps> = ({
   isOpen,
   onClose,
+  initialDrawer = null,
+  onDataUpdated,
   accounts,
   classifications,
   visibility = {},
@@ -147,8 +164,23 @@ export const AccountsModal: React.FC<AccountsModalProps> = ({
   const [visibilityFilter, setVisibilityFilter] = useState<'all' | 'visible' | 'hidden'>('all');
   const [expandedAccountId, setExpandedAccountId] = useState<string | null>(null);
   const [draftName, setDraftName] = useState('');
-  const [activeDrawer, setActiveDrawer] = useState<null | 'bridge' | 'profiles' | 'security'>(null);
+  const [draftManualBalance, setDraftManualBalance] = useState('');
+  const [draftManualDate, setDraftManualDate] = useState('');
+  const [manualSaving, setManualSaving] = useState(false);
+  const [manualNotice, setManualNotice] = useState<{ message: string; isError?: boolean } | null>(null);
+  const [newManualName, setNewManualName] = useState('');
+  const [newManualKind, setNewManualKind] = useState<ManualAccountKind>('real_estate');
+  const [newManualBalance, setNewManualBalance] = useState('');
+  const [newManualOrg, setNewManualOrg] = useState('');
+  const [newManualDate, setNewManualDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [activeDrawer, setActiveDrawer] = useState<null | 'bridge' | 'profiles' | 'security' | 'manual'>(initialDrawer);
   const [showToken, setShowToken] = useState(false);
+
+  useEffect(() => {
+    if (isOpen && initialDrawer) {
+      setActiveDrawer(initialDrawer);
+    }
+  }, [isOpen, initialDrawer]);
 
   // Household Profiles local draft state
   const [primaryNameDraft, setPrimaryNameDraft] = useState(ownerProfiles.primaryName);
@@ -166,8 +198,96 @@ export const AccountsModal: React.FC<AccountsModalProps> = ({
   const [isCreatingBackup, setIsCreatingBackup] = useState(false);
   const [securityNotice, setSecurityNotice] = useState<{ message: string; isError?: boolean } | null>(null);
 
-  const toggleDrawer = (drawer: 'bridge' | 'profiles' | 'security') => {
+  const toggleDrawer = (drawer: 'bridge' | 'profiles' | 'security' | 'manual') => {
     setActiveDrawer((prev) => (prev === drawer ? null : drawer));
+  };
+
+  const handleCreateManualAccount = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmedName = newManualName.trim();
+    const parsedBal = Number(newManualBalance);
+    if (!trimmedName || !Number.isFinite(parsedBal) || manualSaving) return;
+    setManualSaving(true);
+    setManualNotice(null);
+    try {
+      const res = await fetch('/api/accounts/manual', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: trimmedName,
+          balance: parsedBal,
+          manualKind: newManualKind,
+          orgName: newManualOrg.trim() || undefined,
+          valuationDate: newManualDate || undefined,
+        }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        setManualNotice({ message: data?.error || 'Could not add manual account.', isError: true });
+        return;
+      }
+      setNewManualName('');
+      setNewManualBalance('');
+      setNewManualOrg('');
+      setManualNotice({ message: `Added manual account "${trimmedName}".` });
+      onDataUpdated?.();
+    } catch {
+      setManualNotice({ message: 'Network error adding manual account.', isError: true });
+    } finally {
+      setManualSaving(false);
+    }
+  };
+
+  const handleUpdateManualAccount = async (accountId: string) => {
+    const parsedBal = Number(draftManualBalance);
+    if (!Number.isFinite(parsedBal) || manualSaving) return;
+    setManualSaving(true);
+    setManualNotice(null);
+    try {
+      const res = await fetch(`/api/accounts/manual/${encodeURIComponent(accountId)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          balance: parsedBal,
+          name: draftName.trim() || undefined,
+          valuationDate: draftManualDate || undefined,
+        }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        setManualNotice({ message: data?.error || 'Could not update manual valuation.', isError: true });
+        return;
+      }
+      setManualNotice({ message: 'Updated valuation and recorded balance snapshot.' });
+      onDataUpdated?.();
+    } catch {
+      setManualNotice({ message: 'Network error updating manual account.', isError: true });
+    } finally {
+      setManualSaving(false);
+    }
+  };
+
+  const handleDeleteManualAccount = async (accountId: string, accountName: string) => {
+    if (manualSaving) return;
+    setManualSaving(true);
+    setManualNotice(null);
+    try {
+      const res = await fetch(`/api/accounts/manual/${encodeURIComponent(accountId)}`, {
+        method: 'DELETE',
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => null);
+        setManualNotice({ message: data?.error || `Could not delete "${accountName}".`, isError: true });
+        return;
+      }
+      setExpandedAccountId(null);
+      setManualNotice({ message: `Deleted manual account "${accountName}".` });
+      onDataUpdated?.();
+    } catch {
+      setManualNotice({ message: 'Network error deleting manual account.', isError: true });
+    } finally {
+      setManualSaving(false);
+    }
   };
 
   // Sync profile drafts whenever stored ownerProfiles changes
@@ -306,8 +426,23 @@ export const AccountsModal: React.FC<AccountsModalProps> = ({
       partnerPayrollKeywords: parseKw(partnerKeywordsDraft),
     });
     setProfilesSavedNotice('Saved locally to your NAS SQLite database.');
-    setTimeout(() => setProfilesSavedNotice(null), 3000);
+    if (profilesNoticeTimerRef.current !== null) {
+      window.clearTimeout(profilesNoticeTimerRef.current);
+    }
+    profilesNoticeTimerRef.current = window.setTimeout(() => {
+      profilesNoticeTimerRef.current = null;
+      setProfilesSavedNotice(null);
+    }, 3000);
   };
+
+  const profilesNoticeTimerRef = useRef<number | null>(null);
+  useEffect(() => {
+    return () => {
+      if (profilesNoticeTimerRef.current !== null) {
+        window.clearTimeout(profilesNoticeTimerRef.current);
+      }
+    };
+  }, []);
 
   // Floating color swatch popover state (anchored to clicked owner color dot)
   const [colorPopover, setColorPopover] = useState<{
@@ -317,20 +452,23 @@ export const AccountsModal: React.FC<AccountsModalProps> = ({
   } | null>(null);
   const popoverRef = useRef<HTMLDivElement | null>(null);
 
-  // Auto-open SimpleFIN connection drawer if no accounts are connected yet, and close it once connected
+  // Auto-open SimpleFIN connection drawer if no accounts are connected yet
   useEffect(() => {
     if (isOpen && !isSimpleFinConnected && accounts.length === 0) {
       setActiveDrawer('bridge');
     }
   }, [isOpen, isSimpleFinConnected, accounts.length]);
 
+  // Only auto-close the Bridge drawer on a fresh false -> true connection transition so connected users can still open Bridge to rotate tokens
+  const prevSimpleFinConnectedRef = useRef<boolean>(isSimpleFinConnected);
   useEffect(() => {
-    if (isSimpleFinConnected && activeDrawer === 'bridge') {
+    if (!prevSimpleFinConnectedRef.current && isSimpleFinConnected && activeDrawer === 'bridge') {
       setActiveDrawer(null);
     }
+    prevSimpleFinConnectedRef.current = isSimpleFinConnected;
   }, [isSimpleFinConnected, activeDrawer]);
 
-  // Close color popover on outside click or Escape
+  // Close color popover on outside click, Escape, scroll, or viewport resize
   useEffect(() => {
     if (!colorPopover) return;
     const handleOutside = (e: MouseEvent) => {
@@ -340,15 +478,21 @@ export const AccountsModal: React.FC<AccountsModalProps> = ({
     };
     const handleEsc = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        e.preventDefault();
         e.stopPropagation();
         setColorPopover(null);
       }
     };
+    const handleViewportShift = () => setColorPopover(null);
     document.addEventListener('mousedown', handleOutside);
     document.addEventListener('keydown', handleEsc, true);
+    window.addEventListener('resize', handleViewportShift);
+    window.addEventListener('scroll', handleViewportShift, true);
     return () => {
       document.removeEventListener('mousedown', handleOutside);
       document.removeEventListener('keydown', handleEsc, true);
+      window.removeEventListener('resize', handleViewportShift);
+      window.removeEventListener('scroll', handleViewportShift, true);
     };
   }, [colorPopover]);
 
@@ -360,6 +504,7 @@ export const AccountsModal: React.FC<AccountsModalProps> = ({
       setShowToken(false);
       setSecurityNotice(null);
       setProfilesSavedNotice(null);
+      setManualNotice(null);
       if (tokenInput) {
         onTokenInputChange('');
       }
@@ -370,9 +515,17 @@ export const AccountsModal: React.FC<AccountsModalProps> = ({
     if (expandedAccountId === account.id) {
       setExpandedAccountId(null);
       setDraftName('');
+      setDraftManualBalance('');
+      setDraftManualDate('');
     } else {
       setExpandedAccountId(account.id);
       setDraftName(account.name || '');
+      setDraftManualBalance(String(Number(account.balance) || 0));
+      setDraftManualDate(
+        account.valuationUpdatedAt
+          ? String(account.valuationUpdatedAt).slice(0, 10)
+          : new Date().toISOString().slice(0, 10)
+      );
     }
   };
 
@@ -448,11 +601,14 @@ export const AccountsModal: React.FC<AccountsModalProps> = ({
     ownershipColors.partner !== DEFAULT_OWNERSHIP_COLORS.partner ||
     ownershipColors.joint !== DEFAULT_OWNERSHIP_COLORS.joint;
 
-  const showBridgePanel = !isSimpleFinConnected && activeDrawer === 'bridge';
+  const showBridgePanel = activeDrawer === 'bridge';
   const showProfilesPanel = activeDrawer === 'profiles';
   const showSecurityPanel = activeDrawer === 'security';
+  const showManualPanel = activeDrawer === 'manual';
 
-  return (
+  if (typeof document === 'undefined') return null;
+
+  return createPortal(
     <>
       <AnimatePresence>
         {isOpen && (
@@ -461,8 +617,10 @@ export const AccountsModal: React.FC<AccountsModalProps> = ({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1, transition: BACKDROP_ENTER }}
             exit={{ opacity: 0, transition: EXIT_FAST }}
-            className="fixed inset-0 bg-black/65 backdrop-blur-sm z-50 flex items-center justify-center p-2.5 sm:p-4 overflow-y-auto"
-            onClick={onClose}
+            className="fixed inset-0 bg-black/65 backdrop-blur-sm z-[95] flex items-center justify-center p-2.5 sm:p-4 overflow-y-auto"
+            onMouseDown={(e) => {
+              if (e.target === e.currentTarget) onClose();
+            }}
             role="dialog"
             aria-modal="true"
             aria-label="Accounts"
@@ -471,13 +629,13 @@ export const AccountsModal: React.FC<AccountsModalProps> = ({
               initial={{ opacity: 0, scale: 0.96, y: 10 }}
               animate={{ opacity: 1, scale: 1, y: 0, transition: SPRING_MODAL }}
               exit={{ opacity: 0, scale: 0.96, y: 6, transition: EXIT_FAST }}
-              onClick={(e) => e.stopPropagation()}
-              className="bg-[var(--pf-surface)] border border-[var(--pf-border-strong)] rounded-[var(--pf-radius-card)] w-full max-w-lg md:max-w-3xl lg:max-w-4xl shadow-2xl relative text-[var(--pf-ink)] flex flex-col max-h-[90vh] overflow-hidden"
+              onMouseDown={(e) => e.stopPropagation()}
+              className="bg-[var(--pf-surface)] border border-[var(--pf-border-strong)] rounded-[var(--pf-radius-card)] w-full max-w-lg md:max-w-3xl lg:max-w-4xl shadow-2xl relative text-[var(--pf-ink)] flex flex-col max-h-[90dvh] overflow-hidden"
             >
-              {/* Compact Single-Line Header with Inline Sync, Security, Profiles & Conditional Bridge Controls */}
+              {/* Clean Responsive Header: Title + Close pinned row 1 on mobile; inline Sync, Manual, Bridge, Profiles & Security controls */}
               <div className="px-4 sm:px-5 py-3 border-b border-[var(--pf-border)] flex flex-wrap items-center justify-between gap-2 shrink-0">
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <div className="w-8 h-8 rounded-[7px] bg-[var(--pf-pos-bg)] border border-[var(--pf-pos)]/25 flex items-center justify-center shrink-0">
+                <div className="flex items-center gap-2.5 min-w-0 order-1">
+                  <div className="w-8 h-8 rounded-full bg-[var(--pf-pos-bg)] border border-[var(--pf-pos)]/25 flex items-center justify-center shrink-0">
                     <Wallet className="w-4 h-4 text-[var(--pf-pos-ink)]" />
                   </div>
                   <div className="min-w-0 flex items-baseline gap-2 flex-wrap">
@@ -492,7 +650,7 @@ export const AccountsModal: React.FC<AccountsModalProps> = ({
                   </div>
                 </div>
 
-                <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 flex-wrap">
+                <div className="flex items-center justify-between sm:justify-end gap-1.5 sm:gap-2 w-full sm:w-auto shrink-0 order-3 sm:order-2 flex-wrap">
                   <span
                     className="hidden lg:inline text-[11px] text-[var(--pf-ink-muted)] font-mono"
                     title={`Last synced: ${syncInfo.formatted} (auto-syncs hourly)`}
@@ -507,7 +665,7 @@ export const AccountsModal: React.FC<AccountsModalProps> = ({
                     disabled={isSyncing || isBackfillingHistory}
                     title={`Last synced: ${syncInfo.formatted} · Auto-syncs hourly`}
                     className={clsx(
-                      'px-2.5 py-1.5 rounded-[6px] text-xs font-medium border inline-flex items-center gap-1.5 transition-colors cursor-pointer',
+                      'px-2.5 py-1.5 min-h-[36px] sm:min-h-0 rounded-[var(--pf-radius-btn)] text-xs font-medium border inline-flex items-center gap-1.5 transition-colors cursor-pointer',
                       isSyncing
                         ? 'border-[var(--pf-pos)]/40 bg-[var(--pf-pos-bg)] text-[var(--pf-pos-ink)] cursor-wait'
                         : 'border-[var(--pf-border-strong)] text-[var(--pf-ink)] bg-[var(--pf-surface-alt)] hover:bg-[var(--pf-active-bg)] disabled:opacity-50'
@@ -517,75 +675,189 @@ export const AccountsModal: React.FC<AccountsModalProps> = ({
                     <span>{isSyncing ? 'Syncing…' : 'Sync'}</span>
                   </button>
 
-                  {!isSimpleFinConnected && (
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => toggleDrawer('manual')}
+                      aria-expanded={showManualPanel}
+                      aria-label="Add manual asset or liability account"
+                      className={clsx(
+                        'px-2.5 py-1.5 min-h-[36px] sm:min-h-0 rounded-[var(--pf-radius-btn)] text-xs font-medium border inline-flex items-center gap-1 transition-colors cursor-pointer',
+                        showManualPanel
+                          ? 'border-[var(--pf-pos)]/40 bg-[var(--pf-pos-bg)] text-[var(--pf-pos-ink)]'
+                          : 'border-[var(--pf-border)] text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] hover:bg-[var(--pf-surface-alt)]'
+                      )}
+                      title="Add manual Real Estate, RSU, Vehicle, Cash, or Loan account"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span className="hidden sm:inline">Manual</span>
+                    </button>
+
                     <button
                       type="button"
                       onClick={() => toggleDrawer('bridge')}
                       aria-expanded={showBridgePanel}
+                      aria-label={isSimpleFinConnected ? 'Reconnect or rotate SimpleFIN Bridge token' : 'Connect SimpleFIN Bridge'}
                       className={clsx(
-                        'px-2.5 py-1.5 rounded-[6px] text-xs font-medium border inline-flex items-center gap-1 transition-colors cursor-pointer',
+                        'px-2.5 py-1.5 min-h-[36px] sm:min-h-0 rounded-[var(--pf-radius-btn)] text-xs font-medium border inline-flex items-center gap-1 transition-colors cursor-pointer',
                         showBridgePanel
                           ? 'border-[var(--pf-accent)]/40 bg-[var(--pf-accent-bg)] text-[var(--pf-accent-ink)]'
                           : 'border-[var(--pf-border)] text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] hover:bg-[var(--pf-surface-alt)]'
                       )}
-                      title="SimpleFIN Bridge bank connection settings"
+                      title={isSimpleFinConnected ? 'Rotate or reconnect SimpleFIN Bridge token' : 'SimpleFIN Bridge bank connection settings'}
                     >
                       <ShieldCheck className="w-3.5 h-3.5" />
                       <span className="hidden sm:inline">Bridge</span>
                       <ChevronDown className={clsx('w-3 h-3 transition-transform', showBridgePanel && 'rotate-180')} />
                     </button>
-                  )}
 
-                  {onUpdateOwnerProfiles && (
+                    {onUpdateOwnerProfiles && (
+                      <button
+                        type="button"
+                        onClick={() => toggleDrawer('profiles')}
+                        aria-expanded={showProfilesPanel}
+                        aria-label="Household member profiles"
+                        className={clsx(
+                          'px-2.5 py-1.5 min-h-[36px] sm:min-h-0 rounded-[var(--pf-radius-btn)] text-xs font-medium border inline-flex items-center gap-1 transition-colors cursor-pointer',
+                          showProfilesPanel
+                            ? 'border-[var(--pf-accent)]/40 bg-[var(--pf-accent-bg)] text-[var(--pf-accent-ink)]'
+                            : 'border-[var(--pf-border)] text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] hover:bg-[var(--pf-surface-alt)]'
+                        )}
+                        title="Customize Household Member Names & Payroll Matching (stored locally in SQLite)"
+                      >
+                        <Users className="w-3.5 h-3.5" />
+                        <span className="hidden sm:inline">Profiles</span>
+                        <ChevronDown className={clsx('w-3 h-3 transition-transform', showProfilesPanel && 'rotate-180')} />
+                      </button>
+                    )}
+
                     <button
                       type="button"
-                      onClick={() => toggleDrawer('profiles')}
-                      aria-expanded={showProfilesPanel}
+                      onClick={() => toggleDrawer('security')}
+                      aria-expanded={showSecurityPanel}
+                      aria-label="Vault security and biometrics"
                       className={clsx(
-                        'px-2.5 py-1.5 rounded-[6px] text-xs font-medium border inline-flex items-center gap-1 transition-colors cursor-pointer',
-                        showProfilesPanel
+                        'px-2.5 py-1.5 min-h-[36px] sm:min-h-0 rounded-[var(--pf-radius-btn)] text-xs font-medium border inline-flex items-center gap-1 transition-colors cursor-pointer relative',
+                        showSecurityPanel
                           ? 'border-[var(--pf-accent)]/40 bg-[var(--pf-accent-bg)] text-[var(--pf-accent-ink)]'
                           : 'border-[var(--pf-border)] text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] hover:bg-[var(--pf-surface-alt)]'
                       )}
-                      title="Customize Household Member Names & Payroll Matching (stored locally in SQLite)"
+                      title="Biometric Passkeys, Encryption, Backups & Lock Vault"
                     >
-                      <Users className="w-3.5 h-3.5" />
-                      <span className="hidden sm:inline">Profiles</span>
-                      <ChevronDown className={clsx('w-3 h-3 transition-transform', showProfilesPanel && 'rotate-180')} />
+                      <Fingerprint className="w-3.5 h-3.5" />
+                      <span className="hidden sm:inline">Security</span>
+                      {authStatus?.passkeyCount ? (
+                        <span className="w-1.5 h-1.5 rounded-full bg-[var(--pf-pos)]" title="Biometric passkey enrolled" />
+                      ) : null}
+                      <ChevronDown className={clsx('w-3 h-3 transition-transform', showSecurityPanel && 'rotate-180')} />
                     </button>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={onClose}
+                  aria-label="Close modal"
+                  className="order-2 sm:order-3 p-2 sm:p-1.5 min-h-[40px] min-w-[40px] sm:min-h-0 sm:min-w-0 flex items-center justify-center rounded-[var(--pf-radius-btn)] text-[var(--pf-ink-muted)] hover:text-[var(--pf-ink)] hover:bg-[var(--pf-surface-alt)] transition-colors cursor-pointer shrink-0"
+                  title="Close"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {/* Inline Manual Account Notice */}
+              {manualNotice && (
+                <div
+                  role={manualNotice.isError ? 'alert' : 'status'}
+                  className={clsx(
+                    'px-4 sm:px-5 py-2 text-xs flex items-center justify-between gap-2 border-b shrink-0',
+                    manualNotice.isError
+                      ? 'bg-[var(--pf-neg-bg)] border-[var(--pf-neg)]/25 text-[var(--pf-neg-ink)]'
+                      : 'bg-[var(--pf-pos-bg)] border-[var(--pf-pos)]/25 text-[var(--pf-pos-ink)]'
                   )}
-
+                >
+                  <span>{manualNotice.message}</span>
                   <button
                     type="button"
-                    onClick={() => toggleDrawer('security')}
-                    aria-expanded={showSecurityPanel}
-                    className={clsx(
-                      'px-2.5 py-1.5 rounded-[6px] text-xs font-medium border inline-flex items-center gap-1 transition-colors cursor-pointer relative',
-                      showSecurityPanel
-                        ? 'border-[var(--pf-accent)]/40 bg-[var(--pf-accent-bg)] text-[var(--pf-accent-ink)]'
-                        : 'border-[var(--pf-border)] text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] hover:bg-[var(--pf-surface-alt)]'
-                    )}
-                    title="Biometric Passkeys, Encryption, Backups & Lock Vault"
+                    aria-label="Dismiss notice"
+                    onClick={() => setManualNotice(null)}
+                    className="p-0.5 opacity-75 hover:opacity-100 cursor-pointer"
                   >
-                    <Fingerprint className="w-3.5 h-3.5" />
-                    <span className="hidden sm:inline">Security</span>
-                    {authStatus?.passkeyCount ? (
-                      <span className="w-1.5 h-1.5 rounded-full bg-[var(--pf-pos)]" title="Biometric passkey enrolled" />
-                    ) : null}
-                    <ChevronDown className={clsx('w-3 h-3 transition-transform', showSecurityPanel && 'rotate-180')} />
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={onClose}
-                    aria-label="Close modal"
-                    className="p-1.5 rounded-[6px] text-[var(--pf-ink-muted)] hover:text-[var(--pf-ink)] hover:bg-[var(--pf-surface-alt)] transition-colors cursor-pointer"
-                    title="Close"
-                  >
-                    <X className="w-4 h-4" />
+                    <X className="w-3.5 h-3.5" />
                   </button>
                 </div>
-              </div>
+              )}
+
+              {/* Collapsible Add Manual Account Drawer */}
+              {showManualPanel && (
+                <form
+                  onSubmit={handleCreateManualAccount}
+                  className="px-4 sm:px-5 py-3.5 bg-[var(--pf-surface-alt)] border-b border-[var(--pf-border)] space-y-2.5 shrink-0"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span className="font-medium text-[var(--pf-ink)]">Add Manual Asset or Liability</span>
+                    <span className="text-[11px] text-[var(--pf-ink-muted)]">
+                      Stored locally in SQLite with balance history snapshots.
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 text-xs">
+                    <input
+                      type="text"
+                      required
+                      aria-label="Manual account name"
+                      value={newManualName}
+                      onChange={(e) => setNewManualName(e.target.value)}
+                      placeholder="Account name (e.g. Primary Home, Rivian, RSUs)"
+                      className="sm:col-span-4 px-2.5 py-1.5 bg-[var(--pf-surface)] border border-[var(--pf-border-strong)] rounded-[6px] text-xs text-[var(--pf-ink)]"
+                    />
+                    <select
+                      aria-label="Manual account type"
+                      value={newManualKind}
+                      onChange={(e) => setNewManualKind(e.target.value as ManualAccountKind)}
+                      className="sm:col-span-3 px-2.5 py-1.5 bg-[var(--pf-surface)] border border-[var(--pf-border-strong)] rounded-[6px] text-xs text-[var(--pf-ink)]"
+                    >
+                      {MANUAL_KIND_OPTIONS.map((opt) => (
+                        <option key={opt.id} value={opt.id}>{opt.label}</option>
+                      ))}
+                    </select>
+                    <input
+                      type="number"
+                      required
+                      step="any"
+                      aria-label="Current balance or valuation"
+                      value={newManualBalance}
+                      onChange={(e) => setNewManualBalance(e.target.value)}
+                      placeholder="Balance ($)"
+                      className="sm:col-span-2 px-2.5 py-1.5 bg-[var(--pf-surface)] border border-[var(--pf-border-strong)] rounded-[6px] text-xs text-[var(--pf-ink)] tabular-nums"
+                    />
+                    <input
+                      type="date"
+                      aria-label="Valuation date"
+                      value={newManualDate}
+                      onChange={(e) => setNewManualDate(e.target.value)}
+                      className="sm:col-span-3 px-2.5 py-1.5 bg-[var(--pf-surface)] border border-[var(--pf-border-strong)] rounded-[6px] text-xs text-[var(--pf-ink)] font-mono"
+                    />
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <input
+                      type="text"
+                      aria-label="Institution or custodian (optional)"
+                      value={newManualOrg}
+                      onChange={(e) => setNewManualOrg(e.target.value)}
+                      placeholder="Custodian / note (optional)"
+                      className="flex-1 min-w-[180px] px-2.5 py-1.5 bg-[var(--pf-surface)] border border-[var(--pf-border)] rounded-[6px] text-xs text-[var(--pf-ink)]"
+                    />
+                    <button
+                      type="submit"
+                      disabled={manualSaving || !newManualName.trim() || newManualBalance === ''}
+                      className="px-3.5 py-1.5 rounded-[6px] bg-[var(--pf-pos)] text-[var(--pf-on-pos)] text-xs font-semibold hover:opacity-90 disabled:opacity-50 inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>{manualSaving ? 'Adding…' : 'Add Account'}</span>
+                    </button>
+                  </div>
+                </form>
+              )}
 
               {/* Inline Sync Feedback Strip (only when syncing just ran) */}
               {syncFeedback && (
@@ -649,6 +921,7 @@ export const AccountsModal: React.FC<AccountsModalProps> = ({
                     <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
                       <input
                         type="text"
+                        aria-label="Biometric device label"
                         value={deviceNameInput}
                         onChange={(e) => setDeviceNameInput(e.target.value)}
                         placeholder="Device label (optional, e.g. My iPhone)"
@@ -787,6 +1060,7 @@ export const AccountsModal: React.FC<AccountsModalProps> = ({
                       <label className="text-[11px] font-medium text-[var(--pf-ink-sec)]">Primary Name</label>
                       <input
                         type="text"
+                        aria-label="Primary member name"
                         value={primaryNameDraft}
                         onChange={(e) => setPrimaryNameDraft(e.target.value)}
                         maxLength={40}
@@ -795,6 +1069,7 @@ export const AccountsModal: React.FC<AccountsModalProps> = ({
                       />
                       <input
                         type="text"
+                        aria-label="Primary payroll matching keywords"
                         value={primaryKeywordsDraft}
                         onChange={(e) => setPrimaryKeywordsDraft(e.target.value)}
                         placeholder="Payroll keywords (comma-sep)"
@@ -806,6 +1081,7 @@ export const AccountsModal: React.FC<AccountsModalProps> = ({
                       <label className="text-[11px] font-medium text-[var(--pf-ink-sec)]">Partner Name</label>
                       <input
                         type="text"
+                        aria-label="Partner member name"
                         value={partnerNameDraft}
                         onChange={(e) => setPartnerNameDraft(e.target.value)}
                         maxLength={40}
@@ -814,6 +1090,7 @@ export const AccountsModal: React.FC<AccountsModalProps> = ({
                       />
                       <input
                         type="text"
+                        aria-label="Partner payroll matching keywords"
                         value={partnerKeywordsDraft}
                         onChange={(e) => setPartnerKeywordsDraft(e.target.value)}
                         placeholder="Payroll keywords (comma-sep)"
@@ -826,6 +1103,7 @@ export const AccountsModal: React.FC<AccountsModalProps> = ({
                         <label className="text-[11px] font-medium text-[var(--pf-ink-sec)]">Joint Label</label>
                         <input
                           type="text"
+                          aria-label="Joint accounts label"
                           value={jointNameDraft}
                           onChange={(e) => setJointNameDraft(e.target.value)}
                           maxLength={40}
@@ -1160,6 +1438,7 @@ export const AccountsModal: React.FC<AccountsModalProps> = ({
                                     handleCommitRename(account);
                                   }
                                   if (e.key === 'Escape') {
+                                    e.preventDefault();
                                     e.stopPropagation();
                                     setDraftName(account.name || '');
                                   }
@@ -1250,6 +1529,46 @@ export const AccountsModal: React.FC<AccountsModalProps> = ({
                               {isHidden ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
                               <span>{isHidden ? 'Show on Dashboard' : 'Hide'}</span>
                             </button>
+
+                            {(account.isManual || account.manualKind) && (
+                              <div className="w-full pt-2.5 border-t border-[var(--pf-border)] flex flex-wrap items-center gap-2">
+                                <label className="text-[11px] text-[var(--pf-ink-muted)] shrink-0">
+                                  Valuation ($)
+                                </label>
+                                <input
+                                  type="number"
+                                  step="any"
+                                  aria-label={`Valuation for ${account.name}`}
+                                  value={draftManualBalance}
+                                  onChange={(e) => setDraftManualBalance(e.target.value)}
+                                  className="px-2 py-1 w-28 bg-[var(--pf-surface)] border border-[var(--pf-border-strong)] rounded-[6px] text-xs tabular-nums text-[var(--pf-ink)]"
+                                />
+                                <input
+                                  type="date"
+                                  aria-label={`Valuation date for ${account.name}`}
+                                  value={draftManualDate}
+                                  onChange={(e) => setDraftManualDate(e.target.value)}
+                                  className="px-2 py-1 bg-[var(--pf-surface)] border border-[var(--pf-border-strong)] rounded-[6px] text-xs font-mono text-[var(--pf-ink)]"
+                                />
+                                <button
+                                  type="button"
+                                  disabled={manualSaving}
+                                  onClick={() => void handleUpdateManualAccount(account.id)}
+                                  className="px-2.5 py-1 rounded-[6px] bg-[var(--pf-accent)] text-[var(--pf-on-accent)] text-[11px] font-semibold hover:opacity-90 disabled:opacity-50 cursor-pointer"
+                                >
+                                  Save Valuation
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={manualSaving}
+                                  onClick={() => void handleDeleteManualAccount(account.id, account.name)}
+                                  className="sm:ml-auto px-2.5 py-1 rounded-[6px] bg-[var(--pf-neg-bg)] border border-[var(--pf-neg)]/30 text-[var(--pf-neg-ink)] text-[11px] font-medium hover:opacity-90 disabled:opacity-50 inline-flex items-center gap-1 cursor-pointer"
+                                >
+                                  <Trash2 className="w-3 h-3" />
+                                  <span>Delete</span>
+                                </button>
+                              </div>
+                            )}
                           </div>
                         </CollapsibleTray>
                       </div>
@@ -1283,7 +1602,7 @@ export const AccountsModal: React.FC<AccountsModalProps> = ({
           <div
             ref={popoverRef}
             style={{ left: colorPopover.left, top: colorPopover.top }}
-            className="fixed z-[60] w-[252px] bg-[var(--pf-surface)] border border-[var(--pf-border-strong)] rounded-[var(--pf-radius-menu)] shadow-2xl p-3 space-y-2.5 text-[var(--pf-ink)]"
+            className="fixed z-[110] w-[252px] bg-[var(--pf-surface)] border border-[var(--pf-border-strong)] rounded-[var(--pf-radius-menu)] shadow-2xl p-3 space-y-2.5 text-[var(--pf-ink)]"
             role="dialog"
             aria-label={`${getOwnerDisplayName(colorPopover.owner, ownerProfiles)} color picker`}
           >
@@ -1353,6 +1672,7 @@ export const AccountsModal: React.FC<AccountsModalProps> = ({
           </div>,
           document.body
         )}
-    </>
+    </>,
+    document.body
   );
 };

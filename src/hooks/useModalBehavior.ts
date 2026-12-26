@@ -21,6 +21,18 @@ export function hasOpenModal(): boolean {
 const FOCUSABLE_SELECTOR =
   'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
+function isFocusableVisible(el: HTMLElement): boolean {
+  if (el.offsetParent === null && el.getClientRects().length === 0) return false;
+  if (el.closest('[inert], [aria-hidden="true"]')) return false;
+  if (typeof window !== 'undefined' && typeof window.getComputedStyle === 'function') {
+    const style = window.getComputedStyle(el);
+    if (style.visibility === 'hidden' || style.visibility === 'collapse' || style.display === 'none') {
+      return false;
+    }
+  }
+  return true;
+}
+
 function getTopmostDialogElement(): HTMLElement | null {
   if (typeof document === 'undefined') return null;
   for (let i = activeModalStack.length - 1; i >= 0; i--) {
@@ -53,7 +65,7 @@ function handleGlobalModalKeyDown(e: KeyboardEvent) {
     if (!topDialog) return;
 
     const focusables = Array.from(topDialog.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
-      (el) => el.offsetParent !== null || el.getClientRects().length > 0
+      isFocusableVisible
     );
     if (focusables.length === 0) return;
 
@@ -124,7 +136,7 @@ export function useModalBehavior(isOpen: boolean, onClose: () => void) {
       const active = document.activeElement as HTMLElement | null;
       if (active && topDialog.contains(active)) return;
       const focusables = Array.from(topDialog.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
-        (el) => el.offsetParent !== null || el.getClientRects().length > 0
+        isFocusableVisible
       );
       if (focusables.length > 0) {
         focusables[0].focus({ preventScroll: true });

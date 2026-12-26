@@ -71,6 +71,7 @@ export default defineConfig(() => {
         registerType: 'autoUpdate',
         manifestFilename: 'manifest.json',
         includeAssets: [
+          'boot.js',
           'favicon.svg',
           'icon.svg',
           'apple-touch-icon.png',

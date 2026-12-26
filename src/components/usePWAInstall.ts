@@ -25,8 +25,16 @@ export function usePWAInstall() {
       (window.navigator as unknown as { standalone?: boolean }).standalone === true
     );
   });
-  const [isIOS, setIsIOS] = useState(false);
-  const [isAndroid, setIsAndroid] = useState(false);
+  const [isIOS, setIsIOS] = useState<boolean>(() =>
+    typeof window !== 'undefined' && window.navigator
+      ? /iphone|ipad|ipod/.test(window.navigator.userAgent.toLowerCase())
+      : false
+  );
+  const [isAndroid, setIsAndroid] = useState<boolean>(() =>
+    typeof window !== 'undefined' && window.navigator
+      ? /android/.test(window.navigator.userAgent.toLowerCase())
+      : false
+  );
   const [isSecureContext, setIsSecureContext] = useState<boolean>(() =>
     typeof window !== 'undefined' ? Boolean(window.isSecureContext) : true
   );
@@ -56,6 +64,7 @@ export function usePWAInstall() {
     }
 
     // Live Service Worker readiness check
+    let swUpdateListener: (() => void) | null = null;
     if ('serviceWorker' in navigator) {
       const updateSw = () => {
         if (navigator.serviceWorker.controller) {
@@ -66,6 +75,7 @@ export function usePWAInstall() {
           }).catch(() => {});
         }
       };
+      swUpdateListener = updateSw;
       updateSw();
       navigator.serviceWorker.ready.then(() => setHasServiceWorker(true)).catch(() => {});
       navigator.serviceWorker.addEventListener('controllerchange', updateSw);
@@ -107,6 +117,9 @@ export function usePWAInstall() {
     standaloneMq.addEventListener?.('change', handleDisplayModeChange);
 
     return () => {
+      if (swUpdateListener && 'serviceWorker' in navigator) {
+        navigator.serviceWorker.removeEventListener('controllerchange', swUpdateListener);
+      }
       window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
       window.removeEventListener('pf:installprompt-ready', handlePromptReady);
       window.removeEventListener('appinstalled', handleAppInstalled);

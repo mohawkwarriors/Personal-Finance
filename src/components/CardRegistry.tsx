@@ -1,6 +1,4 @@
 import React from 'react';
-import { createPortal } from 'react-dom';
-import { motion } from 'framer-motion';
 import {
   Wallet, Banknote, LineChart, PiggyBank, ArrowDownCircle, ArrowUpCircle,
   ExternalLink, ArrowRightLeft, TrendingUp, Briefcase, AlertTriangle, ChevronDown,
@@ -9,7 +7,6 @@ import {
   Gauge, Percent, Compass, Receipt, Flame, Layers, Award, Scale, Zap, Sliders,
   ShoppingBag, GitFork, ArrowUpRight, Check, X, Tag, Brain, Filter
 } from 'lucide-react';
-import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, Sector, BarChart, Bar, ReferenceLine, CartesianGrid } from 'recharts';
 import clsx from 'clsx';
 import { format } from 'date-fns';
 import { CurrencyDisplay } from './CurrencyDisplay';
@@ -33,13 +30,11 @@ import {
   isUnsureTransaction,
   getCategoryEmoji,
   getLocalYearMonth,
+  type TransactionSplitRecord,
 } from '../lib/transactionUtils';
 import {
-  CARD_DESIGN_RULES,
   UNIFIED_BAR_RADIUS_TUPLE,
-  getBarSegmentRadiusPx,
   getCardHeaderTitleClass,
-  getPieSliceCornerRadiusPx,
   type DynamicTrendTimeframe,
   getDynamicTrendTimeframeOptions,
 } from '../cardDesignRules';
@@ -48,21 +43,13 @@ import {
   computeTransactionHistoryProfile,
   type HistoryWindowProfile,
 } from '../lib/historyWindowUtils';
-import { ChartColorPicker, useChartColor } from '../lib/chartColorUtils';
-import { useModalBehavior } from '../hooks/useModalBehavior';
 import type { LearnedCategoryRule } from './modals/MonthlyExpenseTaggingModal';
-const MonthlyExpenseTaggingModal = React.lazy(() =>
-  import('./modals/MonthlyExpenseTaggingModal').then(m => ({ default: m.MonthlyExpenseTaggingModal }))
-);
 import { CardHeight, CardSize, getCardPadding as getGlobalCardPadding, getKpiAmountOffsetClass, getKpiHeroSizeClass, DisplayDensity } from '../layoutConfig';
 import { getAccountCategory, getAccountOwnership, getOwnerDisplayName, matchOwnerByPayrollDescription, isAssetAccount, isLiabilityAccount, AccountClassificationMap, AccountOwnershipMap } from '../lib/accountClassification';
-import { aggregateAccountSnapshots, makeCurrencyAxisFormatter } from '../lib/chartPlottingUtils';
+import { aggregateAccountSnapshots, buildAccountFallbackMap, makeCurrencyAxisFormatter } from '../lib/chartPlottingUtils';
 import { GraphToggleChip, SegmentedPillControl } from './SegmentedPillControl';
-import { CardIconBadge, CardMetricStrip, CardSegmentedBar, UNIFIED_CHART_GRID_PROPS, usePieSliceInteraction } from './cards/CardPrimitives';
-import { InlineCategoryPillRail, getShortCategoryLabel } from './cards/InlineCategoryPillRail';
+import { CardIconBadge, CardMetricStrip, CardSegmentedBar, UNIFIED_CHART_GRID_PROPS } from './cards/CardPrimitives';
 import { useChartReplayWave } from '../lib/motionConfig';
-import { useScrollEdgeMask } from '../hooks/useScrollEdgeMask';
-import { CollapsibleTray, AnimatedReviewedState } from './MotionPrimitives';
 
 const CreditCardCarouselSlide: React.FC<{
   index: number;
@@ -243,18 +230,46 @@ const GoalsOverviewStatCard = lazyNamed(
   'GoalsOverviewStatCard'
 );
 
-// Eagerly loaded Overview core cards
-import {
-  GroupedCreditCardsCard,
-  GroupedIncomeCard,
-  GroupedInvestmentsCard,
-  GroupedRetirementCard,
-  GroupedCashCard,
-} from './dynamicCards/OverviewGroupedCards';
-import { DynamicAccountCard } from './dynamicCards/DynamicAccountCard';
-import { AccountHistoryDeepDiveCard } from './dynamicCards/AccountHistoryDeepDiveCard';
-import { InflowOutflowSankeyCard } from './dynamicCards/InflowOutflowSankeyCard';
-import { WealthStatTelemetryCard } from './dynamicCards/WealthStatTelemetryCard';
+const SpendTrendOverlaysCard = lazyNamed(
+  () => import('./dynamicCards/SpendTrendOverlaysCard'),
+  'SpendTrendOverlaysCard'
+);
+const SpendRecentExpensesCard = lazyNamed(
+  () => import('./dynamicCards/SpendRecentExpensesCard'),
+  'SpendRecentExpensesCard'
+);
+const SpendCategoryBreakdownCardComponent = lazyNamed(
+  () => import('./dynamicCards/SpendCategoryBreakdownCard'),
+  'SpendCategoryBreakdownCardComponent'
+);
+const PayrollEarnerInflowsCard = lazyNamed(
+  () => import('./dynamicCards/PayrollEarnerInflowsCard'),
+  'PayrollEarnerInflowsCard'
+);
+
+const loadOverviewGrouped = () => import('./dynamicCards/OverviewGroupedCards');
+const GroupedCreditCardsCard = lazyNamed(loadOverviewGrouped, 'GroupedCreditCardsCard');
+const GroupedIncomeCard = lazyNamed(loadOverviewGrouped, 'GroupedIncomeCard');
+const GroupedInvestmentsCard = lazyNamed(loadOverviewGrouped, 'GroupedInvestmentsCard');
+const GroupedRetirementCard = lazyNamed(loadOverviewGrouped, 'GroupedRetirementCard');
+const GroupedCashCard = lazyNamed(loadOverviewGrouped, 'GroupedCashCard');
+
+const AccountHistoryDeepDiveCard = lazyNamed(
+  () => import('./dynamicCards/AccountHistoryDeepDiveCard'),
+  'AccountHistoryDeepDiveCard'
+);
+const InflowOutflowSankeyCard = lazyNamed(
+  () => import('./dynamicCards/InflowOutflowSankeyCard'),
+  'InflowOutflowSankeyCard'
+);
+const WealthStatTelemetryCard = lazyNamed(
+  () => import('./dynamicCards/WealthStatTelemetryCard'),
+  'WealthStatTelemetryCard'
+);
+const DynamicAccountCard = lazyNamed(
+  () => import('./dynamicCards/DynamicAccountCard'),
+  'DynamicAccountCard'
+);
 import { RentalProperty, MaintenanceExpense, PropertyUpgrade } from '../types/rental';
 import { loadRentalProperties, calculateRentalMetrics } from '../lib/rentalStorage';
 import type {
@@ -375,6 +390,8 @@ export interface CardRenderProps {
   fetchTransactions?: () => Promise<void>;
   fetchAccounts?: () => Promise<void>;
   learnedRules?: LearnedCategoryRule[];
+  transactionSplits?: Record<string, TransactionSplitRecord[]>;
+  onTransactionSplitsChange?: (txId: string, splits: TransactionSplitRecord[] | null) => void;
   transactionsByAccount?: Map<string, any[]>;
   computedRollups?: {
     totalRentalValue: number;
@@ -422,2315 +439,6 @@ function getCardPadding(height: CardHeight, density?: DisplayDensity) {
   return getGlobalCardPadding(height, density);
 }
 
-type RankedSpendSegment = {
-  category: string;
-  amount: number;
-  color: string;
-  pct: number;
-};
-
-type SpendStackSegment = {
-  key: string;
-  amount: number;
-  color: string;
-};
-
-const MonthlySpendColumnShape: React.FC<{
-  x?: number;
-  y?: number;
-  width?: number;
-  height?: number;
-  payload?: any;
-  activeMonth: string | null;
-  hoveredTier: string | null;
-}> = ({ x = 0, y = 0, width = 0, height = 0, payload, activeMonth, hoveredTier }) => {
-  if (!Number.isFinite(height) || height <= 0.25 || !Number.isFinite(width) || width <= 0) {
-    return null;
-  }
-  const monthTotal = Number(payload?.current) || 0;
-  if (monthTotal <= 0) return null;
-
-  const { segmentGapPx } = CARD_DESIGN_RULES.barGeometry;
-  const { isolateHoveredMonth, expandOtherOnMonthHover, inactiveMonthOpacity } =
-    CARD_DESIGN_RULES.spendingTrendChart;
-
-  const rowMonth = String(payload?.month || '');
-  const isActiveMonth = Boolean(activeMonth && rowMonth === activeMonth);
-  const isDimmedMonth = Boolean(isolateHoveredMonth && activeMonth && !isActiveMonth);
-
-  const segments: SpendStackSegment[] =
-    isActiveMonth && expandOtherOnMonthHover
-      ? payload?.expandedSegments || payload?.restSegments || []
-      : payload?.restSegments || [];
-
-  if (segments.length === 0) return null;
-
-  // Stack bottom-to-top inside Recharts' exact column box [y, y + height]
-  let yCursor = y + height;
-  const renderedRects = segments.map((seg, idx) => {
-    const rawH = Math.max(0, (seg.amount / monthTotal) * height);
-    const segBottom = yCursor;
-    yCursor -= rawH;
-    if (rawH <= 0.25) return null;
-
-    const hasBelow = idx > 0;
-    const hasAbove = idx < segments.length - 1;
-    const insetTop = hasAbove ? segmentGapPx / 2 : 0;
-    const insetBottom = hasBelow ? segmentGapPx / 2 : 0;
-    const maxUsableInset = Math.max(0, rawH - 2.5);
-    const totalInset = insetTop + insetBottom;
-    const scale = totalInset > maxUsableInset && totalInset > 0 ? maxUsableInset / totalInset : 1;
-
-    const drawY = segBottom - rawH + insetTop * scale;
-    const drawH = Math.max(2.5, rawH - totalInset * scale);
-    const rx = getBarSegmentRadiusPx(width, drawH);
-
-    const isTierDimmed = !isActiveMonth && hoveredTier !== null && seg.key !== hoveredTier;
-    const fillOpacity = isTierDimmed ? 0.28 : isActiveMonth ? 1 : 0.96;
-
-    return (
-      <rect
-        key={`${rowMonth}_${seg.key}_${idx}`}
-        x={x}
-        y={drawY}
-        width={width}
-        height={drawH}
-        rx={rx}
-        ry={rx}
-        fill={seg.color}
-        fillOpacity={fillOpacity}
-        stroke={isActiveMonth ? 'var(--pf-bar-active-stroke)' : 'none'}
-        strokeWidth={isActiveMonth ? 1 : 0}
-        style={{ transition: 'fill-opacity 150ms ease, stroke-opacity 150ms ease' }}
-      />
-    );
-  });
-
-  return (
-    <g
-      className={isActiveMonth ? 'pf-spend-bar-active' : undefined}
-      opacity={isDimmedMonth ? inactiveMonthOpacity : 1}
-      style={{ transition: 'opacity 160ms var(--pf-ease-expressive), filter 160ms ease', cursor: 'pointer' }}
-    >
-      {renderedRects}
-    </g>
-  );
-};
-
-const SpotlightSpendBarShape: React.FC<{
-  x?: number;
-  y?: number;
-  width?: number;
-  height?: number;
-  payload?: any;
-  spotlightCategory: string;
-  spotlightColor: string;
-  activeMonth: string | null;
-}> = ({
-  x = 0,
-  y = 0,
-  width = 0,
-  height = 0,
-  payload,
-  spotlightCategory,
-  spotlightColor,
-  activeMonth,
-}) => {
-  if (!Number.isFinite(height) || height <= 0.25 || !Number.isFinite(width) || width <= 0) {
-    return null;
-  }
-  const { ghostBarFill, isolateHoveredMonth, inactiveMonthOpacity } =
-    CARD_DESIGN_RULES.spendingTrendChart;
-  const monthTotal = Number(payload?.current) || 0;
-  if (monthTotal <= 0) return null;
-
-  const rowMonth = String(payload?.month || '');
-  const isActiveMonth = Boolean(activeMonth && rowMonth === activeMonth);
-  const isDimmedMonth = Boolean(isolateHoveredMonth && activeMonth && !isActiveMonth);
-
-  const catTotals: Record<string, number> = payload?.categoryMap || {};
-  const spotAmount =
-    spotlightCategory === 'Other'
-      ? Number(payload?.monthOtherAmount) || 0
-      : Number(catTotals[spotlightCategory]) || 0;
-
-  const rxGhost = getBarSegmentRadiusPx(width, height);
-  const ratio = Math.min(1, Math.max(0, spotAmount / monthTotal));
-  const spotH = spotAmount > 0.01 ? Math.max(4, Math.min(height, height * ratio)) : 0;
-  const spotY = y + height - spotH;
-  const rxSpot = getBarSegmentRadiusPx(width, spotH);
-
-  return (
-    <g
-      className={isActiveMonth ? 'pf-spend-bar-active' : undefined}
-      opacity={isDimmedMonth ? inactiveMonthOpacity : 1}
-      style={{ transition: 'opacity 160ms var(--pf-ease-expressive), filter 160ms ease', cursor: 'pointer' }}
-    >
-      <rect
-        x={x}
-        y={y}
-        width={width}
-        height={height}
-        rx={rxGhost}
-        ry={rxGhost}
-        fill={ghostBarFill}
-      />
-      {spotH > 0 && (
-        <rect
-          x={x}
-          y={spotY}
-          width={width}
-          height={spotH}
-          rx={rxSpot}
-          ry={rxSpot}
-          fill={spotlightColor}
-          fillOpacity={isActiveMonth ? 1 : 0.96}
-          stroke={isActiveMonth ? 'var(--pf-bar-active-stroke)' : 'none'}
-          strokeWidth={isActiveMonth ? 1 : 0}
-          style={{ transition: 'height 180ms ease, y 180ms ease' }}
-        />
-      )}
-    </g>
-  );
-};
-
-const SpendTrendOverlaysCard: React.FC<{
-  props: CardRenderProps;
-  cardHeight: CardHeight;
-  cardWidth: CardSize;
-  padding: string;
-  THEME: any;
-  getTitle: (id: string, fallback: string) => string;
-}> = ({ props, cardHeight, padding, THEME, getTitle }) => {
-  const [showAverageLine, setShowAverageLine] = React.useState<boolean>(true);
-  const [spotlightCategory, setSpotlightCategory] = React.useState<string | null>(null);
-  const [hoveredTier, setHoveredTier] = React.useState<string | null>(null);
-  const [hoveredMonth, setHoveredMonth] = React.useState<string | null>(null);
-  const [pinnedMonth, setPinnedMonth] = React.useState<string | null>(null);
-  const spendChartWave = useChartReplayWave(props.spendingTimeframe);
-
-  const isH1 = cardHeight === 1;
-  const showLegend = cardHeight >= 3;
-
-  const {
-    stackedData,
-    primaryLegendItems,
-    extraLegendItems,
-    categoryColorMap,
-    categoryTotals,
-  } = React.useMemo(() => {
-    const {
-      topCategoryCount,
-      excludedTopCategories,
-      obligationCategories,
-      otherSegmentFill,
-    } = CARD_DESIGN_RULES.spendingTrendChart;
-    const excludedSet = new Set<string>(excludedTopCategories);
-    const obligationSet = new Set<string>(obligationCategories);
-    const totalsByCat: Record<string, number> = {};
-
-    // Pass 1: Normalize per-month category maps (excluding non-discretionary obligations) and aggregate totals
-    const normalizedMonths = (props.filteredSpendingMonthlyData || []).map((d: any) => {
-      const rawCatMap: Record<string, number> = d.categories || {};
-      const hasCategoryBreakdown = Object.keys(rawCatMap).length > 0;
-      const entries = Object.entries(rawCatMap)
-        .filter(([cat, amt]) => Number(amt) > 0.01 && !obligationSet.has(cat))
-        .sort((a, b) => Number(b[1]) - Number(a[1]) || a[0].localeCompare(b[0]));
-
-      // Fallback only when mock/legacy data provides scalar `current` without any category map
-      const effectiveEntries: Array<[string, number]> =
-        hasCategoryBreakdown
-          ? entries.map(([cat, amt]) => [cat, Number(amt)])
-          : Number(d.current) > 0.01
-            ? [['Other', Number(d.current)]]
-            : [];
-
-      const categoryMap: Record<string, number> = {};
-      const monthTotal = effectiveEntries.reduce((sum, [, amt]) => sum + amt, 0);
-      const rankedCategories: RankedSpendSegment[] = effectiveEntries.map(([cat, amt], idx) => {
-        categoryMap[cat] = amt;
-        totalsByCat[cat] = (totalsByCat[cat] || 0) + amt;
-        return {
-          category: cat,
-          amount: amt,
-          color: getCategoryPieColor(cat, idx),
-          pct: monthTotal > 0 ? (amt / monthTotal) * 100 : 0,
-        };
-      });
-
-      return {
-        raw: d,
-        monthTotal: hasCategoryBreakdown ? monthTotal : (monthTotal > 0 ? monthTotal : Number(d.current) || 0),
-        categoryMap,
-        rankedCategories,
-      };
-    });
-
-    const colorMap: Record<string, string> = { Other: otherSegmentFill };
-    Object.keys(totalsByCat).forEach((cat, idx) => {
-      colorMap[cat] = getCategoryPieColor(cat, idx);
-    });
-
-    // Pass 2: Build per-month Top 3 (+ neutral Other) at rest AND full expanded stack on hover
-    const appearedInAnyTop3 = new Set<string>();
-    let totalOtherAcrossPeriod = 0;
-
-    const rows = normalizedMonths.map(({ raw, monthTotal, categoryMap, rankedCategories }) => {
-      const eligibleRanked = rankedCategories.filter((seg) => !excludedSet.has(seg.category));
-      const monthTopSegments = eligibleRanked.slice(0, topCategoryCount);
-      const monthTopNames = monthTopSegments.map((seg) => seg.category);
-      const monthTopSet = new Set(monthTopNames);
-      monthTopNames.forEach((cat) => appearedInAnyTop3.add(cat));
-
-      const monthOtherSegments = rankedCategories.filter((seg) => !monthTopSet.has(seg.category));
-      const monthOtherAmount = monthOtherSegments.reduce((sum, seg) => sum + seg.amount, 0);
-      totalOtherAcrossPeriod += monthOtherAmount;
-
-      const restSegments: SpendStackSegment[] = [
-        ...monthTopSegments.map((seg) => ({
-          key: seg.category,
-          amount: seg.amount,
-          color: colorMap[seg.category] || seg.color,
-        })),
-        ...(monthOtherAmount > 0.01
-          ? [{ key: 'Other', amount: monthOtherAmount, color: otherSegmentFill }]
-          : []),
-      ];
-
-      const expandedSegments: SpendStackSegment[] = rankedCategories.map((seg) => ({
-        key: seg.category,
-        amount: seg.amount,
-        color: seg.category === 'Other' ? otherSegmentFill : (colorMap[seg.category] || seg.color),
-      }));
-
-      return {
-        ...raw,
-        current: monthTotal,
-        categoryMap,
-        rankedCategories,
-        monthTopNames,
-        monthOtherAmount,
-        restSegments,
-        expandedSegments,
-      };
-    });
-
-    const primaryCats = Array.from(appearedInAnyTop3)
-      .sort((a, b) => (totalsByCat[b] || 0) - (totalsByCat[a] || 0) || a.localeCompare(b));
-
-    const primaryLegend = [
-      ...primaryCats.map((category) => ({
-        category,
-        total: totalsByCat[category] || 0,
-        color: colorMap[category],
-        isPrimary: true,
-      })),
-      ...(totalOtherAcrossPeriod > 0.01
-        ? [
-            {
-              category: 'Other',
-              total: totalOtherAcrossPeriod,
-              color: otherSegmentFill,
-              isPrimary: true,
-            },
-          ]
-        : []),
-    ];
-
-    const extraLegend = Object.entries(totalsByCat)
-      .filter(([cat]) => !appearedInAnyTop3.has(cat) && cat !== 'Other')
-      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-      .map(([category, total]) => ({
-        category,
-        total,
-        color: colorMap[category],
-        isPrimary: false,
-      }));
-
-    return {
-      stackedData: rows,
-      primaryLegendItems: primaryLegend,
-      extraLegendItems: extraLegend,
-      categoryColorMap: colorMap,
-      categoryTotals: { ...totalsByCat, Other: totalOtherAcrossPeriod },
-    };
-  }, [props.filteredSpendingMonthlyData]);
-
-  // Clear spotlight & pinned month when timeframe shifts and item disappears
-  React.useEffect(() => {
-    if (spotlightCategory) {
-      const stillExists =
-        primaryLegendItems.some((item) => item.category === spotlightCategory) ||
-        extraLegendItems.some((item) => item.category === spotlightCategory);
-      if (!stillExists) {
-        setSpotlightCategory(null);
-      }
-    }
-    if (pinnedMonth && !stackedData.some((row: any) => String(row.month) === pinnedMonth)) {
-      setPinnedMonth(null);
-    }
-  }, [spotlightCategory, primaryLegendItems, extraLegendItems, pinnedMonth, stackedData]);
-
-  const activeMonth = hoveredMonth ?? pinnedMonth;
-  const activeMonthRow = React.useMemo(
-    () => (activeMonth ? stackedData.find((row: any) => String(row.month) === activeMonth) || null : null),
-    [activeMonth, stackedData]
-  );
-  const activeMonthCategorySet = React.useMemo(() => {
-    if (!activeMonthRow) return null;
-    const set = new Set<string>(Object.keys(activeMonthRow.categoryMap || {}));
-    return set;
-  }, [activeMonthRow]);
-
-  const firstActiveSpendIdx = React.useMemo(
-    () => stackedData.findIndex((row: any) => Number(row.current) > 0.01),
-    [stackedData]
-  );
-  const monthCount = Math.max(
-    1,
-    firstActiveSpendIdx >= 0 ? stackedData.length - firstActiveSpendIdx : stackedData.length
-  );
-  const spendTfOptions = React.useMemo(
-    () =>
-      getDynamicTrendTimeframeOptions(
-        props.spendingHistoryProfile ?? buildFullYearProfile(false)
-      ),
-    [props.spendingHistoryProfile]
-  );
-  const coreTotalInWindow = React.useMemo(
-    () => stackedData.reduce((sum: number, row: any) => sum + (Number(row.current) || 0), 0),
-    [stackedData]
-  );
-  const coreAvgMonthlySpend = coreTotalInWindow / monthCount;
-  const coreCurrentMonthSpend =
-    stackedData.length > 0 ? Number(stackedData[stackedData.length - 1]?.current) || 0 : 0;
-
-  const spotlightTotal = spotlightCategory ? categoryTotals[spotlightCategory] || 0 : 0;
-  const spotlightAvg = spotlightCategory ? spotlightTotal / monthCount : coreAvgMonthlySpend;
-  const spotlightColor = spotlightCategory
-    ? categoryColorMap[spotlightCategory] || CARD_DESIGN_RULES.spendingTrendChart.averageLineStroke
-    : CARD_DESIGN_RULES.spendingTrendChart.averageLineStroke;
-  const activeReferenceAvg = spotlightCategory ? spotlightAvg : coreAvgMonthlySpend;
-
-  return (
-    <div className={clsx("w-full h-full flex flex-col justify-between select-text min-w-0", padding)}>
-      <div className={clsx('flex flex-col gap-1 shrink-0 min-w-0', isH1 ? 'mb-1' : 'mb-1.5')}>
-        <div className="flex items-center justify-between gap-2 min-w-0">
-          <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1">
-            <CardIconBadge height={cardHeight}>
-              <TrendingUp className="w-3.5 h-3.5" />
-            </CardIconBadge>
-            <h2 className={getCardHeaderTitleClass(cardHeight)}>{getTitle('spend_trend_overlays', 'Monthly Spending Trend')}</h2>
-          </div>
-
-          <div className="flex items-center gap-1.5 shrink-0 max-w-full overflow-x-auto no-scrollbar">
-            {/* Average Line Toggle Chip (locked to same height & rose primary graph tone) */}
-            {!isH1 && (
-              <GraphToggleChip
-                pressed={showAverageLine}
-                onClick={() => setShowAverageLine(!showAverageLine)}
-                tone="rose"
-                icon={<TrendingUp className="w-3 h-3" />}
-                title="Toggle monthly spending average line"
-              >
-                <span className="hidden @card-std:inline">Average</span>
-              </GraphToggleChip>
-            )}
-
-            <div className={clsx(isH1 && "hidden @card-std:block", "shrink-0")}>
-              <SegmentedPillControl
-                options={spendTfOptions}
-                value={props.spendingTimeframe}
-                onChange={props.setSpendingTimeframe}
-                tone="rose"
-                ariaLabel="Spending timeframe"
-              />
-            </div>
-          </div>
-        </div>
-
-        {!isH1 && (
-          spotlightCategory ? (
-            <div
-              data-chart-delta-placement={CARD_DESIGN_RULES.areaChart.deltaPlacement}
-              className={clsx(
-                "flex items-baseline justify-start flex-wrap tabular-nums min-w-0",
-                CARD_DESIGN_RULES.areaChart.deltaGapClass
-              )}
-            >
-              <CurrencyDisplay
-                value={Math.round(spotlightTotal)}
-                showCents={false}
-                instant
-                className={clsx(getKpiHeroSizeClass(cardHeight), "font-semibold text-[var(--pf-ink)] leading-none shrink-0")}
-              />
-              <span className="inline-flex items-center gap-1.5 text-[11px] sm:text-xs font-medium text-[var(--pf-ink-sec)] min-w-0 truncate leading-none">
-                <span
-                  className="w-2 h-2 rounded-full shrink-0"
-                  style={{ backgroundColor: spotlightColor }}
-                />
-                <span className="truncate">
-                  {getShortCategoryLabel(spotlightCategory)} · ${Math.round(spotlightAvg).toLocaleString()}/mo
-                </span>
-              </span>
-              <button
-                type="button"
-                onClick={() => setSpotlightCategory(null)}
-                className="text-[11px] sm:text-xs font-medium text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] underline underline-offset-2 cursor-pointer shrink-0 leading-none"
-              >
-                Reset
-              </button>
-            </div>
-          ) : activeMonthRow ? (
-            <div
-              data-chart-delta-placement={CARD_DESIGN_RULES.areaChart.deltaPlacement}
-              className={clsx(
-                "flex items-baseline justify-start flex-wrap tabular-nums min-w-0",
-                CARD_DESIGN_RULES.areaChart.deltaGapClass
-              )}
-            >
-              <CurrencyDisplay
-                value={Math.round(Number(activeMonthRow.current) || 0)}
-                showCents={false}
-                instant
-                className={clsx(getKpiHeroSizeClass(cardHeight), "font-semibold text-[var(--pf-ink)] leading-none shrink-0")}
-              />
-              <span className="text-[11px] sm:text-xs font-medium text-[var(--pf-ink-sec)] truncate leading-none">
-                {activeMonthRow.month} · {(activeMonthRow.rankedCategories || []).length}{' '}
-                {(activeMonthRow.rankedCategories || []).length === 1 ? 'cat' : 'cats'}
-                {(activeMonthRow.rankedCategories || []).length > CARD_DESIGN_RULES.spendingTrendChart.topCategoryCount && (
-                  <span className="text-[var(--pf-pos-ink)]">
-                    {' · +'}{(activeMonthRow.rankedCategories || []).length - CARD_DESIGN_RULES.spendingTrendChart.topCategoryCount} expanded
-                  </span>
-                )}
-              </span>
-            </div>
-          ) : (
-            <div
-              data-chart-delta-placement={CARD_DESIGN_RULES.areaChart.deltaPlacement}
-              className={clsx(
-                "flex items-baseline justify-start flex-wrap tabular-nums min-w-0",
-                CARD_DESIGN_RULES.areaChart.deltaGapClass
-              )}
-            >
-              <span className="inline-flex items-baseline min-w-0 shrink-0">
-                <CurrencyDisplay
-                  value={Math.round(coreAvgMonthlySpend)}
-                  showCents={false}
-                  animate
-                  className={clsx(getKpiHeroSizeClass(cardHeight), "font-semibold text-[var(--pf-ink)] leading-none")}
-                />
-                <span className="text-xs font-medium text-[var(--pf-ink-muted)] ml-0.5 leading-none">/mo</span>
-              </span>
-              <span className="text-[11px] sm:text-xs font-medium text-[var(--pf-ink-muted)] truncate leading-none">
-                avg spend<span className="hidden @card-std:inline"> · excl. taxes &amp; giving</span>
-              </span>
-            </div>
-          )
-        )}
-      </div>
-
-      {isH1 ? (
-        <CardMetricStrip
-          className="my-auto"
-          columns={3}
-          compact
-          items={[
-            {
-              label: 'Current',
-              value: `$${Math.round(coreCurrentMonthSpend).toLocaleString()}`,
-              valueClassName: 'text-[var(--pf-ink)]',
-            },
-            {
-              label: 'Mo Avg',
-              value: `$${Math.round(coreAvgMonthlySpend).toLocaleString()}`,
-              valueClassName: 'text-[var(--pf-ink)]',
-            },
-            {
-              label: 'YoY',
-              value: `${props.totalYoYDiff.pct}%`,
-              valueClassName: 'text-[var(--pf-pos-ink)]',
-            },
-          ]}
-        />
-      ) : (
-        <>
-          <div data-chart-wave={spendChartWave} className="w-full h-[185px] md:h-auto md:flex-1 md:min-h-[72px] relative z-30 min-w-0">
-            <ResponsiveContainer width="100%" height="100%" debounce={60}>
-              <BarChart
-                data={stackedData}
-                margin={{ top: 10, right: 10, left: 0, bottom: 0 }}
-                onMouseMove={(state: any) => {
-                  const lbl = state?.activeLabel;
-                  const next = lbl != null && lbl !== '' ? String(lbl) : null;
-                  setHoveredMonth((prev) => (prev === next ? prev : next));
-                }}
-                onMouseLeave={() => setHoveredMonth(null)}
-                onClick={(state: any) => {
-                  const lbl = state?.activeLabel;
-                  if (lbl != null && lbl !== '') {
-                    const m = String(lbl);
-                    setPinnedMonth((prev) => (prev === m ? null : m));
-                  }
-                }}
-              >
-                <CartesianGrid {...UNIFIED_CHART_GRID_PROPS} />
-                <XAxis
-                  dataKey="month"
-                  stroke="var(--pf-border)"
-                  tick={{ fill: 'var(--pf-ink-muted)', fontSize: 11 }}
-                  axisLine={false}
-                  tickLine={false}
-                  minTickGap={18}
-                />
-                <YAxis
-                  width={46}
-                  tickCount={4}
-                  domain={[
-                    0,
-                    (dataMax: number) => {
-                      const safeMax = Math.max(
-                        Number.isFinite(dataMax) ? dataMax : 0,
-                        Number.isFinite(coreAvgMonthlySpend) ? coreAvgMonthlySpend : 0
-                      );
-                      return Math.max(100, Math.ceil((safeMax * 1.2) / 100) * 100);
-                    },
-                  ]}
-                  stroke="var(--pf-border)"
-                  tick={{ fill: 'var(--pf-ink-muted)', fontSize: 10 }}
-                  tickFormatter={makeCurrencyAxisFormatter(stackedData.map((d: any) => Number(d.current) || 0))}
-                  axisLine={false}
-                  tickLine={false}
-                />
-                <Tooltip
-                  cursor={false}
-                  position={{ y: 2 }}
-                  wrapperStyle={{ zIndex: 40, pointerEvents: 'none' }}
-                  content={({ active, payload, label }) => {
-                    if (!active || !payload || payload.length === 0) return null;
-                    const row = payload[0]?.payload;
-                    const ranked: RankedSpendSegment[] = row?.rankedCategories || [];
-                    const total = Number(row?.current) || 0;
-                    if (total <= 0 || ranked.length === 0) return null;
-
-                    const monthTopSet = new Set<string>(row?.monthTopNames || []);
-
-                    if (spotlightCategory) {
-                      const displaySegments =
-                        spotlightCategory === 'Other'
-                          ? ranked.filter((seg) => !monthTopSet.has(seg.category))
-                          : ranked.filter((seg) => seg.category === spotlightCategory);
-                      const headerAmount = displaySegments.reduce((sum, seg) => sum + seg.amount, 0);
-                      const useTwoColSpot = displaySegments.length > 4;
-
-                      return (
-                        <div
-                          className={clsx(
-                            'bg-[var(--pf-surface)] border border-[var(--pf-border-strong)] rounded-xl px-2.5 py-2 shadow-xl text-xs',
-                            useTwoColSpot ? 'min-w-[260px] max-w-[330px]' : 'min-w-[175px] max-w-[240px]'
-                          )}
-                        >
-                          <div className="flex items-center justify-between gap-3 pb-1 mb-1 border-b border-[var(--pf-border)]">
-                            <span className="font-semibold text-[var(--pf-ink)] truncate">
-                              {label} · {getShortCategoryLabel(spotlightCategory)}
-                            </span>
-                            <span className="font-semibold tabular-nums text-[var(--pf-ink)] shrink-0">
-                              ${Math.round(headerAmount).toLocaleString()}
-                            </span>
-                          </div>
-                          {displaySegments.length > 0 ? (
-                            <div className={useTwoColSpot ? 'grid grid-cols-2 gap-x-3 gap-y-0.5 text-[11px]' : 'space-y-1'}>
-                              {displaySegments.map((seg) => (
-                                <div key={seg.category} className="flex items-center justify-between gap-2 min-w-0">
-                                  <span className="flex items-center gap-1.5 min-w-0">
-                                    <span
-                                      className="w-1.5 h-1.5 rounded-full shrink-0"
-                                      style={{ backgroundColor: seg.color }}
-                                    />
-                                    <span className="text-[var(--pf-ink-sec)] truncate">
-                                      {getShortCategoryLabel(seg.category)}
-                                    </span>
-                                  </span>
-                                  <span className="tabular-nums font-medium text-[var(--pf-ink)] shrink-0">
-                                    ${Math.round(seg.amount).toLocaleString()}
-                                    {!useTwoColSpot && (
-                                      <span className="text-[10px] text-[var(--pf-ink-muted)]">
-                                        {' '}({Math.round(seg.pct)}%)
-                                      </span>
-                                    )}
-                                  </span>
-                                </div>
-                              ))}
-                            </div>
-                          ) : (
-                            <div className="text-[11px] text-[var(--pf-ink-muted)]">
-                              No {getShortCategoryLabel(spotlightCategory)} spend
-                            </div>
-                          )}
-                        </div>
-                      );
-                    }
-
-                    const topSegments = ranked.filter((seg) => monthTopSet.has(seg.category));
-                    const expandedOtherSegments = ranked.filter((seg) => !monthTopSet.has(seg.category));
-                    const useTwoColOther = expandedOtherSegments.length > 4;
-
-                    return (
-                      <div
-                        className={clsx(
-                          'bg-[var(--pf-surface)] border border-[var(--pf-border-strong)] rounded-xl px-2.5 py-2 shadow-xl text-xs',
-                          useTwoColOther ? 'min-w-[265px] max-w-[335px]' : 'min-w-[185px] max-w-[248px]'
-                        )}
-                      >
-                        <div className="flex items-center justify-between gap-3 pb-1 mb-1 border-b border-[var(--pf-border)]">
-                          <span className="font-semibold text-[var(--pf-ink)] truncate">
-                            {label} Breakdown
-                          </span>
-                          <span className="font-semibold tabular-nums text-[var(--pf-ink)] shrink-0">
-                            ${Math.round(total).toLocaleString()}
-                          </span>
-                        </div>
-                        <div className="space-y-0.5">
-                          {topSegments.map((seg) => (
-                            <div key={seg.category} className="flex items-center justify-between gap-2.5">
-                              <span className="flex items-center gap-1.5 min-w-0">
-                                <span
-                                  className="w-2 h-2 rounded-full shrink-0"
-                                  style={{ backgroundColor: seg.color }}
-                                />
-                                <span className="text-[var(--pf-ink)] truncate">
-                                  {getShortCategoryLabel(seg.category)}
-                                </span>
-                              </span>
-                              <span className="tabular-nums font-medium text-[var(--pf-ink)] shrink-0">
-                                ${Math.round(seg.amount).toLocaleString()}{' '}
-                                <span className="text-[10px] text-[var(--pf-ink-muted)]">
-                                  ({Math.round(seg.pct)}%)
-                                </span>
-                              </span>
-                            </div>
-                          ))}
-                        </div>
-                        {expandedOtherSegments.length > 0 && (
-                          <div className="mt-1.5 pt-1 border-t border-[var(--pf-border)] space-y-1">
-                            <div className="text-[10px] uppercase tracking-wider text-[var(--pf-ink-muted)] font-medium">
-                              Other Categories ({expandedOtherSegments.length})
-                            </div>
-                            <div className={useTwoColOther ? 'grid grid-cols-2 gap-x-3 gap-y-0.5 text-[11px]' : 'space-y-0.5 text-[11px]'}>
-                              {expandedOtherSegments.map((seg) => (
-                                <div key={seg.category} className="flex items-center justify-between gap-1.5 min-w-0">
-                                  <span className="flex items-center gap-1.5 min-w-0">
-                                    <span
-                                      className="w-1.5 h-1.5 rounded-full shrink-0"
-                                      style={{ backgroundColor: seg.color }}
-                                    />
-                                    <span className="text-[var(--pf-ink-sec)] truncate">
-                                      {getShortCategoryLabel(seg.category)}
-                                    </span>
-                                  </span>
-                                  <span className="tabular-nums text-[var(--pf-ink-sec)] shrink-0">
-                                    ${Math.round(seg.amount).toLocaleString()}
-                                    {!useTwoColOther && (
-                                      <span className="text-[10px] text-[var(--pf-ink-muted)]">
-                                        {' '}({Math.round(seg.pct)}%)
-                                      </span>
-                                    )}
-                                  </span>
-                                </div>
-                              ))}
-                            </div>
-                          </div>
-                        )}
-                      </div>
-                    );
-                  }}
-                />
-
-                {spotlightCategory ? (
-                  <Bar
-                    key="spend_spotlight"
-                    dataKey="current"
-                    isAnimationActive={false}
-                    shape={(shapeProps: any) => (
-                      <SpotlightSpendBarShape
-                        {...shapeProps}
-                        spotlightCategory={spotlightCategory}
-                        spotlightColor={spotlightColor}
-                        activeMonth={activeMonth}
-                      />
-                    )}
-                  />
-                ) : (
-                  <Bar
-                    key="spend_monthly_stack"
-                    dataKey="current"
-                    isAnimationActive={false}
-                    shape={(shapeProps: any) => (
-                      <MonthlySpendColumnShape
-                        {...shapeProps}
-                        activeMonth={activeMonth}
-                        hoveredTier={hoveredTier}
-                      />
-                    )}
-                  />
-                )}
-
-                {showAverageLine && activeReferenceAvg > 0 && (
-                  <ReferenceLine
-                    y={activeReferenceAvg}
-                    stroke={spotlightColor}
-                    strokeDasharray="4 4"
-                    strokeWidth={1.5}
-                    strokeOpacity={activeMonth ? 0.35 : 0.82}
-                  />
-                )}
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-
-          {showLegend && (primaryLegendItems.length > 0 || extraLegendItems.length > 0) && (
-            <div className="mt-1.5 pt-1.5 border-t border-[var(--pf-border)] flex items-center gap-1 overflow-x-auto overflow-y-hidden no-scrollbar pf-scroll-fade-r pr-5 max-w-full shrink-0">
-              {primaryLegendItems.map((item) => {
-                const isActive = spotlightCategory === item.category;
-                const isMonthFiltered =
-                  !spotlightCategory &&
-                  activeMonthCategorySet !== null &&
-                  (item.category === 'Other'
-                    ? (activeMonthRow?.monthOtherAmount || 0) <= 0.01
-                    : !activeMonthCategorySet.has(item.category));
-                const isDimmed = (spotlightCategory !== null && !isActive) || isMonthFiltered;
-                return (
-                  <button
-                    key={item.category}
-                    type="button"
-                    aria-pressed={isActive}
-                    onMouseEnter={() => {
-                      if (!spotlightCategory) setHoveredTier(item.category);
-                    }}
-                    onMouseLeave={() => setHoveredTier(null)}
-                    onClick={() => {
-                      setHoveredTier(null);
-                      setPinnedMonth(null);
-                      setSpotlightCategory((curr) => (curr === item.category ? null : item.category));
-                    }}
-                    className={clsx(
-                      'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] font-medium whitespace-nowrap shrink-0 border transition-all cursor-pointer',
-                      isActive
-                        ? 'bg-[var(--pf-surface-alt)] border-[var(--pf-border-strong)] text-[var(--pf-ink)]'
-                        : 'border-transparent text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)]',
-                      isDimmed && 'opacity-35'
-                    )}
-                    title={`Click to spotlight ${item.category} ($${Math.round(item.total).toLocaleString()} total)`}
-                  >
-                    <span
-                      className="w-2 h-2 rounded-full shrink-0"
-                      style={{ backgroundColor: item.color }}
-                    />
-                    <span>{getShortCategoryLabel(item.category)}</span>
-                  </button>
-                );
-              })}
-
-              {extraLegendItems.length > 0 && (
-                <span
-                  className="h-3.5 w-px mx-1 bg-[var(--pf-border-strong)] shrink-0"
-                  aria-hidden="true"
-                />
-              )}
-
-              {extraLegendItems.map((item) => {
-                const isActive = spotlightCategory === item.category;
-                const isMonthFiltered =
-                  !spotlightCategory &&
-                  activeMonthCategorySet !== null &&
-                  !activeMonthCategorySet.has(item.category);
-                const isDimmed = (spotlightCategory !== null && !isActive) || isMonthFiltered;
-                return (
-                  <button
-                    key={item.category}
-                    type="button"
-                    aria-pressed={isActive}
-                    onMouseEnter={() => {
-                      if (!spotlightCategory) setHoveredTier(item.category);
-                    }}
-                    onMouseLeave={() => setHoveredTier(null)}
-                    onClick={() => {
-                      setHoveredTier(null);
-                      setPinnedMonth(null);
-                      setSpotlightCategory((curr) => (curr === item.category ? null : item.category));
-                    }}
-                    className={clsx(
-                      'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] font-medium whitespace-nowrap shrink-0 border transition-all cursor-pointer',
-                      isActive
-                        ? 'bg-[var(--pf-surface-alt)] border-[var(--pf-border-strong)] text-[var(--pf-ink)]'
-                        : 'border-transparent text-[var(--pf-ink-muted)] hover:text-[var(--pf-ink)]',
-                      isDimmed && 'opacity-35'
-                    )}
-                    title={`Click to spotlight ${item.category} ($${Math.round(item.total).toLocaleString()} total)`}
-                  >
-                    <span
-                      className="w-2 h-2 rounded-full shrink-0"
-                      style={{ backgroundColor: item.color }}
-                    />
-                    <span>{getShortCategoryLabel(item.category)}</span>
-                  </button>
-                );
-              })}
-            </div>
-          )}
-        </>
-      )}
-    </div>
-  );
-};
-
-const SpendRecentExpensesCard: React.FC<{
-  props: CardRenderProps;
-  cardHeight: CardHeight;
-  cardWidth: CardSize;
-  padding: string;
-}> = ({ props, cardHeight, padding }) => {
-  const isH1 = cardHeight === 1;
-  const isH2 = cardHeight === 2;
-  const isH3 = cardHeight === 3;
-  const cardRootRef = React.useRef<HTMLDivElement | null>(null);
-  const listScrollRef = React.useRef<HTMLDivElement | null>(null);
-  const feedbackTimerRef = React.useRef<number | null>(null);
-  const flashTimerRef = React.useRef<number | null>(null);
-
-  const [selectedMonthIdx, setSelectedMonthIdx] = React.useState<number | null>(null);
-  const [editingTxId, setEditingTxId] = React.useState<string | null>(null);
-  const [, setIsGridExpandedAll] = React.useState(false);
-  const [filterNeedsReview, setFilterNeedsReview] = React.useState(false);
-  const [updatingTxId, setUpdatingTxId] = React.useState<string | null>(null);
-  const [justTaggedTxId, setJustTaggedTxId] = React.useState<string | null>(null);
-  const [optimisticCategories, setOptimisticCategories] = React.useState<Record<string, AppCategory>>({});
-  const [tagFeedback, setTagFeedback] = React.useState<{
-    txId: string;
-    merchantLabel: string;
-    previousCategory: AppCategory;
-    newCategory: AppCategory;
-    updatedMatchingCount: number;
-    isUndo?: boolean;
-  } | null>(null);
-  const [isBulkTaggingOpen, setIsBulkTaggingOpen] = React.useState(false);
-  const [bulkTaggingInitialMode, setBulkTaggingInitialMode] = React.useState<'table' | 'rapid'>('table');
-
-  const [fallbackLearnedRules] = React.useState<LearnedCategoryRule[]>(() => {
-    if (props.learnedRules !== undefined) return [];
-    if (typeof window !== 'undefined' && window.localStorage) {
-      try {
-        const cached = localStorage.getItem('finance_learned_category_rules');
-        if (cached) {
-          const parsed = JSON.parse(cached);
-          if (Array.isArray(parsed)) {
-            return parsed.filter((r): r is LearnedCategoryRule => Boolean(r && typeof r === 'object' && typeof (r as any).keyword === 'string'));
-          }
-        }
-      } catch {}
-    }
-    return [];
-  });
-  const learnedRules = props.learnedRules ?? fallbackLearnedRules;
-
-  // Cleanup timers on unmount
-  React.useEffect(() => {
-    return () => {
-      if (feedbackTimerRef.current !== null) window.clearTimeout(feedbackTimerRef.current);
-      if (flashTimerRef.current !== null) window.clearTimeout(flashTimerRef.current);
-    };
-  }, []);
-
-  // Collapse active inline pill-rail when clicking outside the card
-  React.useEffect(() => {
-    if (!editingTxId) return;
-    const handleOutsidePointerDown = (e: MouseEvent) => {
-      if (cardRootRef.current && !cardRootRef.current.contains(e.target as Node)) {
-        setEditingTxId(null);
-      }
-    };
-    document.addEventListener('mousedown', handleOutsidePointerDown);
-    return () => document.removeEventListener('mousedown', handleOutsidePointerDown);
-  }, [editingTxId]);
-
-  // User requirement: For the transactions card, only include zelle / venmo transfers and credit card expenses.
-  // Not transfers to buy stocks or dividends (that should go under income tab), nor internal transfers / credit card bill payoffs / self-Zelles.
-  const eligibleTransactions = React.useMemo(() => {
-    const sanitized = deduplicateAndSanitizeTransactions(
-      props.transactions || [],
-      props.accounts,
-      props.classifications
-    );
-    const internalTransferIds = identifyInternalTransfersAndDuplicates(
-      sanitized,
-      props.accounts,
-      props.classifications
-    );
-    return sanitized.filter((tx: any) => {
-      const txId = tx.id || tx.transaction_id;
-      if (tx._isInternalTransfer || (txId && internalTransferIds.has(String(txId)))) return false;
-      return isEligibleSpendTransaction(tx, props.accounts, props.classifications, {}, sanitized);
-    });
-  }, [props.transactions, props.accounts, props.classifications]);
-
-  const monthsList = React.useMemo(() => {
-    const dates = new Set<string>();
-    eligibleTransactions.forEach((t: any) => {
-      if (t.date) {
-        dates.add(t.date.slice(0, 7));
-      }
-    });
-    if (dates.size === 0) {
-      dates.add(getLocalYearMonth());
-    }
-    return Array.from(dates).sort((a, b) => a.localeCompare(b)); // Ascending (older first, newer last)
-  }, [eligibleTransactions]);
-
-  const effectiveMonthIdx =
-    selectedMonthIdx === null || selectedMonthIdx < 0 || selectedMonthIdx >= monthsList.length
-      ? monthsList.length - 1
-      : selectedMonthIdx;
-
-  const activeEditingRowRef = React.useRef<HTMLElement | null>(null);
-  const [monthSlideDir, setMonthSlideDir] = React.useState<-1 | 0 | 1>(0);
-  const [monthSlideSeq, setMonthSlideSeq] = React.useState<number>(0);
-
-  React.useEffect(() => {
-    if (monthSlideDir === 0) return;
-    const t = window.setTimeout(() => setMonthSlideDir(0), 230);
-    return () => window.clearTimeout(t);
-  }, [monthSlideDir, monthSlideSeq]);
-
-  const handlePrevMonth = () => {
-    setEditingTxId(null);
-    setMonthSlideDir(-1);
-    setMonthSlideSeq((s) => s + 1);
-    setSelectedMonthIdx((prev) => {
-      const current = prev === null || prev < 0 || prev >= monthsList.length ? monthsList.length - 1 : prev;
-      return Math.max(0, current - 1);
-    });
-  };
-
-  const handleNextMonth = () => {
-    setEditingTxId(null);
-    setMonthSlideDir(1);
-    setMonthSlideSeq((s) => s + 1);
-    setSelectedMonthIdx((prev) => {
-      const current = prev === null || prev < 0 || prev >= monthsList.length ? monthsList.length - 1 : prev;
-      return Math.min(monthsList.length - 1, current + 1);
-    });
-  };
-
-  const currentMonthStr = monthsList[effectiveMonthIdx] || getLocalYearMonth();
-
-  // Reset vertical scroll position to top when switching months or toggling Needs Review filter
-  React.useEffect(() => {
-    if (listScrollRef.current) {
-      listScrollRef.current.scrollTop = 0;
-    }
-  }, [currentMonthStr, filterNeedsReview]);
-
-  const monthlyTransactions = React.useMemo(() => {
-    const rawTxs = eligibleTransactions.filter((t: any) => t.date && t.date.startsWith(currentMonthStr));
-
-    // Exclude BOTH legs of any matching opposite-sign transfer pairs between accounts
-    const toExclude = new Set<string>();
-    for (let i = 0; i < rawTxs.length; i++) {
-      const tx1 = rawTxs[i];
-      if (toExclude.has(tx1.id)) continue;
-
-      const isTx1Transfer = isTransferTransaction(tx1, props.accounts, props.classifications) || tx1.category === 'Transfers';
-      if (!isTx1Transfer) continue;
-
-      for (let j = i + 1; j < rawTxs.length; j++) {
-        const tx2 = rawTxs[j];
-        if (toExclude.has(tx2.id)) continue;
-
-        const isTx2Transfer = isTransferTransaction(tx2, props.accounts, props.classifications) || tx2.category === 'Transfers';
-        if (!isTx2Transfer) continue;
-
-        const sameAmount = Math.abs(Math.abs(Number(tx1.amount)) - Math.abs(Number(tx2.amount))) < 0.005;
-        const oppositeSigns = Number(tx1.amount) * Number(tx2.amount) < 0;
-
-        if (sameAmount && oppositeSigns) {
-          toExclude.add(tx1.id);
-          toExclude.add(tx2.id);
-          break;
-        }
-      }
-    }
-
-    return rawTxs
-      .filter((t) => !toExclude.has(t.id))
-      .map((t) => ({
-        ...t,
-        category: optimisticCategories[t.id] ?? resolveTransactionCategory(t, learnedRules),
-      }))
-      .filter((t) => normalizeCategory(t.category) !== 'Rental Property Expenses')
-      .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
-  }, [eligibleTransactions, currentMonthStr, props.accounts, props.classifications, learnedRules, optimisticCategories]);
-
-  const isRowNeedsReview = React.useCallback(
-    (t: any): boolean => {
-      const optimistic = optimisticCategories[t.id];
-      if (optimistic) {
-        return optimistic === 'Needs Review';
-      }
-      return (
-        isUnsureTransaction(t, learnedRules, monthlyTransactions) ||
-        normalizeCategory(t.category) === 'Needs Review'
-      );
-    },
-    [optimisticCategories, learnedRules, monthlyTransactions]
-  );
-
-  const unsureTransactions = React.useMemo(
-    () => monthlyTransactions.filter((t) => isRowNeedsReview(t)),
-    [monthlyTransactions, isRowNeedsReview]
-  );
-
-  const unsureCount = unsureTransactions.length;
-
-  // Auto-exit review filter once all unsure expenses in this month are resolved
-  React.useEffect(() => {
-    if (filterNeedsReview && unsureCount === 0) {
-      setFilterNeedsReview(false);
-    }
-  }, [filterNeedsReview, unsureCount]);
-
-  const activeTransactions = filterNeedsReview ? unsureTransactions : monthlyTransactions;
-
-  // M10: Dynamic top/bottom scroll-edge fade vignette on monthly transaction list
-  useScrollEdgeMask(listScrollRef, [currentMonthStr, monthSlideSeq, filterNeedsReview, activeTransactions.length, isH1]);
-
-  const formatMonthNameOnly = (yearMonthStr: string) => {
-    if (!yearMonthStr) return '';
-    const [year, month] = yearMonthStr.split('-');
-    const date = new Date(Number(year), Number(month) - 1, 1);
-    return date.toLocaleDateString('en-US', { month: 'long' });
-  };
-
-  const scheduleFeedbackClear = () => {
-    if (feedbackTimerRef.current !== null) {
-      window.clearTimeout(feedbackTimerRef.current);
-    }
-    feedbackTimerRef.current = window.setTimeout(() => {
-      setTagFeedback(null);
-      feedbackTimerRef.current = null;
-    }, CARD_DESIGN_RULES.transactionTagging.inlineUndoDurationMs);
-  };
-
-  const handleInlineCategorySelect = async (
-    tx: any,
-    newCategory: AppCategory,
-    options?: { isUndo?: boolean }
-  ) => {
-    const txId = String(tx.id);
-    const previousCategory = normalizeCategory(tx.category);
-    const isUndo = Boolean(options?.isUndo);
-
-    setEditingTxId(null);
-
-    if (!isUndo && previousCategory === newCategory) {
-      return;
-    }
-
-    const cleanedMerchant = cleanTransactionName(tx.description || tx.name || 'Expense');
-    const merchantLabel = cleanedMerchant.split(' - ')[0] || cleanedMerchant;
-
-    // 1. Instant optimistic UI update + subtle confirmation flash
-    setOptimisticCategories((prev) => ({ ...prev, [txId]: newCategory }));
-    setJustTaggedTxId(txId);
-    if (flashTimerRef.current !== null) window.clearTimeout(flashTimerRef.current);
-    flashTimerRef.current = window.setTimeout(() => {
-      setJustTaggedTxId((curr) => (curr === txId ? null : curr));
-      flashTimerRef.current = null;
-    }, 900);
-
-    setTagFeedback({
-      txId,
-      merchantLabel,
-      previousCategory,
-      newCategory,
-      updatedMatchingCount: 1,
-      isUndo,
-    });
-    scheduleFeedbackClear();
-
-    // Persist localStorage override immediately so cached lookups & Rentals tab stay in sync
-    if (typeof window !== 'undefined' && window.localStorage) {
-      try {
-        const overrides = JSON.parse(localStorage.getItem('finance_transaction_category_overrides') || '{}');
-        if (isUndo && newCategory === 'Needs Review') {
-          delete overrides[txId];
-        } else {
-          overrides[txId] = newCategory;
-        }
-        localStorage.setItem('finance_transaction_category_overrides', JSON.stringify(overrides));
-      } catch {}
-      window.dispatchEvent(new CustomEvent('category-rules-updated'));
-    }
-
-    setUpdatingTxId(txId);
-    try {
-      const res = await fetch(`/api/transactions/${encodeURIComponent(txId)}/category`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ category: newCategory, isUndo }),
-      });
-
-      if (res.ok) {
-        const data = await res.json().catch(() => ({}));
-        const updatedMatchingCount = Number(data?.updatedMatchingCount) || 1;
-
-        setTagFeedback((prev) =>
-          prev && prev.txId === txId
-            ? { ...prev, updatedMatchingCount }
-            : prev
-        );
-        scheduleFeedbackClear();
-
-        if (typeof window !== 'undefined') {
-          window.dispatchEvent(new CustomEvent('category-rules-updated'));
-        }
-        if ((props as any).fetchTransactions) {
-          await (props as any).fetchTransactions();
-        }
-        if ((props as any).fetchAccounts) {
-          await (props as any).fetchAccounts();
-        }
-        setOptimisticCategories((prev) => {
-          if (!(txId in prev)) return prev;
-          const next = { ...prev };
-          delete next[txId];
-          return next;
-        });
-      } else {
-        // Roll back optimistic override on server failure
-        setOptimisticCategories((prev) => {
-          const next = { ...prev };
-          delete next[txId];
-          return next;
-        });
-        setTagFeedback(null);
-      }
-    } catch (e) {
-      console.error(e);
-      setOptimisticCategories((prev) => {
-        const next = { ...prev };
-        delete next[txId];
-        return next;
-      });
-      setTagFeedback(null);
-    } finally {
-      setUpdatingTxId((curr) => (curr === txId ? null : curr));
-    }
-  };
-
-  const handleUndoLastTag = async () => {
-    if (!tagFeedback) return;
-    const { txId, previousCategory } = tagFeedback;
-    const targetTx = monthlyTransactions.find((t) => String(t.id) === txId) || {
-      id: txId,
-      description: tagFeedback.merchantLabel,
-      category: tagFeedback.newCategory,
-    };
-    await handleInlineCategorySelect(targetTx, previousCategory, { isUndo: true });
-  };
-
-  const headerTitle = `${formatMonthNameOnly(currentMonthStr)} Transactions`;
-  const visibleTransactions = isH1 ? activeTransactions.slice(0, 1) : activeTransactions;
-
-  const revealRowInScroll = (rowEl: HTMLElement | null) => {
-    if (!rowEl || isH1) return;
-    window.requestAnimationFrame(() => {
-      rowEl.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-    });
-  };
-
-  return (
-    <div
-      ref={cardRootRef}
-      className={clsx('w-full h-full flex flex-col justify-between select-text min-w-0', padding)}
-    >
-      {/* Header */}
-      <div
-        className={clsx(
-          'flex items-center justify-between gap-2 shrink-0 min-w-0',
-          isH1
-            ? 'mb-1'
-            : isH2
-              ? 'mb-1 border-b border-[var(--pf-border)] pb-1.5'
-              : 'mb-2 border-b border-[var(--pf-border)] pb-2'
-        )}
-      >
-        <div className="flex items-center gap-2 min-w-0 flex-1">
-          <CardIconBadge height={cardHeight}>
-            <Receipt className="w-3.5 h-3.5" />
-          </CardIconBadge>
-          <div className="min-w-0 flex-1">
-            <h2 className={CARD_DESIGN_RULES.header.titleClassDefault}>
-              {headerTitle}
-            </h2>
-            {!isH1 && (
-              tagFeedback ? (
-                <div
-                  className="flex items-center gap-1.5 mt-0.5 text-[11px] @card-std:text-xs text-[var(--pf-pos-ink)] font-medium min-w-0"
-                  role="status"
-                  aria-live="polite"
-                >
-                  <Check className="w-3 h-3 shrink-0" />
-                  <span className="truncate min-w-0">
-                    {tagFeedback.isUndo
-                      ? `Reverted ${tagFeedback.merchantLabel} → ${getShortCategoryLabel(tagFeedback.newCategory)}`
-                      : tagFeedback.newCategory === 'Rental Property Expenses'
-                        ? `Moved ${tagFeedback.merchantLabel} → Rentals${tagFeedback.updatedMatchingCount > 1 ? ` (+${tagFeedback.updatedMatchingCount - 1})` : ''}`
-                        : `Rule learned: ${tagFeedback.merchantLabel} → ${getShortCategoryLabel(tagFeedback.newCategory)}${tagFeedback.updatedMatchingCount > 1 ? ` (+${tagFeedback.updatedMatchingCount - 1})` : ''}`}
-                  </span>
-                  {!tagFeedback.isUndo && tagFeedback.newCategory === 'Rental Property Expenses' && props.setActiveTab && (
-                    <button
-                      type="button"
-                      onClick={() => props.setActiveTab('rentals')}
-                      className="underline font-semibold shrink-0 hover:opacity-80 cursor-pointer"
-                    >
-                      View Rentals
-                    </button>
-                  )}
-                  {!tagFeedback.isUndo && (
-                    <button
-                      type="button"
-                      onClick={handleUndoLastTag}
-                      className="underline font-semibold shrink-0 hover:opacity-80 cursor-pointer"
-                    >
-                      Undo
-                    </button>
-                  )}
-                </div>
-              ) : (
-                <p className="text-[11px] @card-std:text-xs text-[var(--pf-ink-muted)] mt-0.5 tabular-nums truncate">
-                  {monthlyTransactions.length} items <span aria-hidden="true">·</span> {currentMonthStr}
-                  {filterNeedsReview && (
-                    <span className="text-[var(--pf-ochre-ink)] font-medium"> · Needs Review</span>
-                  )}
-                </p>
-              )
-            )}
-          </div>
-        </div>
-
-        {/* Inline Review Filter, Analysis Link & Month Selector */}
-        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 select-none">
-          {/* Zero-popup inline Needs Review toggle pill */}
-          {unsureCount > 0 && (
-            <button
-              type="button"
-              aria-pressed={filterNeedsReview}
-              aria-label={
-                filterNeedsReview
-                  ? 'Show all monthly transactions'
-                  : `Filter ${unsureCount} transactions needing review inline`
-              }
-              onClick={() => {
-                setFilterNeedsReview((prev) => !prev);
-                setEditingTxId(null);
-                setIsGridExpandedAll(false);
-              }}
-              className={clsx(
-                'inline-flex items-center gap-1 px-2.5 py-1 md:px-2 md:py-0.5 rounded-full text-xs md:text-[11px] font-semibold tabular-nums border transition-colors shrink-0 cursor-pointer',
-                filterNeedsReview
-                  ? 'bg-[var(--pf-ochre)] text-[#16181A] border-[var(--pf-ochre)]'
-                  : 'bg-[var(--pf-ochre-bg)] text-[var(--pf-ochre-ink)] border-[var(--pf-ochre)]/30 hover:border-[var(--pf-ochre)]/60'
-              )}
-              title={filterNeedsReview ? 'Show all expenses' : `Review ${unsureCount} uncertain expenses inline`}
-            >
-              <span className="hidden @card-wide:inline">Review</span>
-              <span>{unsureCount}</span>
-            </button>
-          )}
-
-          {/* Analysis Button opening full analytics/bulk workbench */}
-          <button
-            type="button"
-            aria-label="Open full expense analysis and rules"
-            onClick={() => {
-              setBulkTaggingInitialMode('table');
-              setIsBulkTaggingOpen(true);
-            }}
-            className="group pf-interactive-row pf-pressable text-xs text-[var(--pf-ink-muted)] hover:text-[var(--pf-ink)] flex items-center justify-center gap-1 min-h-[28px] min-w-[28px] sm:min-h-0 sm:min-w-0 px-1 sm:px-0 rounded-lg shrink-0 cursor-pointer"
-            title="Open full expense analysis & bulk tagging"
-          >
-            <span className="hidden @card-wide:inline">Analysis</span>
-            <span className="pf-nudge-diag">
-              <ExternalLink className="w-3.5 h-3.5 sm:w-3 sm:h-3" />
-            </span>
-          </button>
-
-          {/* Month Selector Buttons */}
-          <div className="flex items-center gap-1">
-            <button
-              type="button"
-              onClick={handlePrevMonth}
-              disabled={effectiveMonthIdx <= 0}
-              aria-label="Previous month"
-              className="pf-pressable p-1 min-h-[30px] min-w-[30px] sm:min-h-0 sm:min-w-0 flex items-center justify-center rounded-lg bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed transition-colors"
-              title="Previous Month"
-            >
-              <ChevronLeft className="w-3.5 h-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={handleNextMonth}
-              disabled={effectiveMonthIdx >= monthsList.length - 1}
-              aria-label="Next month"
-              className="pf-pressable p-1 min-h-[30px] min-w-[30px] sm:min-h-0 sm:min-w-0 flex items-center justify-center rounded-lg bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed transition-colors"
-              title="Next Month"
-            >
-              <ChevronRight className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        </div>
-      </div>
-
-      {/* Scrollable Monthly Transaction List with Inline Wrapping Tag Grid (zero popups, zero pagination arrows) */}
-      <div className="flex-1 min-h-0 overflow-hidden flex flex-col justify-between min-w-0">
-        {activeTransactions.length === 0 ? (
-          filterNeedsReview ? (
-            <AnimatedReviewedState
-              title="All transactions reviewed"
-              subtitle="Nothing left to categorize for this month."
-              compact={isH1}
-              className="my-auto"
-            />
-          ) : (
-            <div className={clsx('pf-content-fade text-center text-xs text-[var(--pf-ink-muted)] my-auto', isH1 ? 'py-1' : 'py-6')}>
-              No transactions found for this month.
-            </div>
-          )
-        ) : (
-          <>
-            <div
-              key={`${currentMonthStr}_${monthSlideSeq}`}
-              ref={listScrollRef}
-              data-allow-vertical-scroll={!isH1 ? 'true' : undefined}
-              className={clsx(
-                'divide-y divide-[var(--pf-border)] min-w-0',
-                monthSlideSeq > 0 && (monthSlideDir > 0 ? 'pf-slide-next' : monthSlideDir < 0 ? 'pf-slide-prev' : ''),
-                isH1
-                  ? 'overflow-hidden'
-                  : clsx(
-                      'flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain card-scroll-container pf-scroll-fade-y pr-1',
-                      isH2
-                        ? 'max-h-[240px] md:max-h-none'
-                        : isH3
-                          ? 'max-h-[340px] md:max-h-none'
-                          : 'max-h-[460px] md:max-h-none'
-                    )
-              )}
-            >
-              {visibleTransactions.map((tx: any, idx: number) => {
-                const txId = String(tx.id || idx);
-                const isPositive = Number(tx.amount) > 0;
-                const cat = normalizeCategory(tx.category);
-                const needsRev = isRowNeedsReview(tx);
-                const displayCat: AppCategory = needsRev ? 'Needs Review' : cat;
-                const catStyle = getCategoryStyle(displayCat);
-                const taxInfo = isTaxDeductibleCategory(cat);
-                const isEditing = editingTxId === txId;
-                const isFlashing = justTaggedTxId === txId;
-                const isUpdating = updatingTxId === txId;
-                const merchantName = cleanTransactionName(tx.description || tx.name);
-
-                return (
-                  <div
-                    key={txId}
-                    onClick={(e) => {
-                      const rowEl = e.currentTarget;
-                      activeEditingRowRef.current = rowEl;
-                      setIsGridExpandedAll(false);
-                      setEditingTxId((curr) => {
-                        const next = curr === txId ? null : txId;
-                        if (next) revealRowInScroll(rowEl);
-                        return next;
-                      });
-                    }}
-                    className={clsx(
-                      'px-1.5 rounded-lg transition-colors cursor-pointer group min-w-0',
-                      isH1 ? 'py-1' : isH2 ? 'py-2 md:py-1' : 'py-2.5 md:py-1.5',
-                      isEditing
-                        ? 'bg-[var(--pf-surface-alt)]/70'
-                        : 'hover:bg-[var(--pf-active-bg)]/55',
-                      isFlashing && 'pf-row-just-tagged'
-                    )}
-                  >
-                    {/* Top Row: Merchant + Amount (never shifts when inline grid opens) */}
-                    <div className="flex items-center justify-between gap-2 min-w-0">
-                      <div className="flex items-center gap-1.5 min-w-0 flex-1">
-                        <span className="font-medium text-[15px] md:text-sm text-[var(--pf-ink)] truncate block leading-snug md:leading-tight">
-                          {merchantName}
-                        </span>
-                        {!isH1 && taxInfo.isTaxDeductible && !needsRev && (
-                          <span className="hidden @card-std:inline px-1.5 py-0.5 rounded text-[10px] font-medium bg-[var(--pf-surface-alt)] text-[var(--pf-ink-muted)] border border-[var(--pf-border)] shrink-0">
-                            {taxInfo.schedule}
-                          </span>
-                        )}
-                      </div>
-
-                      <span
-                        className={clsx(
-                          'tabular-nums font-semibold text-[15px] md:text-sm shrink-0 whitespace-nowrap',
-                          isPositive ? 'text-[var(--pf-pos-ink)]' : 'text-[var(--pf-ink)]'
-                        )}
-                      >
-                        {isPositive ? '+' : '-'}$
-                        {Math.abs(Number(tx.amount)).toLocaleString('en-US', {
-                          minimumFractionDigits: 2,
-                          maximumFractionDigits: 2,
-                        })}
-                      </span>
-                    </div>
-
-                    {/* Sub-line: Morphs in-place into InlineCategoryPillRail wrapping grid (M7 smooth height expand) */}
-                    {!isEditing && (
-                      <div className="flex items-center justify-between md:justify-start gap-2 md:gap-1.5 mt-1 md:mt-0.5 min-w-0 overflow-hidden">
-                        <span className="text-xs md:text-[11px] text-[var(--pf-ink-muted)] tabular-nums truncate min-w-0">
-                          {tx.date}
-                          {tx.accountName ? ` · ${tx.accountName}` : ''}
-                        </span>
-                        <button
-                          type="button"
-                          aria-expanded={false}
-                          aria-label={`Change category for ${merchantName}, currently ${displayCat}`}
-                          title="Click to re-tag inline"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            const rowEl = e.currentTarget.closest('[data-allow-vertical-scroll="true"] > div') as HTMLElement | null;
-                            activeEditingRowRef.current = rowEl;
-                            setIsGridExpandedAll(false);
-                            setEditingTxId(txId);
-                            revealRowInScroll(rowEl);
-                          }}
-                          className={clsx(
-                            'inline-flex items-center gap-1.5 md:gap-1 min-h-[30px] px-2.5 py-1 rounded-md text-xs font-medium md:min-h-0 md:px-1.5 md:py-0.5 md:rounded md:text-[10px] border shrink-0 whitespace-nowrap transition-all cursor-pointer hover:border-[var(--pf-border-strong)] hover:brightness-110 active:scale-[0.97]',
-                            catStyle.bg,
-                            catStyle.text,
-                            catStyle.border
-                          )}
-                        >
-                          <span
-                            className="w-2 h-2 md:w-1.5 md:h-1.5 rounded-full shrink-0"
-                            style={{ backgroundColor: catStyle.dot }}
-                          />
-                          <span>{getShortCategoryLabel(displayCat)}</span>
-                        </button>
-                      </div>
-                    )}
-                    <CollapsibleTray
-                      isOpen={isEditing}
-                      onOpenComplete={() => revealRowInScroll(activeEditingRowRef.current)}
-                    >
-                      <InlineCategoryPillRail
-                        tx={tx}
-                        currentCategory={displayCat}
-                        compact={isH1 || isH2}
-                        disabled={isUpdating}
-                        onShowAllChange={setIsGridExpandedAll}
-                        onSelect={(selectedCategory) => {
-                          setIsGridExpandedAll(false);
-                          handleInlineCategorySelect(tx, selectedCategory);
-                        }}
-                        onCancel={() => {
-                          setIsGridExpandedAll(false);
-                          setEditingTxId(null);
-                        }}
-                      />
-                    </CollapsibleTray>
-                  </div>
-                );
-              })}
-            </div>
-
-            {!isH1 && (
-              <div className="mt-1 pt-1 border-t border-[var(--pf-border)] w-full flex items-center justify-between gap-2 text-[11px] text-[var(--pf-ink-muted)] shrink-0 tabular-nums min-w-0">
-                <span className="truncate min-w-0">
-                  {activeTransactions.length}{' '}
-                  {filterNeedsReview
-                    ? 'to review'
-                    : activeTransactions.length === 1
-                      ? 'expense'
-                      : 'expenses'}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setBulkTaggingInitialMode('table');
-                    setIsBulkTaggingOpen(true);
-                  }}
-                  className="group pf-interactive-row text-[var(--pf-pos-ink)] hover:opacity-85 font-medium inline-flex items-center gap-1 shrink-0 whitespace-nowrap cursor-pointer transition-opacity"
-                >
-                  <span>View All</span>
-                  <span className="pf-nudge-diag">
-                    <ExternalLink className="w-3 h-3" />
-                  </span>
-                </button>
-              </div>
-            )}
-          </>
-        )}
-      </div>
-
-      {/* Full Monthly Expense Analysis & Bulk Workbench (opened via Analysis / View All) */}
-      {isBulkTaggingOpen && (
-        <React.Suspense fallback={null}>
-          <MonthlyExpenseTaggingModal
-            isOpen={isBulkTaggingOpen}
-            onClose={() => setIsBulkTaggingOpen(false)}
-            transactions={props.transactions || []}
-            accounts={props.accounts || []}
-            classifications={props.classifications || {}}
-            initialMonth={currentMonthStr}
-            initialMode={bulkTaggingInitialMode}
-            fetchTransactions={(props as any).fetchTransactions}
-            fetchAccounts={(props as any).fetchAccounts}
-          />
-        </React.Suspense>
-      )}
-    </div>
-  );
-};
-
-const SpendCategoryBreakdownCardComponent: React.FC<{
-  props: CardRenderProps;
-  cardHeight: CardHeight;
-  cardWidth: CardSize;
-  padding: string;
-  THEME: any;
-}> = ({ props, cardHeight, cardWidth, padding, THEME }) => {
-  const [isCategoryFilterOpen, setIsCategoryFilterOpen] = React.useState(false);
-  const closeCategoryFilter = React.useCallback(() => setIsCategoryFilterOpen(false), []);
-  const categoryFilterRef = useModalBehavior(isCategoryFilterOpen, closeCategoryFilter);
-  const spendPieContainerRef = React.useRef<HTMLDivElement | null>(null);
-  const {
-    activeId: hoveredCategory,
-    markTouch,
-    handleEnter,
-    handleLeave,
-    handleClick,
-  } = usePieSliceInteraction(spendPieContainerRef);
-  const [isMobileExpanded, setIsMobileExpanded] = React.useState(false);
-  const allAvailableCategories = React.useMemo(() => {
-    return APP_CATEGORIES.filter((c) => c !== 'Transfers' && c !== 'Rental Property Expenses' && c !== 'Investment');
-  }, []);
-  const isH1 = cardHeight === 1;
-  const isH2 = cardHeight === 2;
-  const isH3 = cardHeight === 3;
-  const isH4 = cardHeight === 4;
-  const isWide = cardWidth === 'large';
-  const isMedium = cardWidth === 'medium';
-  const isSmall = cardWidth === 'small';
-  const isMobile = Boolean(props.isMobile ?? (typeof window !== 'undefined' ? window.innerWidth < 768 : false));
-  const hoveredItem = hoveredCategory
-    ? props.spendingData.find((d) => d.name === hoveredCategory)
-    : null;
-  const hoveredIndex = hoveredItem ? props.spendingData.indexOf(hoveredItem) : -1;
-  const hoveredColor = hoveredItem ? getCategoryPieColor(hoveredItem.name, hoveredIndex) : '#10B981';
-  const renderPieSlice = (popPx: number) => (sectorProps: any) => {
-    const isSliceActive = Boolean(hoveredCategory && sectorProps?.name === hoveredCategory);
-    const isDimmed = Boolean(hoveredCategory && !isSliceActive);
-    const baseOuter = Number(sectorProps?.outerRadius) || 0;
-    const baseInner = Number(sectorProps?.innerRadius) || 0;
-    const cx = Number(sectorProps?.cx) || 0;
-    const cy = Number(sectorProps?.cy) || 0;
-    const scaleFactor = popPx <= 3 ? 1.04 : 1.05;
-    const sliceRadius = getPieSliceCornerRadiusPx(
-      baseInner,
-      baseOuter,
-      Number(sectorProps?.startAngle) || 0,
-      Number(sectorProps?.endAngle) || 0
-    );
-    return (
-      <Sector
-        cx={sectorProps.cx}
-        cy={sectorProps.cy}
-        innerRadius={baseInner}
-        outerRadius={baseOuter}
-        startAngle={sectorProps.startAngle}
-        endAngle={sectorProps.endAngle}
-        fill={sectorProps.fill}
-        opacity={isDimmed ? 0.35 : 1}
-        cornerRadius={sliceRadius}
-        stroke={isSliceActive ? 'rgba(255,255,255,0.72)' : 'none'}
-        strokeWidth={isSliceActive ? 1.5 : 0}
-        className="pf-donut-slice"
-        style={{
-          transformOrigin: `${cx}px ${cy}px`,
-          transform: isSliceActive ? `scale(${scaleFactor})` : 'scale(1)',
-          cursor: 'pointer',
-        }}
-      />
-    );
-  };
-  const effectivePadding = padding;
-      return (
-        <div
-          ref={spendPieContainerRef}
-          onTouchStartCapture={markTouch}
-          key="ov_spending_category"
-          className={clsx("w-full h-full flex flex-col select-text min-w-0", effectivePadding)}
-        >
-          {/* Header */}
-          <div className={clsx("flex items-start justify-between gap-x-2 gap-y-1 shrink-0 min-w-0", isH1 ? "mb-1" : "mb-2")}>
-            <div className="min-w-0 flex-1">
-              <div className="h-5 sm:h-6 flex items-center gap-1.5 sm:gap-2 min-w-0">
-                <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] flex items-center justify-center shrink-0">
-                  <PieIcon className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[var(--pf-ink-muted)]" />
-                </div>
-                <h2 className={clsx(CARD_DESIGN_RULES.header.titleClassDefault, 'min-w-0')}>
-                  {props.currentMonthName} Spending by Category
-                </h2>
-                {props.isEditMode && (
-                  <div className="relative inline-block text-left">
-                    <button
-                      onClick={() => setIsCategoryFilterOpen(!isCategoryFilterOpen)}
-                      className={clsx(
-                        "inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg text-[11px] font-medium border transition-all cursor-pointer",
-                        isCategoryFilterOpen
-                          ? "bg-[var(--pf-accent-bg)] border-[var(--pf-tone-blue-border)] text-[var(--pf-accent-ink)]"
-                          : "bg-[var(--pf-surface-alt)]/60 hover:bg-[var(--pf-surface-alt)] border-[var(--pf-border)] text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)]"
-                      )}
-                      title="Select categories to display on the chart"
-                    >
-                      <Filter className="w-3 h-3 text-[var(--pf-accent-ink)]" />
-                      <span>
-                        Categories ({allAvailableCategories.length - (props.spendingHiddenCategories?.length || 0)}/{allAvailableCategories.length})
-                      </span>
-                      <ChevronDown className="w-3 h-3 opacity-60" />
-                    </button>
-
-                    {isCategoryFilterOpen && typeof document !== 'undefined' && createPortal(
-                      <div
-                        ref={categoryFilterRef}
-                        className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4"
-                        onClick={() => setIsCategoryFilterOpen(false)}
-                        role="dialog"
-                        aria-modal="true"
-                        aria-label="Filter Chart Categories"
-                      >
-                        <div
-                          className="w-full max-w-xs bg-[#18181B] border border-[#27272A] rounded-2xl shadow-2xl p-4 flex flex-col gap-2 select-none"
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          <div className="flex items-center justify-between border-b border-[#27272A] pb-2">
-                            <div className="flex items-center gap-1.5">
-                              <Filter className="w-3.5 h-3.5 text-blue-400" />
-                              <span className="text-xs font-semibold text-white">Filter Chart Categories</span>
-                            </div>
-                            <div className="flex items-center gap-2">
-                              <button
-                                onClick={() => {
-                                  (props.spendingHiddenCategories || []).forEach((c) => props.onToggleSpendingCategory?.(c));
-                                }}
-                                className="text-[10px] text-blue-400 hover:underline cursor-pointer"
-                              >
-                                Show All
-                              </button>
-                              <span className="text-[10px] text-zinc-600">·</span>
-                              <button
-                                onClick={() => {
-                                  allAvailableCategories.forEach((c) => {
-                                    if (!props.spendingHiddenCategories?.includes(c)) {
-                                      props.onToggleSpendingCategory?.(c);
-                                    }
-                                  });
-                                }}
-                                className="text-[10px] text-blue-400 hover:underline cursor-pointer"
-                              >
-                                Hide All
-                              </button>
-                              <button
-                                onClick={() => setIsCategoryFilterOpen(false)}
-                                aria-label="Close category filter"
-                                className="text-zinc-400 hover:text-white ml-1"
-                              >
-                                <X className="w-3.5 h-3.5" />
-                              </button>
-                            </div>
-                          </div>
-
-                          <p className="text-[10px] text-zinc-400 px-0.5">
-                            Toggle categories to include or exclude them from the pie chart (e.g. uncheck Taxes to hide anomalies).
-                          </p>
-
-                          <div className="max-h-60 overflow-y-auto space-y-1 pr-1 mt-1 card-scroll-container">
-                            {allAvailableCategories.map((catName) => {
-                              const isShown = !(props.spendingHiddenCategories || []).includes(catName);
-                              const catStyle = getCategoryStyle(catName);
-                              return (
-                                <label
-                                  key={catName}
-                                  className={clsx(
-                                    "flex items-center justify-between p-1.5 rounded-lg border transition-all cursor-pointer text-xs",
-                                    isShown
-                                      ? "bg-[#27272A]/50 border-[#3F3F46]/50 text-white hover:bg-[#27272A]"
-                                      : "bg-[#18181B] border-[#27272A]/40 text-zinc-500 opacity-60 hover:opacity-80"
-                                  )}
-                                >
-                                  <div className="flex items-center gap-2 min-w-0 pr-2">
-                                    <input
-                                      type="checkbox"
-                                      checked={isShown}
-                                      onChange={() => props.onToggleSpendingCategory?.(catName)}
-                                      className="rounded border-[#3F3F46] bg-[#18181B] text-emerald-500 focus:ring-emerald-500/20 cursor-pointer w-3.5 h-3.5"
-                                    />
-                                    <span
-                                      className="w-2 h-2 rounded-full shrink-0"
-                                      style={{ backgroundColor: catStyle?.dot || "#71717A" }}
-                                    />
-                                    <span className="font-medium truncate">
-                                      {getCategoryEmoji(catName)} {catName}
-                                    </span>
-                                  </div>
-                                  <span className={clsx("text-[10px] tabular-nums shrink-0 px-1.5 py-0.5 rounded", isShown ? "bg-emerald-500/10 text-emerald-400" : "bg-zinc-800 text-zinc-500")}>
-                                    {isShown ? "Shown" : "Hidden"}
-                                  </span>
-                                </label>
-                              );
-                            })}
-                          </div>
-                        </div>
-                      </div>,
-                      document.body
-                    )}
-                  </div>
-                )}
-              </div>
-              <p className="text-[11px] @card-std:text-xs mt-1 tabular-nums text-[var(--pf-ink-muted)]">
-                Total Spend:{' '}
-                <span className="font-semibold text-[var(--pf-ink)]">
-                  ${props.totalSpending.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                </span>
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => props.setActiveTab("spending")}
-              className="group pf-interactive-row pf-pressable text-xs text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] flex items-center gap-1 shrink-0 cursor-pointer pt-0.5"
-            >
-              <span className="hidden @card-std:inline">Analysis</span>
-              <span className="pf-nudge-diag">
-                <ExternalLink className="w-3 h-3" />
-              </span>
-            </button>
-          </div>
-
-          {/* Dynamic Content based on Height & Width and Mobile vs Desktop */}
-          {props.spendingData.length === 0 ? (
-            isH1 ? (
-              <div className="flex-1 min-h-0 flex items-center justify-center text-center px-2 py-1 rounded-lg bg-[var(--pf-surface-alt)]/50 border border-[var(--pf-border)] text-[11px] text-[var(--pf-ink-muted)] truncate">
-                <span className="truncate">No categorized spending</span>
-              </div>
-            ) : (
-              <div className="flex-1 min-h-0 flex flex-col items-center justify-center text-center p-3 rounded-xl bg-[var(--pf-surface-alt)]/50 border border-[var(--pf-border)] my-auto text-xs text-[var(--pf-ink-muted)] space-y-1">
-                <span className="text-[var(--pf-ink)] font-medium">No Categorized Spending</span>
-                <span className="text-[11px] text-[var(--pf-ink-muted)] max-w-xs">
-                  No expense transactions recorded for this period. Use the Monthly Expense Tagging Center to review and tag expenses.
-                </span>
-              </div>
-            )
-          ) : isMobile ? (
-            /* MOBILE VIEW: Theme-aware compact H1 bar or Unified Interactive Donut + Hairline Legend (H2–H4) */
-            isH1 ? (
-              <div className="flex flex-col justify-between w-full flex-1 min-h-0 my-auto gap-1.5 min-w-0">
-                <div className="grid grid-cols-2 gap-1.5 w-full overflow-hidden min-w-0">
-                  {props.spendingData.slice(0, 2).map((entry, idx) => {
-                    const pct = props.totalSpending > 0 ? (entry.value / props.totalSpending) * 100 : 0;
-                    return (
-                      <div key={entry.name} className="flex flex-col justify-center bg-[var(--pf-surface-alt)]/60 px-2 py-1 rounded-md border border-[var(--pf-border)] text-xs min-w-0 overflow-hidden">
-                        <div className="flex items-center gap-1.5 min-w-0 w-full">
-                          <span
-                            className="w-1.5 h-1.5 rounded-full shrink-0"
-                            style={{ backgroundColor: getCategoryPieColor(entry.name, idx) }}
-                          />
-                          <span className="text-[var(--pf-ink-sec)] text-[10.5px] truncate font-medium">{entry.name}</span>
-                        </div>
-                        <div className="flex items-center gap-1 mt-0.5 min-w-0">
-                          <span className="font-semibold text-[var(--pf-ink)] text-[11px] whitespace-nowrap tabular-nums truncate">${Math.round(entry.value).toLocaleString()}</span>
-                          <span className="text-[10px] text-[var(--pf-ink-muted)] tabular-nums shrink-0">({pct.toFixed(0)}%)</span>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-
-                <CardSegmentedBar
-                  items={props.spendingData.map((entry, idx) => {
-                    const pct = props.totalSpending > 0 ? (entry.value / props.totalSpending) * 100 : 0;
-                    return {
-                      id: entry.name,
-                      pct,
-                      color: getCategoryPieColor(entry.name, idx),
-                      title: `${entry.name}: $${entry.value} (${pct.toFixed(0)}%)`,
-                      ariaLabel: `${entry.name}: $${entry.value.toLocaleString()} (${pct.toFixed(0)}%)`,
-                    };
-                  })}
-                  size="micro"
-                  hoveredId={hoveredCategory}
-                  onSelect={(name) => handleClick(name)}
-                  ariaLabel="Monthly spending by category"
-                />
-              </div>
-            ) : (() => {
-              const defaultVisibleCount = isH2 ? 4 : isH4 ? 6 : 5;
-              const primaryCategories = props.spendingData.slice(0, defaultVisibleCount);
-              const overflowCategories = props.spendingData.slice(defaultVisibleCount);
-              const hiddenCount = overflowCategories.length;
-              const hoveredPct = hoveredItem && props.totalSpending > 0
-                ? ((hoveredItem.value / props.totalSpending) * 100).toFixed(1)
-                : null;
-              const renderMobileCategoryRow = (entry: { name: string; value: number }, idx: number) => {
-                const color = getCategoryPieColor(entry.name, idx);
-                const pctVal = props.totalSpending > 0 ? Math.round((entry.value / props.totalSpending) * 100) : 0;
-                const isActive = hoveredCategory === entry.name;
-                const isDimmed = hoveredCategory !== null && !isActive;
-                return (
-                  <button
-                    key={entry.name}
-                    type="button"
-                    aria-pressed={isActive}
-                    onMouseEnter={() => handleEnter(entry.name)}
-                    onMouseLeave={handleLeave}
-                    onClick={() => handleClick(entry.name)}
-                    className={clsx(
-                      'w-full flex items-center justify-between gap-2 px-1.5 py-1.5 rounded-md text-left transition-colors cursor-pointer min-w-0',
-                      isActive ? 'bg-[var(--pf-active-bg)]' : 'hover:bg-[var(--pf-surface-alt)]/50',
-                      isDimmed && 'opacity-45'
-                    )}
-                  >
-                    <span className="flex items-center gap-2 min-w-0">
-                      <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: color }} />
-                      <span className="text-xs font-medium text-[var(--pf-ink)] truncate">{entry.name}</span>
-                    </span>
-                    <span className="flex items-center gap-1.5 text-xs tabular-nums shrink-0">
-                      <span className="font-semibold text-[var(--pf-ink)]">
-                        ${Math.round(entry.value).toLocaleString()}
-                      </span>
-                      <span className="text-[11px] text-[var(--pf-ink-muted)] w-8 text-right">
-                        {pctVal}%
-                      </span>
-                    </span>
-                  </button>
-                );
-              };
-
-              return (
-                <div className="flex flex-col w-full gap-2.5 pt-0.5 min-w-0">
-                  {/* Interactive Donut Ring with Center KPI Readout */}
-                  <div className={clsx('w-full relative flex items-center justify-center shrink-0', isH2 ? 'h-[156px]' : 'h-[178px]')}>
-                    <div className="absolute inset-0">
-                      <ResponsiveContainer width="100%" height="100%" debounce={60}>
-                        <PieChart accessibilityLayer={false} margin={{ top: 4, right: 4, bottom: 4, left: 4 }}>
-                          <Pie
-                            data={props.spendingData}
-                            cx="50%"
-                            cy="50%"
-                            innerRadius="66%"
-                            outerRadius="86%"
-                            paddingAngle={props.spendingData.length > 1 ? 2.5 : 0}
-                            dataKey="value"
-                            nameKey="name"
-                            stroke="none"
-                            rootTabIndex={-1}
-                            isAnimationActive={false}
-                            shape={renderPieSlice(4)}
-                            onMouseEnter={(data: any) => handleEnter(data?.name || null)}
-                            onMouseLeave={handleLeave}
-                            onClick={(data: any) => {
-                              const name = data?.name;
-                              if (name) handleClick(String(name));
-                            }}
-                          >
-                            {props.spendingData.map((entry, idx) => (
-                              <Cell
-                                key={`mob-spend-cell-${entry.name}`}
-                                fill={getCategoryPieColor(entry.name, idx)}
-                              />
-                            ))}
-                          </Pie>
-                        </PieChart>
-                      </ResponsiveContainer>
-                    </div>
-                    <div
-                      className={clsx(
-                        'pointer-events-none flex flex-col items-center justify-center text-center px-1',
-                        isH2 ? 'max-w-[84px]' : 'max-w-[96px]'
-                      )}
-                    >
-                      <span
-                        className="pf-donut-center-label font-semibold uppercase truncate max-w-full"
-                        style={{ color: hoveredItem ? hoveredColor : 'var(--pf-ink-muted)' }}
-                      >
-                        {hoveredItem ? hoveredItem.name : 'Total Spend'}
-                      </span>
-                      <span className="pf-donut-center-value font-bold text-[var(--pf-ink)] tabular-nums mt-0.5 truncate max-w-full">
-                        ${Math.round(hoveredItem ? hoveredItem.value : props.totalSpending).toLocaleString()}
-                      </span>
-                      <span className="pf-donut-center-sub text-[var(--pf-ink-sec)] tabular-nums mt-0.5 truncate max-w-full">
-                        {hoveredPct ? `${hoveredPct}% of spend` : `${props.spendingData.length} categories`}
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Clean Theme-Aware Hairline Legend */}
-                  <div className="w-full border-t border-[var(--pf-border)] pt-1.5">
-                    <div className="divide-y divide-[var(--pf-border)]">
-                      {primaryCategories.map((entry, idx) => renderMobileCategoryRow(entry, idx))}
-                    </div>
-                    {hiddenCount > 0 && (
-                      <CollapsibleTray isOpen={isMobileExpanded}>
-                        <div className="divide-y divide-[var(--pf-border)] border-t border-[var(--pf-border)]">
-                          {overflowCategories.map((entry, idx) => renderMobileCategoryRow(entry, defaultVisibleCount + idx))}
-                        </div>
-                      </CollapsibleTray>
-                    )}
-                  </div>
-
-                  {hiddenCount > 0 && (
-                    <button
-                      type="button"
-                      aria-expanded={isMobileExpanded}
-                      onClick={() => setIsMobileExpanded((prev) => !prev)}
-                      className="pf-pressable w-full py-1 text-[11px] font-medium text-[var(--pf-ink-muted)] hover:text-[var(--pf-ink)] transition-colors cursor-pointer inline-flex items-center justify-center gap-1"
-                    >
-                      <span>
-                        {isMobileExpanded
-                          ? 'Show fewer categories'
-                          : `+${hiddenCount} more ${hiddenCount === 1 ? 'category' : 'categories'}`}
-                      </span>
-                      <ChevronDown
-                        className={clsx(
-                          'w-3 h-3 transition-transform duration-150',
-                          isMobileExpanded && 'rotate-180'
-                        )}
-                      />
-                    </button>
-                  )}
-                </div>
-              );
-            })()
-          ) : (
-            /* NON-MOBILE VIEW: Categories on LEFT (Single Column) + Classic Recharts Donut Pie on RIGHT */
-            isH1 ? (
-              <div className="flex flex-row items-center justify-between gap-2 w-full flex-1 min-h-0 my-auto min-w-0">
-                <div className="flex-1 flex flex-col gap-1 min-w-0 overflow-hidden">
-                  {props.spendingData.slice(0, 2).map((entry, idx) => {
-                    const pct = props.totalSpending > 0 ? (entry.value / props.totalSpending) * 100 : 0;
-                    const isHovered = hoveredCategory === entry.name;
-                    return (
-                      <div
-                        key={entry.name}
-                        onMouseEnter={() => handleEnter(entry.name)}
-                        onMouseLeave={handleLeave}
-                        onClick={() => handleClick(entry.name)}
-                        className={clsx(
-                          "flex items-center justify-between px-1.5 py-0.5 rounded-md border text-[11px] min-w-0 gap-1.5 cursor-pointer transition-colors",
-                          isHovered ? "bg-white/[0.08] border-white/20" : "bg-[#18181B] border-[#27272A]"
-                        )}
-                      >
-                        <div className="flex items-center gap-1 min-w-0 flex-1">
-                          <span
-                            className="w-1.5 h-1.5 rounded-full shrink-0"
-                            style={{ backgroundColor: getCategoryPieColor(entry.name, idx) }}
-                          />
-                          <span className="text-[#A1A1AA] text-[10.5px] truncate font-medium">{entry.name}</span>
-                        </div>
-                        <div className="flex items-center gap-1 shrink-0">
-                          <span className="font-semibold text-[#F4F4F5] text-[10.5px] whitespace-nowrap tabular-nums">${Math.round(entry.value).toLocaleString()}</span>
-                          <span className="hidden @card-std:inline text-[10px] text-[#71717A] tabular-nums">({pct.toFixed(0)}%)</span>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-                <div className="w-[54px] @card-std:w-1/3 h-[48px] relative flex items-center justify-center shrink-0">
-                  <ResponsiveContainer width="100%" height="100%" debounce={60}>
-                    <PieChart accessibilityLayer={false} margin={{ top: 4, right: 4, bottom: 4, left: 4 }}>
-                      <Pie
-                        data={props.spendingData}
-                        cx="50%"
-                        cy="50%"
-                        innerRadius="50%"
-                        outerRadius="76%"
-                        paddingAngle={2}
-                        dataKey="value"
-                        nameKey="name"
-                        stroke="none"
-                        rootTabIndex={-1}
-                        isAnimationActive={false}
-                        shape={renderPieSlice(3)}
-                        onMouseEnter={(data: any) => {
-                          if (data && data.name != null) handleEnter(String(data.name));
-                        }}
-                        onMouseLeave={handleLeave}
-                        onClick={(data: any) => {
-                          if (data && data.name != null) handleClick(String(data.name));
-                        }}
-                      >
-                        {props.spendingData.map((entry, index) => (
-                          <Cell
-                            key={`cell-h1-${index}`}
-                            fill={getCategoryPieColor(entry.name, index)}
-                          />
-                        ))}
-                      </Pie>
-                    </PieChart>
-                  </ResponsiveContainer>
-                  <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none text-center">
-                    <span
-                      className="text-[9px] font-bold leading-none tabular-nums"
-                      style={{ color: hoveredItem ? hoveredColor : '#F4F4F5' }}
-                    >
-                      ${Math.round(hoveredItem ? hoveredItem.value : props.totalSpending).toLocaleString()}
-                    </span>
-                  </div>
-                </div>
-              </div>
-            ) : isH2 ? (
-              <div className="w-full flex-1 min-h-0 flex flex-row items-center justify-between gap-3 py-1">
-                {/* Categories on the Left Side - Clean list with hairline dividers */}
-                <div className="w-1/2 h-full flex flex-col justify-center overflow-hidden pr-1.5">
-                  <div className="divide-y divide-white/[0.06] w-full">
-                    {props.spendingData.slice(0, 4).map((entry, idx) => {
-                      const color = getCategoryPieColor(entry.name, idx);
-                      const percentage = props.totalSpending > 0 ? ((entry.value / props.totalSpending) * 100).toFixed(1) : '0';
-                      const isHovered = hoveredCategory === entry.name;
-                      return (
-                        <div
-                          key={entry.name}
-                          onMouseEnter={() => handleEnter(entry.name)}
-                          onMouseLeave={handleLeave}
-                          onClick={() => handleClick(entry.name)}
-                          className={clsx(
-                            "flex items-center justify-between py-2 px-2 rounded-lg transition-colors cursor-pointer text-xs min-w-0 gap-2",
-                            isHovered ? "bg-white/[0.06]" : "hover:bg-white/[0.03]"
-                          )}
-                        >
-                          <div className="flex items-center gap-2 min-w-0 flex-1">
-                            <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: color }} />
-                            <span className="font-medium text-[#F4F4F5] text-xs leading-tight truncate">{entry.name}</span>
-                          </div>
-                          <div className="flex items-center gap-1.5 shrink-0 tabular-nums">
-                            <span className="font-semibold text-xs text-[#F4F4F5] whitespace-nowrap">${entry.value.toLocaleString()}</span>
-                            <span className="text-[11px] text-[#A1A1AA] w-10 text-right">{percentage}%</span>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                {/* Pie graph on the Right Side */}
-                <div className="w-1/2 h-full min-h-[110px] relative flex items-center justify-center shrink-0">
-                  <ResponsiveContainer width="100%" height="100%" debounce={60}>
-                    <PieChart accessibilityLayer={false} margin={{ top: 6, right: 6, bottom: 6, left: 6 }}>
-                      <Pie
-                        data={props.spendingData}
-                        cx="50%"
-                        cy="50%"
-                        innerRadius="58%"
-                        outerRadius="78%"
-                        paddingAngle={2}
-                        dataKey="value"
-                        nameKey="name"
-                        stroke="none"
-                        rootTabIndex={-1}
-                        isAnimationActive={false}
-                        shape={renderPieSlice(5)}
-                        onMouseEnter={(data: any) => {
-                          if (data && data.name != null) handleEnter(String(data.name));
-                        }}
-                        onMouseLeave={handleLeave}
-                        onClick={(data: any) => {
-                          if (data && data.name != null) handleClick(String(data.name));
-                        }}
-                      >
-                        {props.spendingData.map((entry, index) => (
-                          <Cell
-                            key={`cell-h2-${index}`}
-                            fill={getCategoryPieColor(entry.name, index)}
-                          />
-                        ))}
-                      </Pie>
-                    </PieChart>
-                  </ResponsiveContainer>
-                  {/* Center text inside Donut (single always-mounted CurrencyDisplay so hover transitions smoothly without replaying tab roll) */}
-                  <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none text-center px-2">
-                    <div className="flex flex-col items-center justify-center">
-                      {hoveredItem ? (
-                        <span
-                          className="text-[10px] font-semibold uppercase leading-snug px-1 text-center whitespace-normal"
-                          style={{ color: hoveredColor }}
-                        >
-                          {hoveredItem.name}
-                        </span>
-                      ) : (
-                        <span className="text-[10px] text-[#A1A1AA] uppercase tracking-wider font-medium leading-snug whitespace-nowrap">
-                          Total
-                        </span>
-                      )}
-                      <CurrencyDisplay
-                        value={hoveredItem ? hoveredItem.value : Math.round(props.totalSpending)}
-                        showCents={false}
-                        animate
-                        compactLargeOnMobile={false}
-                        className="text-sm font-bold text-[#F4F4F5] my-0.5"
-                      />
-                      {hoveredItem ? (
-                        <span className="text-[10px] text-[#A1A1AA] tabular-nums leading-none whitespace-nowrap">
-                          {props.totalSpending > 0 ? ((hoveredItem.value / props.totalSpending) * 100).toFixed(0) : 0}%
-                        </span>
-                      ) : (
-                        <span className="text-[10px] text-[#71717A] leading-none whitespace-nowrap">
-                          {props.spendingData.length} cats
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              </div>
-            ) : (
-              /* Height 3 & 4: Categories on LEFT (Clean Hairline Rows) + Donut Chart on RIGHT */
-              <div className="w-full flex-1 min-h-0 flex flex-row items-center justify-between gap-4 py-1">
-                <div className="w-1/2 h-full min-h-0 overflow-hidden pr-1.5 flex flex-col justify-center divide-y divide-white/[0.06] py-1">
-                  {props.spendingData.slice(0, isH4 ? 7 : 5).map((entry, idx) => {
-                      const color = getCategoryPieColor(entry.name, idx);
-                      const percentage = props.totalSpending > 0 ? ((entry.value / props.totalSpending) * 100).toFixed(1) : '0';
-                      const isHovered = hoveredCategory === entry.name;
-                      return (
-                        <div
-                          key={entry.name}
-                          onMouseEnter={() => handleEnter(entry.name)}
-                          onMouseLeave={handleLeave}
-                          onClick={() => handleClick(entry.name)}
-                          className={clsx(
-                            "flex items-center justify-between py-2.5 px-2 rounded-lg transition-colors cursor-pointer min-w-0 gap-2",
-                            isHovered
-                              ? "bg-white/[0.06]"
-                              : "hover:bg-white/[0.03]"
-                          )}
-                        >
-                          <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                            <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: color }} />
-                            <span className="font-medium text-[#F4F4F5] text-xs sm:text-sm leading-snug truncate">{entry.name}</span>
-                          </div>
-                          <div className="flex items-center gap-2 shrink-0 text-xs tabular-nums">
-                            <span className="font-semibold text-xs sm:text-sm text-[#F4F4F5] whitespace-nowrap">${entry.value.toLocaleString()}</span>
-                            <span className="text-xs text-[#A1A1AA] w-11 text-right">{percentage}%</span>
-                          </div>
-                        </div>
-                      );
-                    })}
-                </div>
-
-                {/* Pie Chart on the Right Side */}
-                <div className="w-1/2 h-full min-h-[160px] sm:min-h-[200px] relative flex items-center justify-center shrink-0">
-                  <ResponsiveContainer width="100%" height="100%" debounce={60}>
-                    <PieChart accessibilityLayer={false} margin={{ top: 8, right: 8, bottom: 8, left: 8 }}>
-                      <Pie
-                        data={props.spendingData}
-                        cx="50%"
-                        cy="50%"
-                        innerRadius="58%"
-                        outerRadius="78%"
-                        paddingAngle={2.5}
-                        dataKey="value"
-                        nameKey="name"
-                        stroke="none"
-                        rootTabIndex={-1}
-                        isAnimationActive={false}
-                        shape={renderPieSlice(6)}
-                        onMouseEnter={(data: any) => {
-                          if (data && data.name != null) handleEnter(String(data.name));
-                        }}
-                        onMouseLeave={handleLeave}
-                        onClick={(data: any) => {
-                          if (data && data.name != null) handleClick(String(data.name));
-                        }}
-                      >
-                        {props.spendingData.map((entry, index) => (
-                          <Cell
-                            key={`cell-${index}`}
-                            fill={getCategoryPieColor(entry.name, index)}
-                          />
-                        ))}
-                      </Pie>
-                    </PieChart>
-                  </ResponsiveContainer>
-
-                  {/* Center text inside Donut (single always-mounted CurrencyDisplay) */}
-                  <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none text-center px-2">
-                    <div className="flex flex-col items-center justify-center">
-                      {hoveredItem ? (
-                        <span
-                          className={clsx(
-                            "pf-donut-center-label font-semibold uppercase tracking-wider leading-snug px-1 text-center whitespace-normal",
-                            isH4 ? "text-xs sm:text-sm" : "text-[10px] sm:text-xs"
-                          )}
-                          style={{ color: hoveredColor }}
-                        >
-                          {hoveredItem.name}
-                        </span>
-                      ) : (
-                        <span className={clsx(
-                          "pf-donut-center-label text-[#A1A1AA] uppercase tracking-wider font-medium leading-snug whitespace-nowrap",
-                          isH4 ? "text-xs sm:text-sm" : "text-[10px] sm:text-xs"
-                        )}>
-                          {props.currentMonthName || 'Monthly'} Total
-                        </span>
-                      )}
-                      <CurrencyDisplay
-                        value={hoveredItem ? hoveredItem.value : Math.round(props.totalSpending)}
-                        showCents={false}
-                        secondary
-                        animate
-                        compactLargeOnMobile={false}
-                        className={clsx(
-                          "font-bold text-[#F4F4F5] tracking-tight my-1",
-                          isH4
-                            ? (isWide ? "text-2xl sm:text-3xl" : "text-xl sm:text-2xl")
-                            : (isWide ? "text-xl sm:text-2xl" : "text-lg sm:text-xl")
-                        )}
-                      />
-                      {hoveredItem ? (
-                        <span
-                          className={clsx(
-                            "pf-donut-center-sub font-medium px-2 py-0.5 rounded-full border leading-tight whitespace-nowrap",
-                            isH4 ? "text-xs" : "text-[10px]"
-                          )}
-                          style={{
-                            color: hoveredColor,
-                            borderColor: `${hoveredColor}40`,
-                            backgroundColor: `${hoveredColor}15`
-                          }}
-                        >
-                          {props.totalSpending > 0 ? ((hoveredItem.value / props.totalSpending) * 100).toFixed(1) : 0}% of spend
-                        </span>
-                      ) : (
-                        <span className={clsx(
-                          "pf-donut-center-sub text-[#71717A] font-medium leading-tight whitespace-nowrap",
-                          isH4 ? "text-xs" : "text-[10px]"
-                        )}>
-                          {props.spendingData.length} Categories
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              </div>
-            )
-          )}
-        </div>
-      );
-};
-
 export interface CardRegistryComputedMetrics {
   accountsList: any[];
   hasLiveAccounts: boolean;
@@ -2760,272 +468,6 @@ export interface CardRegistryComputedMetrics {
   realInflow: number;
   realSpending: number;
 }
-
-interface PayrollEarnerChartDatum {
-  month: string;
-  fullLabel: string;
-  amount: number;
-}
-
-const PayrollEarnerInflowsCard: React.FC<{
-  cardId: string;
-  cardTitle: string;
-  orgName: string;
-  earnerName: string;
-  isPrimary: boolean;
-  themeColor: string;
-  badgeClass: string;
-  textAccent: string;
-  padding: string;
-  amountOffset: string;
-  heroSizeClass: string;
-  isH1: boolean;
-  isH2: boolean;
-  monthlyAvg: number;
-  ytdAmount: number;
-  chartData: PayrollEarnerChartDatum[];
-  salaryYAxisFormatter: (value: number) => string;
-  recentTxDate: string | null;
-  isEditMode?: boolean;
-}> = ({
-  cardId,
-  cardTitle,
-  orgName,
-  earnerName,
-  isPrimary,
-  themeColor: _themeColor,
-  badgeClass,
-  textAccent,
-  padding,
-  amountOffset,
-  heroSizeClass,
-  isH1,
-  isH2,
-  monthlyAvg,
-  ytdAmount,
-  chartData,
-  salaryYAxisFormatter,
-  recentTxDate,
-  isEditMode = false,
-}) => {
-  const defaultColorId = isPrimary ? 'emerald' : 'purple';
-  const { cssColor: resolvedThemeColor } = useChartColor(cardId, defaultColorId);
-  const [hoveredIdx, setHoveredIdx] = React.useState<number | null>(null);
-  const [pinnedIdx, setPinnedIdx] = React.useState<number | null>(null);
-
-  const activeIdx = hoveredIdx !== null ? hoveredIdx : pinnedIdx;
-  const activeDatum =
-    activeIdx !== null && activeIdx >= 0 && activeIdx < chartData.length
-      ? chartData[activeIdx]
-      : null;
-
-  const pillBg = isPrimary ? 'var(--pf-owner-primary-bg)' : 'var(--pf-owner-partner-bg)';
-  const pillInk = isPrimary ? 'var(--pf-owner-primary-ink)' : 'var(--pf-owner-partner-ink)';
-
-  const handleChartMouseMove = React.useCallback((state: any) => {
-    const idx = state?.activeTooltipIndex;
-    if (typeof idx === 'number' && Number.isFinite(idx) && idx >= 0 && idx < chartData.length) {
-      setHoveredIdx(idx);
-    }
-  }, [chartData.length]);
-
-  const handleChartMouseLeave = React.useCallback(() => {
-    setHoveredIdx(null);
-  }, []);
-
-  const handleBarClick = React.useCallback((_data: any, idx: number) => {
-    if (typeof idx !== 'number') return;
-    setPinnedIdx((prev) => (prev === idx ? null : idx));
-  }, []);
-
-  return (
-    <div key={cardId} className={clsx("w-full h-full flex flex-col select-text min-w-0", padding)}>
-      {/* Band 1: Single-line Header */}
-      <div className="h-5 sm:h-6 flex items-center justify-between gap-1.5 sm:gap-2 shrink-0 min-w-0">
-        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1">
-          <CardIconBadge height={isH1 ? 1 : 2}>
-            <Briefcase className="w-3.5 h-3.5" />
-          </CardIconBadge>
-          <h2 className={getCardHeaderTitleClass(isH1 ? 1 : 2)}>
-            {cardTitle}
-          </h2>
-          {isEditMode && !isH1 && (
-            <ChartColorPicker
-              cardId={cardId}
-              defaultColorId={defaultColorId}
-              label={cardTitle}
-              compact
-            />
-          )}
-        </div>
-        <span className={clsx("hidden @card-std:inline-block text-[10px] font-medium px-2 py-0.5 rounded-full border shrink-0 whitespace-nowrap", badgeClass)}>
-          {orgName}
-        </span>
-      </div>
-
-      {/* Band 2: Hero Salary & Live Inline Header Scrub Readout (Option A — zero floating tooltip overlap) */}
-      <div
-        data-chart-delta-placement={CARD_DESIGN_RULES.areaChart.deltaPlacement}
-        className={clsx(amountOffset, "flex items-baseline justify-start flex-wrap min-w-0 shrink-0", CARD_DESIGN_RULES.areaChart.deltaGapClass)}
-      >
-        <div className="inline-flex items-baseline min-w-0">
-          {activeDatum ? (
-            <CurrencyDisplay
-              value={activeDatum.amount}
-              showSign="always"
-              showCents={false}
-              animate={false}
-              compactLargeOnMobile={false}
-              className={clsx(heroSizeClass, "font-semibold text-[var(--pf-ink)]")}
-            />
-          ) : (
-            <>
-              <CurrencyDisplay
-                value={monthlyAvg}
-                showSign="always"
-                animate
-                compactLargeOnMobile={false}
-                className={clsx(heroSizeClass, "font-semibold text-[var(--pf-ink)]")}
-              />
-              <span className="text-[11px] sm:text-xs font-normal text-[var(--pf-ink-muted)] ml-0.5 shrink-0">/mo</span>
-            </>
-          )}
-        </div>
-
-        {activeDatum ? (
-          <span
-            className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] sm:text-xs font-semibold tabular-nums shrink-0 whitespace-nowrap transition-opacity duration-150 self-center"
-            style={{ backgroundColor: pillBg, color: pillInk }}
-          >
-            <span
-              className="w-1.5 h-1.5 rounded-full shrink-0"
-              style={{ backgroundColor: resolvedThemeColor }}
-            />
-            {activeDatum.fullLabel}
-          </span>
-        ) : (
-          <span className={clsx("hidden @card-std:inline text-[11px] sm:text-xs font-medium tabular-nums truncate shrink-0 leading-none", textAccent)}>
-            +${ytdAmount.toLocaleString(undefined, { maximumFractionDigits: 0 })} YTD
-          </span>
-        )}
-      </div>
-
-      {/* Band 3: Graphical Inflow Trend (Zero floating tooltip — scrubs cleanly into Band 2) */}
-      {!isH1 && (
-        <div
-          className={clsx("w-full md:h-auto md:flex-1 relative min-w-0", isH2 ? "h-[110px] md:min-h-[48px] my-1" : "h-[150px] md:min-h-[65px] my-2")}
-          onMouseLeave={handleChartMouseLeave}
-        >
-          <ResponsiveContainer width="100%" height="100%" debounce={60}>
-            <BarChart
-              data={chartData}
-              margin={{ top: 6, right: 6, left: 0, bottom: 0 }}
-              onMouseMove={handleChartMouseMove}
-              onMouseLeave={handleChartMouseLeave}
-            >
-              <CartesianGrid {...UNIFIED_CHART_GRID_PROPS} />
-              <XAxis
-                dataKey="month"
-                stroke="var(--pf-border)"
-                axisLine={false}
-                tickLine={false}
-                tick={(tickProps: any) => {
-                  const { x, y, payload, index } = tickProps;
-                  const isTickActive = activeIdx === index;
-                  return (
-                    <text
-                      x={x}
-                      y={y + 11}
-                      textAnchor="middle"
-                      fontSize={10}
-                      fontWeight={isTickActive ? 600 : 400}
-                      fill={isTickActive ? 'var(--pf-ink)' : 'var(--pf-ink-muted)'}
-                    >
-                      {payload?.value}
-                    </text>
-                  );
-                }}
-              />
-              <YAxis
-                width={42}
-                tickCount={4}
-                stroke="var(--pf-border)"
-                tick={{ fill: 'var(--pf-ink-muted)', fontSize: 9 }}
-                tickFormatter={salaryYAxisFormatter}
-                axisLine={false}
-                tickLine={false}
-              />
-              {/* Silent tooltip keeps Recharts column hit-tracking active without rendering any floating box over the cursor */}
-              <Tooltip
-                cursor={false}
-                content={() => null}
-                wrapperStyle={{ display: 'none', pointerEvents: 'none' }}
-              />
-              <Bar
-                dataKey="amount"
-                name={`${earnerName} Inflow`}
-                fill={resolvedThemeColor}
-                radius={UNIFIED_BAR_RADIUS_TUPLE}
-                isAnimationActive={false}
-                onClick={handleBarClick}
-              >
-                {chartData.map((entry, idx) => {
-                  const isBarActive = activeIdx === idx;
-                  const isDimmed = activeIdx !== null && !isBarActive;
-                  return (
-                    <Cell
-                      key={`${cardId}_bar_${entry.month}_${idx}`}
-                      fill={resolvedThemeColor}
-                      fillOpacity={isDimmed ? 0.34 : 1}
-                      stroke={isBarActive ? 'var(--pf-bar-active-stroke)' : 'none'}
-                      strokeWidth={isBarActive ? 1 : 0}
-                      style={{
-                        cursor: 'pointer',
-                        transition: 'fill-opacity 140ms var(--pf-ease-expressive)',
-                      }}
-                      onMouseEnter={() => setHoveredIdx(idx)}
-                    />
-                  );
-                })}
-              </Bar>
-            </BarChart>
-          </ResponsiveContainer>
-        </div>
-      )}
-
-      {/* Band 4: Footer Metrics */}
-      {isH1 ? (
-        <div className="mt-auto pt-0.5 text-[10.5px] sm:text-[11px] leading-tight text-[var(--pf-ink-muted)] flex items-center justify-between gap-2 shrink-0 min-w-0">
-          <span className="truncate">{orgName} Direct Deposit</span>
-          <span className="hidden @card-std:inline font-medium text-[var(--pf-ink-sec)] shrink-0 whitespace-nowrap">Bi-weekly</span>
-        </div>
-      ) : (
-        <CardMetricStrip
-          className="mt-auto shrink-0"
-          columns={3}
-          compact
-          items={[
-            {
-              label: 'Schedule',
-              value: 'Bi-weekly',
-              valueClassName: 'text-zinc-300',
-            },
-            {
-              label: 'Annual',
-              value: `+$${Math.round(monthlyAvg * 12).toLocaleString()}`,
-              valueClassName: textAccent,
-            },
-            {
-              label: 'Last',
-              value: recentTxDate ? recentTxDate.slice(5) : '24x/yr',
-              valueClassName: 'text-zinc-300',
-            },
-          ]}
-        />
-      )}
-    </div>
-  );
-};
 
 export function computeCardRegistryMetrics(props: CardRenderProps): CardRegistryComputedMetrics {
   const accountsList = props.accounts || [];
@@ -3190,21 +632,42 @@ export function renderCardComponent(
   const amountOffset = getKpiAmountOffsetClass(props.layoutDensity);
   const heroSizeClass = getKpiHeroSizeClass(cardHeight);
 
-  const getSnapshotsWithOffset = (targetAccounts: any[], extraOffset = 0) => {
+  const getSnapshotsWithOffset = (targetAccounts: any[], extraOffset = 0, signLiabilities = false) => {
     const snaps = props.accountSnapshots || [];
     const snapIdSet = new Set(snaps.map((s: any) => String(s.accountId)));
-    const snapshottedIds: string[] = [];
+    const liabilityIdSet = new Set<string>();
+    const getSignedBal = (a: any) => {
+      const raw = Number(a.balance) || 0;
+      if (signLiabilities && isLiabilityAccount(a, classifications)) {
+        return -Math.abs(raw);
+      }
+      return raw;
+    };
+    const snapshottedAccounts: any[] = [];
     let unsnapshottedSum = 0;
     for (const a of targetAccounts) {
       const idStr = String(a.id);
+      if (signLiabilities && isLiabilityAccount(a, classifications)) {
+        liabilityIdSet.add(idStr);
+      }
       if (snapIdSet.has(idStr)) {
-        snapshottedIds.push(idStr);
+        snapshottedAccounts.push(a);
       } else {
-        unsnapshottedSum += Number(a.balance) || 0;
+        unsnapshottedSum += getSignedBal(a);
       }
     }
+    const normalizedSnaps =
+      signLiabilities && liabilityIdSet.size > 0
+        ? snaps.map((s: any) =>
+            liabilityIdSet.has(String(s.accountId))
+              ? { ...s, balance: -Math.abs(Number(s.balance) || 0) }
+              : s
+          )
+        : snaps;
+    const snapshottedIds = snapshottedAccounts.map((a) => String(a.id));
+    const fallbackMap = buildAccountFallbackMap(snapshottedAccounts, getSignedBal);
     return {
-      snapshots: aggregateAccountSnapshots(snapshottedIds, snaps),
+      snapshots: aggregateAccountSnapshots(snapshottedIds, normalizedSnaps, fallbackMap),
       baselineOffset: extraOffset + unsnapshottedSum,
     };
   };
@@ -3226,11 +689,13 @@ export function renderCardComponent(
         if (!isLiabilityAccount(a, classifications)) return false;
         const t = (a.type || '').toLowerCase();
         const n = (a.name || '').toLowerCase();
-        return !(t.includes('loan') || t.includes('mortgage') || n.includes('loan') || n.includes('mortgage'));
+        const resolvedCat = getAccountCategory(a, classifications);
+        return !(t.includes('loan') || t.includes('mortgage') || n.includes('loan') || n.includes('mortgage') || resolvedCat === 'loan_debt');
       });
       const { snapshots: nwSnapshots, baselineOffset: nwBaselineOffset } = getSnapshotsWithOffset(
         nwBankAccounts,
-        rentalEquityOffset
+        rentalEquityOffset,
+        true
       );
       const nwCashCreditAccs = nwBankAccounts.filter((a: any) => {
         const cat = getAccountCategory(a, classifications);
@@ -3254,24 +719,38 @@ export function renderCardComponent(
         return `${s}$${Math.round(a).toLocaleString('en-US')}`;
       };
 
-      const rawBuckets = [
+      const sortedBuckets = [
         { id: 'nw_ret', name: 'Retirement', amount: props.retirementTotalBalance || retirementTotal, dotColor: 'var(--pf-pos)' },
         { id: 'nw_inv', name: 'Investments', amount: investTotal, dotColor: 'var(--pf-accent)' },
         { id: 'nw_cash', name: 'Liquid Cash', amount: realLiquidCash, dotColor: 'var(--pf-ochre)' },
         ...(rentalTotal > 0 ? [{ id: 'nw_rent', name: 'Rental Real Estate', amount: rentalTotal, dotColor: 'var(--pf-ink-muted)' }] : []),
       ]
         .filter((b) => b.amount > 0)
-        .sort((a, b) => b.amount - a.amount)
-        .map((b) => ({
-          ...b,
-          sharePct: assetsVal > 0 ? (b.amount / assetsVal) * 100 : undefined,
-        }));
+        .sort((a, b) => b.amount - a.amount);
+
+      const bucketSum = sortedBuckets.reduce((s, b) => s + b.amount, 0);
+      const rawPcts = sortedBuckets.map((b) => (bucketSum > 0 ? (b.amount / bucketSum) * 100 : 0));
+      const flooredPcts = rawPcts.map((p) => Math.floor(p));
+      let remPct = bucketSum > 0 ? 100 - flooredPcts.reduce((s, p) => s + p, 0) : 0;
+      const fracOrder = rawPcts
+        .map((p, i) => ({ i, frac: p - flooredPcts[i] }))
+        .sort((a, b) => b.frac - a.frac);
+      for (let k = 0; k < fracOrder.length && remPct > 0; k++) {
+        flooredPcts[fracOrder[k].i] += 1;
+        remPct -= 1;
+      }
+
+      const rawBuckets = sortedBuckets.map((b, idx) => ({
+        ...b,
+        sharePct: bucketSum > 0 ? flooredPcts[idx] : undefined,
+      }));
 
       return (
         <WealthStatTelemetryCard
           key="ov_stat_networth"
           cardId="ov_stat_networth"
           title={getTitle('ov_stat_networth', 'Net Worth')}
+          pieCenterLabel={getTitle('ov_stat_networth', 'Net Worth') === 'Net Worth' ? 'Gross Assets' : undefined}
           icon={<Wallet className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[var(--pf-ink-muted)]" />}
           value={netWorthVal}
           cardHeight={cardHeight}
@@ -4516,6 +1995,8 @@ export function renderCardComponent(
           setSpendingTimeframe={props.setSpendingTimeframe}
           spendingHistoryProfile={props.spendingHistoryProfile}
           transactions={props.transactions}
+          accounts={props.accounts}
+          classifications={classifications}
         />
       );
     }
@@ -5147,6 +2628,7 @@ export function renderCardComponent(
           THEME={THEME}
           accounts={props.accounts}
           transactions={props.transactions}
+          classifications={classifications}
           isSimpleFinConnected={props.isSimpleFinConnected}
           totalSpending={props.totalSpending}
         />
@@ -5162,6 +2644,7 @@ export function renderCardComponent(
           THEME={THEME}
           accounts={props.accounts}
           transactions={props.transactions}
+          classifications={classifications}
           isSimpleFinConnected={props.isSimpleFinConnected}
           totalSpending={props.totalSpending}
           isEditMode={props.isEditMode}
@@ -5178,6 +2661,7 @@ export function renderCardComponent(
           THEME={THEME}
           accounts={props.accounts}
           transactions={props.transactions}
+          classifications={classifications}
           isSimpleFinConnected={props.isSimpleFinConnected}
           totalSpending={props.totalSpending}
         />
@@ -5193,6 +2677,7 @@ export function renderCardComponent(
           THEME={THEME}
           accounts={props.accounts}
           transactions={props.transactions}
+          classifications={classifications}
           isSimpleFinConnected={props.isSimpleFinConnected}
         />
       );
@@ -5207,6 +2692,7 @@ export function renderCardComponent(
           THEME={THEME}
           accounts={props.accounts}
           transactions={props.transactions}
+          classifications={classifications}
           isSimpleFinConnected={props.isSimpleFinConnected}
           totalSpending={props.totalSpending}
           computedNetWorth={computedNetWorth}
@@ -5215,13 +2701,13 @@ export function renderCardComponent(
 
     // Net Worth Cards
     case 'nw_debt_payoff_snowball':
-      return <DebtPayoffSnowballCard key="nw_debt_payoff_snowball" cardHeight={cardHeight} cardWidth={cardWidth} layoutDensity={props.layoutDensity} THEME={THEME} accounts={props.accounts} />;
+      return <DebtPayoffSnowballCard key="nw_debt_payoff_snowball" cardHeight={cardHeight} cardWidth={cardWidth} layoutDensity={props.layoutDensity} THEME={THEME} accounts={props.accounts} classifications={classifications} />;
 
     case 'nw_liquid_vs_illiquid_ratio':
-      return <LiquidVsIlliquidRatioCard key="nw_liquid_vs_illiquid_ratio" cardHeight={cardHeight} cardWidth={cardWidth} layoutDensity={props.layoutDensity} THEME={THEME} accounts={props.accounts} />;
+      return <LiquidVsIlliquidRatioCard key="nw_liquid_vs_illiquid_ratio" cardHeight={cardHeight} cardWidth={cardWidth} layoutDensity={props.layoutDensity} THEME={THEME} accounts={props.accounts} classifications={classifications} />;
 
     case 'nw_net_worth_velocity':
-      return <NetWorthVelocityCard key="nw_net_worth_velocity" cardHeight={cardHeight} cardWidth={cardWidth} layoutDensity={props.layoutDensity} THEME={THEME} accounts={props.accounts} transactions={props.transactions} />;
+      return <NetWorthVelocityCard key="nw_net_worth_velocity" cardHeight={cardHeight} cardWidth={cardWidth} layoutDensity={props.layoutDensity} THEME={THEME} accounts={props.accounts} transactions={props.transactions} classifications={classifications} />;
 
     // Cash Cards
     case 'cash_runway_emergency_fund':
@@ -5229,13 +2715,13 @@ export function renderCardComponent(
       return <EmergencyRunwayCard key="cash_runway_emergency_fund" cardHeight={cardHeight} cardWidth={cardWidth} layoutDensity={props.layoutDensity} THEME={THEME} accounts={props.accounts} transactions={props.transactions} classifications={classifications} isSimpleFinConnected={isSimpleFinConnected} isEditMode={props.isEditMode} />;
 
     case 'cash_burn_breakdown_detail':
-      return <CashBurnBreakdownDetailCard key="cash_burn_breakdown_detail" cardHeight={cardHeight} cardWidth={cardWidth} layoutDensity={props.layoutDensity} THEME={THEME} accounts={props.accounts} transactions={props.transactions} isSimpleFinConnected={isSimpleFinConnected} setActiveTab={props.setActiveTab} />;
+      return <CashBurnBreakdownDetailCard key="cash_burn_breakdown_detail" cardHeight={cardHeight} cardWidth={cardWidth} layoutDensity={props.layoutDensity} THEME={THEME} accounts={props.accounts} transactions={props.transactions} classifications={classifications} isSimpleFinConnected={isSimpleFinConnected} setActiveTab={props.setActiveTab} />;
 
     case 'cash_inflow_vs_burn_mini':
-      return <NetCashVelocityCard key="cash_inflow_vs_burn_mini" cardHeight={cardHeight} cardWidth={cardWidth} layoutDensity={props.layoutDensity} THEME={THEME} accounts={props.accounts} transactions={props.transactions} isSimpleFinConnected={isSimpleFinConnected} />;
+      return <NetCashVelocityCard key="cash_inflow_vs_burn_mini" cardHeight={cardHeight} cardWidth={cardWidth} layoutDensity={props.layoutDensity} THEME={THEME} accounts={props.accounts} transactions={props.transactions} classifications={classifications} isSimpleFinConnected={isSimpleFinConnected} />;
 
     case 'cash_hysa_yield_calculator':
-      return <HysaYieldCalculatorCard key="cash_hysa_yield_calculator" cardHeight={cardHeight} cardWidth={cardWidth} layoutDensity={props.layoutDensity} THEME={THEME} accounts={props.accounts} />;
+      return <HysaYieldCalculatorCard key="cash_hysa_yield_calculator" cardHeight={cardHeight} cardWidth={cardWidth} layoutDensity={props.layoutDensity} THEME={THEME} accounts={props.accounts} classifications={classifications} />;
 
     // Investments Cards
     case 'inv_asset_allocation_targets':
@@ -5248,6 +2734,7 @@ export function renderCardComponent(
           THEME={THEME}
           accounts={props.accounts}
           transactions={props.transactions}
+          classifications={classifications}
           isSimpleFinConnected={props.isSimpleFinConnected}
         />
       );
@@ -5262,6 +2749,7 @@ export function renderCardComponent(
           THEME={THEME}
           accounts={props.accounts}
           transactions={props.transactions}
+          classifications={classifications}
           isSimpleFinConnected={props.isSimpleFinConnected}
           isEditMode={props.isEditMode}
         />
@@ -5277,6 +2765,7 @@ export function renderCardComponent(
           THEME={THEME}
           accounts={props.accounts}
           transactions={props.transactions}
+          classifications={classifications}
           isSimpleFinConnected={props.isSimpleFinConnected}
         />
       );
@@ -5350,6 +2839,7 @@ export function renderCardComponent(
           THEME={THEME}
           accounts={props.accounts}
           transactions={props.transactions}
+          classifications={classifications}
           isSimpleFinConnected={props.isSimpleFinConnected}
           totalSpending={props.totalSpending}
         />
@@ -5365,6 +2855,7 @@ export function renderCardComponent(
           THEME={THEME}
           accounts={props.accounts}
           transactions={props.transactions}
+          classifications={classifications}
           isSimpleFinConnected={props.isSimpleFinConnected}
           totalSpending={props.totalSpending}
         />
@@ -5380,6 +2871,7 @@ export function renderCardComponent(
           THEME={THEME}
           accounts={props.accounts}
           transactions={props.transactions}
+          classifications={classifications}
           isSimpleFinConnected={props.isSimpleFinConnected}
           totalSpending={props.totalSpending}
         />
@@ -5395,6 +2887,7 @@ export function renderCardComponent(
           THEME={THEME}
           accounts={props.accounts}
           transactions={props.transactions}
+          classifications={classifications}
           isSimpleFinConnected={props.isSimpleFinConnected}
           totalSpending={props.totalSpending}
         />
@@ -5410,6 +2903,7 @@ export function renderCardComponent(
           THEME={THEME}
           accounts={props.accounts}
           transactions={props.transactions}
+          classifications={classifications}
           isSimpleFinConnected={props.isSimpleFinConnected}
           totalSpending={props.totalSpending}
         />
@@ -5425,6 +2919,7 @@ export function renderCardComponent(
           THEME={THEME}
           accounts={props.accounts}
           transactions={props.transactions}
+          classifications={classifications}
           isSimpleFinConnected={props.isSimpleFinConnected}
           totalSpending={props.totalSpending}
         />
@@ -5440,6 +2935,7 @@ export function renderCardComponent(
           THEME={THEME}
           accounts={props.accounts}
           transactions={props.transactions}
+          classifications={classifications}
           isSimpleFinConnected={props.isSimpleFinConnected}
           totalSpending={props.totalSpending}
         />
@@ -5456,6 +2952,7 @@ export function renderCardComponent(
           THEME={THEME}
           accounts={props.accounts}
           transactions={props.transactions}
+          classifications={classifications}
           isSimpleFinConnected={props.isSimpleFinConnected}
         />
       );
@@ -5486,6 +2983,7 @@ export function renderCardComponent(
           THEME={THEME}
           accounts={props.accounts}
           transactions={props.transactions}
+          classifications={classifications}
           isSimpleFinConnected={props.isSimpleFinConnected}
         />
       );
@@ -5765,6 +3263,7 @@ export function renderCardComponent(
         ownership,
         isSimpleFinConnected,
         isMobile,
+        isEditMode: props.isEditMode,
       };
       switch (cardId) {
         case 'ov_stat_zakat':
@@ -5826,6 +3325,7 @@ export function renderCardComponent(
         onOpenAssumptions: props.onOpenGoalsAssumptionsModal || (() => {}),
         onLoadSamplePlan: props.onLoadSampleGoalsPlan,
         onJumpToGoalsTab: () => props.setActiveTab('goals'),
+        isEditMode: props.isEditMode,
       };
       switch (cardId) {
         case 'goals_stat_monthly_surplus':

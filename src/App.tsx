@@ -1,7 +1,7 @@
-import React, { useState, useEffect, useCallback, useMemo, useRef, useTransition, useDeferredValue, startTransition, Suspense, lazy } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef, useTransition, useDeferredValue, startTransition, Suspense, lazy } from 'react';
 import { flushSync } from 'react-dom';
 import { MotionConfig, AnimatePresence, motion } from 'framer-motion';
-import { ShieldCheck, Layers, Sliders, Settings, RefreshCw, Download } from 'lucide-react';
+import { ShieldCheck, Layers, Sliders, Settings, RefreshCw, Download, Sparkles, Eye, EyeOff, AlertTriangle } from 'lucide-react';
 import clsx from 'clsx';
 import { format, formatDistanceToNow } from 'date-fns';
 import {
@@ -11,7 +11,7 @@ import {
   SPRING_SNAPPY,
   EXIT_FAST,
 } from './lib/motionConfig';
-import { LayoutConfig, loadLayoutConfig, saveLayoutConfig, flushPendingLayoutSave, parseLayoutConfigObject, hasPersistedLayoutConfig } from './layoutConfig';
+import { LayoutConfig, DisplayDensity, normalizeDensity, loadLayoutConfig, saveLayoutConfig, flushPendingLayoutSave, parseLayoutConfigObject, hasPersistedLayoutConfig } from './layoutConfig';
 import { CardRenderProps } from './components/CardRegistry';
 import type { LearnedCategoryRule } from './components/modals/MonthlyExpenseTaggingModal';
 import { TabCardRenderer, LayoutConfigUpdater } from './components/TabCardRenderer';
@@ -23,11 +23,13 @@ import { ToastBanner, ToastItem } from './components/ToastBanner';
 import { MobileBottomNav } from './components/MobileBottomNav';
 import { MobilePullToRefresh } from './components/MobilePullToRefresh';
 import type { PullRefreshResult } from './hooks/usePullToRefresh';
+import { hasOpenModal } from './hooks/useModalBehavior';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { AccountDetailDrawer } from './components/AccountDetailDrawer';
 import { DesktopSidebar, SidebarTabBalanceMap } from './components/DesktopSidebar';
 import { formatCompactBalance } from './components/CurrencyDisplay';
 import { ThemeModeIcon } from './components/MotionPrimitives';
+import { SegmentedPillControl } from './components/SegmentedPillControl';
 
 const AccountsModal = lazy(() =>
   import('./components/AccountsModal').then((m) => ({ default: m.AccountsModal }))
@@ -41,6 +43,19 @@ const GoalEditorModal = lazy(() =>
 const PlanningAssumptionsModal = lazy(() =>
   import('./components/modals/PlanningAssumptionsModal').then((m) => ({ default: m.PlanningAssumptionsModal }))
 );
+const CommandPalette = lazy(() =>
+  import('./components/CommandPalette').then((m) => ({ default: m.CommandPalette }))
+);
+const CsvImportModal = lazy(() =>
+  import('./components/modals/CsvImportModal').then((m) => ({ default: m.CsvImportModal }))
+);
+const BackupSecurityModal = lazy(() =>
+  import('./components/modals/BackupSecurityModal').then((m) => ({ default: m.BackupSecurityModal }))
+);
+const RentalEmptyStateCard = lazy(() =>
+  import('./components/dynamicCards/RentalPropertyCards').then((m) => ({ default: m.RentalEmptyStateCard }))
+);
+import { GuidedVaultSetupCard } from './components/GuidedVaultSetupCard';
 
 import {
   AccountCategory,
@@ -89,6 +104,7 @@ import {
   savePropertyUpgrades,
   syncRentalDataFromServer,
   calculateRentalMetrics,
+  getSampleRentalBundle,
 } from './lib/rentalStorage';
 import {
   loadZakatSettings,
@@ -142,6 +158,7 @@ import {
   isTrueIncomeTransaction,
   computeNetSpendOutflow,
   resolveTransactionCategory,
+  type TransactionSplitRecord,
 } from './lib/transactionUtils';
 import {
   computeTransactionHistoryProfile,
@@ -227,6 +244,7 @@ interface KeepAliveRentalToolbarProps {
   onAddProperty: (prop: RentalProperty) => void;
   onUpdateProperty: (prop: RentalProperty) => void;
   onDeleteProperty: (id: string) => void;
+  onLoadSample?: () => void;
 }
 
 interface KeepAliveTabPanelProps {
@@ -234,6 +252,7 @@ interface KeepAliveTabPanelProps {
   isActive: boolean;
   activationWave: number;
   isMobile: boolean;
+  colorMode: ColorMode;
   layoutConfig: LayoutConfig;
   onChangeLayout: (updater: LayoutConfigUpdater, options?: { immediate?: boolean }) => void;
   cardProps: CardRenderProps;
@@ -249,6 +268,7 @@ const KeepAliveTabPanel = React.memo<KeepAliveTabPanelProps>(
     isActive,
     activationWave,
     isMobile,
+    colorMode,
     layoutConfig,
     onChangeLayout,
     cardProps,
@@ -257,6 +277,30 @@ const KeepAliveTabPanel = React.memo<KeepAliveTabPanelProps>(
     rentalToolbarProps,
     goalsToolbarProps,
   }) {
+    const panelRef = useRef<HTMLDivElement | null>(null);
+    const lastVisibleThemeRef = useRef<ColorMode>(colorMode);
+
+    // Suppress CSS transitions for 1 frame when waking a cached tab after a Dark/Light flip so cards settle instantly with 0 flash
+    useLayoutEffect(() => {
+      if (!isActive) return;
+      const el = panelRef.current;
+      if (el && lastVisibleThemeRef.current !== colorMode) {
+        el.setAttribute('data-theme-sync', 'true');
+        void el.offsetWidth;
+        const raf1 = requestAnimationFrame(() => {
+          requestAnimationFrame(() => {
+            el.removeAttribute('data-theme-sync');
+          });
+        });
+        lastVisibleThemeRef.current = colorMode;
+        return () => {
+          cancelAnimationFrame(raf1);
+          el.removeAttribute('data-theme-sync');
+        };
+      }
+      lastVisibleThemeRef.current = colorMode;
+    }, [isActive, colorMode]);
+
     const tabActivationValue = useMemo(
       () => ({ wave: activationWave, isActive }),
       [activationWave, isActive]
@@ -268,6 +312,7 @@ const KeepAliveTabPanel = React.memo<KeepAliveTabPanelProps>(
     return (
       <TabActivationContext.Provider value={tabActivationValue}>
         <div
+          ref={panelRef}
           data-tab-panel={tabId}
           data-active={isActive ? 'true' : 'false'}
           data-visit={isActive ? visitTier : undefined}
@@ -295,15 +340,24 @@ const KeepAliveTabPanel = React.memo<KeepAliveTabPanelProps>(
           {tabId === 'goals' && goalsToolbarProps && (
             <GoalsPlanToolbar {...goalsToolbarProps} />
           )}
-          <TabCardRenderer
-            activeTab={tabId}
-            layoutConfig={layoutConfig}
-            onChangeLayout={onChangeLayout}
-            cardProps={cardProps}
-            isEditMode={isEditMode}
-            setIsEditMode={setIsEditMode}
-            isMobile={isMobile}
-          />
+          {tabId === 'rentals' && rentalToolbarProps && rentalToolbarProps.properties.length === 0 ? (
+            <Suspense fallback={null}>
+              <RentalEmptyStateCard
+                layoutDensity={cardProps.layoutDensity}
+                onLoadSample={rentalToolbarProps.onLoadSample}
+              />
+            </Suspense>
+          ) : (
+            <TabCardRenderer
+              activeTab={tabId}
+              layoutConfig={layoutConfig}
+              onChangeLayout={onChangeLayout}
+              cardProps={cardProps}
+              isEditMode={isEditMode}
+              setIsEditMode={setIsEditMode}
+              isMobile={isMobile}
+            />
+          )}
         </div>
       </TabActivationContext.Provider>
     );
@@ -316,6 +370,7 @@ const KeepAliveTabPanel = React.memo<KeepAliveTabPanelProps>(
       prev.isActive === next.isActive &&
       prev.activationWave === next.activationWave &&
       prev.isMobile === next.isMobile &&
+      prev.colorMode === next.colorMode &&
       prev.layoutConfig === next.layoutConfig &&
       prev.onChangeLayout === next.onChangeLayout &&
       prev.cardProps === next.cardProps &&
@@ -370,32 +425,63 @@ export default function App() {
   }, []);
 
   const [toasts, setToasts] = useState<ToastItem[]>([]);
-  const toastTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
+  const toastTimersRef = useRef<
+    Map<string, { timer: ReturnType<typeof setTimeout> | null; remainingMs: number; startedAt: number }>
+  >(new Map());
 
   useEffect(() => {
     return () => {
-      toastTimersRef.current.forEach((timer) => clearTimeout(timer));
+      toastTimersRef.current.forEach((entry) => {
+        if (entry.timer) clearTimeout(entry.timer);
+      });
       toastTimersRef.current.clear();
     };
   }, []);
 
   const dismissToast = useCallback((id: string) => {
     const existing = toastTimersRef.current.get(id);
-    if (existing) {
-      clearTimeout(existing);
-      toastTimersRef.current.delete(id);
+    if (existing?.timer) {
+      clearTimeout(existing.timer);
     }
+    toastTimersRef.current.delete(id);
     setToasts((prev) => prev.filter((t) => t.id !== id));
+  }, []);
+
+  const pauseToast = useCallback((id: string) => {
+    const existing = toastTimersRef.current.get(id);
+    if (!existing || !existing.timer) return;
+    clearTimeout(existing.timer);
+    const elapsed = Date.now() - existing.startedAt;
+    toastTimersRef.current.set(id, {
+      timer: null,
+      remainingMs: Math.max(200, existing.remainingMs - elapsed),
+      startedAt: Date.now(),
+    });
+  }, []);
+
+  const resumeToast = useCallback((id: string) => {
+    const existing = toastTimersRef.current.get(id);
+    if (!existing || existing.timer) return;
+    const timer = setTimeout(() => {
+      toastTimersRef.current.delete(id);
+      setToasts((prev) => prev.filter((t) => t.id !== id));
+    }, existing.remainingMs);
+    toastTimersRef.current.set(id, {
+      timer,
+      remainingMs: existing.remainingMs,
+      startedAt: Date.now(),
+    });
   }, []);
 
   const pushToast = useCallback((message: string, tone: ToastItem['tone'] = 'success') => {
     const id = `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
     setToasts((prev) => [...prev.slice(-2), { id, message, tone }]);
+    const durationMs = 2800;
     const timer = setTimeout(() => {
       toastTimersRef.current.delete(id);
       setToasts((prev) => prev.filter((t) => t.id !== id));
-    }, 2800);
-    toastTimersRef.current.set(id, timer);
+    }, durationMs);
+    toastTimersRef.current.set(id, { timer, remainingMs: durationMs, startedAt: Date.now() });
   }, []);
 
   const toggleColorMode = useCallback(() => {
@@ -603,6 +689,40 @@ export default function App() {
   const [ownershipColors, setOwnershipColors] = useState<OwnershipColorMap>(() => loadAccountOwnershipColors());
   const [ownerProfiles, setOwnerProfiles] = useState<OwnerProfiles>(() => getActiveOwnerProfiles());
   const [hasOpenedAccountsModal, setHasOpenedAccountsModal] = useState(false);
+  const [accountsModalInitialDrawer, setAccountsModalInitialDrawer] = useState<null | 'bridge' | 'profiles' | 'security' | 'manual'>(null);
+  const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
+  const [hasOpenedCommandPalette, setHasOpenedCommandPalette] = useState(false);
+  const [isCsvImportOpen, setIsCsvImportOpen] = useState(false);
+  const [hasOpenedCsvImport, setHasOpenedCsvImport] = useState(false);
+  const [isBackupSecurityOpen, setIsBackupSecurityOpen] = useState(false);
+  const [hasOpenedBackupSecurity, setHasOpenedBackupSecurity] = useState(false);
+
+  const openCommandPalette = useCallback(() => {
+    setHasOpenedCommandPalette(true);
+    setIsCommandPaletteOpen(true);
+  }, []);
+
+  const openCsvImport = useCallback(() => {
+    setHasOpenedCsvImport(true);
+    setIsCsvImportOpen(true);
+  }, []);
+
+  const openBackupSecurity = useCallback(() => {
+    setHasOpenedBackupSecurity(true);
+    setIsBackupSecurityOpen(true);
+  }, []);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setHasOpenedCommandPalette(true);
+        setIsCommandPaletteOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
   const [isSmartRulesModalOpen, setIsSmartRulesModalOpen] = useState(false);
   const [hasOpenedSmartRulesModal, setHasOpenedSmartRulesModal] = useState(false);
 
@@ -723,35 +843,42 @@ export default function App() {
     return allTabs.filter((t) => !hiddenSet.has(t.id));
   }, [allTabs, hiddenTabs]);
 
+  const hiddenTabsRef = useRef<ValidTabId[]>(hiddenTabs);
+  hiddenTabsRef.current = hiddenTabs;
+  const isEditLayoutModeRef = useRef<boolean>(false);
+
   const handleToggleTabVisibility = useCallback((tabId: ValidTabId) => {
-    setHiddenTabs((prev) => {
-      const isCurrentlyHidden = prev.includes(tabId);
-      let next: ValidTabId[];
-      if (isCurrentlyHidden) {
-        next = prev.filter((id) => id !== tabId);
-      } else {
-        if (SECTION_TABS.length - prev.length <= 1) {
-          return prev;
-        }
-        next = [...prev, tabId];
-        if (displayTabRef.current === tabId) {
-          const nextHiddenSet = new Set<ValidTabId>(next);
-          const fallback = SECTION_TABS.find((t) => !nextHiddenSet.has(t.id))?.id || 'overview';
-          handleSelectTab(fallback);
-        }
+    const prev = hiddenTabsRef.current;
+    const isCurrentlyHidden = prev.includes(tabId);
+    let next: ValidTabId[];
+    let fallbackTab: ValidTabId | null = null;
+    if (isCurrentlyHidden) {
+      next = prev.filter((id) => id !== tabId);
+    } else {
+      if (SECTION_TABS.length - prev.length <= 1) {
+        return;
       }
-      const zakatVisible = !next.includes('zakat');
-      try {
-        localStorage.setItem('finance_hidden_tabs_v1', JSON.stringify(next));
-        localStorage.setItem('finance_show_zakat_tab', String(zakatVisible));
-      } catch {}
-      fetch('/api/account-settings', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ hiddenTabs: next, showZakatTab: zakatVisible }),
-      }).catch(() => {});
-      return next;
-    });
+      next = [...prev, tabId];
+      if (displayTabRef.current === tabId) {
+        const nextHiddenSet = new Set<ValidTabId>(next);
+        fallbackTab = SECTION_TABS.find((t) => !nextHiddenSet.has(t.id))?.id || 'overview';
+      }
+    }
+    hiddenTabsRef.current = next;
+    setHiddenTabs(next);
+    if (fallbackTab) {
+      handleSelectTab(fallbackTab);
+    }
+    const zakatVisible = !next.includes('zakat');
+    try {
+      localStorage.setItem('finance_hidden_tabs_v1', JSON.stringify(next));
+      localStorage.setItem('finance_show_zakat_tab', String(zakatVisible));
+    } catch {}
+    fetch('/api/account-settings', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ hiddenTabs: next, showZakatTab: zakatVisible }),
+    }).catch(() => {});
   }, [handleSelectTab]);
 
   const mainContentRef = useRef<HTMLElement | null>(null);
@@ -762,14 +889,32 @@ export default function App() {
 
   const handleTouchStart = useCallback((e: React.TouchEvent) => {
     touchSwipeRef.current = { startX: null, startY: null, endX: null, endY: null };
+    // Never hijack touch gestures while a modal/drawer is open, in Edit Mode, or during multi-touch pinch/zoom
+    if (isEditLayoutModeRef.current || hasOpenModal()) return;
+    if (e.touches.length !== 1 || e.targetTouches.length !== 1) return;
+
     const target = e.target as HTMLElement | null;
     if (
       target?.closest(
-        'button, input, select, textarea, [role="slider"], .recharts-responsive-container, canvas, a, [data-no-tab-swipe="true"]'
+        '[role="dialog"], [aria-modal="true"], button, input, select, textarea, [role="slider"], .recharts-responsive-container, canvas, a, [data-no-tab-swipe="true"]'
       )
     ) {
       return;
     }
+
+    // Bail if touch begins inside a horizontally scrollable container (tables, tab bars, pill strips, legends)
+    let cur: HTMLElement | null = target;
+    const rootBoundary = e.currentTarget as HTMLElement | null;
+    while (cur && cur !== rootBoundary && cur !== document.body) {
+      if (cur.scrollWidth > cur.clientWidth + 4) {
+        const overflowX = window.getComputedStyle(cur).overflowX;
+        if (overflowX === 'auto' || overflowX === 'scroll') {
+          return;
+        }
+      }
+      cur = cur.parentElement;
+    }
+
     touchSwipeRef.current = {
       startX: e.targetTouches[0].clientX,
       startY: e.targetTouches[0].clientY,
@@ -780,11 +925,19 @@ export default function App() {
 
   const handleTouchMove = useCallback((e: React.TouchEvent) => {
     if (touchSwipeRef.current.startX === null) return;
+    if (e.touches.length !== 1 || e.targetTouches.length !== 1 || isEditLayoutModeRef.current || hasOpenModal()) {
+      touchSwipeRef.current = { startX: null, startY: null, endX: null, endY: null };
+      return;
+    }
     touchSwipeRef.current.endX = e.targetTouches[0].clientX;
     touchSwipeRef.current.endY = e.targetTouches[0].clientY;
   }, []);
 
   const handleTouchEnd = useCallback(() => {
+    if (isEditLayoutModeRef.current || hasOpenModal()) {
+      touchSwipeRef.current = { startX: null, startY: null, endX: null, endY: null };
+      return;
+    }
     const { startX, startY, endX, endY } = touchSwipeRef.current;
     if (startX === null || endX === null || startY === null || endY === null) return;
     const distanceX = startX - endX;
@@ -810,6 +963,7 @@ export default function App() {
   const [syncFeedback, setSyncFeedback] = useState<{ message: string; isError?: boolean } | null>(null);
   const {
     updateState: systemUpdateState,
+    isApplying: isApplyingUpdate,
     isWaitingReconnect: isWaitingUpdateReconnect,
     applyUpdate: handleApplyUpdate,
   } = useSystemUpdater();
@@ -818,6 +972,22 @@ export default function App() {
   const [accountSnapshots, setAccountSnapshots] = useState<{ accountId: string; date: string; balance: number }[]>([]);
 
   const [categoryRulesVersion, setCategoryRulesVersion] = useState(0);
+  const [transactionSplits, setTransactionSplits] = useState<Record<string, TransactionSplitRecord[]>>({});
+  const handleTransactionSplitsChange = useCallback(
+    (txId: string, nextSplits: TransactionSplitRecord[] | null) => {
+      setTransactionSplits((prev) => {
+        const next = { ...prev };
+        if (nextSplits && nextSplits.length > 0) {
+          next[txId] = nextSplits;
+        } else {
+          delete next[txId];
+        }
+        return next;
+      });
+    },
+    []
+  );
+
   const [learnedRules, setLearnedRules] = useState<LearnedCategoryRule[]>(() => {
     if (typeof window !== 'undefined' && window.localStorage) {
       try {
@@ -985,27 +1155,43 @@ export default function App() {
     return [];
   });
 
-  const handleToggleSpendingCategory = useCallback((catName: string) => {
-    setSpendingHiddenCategories((prev) => {
-      const safePrev = Array.isArray(prev) ? prev : [];
-      const next = safePrev.includes(catName) ? safePrev.filter((c) => c !== catName) : [...safePrev, catName];
-      if (typeof window !== 'undefined' && window.localStorage) {
-        localStorage.setItem('spending_hidden_categories', JSON.stringify(next));
-      }
-      fetch('/api/account-settings', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ spendingHiddenCategories: next }),
-      }).catch(() => {});
-      return next;
-    });
+  const spendingHiddenCategoriesRef = useRef<string[]>(spendingHiddenCategories);
+  spendingHiddenCategoriesRef.current = spendingHiddenCategories;
+
+  const handleSetSpendingHiddenCategories = useCallback((nextHidden: string[]) => {
+    const clean = Array.from(new Set(nextHidden.filter((x): x is string => typeof x === 'string')));
+    spendingHiddenCategoriesRef.current = clean;
+    setSpendingHiddenCategories(clean);
+    if (typeof window !== 'undefined' && window.localStorage) {
+      try {
+        localStorage.setItem('spending_hidden_categories', JSON.stringify(clean));
+      } catch {}
+    }
+    fetch('/api/account-settings', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ spendingHiddenCategories: clean }),
+    }).catch(() => {});
   }, []);
+
+  const handleToggleSpendingCategory = useCallback((catName: string) => {
+    const safePrev = Array.isArray(spendingHiddenCategoriesRef.current)
+      ? spendingHiddenCategoriesRef.current
+      : [];
+    const next = safePrev.includes(catName)
+      ? safePrev.filter((c) => c !== catName)
+      : [...safePrev, catName];
+    handleSetSpendingHiddenCategories(next);
+  }, [handleSetSpendingHiddenCategories]);
 
   // Tab Layout Customization (Show/Hide cards, sizing & reordering)
   const [layoutConfig, setLayoutConfig] = useState<LayoutConfig>(() => loadLayoutConfig());
   // Gate initial card grid only on brand-new visits without persisted layout to guarantee CLS = 0.000
   const [isBootstrapping, setIsBootstrapping] = useState<boolean>(() => !hasPersistedLayoutConfig());
+  const [bootstrapError, setBootstrapError] = useState<string | null>(null);
+  const [bootstrapRetryNonce, setBootstrapRetryNonce] = useState<number>(0);
   const [isEditLayoutMode, setIsEditLayoutMode] = useState(false);
+  isEditLayoutModeRef.current = isEditLayoutMode;
 
   const handleUpdateLayoutConfig = useCallback(
     (updater: LayoutConfigUpdater, options?: { immediate?: boolean }) => {
@@ -1019,6 +1205,37 @@ export default function App() {
     },
     []
   );
+
+  const activeDisplayDensity: DisplayDensity = normalizeDensity(
+    layoutConfig[displayTab]?.layoutDensity ?? layoutConfig.overview?.layoutDensity
+  );
+
+  const handleSetActiveDensity = useCallback(
+    (nextDensity: DisplayDensity) => {
+      const normalized = normalizeDensity(nextDensity);
+      handleUpdateLayoutConfig(
+        (prev) => {
+          const updated: LayoutConfig = { ...prev };
+          (Object.keys(updated) as ValidTabId[]).forEach((tabKey) => {
+            if (updated[tabKey]) {
+              updated[tabKey] = { ...updated[tabKey], layoutDensity: normalized };
+            }
+          });
+          return updated;
+        },
+        { immediate: true }
+      );
+      const label =
+        normalized === 'compact' ? 'Compact' : normalized === 'spacious' ? 'Spacious' : 'Balanced';
+      pushToast(`Display density set to ${label}`, 'info');
+    },
+    [handleUpdateLayoutConfig, pushToast]
+  );
+
+  const handleOpenSmartRulesModal = useCallback(() => {
+    setHasOpenedSmartRulesModal(true);
+    setIsSmartRulesModalOpen(true);
+  }, []);
 
   const handleToggleEditLayoutMode = useCallback((val?: boolean) => {
     startTransition(() => {
@@ -1061,6 +1278,8 @@ export default function App() {
 
   // Rental Property Portfolio State & Handlers
   const [rentalProperties, setRentalProperties] = useState<RentalProperty[]>(() => loadRentalProperties());
+  const rentalPropertiesRef = useRef<RentalProperty[]>(rentalProperties);
+  rentalPropertiesRef.current = rentalProperties;
   const [selectedPropertyId, setSelectedPropertyId] = useState<string>(() => {
     const props = loadRentalProperties();
     return props[0]?.id || '';
@@ -1070,6 +1289,8 @@ export default function App() {
 
   // Goals & Future Financial Planning State & Handlers
   const [goalsPlan, setGoalsPlan] = useState<GoalsPlanState>(() => loadGoalsPlan());
+  const goalsPlanRef = useRef<GoalsPlanState>(goalsPlan);
+  goalsPlanRef.current = goalsPlan;
   const [goalsWhatIf, setGoalsWhatIf] = useState<WhatIfOverrides>(DEFAULT_WHAT_IF_OVERRIDES);
   const deferredGoalsWhatIf = useDeferredValue(goalsWhatIf);
   const [selectedGoalId, setSelectedGoalId] = useState<string | null>(() => loadGoalsPlan().goals[0]?.id || null);
@@ -1082,28 +1303,32 @@ export default function App() {
   const [assumptionsModalTab, setAssumptionsModalTab] = useState<AssumptionsModalTab>('cashflow');
 
   const handleUpdateGoalsPlan = useCallback((updater: (prev: GoalsPlanState) => GoalsPlanState) => {
-    setGoalsPlan((prev) => saveGoalsPlan(updater(prev)));
+    const next = saveGoalsPlan(updater(goalsPlanRef.current));
+    goalsPlanRef.current = next;
+    setGoalsPlan(next);
   }, []);
 
   const handleSaveGoal = useCallback((saved: FinancialGoal) => {
-    setGoalsPlan((prev) => {
-      const exists = prev.goals.some((g) => g.id === saved.id);
-      const nextGoals = exists
-        ? prev.goals.map((g) => (g.id === saved.id ? saved : g))
-        : [...prev.goals, saved];
-      return saveGoalsPlan({ ...prev, goals: nextGoals });
-    });
+    const prev = goalsPlanRef.current;
+    const exists = prev.goals.some((g) => g.id === saved.id);
+    const nextGoals = exists
+      ? prev.goals.map((g) => (g.id === saved.id ? saved : g))
+      : [...prev.goals, saved];
+    const nextPlan = saveGoalsPlan({ ...prev, goals: nextGoals });
+    goalsPlanRef.current = nextPlan;
+    setGoalsPlan(nextPlan);
     setSelectedGoalId(saved.id);
   }, []);
 
   const handleDeleteGoal = useCallback((goalId: string) => {
-    setGoalsPlan((prev) => {
-      const nextGoals = prev.goals
-        .filter((g) => g.id !== goalId)
-        .map((g, idx) => ({ ...g, priority: idx + 1 }));
-      setSelectedGoalId((cur) => (cur === goalId ? nextGoals[0]?.id || null : cur));
-      return saveGoalsPlan({ ...prev, goals: nextGoals });
-    });
+    const prev = goalsPlanRef.current;
+    const nextGoals = prev.goals
+      .filter((g) => g.id !== goalId)
+      .map((g, idx) => ({ ...g, priority: idx + 1 }));
+    const nextPlan = saveGoalsPlan({ ...prev, goals: nextGoals });
+    goalsPlanRef.current = nextPlan;
+    setGoalsPlan(nextPlan);
+    setSelectedGoalId((cur) => (cur === goalId ? nextGoals[0]?.id || null : cur));
   }, []);
 
   const handleChangeGoalsPreset = useCallback((preset: ScenarioPreset) => {
@@ -1135,31 +1360,40 @@ export default function App() {
   }, []);
 
   const handleAddRentalProperty = useCallback((newProperty: RentalProperty) => {
-    setRentalProperties((prev) => {
-      const updatedList = [newProperty, ...prev];
-      saveRentalProperties(updatedList);
-      return updatedList;
-    });
+    const updatedList = [newProperty, ...rentalPropertiesRef.current];
+    saveRentalProperties(updatedList);
+    rentalPropertiesRef.current = updatedList;
+    setRentalProperties(updatedList);
     setSelectedPropertyId(newProperty.id);
   }, []);
 
   const handleUpdateRentalProperty = useCallback((updated: RentalProperty) => {
-    setRentalProperties((prev) => {
-      const updatedList = prev.map((p) => (p.id === updated.id ? updated : p));
-      saveRentalProperties(updatedList);
-      return updatedList;
-    });
+    const updatedList = rentalPropertiesRef.current.map((p) => (p.id === updated.id ? updated : p));
+    saveRentalProperties(updatedList);
+    rentalPropertiesRef.current = updatedList;
+    setRentalProperties(updatedList);
   }, []);
 
   const handleDeleteRentalProperty = useCallback((id: string) => {
-    setRentalProperties((prev) => {
-      const updatedList = prev.filter((p) => p.id !== id);
-      saveRentalProperties(updatedList);
-      setSelectedPropertyId((curId) =>
-        curId === id && updatedList.length > 0 ? updatedList[0].id : curId
-      );
-      return updatedList;
-    });
+    const updatedList = rentalPropertiesRef.current.filter((p) => p.id !== id);
+    saveRentalProperties(updatedList);
+    rentalPropertiesRef.current = updatedList;
+    setRentalProperties(updatedList);
+    setSelectedPropertyId((curId) =>
+      curId === id ? updatedList[0]?.id || '' : curId
+    );
+  }, []);
+
+  const handleLoadSampleRental = useCallback(() => {
+    const bundle = getSampleRentalBundle();
+    saveRentalProperties(bundle.properties);
+    saveMaintenanceExpenses(bundle.expenses);
+    savePropertyUpgrades(bundle.upgrades);
+    rentalPropertiesRef.current = bundle.properties;
+    setRentalProperties(bundle.properties);
+    setRentalExpenses(bundle.expenses);
+    setRentalUpgrades(bundle.upgrades);
+    setSelectedPropertyId(bundle.properties[0]?.id || '');
   }, []);
 
   const handleAddRentalExpense = useCallback((expense: MaintenanceExpense) => {
@@ -1698,9 +1932,10 @@ export default function App() {
   useEffect(() => {
     let cancelled = false;
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 1500);
+    const timeoutId = setTimeout(() => controller.abort(), 15000);
 
     const bootstrapApp = async () => {
+      setBootstrapError(null);
       try {
         const res = await fetch('/api/bootstrap', {
           headers: { 'Accept': 'application/json' },
@@ -1746,11 +1981,27 @@ export default function App() {
             setSimpleFinStatus(payload.simpleFinStatus);
           }
 
+          if (
+            payload.transactionSplits &&
+            typeof payload.transactionSplits === 'object' &&
+            !Array.isArray(payload.transactionSplits)
+          ) {
+            setTransactionSplits(payload.transactionSplits);
+          }
+
+          setBootstrapError(null);
           syncLocalRulesInBackground();
+        } else if (!cancelled && !res.ok) {
+          setBootstrapError(`Server returned ${res.status} while loading workspace data.`);
         }
       } catch (e: any) {
-        if (e?.name !== 'AbortError') {
-          console.warn('Bootstrap hydration fallback', e);
+        if (!cancelled) {
+          if (e?.name === 'AbortError') {
+            setBootstrapError('Connection timed out while loading workspace data.');
+          } else {
+            console.warn('Bootstrap hydration fallback', e);
+            setBootstrapError('Could not reach the server to refresh workspace data.');
+          }
         }
       } finally {
         clearTimeout(timeoutId);
@@ -1768,7 +2019,7 @@ export default function App() {
       clearTimeout(timeoutId);
       controller.abort();
     };
-  }, []);
+  }, [bootstrapRetryNonce]);
 
   // Re-sync account settings (including Emergency Fund config) across devices when returning to a tab/window
   useEffect(() => {
@@ -2812,12 +3063,11 @@ export default function App() {
   );
 
   const handleLoadSampleGoalsPlan = useCallback(() => {
-    setGoalsPlan((prev) => {
-      const sample = createSampleGoalsPlan(prev, liveGoalsBaseline);
-      const saved = saveGoalsPlan(sample);
-      setSelectedGoalId(saved.goals[0]?.id || null);
-      return saved;
-    });
+    const sample = createSampleGoalsPlan(goalsPlanRef.current, liveGoalsBaseline);
+    const saved = saveGoalsPlan(sample);
+    goalsPlanRef.current = saved;
+    setGoalsPlan(saved);
+    setSelectedGoalId(saved.goals[0]?.id || null);
     pushToast('Loaded editable example plan', 'info');
   }, [liveGoalsBaseline, pushToast]);
 
@@ -2834,6 +3084,8 @@ export default function App() {
       transactions: visibleEffectiveTransactions,
       transactionsByAccount,
       learnedRules,
+      transactionSplits,
+      onTransactionSplitsChange: handleTransactionSplitsChange,
       netWorthData,
       netWorthTimeframe,
       setNetWorthTimeframe,
@@ -2849,6 +3101,7 @@ export default function App() {
       spendingData,
       spendingHiddenCategories,
       onToggleSpendingCategory: handleToggleSpendingCategory,
+      onSetSpendingHiddenCategories: handleSetSpendingHiddenCategories,
       hoveredCategory: null,
       setHoveredCategory: NOOP_HOVER,
       PIE_COLORS,
@@ -2941,6 +3194,8 @@ export default function App() {
       visibleEffectiveTransactions,
       transactionsByAccount,
       learnedRules,
+      transactionSplits,
+      handleTransactionSplitsChange,
       netWorthData,
       netWorthTimeframe,
       effectiveCashTimeframe,
@@ -2953,6 +3208,7 @@ export default function App() {
       spendingData,
       spendingHiddenCategories,
       handleToggleSpendingCategory,
+      handleSetSpendingHiddenCategories,
       handleSelectTab,
       investmentsTimeframe,
       investmentsViewMode,
@@ -3023,6 +3279,7 @@ export default function App() {
       onAddProperty: handleAddRentalProperty,
       onUpdateProperty: handleUpdateRentalProperty,
       onDeleteProperty: handleDeleteRentalProperty,
+      onLoadSample: handleLoadSampleRental,
     }),
     [
       rentalProperties,
@@ -3030,6 +3287,7 @@ export default function App() {
       handleAddRentalProperty,
       handleUpdateRentalProperty,
       handleDeleteRentalProperty,
+      handleLoadSampleRental,
     ]
   );
 
@@ -3103,9 +3361,15 @@ export default function App() {
 
   return (
     <MotionConfig reducedMotion={prefersReducedMotion ? 'always' : 'never'}>
+    <a
+      href="#main-content"
+      className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[200] focus:px-3.5 focus:py-2 focus:rounded-full focus:bg-[var(--pf-accent)] focus:text-[var(--pf-on-accent)] focus:text-xs focus:font-semibold focus:shadow-lg"
+    >
+      Skip to main content
+    </a>
     <div
       className={clsx(
-        "min-h-dvh font-sans antialiased transition-colors duration-200 flex flex-col md:flex-row",
+        "min-h-dvh font-sans antialiased flex flex-col md:flex-row",
         THEME.bg,
         THEME.textPrimary
       )}
@@ -3141,19 +3405,19 @@ export default function App() {
         onOpenSimpleFinModal={handleOpenSimpleFinModal}
       />
 
-      {/* Mobile Slim Sticky Top Bar (< md) */}
-      <header className="sticky top-0 z-40 md:hidden border-b border-[var(--pf-border)] bg-[var(--pf-sidebar)]/92 backdrop-blur-xl px-3.5 py-2.5">
+      {/* Mobile Slim Sticky Top Bar (< md) with iOS safe-area-inset-top clearance */}
+      <header className="sticky top-0 z-40 md:hidden border-b border-[var(--pf-border)] bg-[var(--pf-sidebar)]/92 backdrop-blur-xl px-3 pt-[max(env(safe-area-inset-top,0px),10px)] pb-2.5">
         <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 min-w-0">
+          <div className="flex items-center gap-1.5 min-w-0">
             <div className="w-6 h-6 flex items-center justify-center shrink-0">
               <BrandIcon className="w-full h-full" />
             </div>
-            <span className="font-semibold text-sm tracking-[-0.015em] text-[var(--pf-ink)] truncate">
+            <span className="font-semibold text-[13.5px] tracking-[-0.015em] text-[var(--pf-ink)] whitespace-nowrap truncate">
               Personal Finance
             </span>
           </div>
 
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex items-center gap-1 shrink-0">
             <PWAInstallButton variant="compact" />
 
             <button
@@ -3212,7 +3476,7 @@ export default function App() {
               className={clsx(
                 "pf-pressable min-h-[44px] min-w-[44px] p-2 rounded-[6px] border transition-colors cursor-pointer flex items-center justify-center",
                 isEditLayoutMode
-                  ? "bg-[var(--pf-accent)] border-[var(--pf-accent)] text-white"
+                  ? "bg-[var(--pf-accent)] border-[var(--pf-accent)] text-[var(--pf-on-accent)]"
                   : "bg-[var(--pf-surface)] border-[var(--pf-border)] text-[var(--pf-ink-sec)]"
               )}
               title={isEditLayoutMode ? "Exit Edit Mode" : "Enter Edit Mode"}
@@ -3236,11 +3500,13 @@ export default function App() {
           />
         )}
         <main
+          id="main-content"
           ref={mainContentRef}
-          className="w-full max-w-[1320px] mx-auto px-3 sm:px-5 lg:px-7 py-3 sm:py-6 pb-24 md:pb-12"
+          tabIndex={-1}
+          className="w-full max-w-[1320px] mx-auto px-3 sm:px-5 lg:px-7 py-3 sm:py-6 pb-24 md:pb-12 focus:outline-none"
         >
-          {/* Unified Tab Page Header (Desktop & Mobile) */}
-          <div className="flex flex-wrap items-end justify-between gap-2 mb-2.5 sm:mb-5">
+          {/* Unified Tab Page Header (Desktop & Mobile) + Inline Edit Mode Controls */}
+          <div className="flex flex-wrap items-center justify-between gap-2.5 mb-2.5 sm:mb-5">
             <div className="min-w-0">
               <h1
                 key={displayTab}
@@ -3249,7 +3515,135 @@ export default function App() {
                 {activeTabLabel}
               </h1>
             </div>
+
+            {isEditLayoutMode && (
+              <div className="flex flex-wrap items-center gap-2 max-w-full">
+                <SegmentedPillControl<DisplayDensity>
+                  value={activeDisplayDensity}
+                  onChange={handleSetActiveDensity}
+                  tone="blue"
+                  ariaLabel="Display density"
+                  options={[
+                    { id: 'compact', label: 'Compact' },
+                    { id: 'comfortable', label: 'Balanced' },
+                    { id: 'spacious', label: 'Spacious' },
+                  ]}
+                />
+
+                <button
+                  type="button"
+                  onClick={handleOpenSmartRulesModal}
+                  className="pf-pressable h-8 sm:h-7 px-3 rounded-full border border-[var(--pf-border-strong)] bg-[var(--pf-surface)] hover:bg-[var(--pf-surface-alt)] text-xs font-medium text-[var(--pf-ink)] inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                  title="Manage automatic transaction categorization rules"
+                >
+                  <Sparkles className="w-3.5 h-3.5 text-[var(--pf-accent-ink)]" aria-hidden="true" />
+                  <span>Smart Rules</span>
+                </button>
+              </div>
+            )}
           </div>
+
+          {/* Mobile, Tablet & Collapsed-Sidebar Tab Visibility Panel (inline in Edit Mode, zero floating dock) */}
+          {isEditLayoutMode && (
+            <div
+              className={clsx(
+                'mb-3.5 p-3 rounded-[var(--pf-radius-card)] bg-[var(--pf-surface)] border border-[var(--pf-border)] space-y-2',
+                !sidebarCollapsed && 'lg:hidden'
+              )}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--pf-ink-muted)]">
+                  Visible Navigation Tabs
+                </span>
+                <span className="text-[11px] text-[var(--pf-ink-muted)] tabular-nums">
+                  {visibleTabs.length}/{allTabs.length} shown
+                </span>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {allTabs.map((tab) => {
+                  const isHiddenTab = hiddenTabs.includes(tab.id);
+                  const canHide = isHiddenTab || visibleTabs.length > 1;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      disabled={!canHide}
+                      aria-pressed={!isHiddenTab}
+                      onClick={() => handleToggleTabVisibility(tab.id)}
+                      className={clsx(
+                        'pf-pressable min-h-[36px] sm:min-h-0 h-9 sm:h-7 px-2.5 rounded-full border text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed',
+                        isHiddenTab
+                          ? 'bg-[var(--pf-surface-alt)]/50 border-dashed border-[var(--pf-border-strong)] text-[var(--pf-ink-muted)] hover:text-[var(--pf-ink)]'
+                          : 'bg-[var(--pf-accent-bg)] border-[var(--pf-accent)]/35 text-[var(--pf-accent-ink)]'
+                      )}
+                    >
+                      {isHiddenTab ? (
+                        <EyeOff className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      ) : (
+                        <Eye className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      )}
+                      <span>{tab.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Explicit Bootstrap Failure / Retry Banner */}
+          {bootstrapError && !isBootstrapping && (
+            <div
+              role="alert"
+              className="mb-3.5 px-3.5 py-2.5 rounded-[var(--pf-radius-sm)] bg-[var(--pf-ochre-bg)] border border-[var(--pf-ochre)]/35 text-[var(--pf-ochre-ink)] text-xs flex flex-wrap items-center justify-between gap-2"
+            >
+              <div className="flex items-center gap-2 min-w-0">
+                <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span className="font-medium">{bootstrapError}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setIsBootstrapping(true);
+                  setBootstrapRetryNonce((n) => n + 1);
+                }}
+                className="pf-pressable px-3 py-1 rounded-full bg-[var(--pf-accent)] text-[var(--pf-on-accent)] text-xs font-semibold hover:opacity-90 transition-opacity inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+              >
+                <RefreshCw className="w-3 h-3" aria-hidden="true" />
+                <span>Retry</span>
+              </button>
+            </div>
+          )}
+
+          {/* Guided Onboarding Card for Fresh Vaults with Zero Accounts */}
+          {displayTab === 'overview' && activeVisibleAccounts.length === 0 && !isBootstrapping && (
+            <GuidedVaultSetupCard
+              isSimpleFinConnected={Boolean(simpleFinStatus?.connected)}
+              hasAccounts={enrichedAccounts.length > 0}
+              hasPasskey={false}
+              hasCustomProfiles={ownerProfiles.primaryName !== 'Primary' || ownerProfiles.partnerName !== 'Partner'}
+              onConnectBank={() => {
+                setAccountsModalInitialDrawer('bridge');
+                setHasOpenedAccountsModal(true);
+                setIsConfigModalOpen(true);
+              }}
+              onImportCsv={openCsvImport}
+              onAddManualAccount={() => {
+                setAccountsModalInitialDrawer('manual');
+                setHasOpenedAccountsModal(true);
+                setIsConfigModalOpen(true);
+              }}
+              onOpenSecurity={() => {
+                setAccountsModalInitialDrawer('security');
+                setHasOpenedAccountsModal(true);
+                setIsConfigModalOpen(true);
+              }}
+              onOpenProfiles={() => {
+                setAccountsModalInitialDrawer('profiles');
+                setHasOpenedAccountsModal(true);
+                setIsConfigModalOpen(true);
+              }}
+            />
+          )}
 
           {/* Lazy-Mounted Keep-Alive LRU Tab Host (gated on first-visit bootstrap for CLS = 0.000) */}
           <div className="relative">
@@ -3287,6 +3681,7 @@ export default function App() {
                     isActive={isActive}
                     activationWave={tabActivationWaves[tabId] ?? (isActive ? 1 : 0)}
                     isMobile={isMobile}
+                    colorMode={colorMode}
                     layoutConfig={layoutConfig}
                     onChangeLayout={handleUpdateLayoutConfig}
                     cardProps={cardRenderProps}
@@ -3307,7 +3702,15 @@ export default function App() {
         <Suspense fallback={null}>
           <AccountsModal
             isOpen={isConfigModalOpen}
-            onClose={() => setIsConfigModalOpen(false)}
+            initialDrawer={accountsModalInitialDrawer}
+            onDataUpdated={() => {
+              void fetchAccounts();
+              void fetchTransactions();
+            }}
+            onClose={() => {
+              setIsConfigModalOpen(false);
+              setAccountsModalInitialDrawer(null);
+            }}
             accounts={enrichedAccounts}
             classifications={classifications}
             visibility={visibility}
@@ -3335,6 +3738,65 @@ export default function App() {
             isSubmittingToken={isSubmittingToken}
             configError={configError}
             configSuccess={configSuccess}
+          />
+        </Suspense>
+      )}
+
+      {/* Global Cmd/Ctrl+K Command Palette (lazy-loaded on first open) */}
+      {hasOpenedCommandPalette && (
+        <Suspense fallback={null}>
+          <CommandPalette
+            isOpen={isCommandPaletteOpen}
+            onClose={() => setIsCommandPaletteOpen(false)}
+            tabs={visibleTabs.map((t) => ({
+              id: t.id,
+              label: t.label,
+              balance: sidebarTabBalances[t.id],
+            }))}
+            accounts={activeVisibleAccounts}
+            transactions={visibleEffectiveTransactions}
+            colorMode={colorMode}
+            isEditMode={isEditLayoutMode}
+            isSyncing={isSyncing}
+            onSelectTab={handleSelectTab}
+            onInspectAccount={(acc) => setInspectedAccount(acc ?? null)}
+            onSyncNow={() => { void handleSync(); }}
+            onToggleTheme={toggleColorMode}
+            onToggleEditMode={handleToggleEditModeCallback}
+            onOpenSmartRules={handleOpenSmartRulesModal}
+            onOpenAccountsModal={handleOpenSimpleFinModal}
+            onOpenCsvImport={openCsvImport}
+            onOpenBackupSecurity={openBackupSecurity}
+          />
+        </Suspense>
+      )}
+
+      {/* CSV / OFX / QFX Transaction Import Modal (lazy-loaded on first open) */}
+      {hasOpenedCsvImport && (
+        <Suspense fallback={null}>
+          <CsvImportModal
+            isOpen={isCsvImportOpen}
+            onClose={() => setIsCsvImportOpen(false)}
+            accounts={enrichedAccounts}
+            onImported={() => {
+              void fetchTransactions();
+              void fetchAccounts();
+            }}
+            onOpenAddAccount={() => {
+              setAccountsModalInitialDrawer('manual');
+              setHasOpenedAccountsModal(true);
+              setIsConfigModalOpen(true);
+            }}
+          />
+        </Suspense>
+      )}
+
+      {/* Encrypted Backups, Audit Log & CPA Tax Packet Modal (lazy-loaded on first open) */}
+      {hasOpenedBackupSecurity && (
+        <Suspense fallback={null}>
+          <BackupSecurityModal
+            isOpen={isBackupSecurityOpen}
+            onClose={() => setIsBackupSecurityOpen(false)}
           />
         </Suspense>
       )}
@@ -3397,8 +3859,8 @@ export default function App() {
             animate={{ opacity: 1, y: 0, scale: 1, transition: SPRING_SNAPPY }}
             exit={{ opacity: 0, y: 8, scale: 0.96, transition: EXIT_FAST }}
             className={clsx(
-              'fixed right-3 sm:right-5 z-45 flex items-center gap-2 px-3 py-2 rounded-[var(--pf-radius-sm)] border shadow-xl backdrop-blur-md text-xs',
-              isMobile ? 'bottom-20' : 'bottom-4',
+              'fixed right-3 sm:right-5 z-[75] flex items-center gap-2 px-3 py-2 rounded-[var(--pf-radius-sm)] border shadow-xl backdrop-blur-md text-xs',
+              isMobile ? 'bottom-[calc(76px+env(safe-area-inset-bottom,0px))]' : 'bottom-4',
               'bg-[var(--pf-surface)]/95 border-[var(--pf-border-strong)] text-[var(--pf-ink)]'
             )}
             role="status"
@@ -3421,8 +3883,9 @@ export default function App() {
                 </span>
                 <button
                   type="button"
+                  disabled={isApplyingUpdate}
                   onClick={handleApplyUpdate}
-                  className="pf-pressable px-2.5 py-1 rounded-[6px] bg-[var(--pf-pos)] text-zinc-950 font-semibold text-[11px] inline-flex items-center gap-1 hover:opacity-90 cursor-pointer shrink-0"
+                  className="pf-pressable px-2.5 py-1 rounded-[6px] bg-[var(--pf-pos)] text-[var(--pf-on-pos)] font-semibold text-[11px] inline-flex items-center gap-1 hover:opacity-90 disabled:opacity-50 cursor-pointer shrink-0"
                 >
                   <Download className="w-3 h-3" />
                   <span>Update</span>
@@ -3448,6 +3911,7 @@ export default function App() {
       <AccountDetailDrawer
         account={inspectedAccount}
         transactions={effectiveTransactions}
+        classifications={classifications}
         colorMode={colorMode}
         onClose={handleCloseAccountDrawer}
         onNavigateTab={handleSelectTab}
@@ -3458,6 +3922,8 @@ export default function App() {
         colorMode={colorMode}
         isEditMode={isEditLayoutMode}
         onDismiss={dismissToast}
+        onPauseToast={pauseToast}
+        onResumeToast={resumeToast}
       />
     </div>
     </MotionConfig>

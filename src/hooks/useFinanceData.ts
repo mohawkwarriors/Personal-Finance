@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { FinanceData, Asset, Liability } from '../types';
 
 const STORAGE_KEY = 'finance_tracker_data';
@@ -64,8 +64,13 @@ export function saveFinanceTrackerData(data: FinanceData) {
 
 export function useFinanceData() {
   const [data, setData] = useState<FinanceData>(() => loadFinanceTrackerData());
+  const hasMountedRef = useRef(false);
 
   useEffect(() => {
+    if (!hasMountedRef.current) {
+      hasMountedRef.current = true;
+      return;
+    }
     saveFinanceTrackerData(data);
   }, [data]);
 

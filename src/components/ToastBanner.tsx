@@ -15,17 +15,21 @@ interface ToastBannerProps {
   colorMode: 'dark' | 'light';
   isEditMode?: boolean;
   onDismiss: (id: string) => void;
+  onPauseToast?: (id: string) => void;
+  onResumeToast?: (id: string) => void;
 }
 
 export const ToastBanner: React.FC<ToastBannerProps> = ({
   toasts,
   onDismiss,
+  onPauseToast,
+  onResumeToast,
 }) => {
   return (
     <div
       className={clsx(
         'fixed inset-x-3 md:inset-x-auto md:right-6 z-[90] flex flex-col items-center md:items-end gap-2 pointer-events-none',
-        'bottom-20 md:bottom-6'
+        'bottom-[calc(76px+env(safe-area-inset-bottom,0px))] md:bottom-6'
       )}
       aria-live="polite"
     >
@@ -62,7 +66,9 @@ export const ToastBanner: React.FC<ToastBannerProps> = ({
               exit={{ opacity: 0, y: 6, scale: 0.96, transition: EXIT_FAST }}
               transition={{ layout: SPRING_SNAPPY }}
               onClick={() => onDismiss(toast.id)}
-              className="pf-toast-item pf-pressable pointer-events-auto relative overflow-hidden flex items-center gap-2.5 px-3.5 py-2 rounded-[8px] border border-[var(--pf-border-strong)] bg-[var(--pf-surface)]/95 text-[var(--pf-ink)] backdrop-blur-xl text-xs font-medium shadow-lg cursor-pointer"
+              onMouseEnter={() => onPauseToast?.(toast.id)}
+              onMouseLeave={() => onResumeToast?.(toast.id)}
+              className="pf-toast-item pf-pressable pointer-events-auto relative overflow-hidden flex items-center gap-2.5 px-3.5 py-2 rounded-[var(--pf-radius-sm)] border border-[var(--pf-border-strong)] bg-[var(--pf-surface)]/95 text-[var(--pf-ink)] backdrop-blur-xl text-xs font-medium shadow-lg cursor-pointer"
             >
               <Icon className={clsx('w-3.5 h-3.5 shrink-0', iconColor)} />
               <span>{toast.message}</span>

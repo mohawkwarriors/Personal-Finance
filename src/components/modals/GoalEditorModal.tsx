@@ -242,6 +242,9 @@ export const GoalEditorModal: React.FC<GoalEditorModalProps> = ({
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [showRetirementAccounts, setShowRetirementAccounts] = useState(false);
   const [expandedDedicatedIds, setExpandedDedicatedIds] = useState<Record<string, boolean>>({});
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const wasOpenRef = React.useRef<boolean>(false);
+  const lastGoalIdRef = React.useRef<string | null>(null);
 
   const clearDedDraft = (key: string) => {
     setDedDrafts((prev) => {
@@ -347,7 +350,13 @@ export const GoalEditorModal: React.FC<GoalEditorModalProps> = ({
   };
 
   useEffect(() => {
-    if (!isOpen) return;
+    const nextGoalId = initialGoal?.id ?? null;
+    const justOpened = isOpen && !wasOpenRef.current;
+    const switchedGoal = isOpen && lastGoalIdRef.current !== nextGoalId;
+    wasOpenRef.current = isOpen;
+    lastGoalIdRef.current = nextGoalId;
+    if (!justOpened && !switchedGoal) return;
+    setConfirmingDelete(false);
     if (initialGoal) {
       const tpl = initialGoal.templateId || 'custom';
       const resolvedMode: GoalPurchaseMode =
@@ -2343,18 +2352,37 @@ export const GoalEditorModal: React.FC<GoalEditorModalProps> = ({
               </div>
             )}
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
             {isEditing && initialGoal && onDelete && (
-              <button
-                type="button"
-                onClick={() => {
-                  onDelete(initialGoal.id);
-                  onClose();
-                }}
-                className="px-3 py-1.5 rounded-[7px] text-xs font-medium bg-[var(--pf-neg-bg)] text-[var(--pf-neg-ink)] border border-[var(--pf-neg)]/30 hover:opacity-90 cursor-pointer"
-              >
-                Delete
-              </button>
+              confirmingDelete ? (
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onDelete(initialGoal.id);
+                      onClose();
+                    }}
+                    className="px-3 py-1.5 rounded-[7px] text-xs font-semibold bg-[var(--pf-neg)] text-[var(--pf-on-neg)] hover:opacity-90 cursor-pointer"
+                  >
+                    Confirm Delete
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmingDelete(false)}
+                    className="px-2.5 py-1.5 rounded-[7px] text-xs font-medium bg-[var(--pf-surface-alt)] text-[var(--pf-ink-sec)] border border-[var(--pf-border)] hover:text-[var(--pf-ink)] cursor-pointer"
+                  >
+                    Keep
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setConfirmingDelete(true)}
+                  className="px-3 py-1.5 rounded-[7px] text-xs font-medium bg-[var(--pf-neg-bg)] text-[var(--pf-neg-ink)] border border-[var(--pf-neg)]/30 hover:opacity-90 cursor-pointer"
+                >
+                  Delete
+                </button>
+              )
             )}
             <button
               type="button"

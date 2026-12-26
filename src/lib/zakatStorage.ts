@@ -130,6 +130,8 @@ export interface ZakatLockedSnapshot {
   fxRates: Record<string, number>;
   cryptoPrices: Record<string, number>;
   accounts: ZakatLockedAccountLine[];
+  goldItems?: ZakatGoldItem[];
+  silverItems?: ZakatSilverItem[];
   primaryPayDetected: { lastPaycheckDate: string; paycheckAmount: number } | null;
   partnerPayDetected: { lastPaycheckDate: string; paycheckAmount: number } | null;
   summary: {
@@ -505,11 +507,92 @@ function sanitizeYearRecord(raw: any, fallbackYearId: string, defaultFloat: Zaka
   const ownerScope: ZakatOwnerScope =
     raw?.ownerScope === 'primary' || raw?.ownerScope === 'partner' ? raw.ownerScope : 'all';
 
+  const rawSnap = raw?.lockedSnapshot;
+  const sanitizedSnapshot: ZakatLockedSnapshot | null =
+    rawSnap &&
+    typeof rawSnap === 'object' &&
+    rawSnap.summary &&
+    typeof rawSnap.summary === 'object' &&
+    Array.isArray(rawSnap.accounts)
+      ? {
+          lockedAt: typeof rawSnap.lockedAt === 'string' ? rawSnap.lockedAt : new Date().toISOString(),
+          goldPerGram: Number.isFinite(Number(rawSnap.goldPerGram)) && Number(rawSnap.goldPerGram) > 0 ? Number(rawSnap.goldPerGram) : 95,
+          silverPerGram: Number.isFinite(Number(rawSnap.silverPerGram)) && Number(rawSnap.silverPerGram) > 0 ? Number(rawSnap.silverPerGram) : 1.1,
+          spotSource: typeof rawSnap.spotSource === 'string' ? rawSnap.spotSource : 'locked',
+          fxRates: rawSnap.fxRates && typeof rawSnap.fxRates === 'object' ? rawSnap.fxRates : { USD: 1 },
+          cryptoPrices: rawSnap.cryptoPrices && typeof rawSnap.cryptoPrices === 'object' ? rawSnap.cryptoPrices : {},
+          accounts: rawSnap.accounts.filter((a: any) => a && typeof a === 'object' && typeof a.id === 'string'),
+          ...(Array.isArray(rawSnap.goldItems)
+            ? {
+                goldItems: rawSnap.goldItems
+                  .filter((g: any) => g && typeof g === 'object')
+                  .map((g: any, idx: number) => ({
+                    id: typeof g.id === 'string' && g.id ? g.id : `snap_au_${idx}`,
+                    name: typeof g.name === 'string' ? g.name.slice(0, 80) : 'Gold Item',
+                    weightGrams: Number.isFinite(Number(g.weightGrams)) ? Math.max(0, Number(g.weightGrams)) : 0,
+                    karat: ([24, 22, 21, 18, 14] as const).includes(Number(g.karat) as GoldKarat)
+                      ? (Number(g.karat) as GoldKarat)
+                      : 24,
+                  })),
+              }
+            : {}),
+          ...(Array.isArray(rawSnap.silverItems)
+            ? {
+                silverItems: rawSnap.silverItems
+                  .filter((s: any) => s && typeof s === 'object')
+                  .map((s: any, idx: number) => ({
+                    id: typeof s.id === 'string' && s.id ? s.id : `snap_ag_${idx}`,
+                    name: typeof s.name === 'string' ? s.name.slice(0, 80) : 'Silver Item',
+                    weightGrams: Number.isFinite(Number(s.weightGrams)) ? Math.max(0, Number(s.weightGrams)) : 0,
+                    fineness: Number(s.fineness) === 925 ? 925 : 999,
+                  })),
+              }
+            : {}),
+          primaryPayDetected:
+            rawSnap.primaryPayDetected && typeof rawSnap.primaryPayDetected === 'object'
+              ? {
+                  lastPaycheckDate: sanitizeIsoDate(rawSnap.primaryPayDetected.lastPaycheckDate, fallbackDate),
+                  paycheckAmount: Number.isFinite(Number(rawSnap.primaryPayDetected.paycheckAmount))
+                    ? Math.max(0, Number(rawSnap.primaryPayDetected.paycheckAmount))
+                    : 0,
+                }
+              : null,
+          partnerPayDetected:
+            rawSnap.partnerPayDetected && typeof rawSnap.partnerPayDetected === 'object'
+              ? {
+                  lastPaycheckDate: sanitizeIsoDate(rawSnap.partnerPayDetected.lastPaycheckDate, fallbackDate),
+                  paycheckAmount: Number.isFinite(Number(rawSnap.partnerPayDetected.paycheckAmount))
+                    ? Math.max(0, Number(rawSnap.partnerPayDetected.paycheckAmount))
+                    : 0,
+                }
+              : null,
+          summary: {
+            savingsNet: Number.isFinite(Number(rawSnap.summary.savingsNet)) ? Number(rawSnap.summary.savingsNet) : 0,
+            retirementGross: Number.isFinite(Number(rawSnap.summary.retirementGross)) ? Math.max(0, Number(rawSnap.summary.retirementGross)) : 0,
+            retirementTaxDeduction: Number.isFinite(Number(rawSnap.summary.retirementTaxDeduction)) ? Math.max(0, Number(rawSnap.summary.retirementTaxDeduction)) : 0,
+            retirementNet: Number.isFinite(Number(rawSnap.summary.retirementNet)) ? Math.max(0, Number(rawSnap.summary.retirementNet)) : 0,
+            stocksGross: Number.isFinite(Number(rawSnap.summary.stocksGross)) ? Math.max(0, Number(rawSnap.summary.stocksGross)) : 0,
+            totalCapitalGains: Number.isFinite(Number(rawSnap.summary.totalCapitalGains)) ? Number(rawSnap.summary.totalCapitalGains) : 0,
+            capGainsTaxDeduction: Number.isFinite(Number(rawSnap.summary.capGainsTaxDeduction)) ? Math.max(0, Number(rawSnap.summary.capGainsTaxDeduction)) : 0,
+            stocksNet: Number.isFinite(Number(rawSnap.summary.stocksNet)) ? Math.max(0, Number(rawSnap.summary.stocksNet)) : 0,
+            goldTotal: Number.isFinite(Number(rawSnap.summary.goldTotal)) ? Math.max(0, Number(rawSnap.summary.goldTotal)) : 0,
+            silverTotal: Number.isFinite(Number(rawSnap.summary.silverTotal)) ? Math.max(0, Number(rawSnap.summary.silverTotal)) : 0,
+            goldSilverTotal: Number.isFinite(Number(rawSnap.summary.goldSilverTotal)) ? Math.max(0, Number(rawSnap.summary.goldSilverTotal)) : 0,
+            netZakatableWealth: Number.isFinite(Number(rawSnap.summary.netZakatableWealth)) ? Math.max(0, Number(rawSnap.summary.netZakatableWealth)) : 0,
+            nisabThreshold: Number.isFinite(Number(rawSnap.summary.nisabThreshold)) ? Math.max(0, Number(rawSnap.summary.nisabThreshold)) : 0,
+            isNisabMet: Boolean(rawSnap.summary.isNisabMet),
+            zakatRate: Number.isFinite(Number(rawSnap.summary.zakatRate)) && Number(rawSnap.summary.zakatRate) > 0 ? Number(rawSnap.summary.zakatRate) : 0.025,
+            zakatOwed: Number.isFinite(Number(rawSnap.summary.zakatOwed)) ? Math.max(0, Number(rawSnap.summary.zakatOwed)) : 0,
+            roundedZakatBase: Number.isFinite(Number(rawSnap.summary.roundedZakatBase)) ? Math.max(0, Number(rawSnap.summary.roundedZakatBase)) : 0,
+          },
+        }
+      : null;
+
   return {
     yearId: safeYearId,
     label: typeof raw?.label === 'string' && raw.label.trim() ? raw.label.trim().slice(0, 40) : safeYearId,
     zakatDate: sanitizeIsoDate(raw?.zakatDate, fallbackDate),
-    status: raw?.status === 'locked' && raw?.lockedSnapshot ? 'locked' : 'live',
+    status: raw?.status === 'locked' && sanitizedSnapshot ? 'locked' : 'live',
     extraFloat: sanitizeExtraFloat(raw?.extraFloat, defaultFloat),
     ownerScope,
     capitalGainOverrides: capOverrides,
@@ -535,7 +618,7 @@ function sanitizeYearRecord(raw: any, fallbackYearId: string, defaultFloat: Zaka
           ? Number(raw.spotPriceOverrides.silverPerGram)
           : null,
     },
-    lockedSnapshot: raw?.lockedSnapshot && typeof raw.lockedSnapshot === 'object' ? raw.lockedSnapshot : null,
+    lockedSnapshot: sanitizedSnapshot,
   };
 }
 

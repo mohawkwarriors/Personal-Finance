@@ -75,11 +75,11 @@ interface FlowItem {
   pct: number;
   color: string;
   kind?: 'inflow' | 'expense' | 'investment' | 'surplus' | 'deficit';
+  details?: FlowItem[];
 }
 
 interface MobileFlowItem extends FlowItem {
   shortLabel: string;
-  details?: FlowItem[];
 }
 
 const DEFAULT_DEMO_RENTAL_ADDRESS = '742 Evergreen Terrace, Unit A & B';
@@ -261,6 +261,13 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
       handleChange();
       mq.addEventListener('change', handleChange);
       return () => mq.removeEventListener('change', handleChange);
+    }, []);
+
+    const [profileTick, setProfileTick] = useState(0);
+    useEffect(() => {
+      const onProfiles = () => setProfileTick((n) => n + 1);
+      window.addEventListener('pf:owner-profiles-updated', onProfiles);
+      return () => window.removeEventListener('pf:owner-profiles-updated', onProfiles);
     }, []);
 
     const useCompactFlow = isMobile || isNarrowViewport;
@@ -581,37 +588,49 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
         }
         passiveSum += invFlow.cashDividendDistributions;
 
+        const rawAllIncomeMonths = new Set(
+          trailingIncomeTxs.map((t: any) => String(t.date || '').slice(0, 7)).filter(Boolean)
+        ).size;
         const allActiveIncomeMonths = Math.max(
           1,
-          Math.min(
-            activeWindowMonths,
-            new Set(trailingIncomeTxs.map((t: any) => String(t.date || '').slice(0, 7)).filter(Boolean))
-              .size || unifiedMonthsCount
-          )
+          usedAllTimeFallback
+            ? rawAllIncomeMonths || unifiedMonthsCount
+            : Math.min(activeWindowMonths, rawAllIncomeMonths || unifiedMonthsCount)
         );
 
+        const primaryDenom = usedAllTimeFallback
+          ? Math.max(1, primaryMonths.size || allActiveIncomeMonths)
+          : Math.max(1, Math.min(unifiedMonthsCount, primaryMonths.size || allActiveIncomeMonths));
+        const partnerDenom = usedAllTimeFallback
+          ? Math.max(1, partnerMonths.size || allActiveIncomeMonths)
+          : Math.max(1, Math.min(unifiedMonthsCount, partnerMonths.size || allActiveIncomeMonths));
+        const sharedIncomeDenom = usedAllTimeFallback ? allActiveIncomeMonths : unifiedMonthsCount;
+
         if (isCumulativeTotal) {
-          // Exact cumulative dollar totals across the selected trailing window
-          primaryIncome = primarySum;
-          partnerIncome = partnerSum;
-          passiveYieldIncome = passiveSum;
-          bankRentalIncome = bankRentalSum;
-          smallBusinessIncome = smallBusinessSum;
+          if (usedAllTimeFallback) {
+            // Scale all-time fallback income to the active window rather than dumping multi-year sums into a short window
+            primaryIncome = primarySum > 0 ? (primarySum / primaryDenom) * unifiedMonthsCount : 0;
+            partnerIncome = partnerSum > 0 ? (partnerSum / partnerDenom) * unifiedMonthsCount : 0;
+            passiveYieldIncome = passiveSum > 0 ? (passiveSum / sharedIncomeDenom) * unifiedMonthsCount : 0;
+            bankRentalIncome = bankRentalSum > 0 ? (bankRentalSum / sharedIncomeDenom) * unifiedMonthsCount : 0;
+            smallBusinessIncome = smallBusinessSum > 0 ? (smallBusinessSum / sharedIncomeDenom) * unifiedMonthsCount : 0;
+          } else {
+            // Exact cumulative dollar totals across the selected trailing window
+            primaryIncome = primarySum;
+            partnerIncome = partnerSum;
+            passiveYieldIncome = passiveSum;
+            bankRentalIncome = bankRentalSum;
+            smallBusinessIncome = smallBusinessSum;
+          }
         } else {
           // Divide each earner's regular payroll by their own active payroll months (so a recently linked
           // partner account isn't diluted across earlier unlinked months), while dividing passive yield,
           // bank rental income, expenses, and investments by the shared household window denominator.
-          primaryIncome =
-            primarySum > 0
-              ? primarySum / Math.max(1, Math.min(unifiedMonthsCount, primaryMonths.size || allActiveIncomeMonths))
-              : 0;
-          partnerIncome =
-            partnerSum > 0
-              ? partnerSum / Math.max(1, Math.min(unifiedMonthsCount, partnerMonths.size || allActiveIncomeMonths))
-              : 0;
-          passiveYieldIncome = passiveSum > 0 ? passiveSum / unifiedMonthsCount : 0;
-          bankRentalIncome = bankRentalSum > 0 ? bankRentalSum / unifiedMonthsCount : 0;
-          smallBusinessIncome = smallBusinessSum > 0 ? smallBusinessSum / unifiedMonthsCount : 0;
+          primaryIncome = primarySum > 0 ? primarySum / primaryDenom : 0;
+          partnerIncome = partnerSum > 0 ? partnerSum / partnerDenom : 0;
+          passiveYieldIncome = passiveSum > 0 ? passiveSum / sharedIncomeDenom : 0;
+          bankRentalIncome = bankRentalSum > 0 ? bankRentalSum / sharedIncomeDenom : 0;
+          smallBusinessIncome = smallBusinessSum > 0 ? smallBusinessSum / sharedIncomeDenom : 0;
         }
 
         netInvestedMonthly = isCumulativeTotal
@@ -764,6 +783,15 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
       const topExpenses = sortedExpenses.slice(0, maxExpenseNodes);
       const remainingExpenses = sortedExpenses.slice(maxExpenseNodes);
 
+      const remainingExpenseDetails: FlowItem[] = remainingExpenses.map((rem, rIdx) => ({
+        id: `out_${rem.category}`,
+        label: rem.category,
+        amount: rem.amount,
+        pct: (rem.amount / totalFlowVolume) * 100,
+        color: getCategoryPieColor(rem.category, maxExpenseNodes + rIdx),
+        kind: 'expense',
+      }));
+
       if (remainingExpenses.length > 0) {
         const otherSum = remainingExpenses.reduce((sum, item) => sum + item.amount, 0);
         if (otherSum > 0) {
@@ -774,16 +802,20 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
         }
       }
 
-      const outflowItems: FlowItem[] = topExpenses.map((item, idx) => ({
-        id: `out_${item.category}`,
-        label: item.category,
-        amount: item.amount,
-        pct: (item.amount / totalFlowVolume) * 100,
-        color: item.category.startsWith('Other (')
-          ? (isLight ? '#64748B' : '#7E8B9A') // Lifted Nordic Steel Slate
-          : getCategoryPieColor(item.category, idx),
-        kind: 'expense',
-      }));
+      const outflowItems: FlowItem[] = topExpenses.map((item, idx) => {
+        const isOtherRollup = item.category.startsWith('Other (');
+        return {
+          id: `out_${item.category}`,
+          label: item.category,
+          amount: item.amount,
+          pct: (item.amount / totalFlowVolume) * 100,
+          color: isOtherRollup
+            ? (isLight ? '#64748B' : '#7E8B9A') // Lifted Nordic Steel Slate
+            : getCategoryPieColor(item.category, idx),
+          kind: 'expense',
+          ...(isOtherRollup && remainingExpenseDetails.length > 0 ? { details: remainingExpenseDetails } : {}),
+        };
+      });
 
       // Dedicated Investments & Retirement Outflow Stream (never collapsed into "Other")
       if (hasInvestmentNode) {
@@ -833,6 +865,7 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
       isLight,
       isSimpleFinConnected,
       ownership,
+      profileTick,
       sanitizedTxs,
       viewMode,
       visibility,
@@ -1023,10 +1056,13 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
         const single = remainingExpenses[0];
         rightItems.push({
           ...single,
-          shortLabel: getMobileShortLabel(single),
+          shortLabel: single.label.startsWith('Other (') ? 'Other Spend' : getMobileShortLabel(single),
         });
       } else if (remainingExpenses.length > 1) {
         const otherSum = remainingExpenses.reduce((sum, item) => sum + item.amount, 0);
+        const flattenedDetails = remainingExpenses
+          .flatMap((item) => (item.details && item.details.length > 0 ? item.details : [item]))
+          .sort((a, b) => b.amount - a.amount);
         if (otherSum > 0) {
           rightItems.push({
             id: 'out_other_spend',
@@ -1036,7 +1072,7 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
             pct: (otherSum / totalFlowVolume) * 100,
             color: isLight ? '#B0352B' : '#E07A70',
             kind: 'expense',
-            details: remainingExpenses,
+            details: flattenedDetails,
           });
         }
       }
@@ -1233,22 +1269,24 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
           {!isH1 && (
             <div
               className={clsx(
-                'items-center justify-between gap-2 text-[11px] sm:text-xs tabular-nums min-w-0 overflow-hidden whitespace-nowrap',
+                'items-center justify-between flex-wrap gap-x-2 gap-y-1 text-[11px] sm:text-xs tabular-nums min-w-0',
                 isH2 && (viewMode === 'live' || !hasMultipleTiers) ? 'hidden @card-wide:flex' : 'flex'
               )}
             >
-              <div className="flex items-center gap-2 min-w-0 overflow-hidden">
-                <span className="text-[var(--pf-ink-sec)] truncate">
+              <div className="flex items-center gap-1.5 @card-wide:gap-2 min-w-0 shrink-0 whitespace-nowrap">
+                <span className="text-[var(--pf-ink-sec)]">
                   In{' '}
                   <strong className="text-[var(--pf-pos-ink)] font-semibold kpi-value">
-                    +${Math.round(totalInflow).toLocaleString()}{unitSuffix}
+                    <span className="@card-wide:hidden">+{formatMobileNodeMoney(totalInflow)}</span>
+                    <span className="hidden @card-wide:inline">+${Math.round(totalInflow).toLocaleString()}{unitSuffix}</span>
                   </strong>
                 </span>
                 <span aria-hidden="true" className="text-[var(--pf-border-strong)] shrink-0">·</span>
-                <span className="text-[var(--pf-ink-sec)] truncate">
+                <span className="text-[var(--pf-ink-sec)]">
                   Spend{' '}
                   <strong className="text-[var(--pf-neg-ink)] font-semibold kpi-value">
-                    -${Math.round(totalExpenses).toLocaleString()}{unitSuffix}
+                    <span className="@card-wide:hidden">-{formatMobileNodeMoney(totalExpenses)}</span>
+                    <span className="hidden @card-wide:inline">-${Math.round(totalExpenses).toLocaleString()}{unitSuffix}</span>
                   </strong>
                 </span>
                 {totalInvested > 1 && (
@@ -1776,6 +1814,8 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
               viewBox={`0 0 ${svgLayout.W} ${svgLayout.H}`}
               preserveAspectRatio="xMidYMid meet"
               className="w-full h-full max-h-full select-none"
+              role="img"
+              aria-label={`Household cashflow sankey diagram: ${inflowItems.length} inflow sources and ${outflowItems.length} outflow destinations totaling $${Math.round(totalFlowVolume).toLocaleString()}`}
             >
               <defs>
                 {svgLayout.leftLinks.map((link) => (
@@ -1870,8 +1910,23 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
                 return (
                   <g
                     key={node.id}
+                    role="button"
+                    tabIndex={0}
+                    aria-pressed={isHovered}
+                    aria-label={`${node.label}: $${Math.round(node.amount).toLocaleString()} (${node.pct.toFixed(0)}%)`}
                     onMouseEnter={() => setHoveredNodeId(node.id)}
                     onMouseLeave={() => setHoveredNodeId(null)}
+                    onFocus={() => setHoveredNodeId(node.id)}
+                    onBlur={() => setHoveredNodeId((prev) => (prev === node.id ? null : prev))}
+                    onClick={() => setHoveredNodeId((prev) => (prev === node.id ? null : node.id))}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        setHoveredNodeId((prev) => (prev === node.id ? null : node.id));
+                      } else if (e.key === 'Escape') {
+                        setHoveredNodeId(null);
+                      }
+                    }}
                     className="cursor-pointer transition-opacity duration-200 ease-out"
                     opacity={isDimmed ? 0.42 : 1}
                   >
@@ -1885,7 +1940,7 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
                         0
                       )}
                       fill={node.color}
-                      stroke={isHovered ? '#FFFFFF' : 'none'}
+                      stroke={isHovered ? 'var(--pf-ink)' : 'none'}
                       strokeWidth={isHovered ? 1.5 : 0}
                     />
                     {useSingleLine ? (
@@ -1955,8 +2010,23 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
                 return (
                   <g
                     key={node.id}
+                    role="button"
+                    tabIndex={0}
+                    aria-pressed={isHovered}
+                    aria-label={`${node.label}: $${Math.round(node.amount).toLocaleString()} (${node.pct.toFixed(0)}%)`}
                     onMouseEnter={() => setHoveredNodeId(node.id)}
                     onMouseLeave={() => setHoveredNodeId(null)}
+                    onFocus={() => setHoveredNodeId(node.id)}
+                    onBlur={() => setHoveredNodeId((prev) => (prev === node.id ? null : prev))}
+                    onClick={() => setHoveredNodeId((prev) => (prev === node.id ? null : node.id))}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        setHoveredNodeId((prev) => (prev === node.id ? null : node.id));
+                      } else if (e.key === 'Escape') {
+                        setHoveredNodeId(null);
+                      }
+                    }}
                     className="cursor-pointer transition-opacity duration-200 ease-out"
                     opacity={isDimmed ? 0.42 : 1}
                   >
@@ -1970,7 +2040,7 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
                         3.5
                       )}
                       fill={node.color}
-                      stroke={isHovered ? '#FFFFFF' : 'none'}
+                      stroke={isHovered ? 'var(--pf-ink)' : 'none'}
                       strokeWidth={isHovered ? 1.5 : 0}
                     />
                     <text
@@ -1993,6 +2063,32 @@ export const InflowOutflowSankeyCard: React.FC<InflowOutflowSankeyCardProps> = R
             </svg>
           </div>
         )}
+        <div className="sr-only"><table>
+          <caption>Household cashflow summary</caption>
+          <thead>
+            <tr>
+              <th>Category</th>
+              <th>Type</th>
+              <th>Amount</th>
+            </tr>
+          </thead>
+          <tbody>
+            {inflowItems.map((n) => (
+              <tr key={`in_${n.id}`}>
+                <td>{n.label}</td>
+                <td>Inflow</td>
+                <td>${Math.round(n.amount).toLocaleString()}</td>
+              </tr>
+            ))}
+            {outflowItems.map((n) => (
+              <tr key={`out_${n.id}`}>
+                <td>{n.label}</td>
+                <td>Outflow</td>
+                <td>${Math.round(n.amount).toLocaleString()}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table></div>
       </div>
     );
   }

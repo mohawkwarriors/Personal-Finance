@@ -14,6 +14,8 @@ import {
   LiveFundingAccountSnapshot,
   LiveTaxableAccountSnapshot,
   LongTermTargetResult,
+  MonteCarloBandPoint,
+  MonteCarloConfidenceBands,
   ScenarioComparisonSeries,
   ScenarioPreset,
   TimelinePoint,
@@ -791,6 +793,11 @@ function getTargetMonths(plan: GoalsPlanState, baseYear: number): { targetAge: n
   };
 }
 
+function annualToMonthlyRate(annualRate: number): number {
+  const safeAnnual = Number.isFinite(annualRate) ? Math.max(-0.99, annualRate) : 0;
+  return Math.pow(1 + safeAnnual, 1 / 12) - 1;
+}
+
 function getRequiredCorpusNominalAtMonth(
   plan: GoalsPlanState,
   baseline: LiveBaselineSnapshot,
@@ -799,7 +806,9 @@ function getRequiredCorpusNominalAtMonth(
 ): { requiredCorpusNominal: number; netMonthlyPassiveNeededNominal: number; targetMonthlyPassiveNominal: number } {
   const lt = plan.longTermTarget;
   const years = monthIndex / 12;
-  const inflFactor = lt.expressInTodaysDollars ? Math.pow(1 + inflationAnnual / 12, monthIndex) : 1;
+  const inflFactor = lt.expressInTodaysDollars
+    ? Math.pow(1 + annualToMonthlyRate(inflationAnnual), monthIndex)
+    : 1;
 
   if (lt.mode === 'target_corpus') {
     const requiredCorpusNominal = Math.max(0, lt.targetCorpusAmount) * inflFactor;
@@ -864,10 +873,10 @@ function simulateMonthlyCore(
   const a = plan.assumptions;
   const lt = plan.longTermTarget;
 
-  const cashRateM = cashYieldAnnual / 12;
-  const taxRateM = taxableReturnAnnual / 12;
-  const retRateM = retirementReturnAnnual / 12;
-  const inflRateM = inflationAnnual / 12;
+  const cashRateM = annualToMonthlyRate(cashYieldAnnual);
+  const taxRateM = annualToMonthlyRate(taxableReturnAnnual);
+  const retRateM = annualToMonthlyRate(retirementReturnAnnual);
+  const inflRateM = annualToMonthlyRate(inflationAnnual);
   const swr = Math.max(0.01, lt.safeWithdrawalRatePct / 100);
   const liqTaxRate = Math.min(0.4, Math.max(0, a.taxableLiquidationTaxPct / 100));
   const taxableGrossUp = liqTaxRate < 0.99 ? 1 / (1 - liqTaxRate) : 1;
@@ -891,14 +900,16 @@ function simulateMonthlyCore(
       annualBonus: Math.max(0, s.annualBonus),
       bonusMonth: Math.max(1, Math.min(12, Math.round(s.bonusMonth || 12))),
     }));
+  const streamById = new Map(streams.map((s) => [s.id, s]));
 
-  // Prepare life events with precomputed month indices
+  // Prepare life events with precomputed month indices (preserving optional streamId for linked raises)
   const events = plan.lifeEvents
     .map((ev) => {
       const startIdx = monthKeyToOffset(ev.effectiveMonth, baseYear, baseMonthZeroIdx);
       const endIdx = ev.endMonth ? monthKeyToOffset(ev.endMonth, baseYear, baseMonthZeroIdx) : null;
       return {
         type: ev.type,
+        streamId: ev.streamId || null,
         startIdx: startIdx ?? -9999,
         endIdx,
         monthlyDelta: Number(ev.monthlyDelta) || 0,
@@ -950,17 +961,21 @@ function simulateMonthlyCore(
           const availPct = remainingPctByAccountId.get(liveAcc.id) ?? 100;
           const grantedPct = Math.min(availPct, Math.max(0, Math.min(100, d.allocationPct)));
           remainingPctByAccountId.set(liveAcc.id, Math.max(0, availPct - grantedPct));
-          startGross = liveAcc.balance * (grantedPct / 100);
+          const requestedGross = liveAcc.balance * (grantedPct / 100);
           isLinked = true;
+          // Cap startGross to the carved pool amount so bucket overrides (e.g. taxableInvestmentsOverride) are never exceeded
           if (sourceBucket === 'cash') {
-            const carve = Math.min(cash, startGross);
+            const carve = Math.min(cash, requestedGross);
             cash -= carve;
+            startGross = carve;
           } else if (sourceBucket === 'retirement') {
-            const carve = Math.min(retirement, startGross);
+            const carve = Math.min(retirement, requestedGross);
             retirement -= carve;
+            startGross = carve;
           } else {
-            const carve = Math.min(taxable, startGross);
+            const carve = Math.min(taxable, requestedGross);
             taxable -= carve;
+            startGross = carve;
           }
         } else if (!d.accountId) {
           startGross = Math.max(0, Number(d.manualBalance) || 0);
@@ -1019,7 +1034,7 @@ function simulateMonthlyCore(
           grossBalance: startGross,
           costBasis: initialCostBasis,
           totalContributions: 0,
-          monthlyRate: effectiveReturnPct / 100 / 12,
+          monthlyRate: annualToMonthlyRate(effectiveReturnPct / 100),
           monthlyContribution: Math.max(0, Number(d.annualContribution) || 0) / 12,
           taxMode: d.taxMode,
           taxRate: Math.min(0.6, Math.max(0, (Number(d.taxRatePct) || 0) / 100)),
@@ -1297,7 +1312,16 @@ function simulateMonthlyCore(
   };
 
   let inflCumulative = 1;
-  const effectiveHorizon = Math.min(MAX_HORIZON_MONTHS, Math.max(horizonMonths, targetMonthIndex));
+  const maxFixedGoalIdx = goalStates.reduce((acc, gs) => {
+    if (!gs.completed && !gs.isPastDue && gs.goal.targetMode === 'fixed_date' && gs.targetIdx !== null) {
+      return Math.max(acc, gs.targetIdx);
+    }
+    return acc;
+  }, 0);
+  const effectiveHorizon = Math.min(
+    MAX_HORIZON_MONTHS,
+    Math.max(horizonMonths, targetMonthIndex, maxFixedGoalIdx)
+  );
 
   for (let m = 0; m <= effectiveHorizon; m++) {
     if (m > 0) {
@@ -1311,7 +1335,7 @@ function simulateMonthlyCore(
     }
 
     const calendarMonthNum = ((baseMonthZeroIdx + m) % 12) + 1;
-    let monthlyIncome = baseline.rentalNetCashflow;
+    let monthlyIncome = baseline.rentalNetCashflow * inflCumulative;
     for (const s of streams) {
       monthlyIncome += s.monthly;
       if (m > 0 && s.annualBonus > 0 && calendarMonthNum === s.bonusMonth) {
@@ -1321,7 +1345,7 @@ function simulateMonthlyCore(
 
     let monthlyExpenses = baseMonthlySpend0 * inflCumulative;
 
-    // Apply dated life events
+    // Apply dated life events (honoring ev.streamId for promotions/raises linked to an income stream)
     for (const ev of events) {
       if (ev.type === 'one_time_inflow') {
         if (m === ev.startIdx && ev.oneTimeAmount > 0) {
@@ -1330,7 +1354,14 @@ function simulateMonthlyCore(
         }
       } else if (m >= ev.startIdx && (ev.endIdx === null || m <= ev.endIdx)) {
         if (ev.type === 'income_change') {
-          monthlyIncome += ev.monthlyDelta;
+          if (ev.streamId) {
+            const linkedStream = streamById.get(ev.streamId);
+            if (!linkedStream) continue; // Skip promotion/event when linked income stream is disabled
+            const yearsSinceEvent = Math.floor(Math.max(0, m - ev.startIdx) / 12);
+            monthlyIncome += ev.monthlyDelta * Math.pow(linkedStream.annualGrowthFactor, yearsSinceEvent);
+          } else {
+            monthlyIncome += ev.monthlyDelta;
+          }
         } else if (ev.type === 'recurring_expense_shift') {
           monthlyExpenses += ev.monthlyDelta;
         }
@@ -1416,8 +1447,11 @@ function simulateMonthlyCore(
       }
     }
 
-    // Evaluate goals in strict priority order
+    // Evaluate goals in strict priority order:
+    // - An unfunded projected goal blocks lower-priority projected goals (blockProjected = true),
+    //   but NEVER blocks lower-priority fixed_date goals due this month!
     const monthMilestones: string[] = [];
+    let blockProjected = false;
     for (const gs of goalStates) {
       if (gs.completed || gs.isPastDue) continue;
       const g = gs.goal;
@@ -1478,6 +1512,7 @@ function simulateMonthlyCore(
         }
       } else {
         // Projected mode: only allow lower-priority projected goals after higher-priority incomplete projected goals
+        if (blockProjected) continue;
         const dedEval = evaluateDedicatedLots(gs.dedicatedLots);
         const bucketAvail = getAvailableForBucket(g.fundingBucket, reserveFloorForGoal);
         const totalAvail = dedEval.net + bucketAvail;
@@ -1522,8 +1557,9 @@ function simulateMonthlyCore(
             });
           }
         } else {
-          // Stop checking lower-priority projected goals this month so priority order is strictly respected
-          break;
+          // Block lower-priority projected goals this month without skipping fixed_date goals due at month m
+          blockProjected = true;
+          continue;
         }
       }
     }
@@ -1543,7 +1579,9 @@ function simulateMonthlyCore(
 
     if (earliestTargetCrossMonth === null) {
       const reqAtM = getRequiredCorpusNominalAtMonth(plan, baseline, inflationAnnual, m);
-      if (reqAtM.requiredCorpusNominal > 0 && totalInvestable >= reqAtM.requiredCorpusNominal) {
+      const hasValidTarget =
+        lt.mode === 'passive_income' ? lt.targetMonthlyPassiveIncome > 0 : lt.targetCorpusAmount > 0;
+      if (hasValidTarget && totalInvestable >= reqAtM.requiredCorpusNominal) {
         earliestTargetCrossMonth = m;
       }
     }
@@ -1605,7 +1643,11 @@ function simulateMonthlyCore(
       status = 'past_due';
       requiredExtraMonthly = Math.max(0, gs.upfrontToday - gs.allocatedNow);
     } else if (g.targetMode === 'fixed_date') {
-      if (gs.shortfallAtDate > 1) {
+      if (!gs.completed) {
+        status = 'unreachable';
+        const months = Math.max(1, gs.targetIdx ?? effectiveHorizon);
+        requiredExtraMonthly = Math.max(0, gs.upfrontToday - gs.allocatedNow) / months;
+      } else if (gs.shortfallAtDate > 1) {
         status = 'behind';
         const months = Math.max(1, gs.targetIdx ?? 1);
         requiredExtraMonthly = gs.shortfallAtDate / months;
@@ -1750,7 +1792,7 @@ export function runGoalsSimulation(
   const sim = simulateMonthlyCore(plan, baseline, cfg, monthsToTarget);
 
   const lt = plan.longTermTarget;
-  const inflFactorAtTarget = Math.pow(1 + cfg.inflationAnnual / 12, monthsToTarget);
+  const inflFactorAtTarget = Math.pow(1 + annualToMonthlyRate(cfg.inflationAnnual), monthsToTarget);
   const deflatorAtTarget = lt.expressInTodaysDollars && inflFactorAtTarget > 0 ? 1 / inflFactorAtTarget : 1;
 
   const { requiredCorpusNominal, targetMonthlyPassiveNominal } = getRequiredCorpusNominalAtMonth(
@@ -1863,7 +1905,7 @@ export function runGoalsSimulation(
       }
     } else {
       // Ahead of target: estimate monthly contribution cushion via annuity factor
-      const rM = cfg.taxableReturnAnnual / 12;
+      const rM = annualToMonthlyRate(cfg.taxableReturnAnnual);
       const fvFactor =
         rM > 0.00001
           ? (Math.pow(1 + rM, monthsToTarget) - 1) / rM
@@ -1978,3 +2020,124 @@ export function runScenarioComparison(
     stretch: runPreset('stretch'),
   };
 }
+
+/** Fast deterministic PRNG (Mulberry32) so Monte Carlo bands never jitter across renders. */
+function mulberry32(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function boxMullerNormal(rng: () => number): number {
+  let u = 0;
+  let v = 0;
+  while (u === 0) u = rng();
+  while (v === 0) v = rng();
+  return Math.sqrt(-2.0 * Math.log(u)) * Math.cos(2.0 * Math.PI * v);
+}
+
+function quantileSorted(sorted: number[], q: number): number {
+  if (sorted.length === 0) return 0;
+  const pos = (sorted.length - 1) * q;
+  const base = Math.floor(pos);
+  const rest = pos - base;
+  if (sorted[base + 1] !== undefined) {
+    return sorted[base] + rest * (sorted[base + 1] - sorted[base]);
+  }
+  return sorted[base];
+}
+
+/**
+ * Computes deterministic seeded P10 / P50 / P90 wealth confidence bands around
+ * the active simulation trajectory using annual log-normal equity return shocks
+ * centered on the plan's baseline expected return.
+ */
+export function runMonteCarloConfidenceBands(
+  plan: GoalsPlanState,
+  simulation: GoalsSimulationOutput,
+  whatIf: WhatIfOverrides = DEFAULT_WHAT_IF_OVERRIDES,
+  options: { trials?: number; annualVolatilityPct?: number; seed?: number } = {}
+): MonteCarloConfidenceBands {
+  const trials = Math.max(20, Math.min(1000, Math.round(options.trials ?? 200)));
+  const annualVolatilityPct = Math.max(0, Math.min(45, Number(options.annualVolatilityPct ?? 14)));
+  const seed = Number.isFinite(options.seed) ? Math.floor(options.seed as number) : 20260420;
+  const timeline = simulation.annualTimeline || [];
+  if (timeline.length === 0) {
+    return { trials, annualVolatilityPct, seed, points: [] };
+  }
+
+  const preset = PRESET_DELTAS[whatIf.preset] || PRESET_DELTAS.baseline;
+  const expectedAnnual = Math.max(
+    -0.05,
+    (plan.assumptions.taxableReturnPct + preset.returnDelta + (whatIf.returnRateDeltaPct || 0)) / 100
+  );
+  const inflAnnual = Math.max(
+    0,
+    (plan.assumptions.inflationRatePct + preset.inflationDelta + (whatIf.inflationDeltaPct || 0)) / 100
+  );
+  const sigma = annualVolatilityPct / 100;
+  const includeRet = plan.longTermTarget.includeRetirement;
+
+  // Derive deterministic net cashflow contributions (excluding expected return) between timeline points
+  const stepCount = timeline.length;
+  const stepContributions: number[] = [0];
+  const stepDts: number[] = [0];
+  for (let i = 1; i < stepCount; i++) {
+    const prev = timeline[i - 1];
+    const curr = timeline[i];
+    const dtMonths = Math.max(1, curr.monthIndex - prev.monthIndex);
+    const dtYears = dtMonths / 12;
+    stepDts.push(dtYears);
+    const expectedFactor = Math.pow(1 + expectedAnnual, dtYears);
+    const prevTotal = includeRet ? prev.totalInvestable : prev.totalNetLiquid;
+    const currTotal = includeRet ? curr.totalInvestable : curr.totalNetLiquid;
+    stepContributions.push(currTotal - prevTotal * expectedFactor);
+  }
+
+  const rng = mulberry32(seed);
+  const startBal = Math.max(0, includeRet ? timeline[0].totalInvestable : timeline[0].totalNetLiquid);
+  const samplesAtStep: number[][] = Array.from({ length: stepCount }, () => new Array(trials));
+
+  for (let t = 0; t < trials; t++) {
+    let bal = startBal;
+    samplesAtStep[0][t] = bal;
+    for (let i = 1; i < stepCount; i++) {
+      const dt = stepDts[i];
+      // Log-normal drift adjusted so mean return matches expectedAnnual
+      const z = boxMullerNormal(rng);
+      const mu = Math.log(Math.max(0.01, 1 + expectedAnnual)) - 0.5 * sigma * sigma;
+      const growthFactor = Math.exp(mu * dt + sigma * Math.sqrt(dt) * z);
+      bal = Math.max(0, bal * growthFactor + stepContributions[i]);
+      samplesAtStep[i][t] = bal;
+    }
+  }
+
+  const inflRateM = annualToMonthlyRate(inflAnnual);
+  const points: MonteCarloBandPoint[] = timeline.map((p, i) => {
+    const sorted = samplesAtStep[i].sort((a, b) => a - b);
+    const p10Nominal = Math.round(quantileSorted(sorted, 0.1));
+    const p50Nominal = Math.round(quantileSorted(sorted, 0.5));
+    const p90Nominal = Math.round(quantileSorted(sorted, 0.9));
+    const inflFactor = Math.pow(1 + inflRateM, p.monthIndex);
+    const deflator = inflFactor > 0 ? 1 / inflFactor : 1;
+    return {
+      monthIndex: p.monthIndex,
+      monthKey: p.monthKey,
+      year: p.year,
+      age: p.age,
+      p10Nominal,
+      p50Nominal,
+      p90Nominal,
+      p10Real: Math.round(p10Nominal * deflator),
+      p50Real: Math.round(p50Nominal * deflator),
+      p90Real: Math.round(p90Nominal * deflator),
+    };
+  });
+
+  return { trials, annualVolatilityPct, seed, points };
+}
+

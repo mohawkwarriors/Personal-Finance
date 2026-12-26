@@ -32,62 +32,63 @@ services:
       - /DATA/AppData/personal-finance/tailscale-config:/config:ro
 
   personal-finance:
-    image: node:22-alpine
+    # Hardened immutable non-root production image (built from multi-stage Dockerfile).
+    # For legacy in-container git builds on NAS, use `docker-compose.dev-git.yml` instead.
+    image: ${PF_IMAGE:-ghcr.io/mohawkwarriors/personal-finance:latest}
+    build:
+      context: .
+      dockerfile: Dockerfile
     container_name: personal-finance-app
     restart: unless-stopped
     # Shares Tailscale sidecar network namespace — ZERO host/LAN ports (no 3080 exposed!)
     network_mode: "service:tailscale"
     depends_on:
       - tailscale
-    working_dir: /app
+    read_only: true
+    tmpfs:
+      - /tmp
     cap_drop:
       - ALL
-    cap_add:
-      # Minimal bootstrap caps for apk + dropping privileges to unprivileged `node` user
-      - CHOWN
-      - DAC_OVERRIDE
-      - FOWNER
-      - SETUID
-      - SETGID
     security_opt:
       - no-new-privileges:true
     pids_limit: 256
-    mem_limit: 1024m
-    cpus: 1.5
+    mem_limit: 512m
+    cpus: 1.0
     volumes:
-      - /DATA/AppData/personal-finance:/app
+      # Persist ONLY database (+ encrypted receipts under /app/db/receipts) and encrypted backups
       - /DATA/AppData/personal-finance/db:/app/db
       - /DATA/AppData/personal-finance/backups:/app/backups
     environment:
       - NODE_ENV=production
-      - HOST=127.0.0.1
+      - HOST=${HOST:-0.0.0.0}
       - PORT=3000
-      # REQUIRED: Generate with `openssl rand -base64 32` (never commit real secrets)
-      - APP_MASTER_PASSWORD=${APP_MASTER_PASSWORD:?Set APP_MASTER_PASSWORD in your ZimaOS environment or .env}
+      # REQUIRED in production: set EITHER APP_MASTER_PASSWORD OR APP_MASTER_PASSWORD_HASH (scrypt:<salt_hex>:<hash_hex>)
+      # Server fails closed (HTTP 503) if neither is configured. Generate hash with `npm run hash-password`.
+      - APP_MASTER_PASSWORD=${APP_MASTER_PASSWORD:-}
+      - APP_MASTER_PASSWORD_HASH=${APP_MASTER_PASSWORD_HASH:-}
       - DATABASE_ENCRYPTION_KEY=${DATABASE_ENCRYPTION_KEY:?Set DATABASE_ENCRYPTION_KEY in your ZimaOS environment or .env}
+      # Optional: Canonical HTTPS origin, WebAuthn RP ID, and session lifetime (hours, default 12)
+      - APP_URL=${APP_URL:-}
+      - WEBAUTHN_RP_ID=${WEBAUTHN_RP_ID:-}
+      - SESSION_TTL_HOURS=${SESSION_TTL_HOURS:-12}
       # Optional: Restrict access to specific Tailscale login emails (comma-separated)
+      # Note: Setting ALLOWED_TAILSCALE_USERS automatically requires a matching loopback Tailscale-User-Login header
       - ALLOWED_TAILSCALE_USERS=${ALLOWED_TAILSCALE_USERS:-}
       - REQUIRE_TAILSCALE_USER=${REQUIRE_TAILSCALE_USER:-false}
-      # Hardened Git deploy: manual updates by default (no blind 5-minute remote code polling)
-      - AUTO_UPDATE_FROM_GIT=${AUTO_UPDATE_FROM_GIT:-true}
-      - AUTO_UPDATE_POLL_MINUTES=${AUTO_UPDATE_POLL_MINUTES:-0}
-      - AUTO_RESTART_ON_GIT_PUSH=${AUTO_RESTART_ON_GIT_PUSH:-false}
-      - AUTO_UPDATE_BRANCH=${AUTO_UPDATE_BRANCH:-main}
-      # Private GitHub Repo URL and fine-grained read-only Contents PAT (never written to .git/config)
-      - GITHUB_REPO_URL=${GITHUB_REPO_URL:-}
-      - GITHUB_TOKEN=${GITHUB_TOKEN:-}
-      # Optional: HMAC webhook secret (>=24 random chars) — endpoint fails closed when unset
-      - WEBHOOK_SECRET=${WEBHOOK_SECRET:-}
+      # Immutable image: in-container git mutation disabled by default
+      - AUTO_UPDATE_FROM_GIT=false
+      - AUTO_UPDATE_POLL_MINUTES=0
+      - AUTO_RESTART_ON_GIT_PUSH=false
       # Optional SimpleFIN credentials (or configure encrypted in the web UI under Accounts -> Bridge)
       - SIMPLEFIN_ACCESS_URL=${SIMPLEFIN_ACCESS_URL:-}
       - SIMPLEFIN_SETUP_TOKEN=${SIMPLEFIN_SETUP_TOKEN:-}
+      - SIMPLEFIN_ALLOWED_HOSTS=${SIMPLEFIN_ALLOWED_HOSTS:-}
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
       interval: 30s
       timeout: 5s
-      start_period: 60s
+      start_period: 15s
       retries: 3
-    command: ["sh", "/app/scripts/docker-entrypoint.sh"]
 
 # Native ZimaOS / CasaOS App Store Metadata
 x-casaos:

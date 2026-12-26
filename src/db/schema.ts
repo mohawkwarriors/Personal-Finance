@@ -40,6 +40,9 @@ export const accounts = sqliteTable('accounts', {
   availableBalance: real('available_balance'),
   currency: text('currency').default('USD'),
   type: text('type'), // checking, savings, credit, investment
+  isManual: integer('is_manual').notNull().default(0),
+  manualKind: text('manual_kind'), // real_estate, rsu_equity, vehicle, hsa_529, cash, credit, loan
+  valuationUpdatedAt: integer('valuation_updated_at'),
   updatedAt: integer('updated_at').notNull(),
 });
 
@@ -87,4 +90,43 @@ export const webauthnCredentials = sqliteTable('webauthn_credentials', {
   lastUsedAt: integer('last_used_at'),
 });
 
+export const auditLogs = sqliteTable('audit_logs', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  eventType: text('event_type').notNull(),
+  actor: text('actor'),
+  ip: text('ip'),
+  detailJson: text('detail_json'),
+  createdAt: integer('created_at').notNull(),
+});
 
+export const receiptAttachments = sqliteTable('receipt_attachments', {
+  id: text('id').primaryKey(),
+  propertyId: text('property_id'),
+  upgradeId: text('upgrade_id'),
+  filename: text('filename').notNull(),
+  mimeType: text('mime_type').notNull(),
+  sizeBytes: integer('size_bytes').notNull(),
+  sha256: text('sha256').notNull(),
+  storageRelpath: text('storage_relpath').notNull(),
+  createdAt: integer('created_at').notNull(),
+});
+
+export const syncRuns = sqliteTable('sync_runs', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  trigger: text('trigger').notNull(), // 'manual' | 'cron' | 'setup' | 'backfill' | 'csv_import'
+  status: text('status').notNull(), // 'running' | 'success' | 'partial' | 'error'
+  accountsCount: integer('accounts_count').notNull().default(0),
+  transactionsAdded: integer('transactions_added').notNull().default(0),
+  errorMessage: text('error_message'),
+  startedAt: integer('started_at').notNull(),
+  finishedAt: integer('finished_at'),
+});
+
+export const transactionSplits = sqliteTable('transaction_splits', {
+  id: text('id').primaryKey(),
+  transactionId: text('transaction_id').notNull(),
+  category: text('category').notNull(),
+  amount: real('amount').notNull(), // Positive absolute dollar amount
+  note: text('note'),
+  createdAt: integer('created_at').notNull(),
+});

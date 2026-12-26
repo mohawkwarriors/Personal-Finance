@@ -294,14 +294,20 @@ if (mobileSingleColumn) {
   }
 }
 
-// Rule N: Verify spendingTrendChart contract is wired in CardRegistry.tsx
+// Rule N: Verify spendingTrendChart contract is wired in SpendTrendOverlaysCard.tsx (or CardRegistry.tsx fallback)
 const enableSpendTrendSpotlight = /enableLegendSpotlight:\s*true/.test(rulesSrc);
 const hasProportionalBarGeometry = /barGeometry:\s*\{/.test(rulesSrc);
+const spendTrendFile = path.join(DYNAMIC_DIR, 'SpendTrendOverlaysCard.tsx');
+const spendRecentFile = path.join(DYNAMIC_DIR, 'SpendRecentExpensesCard.tsx');
+const spendBreakdownFile = path.join(DYNAMIC_DIR, 'SpendCategoryBreakdownCard.tsx');
+const readWithFallback = (primary, fallback) =>
+  fs.existsSync(primary) ? { file: primary, src: fs.readFileSync(primary, 'utf8') } : { file: fallback, src: fs.readFileSync(fallback, 'utf8') };
+
 if (enableSpendTrendSpotlight) {
-  const registrySrc = fs.readFileSync(CARD_REGISTRY, 'utf8');
-  if (!registrySrc.includes('CARD_DESIGN_RULES.spendingTrendChart')) {
+  const trendTarget = readWithFallback(spendTrendFile, CARD_REGISTRY);
+  if (!trendTarget.src.includes('CARD_DESIGN_RULES.spendingTrendChart')) {
     addViolation(
-      CARD_REGISTRY,
+      trendTarget.file,
       1,
       'SPENDING_TREND_CHART_CONTRACT',
       'SpendTrendOverlaysCard must read topCategoryCount, excludedTopCategories, bar geometry, and spotlight fills from CARD_DESIGN_RULES.spendingTrendChart.'
@@ -312,7 +318,8 @@ if (enableSpendTrendSpotlight) {
 // Rule O: Verify proportional bar radius scaling (`getBarSegmentRadiusPx`), unified `<CardSegmentedBar>` & `<CardProgressBar>`, and Nordic chartPalette
 const hasChartPalette = /chartPalette:\s*\{/.test(rulesSrc);
 if (hasProportionalBarGeometry) {
-  const registrySrc = fs.readFileSync(CARD_REGISTRY, 'utf8');
+  const trendTarget = readWithFallback(spendTrendFile, CARD_REGISTRY);
+  const spendCatTarget = readWithFallback(spendBreakdownFile, CARD_REGISTRY);
   const breakdownSrc = fs.readFileSync(CARD_BREAKDOWN_FILE, 'utf8');
   const primitivesFile = path.join(ROOT, 'src', 'components', 'cards', 'CardPrimitives.tsx');
   const primitivesSrc = fs.readFileSync(primitivesFile, 'utf8');
@@ -322,12 +329,12 @@ if (hasProportionalBarGeometry) {
   const overviewGroupedSrc = fs.readFileSync(overviewGroupedFile, 'utf8');
   const balanceCashFile = path.join(DYNAMIC_DIR, 'BalanceCashDynamicCards.tsx');
   const balanceCashSrc = fs.readFileSync(balanceCashFile, 'utf8');
-  if (!registrySrc.includes('getBarSegmentRadiusPx')) {
+  if (!trendTarget.src.includes('getBarSegmentRadiusPx')) {
     addViolation(
-      CARD_REGISTRY,
+      trendTarget.file,
       1,
       'UNIFIED_BAR_RADIUS_SCALING',
-      'Vertical bar charts in CardRegistry.tsx must compute proportional segment corner radii via getBarSegmentRadiusPx().'
+      'Vertical bar charts in SpendTrendOverlaysCard/CardRegistry must compute proportional segment corner radii via getBarSegmentRadiusPx().'
     );
   }
   if (!primitivesSrc.includes('getBarSegmentRadiusPx') || !breakdownSrc.includes('CardSegmentedBar') || !wealthStatSrc.includes('CardSegmentedBar')) {
@@ -350,22 +357,22 @@ if (hasProportionalBarGeometry) {
       'Single-value progress/utilization meters (OverviewGroupedCards, BalanceCashDynamicCards, etc.) must render via <CardProgressBar> from CardPrimitives.tsx.'
     );
   }
-  if (!registrySrc.includes('getPieSliceCornerRadiusPx') || !breakdownSrc.includes('getPieSliceCornerRadiusPx')) {
+  if (!spendCatTarget.src.includes('getPieSliceCornerRadiusPx') || !breakdownSrc.includes('getPieSliceCornerRadiusPx')) {
     addViolation(
       CARD_BREAKDOWN_FILE,
       1,
       'UNIFIED_PIE_CORNER_RADIUS',
-      'Donut/pie charts in CardRegistry.tsx and CardCategoryBreakdown.tsx must compute slice cornerRadius via getPieSliceCornerRadiusPx() from cardDesignRules.ts.'
+      'Donut/pie charts in SpendCategoryBreakdownCard/CardRegistry and CardCategoryBreakdown.tsx must compute slice cornerRadius via getPieSliceCornerRadiusPx() from cardDesignRules.ts.'
     );
   }
   const zakatPath = path.join(DYNAMIC_DIR, 'ZakatCalculatorCards.tsx');
   const zakatSrc = fs.readFileSync(zakatPath, 'utf8');
-  if (!registrySrc.includes('pf-donut-center-label') || !breakdownSrc.includes('pf-donut-center-label') || !zakatSrc.includes('pf-donut-center-label')) {
+  if (!spendCatTarget.src.includes('pf-donut-center-label') || !breakdownSrc.includes('pf-donut-center-label') || !zakatSrc.includes('pf-donut-center-label')) {
     addViolation(
       zakatPath,
       1,
       'DONUT_CENTER_MOBILE_CLEARANCE',
-      'Donut center labels in CardRegistry.tsx, CardCategoryBreakdown.tsx, and ZakatCalculatorCards.tsx must apply .pf-donut-center-label so mobile micro-font lifts never clip labels into the ring.'
+      'Donut center labels in SpendCategoryBreakdownCard/CardRegistry, CardCategoryBreakdown.tsx, and ZakatCalculatorCards.tsx must apply .pf-donut-center-label so mobile micro-font lifts never clip labels into the ring.'
     );
   }
   if (
@@ -431,7 +438,8 @@ if (hasMotionRules) {
   const indexCssSrc = fs.readFileSync(indexCssPath, 'utf8');
   const tabRendererPath = path.join(ROOT, 'src', 'components', 'TabCardRenderer.tsx');
   const tabRendererSrc = fs.readFileSync(tabRendererPath, 'utf8');
-  const registrySrc = fs.readFileSync(CARD_REGISTRY, 'utf8');
+  const spendRecentTarget = readWithFallback(spendRecentFile, CARD_REGISTRY);
+  const spendCatTarget = readWithFallback(spendBreakdownFile, CARD_REGISTRY);
   const breakdownSrc = fs.readFileSync(CARD_BREAKDOWN_FILE, 'utf8');
   const zakatPath = path.join(DYNAMIC_DIR, 'ZakatCalculatorCards.tsx');
   const zakatSrc = fs.readFileSync(zakatPath, 'utf8');
@@ -454,12 +462,12 @@ if (hasMotionRules) {
       'CARD_DESIGN_RULES.motion.cardHoverLiftPx is 0: passive .bento-card:hover must not apply vertical translateY jumps.'
     );
   }
-  if (/useScrollEdgeFadeMasks:\s*true/.test(rulesSrc) && (!registrySrc.includes('pf-scroll-fade-y') || !rentalTxSrc.includes('pf-scroll-fade-y'))) {
+  if (/useScrollEdgeFadeMasks:\s*true/.test(rulesSrc) && (!spendRecentTarget.src.includes('pf-scroll-fade-y') || !rentalTxSrc.includes('pf-scroll-fade-y'))) {
     addViolation(
-      CARD_REGISTRY,
+      spendRecentTarget.file,
       1,
       'SCROLL_EDGE_FADE_MASK',
-      'Scrollable monthly transaction list cards (CardRegistry, RentalTaggedExpensesCard) must apply .pf-scroll-fade-y + useScrollEdgeMask().'
+      'Scrollable monthly transaction list cards (SpendRecentExpensesCard/CardRegistry, RentalTaggedExpensesCard) must apply .pf-scroll-fade-y + useScrollEdgeMask().'
     );
   }
   if (/useShimmerSkeletons:\s*true/.test(rulesSrc) && /CardLazyFallback[\s\S]{0,220}animate-pulse/.test(tabRendererSrc)) {
@@ -470,12 +478,12 @@ if (hasMotionRules) {
       'CardLazyFallback must use directional .skeleton-shimmer blocks instead of generic animate-pulse.'
     );
   }
-  if (/smoothDonutSliceHover:\s*true/.test(rulesSrc) && (!registrySrc.includes('pf-donut-slice') || !breakdownSrc.includes('pf-donut-slice') || !zakatSrc.includes('pf-donut-slice'))) {
+  if (/smoothDonutSliceHover:\s*true/.test(rulesSrc) && (!spendCatTarget.src.includes('pf-donut-slice') || !breakdownSrc.includes('pf-donut-slice') || !zakatSrc.includes('pf-donut-slice'))) {
     addViolation(
       CARD_BREAKDOWN_FILE,
       1,
       'SMOOTH_DONUT_RADIAL_HOVER',
-      'All donut charts (CardRegistry, CardCategoryBreakdown, ZakatCalculatorCards) must use .pf-donut-slice GPU radial scaling instead of 1-frame SVG outerRadius snaps.'
+      'All donut charts (SpendCategoryBreakdownCard/CardRegistry, CardCategoryBreakdown, ZakatCalculatorCards) must use .pf-donut-slice GPU radial scaling instead of 1-frame SVG outerRadius snaps.'
     );
   }
   if (/useCustomRangeSliders:\s*true/.test(rulesSrc) && (!goalsSrc.includes('pf-range-slider') || !indexCssSrc.includes('.pf-range-slider'))) {
@@ -699,6 +707,7 @@ if (hasAreaChartRules) {
     for (const domainFile of [
       'AssetsLiabilitiesBreakdownCards.tsx',
       'TrendChartCards.tsx',
+      'AccountHistoryDeepDiveCard.tsx',
       'MonthlyBurnRateCard.tsx',
       'RentalPropertyCards.tsx',
       'GoalsPlanningCards.tsx',

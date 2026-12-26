@@ -16,7 +16,13 @@ import {
 } from '../../lib/historyWindowUtils';
 import { makeCurrencyAxisFormatter } from '../../lib/chartPlottingUtils';
 import { useChartReplayWave } from '../../lib/motionConfig';
-import { cleanTransactionName, resolveTransactionCategory } from '../../lib/transactionUtils';
+import {
+  cleanTransactionName,
+  deduplicateAndSanitizeTransactions,
+  identifyInternalTransfersAndDuplicates,
+  isEligibleSpendTransaction,
+  resolveTransactionCategory,
+} from '../../lib/transactionUtils';
 import {
   CardFooter,
   CardIconBadge,
@@ -37,6 +43,8 @@ export interface ObligationsCardProps {
   setSpendingTimeframe: (tf: DynamicTrendTimeframe) => void;
   spendingHistoryProfile?: HistoryWindowProfile;
   transactions?: any[];
+  accounts?: any[];
+  classifications?: Record<string, string>;
 }
 
 const TAXES_COLOR = 'var(--pf-neg)';
@@ -56,6 +64,8 @@ export const ObligationsCard: React.FC<ObligationsCardProps> = React.memo(functi
   setSpendingTimeframe,
   spendingHistoryProfile,
   transactions = [],
+  accounts = [],
+  classifications = {},
 }) {
   const padding = getCardPadding(cardHeight, layoutDensity);
   const isH1 = cardHeight === 1;
@@ -126,19 +136,43 @@ export const ObligationsCard: React.FC<ObligationsCardProps> = React.memo(functi
   }, [filteredSpendingMonthlyData]);
 
   // Extract largest obligation payment and explicit Zakat share within the matching timeframe
+  // using the same sanitization, internal-transfer exclusion, and spend-eligibility gates as the chart.
   const { largestPayment, zakatSubtotal } = useMemo(() => {
     const obligationSet = new Set<string>(CARD_DESIGN_RULES.spendingTrendChart.obligationCategories);
     const now = new Date();
-    const monthsBack =
-      spendingTimeframe === '3M' ? 3 : spendingTimeframe === '6M' ? 6 : spendingTimeframe === '9M' ? 9 : 12;
-    const cutoff = new Date(now.getFullYear(), now.getMonth() - (monthsBack - 1), 1, 0, 0, 0, 0);
+    const cutoff =
+      spendingTimeframe === 'YTD'
+        ? new Date(now.getFullYear(), 0, 1, 0, 0, 0, 0)
+        : new Date(
+            now.getFullYear(),
+            now.getMonth() -
+              ((spendingTimeframe === '3M'
+                ? 3
+                : spendingTimeframe === '6M'
+                  ? 6
+                  : spendingTimeframe === '9M'
+                    ? 9
+                    : 12) -
+                1),
+            1,
+            0,
+            0,
+            0,
+            0
+          );
+
+    const sanitized = deduplicateAndSanitizeTransactions(transactions, accounts, classifications);
+    const internalTransferIds = identifyInternalTransfersAndDuplicates(sanitized, accounts, classifications);
 
     let topTx: { name: string; amount: number; monthLabel: string; category: string } | null = null;
     let zakatSum = 0;
 
-    for (const tx of transactions) {
+    for (const tx of sanitized) {
+      const txId = tx?.id || tx?.transaction_id;
+      if (tx?._isInternalTransfer || (txId && internalTransferIds.has(String(txId)))) continue;
       const amt = Number(tx?.amount);
       if (!Number.isFinite(amt) || amt >= 0) continue;
+      if (!isEligibleSpendTransaction(tx, accounts, classifications, {}, sanitized)) continue;
       const cat = resolveTransactionCategory(tx);
       if (!obligationSet.has(cat)) continue;
 
@@ -148,7 +182,7 @@ export const ObligationsCard: React.FC<ObligationsCardProps> = React.memo(functi
       if (Number.isNaN(parsed.getTime()) || parsed < cutoff) continue;
 
       const absAmt = Math.abs(amt);
-      if (cat === 'Charity' && isZakatKeyword(tx)) {
+      if (String(cat) === 'Zakat' || (cat === 'Charity' && isZakatKeyword(tx))) {
         zakatSum += absAmt;
       }
 
@@ -163,7 +197,7 @@ export const ObligationsCard: React.FC<ObligationsCardProps> = React.memo(functi
     }
 
     return { largestPayment: topTx, zakatSubtotal: zakatSum };
-  }, [transactions, spendingTimeframe]);
+  }, [transactions, accounts, classifications, spendingTimeframe]);
 
   const yAxisTickFormatter = useMemo(
     () => makeCurrencyAxisFormatter(monthlyRows.map((r) => r.total)),
@@ -308,7 +342,7 @@ export const ObligationsCard: React.FC<ObligationsCardProps> = React.memo(functi
           />
 
           {hasObligations ? (
-            <div data-chart-wave={obligationsWave} className="w-full h-[160px] md:h-auto md:flex-1 md:min-h-[84px] min-w-0">
+            <div data-chart-wave={obligationsWave} className="w-full flex-1 min-h-[120px] @card-std:min-h-[84px] min-w-0">
               <ResponsiveContainer width="100%" height="100%" debounce={60}>
                 <BarChart data={monthlyRows} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
                   <CartesianGrid {...UNIFIED_CHART_GRID_PROPS} />

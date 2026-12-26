@@ -148,7 +148,7 @@ export const GoalsPlanToolbar: React.FC<GoalsPlanToolbarProps> = ({
         <button
           type="button"
           onClick={() => onOpenAssumptions('cashflow')}
-          className="pf-pressable px-3 h-[32px] md:h-[28px] rounded-full text-xs font-medium bg-[var(--pf-surface-alt)] hover:bg-[var(--pf-active-bg)] text-[var(--pf-ink)] border border-[var(--pf-border-strong)] transition flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+          className="pf-pressable px-3 h-8 sm:h-7 rounded-full text-xs font-medium bg-[var(--pf-surface-alt)] hover:bg-[var(--pf-active-bg)] text-[var(--pf-ink)] border border-[var(--pf-border-strong)] transition flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
         >
           <SlidersHorizontal className="w-3.5 h-3.5 text-[var(--pf-ink-sec)]" />
           <span>Assumptions</span>
@@ -157,7 +157,7 @@ export const GoalsPlanToolbar: React.FC<GoalsPlanToolbarProps> = ({
         <button
           type="button"
           onClick={onOpenAddGoal}
-          className="pf-pressable px-3 h-[32px] md:h-[28px] rounded-full text-xs font-semibold bg-[var(--pf-accent)] hover:opacity-90 text-[var(--pf-on-accent)] transition flex items-center gap-1.5 cursor-pointer whitespace-nowrap shadow-sm"
+          className="pf-pressable px-3 h-8 sm:h-7 rounded-full text-xs font-semibold bg-[var(--pf-accent)] hover:opacity-90 text-[var(--pf-on-accent)] transition flex items-center gap-1.5 cursor-pointer whitespace-nowrap shadow-sm"
         >
           <Plus className="w-3.5 h-3.5" />
           <span>Add Goal</span>

@@ -29,6 +29,8 @@ import {
   Users,
   X,
   CheckCircle2,
+  Bookmark,
+  Trash2,
 } from 'lucide-react';
 import clsx from 'clsx';
 import {
@@ -37,9 +39,11 @@ import {
   GoalTemplateId,
   GoalsPlanState,
   GoalsSimulationOutput,
+  SavedGoalScenario,
   ScenarioComparisonSeries,
   WhatIfOverrides,
 } from '../../types/goals';
+import { runMonteCarloConfidenceBands } from '../../lib/goalsEngine';
 import {
   CardHeight,
   CardSize,
@@ -74,6 +78,7 @@ import {
 import { formatMonthKeyLabel } from '../../lib/goalsEngine';
 import { DEFAULT_WHAT_IF_OVERRIDES } from '../../lib/goalsStorage';
 import { useStableGradientId } from '../../lib/chartPlottingUtils';
+import { ChartColorPicker, useChartColor } from '../../lib/chartColorUtils';
 import { useModalBehavior } from '../../hooks/useModalBehavior';
 import type { AssumptionsModalTab } from '../modals/PlanningAssumptionsModal';
 
@@ -81,6 +86,7 @@ export interface GoalsCardSharedProps {
   cardHeight: CardHeight;
   cardWidth: CardSize;
   layoutDensity?: string;
+  isEditMode?: boolean;
   title?: string;
   plan: GoalsPlanState;
   simulation: GoalsSimulationOutput;
@@ -428,13 +434,22 @@ export const GoalsLongTermTargetStatCard: React.FC<GoalsCardSharedProps> = ({
                     : formatCompactMoney(lt.requiredCorpusDisplay),
               },
               {
-                label: lt.additionalMonthlySavingsNeeded > 1 ? 'Monthly Gap' : 'Monthly Cushion',
+                label:
+                  lt.additionalMonthlySavingsNeeded > 1
+                    ? 'Monthly Gap'
+                    : lt.status !== 'on_track' && lt.corpusGapDisplay > 1
+                      ? 'Corpus Gap'
+                      : 'Monthly Cushion',
                 value:
                   lt.additionalMonthlySavingsNeeded > 1
                     ? `+${formatCompactMoney(lt.additionalMonthlySavingsNeeded)}/mo`
-                    : `+${formatCompactMoney(lt.monthlyCushionWhenAhead)}/mo`,
+                    : lt.status !== 'on_track' && lt.corpusGapDisplay > 1
+                      ? `-${formatCompactMoney(lt.corpusGapDisplay)}`
+                      : `+${formatCompactMoney(lt.monthlyCushionWhenAhead)}/mo`,
                 valueClassName:
-                  lt.additionalMonthlySavingsNeeded > 1 ? 'text-[var(--pf-ochre-ink)]' : 'text-[var(--pf-pos-ink)]',
+                  lt.additionalMonthlySavingsNeeded > 1 || (lt.status !== 'on_track' && lt.corpusGapDisplay > 1)
+                    ? 'text-[var(--pf-ochre-ink)]'
+                    : 'text-[var(--pf-pos-ink)]',
               },
             ]}
           />
@@ -816,6 +831,7 @@ export const GoalsMilestoneRoadmapCard: React.FC<GoalsCardSharedProps> = ({
 export const GoalsFreedomTargetCard: React.FC<GoalsCardSharedProps> = ({
   cardHeight,
   layoutDensity,
+  isEditMode,
   title,
   plan,
   simulation,
@@ -824,6 +840,7 @@ export const GoalsFreedomTargetCard: React.FC<GoalsCardSharedProps> = ({
 }) => {
   const lt = simulation.longTermResult;
   const bridgeGradId = useStableGradientId('goalsBridgeAreaGrad');
+  const { cssColor: bridgeColor } = useChartColor('goals_freedom_target', 'emerald');
   const horizonLabel = lt.horizonMode === 'by_age' ? `Age ${lt.targetAge}` : `${lt.targetYear}`;
   const dynamicTitle =
     title ||
@@ -833,25 +850,26 @@ export const GoalsFreedomTargetCard: React.FC<GoalsCardSharedProps> = ({
 
   const chartData = useMemo(() => {
     const useReal = lt.expressInTodaysDollars;
-    const infl = Math.max(0, plan.assumptions.inflationRatePct / 100);
     return simulation.annualTimeline
       .filter((p) => p.monthIndex <= Math.max(lt.monthsToTarget + 24, 120))
-      .map((p) => {
-        const years = p.monthIndex / 12;
-        const targetAtP = useReal
-          ? lt.requiredCorpusDisplay
-          : lt.requiredCorpusDisplay * Math.pow(1 + infl, Math.max(0, years - lt.monthsToTarget / 12));
-        return {
-          label: lt.horizonMode === 'by_age' ? `Age ${Math.round(p.age)}` : `${p.year}`,
-          year: p.year,
-          age: p.age,
-          projected: Math.round(useReal ? p.realTotalInvestable : p.totalInvestable),
-          targetLine: Math.round(lt.requiredCorpusDisplay),
-          passiveMo: Math.round(useReal ? p.realPassiveIncome : p.nominalPassiveIncome),
-          targetRef: Math.round(targetAtP),
-        };
-      });
-  }, [simulation.annualTimeline, lt, plan.assumptions.inflationRatePct]);
+      .map((p) => ({
+        xKey: p.monthKey,
+        label: lt.horizonMode === 'by_age' ? `Age ${Math.round(p.age)}` : `${p.year}`,
+        year: p.year,
+        age: p.age,
+        projected: Math.round(useReal ? p.realTotalInvestable : p.totalInvestable),
+        targetLine: Math.round(lt.requiredCorpusDisplay),
+        passiveMo: Math.round(useReal ? p.realPassiveIncome : p.nominalPassiveIncome),
+      }));
+  }, [simulation.annualTimeline, lt]);
+
+  const xLabelByKey = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const d of chartData) map.set(d.xKey, d.label);
+    return map;
+  }, [chartData]);
+
+  const chartKeySet = useMemo(() => new Set(chartData.map((d) => d.xKey)), [chartData]);
 
   const toggleRealNominal = (mode: 'real' | 'nominal') => {
     onUpdatePlan((prev) => ({
@@ -864,6 +882,7 @@ export const GoalsFreedomTargetCard: React.FC<GoalsCardSharedProps> = ({
     }));
   };
 
+  const isBehindNoHorizon = lt.status !== 'on_track' && lt.additionalMonthlySavingsNeeded <= 1 && lt.corpusGapDisplay > 1;
   const actionText =
     lt.additionalMonthlySavingsNeeded > 1
       ? `Need +${formatCompactMoney(lt.additionalMonthlySavingsNeeded)}/mo${
@@ -871,11 +890,15 @@ export const GoalsFreedomTargetCard: React.FC<GoalsCardSharedProps> = ({
             ? ` (or trim spend ${lt.equivalentSpendTrimPct.toFixed(1)}%)`
             : ''
         }${lt.earliestAchievableAge ? ` · Current pace hits at Age ${lt.earliestAchievableAge}` : ''}`
-      : `On track (+${formatCompactMoney(lt.monthlyCushionWhenAhead)}/mo cushion)${
-          lt.earliestAchievableAge !== null && lt.earliestAchievableAge < lt.targetAge
-            ? ` · Earliest: Age ${lt.earliestAchievableAge}`
-            : ''
-        }`;
+      : isBehindNoHorizon
+        ? `Short ${formatCompactMoney(lt.corpusGapDisplay)} at target horizon${
+            lt.earliestAchievableAge ? ` · Current pace hits at Age ${lt.earliestAchievableAge}` : ''
+          }`
+        : `On track (+${formatCompactMoney(lt.monthlyCushionWhenAhead)}/mo cushion)${
+            lt.earliestAchievableAge !== null && lt.earliestAchievableAge < lt.targetAge
+              ? ` · Earliest: Age ${lt.earliestAchievableAge}`
+              : ''
+          }`;
 
   const bridgeTextShort = lt.earlyRetirementBridge.applicable
     ? lt.earlyRetirementBridge.covered
@@ -902,6 +925,14 @@ export const GoalsFreedomTargetCard: React.FC<GoalsCardSharedProps> = ({
         icon={<TrendingUp className="w-3.5 h-3.5 text-[var(--pf-ink-muted)]" />}
         right={
           <div className="flex items-center gap-1.5 min-w-0">
+            {isEditMode && (
+              <ChartColorPicker
+                cardId="goals_freedom_target"
+                defaultColorId="emerald"
+                label="Freedom Bridge"
+                compact
+              />
+            )}
             <div className="hidden @card-std:inline-flex">
               <SegmentedPillControl<'real' | 'nominal'>
                 value={lt.expressInTodaysDollars ? 'real' : 'nominal'}
@@ -963,13 +994,22 @@ export const GoalsFreedomTargetCard: React.FC<GoalsCardSharedProps> = ({
                 valueClassName: 'text-[var(--pf-pos-ink)]',
               },
               {
-                label: lt.additionalMonthlySavingsNeeded > 1 ? 'Extra Needed' : 'Monthly Cushion',
+                label:
+                  lt.additionalMonthlySavingsNeeded > 1
+                    ? 'Extra Needed'
+                    : isBehindNoHorizon
+                      ? 'Corpus Gap'
+                      : 'Monthly Cushion',
                 value:
                   lt.additionalMonthlySavingsNeeded > 1
                     ? `+${formatCompactMoney(lt.additionalMonthlySavingsNeeded)}/mo`
-                    : `+${formatCompactMoney(lt.monthlyCushionWhenAhead)}/mo`,
+                    : isBehindNoHorizon
+                      ? `-${formatCompactMoney(lt.corpusGapDisplay)}`
+                      : `+${formatCompactMoney(lt.monthlyCushionWhenAhead)}/mo`,
                 valueClassName:
-                  lt.additionalMonthlySavingsNeeded > 1 ? 'text-[var(--pf-ochre-ink)]' : 'text-[var(--pf-pos-ink)]',
+                  lt.additionalMonthlySavingsNeeded > 1 || isBehindNoHorizon
+                    ? 'text-[var(--pf-ochre-ink)]'
+                    : 'text-[var(--pf-pos-ink)]',
               },
             ]}
           />
@@ -989,12 +1029,13 @@ export const GoalsFreedomTargetCard: React.FC<GoalsCardSharedProps> = ({
                   <ComposedChart data={chartData} margin={NORDIC_AREA_CHART_MARGIN}>
                     <defs>
                       <linearGradient id={bridgeGradId} x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stopColor="var(--pf-pos)" stopOpacity={CARD_DESIGN_RULES.areaChart.gradientTopOpacity} />
-                        <stop offset="100%" stopColor="var(--pf-pos)" stopOpacity={CARD_DESIGN_RULES.areaChart.gradientBottomOpacity} />
+                        <stop offset="0%" stopColor={bridgeColor} stopOpacity={CARD_DESIGN_RULES.areaChart.gradientTopOpacity} />
+                        <stop offset="100%" stopColor={bridgeColor} stopOpacity={CARD_DESIGN_RULES.areaChart.gradientBottomOpacity} />
                       </linearGradient>
                     </defs>
                     <XAxis
-                      dataKey="label"
+                      dataKey="xKey"
+                      tickFormatter={(k) => xLabelByKey.get(String(k)) || String(k)}
                       tick={{ fill: 'var(--pf-ink-muted)', fontSize: 10 }}
                       axisLine={false}
                       tickLine={false}
@@ -1003,6 +1044,7 @@ export const GoalsFreedomTargetCard: React.FC<GoalsCardSharedProps> = ({
                     <YAxis hide domain={bridgeYDomain} padding={NORDIC_AREA_YAXIS_PADDING} />
                     <Tooltip
                       cursor={NORDIC_AREA_CURSOR}
+                      labelFormatter={(k) => xLabelByKey.get(String(k)) || String(k)}
                       contentStyle={{
                         backgroundColor: 'var(--pf-surface)',
                         border: '1px solid var(--pf-border-strong)',
@@ -1027,26 +1069,26 @@ export const GoalsFreedomTargetCard: React.FC<GoalsCardSharedProps> = ({
                       strokeDasharray="5 4"
                       strokeWidth={1.5}
                     />
-                    {simulation.milestoneMarkers.slice(0, 4).map((mk) => {
-                      const mkLabel = lt.horizonMode === 'by_age' ? `Age ${Math.round(mk.age)}` : `${mk.year}`;
-                      return (
+                    {simulation.milestoneMarkers
+                      .filter((mk) => chartKeySet.has(mk.monthKey))
+                      .slice(0, 4)
+                      .map((mk) => (
                         <ReferenceLine
                           key={`${mk.monthKey}_${mk.label}`}
-                          x={mkLabel}
+                          x={mk.monthKey}
                           stroke="var(--pf-accent)"
                           strokeDasharray="2 3"
                           strokeOpacity={0.65}
                         />
-                      );
-                    })}
+                      ))}
                     <Area
                       type="monotone"
                       dataKey="projected"
-                      stroke="var(--pf-pos)"
+                      stroke={bridgeColor}
                       strokeWidth={CARD_DESIGN_RULES.areaChart.primaryStrokeWidthPx}
                       fill={`url(#${bridgeGradId})`}
                       dot={false}
-                      activeDot={getNordicActiveDot('var(--pf-pos)')}
+                      activeDot={getNordicActiveDot(bridgeColor)}
                       isAnimationActive={false}
                     />
                   </ComposedChart>
@@ -1084,25 +1126,80 @@ export const GoalsFreedomTargetCard: React.FC<GoalsCardSharedProps> = ({
 export const GoalsProjectionTrajectoryCard: React.FC<GoalsCardSharedProps> = ({
   cardHeight,
   layoutDensity,
+  isEditMode,
   title = 'Projected Trajectory',
+  plan,
+  whatIf,
   simulation,
   scenarioComparison,
 }) => {
   const [mode, setMode] = useState<'wealth' | 'cashflow' | 'scenarios'>('wealth');
   const [horizon, setHorizon] = useState<'5Y' | '10Y' | 'TARGET'>('TARGET');
+  const [showBands, setShowBands] = useState(false);
+  const { cssColor: activeLineColor } = useChartColor('goals_cashflow_projection_chart', 'blue');
 
   const maxMonths =
     horizon === '5Y' ? 60 : horizon === '10Y' ? 120 : Math.max(120, simulation.longTermResult.monthsToTarget);
+  const useReal = simulation.longTermResult.expressInTodaysDollars;
+
+  const monteCarloBands = useMemo(() => {
+    if (!showBands) return null;
+    return runMonteCarloConfidenceBands(plan, simulation, whatIf, {
+      trials: 200,
+      annualVolatilityPct: 14,
+      seed: 20260420,
+    });
+  }, [showBands, plan, simulation, whatIf]);
+
+  const bandsByMonth = useMemo(() => {
+    const map = new Map<number, { p10: number; p50: number; p90: number; bandBase: number; bandSpan: number }>();
+    if (!monteCarloBands) return map;
+    for (const pt of monteCarloBands.points) {
+      const p10 = useReal ? pt.p10Real : pt.p10Nominal;
+      const p50 = useReal ? pt.p50Real : pt.p50Nominal;
+      const p90 = useReal ? pt.p90Real : pt.p90Nominal;
+      map.set(pt.monthIndex, {
+        p10,
+        p50,
+        p90,
+        bandBase: p10,
+        bandSpan: Math.max(0, p90 - p10),
+      });
+    }
+    return map;
+  }, [monteCarloBands, useReal]);
 
   const chartData = useMemo(() => {
-    const useReal = simulation.longTermResult.expressInTodaysDollars;
     if (mode === 'scenarios' && scenarioComparison) {
-      const byMonth = new Map<number, { label: string; conservative?: number; baseline?: number; active?: number; stretch?: number }>();
+      const byMonth = new Map<
+        number,
+        {
+          xKey: string;
+          label: string;
+          conservative?: number;
+          baseline?: number;
+          active?: number;
+          stretch?: number;
+          bandBase?: number;
+          bandSpan?: number;
+          p10?: number;
+          p50?: number;
+          p90?: number;
+        }
+      >();
       const addPoints = (pts: typeof simulation.annualTimeline, key: 'conservative' | 'baseline' | 'active' | 'stretch') => {
         for (const p of pts) {
           if (p.monthIndex > maxMonths) continue;
-          const existing = byMonth.get(p.monthIndex) || { label: `${p.year}` };
+          const existing = byMonth.get(p.monthIndex) || { xKey: p.monthKey, label: `${p.year}` };
           existing[key] = Math.round(useReal ? p.realTotalInvestable : p.totalInvestable);
+          const b = bandsByMonth.get(p.monthIndex);
+          if (b) {
+            existing.bandBase = b.bandBase;
+            existing.bandSpan = b.bandSpan;
+            existing.p10 = b.p10;
+            existing.p50 = b.p50;
+            existing.p90 = b.p90;
+          }
           byMonth.set(p.monthIndex, existing);
         }
       };
@@ -1117,17 +1214,58 @@ export const GoalsProjectionTrajectoryCard: React.FC<GoalsCardSharedProps> = ({
 
     return simulation.annualTimeline
       .filter((p) => p.monthIndex <= maxMonths)
-      .map((p) => ({
-        label: `${p.year}`,
-        cash: Math.round(p.cash),
-        taxable: Math.round(p.taxable),
-        retirement: Math.round(p.retirement),
-        income: Math.round(useReal ? p.realMonthlyIncome : p.monthlyIncome),
-        expenses: Math.round(useReal ? p.realMonthlyExpenses : p.monthlyExpenses),
-      }));
-  }, [mode, maxMonths, simulation.annualTimeline, simulation.longTermResult.expressInTodaysDollars, scenarioComparison]);
+      .map((p) => {
+        const deflator =
+          useReal
+            ? p.totalInvestable > 0
+              ? p.realTotalInvestable / p.totalInvestable
+              : p.monthlyExpenses > 0
+                ? p.realMonthlyExpenses / p.monthlyExpenses
+                : 1
+            : 1;
+        const b = bandsByMonth.get(p.monthIndex);
+        return {
+          xKey: p.monthKey,
+          label: `${p.year}`,
+          cash: Math.round(p.cash * deflator),
+          taxable: Math.round(p.taxable * deflator),
+          retirement: Math.round(p.retirement * deflator),
+          income: Math.round(useReal ? p.realMonthlyIncome : p.monthlyIncome),
+          expenses: Math.round(useReal ? p.realMonthlyExpenses : p.monthlyExpenses),
+          ...(b ? b : {}),
+        };
+      });
+  }, [mode, maxMonths, simulation.annualTimeline, useReal, scenarioComparison, bandsByMonth]);
+
+  const xLabelByKey = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const d of chartData) map.set(d.xKey, d.label);
+    return map;
+  }, [chartData]);
 
   const endPoint = simulation.annualTimeline.filter((p) => p.monthIndex <= maxMonths).slice(-1)[0];
+  const lastRow = chartData.length > 0 ? chartData[chartData.length - 1] : null;
+  const endBandSummary = useMemo(() => {
+    if (!showBands || !endPoint) return null;
+    const b = bandsByMonth.get(endPoint.monthIndex);
+    return b ? `P10 ${formatCompactMoney(b.p10)} · P90 ${formatCompactMoney(b.p90)}` : null;
+  }, [showBands, endPoint, bandsByMonth]);
+
+  const endSummaryRight = useMemo(() => {
+    if (endBandSummary && mode === 'scenarios') return endBandSummary;
+    if (!lastRow && !endPoint) return undefined;
+    if (mode === 'cashflow' && lastRow && 'income' in lastRow) {
+      return `End: ${formatCompactMoney(Number(lastRow.income) || 0)}/mo in`;
+    }
+    if (mode === 'scenarios' && endPoint) {
+      return `Active End: ${formatCompactMoney(useReal ? endPoint.realTotalInvestable : endPoint.totalInvestable)}`;
+    }
+    if (lastRow && 'cash' in lastRow) {
+      const endWealth = (Number(lastRow.cash) || 0) + (Number(lastRow.taxable) || 0) + (Number(lastRow.retirement) || 0);
+      return endBandSummary || `End: ${formatCompactMoney(endWealth)}`;
+    }
+    return endPoint ? `End: ${formatCompactMoney(useReal ? endPoint.realTotalInvestable : endPoint.totalAllBuckets)}` : undefined;
+  }, [mode, lastRow, endPoint, useReal, endBandSummary]);
 
   return (
     <CardFrame height={cardHeight} density={layoutDensity}>
@@ -1136,7 +1274,15 @@ export const GoalsProjectionTrajectoryCard: React.FC<GoalsCardSharedProps> = ({
         title={title}
         icon={<TrendingUp className="w-3.5 h-3.5 text-[var(--pf-ink-muted)]" />}
         right={
-          <div className="flex items-center gap-1.5 min-w-0">
+          <div className="flex items-center gap-1.5 min-w-0 max-w-full overflow-x-auto no-scrollbar">
+            {isEditMode && (
+              <ChartColorPicker
+                cardId="goals_cashflow_projection_chart"
+                defaultColorId="blue"
+                label="Trajectory"
+                compact
+              />
+            )}
             <SegmentedPillControl<'wealth' | 'cashflow' | 'scenarios'>
               value={mode}
               onChange={setMode}
@@ -1148,8 +1294,20 @@ export const GoalsProjectionTrajectoryCard: React.FC<GoalsCardSharedProps> = ({
                 { id: 'scenarios', label: 'Scenarios', shortLabel: 'Scen' },
               ]}
             />
+            {cardHeight >= 2 && mode !== 'cashflow' && (
+              <div className="hidden @card-std:inline-flex shrink-0">
+                <GraphToggleChip
+                  pressed={showBands}
+                  tone="blue"
+                  onClick={() => setShowBands((v) => !v)}
+                  title="Toggle seeded Monte Carlo P10–P90 confidence bands (14% annual volatility, 200 trials)"
+                >
+                  Bands
+                </GraphToggleChip>
+              </div>
+            )}
             {cardHeight >= 2 && (
-              <div className="hidden @card-wide:inline-flex">
+              <div className="hidden @card-wide:inline-flex shrink-0">
                 <SegmentedPillControl<'5Y' | '10Y' | 'TARGET'>
                   value={horizon}
                   onChange={setHorizon}
@@ -1171,23 +1329,57 @@ export const GoalsProjectionTrajectoryCard: React.FC<GoalsCardSharedProps> = ({
         <div className="mt-auto flex items-center justify-between gap-2 text-xs tabular-nums">
           <span className="text-[var(--pf-ink-muted)]">End of horizon</span>
           <strong className="text-[var(--pf-ink)]">
-            {endPoint ? formatCompactMoney(endPoint.totalAllBuckets) : '—'}
+            {endPoint
+              ? formatCompactMoney(useReal ? endPoint.realTotalInvestable : endPoint.totalAllBuckets)
+              : '—'}
           </strong>
         </div>
       ) : (
         <>
+          {cardHeight >= 3 && (
+            <div className="flex @card-wide:hidden items-center justify-between gap-2 mt-1.5 shrink-0 min-w-0">
+              <span className="text-[10.5px] font-medium text-[var(--pf-ink-muted)] truncate">
+                Horizon ({useReal ? "Today's $" : 'Nominal'})
+              </span>
+              <div className="flex items-center gap-1 min-w-0 max-w-full overflow-x-auto no-scrollbar shrink-0">
+                {mode !== 'cashflow' && (
+                  <GraphToggleChip
+                    pressed={showBands}
+                    tone="blue"
+                    onClick={() => setShowBands((v) => !v)}
+                    title="Toggle Monte Carlo P10–P90 bands"
+                  >
+                    Bands
+                  </GraphToggleChip>
+                )}
+                <SegmentedPillControl<'5Y' | '10Y' | 'TARGET'>
+                  value={horizon}
+                  onChange={setHorizon}
+                  tone="neutral"
+                  ariaLabel="Trajectory horizon"
+                  options={[
+                    { id: '5Y', label: '5Y' },
+                    { id: '10Y', label: '10Y' },
+                    { id: 'TARGET', label: 'Full' },
+                  ]}
+                />
+              </div>
+            </div>
+          )}
           {(() => {
-            const trajVals =
+            const trajVals: number[] =
               mode === 'wealth'
-                ? chartData.map((d) => (Number(d.cash) || 0) + (Number(d.taxable) || 0) + (Number(d.retirement) || 0))
+                ? chartData.flatMap((d: any) => [
+                    (Number(d.cash) || 0) + (Number(d.taxable) || 0) + (Number(d.retirement) || 0),
+                    ...(showBands && typeof d.p90 === 'number' && Number.isFinite(d.p90) ? [d.p90] : []),
+                  ])
                 : mode === 'cashflow'
-                  ? chartData.flatMap((d) => [Number(d.income) || 0, Number(d.expenses) || 0])
-                  : chartData.flatMap((d) => [
-                      Number(d.conservative) || 0,
-                      Number(d.baseline) || 0,
-                      Number(d.stretch) || 0,
-                      Number(d.active) || 0,
-                    ]);
+                  ? chartData.flatMap((d: any) => [d.income, d.expenses].filter((v): v is number => typeof v === 'number' && Number.isFinite(v)))
+                  : chartData.flatMap((d: any) =>
+                      [d.conservative, d.baseline, d.stretch, d.active, showBands ? d.p90 : undefined].filter(
+                        (v): v is number => typeof v === 'number' && Number.isFinite(v)
+                      )
+                    );
             const trajTicks = getEdgeMinMaxLabels(
               mode === 'wealth' ? [0, ...trajVals] : trajVals,
               (v) => (mode === 'cashflow' ? `${formatCompactMoney(v)}/mo` : formatCompactMoney(v))
@@ -1199,10 +1391,18 @@ export const GoalsProjectionTrajectoryCard: React.FC<GoalsCardSharedProps> = ({
                 <ResponsiveContainer width="100%" height="100%" debounce={60}>
                   {mode === 'wealth' ? (
                     <AreaChart data={chartData} margin={NORDIC_AREA_CHART_MARGIN}>
-                      <XAxis dataKey="label" tick={{ fill: 'var(--pf-ink-muted)', fontSize: 10 }} axisLine={false} tickLine={false} minTickGap={24} />
+                      <XAxis
+                        dataKey="xKey"
+                        tickFormatter={(k) => xLabelByKey.get(String(k)) || String(k)}
+                        tick={{ fill: 'var(--pf-ink-muted)', fontSize: 10 }}
+                        axisLine={false}
+                        tickLine={false}
+                        minTickGap={24}
+                      />
                       <YAxis hide domain={[0, 'auto']} padding={NORDIC_AREA_YAXIS_PADDING} />
                       <Tooltip
                         cursor={NORDIC_AREA_CURSOR}
+                        labelFormatter={(k) => xLabelByKey.get(String(k)) || String(k)}
                         contentStyle={{
                           backgroundColor: 'var(--pf-surface)',
                           border: '1px solid var(--pf-border-strong)',
@@ -1216,15 +1416,29 @@ export const GoalsProjectionTrajectoryCard: React.FC<GoalsCardSharedProps> = ({
                         ]}
                       />
                       <Area type="monotone" dataKey="cash" stackId="1" stroke="#64B88E" strokeWidth={CARD_DESIGN_RULES.areaChart.secondaryStrokeWidthPx} fill="#64B88E" fillOpacity={CARD_DESIGN_RULES.areaChart.gradientTopOpacity} dot={false} activeDot={getNordicActiveDot('#64B88E')} isAnimationActive={false} />
-                      <Area type="monotone" dataKey="taxable" stackId="1" stroke="#5C9CE6" strokeWidth={CARD_DESIGN_RULES.areaChart.secondaryStrokeWidthPx} fill="#5C9CE6" fillOpacity={CARD_DESIGN_RULES.areaChart.gradientTopOpacity} dot={false} activeDot={getNordicActiveDot('#5C9CE6')} isAnimationActive={false} />
+                      <Area type="monotone" dataKey="taxable" stackId="1" stroke={activeLineColor} strokeWidth={CARD_DESIGN_RULES.areaChart.secondaryStrokeWidthPx} fill={activeLineColor} fillOpacity={CARD_DESIGN_RULES.areaChart.gradientTopOpacity} dot={false} activeDot={getNordicActiveDot(activeLineColor)} isAnimationActive={false} />
                       <Area type="monotone" dataKey="retirement" stackId="1" stroke="#9B82C9" strokeWidth={CARD_DESIGN_RULES.areaChart.secondaryStrokeWidthPx} fill="#9B82C9" fillOpacity={CARD_DESIGN_RULES.areaChart.gradientTopOpacity} dot={false} activeDot={getNordicActiveDot('#9B82C9')} isAnimationActive={false} />
+                      {showBands && (
+                        <>
+                          <Area type="monotone" dataKey="p90" stroke="var(--pf-pos)" strokeDasharray="3 3" strokeWidth={1.25} fill="none" dot={false} activeDot={false} isAnimationActive={false} />
+                          <Area type="monotone" dataKey="p10" stroke="var(--pf-ochre)" strokeDasharray="3 3" strokeWidth={1.25} fill="none" dot={false} activeDot={false} isAnimationActive={false} />
+                        </>
+                      )}
                     </AreaChart>
                   ) : mode === 'cashflow' ? (
                     <ComposedChart data={chartData} margin={NORDIC_AREA_CHART_MARGIN}>
-                      <XAxis dataKey="label" tick={{ fill: 'var(--pf-ink-muted)', fontSize: 10 }} axisLine={false} tickLine={false} minTickGap={24} />
+                      <XAxis
+                        dataKey="xKey"
+                        tickFormatter={(k) => xLabelByKey.get(String(k)) || String(k)}
+                        tick={{ fill: 'var(--pf-ink-muted)', fontSize: 10 }}
+                        axisLine={false}
+                        tickLine={false}
+                        minTickGap={24}
+                      />
                       <YAxis hide domain={trajYDomain} padding={NORDIC_AREA_YAXIS_PADDING} />
                       <Tooltip
                         cursor={NORDIC_AREA_CURSOR}
+                        labelFormatter={(k) => xLabelByKey.get(String(k)) || String(k)}
                         contentStyle={{
                           backgroundColor: 'var(--pf-surface)',
                           border: '1px solid var(--pf-border-strong)',
@@ -1242,10 +1456,18 @@ export const GoalsProjectionTrajectoryCard: React.FC<GoalsCardSharedProps> = ({
                     </ComposedChart>
                   ) : (
                     <ComposedChart data={chartData} margin={NORDIC_AREA_CHART_MARGIN}>
-                      <XAxis dataKey="label" tick={{ fill: 'var(--pf-ink-muted)', fontSize: 10 }} axisLine={false} tickLine={false} minTickGap={24} />
+                      <XAxis
+                        dataKey="xKey"
+                        tickFormatter={(k) => xLabelByKey.get(String(k)) || String(k)}
+                        tick={{ fill: 'var(--pf-ink-muted)', fontSize: 10 }}
+                        axisLine={false}
+                        tickLine={false}
+                        minTickGap={24}
+                      />
                       <YAxis hide domain={trajYDomain} padding={NORDIC_AREA_YAXIS_PADDING} />
                       <Tooltip
                         cursor={NORDIC_AREA_CURSOR}
+                        labelFormatter={(k) => xLabelByKey.get(String(k)) || String(k)}
                         contentStyle={{
                           backgroundColor: 'var(--pf-surface)',
                           border: '1px solid var(--pf-border-strong)',
@@ -1253,21 +1475,39 @@ export const GoalsProjectionTrajectoryCard: React.FC<GoalsCardSharedProps> = ({
                           fontSize: '11px',
                           color: 'var(--pf-ink)',
                         }}
-                        formatter={(value: any, name: any) => [
-                          formatCompactMoney(Number(value)),
-                          name === 'conservative'
-                            ? 'Conservative'
-                            : name === 'baseline'
-                              ? 'Baseline'
-                              : name === 'stretch'
-                                ? 'Stretch'
-                                : 'Active What-If',
-                        ]}
+                        formatter={(value: any, name: any) => {
+                          if (name === 'bandBase' || name === 'bandSpan') return [null, null];
+                          return [
+                            formatCompactMoney(Number(value)),
+                            name === 'conservative'
+                              ? 'Conservative'
+                              : name === 'baseline'
+                                ? 'Baseline'
+                                : name === 'stretch'
+                                  ? 'Stretch'
+                                  : name === 'p10'
+                                    ? 'MC P10 (Downside)'
+                                    : name === 'p50'
+                                      ? 'MC P50 (Median)'
+                                      : name === 'p90'
+                                        ? 'MC P90 (Upside)'
+                                        : 'Active What-If',
+                          ];
+                        }}
                       />
-                      <Line type="monotone" dataKey="conservative" stroke="var(--pf-ochre)" strokeWidth={CARD_DESIGN_RULES.areaChart.secondaryStrokeWidthPx} strokeDasharray="4 3" dot={false} activeDot={getNordicActiveDot('var(--pf-ochre)')} isAnimationActive={false} />
-                      <Line type="monotone" dataKey="baseline" stroke="var(--pf-ink-muted)" strokeWidth={CARD_DESIGN_RULES.areaChart.secondaryStrokeWidthPx} dot={false} activeDot={getNordicActiveDot('var(--pf-ink-muted)')} isAnimationActive={false} />
-                      <Line type="monotone" dataKey="stretch" stroke="var(--pf-pos)" strokeWidth={CARD_DESIGN_RULES.areaChart.secondaryStrokeWidthPx} strokeDasharray="4 3" dot={false} activeDot={getNordicActiveDot('var(--pf-pos)')} isAnimationActive={false} />
-                      <Line type="monotone" dataKey="active" stroke="var(--pf-accent)" strokeWidth={CARD_DESIGN_RULES.areaChart.primaryStrokeWidthPx} dot={false} activeDot={getNordicActiveDot('var(--pf-accent)')} isAnimationActive={false} />
+                      {showBands && (
+                        <>
+                          <Area type="monotone" dataKey="bandBase" stackId="mc" stroke="none" fill="transparent" connectNulls dot={false} activeDot={false} isAnimationActive={false} />
+                          <Area type="monotone" dataKey="bandSpan" stackId="mc" stroke="none" fill={activeLineColor} fillOpacity={0.14} connectNulls dot={false} activeDot={false} isAnimationActive={false} />
+                          <Line type="monotone" dataKey="p10" connectNulls stroke="var(--pf-ochre)" strokeWidth={1} strokeOpacity={0.75} strokeDasharray="2 3" dot={false} activeDot={false} isAnimationActive={false} />
+                          <Line type="monotone" dataKey="p50" connectNulls stroke={activeLineColor} strokeWidth={1} strokeOpacity={0.7} strokeDasharray="2 2" dot={false} activeDot={false} isAnimationActive={false} />
+                          <Line type="monotone" dataKey="p90" connectNulls stroke="var(--pf-pos)" strokeWidth={1} strokeOpacity={0.75} strokeDasharray="2 3" dot={false} activeDot={false} isAnimationActive={false} />
+                        </>
+                      )}
+                      <Line type="monotone" dataKey="conservative" connectNulls stroke="var(--pf-ochre)" strokeWidth={CARD_DESIGN_RULES.areaChart.secondaryStrokeWidthPx} strokeDasharray="4 3" dot={false} activeDot={getNordicActiveDot('var(--pf-ochre)')} isAnimationActive={false} />
+                      <Line type="monotone" dataKey="baseline" connectNulls stroke="var(--pf-ink-muted)" strokeWidth={CARD_DESIGN_RULES.areaChart.secondaryStrokeWidthPx} dot={false} activeDot={getNordicActiveDot('var(--pf-ink-muted)')} isAnimationActive={false} />
+                      <Line type="monotone" dataKey="stretch" connectNulls stroke="var(--pf-pos)" strokeWidth={CARD_DESIGN_RULES.areaChart.secondaryStrokeWidthPx} strokeDasharray="4 3" dot={false} activeDot={getNordicActiveDot('var(--pf-pos)')} isAnimationActive={false} />
+                      <Line type="monotone" dataKey="active" connectNulls stroke={activeLineColor} strokeWidth={CARD_DESIGN_RULES.areaChart.primaryStrokeWidthPx} dot={false} activeDot={getNordicActiveDot(activeLineColor)} isAnimationActive={false} />
                     </ComposedChart>
                   )}
                 </ResponsiveContainer>
@@ -1278,17 +1518,26 @@ export const GoalsProjectionTrajectoryCard: React.FC<GoalsCardSharedProps> = ({
             density={layoutDensity}
             left={
               mode === 'wealth'
-                ? 'Cash · Taxable · Retirement (nominal balances)'
+                ? `Cash · Taxable · Retirement (${useReal ? "today's $" : 'nominal'})`
                 : mode === 'cashflow'
-                  ? 'Monthly income raises vs. inflation & planned shifts'
-                  : 'Conservative · Baseline · Stretch vs. Active'
+                  ? `Monthly income vs. spend (${useReal ? "today's $" : 'nominal'})`
+                  : `Conservative · Baseline · Stretch vs. Active (${useReal ? "today's $" : 'nominal'})`
             }
-            right={endPoint ? `End: ${formatCompactMoney(endPoint.totalAllBuckets)}` : undefined}
+            right={endSummaryRight}
           />
         </>
       )}
     </CardFrame>
   );
+};
+
+const WHAT_IF_PRESET_SHIFTS: Record<
+  WhatIfOverrides['preset'],
+  { returnDelta: number; inflationDelta: number; spendTrimPct: number }
+> = {
+  conservative: { returnDelta: -1.5, inflationDelta: 0.5, spendTrimPct: 0 },
+  baseline: { returnDelta: 0, inflationDelta: 0, spendTrimPct: 0 },
+  stretch: { returnDelta: 1.0, inflationDelta: 0, spendTrimPct: 5 },
 };
 
 /* ============================================================================
@@ -1312,6 +1561,11 @@ export const GoalsWhatIfLeversCard: React.FC<GoalsCardSharedProps> = ({
     whatIf.returnRateDeltaPct !== 0 ||
     whatIf.inflationDeltaPct !== 0 ||
     whatIf.preset !== 'baseline';
+
+  const presetShift = WHAT_IF_PRESET_SHIFTS[whatIf.preset] || WHAT_IF_PRESET_SHIFTS.baseline;
+  const totalReturnDelta = whatIf.returnRateDeltaPct + presetShift.returnDelta;
+  const totalInflationDelta = whatIf.inflationDeltaPct + presetShift.inflationDelta;
+  const totalSpendReductionPct = Math.min(60, Math.max(0, whatIf.spendReductionPct + presetShift.spendTrimPct));
 
   // Compare active simulation end passive income against baseline scenario
   const baselineEnd = useMemo(() => {
@@ -1338,24 +1592,44 @@ export const GoalsWhatIfLeversCard: React.FC<GoalsCardSharedProps> = ({
   const corpusDelta = hasDeltas ? activeCorpus - baselineCorpus : 0;
 
   const applyToBaseline = () => {
-    onUpdatePlan((prev) => ({
-      ...prev,
-      assumptions: {
-        ...prev.assumptions,
-        taxableReturnPct: Number((prev.assumptions.taxableReturnPct + whatIf.returnRateDeltaPct).toFixed(2)),
-        retirementReturnPct: Number((prev.assumptions.retirementReturnPct + whatIf.returnRateDeltaPct).toFixed(2)),
-        inflationRatePct: Math.max(0, Number((prev.assumptions.inflationRatePct + whatIf.inflationDeltaPct).toFixed(2))),
-        monthlySpendingOverride:
-          whatIf.spendReductionPct > 0
-            ? Math.round(simulation.baseline.monthlySpending * (1 - whatIf.spendReductionPct / 100))
-            : prev.assumptions.monthlySpendingOverride,
-      },
-    }));
+    const now = new Date();
+    const currentMonthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    onUpdatePlan((prev) => {
+      const nextLifeEvents =
+        whatIf.extraMonthlySavings > 0
+          ? [
+              ...prev.lifeEvents.filter((ev) => ev.id !== 'ev_whatif_extra_savings'),
+              {
+                id: 'ev_whatif_extra_savings',
+                title: 'Committed Extra Monthly Savings',
+                type: 'income_change' as const,
+                effectiveMonth: currentMonthKey,
+                monthlyDelta: Math.round(whatIf.extraMonthlySavings),
+                notes: 'Applied from What-If Scenario Lab',
+              },
+            ]
+          : prev.lifeEvents;
+
+      return {
+        ...prev,
+        assumptions: {
+          ...prev.assumptions,
+          taxableReturnPct: Math.max(-5, Math.min(20, Number((prev.assumptions.taxableReturnPct + totalReturnDelta).toFixed(2)))),
+          retirementReturnPct: Math.max(-5, Math.min(20, Number((prev.assumptions.retirementReturnPct + totalReturnDelta).toFixed(2)))),
+          inflationRatePct: Math.max(0, Math.min(12, Number((prev.assumptions.inflationRatePct + totalInflationDelta).toFixed(2)))),
+          monthlySpendingOverride:
+            totalSpendReductionPct > 0
+              ? Math.round(simulation.baseline.monthlySpending * (1 - totalSpendReductionPct / 100))
+              : prev.assumptions.monthlySpendingOverride,
+        },
+        lifeEvents: nextLifeEvents,
+      };
+    });
     onResetWhatIf();
   };
 
-  const effectiveReturn = Number((plan.assumptions.taxableReturnPct + whatIf.returnRateDeltaPct).toFixed(1));
-  const effectiveInflation = Math.max(0, Number((plan.assumptions.inflationRatePct + whatIf.inflationDeltaPct).toFixed(1)));
+  const effectiveReturn = Number((plan.assumptions.taxableReturnPct + totalReturnDelta).toFixed(1));
+  const effectiveInflation = Math.max(0, Number((plan.assumptions.inflationRatePct + totalInflationDelta).toFixed(1)));
 
   const sliders = [
     {
@@ -1371,7 +1645,7 @@ export const GoalsWhatIfLeversCard: React.FC<GoalsCardSharedProps> = ({
     {
       id: 'spend_trim',
       label: 'Trim Monthly Spend',
-      display: whatIf.spendReductionPct > 0 ? `-${whatIf.spendReductionPct}%` : '0%',
+      display: totalSpendReductionPct > 0 ? `-${totalSpendReductionPct}%` : '0%',
       min: 0,
       max: 25,
       step: 1,
@@ -1407,7 +1681,7 @@ export const GoalsWhatIfLeversCard: React.FC<GoalsCardSharedProps> = ({
       <CardHeader
         height={cardHeight}
         title={title}
-        icon={<SlidersHorizontal className="w-3.5 h-3.5 text-[var(--pf-accent-ink)]" />}
+        icon={<SlidersHorizontal className="w-3.5 h-3.5 text-[var(--pf-ink-muted)]" />}
         right={
           hasDeltas ? (
             <div className="flex items-center gap-1">
@@ -1424,7 +1698,7 @@ export const GoalsWhatIfLeversCard: React.FC<GoalsCardSharedProps> = ({
                 tone="emerald"
                 onClick={applyToBaseline}
                 icon={<Check className="w-3 h-3" />}
-                title="Save current return, inflation, and spend trim to your baseline plan"
+                title="Save current preset, return, inflation, spend trim, and extra savings to your baseline plan"
               >
                 <span className="hidden @card-std:inline">Apply</span>
               </GraphToggleChip>
@@ -1497,6 +1771,87 @@ export const GoalsWhatIfLeversCard: React.FC<GoalsCardSharedProps> = ({
               },
             ]}
           />
+          {cardHeight >= 3 && (
+            <div className="mt-2 pt-2 border-t border-[var(--pf-border)] space-y-1.5 shrink-0 min-w-0">
+              <div className="flex items-center justify-between gap-2 min-w-0">
+                <span className="text-[10.5px] font-medium text-[var(--pf-ink-muted)] truncate">
+                  Saved Scenarios ({(plan.savedScenarios || []).length}/3)
+                </span>
+                {(plan.savedScenarios || []).length < 3 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const count = (plan.savedScenarios || []).length;
+                      const defaultName =
+                        whatIf.preset !== 'baseline'
+                          ? `${whatIf.preset.charAt(0).toUpperCase() + whatIf.preset.slice(1)} ${count + 1}`
+                          : `Scenario ${count + 1}`;
+                      const snap: SavedGoalScenario = {
+                        id: `scen_${Date.now()}`,
+                        name: defaultName,
+                        savedAt: Date.now(),
+                        assumptions: { ...plan.assumptions },
+                        whatIf: { ...whatIf },
+                        summary: {
+                          projectedCorpusDisplay: Math.round(simulation.longTermResult.projectedCorpusDisplay),
+                          fundedPct: Math.round(simulation.longTermResult.fundedPct),
+                          earliestAchievableAge: simulation.longTermResult.earliestAchievableAge,
+                          targetAge: simulation.longTermResult.targetAge,
+                          expressInTodaysDollars: simulation.longTermResult.expressInTodaysDollars,
+                        },
+                      };
+                      onUpdatePlan((prev) => ({
+                        ...prev,
+                        savedScenarios: [...(prev.savedScenarios || []).slice(0, 2), snap],
+                      }));
+                    }}
+                    className="inline-flex items-center gap-1 text-[10.5px] font-semibold px-2 py-0.5 rounded-full bg-[var(--pf-surface-alt)] border border-[var(--pf-border-strong)] text-[var(--pf-ink)] hover:bg-[var(--pf-active-bg)] transition cursor-pointer shrink-0"
+                  >
+                    <Bookmark className="w-3 h-3" />
+                    <span>Save</span>
+                  </button>
+                )}
+              </div>
+              {(plan.savedScenarios || []).length > 0 && (
+                <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar max-w-full">
+                  {(plan.savedScenarios || []).map((sc) => (
+                    <div
+                      key={sc.id}
+                      className="flex items-center gap-1.5 px-2 py-1 rounded-[var(--pf-radius-btn)] bg-[var(--pf-surface-alt)]/75 border border-[var(--pf-border)] text-[10px] shrink-0 min-w-0"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => onUpdateWhatIf(() => ({ ...sc.whatIf }))}
+                        className="flex items-center gap-1.5 text-left cursor-pointer hover:underline"
+                        title={`Load ${sc.name} (${sc.summary.fundedPct}% funded)`}
+                      >
+                        <span className="font-semibold text-[var(--pf-ink)] truncate max-w-[78px]">{sc.name}</span>
+                        <span className="tabular-nums text-[var(--pf-pos-ink)] font-medium">
+                          {formatCompactMoney(sc.summary.projectedCorpusDisplay)}
+                        </span>
+                        <span className="tabular-nums text-[var(--pf-ink-muted)]">
+                          {sc.summary.earliestAchievableAge ? `Age ${sc.summary.earliestAchievableAge}` : `${sc.summary.fundedPct}%`}
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`Delete scenario ${sc.name}`}
+                        onClick={() =>
+                          onUpdatePlan((prev) => ({
+                            ...prev,
+                            savedScenarios: (prev.savedScenarios || []).filter((x) => x.id !== sc.id),
+                          }))
+                        }
+                        className="text-[var(--pf-ink-muted)] hover:text-[var(--pf-neg-ink)] cursor-pointer shrink-0"
+                      >
+                        <Trash2 className="w-2.5 h-2.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
         </>
       )}
     </CardFrame>

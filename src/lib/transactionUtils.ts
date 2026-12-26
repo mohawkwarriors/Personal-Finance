@@ -4,7 +4,7 @@ import {
   monthsToTimeframeId,
   type DynamicLookbackMonths,
 } from './historyWindowUtils';
-import { getConfiguredHouseholdTransferNames } from './accountClassification';
+import { getConfiguredHouseholdTransferNames, getOwnerProfilesVersion } from './accountClassification';
 
 /**
  * Cleans messy raw bank/credit transaction descriptions into human-readable merchant names.
@@ -122,12 +122,12 @@ export function cleanTransactionName(raw: string): string {
   else if (lower.includes('safeway')) brandName = 'Safeway';
   else if (lower.includes('walmart') && isFuel) brandName = 'Walmart Fuel';
   else if (lower.includes('walmart') || lower.includes('wal-mart')) brandName = 'Walmart';
-  else if ((lower.includes('h-e-b') || lower.includes('heb')) && isFuel) brandName = 'H-E-B Fuel';
-  else if (lower.includes('h-e-b') || lower.includes('heb')) brandName = 'H-E-B';
+  else if ((lower.includes('h-e-b') || /\bheb\b/i.test(lower)) && isFuel) brandName = 'H-E-B Fuel';
+  else if (lower.includes('h-e-b') || /\bheb\b/i.test(lower)) brandName = 'H-E-B';
   else if (lower.includes('meijer') && isFuel) brandName = 'Meijer Gas';
   else if (lower.includes('meijer')) brandName = 'Meijer';
-  else if ((lower.includes("bj's") || lower.includes('bjs')) && isFuel) brandName = "BJ's Gas";
-  else if (lower.includes("bj's") || lower.includes('bjs')) brandName = "BJ's Wholesale";
+  else if ((lower.includes("bj's") || /\bbjs\b/i.test(lower)) && isFuel) brandName = "BJ's Gas";
+  else if (lower.includes("bj's") || /\bbjs\b/i.test(lower)) brandName = "BJ's Wholesale";
   else if (lower.includes('fred meyer') && isFuel) brandName = 'Fred Meyer Fuel';
   else if (lower.includes('fred meyer')) brandName = 'Fred Meyer';
   else if (lower.includes('wawa') && isFuel) brandName = 'Wawa Fuel';
@@ -140,8 +140,8 @@ export function cleanTransactionName(raw: string): string {
   else if (lower.includes('7-eleven') || lower.includes('7-11')) brandName = '7-Eleven';
   else if (lower.includes('target') && isPharm) brandName = 'Target Pharmacy';
   else if (lower.includes('target')) brandName = 'Target';
-  else if (lower.includes('cvs') && isPharm) brandName = 'CVS Pharmacy';
-  else if (lower.includes('cvs')) brandName = 'CVS';
+  else if (/\bcvs\b/i.test(lower) && isPharm) brandName = 'CVS Pharmacy';
+  else if (/\bcvs\b/i.test(lower)) brandName = 'CVS';
   else if (lower.includes('walgreens') && isPharm) brandName = 'Walgreens Pharmacy';
   else if (lower.includes('walgreens')) brandName = 'Walgreens';
   else if (lower.includes('uber') && isEats) brandName = 'Uber Eats';
@@ -150,13 +150,13 @@ export function cleanTransactionName(raw: string): string {
   else if (lower.includes('doordash')) brandName = 'DoorDash';
   else if (lower.includes('instacart')) brandName = 'Instacart';
   else if (lower.includes('chevron')) brandName = 'Chevron';
-  else if (lower.includes('shell')) brandName = 'Shell';
+  else if (/\bshell\b/i.test(lower)) brandName = 'Shell';
   else if (lower.includes('exxon') || (/\bmobil\b/i.test(lower) && !/\bmobile\b/i.test(lower))) brandName = 'ExxonMobil';
   else if (lower.includes('speedway')) brandName = 'Speedway Gas';
   else if (lower.includes('valero')) brandName = 'Valero Gas';
-  else if (lower.includes('arco')) brandName = 'Arco Gas';
-  else if (lower.includes('bp') && isFuel) brandName = 'BP Gas';
-  else if (lower.includes('quiktrip') || lower.includes('qt')) brandName = 'QuikTrip Gas';
+  else if (/\barco\b/i.test(lower)) brandName = 'Arco Gas';
+  else if (/\bbp\b/i.test(lower) && isFuel) brandName = 'BP Gas';
+  else if (lower.includes('quiktrip') || (/\bqt\b/i.test(lower) && isFuel)) brandName = 'QuikTrip Gas';
   else if (lower.includes('buc-ee') || lower.includes('bucees')) brandName = "Buc-ee's";
   else if (lower.includes('mcdonald')) brandName = "McDonald's";
   else if (lower.includes('chipotle')) brandName = 'Chipotle';
@@ -164,10 +164,10 @@ export function cleanTransactionName(raw: string): string {
   else if (lower.includes('payroll') || lower.includes('direct dep') || lower.includes('paycheck') || lower.includes('tech corp')) brandName = 'Payroll / Direct Deposit';
   else if (lower.includes('venmo')) brandName = 'Venmo Transfer';
   else if (lower.includes('zelle')) brandName = 'Zelle Transfer';
-  else if (lower.includes('pg&e') || lower.includes('pge')) brandName = 'PG&E Electric & Gas';
+  else if (lower.includes('pg&e') || /\bpge\b/i.test(lower)) brandName = 'PG&E Electric & Gas';
   else if (lower.includes('con ed')) brandName = 'Con Edison';
   else if (lower.includes('verizon')) brandName = 'Verizon Wireless';
-  else if (lower.includes('at&t') || lower.includes('att')) brandName = 'AT&T';
+  else if (lower.includes('at&t') || /\batt\b/i.test(lower)) brandName = 'AT&T';
   else if (lower.includes('t-mobile') || lower.includes('tmobile')) brandName = 'T-Mobile';
   else if (lower.includes('comcast') || lower.includes('xfinity')) brandName = 'Xfinity / Comcast';
 
@@ -198,7 +198,15 @@ export function cleanTransactionName(raw: string): string {
   return finalName || 'Bank Transaction';
 }
 
-const internalTransferCache = new WeakMap<any[], Set<string>>();
+const internalTransferCache = new WeakMap<
+  any[],
+  Array<{
+    accounts: any[];
+    classifications: Record<string, string>;
+    ownerProfilesVersion: number;
+    result: Set<string>;
+  }>
+>();
 const duplicateIdsCache = new WeakMap<any[], Set<string>>();
 const sanitizedTransactionsCache = new WeakMap<
   any[],
@@ -285,15 +293,85 @@ function isSameRecordRef(a: Record<string, any>, b: Record<string, any>): boolea
   return Object.keys(a).length === 0 && Object.keys(b).length === 0;
 }
 
+function getCachedInternalTransfers(
+  transactions: any[],
+  accounts: any[],
+  classifications: Record<string, string>
+): Set<string> | undefined {
+  const entries = internalTransferCache.get(transactions);
+  if (!entries) return undefined;
+  const ownerVer = getOwnerProfilesVersion();
+  const hit = entries.find(
+    (entry) =>
+      entry.ownerProfilesVersion === ownerVer &&
+      isSameAccountsRef(entry.accounts, accounts) &&
+      isSameRecordRef(entry.classifications, classifications)
+  );
+  return hit?.result;
+}
+
+function setCachedInternalTransfers(
+  transactions: any[],
+  accounts: any[],
+  classifications: Record<string, string>,
+  result: Set<string>
+): void {
+  const ownerProfilesVersion = getOwnerProfilesVersion();
+  const entries = internalTransferCache.get(transactions);
+  if (entries) {
+    const existing = entries.find(
+      (entry) =>
+        entry.ownerProfilesVersion === ownerProfilesVersion &&
+        isSameAccountsRef(entry.accounts, accounts) &&
+        isSameRecordRef(entry.classifications, classifications)
+    );
+    if (existing) {
+      existing.result = result;
+    } else {
+      entries.push({ accounts, classifications, ownerProfilesVersion, result });
+    }
+  } else {
+    internalTransferCache.set(transactions, [
+      { accounts, classifications, ownerProfilesVersion, result },
+    ]);
+  }
+}
+
 function isAccountObjectCreditCard(acc: any, classifications: Record<string, string>): boolean {
-  const accCategory = String(classifications[acc.id] || acc.category || acc.type || '').toLowerCase();
+  const explicitClass = String(classifications[acc.id] || '').toLowerCase();
+  if (explicitClass === 'credit_card') return true;
+  if (
+    explicitClass === 'cash' ||
+    explicitClass === 'investment_taxable' ||
+    explicitClass === 'investment_retirement' ||
+    explicitClass === 'loan_debt'
+  ) {
+    return false;
+  }
+
+  const accCategory = String(acc.category || acc.type || '').toLowerCase();
   const accName = String(acc.name || '').toLowerCase();
+
+  // Explicit depository/investment types take precedence over name heuristics (e.g. "Visa Debit Checking", "Capital One 360 Checking")
+  if (
+    accCategory === 'cash' ||
+    accCategory === 'checking' ||
+    accCategory === 'savings' ||
+    accCategory === 'depository' ||
+    accCategory === 'investment_taxable' ||
+    accCategory === 'investment_retirement' ||
+    accCategory === 'loan_debt' ||
+    /\b(?:checking|savings|hysa|money\s*market|cash\s*management)\b/i.test(accName)
+  ) {
+    return false;
+  }
+
   if (
     accCategory === 'credit_card' ||
     accCategory.includes('credit') ||
     accCategory.includes('card') ||
     accName.includes('credit') ||
-    accName.includes('card') ||
+    (/\bcard\b/i.test(accName) && !/\bdebit\s*card\b/i.test(accName)) ||
     accName.includes('amex') ||
     accName.includes('american express') ||
     accName.includes('visa') ||
@@ -303,20 +381,16 @@ function isAccountObjectCreditCard(acc: any, classifications: Record<string, str
   ) {
     return true;
   }
-  if (
-    accCategory === 'cash' ||
-    accCategory === 'investment_taxable' ||
-    accCategory === 'investment_retirement' ||
-    accName.includes('checking') ||
-    accName.includes('savings')
-  ) {
-    return false;
-  }
+
   return (
     accName.includes('gold') ||
     accName.includes('platinum') ||
     accName.includes('apple card') ||
     accName.includes('chase credit') ||
+    accName.includes('double cash') ||
+    accName.includes('active cash') ||
+    accName.includes('customized cash') ||
+    accName.includes('quicksilver') ||
     accName.includes('capital one') ||
     accName.includes('venture') ||
     accName.includes('citi')
@@ -325,11 +399,30 @@ function isAccountObjectCreditCard(acc: any, classifications: Record<string, str
 
 function isAccountObjectInvestment(acc: any, classifications: Record<string, string>): boolean {
   const explicitClass = String(classifications[acc.id] || '').toLowerCase();
-  if (explicitClass === 'cash' || explicitClass === 'credit_card') {
+  if (explicitClass === 'investment_taxable' || explicitClass === 'investment_retirement') {
+    return true;
+  }
+  if (explicitClass === 'cash' || explicitClass === 'credit_card' || explicitClass === 'loan_debt') {
     return false;
   }
-  const accCategory = String(explicitClass || acc.category || acc.type || '').toLowerCase();
+
+  const accCategory = String(acc.category || acc.type || '').toLowerCase();
   const accName = String(acc.name || '').toLowerCase();
+
+  // Explicit depository/credit accounts at brokerages (e.g., Fidelity Cash Management, Schwab Bank Checking) are NOT investment accounts
+  if (
+    accCategory === 'cash' ||
+    accCategory === 'checking' ||
+    accCategory === 'savings' ||
+    accCategory === 'depository' ||
+    accCategory === 'credit_card' ||
+    accCategory === 'credit' ||
+    accCategory === 'loan_debt' ||
+    /\b(?:checking|savings|cash\s*management|hysa|money\s*market)\b/i.test(accName)
+  ) {
+    return false;
+  }
+
   if (
     accCategory === 'investment_taxable' ||
     accCategory === 'investment_retirement' ||
@@ -337,8 +430,7 @@ function isAccountObjectInvestment(acc: any, classifications: Record<string, str
     accCategory.includes('retire') ||
     accCategory.includes('brokerage') ||
     accCategory.includes('401') ||
-    accCategory.includes('ira') ||
-    accCategory.includes('roth') ||
+    /\b(?:ira|roth)\b/i.test(accCategory) ||
     accName.includes('brokerage') ||
     accName.includes('vanguard') ||
     accName.includes('fidelity') ||
@@ -347,21 +439,17 @@ function isAccountObjectInvestment(acc: any, classifications: Record<string, str
     accName.includes('coinbase') ||
     accName.includes('401(k)') ||
     accName.includes('401k') ||
-    accName.includes('roth') ||
-    accName.includes('ira')
+    /\b(?:roth|ira)\b/i.test(accName)
   ) {
     return true;
   }
-  if (accCategory === 'cash' || accCategory === 'credit_card') {
-    return false;
-  }
+
   return Boolean(
     accName.includes('e*trade') ||
     accName.includes('etrade') ||
     accName.includes('webull') ||
     accName.includes('wealthfront') ||
     accName.includes('betterment') ||
-    /\bira\b/i.test(accName) ||
     accName.includes('investment') ||
     accName.includes('retirement')
   );
@@ -601,40 +689,17 @@ export function isTransactionOnCreditCardAccount(
   if (accounts && accounts.length > 0) {
     const matchedAccount = findMatchedAccountFast(tx, accounts, classifications);
     if (matchedAccount) {
-      const accCategory = String(
-        classifications[matchedAccount.id] || matchedAccount.category || matchedAccount.type || ''
-      ).toLowerCase();
-      const accName = String(matchedAccount.name || '').toLowerCase();
-      if (
-        accCategory === 'credit_card' ||
-        accCategory.includes('credit') ||
-        accCategory.includes('card') ||
-        accName.includes('credit') ||
-        accName.includes('card') ||
-        accName.includes('amex') ||
-        accName.includes('american express') ||
-        accName.includes('visa') ||
-        accName.includes('mastercard') ||
-        accName.includes('sapphire') ||
-        accName.includes('discover')
-      ) {
-        return true;
-      }
-      if (
-        accCategory === 'cash' ||
-        accCategory === 'investment_taxable' ||
-        accCategory === 'investment_retirement' ||
-        accName.includes('checking') ||
-        accName.includes('savings')
-      ) {
-        return false;
-      }
+      return isAccountObjectCreditCard(matchedAccount, classifications);
     }
+  }
+
+  if (/\b(?:checking|savings|hysa|money\s*market|cash\s*management)\b/i.test(rawAcc)) {
+    return false;
   }
 
   return (
     rawAcc.includes('credit') ||
-    rawAcc.includes('card') ||
+    (/\bcard\b/i.test(rawAcc) && !/\bdebit\s*card\b/i.test(rawAcc)) ||
     rawAcc.includes('amex') ||
     rawAcc.includes('american express') ||
     rawAcc.includes('visa') ||
@@ -645,6 +710,10 @@ export function isTransactionOnCreditCardAccount(
     rawAcc.includes('discover') ||
     rawAcc.includes('apple card') ||
     rawAcc.includes('chase credit') ||
+    rawAcc.includes('double cash') ||
+    rawAcc.includes('active cash') ||
+    rawAcc.includes('customized cash') ||
+    rawAcc.includes('quicksilver') ||
     rawAcc.includes('capital one') ||
     rawAcc.includes('venture') ||
     rawAcc.includes('citi')
@@ -665,40 +734,12 @@ export function isTransactionOnInvestmentAccount(
   if (accounts && accounts.length > 0) {
     const matchedAccount = findMatchedAccountFast(tx, accounts, classifications);
     if (matchedAccount) {
-      const explicitClass = String(classifications[matchedAccount.id] || '').toLowerCase();
-      if (explicitClass === 'cash' || explicitClass === 'credit_card') {
-        return false;
-      }
-      const accCategory = String(
-        explicitClass || matchedAccount.category || matchedAccount.type || ''
-      ).toLowerCase();
-      const accName = String(matchedAccount.name || '').toLowerCase();
-      if (
-        accCategory === 'investment_taxable' ||
-        accCategory === 'investment_retirement' ||
-        accCategory.includes('invest') ||
-        accCategory.includes('retire') ||
-        accCategory.includes('brokerage') ||
-        accCategory.includes('401') ||
-        accCategory.includes('ira') ||
-        accCategory.includes('roth') ||
-        accName.includes('brokerage') ||
-        accName.includes('vanguard') ||
-        accName.includes('fidelity') ||
-        accName.includes('schwab') ||
-        accName.includes('robinhood') ||
-        accName.includes('coinbase') ||
-        accName.includes('401(k)') ||
-        accName.includes('401k') ||
-        accName.includes('roth') ||
-        accName.includes('ira')
-      ) {
-        return true;
-      }
-      if (accCategory === 'cash' || accCategory === 'credit_card') {
-        return false;
-      }
+      return isAccountObjectInvestment(matchedAccount, classifications);
     }
+  }
+
+  if (/\b(?:checking|savings|hysa|money\s*market|cash\s*management)\b/i.test(rawAcc)) {
+    return false;
   }
 
   return (
@@ -715,8 +756,7 @@ export function isTransactionOnInvestmentAccount(
     rawAcc.includes('betterment') ||
     rawAcc.includes('401k') ||
     rawAcc.includes('401(k)') ||
-    rawAcc.includes('roth') ||
-    /\bira\b/i.test(rawAcc) ||
+    /\b(?:roth|ira)\b/i.test(rawAcc) ||
     rawAcc.includes('investment') ||
     rawAcc.includes('retirement')
   );
@@ -1072,8 +1112,14 @@ export function isRealEstatePurchaseOrEscrowTransfer(
     return true;
   }
 
-  // 3. Single non-tax, non-charity depository outflow >= $50k (e.g. home purchase / down payment where bank memo omits "escrow"/"wire")
-  if (isOutflow && absAmt >= 50000) {
+  // 3. Large depository outflow >= $50k with closing/property/settlement/real-estate context (without dropping ordinary tuition/car/medical purchases)
+  if (
+    isOutflow &&
+    absAmt >= 50000 &&
+    /\b(?:property|real\s*estate|home|house|condo|duplex|lot|land|deed|mortgage\s*payoff|loan\s*payoff|builder|developer|contractor|renovation|wire|check|cashier|official|escrow|title|closing|settlement)\b/i.test(
+      desc
+    )
+  ) {
     return true;
   }
 
@@ -1267,7 +1313,6 @@ const HARD_TRANSFER_KEYWORDS = [
   'sweep transfer',
   'keep the change',
   'round up transfer',
-  'stripe payout',
 ];
 
 const SOFT_TRANSFER_KEYWORDS = [
@@ -1394,6 +1439,14 @@ export function isTransferTransaction(
   if (isCreditCardPaymentTransaction(tx, accounts, classifications)) return true;
   if (isSelfTransferOrSelfZelle(tx, accounts)) return true;
   if (isInvestmentTransferOrTrade(tx, accounts, classifications)) return true;
+
+  // Preserve earned income / merchant payouts (e.g., "STRIPE TRANSFER PAYOUT") even if description contains "transfer"
+  if (
+    (Number(tx.amount) || 0) > 0 &&
+    /\b(?:stripe|shopify|square\s+inc|merchant\s+payout|business\s+revenue|small\s+business|payroll|paycheck|direct\s*dep(?:osit)?|salary|wages)\b/i.test(desc)
+  ) {
+    return false;
+  }
 
   for (let i = 0; i < HARD_TRANSFER_KEYWORDS.length; i++) {
     if (desc.includes(HARD_TRANSFER_KEYWORDS[i])) return true;
@@ -1559,13 +1612,13 @@ export function findDuplicateTransactionIds(transactions: any[]): Set<string> {
       const amt2 = Number(tx2.amount);
       if (isNaN(amt2) || Math.abs(amt1 - amt2) >= 0.005) continue;
 
-      // Must belong to the same account
+      // Must belong to the same account (only fall back to name match when an accountId is missing)
       const accId2 = String(tx2.accountId || '').trim().toLowerCase();
       const accName2 = String(tx2.accountName || '').trim().toLowerCase();
       const sameAccount =
-        (accId1 && accId2 && accId1 === accId2) ||
-        (!accId1 && !accId2 && accName1 && accName2 && accName1 === accName2) ||
-        (accName1 && accName2 && accName1 === accName2);
+        accId1 && accId2
+          ? accId1 === accId2
+          : Boolean(accName1 && accName2 && accName1 === accName2);
       if (!sameAccount) continue;
 
       const ms2 = getDateMs(j, tx2.date);
@@ -1629,7 +1682,7 @@ export function identifyInternalTransfersAndDuplicates(
     return new Set<string>();
   }
 
-  const cached = internalTransferCache.get(transactions);
+  const cached = getCachedInternalTransfers(transactions, accounts, classifications);
   if (cached) return cached;
 
   const excludedIds = new Set<string>();
@@ -1783,11 +1836,11 @@ export function identifyInternalTransfersAndDuplicates(
           Boolean(p1.baseId && p2.baseId) &&
           (p1.baseId === p2.baseId || p1.id.includes(p2.id) || p2.id.includes(p1.id));
 
-        // 4. Account relationship (different accounts strongly indicate an inter-account transfer)
+        // 4. Account relationship (only fall back to accountName when an accountId is missing)
         const isDifferentAccounts =
-          (p1.accId && p2.accId && p1.accId !== p2.accId) ||
-          (!p1.accId && !p2.accId && p1.accName && p2.accName && p1.accName !== p2.accName) ||
-          (p1.accName && p2.accName && p1.accName !== p2.accName);
+          p1.accId && p2.accId
+            ? p1.accId !== p2.accId
+            : Boolean(p1.accName && p2.accName && p1.accName !== p2.accName);
 
         // 5. Category and keyword indicators
         const hasTransferCategory =
@@ -1807,7 +1860,7 @@ export function identifyInternalTransfersAndDuplicates(
 
         if (
           hasRelatedIds ||
-          (isCloseDate && (hasTransferCategory || hasTransferKeywords || isDifferentAccounts))
+          (isCloseDate && (hasTransferCategory || hasTransferKeywords || bothHaveSelfOrTransferSignals))
         ) {
           let score = 100 - Math.min(diffDays, 10) * 5;
           if (hasRelatedIds) score += 100;
@@ -1832,7 +1885,7 @@ export function identifyInternalTransfersAndDuplicates(
     excludedIds.add(c.id2);
   }
 
-  internalTransferCache.set(transactions, excludedIds);
+  setCachedInternalTransfers(transactions, accounts, classifications, excludedIds);
   return excludedIds;
 }
 
@@ -1924,7 +1977,7 @@ export function deduplicateAndSanitizeTransactions(
   });
 
   // Pre-seed caches for the sanitized array reference so downstream calls are O(1)
-  internalTransferCache.set(sanitized, internalTransferIds);
+  setCachedInternalTransfers(sanitized, accounts, classifications, internalTransferIds);
   duplicateIdsCache.set(sanitized, new Set<string>());
   alreadySanitizedMeta.set(sanitized, [{ accounts, classifications }]);
 
@@ -1996,10 +2049,11 @@ export function filterVisibleSanitizedTransactions(
 
   // Preserve the exact internal transfer ID set computed across ALL accounts so visible <-> hidden transfer legs stay excluded
   const existingInternalIds =
-    internalTransferCache.get(sanitizedTransactions) ||
+    getCachedInternalTransfers(sanitizedTransactions, allAccounts, classifications) ||
     identifyInternalTransfersAndDuplicates(sanitizedTransactions, allAccounts, classifications);
 
-  internalTransferCache.set(filtered, existingInternalIds);
+  setCachedInternalTransfers(filtered, visibleAccounts, classifications, existingInternalIds);
+  setCachedInternalTransfers(filtered, allAccounts, classifications, existingInternalIds);
   duplicateIdsCache.set(filtered, new Set<string>());
   alreadySanitizedMeta.set(filtered, [
     { accounts: visibleAccounts, classifications },
@@ -3098,6 +3152,43 @@ export function calculateTrailingYearMonthlyBurn(
     categorySpendingWindow = calculateCategorySpending(txList, 'all', {}, accounts, classifications);
   }
 
+  // Build sanitized, deduplicated, transfer-free spend candidates once (shared by distinctMonths & monthlySeries)
+  const sanitizedTxs = deduplicateAndSanitizeTransactions(txList, accounts, classifications);
+  const internalTransferIds = identifyInternalTransfersAndDuplicates(sanitizedTxs, accounts, classifications);
+  const eligibleCandidates = sanitizedTxs.filter((tx) => {
+    const txId = tx.id || tx.transaction_id;
+    if (tx._isInternalTransfer || (txId && internalTransferIds.has(String(txId)))) return false;
+    if (!isEligibleSpendTransaction(tx, accounts, classifications, {}, sanitizedTxs)) return false;
+    const resolvedCat = resolveTransactionCategory(tx);
+    if (resolvedCat === 'Transfers') return false;
+    return true;
+  });
+
+  const toExclude = new Set<string>();
+  for (let i = 0; i < eligibleCandidates.length; i++) {
+    const tx1 = eligibleCandidates[i];
+    const id1 = tx1.id || tx1.transaction_id;
+    if (!id1 || toExclude.has(id1)) continue;
+    const isTx1Transfer = isTransferTransaction(tx1, accounts, classifications) || tx1.category === 'Transfers';
+    if (!isTx1Transfer) continue;
+
+    for (let j = i + 1; j < eligibleCandidates.length; j++) {
+      const tx2 = eligibleCandidates[j];
+      const id2 = tx2.id || tx2.transaction_id;
+      if (!id2 || toExclude.has(id2)) continue;
+      const isTx2Transfer = isTransferTransaction(tx2, accounts, classifications) || tx2.category === 'Transfers';
+      if (!isTx2Transfer) continue;
+
+      const sameAmount = Math.abs(Math.abs(Number(tx1.amount)) - Math.abs(Number(tx2.amount))) < 0.005;
+      const oppositeSigns = Number(tx1.amount) * Number(tx2.amount) < 0;
+      if (sameAmount && oppositeSigns) {
+        toExclude.add(id1);
+        toExclude.add(id2);
+        break;
+      }
+    }
+  }
+
   // Determine effective number of active months represented within the selected lookback window
   const now = new Date();
   const currentYear = now.getFullYear();
@@ -3106,20 +3197,22 @@ export function calculateTrailingYearMonthlyBurn(
   const endOfCurrentMonth = new Date(currentYear, currentMonth + 1, 0, 23, 59, 59, 999);
 
   const distinctMonths = new Set<string>();
-  txList.forEach((tx) => {
+  eligibleCandidates.forEach((tx) => {
+    const txId = tx.id || tx.transaction_id;
+    if (txId && toExclude.has(txId)) return;
     if (!tx.date || Number(tx.amount) >= 0) return;
-    if (!isEligibleSpendTransaction(tx, accounts, classifications)) return;
-    const d = new Date(tx.date.includes('T') ? tx.date : `${tx.date}T12:00:00`);
+    const d = new Date(String(tx.date).includes('T') ? tx.date : `${tx.date}T12:00:00`);
     if (!isNaN(d.getTime()) && d >= windowStart && d <= endOfCurrentMonth) {
       distinctMonths.add(`${d.getFullYear()}-${d.getMonth()}`);
     }
   });
 
   if (distinctMonths.size === 0 && !requestedWindowMonths) {
-    txList.forEach((tx) => {
+    eligibleCandidates.forEach((tx) => {
+      const txId = tx.id || tx.transaction_id;
+      if (txId && toExclude.has(txId)) return;
       if (!tx.date || Number(tx.amount) >= 0) return;
-      if (!isEligibleSpendTransaction(tx, accounts, classifications)) return;
-      const d = new Date(tx.date.includes('T') ? tx.date : `${tx.date}T12:00:00`);
+      const d = new Date(String(tx.date).includes('T') ? tx.date : `${tx.date}T12:00:00`);
       if (!isNaN(d.getTime())) {
         distinctMonths.add(`${d.getFullYear()}-${d.getMonth()}`);
       }
@@ -3159,43 +3252,6 @@ export function calculateTrailingYearMonthlyBurn(
       pct: totalWindowExpenses > 0 ? (item.value / totalWindowExpenses) * 100 : 0,
     }))
     .sort((a, b) => b.monthlyAvg - a.monthlyAvg);
-
-  // Build exact unrounded chronological monthly burn series reusing calculateCategorySpending eligibility & refund netting
-  const sanitizedTxs = deduplicateAndSanitizeTransactions(txList, accounts, classifications);
-  const internalTransferIds = identifyInternalTransfersAndDuplicates(sanitizedTxs, accounts, classifications);
-  const eligibleCandidates = sanitizedTxs.filter((tx) => {
-    const txId = tx.id || tx.transaction_id;
-    if (tx._isInternalTransfer || (txId && internalTransferIds.has(String(txId)))) return false;
-    if (!isEligibleSpendTransaction(tx, accounts, classifications, {}, sanitizedTxs)) return false;
-    const resolvedCat = resolveTransactionCategory(tx);
-    if (resolvedCat === 'Transfers') return false;
-    return true;
-  });
-
-  const toExclude = new Set<string>();
-  for (let i = 0; i < eligibleCandidates.length; i++) {
-    const tx1 = eligibleCandidates[i];
-    const id1 = tx1.id || tx1.transaction_id;
-    if (!id1 || toExclude.has(id1)) continue;
-    const isTx1Transfer = isTransferTransaction(tx1, accounts, classifications) || tx1.category === 'Transfers';
-    if (!isTx1Transfer) continue;
-
-    for (let j = i + 1; j < eligibleCandidates.length; j++) {
-      const tx2 = eligibleCandidates[j];
-      const id2 = tx2.id || tx2.transaction_id;
-      if (!id2 || toExclude.has(id2)) continue;
-      const isTx2Transfer = isTransferTransaction(tx2, accounts, classifications) || tx2.category === 'Transfers';
-      if (!isTx2Transfer) continue;
-
-      const sameAmount = Math.abs(Math.abs(Number(tx1.amount)) - Math.abs(Number(tx2.amount))) < 0.005;
-      const oppositeSigns = Number(tx1.amount) * Number(tx2.amount) < 0;
-      if (sameAmount && oppositeSigns) {
-        toExclude.add(id1);
-        toExclude.add(id2);
-        break;
-      }
-    }
-  }
 
   const monthBuckets = new Map<string, { year: number; monthIndex: number; totalNet: number; fixedNet: number }>();
   for (const tx of eligibleCandidates) {
@@ -3305,11 +3361,13 @@ export interface RecurringObligation {
 
 export function detectRecurringObligations(
   transactions: any[],
-  hiddenAccountsMap: Record<string, boolean> = {}
+  hiddenAccountsMap: Record<string, boolean> = {},
+  accounts: any[] = [],
+  classifications: Record<string, string> = {}
 ): RecurringObligation[] {
   const RECURRING_KEYWORDS = [
     { pattern: /rent|lease|housing|apartment|mortgage|landlord|property management|appfolio|buildium|yardi|rentpayment|bilt/i, category: 'Rent', defaultName: 'Housing / Rent / Mortgage' },
-    { pattern: /electric|power|pge|pg&e|utility|water|gas|con edison|sewer|trash/i, category: 'Subscriptions', defaultName: 'Electric & Utilities' },
+    { pattern: /electric|power|pge|pg&e|utility|water|gas\s*bill|con edison|sewer|trash/i, category: 'Utilities', defaultName: 'Electric & Utilities' },
     { pattern: /comcast|xfinity|spectrum|internet|fiber|verizon|at&t|t-mobile|mobile|wifi/i, category: 'Subscriptions', defaultName: 'Internet & Phone' },
     { pattern: /netflix|spotify|hbo|hulu|disney|apple\.com|youtube|prime|paramount|peacock|nyt|max/i, category: 'Entertainment', defaultName: 'Streaming & Media' },
     { pattern: /rental insurance|landlord insurance|rental property|schedule e/i, category: 'Rental Property Expenses', defaultName: 'Rental Property Management / Expense' },
@@ -3328,8 +3386,8 @@ export function detectRecurringObligations(
   ];
 
   const merchantGroups: Record<string, { txs: any[]; totalAmount: number; lastDate: Date; accountName: string; category: string }> = {};
-  const sanitizedTxs = deduplicateAndSanitizeTransactions(transactions || []);
-  const internalTransferIds = identifyInternalTransfersAndDuplicates(sanitizedTxs);
+  const sanitizedTxs = deduplicateAndSanitizeTransactions(transactions || [], accounts, classifications);
+  const internalTransferIds = identifyInternalTransfersAndDuplicates(sanitizedTxs, accounts, classifications);
 
   for (const tx of sanitizedTxs) {
     if (Number(tx.amount) >= 0) continue;
@@ -3337,7 +3395,7 @@ export function detectRecurringObligations(
     const txId = String(tx.id || tx.transaction_id || '');
     if (tx._isInternalTransfer || (txId && internalTransferIds.has(txId))) continue;
     const resolvedCat = resolveTransactionCategory(tx);
-    if (resolvedCat === 'Transfers' || (resolvedCat !== 'Rent' && isTransferTransaction(tx))) continue;
+    if (resolvedCat === 'Transfers' || (resolvedCat !== 'Rent' && isTransferTransaction(tx, accounts, classifications))) continue;
 
     const desc = tx.description || '';
     const rawName = cleanTransactionName(desc);
@@ -3677,8 +3735,8 @@ export function normalizeCategory(cat: string | null | undefined): AppCategory {
   // 8. Entertainment
   if (c.includes('entertain') || c.includes('movie') || c.includes('gaming') || c.includes('recreation') || c.includes('leisure')) return 'Entertainment';
 
-  // 9. Transportation (including 'Car' mapping from useFinanceData.ts)
-  if (c.includes('transport') || c.includes('auto') || c === 'car' || c.includes('gas') || c.includes('fuel') || c.includes('transit') || c.includes('parking') || c.includes('tolls') || c.includes('rideshare') || c.includes('vehicle')) return 'Transportation';
+  // 9. Transportation (including 'Car' mapping from useFinanceData.ts and 'Taxi' so it never falls into 'Taxes')
+  if (c.includes('transport') || c.includes('auto') || c === 'car' || c.includes('gas') || c.includes('fuel') || c.includes('transit') || c.includes('parking') || c.includes('tolls') || c.includes('rideshare') || c.includes('taxi') || c.includes('vehicle')) return 'Transportation';
 
   // 10. Travel
   if (c.includes('travel') || c.includes('flight') || c.includes('hotel') || c.includes('vacation') || c.includes('lodging') || c.includes('airline')) return 'Travel';
@@ -3809,20 +3867,17 @@ export function resolveTransactionCategory(
 
   const txId = tx.id || tx.transaction_id;
 
-  // 1. Check explicit per-transaction manual override
+  // 1. Check explicit per-transaction manual override (always highest priority)
   const activeOverrides = overrides ?? getCachedOverrides();
   if (txId && activeOverrides && typeof activeOverrides[txId] === 'string' && activeOverrides[txId].trim()) {
     return normalizeCategory(activeOverrides[txId]);
   }
 
-  // 2. Check if tx already has a specific assigned category (not Needs Review / Transfers)
   const rawCat = typeof tx.category === 'string' ? tx.category.trim() : '';
   const normalized = normalizeCategory(rawCat);
-  if (rawCat && normalized !== 'Needs Review' && normalized !== 'Transfers') {
-    return normalized;
-  }
 
-  // 3. Check user-learned rules (pre-sorted descending by keyword length)
+  // 2. Check user-learned rules ahead of initial Plaid/heuristic categories (matching getAutoTagMetadata)
+  // Preserve explicit Rental Property Expenses unless overridden above or matched by a Rental rule
   let sortedRules: Array<{ keyword: string; category: string }>;
   if (Array.isArray(learnedRules)) {
     let cached = sortedRulesWeakCache.get(learnedRules);
@@ -3836,12 +3891,17 @@ export function resolveTransactionCategory(
     sortedRules = getCachedSortedRules();
   }
 
-  if (sortedRules.length > 0) {
+  if (sortedRules.length > 0 && normalized !== 'Rental Property Expenses') {
     const desc = (tx.description || tx.name || '').toLowerCase();
     const matched = sortedRules.find((r) => r && r.keyword && matchesMerchantKeyword(desc, r.keyword));
     if (matched && matched.category) {
       return normalizeCategory(matched.category);
     }
+  }
+
+  // 3. Fall back to transaction's assigned category
+  if (rawCat && normalized !== 'Needs Review' && normalized !== 'Transfers') {
+    return normalized;
   }
 
   return normalized;
@@ -3856,6 +3916,7 @@ export function saveLocalCategoryOverride(txId: string, category: string): void 
   try {
     const current = { ...getCachedOverrides(), [txId]: category };
     cachedOverrides = current;
+    transactionCategoryCacheVersion++;
     localStorage.setItem('finance_transaction_category_overrides', JSON.stringify(current));
   } catch {}
 }
@@ -3868,6 +3929,7 @@ export function saveBulkLocalCategoryOverrides(txIds: string[], category: string
       if (id) current[id] = category;
     }
     cachedOverrides = current;
+    transactionCategoryCacheVersion++;
     localStorage.setItem('finance_transaction_category_overrides', JSON.stringify(current));
   } catch {}
 }
@@ -4094,7 +4156,12 @@ export function matchesMerchantKeyword(description: string, keyword: string): bo
   // 2. If rule keyword is a base merchant WITHOUT a sub-department modifier:
   // (e.g. 'costco', 'kroger', 'safeway', 'sams club', 'walmart', 'uber', 'target', 'cvs')
   // Dynamic rule: A base merchant rule MUST NOT match transactions that belong to a distinct specialized sub-department!
-  if (desc.includes(kw)) {
+  const matchesKw =
+    kw.length <= 4
+      ? new RegExp(`\\b${kw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(desc)
+      : desc.includes(kw);
+
+  if (matchesKw) {
     // If the transaction has a fuel modifier, do NOT match the general store rule
     if (isGasDesc) return false;
     // If the transaction has an 'eats' modifier, do NOT match the general rideshare rule
@@ -4368,5 +4435,59 @@ export function getCategoryPieColor(categoryName: string, fallbackIdx: number = 
   return style ? style.dot : '#71717A';
 }
 
+export interface TransactionSplitRecord {
+  id?: string;
+  transactionId?: string;
+  category: string;
+  amount: number;
+  note?: string;
+}
 
+/**
+ * Pure helper that expands any transaction present in `splitsMap` into virtual
+ * child category rows (IDs `${tx.id}__split_${i}`), preserving `date`, `accountId`,
+ * and original sign while leaving unsplit transactions untouched.
+ */
+export function applyTransactionSplits<T extends Record<string, any>>(
+  transactions: T[],
+  splitsMap?: Record<string, TransactionSplitRecord[]> | null
+): Array<T & { isSplitChild?: boolean; parentTransactionId?: string; splitNote?: string }> {
+  if (!Array.isArray(transactions) || transactions.length === 0) return [];
+  if (!splitsMap || typeof splitsMap !== 'object') return transactions;
 
+  const out: Array<T & { isSplitChild?: boolean; parentTransactionId?: string; splitNote?: string }> = [];
+  for (const tx of transactions) {
+    if (!tx || typeof tx !== 'object') continue;
+    const txId = String(tx.id ?? '');
+    const splits = txId ? splitsMap[txId] : undefined;
+    if (!Array.isArray(splits) || splits.length === 0) {
+      out.push(tx);
+      continue;
+    }
+
+    const origAmount = Number(tx.amount) || 0;
+    const origSign = origAmount < 0 ? -1 : 1;
+    const totalSplitAbs = splits.reduce((sum, s) => sum + Math.abs(Number(s?.amount) || 0), 0);
+    if (totalSplitAbs <= 0) {
+      out.push(tx);
+      continue;
+    }
+
+    const scale = Math.abs(origAmount) > 0 ? Math.abs(origAmount) / totalSplitAbs : 1;
+    splits.forEach((s, i) => {
+      const rawSplitAbs = Math.abs(Number(s?.amount) || 0);
+      if (rawSplitAbs <= 0) return;
+      const signedAmount = Number((origSign * rawSplitAbs * scale).toFixed(2));
+      out.push({
+        ...tx,
+        id: `${txId}__split_${i}`,
+        amount: signedAmount,
+        category: normalizeCategory(s.category),
+        isSplitChild: true,
+        parentTransactionId: txId,
+        splitNote: s.note,
+      });
+    });
+  }
+  return out;
+}

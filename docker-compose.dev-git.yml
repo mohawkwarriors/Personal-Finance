@@ -1,0 +1,87 @@
+# Opt-in Live-Git NAS Build Compose File
+# For production immutable deployments, use the default `docker-compose.yml` instead.
+# Launch opt-in git-sync container with:
+#   docker compose -f docker-compose.dev-git.yml up -d
+name: personal-finance-dev-git
+
+services:
+  tailscale:
+    image: tailscale/tailscale:stable
+    container_name: personal-finance-https
+    hostname: personal-finance
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 128
+    mem_limit: 256m
+    cpus: 0.5
+    environment:
+      - TS_AUTHKEY=${TS_AUTHKEY:-}
+      - TS_STATE_DIR=/var/lib/tailscale
+      - TS_SERVE_CONFIG=/config/serve.json
+      - TS_USERSPACE=true
+      - TS_EXTRA_ARGS=--advertise-tags=tag:personal-finance
+    volumes:
+      - /DATA/AppData/personal-finance-tailscale/state:/var/lib/tailscale
+      - /DATA/AppData/personal-finance/tailscale-config:/config:ro
+
+  personal-finance:
+    image: node:22-alpine
+    container_name: personal-finance-app
+    restart: unless-stopped
+    network_mode: "service:tailscale"
+    depends_on:
+      - tailscale
+    working_dir: /app
+    cap_drop:
+      - ALL
+    cap_add:
+      # Minimal bootstrap caps for apk + dropping privileges to unprivileged `node` user
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+      - SETUID
+      - SETGID
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 256
+    mem_limit: 1024m
+    cpus: 1.5
+    volumes:
+      - /DATA/AppData/personal-finance:/app
+      - /DATA/AppData/personal-finance/db:/app/db
+      - /DATA/AppData/personal-finance/backups:/app/backups
+    environment:
+      - NODE_ENV=production
+      - HOST=127.0.0.1
+      - PORT=3000
+      - APP_MASTER_PASSWORD=${APP_MASTER_PASSWORD:-}
+      - APP_MASTER_PASSWORD_HASH=${APP_MASTER_PASSWORD_HASH:-}
+      - DATABASE_ENCRYPTION_KEY=${DATABASE_ENCRYPTION_KEY:?Set DATABASE_ENCRYPTION_KEY in your ZimaOS environment or .env}
+      - APP_URL=${APP_URL:-}
+      - WEBAUTHN_RP_ID=${WEBAUTHN_RP_ID:-}
+      - SESSION_TTL_HOURS=${SESSION_TTL_HOURS:-12}
+      - ALLOWED_TAILSCALE_USERS=${ALLOWED_TAILSCALE_USERS:-}
+      - REQUIRE_TAILSCALE_USER=${REQUIRE_TAILSCALE_USER:-false}
+      - AUTO_UPDATE_FROM_GIT=${AUTO_UPDATE_FROM_GIT:-true}
+      - AUTO_UPDATE_POLL_MINUTES=${AUTO_UPDATE_POLL_MINUTES:-0}
+      - AUTO_RESTART_ON_GIT_PUSH=${AUTO_RESTART_ON_GIT_PUSH:-false}
+      - AUTO_UPDATE_BRANCH=${AUTO_UPDATE_BRANCH:-main}
+      - GITHUB_REPO_URL=${GITHUB_REPO_URL:-}
+      - GITHUB_TOKEN=${GITHUB_TOKEN:-}
+      - WEBHOOK_SECRET=${WEBHOOK_SECRET:-}
+      - SIMPLEFIN_ACCESS_URL=${SIMPLEFIN_ACCESS_URL:-}
+      - SIMPLEFIN_SETUP_TOKEN=${SIMPLEFIN_SETUP_TOKEN:-}
+      - SIMPLEFIN_ALLOWED_HOSTS=${SIMPLEFIN_ALLOWED_HOSTS:-}
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      start_period: 60s
+      retries: 3
+    command: ["sh", "/app/scripts/docker-entrypoint.sh"]

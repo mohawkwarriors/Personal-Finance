@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import clsx from 'clsx';
 import { Cell, Pie, PieChart, ResponsiveContainer, Sector } from 'recharts';
 import {
@@ -133,6 +133,11 @@ export const CardCategoryBreakdown: React.FC<CardCategoryBreakdownProps> = ({
 }) => {
   const [spotlightId, setSpotlightId] = useState<string | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const [containerEl, setContainerEl] = useState<HTMLDivElement | null>(null);
+  const setContainerNode = useCallback((node: HTMLDivElement | null) => {
+    containerRef.current = node;
+    setContainerEl(node);
+  }, []);
   const {
     activeId: hoveredId,
     markTouch,
@@ -161,18 +166,39 @@ export const CardCategoryBreakdown: React.FC<CardCategoryBreakdownProps> = ({
     return activeItems.reduce((sum, item) => sum + item.value, 0);
   }, [activeItems, totalOverride]);
 
+  const reconciledIntPcts = useMemo(() => {
+    if (activeItems.length === 0 || computedTotal <= 0) return [] as number[];
+    const exact = activeItems.map((item) => (item.value / computedTotal) * 100);
+    const sumExact = exact.reduce((s, v) => s + v, 0);
+    // Only enforce 100% largest-remainder sum when items actually represent the full total (within 0.5%)
+    if (Math.abs(sumExact - 100) > 0.5) {
+      return exact.map((v) => Math.round(v));
+    }
+    const floors = exact.map((v) => Math.floor(v));
+    let remainder = 100 - floors.reduce((s, v) => s + v, 0);
+    const ranked = exact
+      .map((v, idx) => ({ idx, frac: v - floors[idx] }))
+      .sort((a, b) => b.frac - a.frac);
+    for (let i = 0; i < ranked.length && remainder > 0; i++) {
+      floors[ranked[i].idx] += 1;
+      remainder -= 1;
+    }
+    return floors;
+  }, [activeItems, computedTotal]);
+
   useEffect(() => {
-    const el = containerRef.current;
-    if (!el || typeof ResizeObserver === 'undefined') return;
+    if (!containerEl || typeof ResizeObserver === 'undefined') return;
     const measure = () => {
-      const next = Math.round(el.getBoundingClientRect().width);
-      setContainerWidth((prev) => (Math.abs(prev - next) >= 2 ? next : prev));
+      const next = Math.round(containerEl.getBoundingClientRect().width);
+      if (next > 0) {
+        setContainerWidth((prev) => (Math.abs(prev - next) >= 2 ? next : prev));
+      }
     };
     measure();
     const ro = new ResizeObserver(measure);
-    ro.observe(el);
+    ro.observe(containerEl);
     return () => ro.disconnect();
-  }, []);
+  }, [containerEl]);
 
   if (activeItems.length === 0 || computedTotal <= 0) {
     return null;
@@ -186,7 +212,7 @@ export const CardCategoryBreakdown: React.FC<CardCategoryBreakdownProps> = ({
   // Matches the Spending by Category card layout, hover physics, & aesthetics
   // =========================================================================
   if (usePieChart) {
-    const pieData = activeItems.map((item) => ({
+    const pieData = activeItems.map((item, idx) => ({
       id: item.id,
       name: item.label,
       value: item.value,
@@ -194,6 +220,7 @@ export const CardCategoryBreakdown: React.FC<CardCategoryBreakdownProps> = ({
       formattedValue: item.formattedValue ?? formatValue(item.value),
       compactValue: item.centerFormattedValue ?? formatValue(item.value),
       pct: (item.value / computedTotal) * 100,
+      displayPct: reconciledIntPcts[idx] ?? Math.round((item.value / computedTotal) * 100),
     }));
 
     const effectiveWidth =
@@ -267,9 +294,18 @@ export const CardCategoryBreakdown: React.FC<CardCategoryBreakdownProps> = ({
           return (
             <div
               key={entry.id}
+              role="button"
+              tabIndex={0}
+              aria-pressed={isHovered}
               onMouseEnter={() => handleEnter(entry.id)}
               onMouseLeave={handleLeave}
               onClick={() => handleClick(entry.id)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  handleClick(entry.id);
+                }
+              }}
               className={clsx(
                 'col-span-2 grid grid-cols-subgrid items-center rounded-lg transition-colors cursor-pointer min-w-0 border-b border-[var(--pf-border)] last:border-b-0',
                 isH2
@@ -292,7 +328,7 @@ export const CardCategoryBreakdown: React.FC<CardCategoryBreakdownProps> = ({
                   {entry.formattedValue}
                 </span>
                 <span className="text-[11px] text-[var(--pf-ink-muted)] w-8 text-right shrink-0">
-                  {entry.pct.toFixed(0)}%
+                  {entry.displayPct}%
                 </span>
               </div>
             </div>
@@ -313,9 +349,18 @@ export const CardCategoryBreakdown: React.FC<CardCategoryBreakdownProps> = ({
           return (
             <div
               key={entry.id}
+              role="button"
+              tabIndex={0}
+              aria-pressed={isHovered}
               onMouseEnter={() => handleEnter(entry.id)}
               onMouseLeave={handleLeave}
               onClick={() => handleClick(entry.id)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  handleClick(entry.id);
+                }
+              }}
               className={clsx(
                 'flex items-center justify-between rounded-lg transition-colors cursor-pointer min-w-0',
                 isH2
@@ -353,7 +398,7 @@ export const CardCategoryBreakdown: React.FC<CardCategoryBreakdownProps> = ({
                     isH2Narrow ? 'text-[10.5px] w-8' : 'text-[11px] w-8'
                   )}
                 >
-                  {entry.pct.toFixed(0)}%
+                  {entry.displayPct}%
                 </span>
               </div>
             </div>
@@ -492,7 +537,13 @@ export const CardCategoryBreakdown: React.FC<CardCategoryBreakdownProps> = ({
                 )}
                 style={{ color: hoveredItem ? hoveredItem.color : 'var(--pf-ink-muted)' }}
               >
-                {hoveredItem ? hoveredItem.label : centerLabel}
+                {hoveredItem
+                  ? hoveredItem.label
+                  : (isH2 || isNarrowContainer) && centerLabel.length > 10 && /gross assets/i.test(centerLabel)
+                    ? 'Assets'
+                    : (isH2 || isNarrowContainer) && centerLabel.length > 10 && /total /i.test(centerLabel)
+                      ? centerLabel.replace(/^total\s+/i, '')
+                      : centerLabel}
               </span>
             )}
             <span
@@ -500,18 +551,18 @@ export const CardCategoryBreakdown: React.FC<CardCategoryBreakdownProps> = ({
                 'font-bold text-[var(--pf-ink)] tracking-tight tabular-nums leading-tight max-w-full truncate',
                 isH2 && !useHeroBesideDonut ? 'my-0' : 'my-0.5',
                 useHeroBesideDonut
-                  ? (isCompact ? 'text-[14px]' : 'text-[15px]')
+                  ? (isCompact ? 'pf-donut-center-value-sm text-[14px]' : 'pf-donut-center-value-md text-[15px]')
                   : isH2
                     ? (isH2UltraNarrow
-                        ? 'text-[11.5px]'
+                        ? 'pf-donut-center-value-xs text-[11.5px]'
                         : isH2Narrow
-                          ? (isCompact ? 'text-[12px]' : 'text-[13px]')
-                          : (isWide ? 'text-[15px]' : 'text-[14px]'))
+                          ? (isCompact ? 'pf-donut-center-value-xs text-[12px]' : 'pf-donut-center-value-sm text-[13px]')
+                          : (isWide ? 'pf-donut-center-value-md text-[15px]' : 'pf-donut-center-value-sm text-[14px]'))
                     : isNarrowContainer
-                      ? (isCompact && !isH4 ? 'text-xs' : 'text-sm')
+                      ? (isCompact && !isH4 ? 'pf-donut-center-value-xs text-xs' : 'pf-donut-center-value-sm text-sm')
                       : isH4
-                        ? (isWide ? 'text-xl @card-wide:text-2xl' : 'text-base @card-wide:text-xl')
-                        : (isWide ? 'text-lg @card-wide:text-xl' : 'text-sm @card-wide:text-lg')
+                        ? (isWide ? 'text-xl @card-wide:text-2xl' : 'pf-donut-center-value-md @card-wide:text-xl')
+                        : (isWide ? 'text-lg @card-wide:text-xl' : 'pf-donut-center-value-sm @card-wide:text-lg')
               )}
             >
               {centerDisplayValue}
@@ -520,7 +571,7 @@ export const CardCategoryBreakdown: React.FC<CardCategoryBreakdownProps> = ({
               <span
                 className={clsx(
                   'pf-donut-center-sub text-[var(--pf-ink-muted)] tabular-nums leading-none max-w-full truncate',
-                  isH2 && isH2Narrow ? 'pf-donut-center-sub-sm' : isNarrowContainer ? 'text-[9px]' : 'text-[10px]'
+                  isH2 && isH2Narrow ? 'pf-donut-center-sub-sm' : isNarrowContainer ? 'pf-donut-center-sub-sm' : 'text-[10px]'
                 )}
               >
                 {centerDisplaySub}
@@ -534,7 +585,7 @@ export const CardCategoryBreakdown: React.FC<CardCategoryBreakdownProps> = ({
     if (useHeroBesideDonut) {
       return (
         <div
-          ref={containerRef}
+          ref={setContainerNode}
           onTouchStartCapture={markTouch}
           data-category-breakdown="pie"
           className="w-full flex-1 min-h-0 min-w-0 flex flex-row items-center justify-start gap-3 @card-wide:gap-6 overflow-hidden py-0.5"
@@ -574,7 +625,7 @@ export const CardCategoryBreakdown: React.FC<CardCategoryBreakdownProps> = ({
     if (heroSlot) {
       return (
         <div
-          ref={containerRef}
+          ref={setContainerNode}
           onTouchStartCapture={markTouch}
           className="w-full flex-1 min-h-0 min-w-0 flex flex-col overflow-hidden"
         >
@@ -604,7 +655,7 @@ export const CardCategoryBreakdown: React.FC<CardCategoryBreakdownProps> = ({
 
     return (
       <div
-        ref={containerRef}
+        ref={setContainerNode}
         onTouchStartCapture={markTouch}
         data-category-breakdown="pie"
         className={clsx(
@@ -660,7 +711,7 @@ export const CardCategoryBreakdown: React.FC<CardCategoryBreakdownProps> = ({
 
   const barBody = (
     <div
-      ref={heroSlot ? undefined : containerRef}
+      ref={heroSlot ? undefined : setContainerNode}
       data-category-breakdown="bar"
       className={clsx('w-full shrink-0 flex flex-col min-w-0', isCompact ? 'space-y-2' : 'space-y-2.5', className)}
     >
@@ -738,7 +789,7 @@ export const CardCategoryBreakdown: React.FC<CardCategoryBreakdownProps> = ({
                   {item.label}
                 </span>
                 <span className="text-[10px] text-[var(--pf-ink-muted)] opacity-85 tabular-nums shrink-0 leading-tight">
-                  {Math.round(pct)}%
+                  {reconciledIntPcts[idx] ?? Math.round(pct)}%
                 </span>
               </div>
               <span
@@ -763,7 +814,7 @@ export const CardCategoryBreakdown: React.FC<CardCategoryBreakdownProps> = ({
 
   if (heroSlot) {
     return (
-      <div ref={containerRef} className="w-full flex-1 min-h-0 min-w-0 flex flex-col justify-between">
+      <div ref={setContainerNode} className="w-full flex-1 min-h-0 min-w-0 flex flex-col justify-between">
         <div className="shrink-0">{heroSlot}</div>
         {barBody}
       </div>

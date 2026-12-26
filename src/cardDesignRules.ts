@@ -350,7 +350,7 @@ export const CARD_DESIGN_RULES = {
     requireTightYDomainWithEdgeTicks: true,
     maxTickPlacement: 'top-headroom-band' as const,
     marginTopPx: 22,
-    yAxisBottomPaddingPx: 8,
+    yAxisBottomPaddingPx: 12,
     deltaPlacement: 'inline-hero' as const,
     deltaGapClass: 'gap-x-2.5 gap-y-1',
     activePinRadiusPx: 3.5,

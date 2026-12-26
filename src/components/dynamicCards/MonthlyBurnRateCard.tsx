@@ -36,6 +36,7 @@ import {
   getCategoryPieColor,
   isEligibleSpendTransaction,
 } from '../../lib/transactionUtils';
+import { detectCategorySpendingSpikes } from '../../lib/cashflowForecast';
 import {
   clampLookbackMonthsToProfile,
   computeTransactionHistoryProfile,
@@ -232,6 +233,12 @@ export const MonthlyBurnRateCard: React.FC<MonthlyBurnRateCardProps> = React.mem
       [categories]
     );
 
+    const categorySpikes = useMemo(
+      () => detectCategorySpendingSpikes(visibleTransactions, accounts, classifications),
+      [visibleTransactions, accounts, classifications]
+    );
+    const topSpike = categorySpikes[0] || null;
+
     const dailyBurn = avgMonthlyBurn / 30.4375;
     const fixedSharePct = avgMonthlyBurn > 0 ? (fixedOutflow / avgMonthlyBurn) * 100 : 0;
     const variableSharePct = avgMonthlyBurn > 0 ? (variableOutflow / avgMonthlyBurn) * 100 : 0;
@@ -330,11 +337,16 @@ export const MonthlyBurnRateCard: React.FC<MonthlyBurnRateCardProps> = React.mem
     const isBreakdownMode = viewMode === 'breakdown';
     const isTrendMode = viewMode === 'trend';
 
+    const activeBreakdownMonthly =
+      isBreakdownMode && filterType !== 'all' ? filteredMonthlySum : avgMonthlyBurn;
+    const activeBreakdownDaily =
+      isBreakdownMode && filterType !== 'all' ? filteredDailyBurn : dailyBurn;
+
     const displayedHeroValue =
       hasData && isTrendMode && scrubPoint
         ? Math.round(scrubPoint.amount)
         : hasData
-          ? Math.round(avgMonthlyBurn)
+          ? Math.round(activeBreakdownMonthly)
           : 0;
 
     const scrubDiff =
@@ -406,24 +418,30 @@ export const MonthlyBurnRateCard: React.FC<MonthlyBurnRateCardProps> = React.mem
               />
             </span>
           ) : (
-            <span className="hidden @card-std:inline text-[11px] text-[var(--pf-ink-muted)] tabular-nums truncate min-w-0">
+            <span className="hidden @card-wide:inline text-[11px] text-[var(--pf-ink-muted)] tabular-nums truncate min-w-0">
               {isTrendMode ? (
                 `$${Math.round(dailyBurn).toLocaleString('en-US')}/day · ${fixedSharePct.toFixed(0)}% fixed`
               ) : (
                 <>
-                  ${Math.round(dailyBurn).toLocaleString('en-US')}/day
-                  <span className="hidden @card-wide:inline">
-                    {' '}· {formatCurrencyCompact(totalTrailingSpend)}/{monthsCount}m
-                  </span>
+                  ${Math.round(activeBreakdownDaily).toLocaleString('en-US')}/day
+                  {filterType === 'all' ? (
+                    <span className="hidden @card-wide:inline">
+                      {' '}· {formatCurrencyCompact(totalTrailingSpend)}/{monthsCount}m
+                    </span>
+                  ) : (
+                    <span>
+                      {' '}· {filterType === 'fixed' ? 'Fixed' : 'Variable'}
+                    </span>
+                  )}
                 </>
               )}
             </span>
           )
         )}
 
-        {/* Narrow (<340px) lookback fallback so Band 1 keeps Mode Toggle cleanly */}
+        {/* Below @card-wide (<520px, including 390px mobile): show lookback pill in Band 2 so Band 1 title never crushes */}
         {!isH1 && hasMultipleTiers && (
-          <div className="ml-auto @card-std:hidden inline-flex shrink-0">
+          <div className="ml-auto @card-wide:hidden inline-flex shrink-0">
             <SegmentedPillControl
               options={windowPillOptions}
               value={String(activeWindowMonths) as DynamicLookbackPillId}
@@ -442,7 +460,7 @@ export const MonthlyBurnRateCard: React.FC<MonthlyBurnRateCardProps> = React.mem
           <div
             role="group"
             aria-label="Burn rate category filter"
-            className="hidden @card-std:inline-flex items-center gap-2.5 ml-auto text-[11px] shrink-0"
+            className="hidden @card-wide:inline-flex items-center gap-2.5 ml-auto text-[11px] shrink-0"
           >
             {(
               [
@@ -496,6 +514,14 @@ export const MonthlyBurnRateCard: React.FC<MonthlyBurnRateCardProps> = React.mem
               <span className="@card-wide:hidden">Burn Rate</span>
               <span className="hidden @card-wide:inline">{title}</span>
             </h2>
+            {topSpike && !isH1 && (
+              <span
+                title={`${topSpike.category}: $${Math.round(topSpike.currentMonthSpend).toLocaleString()} this month vs $${Math.round(topSpike.trailingAvgSpend).toLocaleString()} 3M avg (${topSpike.ratio.toFixed(1)}x)`}
+                className="hidden @card-std:inline-flex items-center px-1.5 py-0.5 rounded-full bg-[var(--pf-ochre-bg)] border border-[var(--pf-ochre)]/30 text-[10px] font-semibold text-[var(--pf-ochre-ink)] shrink-0 whitespace-nowrap"
+              >
+                {topSpike.category} {topSpike.ratio.toFixed(1)}x
+              </span>
+            )}
             {isEditMode && !isH1 && isTrendMode && (
               <ChartColorPicker
                 cardId="spend_monthly_burn_rate"
@@ -524,7 +550,7 @@ export const MonthlyBurnRateCard: React.FC<MonthlyBurnRateCardProps> = React.mem
                   ariaLabel="Monthly burn rate view mode"
                 />
                 {hasMultipleTiers && (
-                  <div className="hidden @card-std:inline-flex shrink-0">
+                  <div className="hidden @card-wide:inline-flex shrink-0">
                     <SegmentedPillControl
                       options={windowPillOptions}
                       value={String(activeWindowMonths) as DynamicLookbackPillId}
@@ -669,11 +695,14 @@ export const MonthlyBurnRateCard: React.FC<MonthlyBurnRateCardProps> = React.mem
               ) : (
                 <div
                   data-chart-wave={chartReplayWave}
+                  role="img"
+                  aria-label={`Monthly burn rate trend averaging $${Math.round(avgMonthlyBurn).toLocaleString('en-US')} per month over ${monthsCount} months`}
                   className="w-full flex-1 min-h-[76px] overflow-hidden relative"
                 >
                   <ChartEdgeMinMaxTicks
                     minLabel={edgeTicks.minLabel}
                     maxLabel={edgeTicks.maxLabel}
+                    bottomOffsetClass="bottom-[30px]"
                   />
                   <ResponsiveContainer width="100%" height="100%" debounce={60}>
                     <AreaChart
@@ -754,6 +783,26 @@ export const MonthlyBurnRateCard: React.FC<MonthlyBurnRateCardProps> = React.mem
                     </AreaChart>
                   </ResponsiveContainer>
                 </div>
+              )}
+
+              {monthlySeries.length > 0 && (
+                <div className="sr-only"><table>
+                  <caption>Monthly burn rate trend</caption>
+                  <thead>
+                    <tr>
+                      <th>Month</th>
+                      <th>Spend</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {monthlySeries.map((pt) => (
+                      <tr key={pt.fullLabel || pt.label}>
+                        <td>{pt.fullLabel || pt.label}</td>
+                        <td>${Math.round(pt.amount).toLocaleString('en-US')}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table></div>
               )}
 
               {!isH2 && topTrendDrivers.length > 0 && (

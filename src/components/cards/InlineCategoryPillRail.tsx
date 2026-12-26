@@ -223,11 +223,10 @@ export const InlineCategoryPillRail: React.FC<InlineCategoryPillRailProps> = ({
 
   return (
     <div
-      role="listbox"
-      aria-label="Choose transaction category"
       onClick={(e) => e.stopPropagation()}
       onKeyDown={(e) => {
         if (e.key === 'Escape') {
+          e.preventDefault();
           e.stopPropagation();
           onCancel();
         }
@@ -236,6 +235,8 @@ export const InlineCategoryPillRail: React.FC<InlineCategoryPillRailProps> = ({
     >
       {/* Responsive Wrapping Grid: Mobile (<768px) strictly 2-col 42px thumb tiles; Desktop (>=768px) 3–5 col compact pills */}
       <div
+        role="listbox"
+        aria-label="Choose transaction category"
         className={clsx(
           'grid gap-2 md:gap-1.5 min-w-0',
           !isDesktop

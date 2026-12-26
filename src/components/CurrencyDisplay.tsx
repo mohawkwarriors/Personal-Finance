@@ -182,14 +182,18 @@ export const CurrencyDisplay: React.FC<CurrencyDisplayProps> = ({
   const rollWaveAttr: 'a' | 'b' | undefined =
     useOdometer && !instant && activeRollWave > 0 ? (activeRollWave % 2 === 1 ? 'a' : 'b') : undefined;
 
+  const roundedAbs = showCents ? Math.round(absVal * 100) / 100 : Math.round(absVal);
+  const isEffectivelyZero = roundedAbs === 0;
+  const isNegative = safeVal < 0 && !isEffectivelyZero;
+
   let prefix = '';
   if (showSign === 'always') {
-    prefix = safeVal < 0 ? '-' : '+';
-  } else if (showSign === 'auto' && safeVal < 0) {
+    prefix = isNegative ? '-' : isEffectivelyZero ? '' : '+';
+  } else if (showSign === 'auto' && isNegative) {
     prefix = '-';
   }
 
-  const formatted = absVal.toLocaleString('en-US', {
+  const formatted = (isEffectivelyZero ? 0 : absVal).toLocaleString('en-US', {
     minimumFractionDigits: showCents ? 2 : 0,
     maximumFractionDigits: showCents ? 2 : 0,
   });

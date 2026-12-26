@@ -112,11 +112,32 @@ export function makeCurrencyAxisFormatter(values: number[]): (val: number) => st
 }
 
 /**
+ * Builds a map of accountId -> signed balance for offsetting unsnapshotted accounts
+ * when aggregating multi-account historical snapshots.
+ */
+export function buildAccountFallbackMap(
+  accounts: any[] = [],
+  resolveBalance: (account: any) => number = (a) => Number(a?.balance) || 0
+): Map<string, number> {
+  const map = new Map<string, number>();
+  for (const acc of accounts) {
+    if (!acc || acc.id == null || acc.id === '') continue;
+    map.set(String(acc.id), resolveBalance(acc));
+  }
+  return map;
+}
+
+/**
  * Aggregates per-account daily snapshots into a combined daily series for a set of account IDs.
+ * - Preserves full history when a newly linked account has fewer snapshots than older accounts
+ *   by carrying its earliest known snapshot backward instead of truncating every other account.
+ * - Optionally adds constant fallback balances for selected accounts that have zero snapshots yet
+ *   so historical points never understate the portfolio and cliff-jump on today's point.
  */
 export function aggregateAccountSnapshots(
   accountIds: string[],
-  allSnapshots: { accountId: string; date: string; balance: number }[] = []
+  allSnapshots: { accountId: string; date: string; balance: number }[] = [],
+  fallbackBalances?: Map<string, number> | Record<string, number>
 ): AccountSnapshotPoint[] {
   if (!accountIds.length || !allSnapshots.length) return [];
   const idSet = new Set(accountIds.map((id) => String(id)));
@@ -135,26 +156,39 @@ export function aggregateAccountSnapshots(
     list.sort((a, b) => a.date.localeCompare(b.date));
   }
 
-  // Only emit dates once every snapshotted account has at least one snapshot on/before that date
-  const earliestCommonDate = Array.from(byAccount.values())
-    .map((list) => list[0].date)
-    .sort()
-    .pop();
-  if (!earliestCommonDate) return [];
+  let unsnapshottedOffset = 0;
+  if (fallbackBalances) {
+    for (const id of idSet) {
+      if (byAccount.has(id)) continue;
+      const val =
+        fallbackBalances instanceof Map
+          ? fallbackBalances.get(id)
+          : fallbackBalances[id];
+      if (typeof val === 'number' && Number.isFinite(val)) {
+        unsnapshottedOffset += val;
+      }
+    }
+  }
 
-  const sortedDates = Array.from(allDatesSet)
-    .filter((d) => d >= earliestCommonDate)
-    .sort();
+  const sortedDates = Array.from(allDatesSet).sort();
+  if (sortedDates.length === 0) return [];
+
+  // Track a forward cursor per snapshotted account for O(D * A) aggregation
+  const accountEntries = Array.from(byAccount.values()).map((list) => ({
+    list,
+    ptr: 0,
+  }));
 
   return sortedDates.map((d) => {
-    let total = 0;
-    for (const list of byAccount.values()) {
-      let latestBal = list[0].balance;
-      for (const item of list) {
-        if (item.date <= d) latestBal = item.balance;
-        else break;
+    let total = unsnapshottedOffset;
+    for (const entry of accountEntries) {
+      const { list } = entry;
+      while (entry.ptr + 1 < list.length && list[entry.ptr + 1].date <= d) {
+        entry.ptr += 1;
       }
-      total += latestBal;
+      // If `d` predates this newly linked account's earliest snapshot, list[0].balance
+      // carries backward cleanly rather than discarding months of existing account history.
+      total += list[entry.ptr].balance;
     }
     return { date: d, balance: total };
   });
@@ -750,4 +784,116 @@ export const PlotGranularityBar: React.FC<PlotGranularityBarProps> = ({
     </div>
   );
 };
+
+/**
+ * Formats the earliest observed snapshot date as "History since MMM YYYY"
+ * so charts transparently label real snapshot coverage.
+ */
+export function formatSnapshotStartLabel(
+  snapshots: Array<{ date?: string }> | undefined | null
+): string | null {
+  if (!snapshots || snapshots.length === 0) return null;
+  let earliest = '';
+  for (const s of snapshots) {
+    const d = String(s?.date || '').slice(0, 10);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(d) && (!earliest || d < earliest)) {
+      earliest = d;
+    }
+  }
+  if (!earliest) return null;
+  const [y, m] = earliest.split('-').map(Number);
+  const dt = new Date(y, m - 1, 1);
+  if (Number.isNaN(dt.getTime())) return null;
+  const label = dt.toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
+  return `History since ${label}`;
+}
+
+export interface NetWorthMomReconciliation {
+  cashDelta: number;
+  investDelta: number;
+  debtPaydown: number;
+  otherDelta: number;
+  totalDelta: number;
+  hasRealBaseline: boolean;
+}
+
+/**
+ * Computes a month-over-month Net Worth reconciliation across
+ * Cash Δ, Investments Δ, Debt Paydown, and Other/Property Δ using real snapshots.
+ */
+export function computeNetWorthMomReconciliation(params: {
+  accounts: any[];
+  snapshots: Array<{ accountId: string; date: string; balance: number }>;
+  getCategory: (account: any) => string;
+  isLiability: (account: any) => boolean;
+  currentNetWorth: number;
+}): NetWorthMomReconciliation | null {
+  const { accounts, snapshots, getCategory, isLiability, currentNetWorth } = params;
+  if (!snapshots || snapshots.length === 0 || accounts.length === 0) return null;
+
+  const now = new Date();
+  const cutoff = new Date(now.getFullYear(), now.getMonth() - 1, now.getDate());
+  const cutoffKey = `${cutoff.getFullYear()}-${String(cutoff.getMonth() + 1).padStart(2, '0')}-${String(cutoff.getDate()).padStart(2, '0')}`;
+
+  // Group snapshots by accountId sorted ascending
+  const snapsByAcc = new Map<string, Array<{ date: string; balance: number }>>();
+  for (const s of snapshots) {
+    const id = String(s.accountId);
+    const d = String(s.date || '').slice(0, 10);
+    if (!d) continue;
+    const arr = snapsByAcc.get(id) || [];
+    arr.push({ date: d, balance: Number(s.balance) || 0 });
+    snapsByAcc.set(id, arr);
+  }
+
+  let hasRealBaseline = false;
+  let cashDelta = 0;
+  let investDelta = 0;
+  let debtPaydown = 0;
+  let otherDelta = 0;
+
+  for (const acc of accounts) {
+    const id = String(acc?.id);
+    const arr = snapsByAcc.get(id);
+    if (!arr || arr.length === 0) continue;
+    arr.sort((a, b) => a.date.localeCompare(b.date));
+
+    // Find latest snapshot <= cutoffKey; otherwise earliest snapshot strictly older than today
+    let prev = arr[0];
+    for (const s of arr) {
+      if (s.date <= cutoffKey) prev = s;
+    }
+    const todayKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    if (prev.date >= todayKey) continue;
+
+    hasRealBaseline = true;
+    const curBal = Number(acc?.balance) || 0;
+    const cat = getCategory(acc);
+
+    if (isLiability(acc)) {
+      // Positive debtPaydown means debt shrank (good for net worth)
+      debtPaydown += Math.abs(prev.balance) - Math.abs(curBal);
+    } else if (cat === 'cash') {
+      cashDelta += curBal - prev.balance;
+    } else if (cat === 'investment_taxable' || cat === 'investment_retirement') {
+      investDelta += curBal - prev.balance;
+    } else {
+      otherDelta += curBal - prev.balance;
+    }
+  }
+
+  if (!hasRealBaseline) return null;
+
+  const totalDelta = cashDelta + investDelta + debtPaydown + otherDelta;
+
+  return {
+    cashDelta,
+    investDelta,
+    debtPaydown,
+    otherDelta,
+    totalDelta,
+    hasRealBaseline,
+  };
+}
+
 

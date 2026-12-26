@@ -5,6 +5,8 @@
   --container-card-narrow: 220px;
   --container-card-std: 340px;
   --container-card-wide: 520px;
+  --font-sans: 'Inter Variable', 'Inter', -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: 'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
 /* iOS & Android System Status Bar, Notch, and Home Indicator Safe Area Insets */
@@ -134,7 +136,7 @@
   --text-muted: var(--pf-ink-muted);
   --accent-emerald: var(--pf-pos);
 
-  font-family: 'Inter', -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-family: 'Inter Variable', 'Inter', -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 }
 
 /* =========================================================================
@@ -440,18 +442,13 @@ a:focus:not(:focus-visible),
   outline-offset: 2px;
 }
 
-/* On coarse-pointer touch devices, never leave sticky focus rings on tapped buttons/pills/tabs */
+/* On coarse-pointer touch devices, suppress sticky tap rings while keeping :focus-visible for Bluetooth keyboards */
 @media (hover: none) and (pointer: coarse) {
-  button:focus,
-  button:focus-visible,
-  a:focus,
-  a:focus-visible,
-  [role="button"]:focus,
-  [role="button"]:focus-visible,
-  [role="option"]:focus,
-  [role="option"]:focus-visible,
-  [role="tab"]:focus,
-  [role="tab"]:focus-visible {
+  button:focus:not(:focus-visible),
+  a:focus:not(:focus-visible),
+  [role="button"]:focus:not(:focus-visible),
+  [role="option"]:focus:not(:focus-visible),
+  [role="tab"]:focus:not(:focus-visible) {
     outline: none !important;
   }
 }
@@ -473,7 +470,7 @@ a:focus:not(:focus-visible),
   background-color: var(--pf-surface);
   border-color: var(--pf-border);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.045), 0 1px 2px rgba(0, 0, 0, 0.28);
-  transition: border-color var(--pf-dur-micro) var(--pf-ease-expressive), box-shadow var(--pf-dur-reveal) var(--pf-ease-expressive), background-color var(--pf-dur-micro) ease;
+  transition: border-color var(--pf-dur-micro) var(--pf-ease-expressive), box-shadow var(--pf-dur-reveal) var(--pf-ease-expressive);
 }
 .bento-card:hover {
   border-color: var(--pf-border-strong);
@@ -586,11 +583,15 @@ a:focus:not(:focus-visible),
   color: var(--pf-on-pos) !important;
 }
 
-/* Suppress mass CSS transitions during single-frame Dark/Light theme flip */
+/* Suppress mass CSS transitions during single-frame Dark/Light theme flip or cached Keep-Alive tab re-entry */
 .theme-switching,
 .theme-switching *,
 .theme-switching *::before,
-.theme-switching *::after {
+.theme-switching *::after,
+[data-theme-sync="true"],
+[data-theme-sync="true"] *,
+[data-theme-sync="true"] *::before,
+[data-theme-sync="true"] *::after {
   transition: none !important;
 }
 
@@ -842,6 +843,7 @@ a:focus:not(:focus-visible),
   border-color: var(--pf-border) !important;
 }
 
+.theme-light .divide-white\/\[0\.04\] > :not([hidden]) ~ :not([hidden]),
 .theme-light .divide-white\/\[0\.05\] > :not([hidden]) ~ :not([hidden]),
 .theme-light .divide-white\/\[0\.06\] > :not([hidden]) ~ :not([hidden]),
 .theme-light .divide-zinc-800\/60 > :not([hidden]) ~ :not([hidden]),
@@ -1347,7 +1349,7 @@ a:focus:not(:focus-visible),
   animation: pfOdoRollB 532ms var(--pf-ease-chart) var(--odo-delay, 42ms) backwards;
 }
 
-/* App-controlled reduced-motion mode (avoids OS desktop settings like Windows Animation effects: Off nuking dashboard charts/odometers) */
+/* App-controlled reduced-motion mode + OS prefers-reduced-motion support */
 html[data-motion="reduced"] *,
 html[data-motion="reduced"] *::before,
 html[data-motion="reduced"] *::after {
@@ -1357,8 +1359,26 @@ html[data-motion="reduced"] *::after {
   transition-duration: 0.01ms !important;
   scroll-behavior: auto !important;
 }
-html[data-motion="reduced"] .pf-card-body-enter {
+html[data-motion="reduced"] .pf-card-body-enter,
+html[data-motion="reduced"] .pf-odo-reel[data-odo-wave="a"],
+html[data-motion="reduced"] .pf-odo-reel[data-odo-wave="b"] {
   animation: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    animation-delay: 0ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  .pf-card-body-enter,
+  .pf-odo-reel[data-odo-wave="a"],
+  .pf-odo-reel[data-odo-wave="b"] {
+    animation: none !important;
+  }
 }
 
 /* Hide scrollbars while allowing touch scrolling */
@@ -1535,9 +1555,13 @@ html[data-motion="reduced"] .pf-card-body-enter {
 .bento-card .recharts-default-tooltip {
   background-color: var(--pf-surface) !important;
   border: 1px solid var(--pf-border-strong) !important;
-  border-radius: 10px !important;
+  border-radius: var(--pf-radius-sm) !important;
   color: var(--pf-ink) !important;
   box-shadow: 0 12px 28px -10px rgba(0, 0, 0, 0.45) !important;
+}
+.theme-light .bento-card .recharts-default-tooltip {
+  border-color: var(--pf-border) !important;
+  box-shadow: 0 12px 32px -4px rgba(15, 23, 42, 0.08), 0 4px 12px -2px rgba(15, 23, 42, 0.04) !important;
 }
 .bento-card .recharts-default-tooltip .recharts-tooltip-label {
   color: var(--pf-ink) !important;
@@ -1557,6 +1581,18 @@ html[data-motion="reduced"] .pf-card-body-enter {
 }
 .pf-donut-center-value {
   font-size: 18px !important;
+  line-height: 1.12 !important;
+}
+.pf-donut-center-value-xs {
+  font-size: 11.5px !important;
+  line-height: 1.12 !important;
+}
+.pf-donut-center-value-sm {
+  font-size: 13px !important;
+  line-height: 1.12 !important;
+}
+.pf-donut-center-value-md {
+  font-size: 15px !important;
   line-height: 1.12 !important;
 }
 .pf-donut-center-sub {

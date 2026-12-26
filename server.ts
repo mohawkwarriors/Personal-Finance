@@ -8,8 +8,25 @@ import path from 'path';
 import bodyParser from 'body-parser';
 import dotenv from 'dotenv';
 import zlib from 'zlib';
-import { db, initDatabase, checkpointDatabase } from './src/db';
-import { transactions, investments, backupLogs, appSettings, accounts, accountBalanceSnapshots, accountHoldings } from './src/db/schema';
+import {
+  db,
+  initDatabase,
+  checkpointDatabase,
+  getResolvedDatabasePath,
+  checkDatabaseHealth,
+  createConsistentDatabaseSnapshot,
+  verifySqliteFileIntegrity,
+} from './src/db';
+import {
+  transactions,
+  investments,
+  backupLogs,
+  appSettings,
+  accounts,
+  accountBalanceSnapshots,
+  accountHoldings,
+  transactionSplits,
+} from './src/db/schema';
 import {
   isCreditCardPaymentTransaction,
   isSelfTransferOrSelfZelle,
@@ -17,7 +34,7 @@ import {
   isRealEstatePurchaseOrEscrowTransfer,
   cleanTransactionName,
 } from './src/lib/transactionUtils';
-import { eq, desc, like, or, inArray } from 'drizzle-orm';
+import { eq, desc, like, or, inArray, and, gte, lte, sql } from 'drizzle-orm';
 import fs from 'fs';
 import crypto from 'crypto';
 import { execFile } from 'child_process';
@@ -28,11 +45,15 @@ import {
   assertSafeGitBranch,
   assertSafeSimpleFinUrl,
   buildEphemeralGitEnv,
+  buildSanitizedChildEnv,
   createEncryptedBackupFile,
   createRateLimiter,
+  decryptBufferAesGcm,
   decryptSecretValue,
   encryptSecretValue,
+  getConfiguredEncryptionPassphrase,
   getEncryptionKeyStatus,
+  isLoopbackAddress,
   isPlaceholderSecret,
   pruneBackupFiles,
   safeClientError,
@@ -42,16 +63,55 @@ import {
   stripLegacyPlaidTokens,
 } from './src/server/security';
 import { registerAuthMiddlewareAndRoutes } from './src/server/auth';
-
-// Serialize async disk backup writes per file path to prevent overlapping read-modify-write races
-const fileWriteQueues = new Map<string, Promise<void>>();
-function enqueueFileWrite(filePath: string, task: () => Promise<void>) {
-  const prev = fileWriteQueues.get(filePath) ?? Promise.resolve();
-  const next = prev.then(task, task).catch((err) => {
-    console.warn(`Async backup write failed for ${filePath}:`, err);
-  });
-  fileWriteQueues.set(filePath, next);
-}
+import {
+  finishSyncRun,
+  getAuditLogs,
+  getLastSyncRun,
+  recordAuditEvent,
+  startSyncRun,
+} from './src/server/audit';
+import {
+  accountPatchSchema,
+  accountSettingsSchema,
+  backupRestoreSchema,
+  backupVerifySchema,
+  bulkCategorySchema,
+  categoryRuleCreateSchema,
+  categoryRulesSyncSchema,
+  categoryUpdateSchema,
+  layoutSaveSchema,
+  manualAccountCreateSchema,
+  manualAccountUpdateSchema,
+  receiptUploadJsonSchema,
+  transactionImportSchema,
+  transactionSplitsPutSchema,
+  validateBody,
+} from './src/server/validation';
+import {
+  MAX_RECEIPT_BYTES,
+  deleteEncryptedReceipt,
+  listReceiptAttachments,
+  readDecryptedReceipt,
+  saveEncryptedReceipt,
+} from './src/server/receipts';
+import {
+  buildDeterministicImportId,
+  buildImportDedupKey,
+  parseCsvTransactions,
+  parseOfxTransactions,
+} from './src/server/csvImport';
+import {
+  createManualAccount,
+  deleteManualAccount,
+  updateManualAccount,
+} from './src/server/manualAccounts';
+import {
+  deleteSplitsForTransaction,
+  getAllTransactionSplitsMap,
+  getSplitsForTransaction,
+  replaceSplitsForTransaction,
+} from './src/server/splits';
+import { buildTaxPacketEntries } from './src/server/taxPacket';
 
 function safeJsonParse<T>(raw: string | undefined | null, fallback: T): T {
   if (!raw) return fallback;
@@ -91,12 +151,18 @@ const SAFE_PROJECT_EXPORT_GLOBS = [
   'vite.config.ts',
   'server.ts',
   'Dockerfile',
-  '.env.example',
   '.gitignore',
   '.dockerignore',
   'README.md',
   'ZIMAOS_SETUP.md',
 ];
+
+function isSafeHostnameForTemplate(candidate: string | undefined | null): boolean {
+  if (!candidate) return false;
+  const h = candidate.trim();
+  if (!h || h.length > 253) return false;
+  return /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$/i.test(h);
+}
 
 // Load .env if it exists
 dotenv.config();
@@ -105,11 +171,12 @@ async function startServer() {
   await initDatabase();
   const app = express();
   app.disable('x-powered-by');
-  app.set('trust proxy', 1);
+  // Trust X-Forwarded-* strictly from loopback proxies (e.g. Tailscale Serve sidecar)
+  app.set('trust proxy', 'loopback');
   const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 3000;
   const HOST = (process.env.HOST || '0.0.0.0').trim();
 
-  // Production security headers (CSP, HSTS on HTTPS, COOP/CORP, anti-clickjacking)
+  // Production security headers (strict zero-inline script CSP, zero external font egress, HSTS on HTTPS, COOP/CORP)
   app.use((req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('X-Frame-Options', 'SAMEORIGIN');
@@ -120,7 +187,8 @@ async function startServer() {
 
     const isHttps =
       req.secure ||
-      String(req.get('x-forwarded-proto') || '').split(',')[0].trim().toLowerCase() === 'https';
+      (isLoopbackAddress(req.socket?.remoteAddress) &&
+        String(req.get('x-forwarded-proto') || '').split(',')[0].trim().toLowerCase() === 'https');
     if (isHttps) {
       res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
     }
@@ -130,9 +198,9 @@ async function startServer() {
         'Content-Security-Policy',
         [
           "default-src 'self'",
-          "script-src 'self' 'unsafe-inline'",
-          "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-          "font-src 'self' data: https://fonts.gstatic.com",
+          "script-src 'self'",
+          "style-src 'self' 'unsafe-inline'",
+          "font-src 'self' data:",
           "img-src 'self' data: blob:",
           "connect-src 'self'",
           "worker-src 'self'",
@@ -152,17 +220,31 @@ async function startServer() {
     if (!/\bgzip\b/i.test(acceptEnc)) return next();
 
     const origJson = res.json.bind(res);
+    let jsonResponsePending = false;
     res.json = ((body: any) => {
-      if (res.headersSent || res.getHeader('Content-Encoding')) {
+      if (jsonResponsePending || res.headersSent || res.writableEnded) {
+        return res;
+      }
+      if (res.getHeader('Content-Encoding')) {
         return origJson(body);
       }
-      const jsonStr = JSON.stringify(body);
+      let jsonStr: string | undefined;
+      try {
+        jsonStr = JSON.stringify(body);
+      } catch {
+        return origJson(body);
+      }
       if (!jsonStr || Buffer.byteLength(jsonStr, 'utf-8') < 1024) {
         return origJson(body);
       }
+      jsonResponsePending = true;
+      (res as any).__pfResponsePending = true;
       zlib.gzip(Buffer.from(jsonStr, 'utf-8'), { level: 6 }, (err, gz) => {
-        if (err || res.headersSent) {
-          if (!res.headersSent) origJson(body);
+        if (res.headersSent || res.writableEnded) return;
+        if (err) {
+          jsonResponsePending = false;
+          (res as any).__pfResponsePending = false;
+          origJson(body);
           return;
         }
         res.setHeader('Content-Type', 'application/json; charset=utf-8');
@@ -181,12 +263,14 @@ async function startServer() {
   const jsonVerify = (req: any, _res: express.Response, buf: Buffer) => {
     req.rawBody = buf;
   };
+  app.use('/api/receipts', bodyParser.raw({ type: ['application/pdf', 'image/*', 'application/octet-stream'], limit: '10mb' }));
+  app.use('/api/receipts', bodyParser.json({ limit: '14mb', verify: jsonVerify }));
+  app.use('/api/transactions/import', bodyParser.json({ limit: '12mb', verify: jsonVerify }));
   app.use('/api/account-settings', bodyParser.json({ limit: '5mb', verify: jsonVerify }));
   app.use(bodyParser.json({ limit: '1mb', verify: jsonVerify }));
 
-  // Prevent browser/proxy HTTP caching of financial API responses
+  // Prevent browser/proxy HTTP caching of financial API responses (let each route set its own Content-Type)
   app.use('/api', (_req, res, next) => {
-    res.setHeader('Content-Type', 'application/json');
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
     res.setHeader('Pragma', 'no-cache');
     next();
@@ -220,6 +304,12 @@ async function startServer() {
     keyPrefix: 'export',
     message: 'Too many export requests.',
   });
+  const destructiveLimiter = createRateLimiter({
+    windowMs: 15 * 60 * 1000,
+    maxRequests: 3,
+    keyPrefix: 'destructive',
+    message: 'Too many destructive requests. Please wait before retrying.',
+  });
 
   const isProjectExportEnabled = () => process.env.ENABLE_PROJECT_EXPORT === 'true';
 
@@ -236,6 +326,12 @@ async function startServer() {
       res.setHeader('Content-Type', 'application/zip');
       res.setHeader('Content-Disposition', 'attachment; filename="personal-finance-dashboard.zip"');
 
+      res.on('close', () => {
+        if (!res.writableEnded && typeof archive.abort === 'function') {
+          archive.abort();
+        }
+      });
+
       archive.on('error', (err: any) => {
         console.error('Archiver error:', err);
         if (!res.headersSent) {
@@ -251,6 +347,10 @@ async function startServer() {
           dot: false,
           ignore: ['**/*.db', '**/*.db-*', '**/*.sqlite*', '**/*.enc', '**/.env', '**/.env.*'],
         });
+      }
+      const envExamplePath = path.join(process.cwd(), '.env.example');
+      if (fs.existsSync(envExamplePath)) {
+        archive.file(envExamplePath, { name: '.env.example' });
       }
 
       archive.finalize();
@@ -271,6 +371,12 @@ async function startServer() {
       res.setHeader('Content-Type', 'application/gzip');
       res.setHeader('Content-Disposition', 'attachment; filename="personal-finance-dashboard.tar.gz"');
 
+      res.on('close', () => {
+        if (!res.writableEnded && typeof archive.abort === 'function') {
+          archive.abort();
+        }
+      });
+
       archive.on('error', (err: any) => {
         console.error('Tar archiver error:', err);
         if (!res.headersSent) {
@@ -286,6 +392,10 @@ async function startServer() {
           dot: false,
           ignore: ['**/*.db', '**/*.db-*', '**/*.sqlite*', '**/*.enc', '**/.env', '**/.env.*'],
         });
+      }
+      const envExamplePath = path.join(process.cwd(), '.env.example');
+      if (fs.existsSync(envExamplePath)) {
+        archive.file(envExamplePath, { name: '.env.example' });
       }
 
       archive.finalize();
@@ -306,6 +416,12 @@ async function startServer() {
       res.setHeader('Content-Type', 'application/zip');
       res.setHeader('Content-Disposition', 'attachment; filename="personal-finance-android-twa.zip"');
 
+      res.on('close', () => {
+        if (!res.writableEnded && typeof archive.abort === 'function') {
+          archive.abort();
+        }
+      });
+
       archive.on('error', (err: any) => {
         console.error('Android Archiver error:', err);
         if (!res.headersSent) {
@@ -319,14 +435,17 @@ async function startServer() {
       let host = 'personal-finance.your-tailnet.ts.net';
       if (process.env.APP_URL) {
         try {
-          host = new URL(process.env.APP_URL).hostname;
+          const parsedHost = new URL(process.env.APP_URL).hostname;
+          if (isSafeHostnameForTemplate(parsedHost)) host = parsedHost;
         } catch {}
-      } else if (req.hostname && req.hostname !== 'localhost') {
+      } else if (req.hostname && req.hostname !== 'localhost' && isSafeHostnameForTemplate(req.hostname)) {
         host = req.hostname;
       } else if (fs.existsSync(twaManifestPath)) {
         try {
           const raw = JSON.parse(fs.readFileSync(twaManifestPath, 'utf-8'));
-          if (raw.host && typeof raw.host === 'string') host = raw.host;
+          if (raw.host && typeof raw.host === 'string' && isSafeHostnameForTemplate(raw.host)) {
+            host = raw.host;
+          }
         } catch (_) {}
       }
 
@@ -499,7 +618,9 @@ For most NAS setups, installing the PWA directly from Chrome over Tailscale Serv
         archive.file(twaManifestPath, { name: 'twa-manifest.json' });
       }
 
-      const iconPath = path.join(process.cwd(), 'public', 'pwa-512x512.png');
+      const distIconPath = path.join(process.cwd(), 'dist', 'pwa-512x512.png');
+      const pubIconPath = path.join(process.cwd(), 'public', 'pwa-512x512.png');
+      const iconPath = fs.existsSync(distIconPath) ? distIconPath : pubIconPath;
       if (fs.existsSync(iconPath)) {
         archive.file(iconPath, { name: 'app/src/main/res/mipmap-xxxhdpi/ic_launcher.png' });
       }
@@ -570,19 +691,395 @@ async function applyStoredRulesAndOverridesToDatabase() {
 // --- 1. Database Endpoints ---
 app.get('/api/transactions', async (req, res) => {
   try {
-    const allTxs = await db.select().from(transactions).orderBy(desc(transactions.date));
-    res.json(allTxs);
+    const rawFrom = typeof req.query.from === 'string' ? req.query.from.trim() : '';
+    const rawTo = typeof req.query.to === 'string' ? req.query.to.trim() : '';
+    const hasLimit = req.query.limit !== undefined;
+    const hasOffset = req.query.offset !== undefined;
+    const hasWindow = Boolean(rawFrom || rawTo || hasLimit || hasOffset);
+
+    if (!hasWindow) {
+      const allTxs = await db.select().from(transactions).orderBy(desc(transactions.date));
+      res.setHeader('X-Total-Count', String(allTxs.length));
+      return res.json(allTxs);
+    }
+
+    const conditions = [];
+    if (rawFrom) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(rawFrom)) {
+        return res.status(400).json({ error: 'Invalid "from" date (expected YYYY-MM-DD).' });
+      }
+      conditions.push(gte(transactions.date, rawFrom));
+    }
+    if (rawTo) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(rawTo)) {
+        return res.status(400).json({ error: 'Invalid "to" date (expected YYYY-MM-DD).' });
+      }
+      conditions.push(lte(transactions.date, rawTo));
+    }
+
+    const whereClause =
+      conditions.length === 0 ? undefined : conditions.length === 1 ? conditions[0] : and(...conditions);
+
+    const limitNum = hasLimit ? Math.max(1, Math.min(2000, Math.floor(Number(req.query.limit) || 200))) : undefined;
+    const offsetNum = hasOffset ? Math.max(0, Math.floor(Number(req.query.offset) || 0)) : undefined;
+
+    const countRows = whereClause
+      ? await db.select({ cnt: sql<number>`COUNT(*)` }).from(transactions).where(whereClause)
+      : await db.select({ cnt: sql<number>`COUNT(*)` }).from(transactions);
+    const totalCount = Number(countRows[0]?.cnt ?? 0);
+
+    let query: any = db.select().from(transactions);
+    if (whereClause) query = query.where(whereClause);
+    query = query.orderBy(desc(transactions.date));
+    if (limitNum !== undefined) query = query.limit(limitNum);
+    if (offsetNum !== undefined) query = query.offset(offsetNum);
+
+    const rows = await query;
+    res.setHeader('X-Total-Count', String(totalCount));
+    return res.json(rows);
   } catch (error: any) {
-    res.status(500).json({ error: error.message });
+    res.status(500).json({ error: safeClientError(error, 'Failed to load transactions') });
   }
 });
 
-app.delete('/api/transactions/all', async (req, res) => {
+app.delete('/api/transactions/all', destructiveLimiter, async (req, res) => {
   try {
-    await db.delete(transactions);
+    if (req.body?.confirm !== 'DELETE_ALL_TRANSACTIONS') {
+      return res.status(400).json({
+        error: "Confirmation required: send { confirm: 'DELETE_ALL_TRANSACTIONS' } to clear all transactions.",
+      });
+    }
+    await db.transaction(async (txDb) => {
+      await txDb.delete(transactionSplits);
+      await txDb.delete(transactions);
+    });
+    void recordAuditEvent('transactions.delete_all', req);
     res.json({ success: true, message: 'All transactions cleared.' });
   } catch (error: any) {
-    res.status(500).json({ error: error.message });
+    res.status(500).json({ error: safeClientError(error, 'Failed to clear transactions') });
+  }
+});
+
+// --- 1b. CSV / OFX / QFX Transaction Import ---
+app.post('/api/transactions/import', syncLimiter, validateBody(transactionImportSchema), async (req, res) => {
+  const runId = await startSyncRun('csv_import');
+  try {
+    const { accountId, accountName, format, content, columnMapping, defaultCategory } = req.body;
+    const accRows = await db.select().from(accounts).where(eq(accounts.id, accountId)).limit(1);
+    const resolvedAccountName = accRows[0]?.name || accountName || 'Imported Account';
+    if (accRows.length === 0) {
+      await finishSyncRun(runId, { status: 'error', errorMessage: 'Target account not found' });
+      return res.status(404).json({ error: 'Target account not found. Create a manual account first or select an existing account.' });
+    }
+
+    const parsed =
+      format === 'csv'
+        ? parseCsvTransactions(content, columnMapping)
+        : parseOfxTransactions(content);
+
+    if (parsed.rows.length === 0) {
+      await finishSyncRun(runId, { status: 'error', errorMessage: parsed.errors[0] || 'No valid rows' });
+      return res.status(400).json({
+        success: false,
+        imported: 0,
+        skippedDuplicates: 0,
+        errors: parsed.errors.length > 0 ? parsed.errors : ['No valid transactions found to import.'],
+        accountId,
+      });
+    }
+
+    const [existingTxs, learnedRules] = await Promise.all([
+      db.select({
+        id: transactions.id,
+        accountId: transactions.accountId,
+        date: transactions.date,
+        amount: transactions.amount,
+        description: transactions.description,
+      }).from(transactions).where(eq(transactions.accountId, accountId)),
+      getLearnedCategoryRules(),
+    ]);
+
+    const existingIds = new Set(existingTxs.map((t) => t.id));
+    const existingDedupKeys = new Set(
+      existingTxs.map((t) => buildImportDedupKey(accountId, t.date, Number(t.amount), t.description))
+    );
+    const occurrenceCounts = new Map<string, number>();
+
+    let imported = 0;
+    let skippedDuplicates = 0;
+    const nowTs = Date.now();
+    const toInsert: (typeof transactions.$inferInsert)[] = [];
+
+    for (const row of parsed.rows) {
+      const dedupKey = buildImportDedupKey(accountId, row.date, row.amount, row.description);
+      const occ = occurrenceCounts.get(dedupKey) ?? 0;
+      occurrenceCounts.set(dedupKey, occ + 1);
+      const deterministicId = buildDeterministicImportId(accountId, row, occ);
+
+      if (existingIds.has(deterministicId) || existingDedupKeys.has(dedupKey)) {
+        skippedDuplicates += 1;
+        continue;
+      }
+
+      const rawCat = row.category || defaultCategory;
+      const smartCat = categorizeTransactionWithRules(row.description, learnedRules, row.amount);
+      const finalCategory = rawCat
+        ? normalizeCategory(rawCat)
+        : smartCat && smartCat !== 'Other'
+          ? smartCat
+          : 'Needs Review';
+
+      toInsert.push({
+        id: deterministicId,
+        date: row.date,
+        amount: row.amount,
+        description: row.description,
+        category: finalCategory,
+        accountName: resolvedAccountName,
+        accountId,
+        status: row.status || 'POSTED',
+        createdAt: nowTs,
+      });
+      existingIds.add(deterministicId);
+      existingDedupKeys.add(dedupKey);
+    }
+
+    if (toInsert.length > 0) {
+      await db.transaction(async (txDb) => {
+        for (const item of toInsert) {
+          await txDb.insert(transactions).values(item).onConflictDoNothing();
+          imported += 1;
+        }
+      });
+    }
+
+    await finishSyncRun(runId, {
+      status: parsed.errors.length > 0 ? 'partial' : 'success',
+      accountsCount: 1,
+      transactionsAdded: imported,
+    });
+    void recordAuditEvent('transactions.import', req, {
+      accountId,
+      format,
+      imported,
+      skippedDuplicates,
+      errorCount: parsed.errors.length,
+    });
+
+    return res.json({
+      success: true,
+      imported,
+      skippedDuplicates,
+      errors: parsed.errors,
+      accountId,
+    });
+  } catch (error: any) {
+    await finishSyncRun(runId, { status: 'error', errorMessage: error?.message || 'Import failed' });
+    return res.status(500).json({ error: safeClientError(error, 'Failed to import transactions.') });
+  }
+});
+
+// --- 1c. Transaction Splits API ---
+app.get('/api/transactions/:id/splits', async (req, res) => {
+  try {
+    const id = String(req.params.id || '').trim();
+    if (!id || id.length > 200) {
+      return res.status(400).json({ error: 'Valid transaction ID is required.' });
+    }
+    const result = await getSplitsForTransaction(id);
+    if (!result) {
+      return res.status(404).json({ error: 'Transaction not found.' });
+    }
+    return res.json(result);
+  } catch (error: any) {
+    return res.status(500).json({ error: safeClientError(error, 'Failed to load transaction splits.') });
+  }
+});
+
+app.put('/api/transactions/:id/splits', validateBody(transactionSplitsPutSchema), async (req, res) => {
+  try {
+    const id = String(req.params.id || '').trim();
+    if (!id || id.length > 200) {
+      return res.status(400).json({ error: 'Valid transaction ID is required.' });
+    }
+    const result = await replaceSplitsForTransaction(id, req.body.splits, normalizeCategory);
+    void recordAuditEvent('transactions.split.update', req, {
+      transactionId: id,
+      parts: result.splits.length,
+      totalAmount: result.totalAmount,
+    });
+    return res.json({ success: true, ...result });
+  } catch (error: any) {
+    const status = Number(error?.status) === 404 ? 404 : Number(error?.status) === 400 ? 400 : 500;
+    return res.status(status).json({
+      error: status < 500 ? error.message : safeClientError(error, 'Failed to save transaction splits.'),
+    });
+  }
+});
+
+app.delete('/api/transactions/:id/splits', async (req, res) => {
+  try {
+    const id = String(req.params.id || '').trim();
+    if (!id || id.length > 200) {
+      return res.status(400).json({ error: 'Valid transaction ID is required.' });
+    }
+    const deleted = await deleteSplitsForTransaction(id);
+    if (!deleted) {
+      return res.status(404).json({ error: 'Transaction not found.' });
+    }
+    void recordAuditEvent('transactions.split.delete', req, { transactionId: id });
+    return res.json({ success: true, transactionId: id });
+  } catch (error: any) {
+    return res.status(500).json({ error: safeClientError(error, 'Failed to clear transaction splits.') });
+  }
+});
+
+// --- 1d. Audit Logs Endpoint ---
+app.get('/api/audit-logs', async (req, res) => {
+  try {
+    const limit = Number(req.query.limit) || 100;
+    const logs = await getAuditLogs(limit);
+    return res.json({ logs });
+  } catch (error: any) {
+    return res.status(500).json({ error: safeClientError(error, 'Failed to load audit logs.') });
+  }
+});
+
+// --- 1e. Encrypted Binary Receipts API ---
+app.get('/api/receipts', async (req, res) => {
+  try {
+    const propertyId = typeof req.query.propertyId === 'string' && req.query.propertyId.trim() ? req.query.propertyId.trim() : undefined;
+    const upgradeId = typeof req.query.upgradeId === 'string' && req.query.upgradeId.trim() ? req.query.upgradeId.trim() : undefined;
+    const receipts = await listReceiptAttachments({ propertyId, upgradeId });
+    return res.json({ receipts });
+  } catch (error: any) {
+    return res.status(500).json({ error: safeClientError(error, 'Failed to list receipts.') });
+  }
+});
+
+app.post('/api/receipts', async (req, res) => {
+  try {
+    let filename = '';
+    let buffer: Buffer | null = null;
+    let propertyId: string | null = null;
+    let upgradeId: string | null = null;
+
+    if (Buffer.isBuffer(req.body)) {
+      buffer = req.body;
+      filename = typeof req.query.filename === 'string' ? req.query.filename : 'receipt';
+      propertyId = typeof req.query.propertyId === 'string' ? req.query.propertyId : null;
+      upgradeId = typeof req.query.upgradeId === 'string' ? req.query.upgradeId : null;
+    } else {
+      const parsed = receiptUploadJsonSchema.safeParse(stripDangerousKeys(req.body ?? {}));
+      if (!parsed.success) {
+        return res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid receipt payload.' });
+      }
+      filename = parsed.data.filename;
+      propertyId = parsed.data.propertyId ?? null;
+      upgradeId = parsed.data.upgradeId ?? null;
+      const rawB64 = parsed.data.dataBase64.replace(/^data:[^;]+;base64,/i, '').trim();
+      buffer = Buffer.from(rawB64, 'base64');
+    }
+
+    if (!buffer || buffer.length === 0) {
+      return res.status(400).json({ error: 'Receipt file content is empty.' });
+    }
+    if (buffer.length > MAX_RECEIPT_BYTES) {
+      return res.status(413).json({ error: 'Receipt exceeds the 10 MB maximum file size.' });
+    }
+
+    const meta = await saveEncryptedReceipt({ filename, buffer, propertyId, upgradeId });
+    void recordAuditEvent('receipt.upload', req, {
+      id: meta.id,
+      mimeType: meta.mimeType,
+      sizeBytes: meta.sizeBytes,
+      propertyId: meta.propertyId,
+    });
+    return res.status(201).json(meta);
+  } catch (error: any) {
+    const status = Number(error?.status);
+    if (status === 400 || status === 413) {
+      return res.status(status).json({ error: error.message });
+    }
+    return res.status(500).json({ error: safeClientError(error, 'Failed to store encrypted receipt.') });
+  }
+});
+
+app.get('/api/receipts/:id', async (req, res) => {
+  try {
+    const id = String(req.params.id || '').trim();
+    if (!/^[0-9a-f-]{36}$/i.test(id)) {
+      return res.status(400).json({ error: 'Invalid receipt ID.' });
+    }
+    const result = await readDecryptedReceipt(id);
+    if (!result) {
+      return res.status(404).json({ error: 'Receipt not found.' });
+    }
+    res.setHeader('Content-Type', result.meta.mimeType);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Content-Disposition', `inline; filename="${result.meta.filename.replace(/"/g, '')}"`);
+    res.setHeader('Content-Length', String(result.bytes.length));
+    return res.send(result.bytes);
+  } catch (error: any) {
+    return res.status(500).json({ error: safeClientError(error, 'Failed to read encrypted receipt.') });
+  }
+});
+
+app.delete('/api/receipts/:id', async (req, res) => {
+  try {
+    const id = String(req.params.id || '').trim();
+    if (!/^[0-9a-f-]{36}$/i.test(id)) {
+      return res.status(400).json({ error: 'Invalid receipt ID.' });
+    }
+    const deleted = await deleteEncryptedReceipt(id);
+    if (!deleted) {
+      return res.status(404).json({ error: 'Receipt not found.' });
+    }
+    void recordAuditEvent('receipt.delete', req, { id });
+    return res.json({ success: true, id });
+  } catch (error: any) {
+    return res.status(500).json({ error: safeClientError(error, 'Failed to delete receipt.') });
+  }
+});
+
+// --- 1f. CPA / Tax Packet Streaming ZIP Export ---
+app.get('/api/export/tax-packet', exportLimiter, async (req, res) => {
+  try {
+    const currentYear = new Date().getUTCFullYear();
+    const rawYear = Number(req.query.year || currentYear);
+    if (!Number.isInteger(rawYear) || rawYear < 2000 || rawYear > currentYear + 1) {
+      return res.status(400).json({ error: `Invalid tax year (expected 2000–${currentYear + 1}).` });
+    }
+
+    const packet = await buildTaxPacketEntries(rawYear);
+    const archive = createZipArchive({ zlib: { level: 6 } });
+
+    res.setHeader('Content-Type', 'application/zip');
+    res.setHeader('Content-Disposition', `attachment; filename="personal-finance-tax-packet-${rawYear}.zip"`);
+
+    res.on('close', () => {
+      if (!res.writableEnded && typeof archive.abort === 'function') {
+        archive.abort();
+      }
+    });
+
+    archive.on('error', (err: any) => {
+      console.error('Tax packet archiver error:', err);
+      if (!res.headersSent) {
+        res.status(500).json({ error: safeClientError(err, 'Tax packet export failed.') });
+      }
+    });
+
+    archive.pipe(res);
+    for (const file of packet.files) {
+      archive.append(file.data, { name: file.name });
+    }
+    void recordAuditEvent('export.tax_packet', req, packet.summary);
+    await archive.finalize();
+  } catch (error: any) {
+    if (!res.headersSent) {
+      res.status(500).json({ error: safeClientError(error, 'Failed to generate tax packet.') });
+    }
   }
 });
 
@@ -659,7 +1156,7 @@ app.get('/api/accounts', async (req, res) => {
     const enriched = await loadAccountsWithHoldings();
     res.json(enriched);
   } catch (error: any) {
-    res.status(500).json({ error: error.message });
+    res.status(500).json({ error: safeClientError(error, 'Failed to load accounts') });
   }
 });
 
@@ -682,19 +1179,75 @@ app.get('/api/account-snapshots', async (req, res) => {
       balance: Number(s.balance),
     })));
   } catch (error: any) {
-    res.status(500).json({ error: error.message });
+    res.status(500).json({ error: safeClientError(error, 'Failed to load account snapshots') });
   }
 });
 
-app.patch('/api/accounts/:id', async (req, res) => {
+// --- 1g. Manual Asset & Liability Accounts CRUD ---
+app.post('/api/accounts/manual', validateBody(manualAccountCreateSchema), async (req, res) => {
+  try {
+    const account = await createManualAccount(req.body);
+    void recordAuditEvent('account.manual.create', req, {
+      id: account.id,
+      manualKind: account.manualKind,
+      balance: account.balance,
+    });
+    return res.status(201).json({ success: true, account });
+  } catch (error: any) {
+    return res.status(500).json({ error: safeClientError(error, 'Failed to create manual account.') });
+  }
+});
+
+app.patch('/api/accounts/manual/:id', validateBody(manualAccountUpdateSchema), async (req, res) => {
+  try {
+    const id = String(req.params.id || '').trim();
+    if (!id || id.length > 200) {
+      return res.status(400).json({ error: 'Valid account ID is required.' });
+    }
+    const account = await updateManualAccount(id, req.body);
+    if (!account) {
+      return res.status(404).json({ error: 'Manual account not found.' });
+    }
+    void recordAuditEvent('account.manual.update', req, {
+      id: account.id,
+      manualKind: account.manualKind,
+      balance: account.balance,
+    });
+    return res.json({ success: true, account });
+  } catch (error: any) {
+    if (Number(error?.status) === 400) {
+      return res.status(400).json({ error: error.message });
+    }
+    return res.status(500).json({ error: safeClientError(error, 'Failed to update manual account.') });
+  }
+});
+
+app.delete('/api/accounts/manual/:id', async (req, res) => {
+  try {
+    const id = String(req.params.id || '').trim();
+    if (!id || id.length > 200) {
+      return res.status(400).json({ error: 'Valid account ID is required.' });
+    }
+    const deleted = await deleteManualAccount(id);
+    if (!deleted) {
+      return res.status(404).json({ error: 'Manual account not found.' });
+    }
+    void recordAuditEvent('account.manual.delete', req, { id });
+    return res.json({ success: true, id });
+  } catch (error: any) {
+    if (Number(error?.status) === 400) {
+      return res.status(400).json({ error: error.message });
+    }
+    return res.status(500).json({ error: safeClientError(error, 'Failed to delete manual account.') });
+  }
+});
+
+app.patch('/api/accounts/:id', validateBody(accountPatchSchema), async (req, res) => {
   try {
     const id = String(req.params.id || '').trim();
     const { name } = req.body;
     if (!id || id.length > 200) {
       return res.status(400).json({ error: 'Valid account ID is required' });
-    }
-    if (!name || typeof name !== 'string' || !name.trim() || name.trim().length > 120) {
-      return res.status(400).json({ error: 'Account name is required (max 120 characters)' });
     }
     const newName = name.trim();
 
@@ -705,14 +1258,38 @@ app.patch('/api/accounts/:id', async (req, res) => {
     }
 
     const oldName = existing[0].name;
-    await db.update(accounts).set({ name: newName }).where(eq(accounts.id, id));
-    if (oldName && oldName !== newName) {
-      await db.update(transactions).set({ accountName: newName }).where(
-        or(eq(transactions.accountId, id), eq(transactions.accountName, oldName))
-      );
-    } else {
-      await db.update(transactions).set({ accountName: newName }).where(eq(transactions.accountId, id));
-    }
+    await db.transaction(async (txDb) => {
+      await txDb.update(accounts).set({ name: newName }).where(eq(accounts.id, id));
+      if (oldName && oldName !== newName) {
+        await txDb.update(transactions).set({ accountName: newName }).where(
+          or(eq(transactions.accountId, id), eq(transactions.accountName, oldName))
+        );
+      } else {
+        await txDb.update(transactions).set({ accountName: newName }).where(eq(transactions.accountId, id));
+      }
+
+      // Persist rename in custom_account_names so subsequent SimpleFIN syncs never revert it
+      const existingNamesRow = await txDb
+        .select()
+        .from(appSettings)
+        .where(eq(appSettings.key, 'custom_account_names'))
+        .limit(1);
+      let customNamesMap: Record<string, string> = {};
+      if (existingNamesRow.length > 0 && existingNamesRow[0].value) {
+        try {
+          const parsed = JSON.parse(existingNamesRow[0].value);
+          if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+            customNamesMap = stripDangerousKeys(parsed);
+          }
+        } catch {}
+      }
+      customNamesMap[id] = newName;
+      const serialized = JSON.stringify(customNamesMap);
+      await txDb
+        .insert(appSettings)
+        .values({ key: 'custom_account_names', value: serialized })
+        .onConflictDoUpdate({ target: appSettings.key, set: { value: serialized } });
+    });
 
     res.json({ success: true, id, name: newName });
   } catch (error: any) {
@@ -737,32 +1314,53 @@ interface LearnedCategoryRule {
   learnedAt: number;
 }
 
-const RULES_BACKUP_PATH = path.join(process.cwd(), 'db', 'learned_rules_backup.json');
-const OVERRIDES_BACKUP_PATH = path.join(process.cwd(), 'db', 'category_overrides_backup.json');
+function getRulesBackupPath(): string {
+  return path.join(path.dirname(getResolvedDatabasePath()), 'learned_rules_backup.json');
+}
+
+function getOverridesBackupPath(): string {
+  return path.join(path.dirname(getResolvedDatabasePath()), 'category_overrides_backup.json');
+}
+
+let categoryOverrideMutationQueue: Promise<unknown> = Promise.resolve();
+function withCategoryOverrideLock<T>(task: () => Promise<T>): Promise<T> {
+  const next = categoryOverrideMutationQueue.then(task, task);
+  categoryOverrideMutationQueue = next.catch(() => {});
+  return next;
+}
+
+let learnedRulesMutationQueue: Promise<unknown> = Promise.resolve();
+function withLearnedRulesLock<T>(task: () => Promise<T>): Promise<T> {
+  const next = learnedRulesMutationQueue.then(task, task);
+  learnedRulesMutationQueue = next.catch(() => {});
+  return next;
+}
 
 async function getLearnedCategoryRules(): Promise<LearnedCategoryRule[]> {
   try {
     const saved = await db.select().from(appSettings).where(eq(appSettings.key, 'finance_learned_category_rules')).limit(1);
     if (saved.length > 0 && saved[0].value) {
       const parsed = JSON.parse(saved[0].value);
-      if (Array.isArray(parsed)) return parsed;
+      if (Array.isArray(parsed)) return stripDangerousKeys(parsed);
     }
   } catch (e) {
     console.error('Error loading learned category rules from DB', e);
   }
 
-  // Persistent disk backup fallback
+  // Persistent disk backup fallback (only when SQLite has no stored rules row)
+  const rulesBackupPath = getRulesBackupPath();
   try {
-    if (fs.existsSync(RULES_BACKUP_PATH)) {
-      const raw = fs.readFileSync(RULES_BACKUP_PATH, 'utf-8');
-      const rules = JSON.parse(raw);
+    if (fs.existsSync(rulesBackupPath)) {
+      const raw = await fs.promises.readFile(rulesBackupPath, 'utf-8');
+      const rules = stripDangerousKeys(JSON.parse(raw));
       if (Array.isArray(rules) && rules.length > 0) {
+        const serialized = JSON.stringify(rules);
         await db.insert(appSettings).values({
           key: 'finance_learned_category_rules',
-          value: JSON.stringify(rules),
+          value: serialized,
         }).onConflictDoUpdate({
           target: appSettings.key,
-          set: { value: JSON.stringify(rules) },
+          set: { value: serialized },
         });
         return rules;
       }
@@ -774,91 +1372,116 @@ async function getLearnedCategoryRules(): Promise<LearnedCategoryRule[]> {
 }
 
 async function saveLearnedCategoryRules(rules: LearnedCategoryRule[]) {
-  try {
-    await db.insert(appSettings).values({
-      key: 'finance_learned_category_rules',
-      value: JSON.stringify(rules),
-    }).onConflictDoUpdate({
-      target: appSettings.key,
-      set: { value: JSON.stringify(rules) },
-    });
-  } catch (e) {
-    console.error('Error saving learned category rules to DB', e);
-  }
-  enqueueFileWrite(RULES_BACKUP_PATH, async () => {
-    await fs.promises.mkdir(path.dirname(RULES_BACKUP_PATH), { recursive: true });
-    await fs.promises.writeFile(RULES_BACKUP_PATH, JSON.stringify(rules, null, 2), { encoding: 'utf-8', mode: 0o600 });
+  return withLearnedRulesLock(async () => {
+    const sanitized = stripDangerousKeys(rules);
+    const serializedDb = JSON.stringify(sanitized);
+    const serializedDisk = JSON.stringify(sanitized, null, 2);
+    const rulesBackupPath = getRulesBackupPath();
+    try {
+      await db.insert(appSettings).values({
+        key: 'finance_learned_category_rules',
+        value: serializedDb,
+      }).onConflictDoUpdate({
+        target: appSettings.key,
+        set: { value: serializedDb },
+      });
+    } catch (e) {
+      console.error('Error saving learned category rules to DB', e);
+    }
   });
 }
 
-function getCategoryOverridesFromDisk(): Record<string, string> {
+async function getCategoryOverrides(): Promise<Record<string, string>> {
   try {
-    if (fs.existsSync(OVERRIDES_BACKUP_PATH)) {
-      const raw = fs.readFileSync(OVERRIDES_BACKUP_PATH, 'utf-8');
-      return stripDangerousKeys(JSON.parse(raw) || {});
+    const saved = await db.select().from(appSettings).where(eq(appSettings.key, 'finance_transaction_category_overrides')).limit(1);
+    if (saved.length > 0 && saved[0].value) {
+      const parsed = JSON.parse(saved[0].value);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        return stripDangerousKeys(parsed);
+      }
     }
   } catch (e) {
-    console.error('Error loading category overrides from disk', e);
+    console.error('Error loading category overrides from DB', e);
+  }
+
+  // One-time read-only migration fallback to legacy disk JSON only when SQLite does not yet have an overrides row
+  const overridesBackupPath = getOverridesBackupPath();
+  try {
+    if (fs.existsSync(overridesBackupPath)) {
+      const raw = await fs.promises.readFile(overridesBackupPath, 'utf-8');
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        const sanitized = stripDangerousKeys(parsed) as Record<string, string>;
+        const serialized = JSON.stringify(sanitized);
+        await db.insert(appSettings).values({
+          key: 'finance_transaction_category_overrides',
+          value: serialized,
+        }).onConflictDoUpdate({
+          target: appSettings.key,
+          set: { value: serialized },
+        });
+        return sanitized;
+      }
+    }
+  } catch (e) {
+    console.error('Error loading category overrides from backup file', e);
   }
   return {};
 }
 
-async function getCategoryOverrides(): Promise<Record<string, string>> {
-  const disk = getCategoryOverridesFromDisk();
-  try {
-    const saved = await db.select().from(appSettings).where(eq(appSettings.key, 'finance_transaction_category_overrides')).limit(1);
-    if (saved.length > 0 && saved[0].value) {
-      const dbOverrides = stripDangerousKeys(JSON.parse(saved[0].value) || {});
-      return { ...disk, ...dbOverrides };
-    }
-  } catch {}
-  return disk;
-}
-
 async function saveCategoryOverrideToDisk(txId: string, category: string) {
-  try {
-    if (txId === '__proto__' || txId === 'constructor' || txId === 'prototype') return;
-    const current = getCategoryOverridesFromDisk();
-    current[txId] = category;
-    await db.insert(appSettings).values({
-      key: 'finance_transaction_category_overrides',
-      value: JSON.stringify(current),
-    }).onConflictDoUpdate({
-      target: appSettings.key,
-      set: { value: JSON.stringify(current) },
-    });
-    enqueueFileWrite(OVERRIDES_BACKUP_PATH, async () => {
-      await fs.promises.mkdir(path.dirname(OVERRIDES_BACKUP_PATH), { recursive: true });
-      await fs.promises.writeFile(OVERRIDES_BACKUP_PATH, JSON.stringify(current, null, 2), { encoding: 'utf-8', mode: 0o600 });
-    });
-  } catch (e) {
-    console.error('Error saving category override to disk', e);
-  }
+  return withCategoryOverrideLock(async () => {
+    try {
+      if (
+        typeof txId !== 'string' ||
+        !txId ||
+        txId.length > 200 ||
+        txId === '__proto__' ||
+        txId === 'constructor' ||
+        txId === 'prototype'
+      ) {
+        return;
+      }
+      const current = await getCategoryOverrides();
+      current[txId] = category;
+      const serializedDb = JSON.stringify(current);
+
+      await db.insert(appSettings).values({
+        key: 'finance_transaction_category_overrides',
+        value: serializedDb,
+      }).onConflictDoUpdate({
+        target: appSettings.key,
+        set: { value: serializedDb },
+      });
+    } catch (e) {
+      console.error('Error saving category override', e);
+    }
+  });
 }
 
 async function saveBulkCategoryOverridesToDisk(overridesMap: Record<string, string>) {
-  try {
-    const current = getCategoryOverridesFromDisk();
-    const sanitized = stripDangerousKeys(overridesMap || {});
-    for (const [k, v] of Object.entries(sanitized)) {
-      if (typeof v === 'string' && v.trim() && k.length <= 200) {
-        current[k] = v.trim().slice(0, 80);
+  return withCategoryOverrideLock(async () => {
+    try {
+      const current = await getCategoryOverrides();
+      const sanitized = stripDangerousKeys(overridesMap || {});
+      for (const [k, v] of Object.entries(sanitized)) {
+        if (typeof v === 'string' && v.trim() && k.length > 0 && k.length <= 200) {
+          current[k] = v.trim().slice(0, 80);
+        }
       }
+      const serializedDb = JSON.stringify(current);
+
+      await db.insert(appSettings).values({
+        key: 'finance_transaction_category_overrides',
+        value: serializedDb,
+      }).onConflictDoUpdate({
+        target: appSettings.key,
+        set: { value: serializedDb },
+      });
+    } catch (e) {
+      console.error('Error saving bulk category overrides', e);
     }
-    await db.insert(appSettings).values({
-      key: 'finance_transaction_category_overrides',
-      value: JSON.stringify(current),
-    }).onConflictDoUpdate({
-      target: appSettings.key,
-      set: { value: JSON.stringify(current) },
-    });
-    enqueueFileWrite(OVERRIDES_BACKUP_PATH, async () => {
-      await fs.promises.mkdir(path.dirname(OVERRIDES_BACKUP_PATH), { recursive: true });
-      await fs.promises.writeFile(OVERRIDES_BACKUP_PATH, JSON.stringify(current, null, 2), { encoding: 'utf-8', mode: 0o600 });
-    });
-  } catch (e) {
-    console.error('Error saving bulk category overrides to disk', e);
-  }
+  });
 }
 
 // Dynamic Sub-Department / Modifier patterns for multi-channel merchants (e.g. Costco Gas, Kroger Fuel, Safeway Gas, Uber Eats, Target Pharmacy)
@@ -873,9 +1496,11 @@ function extractMerchantKeyword(description: string): string {
   if (!description) return '';
   const lower = description.toLowerCase();
 
-  // Detect dynamic department / sub-entity modifier
+  // Detect dynamic department / sub-entity modifier (skip fuel modifier on utility gas bills)
+  const isUtilityGasDesc = /(?:gas\s*bill|natural\s*gas|socal\s*gas|pg&e|pge\b|con\s*edison)/i.test(lower);
   let detectedModifier: string | null = null;
   for (const mod of DYNAMIC_DEPARTMENT_MODIFIERS) {
+    if (mod.type === 'fuel' && isUtilityGasDesc) continue;
     if (mod.regex.test(lower)) {
       detectedModifier = mod.suffix;
       break;
@@ -923,20 +1548,25 @@ function matchesMerchantKeyword(description: string, keyword: string): boolean {
   if (!desc || !kw) return false;
 
   // Check which department modifiers exist on transaction description
-  const isGasDesc = /(?:gas|gasoline|fuel|pump|petrol|diesel|whse gas|stn gas|gas station|service station)/i.test(desc);
+  const isUtilityGasDesc = /(?:gas\s*bill|natural\s*gas|socal\s*gas|pg&e|pge\b|con\s*edison)/i.test(desc);
+  const isGasDesc =
+    !isUtilityGasDesc &&
+    /\b(?:gas|gasoline|fuel|pump|petrol|diesel|whse gas|stn gas|gas station|service station)\b/i.test(desc);
   const isEatsDesc = /(?:eats|food delivery)/i.test(desc);
   const isPharmDesc = /(?:pharmacy|rx\b|minuteclinic|optical|optometry)/i.test(desc);
   const isCarwashDesc = /(?:car wash|carwash|oil change|lube)/i.test(desc);
 
   // Check which department modifier is targeted by the rule keyword
-  const kwHasGas = /(?:gas|gasoline|fuel|pump|petrol|diesel)/i.test(kw);
+  const kwHasGas =
+    !/(?:gas\s*bill|natural\s*gas|socal\s*gas|pg&e)/i.test(kw) &&
+    /\b(?:gas|gasoline|fuel|pump|petrol|diesel)\b/i.test(kw);
   const kwHasEats = /(?:eats)/i.test(kw);
   const kwHasPharm = /(?:pharmacy|rx\b|minuteclinic|optical|optometry)/i.test(kw);
   const kwHasCarwash = /(?:car wash|carwash|oil change|lube)/i.test(kw);
 
   // 1. If rule keyword specifically targets a sub-department:
   if (kwHasGas) {
-    const baseKw = kw.replace(/(?:gas|gasoline|fuel|pump|petrol|diesel)/gi, '').trim();
+    const baseKw = kw.replace(/\b(?:gas|gasoline|fuel|pump|petrol|diesel)\b/gi, '').trim();
     return (baseKw ? desc.includes(baseKw) : true) && isGasDesc;
   }
   if (kwHasEats) {
@@ -1097,9 +1727,14 @@ function categorizeTransactionWithRules(description: string, learnedRules: Learn
   // Rental Property Expenses (Specific to rental unit maintenance/repairs/Schedule E)
   if (/(rental property|rental expense|rental repair|rental maint|schedule e|tenant turnover|hvac rental|plumbing repair rental)/.test(desc)) return 'Rental Property Expenses';
 
+  // Utilities gas/electric/water bills (evaluated BEFORE retail fuel so "PG&E Gas Bill" / "SoCalGas" are never misclassified as Transportation)
+  if (/(?:gas\s*bill|natural\s*gas|socal\s*gas|atmos\s*energy|national\s*grid|nicor\s*gas|spire\s*gas|pge\b|pg&e|con\s*edison|electric\s*(?:bill|co|company|utility)|power\s*(?:bill|co|company|utility)|water\s*(?:bill|utility|district)|sewer\s*bill|utility\s*bill)/i.test(desc)) {
+    return 'Utilities';
+  }
+
   // DYNAMIC RETAIL FUEL & GAS STATION RULE (Applies to ALL stores with gas pumps: Costco, Sam's Club, Kroger, Safeway, Walmart, HEB, Meijer, BJ's, Giant, Fry's, Fred Meyer, Wawa, Buc-ee's, Circle K, 7-Eleven, etc.)
   // Evaluated BEFORE Groceries & Shopping so fuel at any retail chain is dynamically classified as Transportation!
-  if (/(?:gas|gasoline|fuel|pump|petrol|diesel|whse gas|stn gas|gas station|service station|oil co|fuel stop|truck stop)\b/i.test(desc) ||
+  if (/\b(?:gas|gasoline|fuel|pump|petrol|diesel|whse gas|stn gas|gas station|service station|oil co|fuel stop|truck stop)\b/i.test(desc) ||
       /(?:shell|chevron|exxon|\bmobil\b|bp\b|speedway|valero|arco|sunoco|texaco|citgo|marathon|circle k|quiktrip|\bqt\b|wawa|sheetz|casey's|cumberland farms|buc-ee|murphy usa|pilot flying)/i.test(desc)) {
     return 'Transportation';
   }
@@ -1133,7 +1768,7 @@ function categorizeTransactionWithRules(description: string, learnedRules: Learn
   if (/(amc|regal|cinema|theatre|theater|ticketmaster|concert|eventbrite|bowling|golf|steam|playstation|nintendo|xbox|museum|zoo|aquarium|festival|arcade)/.test(desc)) return 'Entertainment';
 
   // Transportation
-  if (/(uber\b|lyft\b|gas|shell|chevron|exxon|\bmobil\b|bp\b|speedway|valero|arco|parking|toll|ezpass|dmv|auto repair|oil change|jiffy lube|tesla supercharg|car wash|toyota|honda|ford|mechanic)/.test(desc)) return 'Transportation';
+  if (/(uber\b|lyft\b|\bgas\b|shell|chevron|exxon|\bmobil\b|bp\b|speedway|valero|arco|parking|toll|ezpass|dmv|auto repair|oil change|jiffy lube|tesla supercharg|car wash|toyota|honda|ford|mechanic)/.test(desc)) return 'Transportation';
 
   // Travel (word-bounded so substrings like 'avis' in Davis/Travis or 'delta'/'southwest' in title/utility companies never false-match)
   if (/\b(?:airline|air\s+lines|delta\s+air|united\s+airlines|american\s+airlines|southwest\s+air|jetblue|alaska\s+air|spirit\s+air|frontier\s+air|hotel|marriott|hilton|hyatt|airbnb|vrbo|expedia|booking\.com|kayak|hertz|avis|enterprise\s+rent|car\s+rental|resort|flight)\b/i.test(desc)) return 'Travel';
@@ -1156,14 +1791,31 @@ function categorizeTransactionWithRules(description: string, learnedRules: Learn
   return 'Needs Review';
 }
 
+async function updateTransactionsCategoryInChunks(
+  ids: string[],
+  category: string,
+  chunkSize = 400
+): Promise<void> {
+  if (ids.length === 0) return;
+  await db.transaction(async (txDb) => {
+    for (let i = 0; i < ids.length; i += chunkSize) {
+      const batch = ids.slice(i, i + chunkSize);
+      await txDb.update(transactions).set({ category }).where(inArray(transactions.id, batch));
+    }
+  });
+}
+
 // --- 2.1. Smart Categorization & Rules Endpoints ---
 
-app.patch('/api/transactions/:id/category', async (req, res) => {
+app.patch('/api/transactions/:id/category', validateBody(categoryUpdateSchema), async (req, res) => {
   try {
-    const { id } = req.params;
-    const { category, keywordOverride, isUndo } = req.body;
+    const id = String(req.params.id || '').trim();
+    const { category, keywordOverride, isUndo } = req.body || {};
 
-    if (!category || typeof category !== 'string') {
+    if (!id || id.length > 200) {
+      return res.status(400).json({ error: 'Valid transaction ID is required' });
+    }
+    if (!category || typeof category !== 'string' || !category.trim()) {
       return res.status(400).json({ error: 'Category string is required' });
     }
 
@@ -1175,12 +1827,16 @@ app.patch('/api/transactions/:id/category', async (req, res) => {
     const tx = target[0];
     const newCategory = normalizeCategory(category.trim());
 
-    // Update target transaction
+    // Update target transaction & persist override atomically in SQLite
     await db.update(transactions).set({ category: newCategory }).where(eq(transactions.id, id));
     await saveCategoryOverrideToDisk(id, newCategory);
 
     // Extract keyword & update learned rule (never persist 'Needs Review' as a learned category rule)
-    const keyword = (keywordOverride || extractMerchantKeyword(tx.description)).toLowerCase().trim();
+    const rawKeyword =
+      typeof keywordOverride === 'string' && keywordOverride.trim()
+        ? keywordOverride
+        : extractMerchantKeyword(tx.description);
+    const keyword = rawKeyword.toLowerCase().trim().slice(0, 120);
     let updatedMatchingCount = 1;
 
     if (keyword && keyword.length >= 2) {
@@ -1209,7 +1865,7 @@ app.patch('/api/transactions/:id/category', async (req, res) => {
         await saveLearnedCategoryRules(existingRules);
 
         // Bulk re-categorize matching past transactions that do NOT have an explicit individual override
-        const existingOverrides = getCategoryOverridesFromDisk();
+        const existingOverrides = await getCategoryOverrides();
         const allTxs = await db.select().from(transactions);
         const matchingIds: string[] = [];
         for (const item of allTxs) {
@@ -1219,7 +1875,7 @@ app.patch('/api/transactions/:id/category', async (req, res) => {
         }
 
         if (matchingIds.length > 0) {
-          await db.update(transactions).set({ category: newCategory }).where(inArray(transactions.id, matchingIds));
+          await updateTransactionsCategoryInChunks(matchingIds, newCategory, 400);
           updatedMatchingCount += matchingIds.length;
         }
       }
@@ -1237,27 +1893,41 @@ app.patch('/api/transactions/:id/category', async (req, res) => {
           : `Updated category to '${newCategory}' and learned rule for "${keyword}" (Applied to ${updatedMatchingCount} matching transaction${updatedMatchingCount > 1 ? 's' : ''}).`,
     });
   } catch (error: any) {
-    res.status(500).json({ error: error.message });
+    res.status(500).json({ error: safeClientError(error, 'Failed to update transaction category') });
   }
 });
 
-app.post('/api/transactions/bulk-category', async (req, res) => {
+app.post('/api/transactions/bulk-category', validateBody(bulkCategorySchema), async (req, res) => {
   try {
-    const { ids, category, applyToAllMatchingMerchants = true } = req.body;
-    if (!Array.isArray(ids) || ids.length === 0 || !category) {
+    const { ids, category, applyToAllMatchingMerchants = true } = req.body || {};
+    if (!Array.isArray(ids) || ids.length === 0 || typeof category !== 'string' || !category.trim()) {
       return res.status(400).json({ error: 'ids array and category string are required' });
+    }
+
+    const validIds = Array.from(
+      new Set(
+        ids
+          .filter((x: unknown): x is string => typeof x === 'string')
+          .map((x) => x.trim())
+          .filter((x) => x.length > 0 && x.length <= 200)
+      )
+    );
+    if (validIds.length === 0) {
+      return res.status(400).json({ error: 'At least one valid transaction ID is required' });
     }
 
     const newCategory = normalizeCategory(category.trim());
     const allTxs = await db.select().from(transactions);
+    const txById = new Map(allTxs.map((t) => [t.id, t]));
     const existingRules = await getLearnedCategoryRules();
-    const existingOverrides = getCategoryOverridesFromDisk();
+    const existingOverrides = await getCategoryOverrides();
     const updatedTxIds = new Set<string>();
     const learnedKeywords: string[] = [];
+    const learnedKeywordSet = new Set<string>();
 
     await db.transaction(async (txDb) => {
-      for (const id of ids) {
-        const target = allTxs.find((t) => t.id === id);
+      for (const id of validIds) {
+        const target = txById.get(id);
         if (!target) continue;
 
         if (!updatedTxIds.has(id)) {
@@ -1265,31 +1935,31 @@ app.post('/api/transactions/bulk-category', async (req, res) => {
           updatedTxIds.add(id);
         }
 
-        if (applyToAllMatchingMerchants) {
-          const keyword = extractMerchantKeyword(target.description).toLowerCase().trim();
-          if (keyword && keyword.length >= 2) {
-            if (!learnedKeywords.includes(keyword)) {
-              learnedKeywords.push(keyword);
-              const existingIndex = existingRules.findIndex((r) => r.keyword === keyword);
-              const newRule: LearnedCategoryRule = {
-                id: `rule_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
-                keyword,
-                category: newCategory,
-                learnedAt: Date.now(),
-              };
-              if (existingIndex >= 0) {
-                existingRules[existingIndex] = newRule;
-              } else {
-                existingRules.unshift(newRule);
-              }
+        // Never persist 'Needs Review' as a learned category rule
+        if (applyToAllMatchingMerchants && newCategory !== 'Needs Review') {
+          const keyword = extractMerchantKeyword(target.description).toLowerCase().trim().slice(0, 120);
+          if (keyword && keyword.length >= 2 && !learnedKeywordSet.has(keyword)) {
+            learnedKeywordSet.add(keyword);
+            learnedKeywords.push(keyword);
+            const existingIndex = existingRules.findIndex((r) => r.keyword === keyword);
+            const newRule: LearnedCategoryRule = {
+              id: `rule_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+              keyword,
+              category: newCategory,
+              learnedAt: Date.now(),
+            };
+            if (existingIndex >= 0) {
+              existingRules[existingIndex] = newRule;
+            } else {
+              existingRules.unshift(newRule);
+            }
 
-              // Find and update past transactions with this keyword that do not have an explicit manual override
-              for (const item of allTxs) {
-                if (!existingOverrides[item.id] && matchesMerchantKeyword(item.description, keyword)) {
-                  if (!updatedTxIds.has(item.id)) {
-                    await txDb.update(transactions).set({ category: newCategory }).where(eq(transactions.id, item.id));
-                    updatedTxIds.add(item.id);
-                  }
+            // Find and update past transactions with this keyword that do not have an explicit manual override
+            for (const item of allTxs) {
+              if (!existingOverrides[item.id] && matchesMerchantKeyword(item.description, keyword)) {
+                if (!updatedTxIds.has(item.id)) {
+                  await txDb.update(transactions).set({ category: newCategory }).where(eq(transactions.id, item.id));
+                  updatedTxIds.add(item.id);
                 }
               }
             }
@@ -1304,7 +1974,9 @@ app.post('/api/transactions/bulk-category', async (req, res) => {
 
     const bulkOverridesMap: Record<string, string> = {};
     updatedTxIds.forEach((uId) => { bulkOverridesMap[uId] = newCategory; });
-    await saveBulkCategoryOverridesToDisk(bulkOverridesMap);
+    if (Object.keys(bulkOverridesMap).length > 0) {
+      await saveBulkCategoryOverridesToDisk(bulkOverridesMap);
+    }
 
     res.json({
       success: true,
@@ -1314,26 +1986,48 @@ app.post('/api/transactions/bulk-category', async (req, res) => {
       message: `Tagged ${updatedTxIds.size} transaction${updatedTxIds.size > 1 ? 's' : ''} as '${newCategory}' and learned rules for ${learnedKeywords.join(', ') || 'selected items'}.`,
     });
   } catch (error: any) {
-    res.status(500).json({ error: error.message });
+    res.status(500).json({ error: safeClientError(error, 'Failed to bulk update transaction categories') });
   }
 });
 
 app.post('/api/categories/rules/sync', async (req, res) => {
   try {
-    const { rules, overrides } = req.body;
+    const cleanBody = stripDangerousKeys(req.body || {});
+    const { rules, overrides } = cleanBody;
     let hasChanges = false;
 
     if (Array.isArray(rules) && rules.length > 0) {
       const existingRules = await getLearnedCategoryRules();
       const existingKwMap = new Map(existingRules.map((r) => [r.keyword.toLowerCase().trim(), r.category]));
       const mergedMap = new Map<string, LearnedCategoryRule>();
-      for (const r of [...existingRules, ...rules]) {
-        if (r && r.keyword && r.category) {
-          const kw = r.keyword.toLowerCase().trim();
-          if (existingKwMap.get(kw) !== r.category) {
+      for (const r of existingRules) {
+        if (r && typeof r.keyword === 'string' && typeof r.category === 'string') {
+          const kw = r.keyword.toLowerCase().trim().slice(0, 120);
+          const cat = normalizeCategory(r.category.trim());
+          if (kw.length >= 2 && cat !== 'Needs Review') {
+            mergedMap.set(kw, {
+              id: typeof r.id === 'string' && r.id.trim() ? r.id.trim().slice(0, 100) : `rule_${Date.now()}`,
+              keyword: kw,
+              category: cat,
+              learnedAt: typeof r.learnedAt === 'number' && Number.isFinite(r.learnedAt) ? r.learnedAt : Date.now(),
+            });
+          }
+        }
+      }
+      for (const r of rules) {
+        if (r && typeof r === 'object' && typeof r.keyword === 'string' && typeof r.category === 'string') {
+          const kw = r.keyword.toLowerCase().trim().slice(0, 120);
+          const cat = normalizeCategory(r.category.trim());
+          if (kw.length < 2 || cat === 'Needs Review') continue;
+          if (existingKwMap.get(kw) !== cat) {
             hasChanges = true;
           }
-          mergedMap.set(kw, r);
+          mergedMap.set(kw, {
+            id: typeof r.id === 'string' && r.id.trim() ? r.id.trim().slice(0, 100) : `rule_${Date.now()}`,
+            keyword: kw,
+            category: cat,
+            learnedAt: typeof r.learnedAt === 'number' && Number.isFinite(r.learnedAt) ? r.learnedAt : Date.now(),
+          });
         }
       }
       if (hasChanges) {
@@ -1342,12 +2036,20 @@ app.post('/api/categories/rules/sync', async (req, res) => {
       }
     }
 
-    if (overrides && typeof overrides === 'object' && Object.keys(overrides).length > 0) {
-      const existingOverrides = getCategoryOverridesFromDisk();
-      const hasNewOverride = Object.entries(overrides).some(([k, v]) => existingOverrides[k] !== v);
-      if (hasNewOverride) {
-        await saveBulkCategoryOverridesToDisk(overrides);
-        hasChanges = true;
+    if (overrides && typeof overrides === 'object' && !Array.isArray(overrides)) {
+      const sanitizedOverrides: Record<string, string> = {};
+      for (const [k, v] of Object.entries(stripDangerousKeys(overrides))) {
+        if (typeof v === 'string' && v.trim() && k.length > 0 && k.length <= 200) {
+          sanitizedOverrides[k] = normalizeCategory(v.trim().slice(0, 80));
+        }
+      }
+      if (Object.keys(sanitizedOverrides).length > 0) {
+        const existingOverrides = await getCategoryOverrides();
+        const hasNewOverride = Object.entries(sanitizedOverrides).some(([k, v]) => existingOverrides[k] !== v);
+        if (hasNewOverride) {
+          await saveBulkCategoryOverridesToDisk(sanitizedOverrides);
+          hasChanges = true;
+        }
       }
     }
 
@@ -1356,10 +2058,10 @@ app.post('/api/categories/rules/sync', async (req, res) => {
     }
 
     const currentRules = await getLearnedCategoryRules();
-    const currentOverrides = getCategoryOverridesFromDisk();
+    const currentOverrides = await getCategoryOverrides();
     res.json({ success: true, rules: currentRules, overrides: currentOverrides, hasChanges });
   } catch (error: any) {
-    res.status(500).json({ error: error.message });
+    res.status(500).json({ error: safeClientError(error, 'Failed to sync category rules') });
   }
 });
 
@@ -1378,19 +2080,26 @@ app.get('/api/categories/rules', async (req, res) => {
 
     res.json(enrichedRules);
   } catch (error: any) {
-    res.status(500).json({ error: error.message });
+    res.status(500).json({ error: safeClientError(error, 'Failed to load category rules') });
   }
 });
 
-app.post('/api/categories/rules', async (req, res) => {
+app.post('/api/categories/rules', validateBody(categoryRuleCreateSchema), async (req, res) => {
   try {
-    const { keyword, category } = req.body;
-    if (!keyword || !category) {
-      return res.status(400).json({ error: 'Keyword and category are required' });
+    const { keyword, category } = req.body || {};
+    if (typeof keyword !== 'string' || typeof category !== 'string' || !keyword.trim() || !category.trim()) {
+      return res.status(400).json({ error: 'Keyword and category strings are required' });
     }
 
     const cleanKw = keyword.trim().toLowerCase();
+    if (cleanKw.length < 2 || cleanKw.length > 120) {
+      return res.status(400).json({ error: 'Keyword must be between 2 and 120 characters' });
+    }
+
     const cleanCat = normalizeCategory(category.trim());
+    if (cleanCat === 'Needs Review') {
+      return res.status(400).json({ error: "Cannot create a learned rule for 'Needs Review'" });
+    }
 
     const rules = await getLearnedCategoryRules();
     const existingIndex = rules.findIndex((r) => r.keyword === cleanKw);
@@ -1410,11 +2119,14 @@ app.post('/api/categories/rules', async (req, res) => {
 
     await saveLearnedCategoryRules(rules);
 
+    const existingOverrides = await getCategoryOverrides();
     const allTxs = await db.select().from(transactions);
-    const matchingIds = allTxs.filter((tx) => matchesMerchantKeyword(tx.description, cleanKw)).map((tx) => tx.id);
+    const matchingIds = allTxs
+      .filter((tx) => !existingOverrides[tx.id] && matchesMerchantKeyword(tx.description, cleanKw))
+      .map((tx) => tx.id);
     const appliedCount = matchingIds.length;
     if (appliedCount > 0) {
-      await db.update(transactions).set({ category: cleanCat }).where(inArray(transactions.id, matchingIds));
+      await updateTransactionsCategoryInChunks(matchingIds, cleanCat, 400);
     }
 
     res.json({
@@ -1424,14 +2136,16 @@ app.post('/api/categories/rules', async (req, res) => {
       message: `Learned rule "${cleanKw}" → "${cleanCat}" applied to ${appliedCount} transactions.`,
     });
   } catch (error: any) {
-    res.status(500).json({ error: error.message });
+    res.status(500).json({ error: safeClientError(error, 'Failed to save category rule') });
   }
 });
 
 app.delete('/api/categories/rules/:keyword', async (req, res) => {
   try {
-    const { keyword } = req.params;
-    const cleanKw = decodeURIComponent(keyword).trim().toLowerCase();
+    const cleanKw = String(req.params.keyword || '').trim().toLowerCase();
+    if (!cleanKw) {
+      return res.status(400).json({ error: 'Rule keyword is required' });
+    }
 
     let rules = await getLearnedCategoryRules();
     rules = rules.filter((r) => r.keyword !== cleanKw);
@@ -1439,14 +2153,14 @@ app.delete('/api/categories/rules/:keyword', async (req, res) => {
 
     res.json({ success: true, message: `Deleted learned rule for "${cleanKw}".` });
   } catch (error: any) {
-    res.status(500).json({ error: error.message });
+    res.status(500).json({ error: safeClientError(error, 'Failed to delete category rule') });
   }
 });
 
 app.post('/api/categories/apply-rules', async (req, res) => {
   try {
     const rules = await getLearnedCategoryRules();
-    const overrides = getCategoryOverridesFromDisk();
+    const overrides = await getCategoryOverrides();
     const allTxs = await db.select().from(transactions);
     let updatedCount = 0;
 
@@ -1479,9 +2193,11 @@ app.post('/api/categories/apply-rules', async (req, res) => {
       message: `Smart Categorization re-evaluated ${allTxs.length} transactions and updated ${updatedCount} items.`,
     });
   } catch (error: any) {
-    res.status(500).json({ error: error.message });
+    res.status(500).json({ error: safeClientError(error, 'Failed to apply category rules') });
   }
 });
+
+let runtimeSimpleFinAccessUrl: string | null = null;
 
 async function markSimpleFinInvalid() {
   try {
@@ -1496,8 +2212,9 @@ async function markSimpleFinInvalid() {
   } catch (err) {
     console.warn('Failed to update simplefin_invalid_status in db:', err);
   }
-  process.env.SIMPLEFIN_ACCESS_URL = '';
-  process.env.SIMPLEFIN_SETUP_TOKEN = '';
+  runtimeSimpleFinAccessUrl = null;
+  delete process.env.SIMPLEFIN_ACCESS_URL;
+  delete process.env.SIMPLEFIN_SETUP_TOKEN;
 }
 
 async function getStoredSimpleFinAccessUrl(): Promise<string | null> {
@@ -1505,13 +2222,19 @@ async function getStoredSimpleFinAccessUrl(): Promise<string | null> {
   try {
     const invalidCheck = await db.select().from(appSettings).where(eq(appSettings.key, 'simplefin_invalid_status')).limit(1);
     if (invalidCheck.length > 0 && invalidCheck[0].value === 'true') {
+      runtimeSimpleFinAccessUrl = null;
       return null;
     }
   } catch {}
 
+  if (runtimeSimpleFinAccessUrl && runtimeSimpleFinAccessUrl.startsWith('http')) {
+    return runtimeSimpleFinAccessUrl;
+  }
+
   // 1. Direct environment variable
   const envUrl = process.env.SIMPLEFIN_ACCESS_URL?.trim();
   if (envUrl && envUrl.length > 0 && !envUrl.includes('your_simplefin_access_url')) {
+    runtimeSimpleFinAccessUrl = envUrl;
     return envUrl;
   }
 
@@ -1521,7 +2244,17 @@ async function getStoredSimpleFinAccessUrl(): Promise<string | null> {
     try {
       const claimed = await claimSimpleFinSetupToken(envToken);
       if (claimed) {
-        process.env.SIMPLEFIN_ACCESS_URL = claimed;
+        runtimeSimpleFinAccessUrl = claimed;
+        try {
+          const encrypted = encryptSecretValue(claimed);
+          await db
+            .insert(appSettings)
+            .values({ key: 'simplefin_access_url', value: encrypted })
+            .onConflictDoUpdate({ target: appSettings.key, set: { value: encrypted } });
+        } catch (persistErr) {
+          console.warn('Could not persist claimed SimpleFIN access URL to db:', persistErr);
+        }
+        delete process.env.SIMPLEFIN_SETUP_TOKEN;
         return claimed;
       }
     } catch (claimErr: any) {
@@ -1548,6 +2281,7 @@ async function getStoredSimpleFinAccessUrl(): Promise<string | null> {
           console.warn('Could not re-encrypt legacy simplefin_access_url:', migrateErr);
         }
       }
+      runtimeSimpleFinAccessUrl = plaintext;
       return plaintext;
     }
   } catch (err) {
@@ -1852,9 +2586,8 @@ async function processAccounts(incomingAccounts: any[]) {
         }
       });
 
-      // Replace holdings only when the provider returned a non-empty holdings array,
-      // preserving previously synced positions if a temporary sync omits holdings.
-      if (Array.isArray(acc.holdings) && acc.holdings.length > 0) {
+      // Replace holdings whenever provider returned a holdings array (including [] when positions are liquidated)
+      if (Array.isArray(acc.holdings)) {
         await txDb.delete(accountHoldings).where(eq(accountHoldings.accountId, acc.id));
         for (const h of acc.holdings) {
           await txDb.insert(accountHoldings).values({
@@ -1878,7 +2611,7 @@ async function processAccounts(incomingAccounts: any[]) {
 
 async function processTransactions(incomingTxs: any[]) {
   const learnedRules = await getLearnedCategoryRules();
-  const overrides = getCategoryOverridesFromDisk();
+  const overrides = await getCategoryOverrides();
   const rawPendingTxs = await db.select().from(transactions).where(eq(transactions.status, 'PENDING'));
   const existingPendingTxs = rawPendingTxs.map((pend) => ({
     ...pend,
@@ -1891,6 +2624,7 @@ async function processTransactions(incomingTxs: any[]) {
       .replace(/[^a-z0-9]/g, ''),
   }));
   const incomingIdSet = new Set(incomingTxs.map((t) => String(t.id)));
+  const deletedPendingIds = new Set<string>();
   const nowTs = Date.now();
 
   await db.transaction(async (txDb) => {
@@ -1921,7 +2655,7 @@ async function processTransactions(incomingTxs: any[]) {
         }
       });
 
-      // Clean up superseded PENDING shadow rows when a POSTED transaction arrives for the same account, amount, and merchant within 4 days
+      // Clean up at most ONE superseded PENDING shadow row when a POSTED transaction arrives for the same account, amount, and merchant within 4 days
       if (String(tx.status || '').toUpperCase() === 'POSTED' && existingPendingTxs.length > 0) {
         const txAmt = Number(tx.amount);
         const txDate = tx.date ? new Date(String(tx.date).includes('T') ? tx.date : `${tx.date}T12:00:00`) : null;
@@ -1929,7 +2663,7 @@ async function processTransactions(incomingTxs: any[]) {
         const txLowerAccName = tx.accountName ? String(tx.accountName).toLowerCase() : '';
 
         for (const pend of existingPendingTxs) {
-          if (pend.id === tx.id || incomingIdSet.has(pend.id)) continue;
+          if (pend.id === tx.id || incomingIdSet.has(pend.id) || deletedPendingIds.has(pend.id)) continue;
           const sameAcc =
             (tx.accountId && pend.accountId && String(tx.accountId) === String(pend.accountId)) ||
             (txLowerAccName && pend.lowerAccountName && txLowerAccName === pend.lowerAccountName);
@@ -1951,6 +2685,8 @@ async function processTransactions(incomingTxs: any[]) {
             (txMerchant === pendMerchant || txMerchant.includes(pendMerchant) || pendMerchant.includes(txMerchant))
           ) {
             await txDb.delete(transactions).where(eq(transactions.id, pend.id));
+            deletedPendingIds.add(pend.id);
+            break;
           }
         }
       }
@@ -2329,7 +3065,10 @@ app.post('/api/simplefin/setup', syncLimiter, async (req, res) => {
       set: { value: storedValue }
     });
 
-    process.env.SIMPLEFIN_ACCESS_URL = accessUrl;
+    // Keep decrypted URL strictly in-memory (never expose credentials in process.env)
+    runtimeSimpleFinAccessUrl = accessUrl;
+    delete process.env.SIMPLEFIN_ACCESS_URL;
+    delete process.env.SIMPLEFIN_SETUP_TOKEN;
 
     // Ingest the fetched accounts & transactions immediately
     if (testResult.accounts.length > 0) {
@@ -2349,6 +3088,10 @@ app.post('/api/simplefin/setup', syncLimiter, async (req, res) => {
       console.warn('[SimpleFIN Setup] Background 18-month backfill notice:', err?.message || err);
     });
 
+    void recordAuditEvent('simplefin.setup', req, {
+      accountsCount: testResult.accountsCount,
+      transactionsCount: testResult.transactions.length,
+    });
     res.json({
       success: true,
       message: `Connected to SimpleFIN Bridge! Found ${testResult.accountsCount} accounts and ${testResult.transactions.length} recent transactions. Pulling past 18 months of history in the background…`,
@@ -2359,7 +3102,7 @@ app.post('/api/simplefin/setup', syncLimiter, async (req, res) => {
     });
   } catch (error: any) {
     console.warn('SimpleFIN Setup Error:', error?.message || error);
-    res.status(400).json({ error: error?.message || 'Failed to connect SimpleFIN Bridge.' });
+    res.status(400).json({ error: safeClientError(error, 'Failed to connect SimpleFIN Bridge.') });
   }
 });
 
@@ -2405,6 +3148,62 @@ app.post('/api/sync/backfill', syncLimiter, async (req, res) => {
   }
 });
 
+let activeLiveSyncPromise: Promise<{
+  syncedCount: number;
+  accountsCount: number;
+  lastSyncedAt: number;
+}> | null = null;
+
+async function runLiveSimpleFinSync(
+  accessUrl: string,
+  trigger: 'manual' | 'cron' = 'manual'
+): Promise<{
+  syncedCount: number;
+  accountsCount: number;
+  lastSyncedAt: number;
+}> {
+  if (activeLiveSyncPromise) {
+    return activeLiveSyncPromise;
+  }
+  const task = (async () => {
+    const runId = await startSyncRun(trigger);
+    try {
+      const result = await fetchFromSimpleFin(accessUrl);
+      if (result.accounts.length > 0) {
+        await processAccounts(result.accounts);
+      }
+      if (result.transactions.length > 0) {
+        await processTransactions(result.transactions);
+      }
+      const lastSyncedAt = await recordSyncTimestamp();
+      await finishSyncRun(runId, {
+        status: result.errors.length > 0 ? 'partial' : 'success',
+        accountsCount: result.accountsCount,
+        transactionsAdded: result.transactions.length,
+      });
+      return {
+        syncedCount: result.transactions.length,
+        accountsCount: result.accountsCount,
+        lastSyncedAt,
+      };
+    } catch (err: any) {
+      await finishSyncRun(runId, {
+        status: 'error',
+        errorMessage: err?.message || 'SimpleFIN sync failed',
+      });
+      throw err;
+    }
+  })();
+  activeLiveSyncPromise = task;
+  try {
+    return await task;
+  } finally {
+    if (activeLiveSyncPromise === task) {
+      activeLiveSyncPromise = null;
+    }
+  }
+}
+
 app.post('/api/sync', syncLimiter, async (req, res) => {
   try {
     const accessUrl = await getStoredSimpleFinAccessUrl();
@@ -2421,6 +3220,7 @@ app.post('/api/sync', syncLimiter, async (req, res) => {
             String(bridgeErr.message).includes('403') || String(bridgeErr.message).includes('Forbidden');
           if (isAuthError) {
             await markSimpleFinInvalid();
+            void recordAuditEvent('simplefin.invalidated', req, { reason: 'http_403' });
             return res.json({
               success: false,
               mode: 'disconnected',
@@ -2433,24 +3233,15 @@ app.post('/api/sync', syncLimiter, async (req, res) => {
 
       console.log("Connecting to live SimpleFIN Bridge...");
       try {
-        const result = await fetchFromSimpleFin(accessUrl);
-
-        if (result.accounts.length > 0) {
-          await processAccounts(result.accounts);
-        }
-        if (result.transactions.length > 0) {
-          await processTransactions(result.transactions);
-        }
-
-        const lastSyncedAt = await recordSyncTimestamp();
+        const syncRes = await runLiveSimpleFinSync(accessUrl, 'manual');
 
         return res.json({
           success: true,
-          message: `Synced ${result.transactions.length} transactions across ${result.accountsCount} accounts via SimpleFIN Bridge.`,
-          syncedCount: result.transactions.length,
-          accountsCount: result.accountsCount,
+          message: `Synced ${syncRes.syncedCount} transactions across ${syncRes.accountsCount} accounts via SimpleFIN Bridge.`,
+          syncedCount: syncRes.syncedCount,
+          accountsCount: syncRes.accountsCount,
           mode: 'live',
-          lastSyncedAt,
+          lastSyncedAt: syncRes.lastSyncedAt,
         });
       } catch (bridgeErr: any) {
         const isAuthError = bridgeErr.status === 401 || bridgeErr.status === 403 ||
@@ -2459,6 +3250,7 @@ app.post('/api/sync', syncLimiter, async (req, res) => {
         if (isAuthError) {
           console.warn('[SimpleFIN] Connection credentials expired/forbidden (HTTP 403). Clearing invalid access url.');
           await markSimpleFinInvalid();
+          void recordAuditEvent('simplefin.invalidated', req, { reason: 'http_403' });
 
           return res.json({
             success: false,
@@ -2488,20 +3280,17 @@ app.post('/api/sync', syncLimiter, async (req, res) => {
 });
 
 // Auto-sync background cron: sync accounts every 1 hour (3,600,000 ms)
-setInterval(async () => {
+const hourlySyncTimer = setInterval(async () => {
   try {
-    if (activeHistoryBackfillPromise) {
-      console.log('[Auto-Sync] Skipping hourly tick while 18-month historical backfill is in progress.');
+    if (activeHistoryBackfillPromise || activeLiveSyncPromise) {
+      console.log('[Auto-Sync] Skipping hourly tick while another sync or backfill is in progress.');
       return;
     }
     const accessUrl = await getStoredSimpleFinAccessUrl();
     if (accessUrl && accessUrl.startsWith('http')) {
       console.log('[Auto-Sync] Initiating hourly automated bank sync...');
       try {
-        const result = await fetchFromSimpleFin(accessUrl);
-        if (result.accounts.length > 0) await processAccounts(result.accounts);
-        if (result.transactions.length > 0) await processTransactions(result.transactions);
-        await recordSyncTimestamp();
+        await runLiveSimpleFinSync(accessUrl, 'cron');
         console.log(`[Auto-Sync] Hourly bank sync completed successfully.`);
       } catch (syncErr: any) {
         const isAuthError = syncErr.status === 401 || syncErr.status === 403 ||
@@ -2509,6 +3298,7 @@ setInterval(async () => {
         if (isAuthError) {
           console.warn('[Auto-Sync] SimpleFIN Bridge token is forbidden or expired (HTTP 403). Deactivating auto-sync until reconfigured.');
           await markSimpleFinInvalid();
+          void recordAuditEvent('simplefin.invalidated', { actor: 'cron', ip: null }, { reason: 'http_403' });
         } else {
           console.warn('[Auto-Sync] Notice during hourly auto-sync:', syncErr.message);
         }
@@ -2518,10 +3308,211 @@ setInterval(async () => {
     console.warn('[Auto-Sync] Notice during background cron check:', e?.message || e);
   }
 }, 60 * 60 * 1000);
+hourlySyncTimer.unref();
 
 
-// --- 5. Authenticated AES-256-GCM Encrypted Backups ---
-app.post('/api/backup', backupLimiter, async (_req, res) => {
+// --- 5. Authenticated AES-256-GCM Encrypted Backups (List, Create, Download, Verify, Restore) ---
+const BACKUP_FILENAME_RE = /^backup_\d+\.db\.enc$/;
+
+function getBackupsDir(): string {
+  return path.join(process.cwd(), 'backups');
+}
+
+function resolveSafeBackupPath(filenameRaw: string): string | null {
+  const base = path.basename(String(filenameRaw || '').trim());
+  if (!BACKUP_FILENAME_RE.test(base)) return null;
+  const backupDir = path.resolve(getBackupsDir());
+  const full = path.resolve(backupDir, base);
+  if (!full.startsWith(backupDir + path.sep)) return null;
+  return full;
+}
+
+app.get('/api/backup/list', async (_req, res) => {
+  try {
+    const keyStatus = getEncryptionKeyStatus();
+    const backupDir = getBackupsDir();
+    let backups: { filename: string; sizeBytes: number; createdAt: number }[] = [];
+    if (fs.existsSync(backupDir)) {
+      const entries = await fs.promises.readdir(backupDir);
+      const matched = entries.filter((name) => BACKUP_FILENAME_RE.test(name)).sort().reverse();
+      backups = await Promise.all(
+        matched.map(async (filename) => {
+          const stat = await fs.promises.stat(path.join(backupDir, filename));
+          const tsMatch = /^backup_(\d+)\.db\.enc$/.exec(filename);
+          const createdAt = tsMatch ? Number(tsMatch[1]) : stat.mtimeMs;
+          return {
+            filename,
+            sizeBytes: stat.size,
+            createdAt: Number.isFinite(createdAt) ? createdAt : stat.mtimeMs,
+          };
+        })
+      );
+    }
+    const logs = await db
+      .select()
+      .from(backupLogs)
+      .orderBy(desc(backupLogs.timestamp), desc(backupLogs.id))
+      .limit(30)
+      .catch(() => []);
+
+    return res.json({
+      encryptionConfigured: keyStatus.configured,
+      encryptionReason: keyStatus.reason,
+      backups,
+      logs,
+    });
+  } catch (error: any) {
+    return res.status(500).json({ error: safeClientError(error, 'Failed to list backups.') });
+  }
+});
+
+app.get('/api/backup/download/:filename', backupLimiter, async (req, res) => {
+  try {
+    const fullPath = resolveSafeBackupPath(req.params.filename || '');
+    if (!fullPath) {
+      return res.status(400).json({ error: 'Invalid backup filename.' });
+    }
+    if (!fs.existsSync(fullPath)) {
+      return res.status(404).json({ error: 'Backup file not found.' });
+    }
+    const safeName = path.basename(fullPath);
+    void recordAuditEvent('backup.download', req, { filename: safeName });
+    res.setHeader('Content-Type', 'application/octet-stream');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Content-Disposition', `attachment; filename="${safeName}"`);
+    return res.sendFile(fullPath);
+  } catch (error: any) {
+    return res.status(500).json({ error: safeClientError(error, 'Failed to download backup.') });
+  }
+});
+
+app.post('/api/backup/verify', backupLimiter, validateBody(backupVerifySchema), async (req, res) => {
+  let tmpPath: string | null = null;
+  try {
+    const passphrase = getConfiguredEncryptionPassphrase();
+    if (!passphrase) {
+      return res.status(400).json({
+        error: 'DATABASE_ENCRYPTION_KEY must be configured (>=16 chars) to verify encrypted backups.',
+      });
+    }
+    const fullPath = resolveSafeBackupPath(req.body.filename);
+    if (!fullPath || !fs.existsSync(fullPath)) {
+      return res.status(404).json({ error: 'Backup file not found.' });
+    }
+
+    const encryptedBytes = await fs.promises.readFile(fullPath);
+    const decryptedBytes = decryptBufferAesGcm(encryptedBytes, passphrase);
+
+    const backupDir = getBackupsDir();
+    tmpPath = path.join(backupDir, `.tmp_verify_${Date.now()}_${crypto.randomBytes(6).toString('hex')}.db`);
+    await fs.promises.writeFile(tmpPath, decryptedBytes, { mode: 0o600 });
+
+    const integrity = await verifySqliteFileIntegrity(tmpPath);
+    const safeName = path.basename(fullPath);
+    void recordAuditEvent('backup.verify', req, {
+      filename: safeName,
+      ok: integrity.ok,
+      integrityCheck: integrity.integrityCheck,
+    });
+
+    return res.json({
+      filename: safeName,
+      ...integrity,
+    });
+  } catch (error: any) {
+    return res.status(400).json({
+      ok: false,
+      error: safeClientError(error, 'Failed to decrypt or verify backup integrity.'),
+    });
+  } finally {
+    if (tmpPath) {
+      for (const p of [tmpPath, `${tmpPath}-wal`, `${tmpPath}-shm`]) {
+        await fs.promises.unlink(p).catch(() => {});
+      }
+    }
+  }
+});
+
+app.post('/api/backup/restore', destructiveLimiter, validateBody(backupRestoreSchema), async (req, res) => {
+  let tmpRestorePath: string | null = null;
+  let tmpSafetySnapPath: string | null = null;
+  try {
+    const passphrase = getConfiguredEncryptionPassphrase();
+    if (!passphrase) {
+      return res.status(400).json({
+        error: 'DATABASE_ENCRYPTION_KEY must be configured (>=16 chars) to restore encrypted backups.',
+      });
+    }
+    const fullPath = resolveSafeBackupPath(req.body.filename);
+    if (!fullPath || !fs.existsSync(fullPath)) {
+      return res.status(404).json({ error: 'Backup file not found.' });
+    }
+
+    const backupDir = getBackupsDir();
+    await fs.promises.mkdir(backupDir, { recursive: true, mode: 0o700 });
+
+    // 1. Decrypt and verify integrity BEFORE touching live database
+    const encryptedBytes = await fs.promises.readFile(fullPath);
+    const decryptedBytes = decryptBufferAesGcm(encryptedBytes, passphrase);
+    const nowTs = Date.now();
+    tmpRestorePath = path.join(backupDir, `.tmp_restore_${nowTs}_${crypto.randomBytes(6).toString('hex')}.db`);
+    await fs.promises.writeFile(tmpRestorePath, decryptedBytes, { mode: 0o600 });
+
+    const integrity = await verifySqliteFileIntegrity(tmpRestorePath);
+    if (!integrity.ok) {
+      return res.status(400).json({
+        error: `Backup integrity check failed (${integrity.integrityCheck}); live database was NOT modified.`,
+      });
+    }
+
+    // 2. Create encrypted pre-restore safety snapshot of current live database
+    const dbPath = getResolvedDatabasePath();
+    if (fs.existsSync(dbPath)) {
+      const safetyBackupName = `backup_${nowTs}.db.enc`;
+      tmpSafetySnapPath = path.join(backupDir, `.tmp_prerestore_${nowTs}_${crypto.randomBytes(6).toString('hex')}.db`);
+      await createConsistentDatabaseSnapshot(tmpSafetySnapPath);
+      await createEncryptedBackupFile(tmpSafetySnapPath, path.join(backupDir, safetyBackupName));
+    }
+
+    // 3. Flush WAL and atomically replace DB file (cleaning stale WAL/SHM sidecars)
+    await checkpointDatabase();
+    const stagedTarget = `${dbPath}.restore_staging`;
+    await fs.promises.copyFile(tmpRestorePath, stagedTarget);
+    await fs.promises.chmod(stagedTarget, 0o600);
+    await fs.promises.rename(stagedTarget, dbPath);
+    for (const sidecar of [`${dbPath}-wal`, `${dbPath}-shm`]) {
+      await fs.promises.unlink(sidecar).catch(() => {});
+    }
+
+    const safeName = path.basename(fullPath);
+    void recordAuditEvent('backup.restore', req, {
+      filename: safeName,
+      integrityCheck: integrity.integrityCheck,
+      tables: integrity.tables,
+    });
+
+    return res.json({
+      success: true,
+      filename: safeName,
+      integrityCheck: integrity.integrityCheck,
+      tables: integrity.tables,
+      requiresRestart: true,
+      message: 'Verified backup restored cleanly. Restart the server process to reload fresh SQLite handles.',
+    });
+  } catch (error: any) {
+    return res.status(500).json({ error: safeClientError(error, 'Failed to restore backup.') });
+  } finally {
+    for (const base of [tmpRestorePath, tmpSafetySnapPath]) {
+      if (!base) continue;
+      for (const p of [base, `${base}-wal`, `${base}-shm`]) {
+        await fs.promises.unlink(p).catch(() => {});
+      }
+    }
+  }
+});
+
+app.post('/api/backup', backupLimiter, async (req, res) => {
+  let tmpSnapshotPath: string | null = null;
   try {
     const keyStatus = getEncryptionKeyStatus();
     if (!keyStatus.configured) {
@@ -2530,20 +3521,22 @@ app.post('/api/backup', backupLimiter, async (_req, res) => {
       });
     }
 
-    const backupDir = path.join(process.cwd(), 'backups');
+    const backupDir = getBackupsDir();
     await fs.promises.mkdir(backupDir, { recursive: true, mode: 0o700 });
 
-    const dbPath = process.env.DATABASE_PATH || path.join(process.cwd(), 'db', 'finance.db');
-    const backupFileName = `backup_${Date.now()}.db.enc`;
-    const destPath = path.join(backupDir, backupFileName);
-
+    const dbPath = getResolvedDatabasePath();
     if (!fs.existsSync(dbPath)) {
       console.error(`Backup failed: database file not found at ${dbPath}`);
       return res.status(404).json({ error: 'Database file not found.' });
     }
 
-    await checkpointDatabase();
-    await createEncryptedBackupFile(dbPath, destPath);
+    const nowTs = Date.now();
+    const backupFileName = `backup_${nowTs}.db.enc`;
+    const destPath = path.join(backupDir, backupFileName);
+    tmpSnapshotPath = path.join(backupDir, `.tmp_vacuum_${nowTs}_${crypto.randomBytes(6).toString('hex')}.db`);
+
+    await createConsistentDatabaseSnapshot(tmpSnapshotPath);
+    await createEncryptedBackupFile(tmpSnapshotPath, destPath);
     await pruneBackupFiles(backupDir, 30);
 
     await db.insert(backupLogs).values({
@@ -2551,29 +3544,45 @@ app.post('/api/backup', backupLimiter, async (_req, res) => {
       status: 'SUCCESS',
       details: `Encrypted backup (AES-256-GCM): ${backupFileName}`
     });
+    void recordAuditEvent('backup.create', req, { filename: backupFileName });
     res.json({ success: true, filename: backupFileName, message: 'Database encrypted (AES-256-GCM) and backed up securely.' });
   } catch (error: any) {
     console.error('Backup Error:', error);
     await db.insert(backupLogs).values({ timestamp: Date.now(), status: 'FAILED', details: 'Encrypted backup failed' }).catch(() => {});
     res.status(500).json({ error: safeClientError(error, 'Failed to create encrypted backup.') });
+  } finally {
+    if (tmpSnapshotPath) {
+      for (const p of [tmpSnapshotPath, `${tmpSnapshotPath}-wal`, `${tmpSnapshotPath}-shm`]) {
+        await fs.promises.unlink(p).catch(() => {});
+      }
+    }
   }
 });
+
+function parseSafeUpdatedAt(raw: unknown): number {
+  const n = typeof raw === 'number' ? raw : typeof raw === 'string' && raw.trim() !== '' ? Number(raw) : NaN;
+  return Number.isFinite(n) && n > 0 ? Math.floor(n) : Date.now();
+}
 
 async function loadLayoutPayload(): Promise<{ layoutConfig: any; updatedAt: number }> {
   let savedLayout = await db.select().from(appSettings).where(eq(appSettings.key, 'layout_config')).limit(1);
   let savedTime = await db.select().from(appSettings).where(eq(appSettings.key, 'layout_config_updated_at')).limit(1);
 
-  const candidateBackupPaths = [
-    path.join(process.cwd(), 'db', 'layout_backup.json'),
-    '/app/db/layout_backup.json',
-  ];
+  const resolvedDbDir = path.dirname(getResolvedDatabasePath());
+  const candidateBackupPaths = Array.from(
+    new Set([
+      path.join(resolvedDbDir, 'layout_backup.json'),
+      path.join(process.cwd(), 'db', 'layout_backup.json'),
+      '/app/db/layout_backup.json',
+    ])
+  );
 
   if (savedLayout.length === 0) {
     for (const backupPath of candidateBackupPaths) {
       if (fs.existsSync(backupPath)) {
         try {
-          const backupData = JSON.parse(await fs.promises.readFile(backupPath, 'utf-8'));
-          if (backupData && backupData.layoutConfig) {
+          const backupData = stripDangerousKeys(JSON.parse(await fs.promises.readFile(backupPath, 'utf-8')));
+          if (backupData && backupData.layoutConfig && typeof backupData.layoutConfig === 'object' && !Array.isArray(backupData.layoutConfig)) {
             console.log('[Auto-Restore] Restoring layout config from persistent backup file:', backupPath);
             const layoutJson = JSON.stringify(backupData.layoutConfig);
             await db.insert(appSettings).values({
@@ -2581,7 +3590,7 @@ async function loadLayoutPayload(): Promise<{ layoutConfig: any; updatedAt: numb
               value: layoutJson,
             }).onConflictDoUpdate({ target: appSettings.key, set: { value: layoutJson } });
 
-            const tVal = String(backupData.updatedAt || Date.now());
+            const tVal = String(parseSafeUpdatedAt(backupData.updatedAt));
             await db.insert(appSettings).values({
               key: 'layout_config_updated_at',
               value: tVal,
@@ -2601,7 +3610,8 @@ async function loadLayoutPayload(): Promise<{ layoutConfig: any; updatedAt: numb
   if (savedLayout.length > 0 && savedLayout[0].value) {
     const config = safeJsonParse<any>(savedLayout[0].value, null);
     if (config) {
-      const updatedAt = savedTime.length > 0 && savedTime[0].value ? Number(savedTime[0].value) : 0;
+      const parsedTime = savedTime.length > 0 && savedTime[0].value ? Number(savedTime[0].value) : 0;
+      const updatedAt = Number.isFinite(parsedTime) && parsedTime >= 0 ? parsedTime : 0;
       return { layoutConfig: config, updatedAt };
     }
   }
@@ -2615,12 +3625,19 @@ async function loadAccountSettingsPayload() {
     settingsMap[row.key] = row.value;
   }
 
-  const backupPath = path.join(process.cwd(), 'db', 'settings_backup.json');
-  if (!settingsMap['settings_updated_at'] && fs.existsSync(backupPath)) {
+  const resolvedDbDir = path.dirname(getResolvedDatabasePath());
+  const candidateBackupPaths = Array.from(
+    new Set([
+      path.join(resolvedDbDir, 'settings_backup.json'),
+      path.join(process.cwd(), 'db', 'settings_backup.json'),
+    ])
+  );
+  const backupPath = candidateBackupPaths.find((p) => fs.existsSync(p));
+  if (!settingsMap['settings_updated_at'] && backupPath) {
     try {
-      const backupData = JSON.parse(await fs.promises.readFile(backupPath, 'utf-8'));
+      const backupData = stripDangerousKeys(JSON.parse(await fs.promises.readFile(backupPath, 'utf-8')));
       console.log('[Auto-Restore] Restoring account-settings from persistent backup file:', backupPath);
-      if (backupData) {
+      if (backupData && typeof backupData === 'object' && !Array.isArray(backupData)) {
         const entriesToRestore: [string, any][] = [
           ['custom_account_names', backupData.customNames],
           ['account_classifications', backupData.classifications],
@@ -2644,7 +3661,7 @@ async function loadAccountSettingsPayload() {
           ['chart_colors', backupData.chartColors],
           ['emergency_fund_account_id', backupData.emergencyFundAccountId || null],
           ['emergency_fund_config', backupData.emergencyFundConfig || null],
-          ['settings_updated_at', String(backupData.updatedAt || Date.now())],
+          ['settings_updated_at', String(parseSafeUpdatedAt(backupData.updatedAt))],
         ];
 
         await db.transaction(async (txDb) => {
@@ -2664,6 +3681,7 @@ async function loadAccountSettingsPayload() {
     }
   }
 
+  const parsedUpdatedAt = settingsMap['settings_updated_at'] ? Number(settingsMap['settings_updated_at']) : 0;
   return {
     customNames: safeJsonParse(settingsMap['custom_account_names'], {}),
     classifications: safeJsonParse(settingsMap['account_classifications'], {}),
@@ -2687,7 +3705,7 @@ async function loadAccountSettingsPayload() {
     chartColors: safeJsonParse(settingsMap['chart_colors'], null),
     emergencyFundAccountId: settingsMap['emergency_fund_account_id'] || null,
     emergencyFundConfig: safeJsonParse(settingsMap['emergency_fund_config'], null),
-    updatedAt: settingsMap['settings_updated_at'] ? Number(settingsMap['settings_updated_at']) : 0,
+    updatedAt: Number.isFinite(parsedUpdatedAt) && parsedUpdatedAt >= 0 ? parsedUpdatedAt : 0,
   };
 }
 
@@ -2703,6 +3721,8 @@ app.get('/api/bootstrap', async (_req, res) => {
       learnedRules,
       accessUrl,
       savedSync,
+      splitsMap,
+      lastSyncRun,
     ] = await Promise.all([
       loadLayoutPayload(),
       loadAccountSettingsPayload(),
@@ -2712,6 +3732,8 @@ app.get('/api/bootstrap', async (_req, res) => {
       getLearnedCategoryRules(),
       getStoredSimpleFinAccessUrl().catch(() => null),
       db.select().from(appSettings).where(eq(appSettings.key, 'simplefin_last_synced_at')).limit(1).catch(() => []),
+      getAllTransactionSplitsMap(),
+      getLastSyncRun(),
     ]);
 
     const todayStr = getLocalDateKey();
@@ -2737,6 +3759,8 @@ app.get('/api/bootstrap', async (_req, res) => {
         balance: Number(s.balance),
       })),
       learnedRules,
+      transactionSplits: splitsMap,
+      lastSyncRun,
       simpleFinStatus: {
         connected: isLive,
         mode: isLive ? 'live' : 'disconnected',
@@ -2759,42 +3783,34 @@ app.get('/api/layout', async (_req, res) => {
   }
 });
 
-app.post('/api/layout', async (req, res) => {
+app.post('/api/layout', validateBody(layoutSaveSchema), async (req, res) => {
   try {
     const { layoutConfig, updatedAt } = req.body;
-    if (!layoutConfig || typeof layoutConfig !== 'object' || Array.isArray(layoutConfig)) {
-      return res.status(400).json({ error: 'Valid layoutConfig object is required' });
-    }
 
     const sanitizedLayout = stripDangerousKeys(layoutConfig);
     const valueStr = JSON.stringify(sanitizedLayout);
-    const timeVal = String(updatedAt || Date.now());
+    const safeUpdatedAt = parseSafeUpdatedAt(updatedAt);
+    const timeVal = String(safeUpdatedAt);
 
-    await db.insert(appSettings).values({
-      key: 'layout_config',
-      value: valueStr,
-    }).onConflictDoUpdate({
-      target: appSettings.key,
-      set: { value: valueStr }
+    await db.transaction(async (txDb) => {
+      await txDb.insert(appSettings).values({
+        key: 'layout_config',
+        value: valueStr,
+      }).onConflictDoUpdate({
+        target: appSettings.key,
+        set: { value: valueStr }
+      });
+
+      await txDb.insert(appSettings).values({
+        key: 'layout_config_updated_at',
+        value: timeVal,
+      }).onConflictDoUpdate({
+        target: appSettings.key,
+        set: { value: timeVal }
+      });
     });
 
-    await db.insert(appSettings).values({
-      key: 'layout_config_updated_at',
-      value: timeVal,
-    }).onConflictDoUpdate({
-      target: appSettings.key,
-      set: { value: timeVal }
-    });
-
-    // Write backup strictly inside persistent db/ directory (never into app root)
-    const backupDir = path.join(process.cwd(), 'db');
-    const backupPayload = JSON.stringify({ layoutConfig: sanitizedLayout, updatedAt: Number(timeVal) }, null, 2);
-    enqueueFileWrite(path.join(backupDir, 'layout_backup.json'), async () => {
-      await fs.promises.mkdir(backupDir, { recursive: true });
-      await fs.promises.writeFile(path.join(backupDir, 'layout_backup.json'), backupPayload, { encoding: 'utf-8', mode: 0o600 });
-    });
-
-    res.json({ success: true, updatedAt: Number(timeVal) });
+    res.json({ success: true, updatedAt: safeUpdatedAt });
   } catch (error: any) {
     res.status(500).json({ error: safeClientError(error, 'Failed to save layout') });
   }
@@ -2809,7 +3825,7 @@ app.get('/api/account-settings', async (_req, res) => {
   }
 });
 
-app.post('/api/account-settings', async (req, res) => {
+app.post('/api/account-settings', validateBody(accountSettingsSchema), async (req, res) => {
   try {
     const cleanBody = stripDangerousKeys(req.body || {});
     const {
@@ -2838,6 +3854,9 @@ app.post('/api/account-settings', async (req, res) => {
       updatedAt,
     } = cleanBody;
 
+    const safeUpdatedAt = parseSafeUpdatedAt(updatedAt);
+    const timeVal = String(safeUpdatedAt);
+
     let sanitizedEmergencyFundConfig: {
       mode: 'all' | 'custom';
       accountIds: string[];
@@ -2865,52 +3884,54 @@ app.post('/api/account-settings', async (req, res) => {
         mode: cfgMode,
         accountIds,
         targetMonths,
-        updatedAt: Number.isFinite(rawCfgUpdatedAt) && rawCfgUpdatedAt > 0 ? rawCfgUpdatedAt : Number(updatedAt || Date.now()),
+        updatedAt: Number.isFinite(rawCfgUpdatedAt) && rawCfgUpdatedAt > 0 ? Math.floor(rawCfgUpdatedAt) : safeUpdatedAt,
       };
     }
 
     const financeTrackerData = stripLegacyPlaidTokens(rawFinanceTrackerData);
-    const timeVal = String(updatedAt || Date.now());
+    const isPlainObj = (v: unknown): v is Record<string, any> =>
+      Boolean(v) && typeof v === 'object' && !Array.isArray(v);
     let mergedPlotGrans: Record<string, string> | undefined = undefined;
     let mergedChartColors: Record<string, string> | undefined = undefined;
+    let persistedEmergencyFundAccountId: string | undefined = undefined;
 
     await db.transaction(async (txDb) => {
-      if (customNames && typeof customNames === 'object' && !Array.isArray(customNames)) {
+      if (isPlainObj(customNames)) {
         await txDb.insert(appSettings).values({
           key: 'custom_account_names',
           value: JSON.stringify(customNames),
         }).onConflictDoUpdate({ target: appSettings.key, set: { value: JSON.stringify(customNames) } });
       }
 
-      if (classifications && typeof classifications === 'object' && !Array.isArray(classifications)) {
+      if (isPlainObj(classifications)) {
         await txDb.insert(appSettings).values({
           key: 'account_classifications',
           value: JSON.stringify(classifications),
         }).onConflictDoUpdate({ target: appSettings.key, set: { value: JSON.stringify(classifications) } });
       }
 
-      if (visibility && typeof visibility === 'object' && !Array.isArray(visibility)) {
+      if (isPlainObj(visibility)) {
         await txDb.insert(appSettings).values({
           key: 'account_visibility',
           value: JSON.stringify(visibility),
         }).onConflictDoUpdate({ target: appSettings.key, set: { value: JSON.stringify(visibility) } });
       }
 
-      if (ownership && typeof ownership === 'object' && !Array.isArray(ownership)) {
+      if (isPlainObj(ownership)) {
         await txDb.insert(appSettings).values({
           key: 'account_ownership',
           value: JSON.stringify(ownership),
         }).onConflictDoUpdate({ target: appSettings.key, set: { value: JSON.stringify(ownership) } });
       }
 
-      if (ownershipColors && typeof ownershipColors === 'object' && !Array.isArray(ownershipColors)) {
+      if (isPlainObj(ownershipColors)) {
         await txDb.insert(appSettings).values({
           key: 'account_ownership_colors',
           value: JSON.stringify(ownershipColors),
         }).onConflictDoUpdate({ target: appSettings.key, set: { value: JSON.stringify(ownershipColors) } });
       }
 
-      if (ownerProfiles && typeof ownerProfiles === 'object' && !Array.isArray(ownerProfiles)) {
+      if (isPlainObj(ownerProfiles)) {
         await txDb.insert(appSettings).values({
           key: 'owner_profiles',
           value: JSON.stringify(ownerProfiles),
@@ -2938,56 +3959,56 @@ app.post('/api/account-settings', async (req, res) => {
         }).onConflictDoUpdate({ target: appSettings.key, set: { value: JSON.stringify(sidebarNavGroups) } });
       }
 
-      if (zakatSettings && typeof zakatSettings === 'object' && !Array.isArray(zakatSettings)) {
+      if (isPlainObj(zakatSettings)) {
         await txDb.insert(appSettings).values({
           key: 'zakat_settings',
           value: JSON.stringify(zakatSettings),
         }).onConflictDoUpdate({ target: appSettings.key, set: { value: JSON.stringify(zakatSettings) } });
       }
 
-      if (goalsPlan && typeof goalsPlan === 'object' && !Array.isArray(goalsPlan)) {
+      if (isPlainObj(goalsPlan)) {
         await txDb.insert(appSettings).values({
           key: 'goals_plan',
           value: JSON.stringify(goalsPlan),
         }).onConflictDoUpdate({ target: appSettings.key, set: { value: JSON.stringify(goalsPlan) } });
       }
 
-      if (rentalProperties && Array.isArray(rentalProperties)) {
+      if (Array.isArray(rentalProperties)) {
         await txDb.insert(appSettings).values({
           key: 'rental_properties',
           value: JSON.stringify(rentalProperties),
         }).onConflictDoUpdate({ target: appSettings.key, set: { value: JSON.stringify(rentalProperties) } });
       }
 
-      if (rentalExpenses && Array.isArray(rentalExpenses)) {
+      if (Array.isArray(rentalExpenses)) {
         await txDb.insert(appSettings).values({
           key: 'rental_expenses',
           value: JSON.stringify(rentalExpenses),
         }).onConflictDoUpdate({ target: appSettings.key, set: { value: JSON.stringify(rentalExpenses) } });
       }
 
-      if (rentalUpgrades && Array.isArray(rentalUpgrades)) {
+      if (Array.isArray(rentalUpgrades)) {
         await txDb.insert(appSettings).values({
           key: 'rental_upgrades',
           value: JSON.stringify(rentalUpgrades),
         }).onConflictDoUpdate({ target: appSettings.key, set: { value: JSON.stringify(rentalUpgrades) } });
       }
 
-      if (financeTrackerData && typeof financeTrackerData === 'object' && !Array.isArray(financeTrackerData)) {
+      if (isPlainObj(financeTrackerData)) {
         await txDb.insert(appSettings).values({
           key: 'finance_tracker_data',
           value: JSON.stringify(financeTrackerData),
         }).onConflictDoUpdate({ target: appSettings.key, set: { value: JSON.stringify(financeTrackerData) } });
       }
 
-      if (graphAccountFilters && typeof graphAccountFilters === 'object' && !Array.isArray(graphAccountFilters)) {
+      if (isPlainObj(graphAccountFilters)) {
         await txDb.insert(appSettings).values({
           key: 'graph_account_filters',
           value: JSON.stringify(graphAccountFilters),
         }).onConflictDoUpdate({ target: appSettings.key, set: { value: JSON.stringify(graphAccountFilters) } });
       }
 
-      if (spendingHiddenCategories && Array.isArray(spendingHiddenCategories)) {
+      if (Array.isArray(spendingHiddenCategories)) {
         await txDb.insert(appSettings).values({
           key: 'spending_hidden_categories',
           value: JSON.stringify(spendingHiddenCategories),
@@ -3002,6 +4023,7 @@ app.post('/api/account-settings', async (req, res) => {
       }
 
       if (typeof emergencyFundAccountId === 'string') {
+        persistedEmergencyFundAccountId = emergencyFundAccountId;
         await txDb.insert(appSettings).values({
           key: 'emergency_fund_account_id',
           value: emergencyFundAccountId,
@@ -3021,6 +4043,7 @@ app.post('/api/account-settings', async (req, res) => {
               : sanitizedEmergencyFundConfig.accountIds.length === 1
                 ? sanitizedEmergencyFundConfig.accountIds[0]
                 : 'custom';
+          persistedEmergencyFundAccountId = legacyVal;
           await txDb.insert(appSettings).values({
             key: 'emergency_fund_account_id',
             value: legacyVal,
@@ -3028,7 +4051,7 @@ app.post('/api/account-settings', async (req, res) => {
         }
       }
 
-      if (plotGranularities && typeof plotGranularities === 'object' && !Array.isArray(plotGranularities)) {
+      if (isPlainObj(plotGranularities)) {
         let existingGrans: Record<string, string> = {};
         try {
           const cur = await txDb.select().from(appSettings).where(eq(appSettings.key, 'plot_granularities')).limit(1);
@@ -3041,7 +4064,7 @@ app.post('/api/account-settings', async (req, res) => {
         }).onConflictDoUpdate({ target: appSettings.key, set: { value: JSON.stringify(mergedPlotGrans) } });
       }
 
-      if (chartColors && typeof chartColors === 'object' && !Array.isArray(chartColors)) {
+      if (isPlainObj(chartColors)) {
         let existingColors: Record<string, string> = {};
         try {
           const cur = await txDb.select().from(appSettings).where(eq(appSettings.key, 'chart_colors')).limit(1);
@@ -3068,44 +4091,7 @@ app.post('/api/account-settings', async (req, res) => {
       }).onConflictDoUpdate({ target: appSettings.key, set: { value: timeVal } });
     });
 
-    // Backup to persistent JSON file asynchronously via serialized queue (zero event-loop stall)
-    const backupDir = path.join(process.cwd(), 'db');
-    const backupPath = path.join(backupDir, 'settings_backup.json');
-    enqueueFileWrite(backupPath, async () => {
-      await fs.promises.mkdir(backupDir, { recursive: true });
-      let existingBackup: any = {};
-      try {
-        existingBackup = JSON.parse(await fs.promises.readFile(backupPath, 'utf-8'));
-      } catch {}
-      const mergedBackup = {
-        customNames: customNames !== undefined ? customNames : existingBackup.customNames,
-        classifications: classifications !== undefined ? classifications : existingBackup.classifications,
-        visibility: visibility !== undefined ? visibility : existingBackup.visibility,
-        ownership: ownership !== undefined ? ownership : existingBackup.ownership,
-        ownershipColors: ownershipColors !== undefined ? ownershipColors : existingBackup.ownershipColors,
-        ownerProfiles: ownerProfiles !== undefined ? ownerProfiles : existingBackup.ownerProfiles,
-        showZakatTab: showZakatTab !== undefined ? showZakatTab : existingBackup.showZakatTab,
-        hiddenTabs: hiddenTabs !== undefined ? hiddenTabs : existingBackup.hiddenTabs,
-        sidebarNavGroups: sidebarNavGroups !== undefined ? sidebarNavGroups : existingBackup.sidebarNavGroups,
-        zakatSettings: zakatSettings !== undefined ? zakatSettings : existingBackup.zakatSettings,
-        goalsPlan: goalsPlan !== undefined ? goalsPlan : existingBackup.goalsPlan,
-        rentalProperties: rentalProperties !== undefined ? rentalProperties : existingBackup.rentalProperties,
-        rentalExpenses: rentalExpenses !== undefined ? rentalExpenses : existingBackup.rentalExpenses,
-        rentalUpgrades: rentalUpgrades !== undefined ? rentalUpgrades : existingBackup.rentalUpgrades,
-        financeTrackerData: financeTrackerData !== undefined ? financeTrackerData : stripLegacyPlaidTokens(existingBackup.financeTrackerData),
-        graphAccountFilters: graphAccountFilters !== undefined ? graphAccountFilters : existingBackup.graphAccountFilters,
-        spendingHiddenCategories: spendingHiddenCategories !== undefined ? spendingHiddenCategories : existingBackup.spendingHiddenCategories,
-        globalPlotGranularity: globalPlotGranularity !== undefined ? globalPlotGranularity : existingBackup.globalPlotGranularity,
-        plotGranularities: mergedPlotGrans !== undefined ? mergedPlotGrans : existingBackup.plotGranularities,
-        chartColors: mergedChartColors !== undefined ? mergedChartColors : existingBackup.chartColors,
-        emergencyFundAccountId: emergencyFundAccountId !== undefined ? emergencyFundAccountId : existingBackup.emergencyFundAccountId,
-        emergencyFundConfig: sanitizedEmergencyFundConfig !== undefined ? sanitizedEmergencyFundConfig : existingBackup.emergencyFundConfig,
-        updatedAt: Number(timeVal),
-      };
-      await fs.promises.writeFile(backupPath, JSON.stringify(mergedBackup, null, 2), { encoding: 'utf-8', mode: 0o600 });
-    });
-
-    res.json({ success: true, updatedAt: Number(timeVal) });
+    res.json({ success: true, updatedAt: safeUpdatedAt });
   } catch (error: any) {
     res.status(500).json({ error: safeClientError(error, 'Failed to save settings') });
   }
@@ -3114,6 +4100,17 @@ app.post('/api/account-settings', async (req, res) => {
 // --- 8. Hardened Git Updater & System Update Endpoints ---
 let activeHttpServer: any = null;
 
+function getConfiguredAutoUpdateBranch(): string | null {
+  const raw = (process.env.AUTO_UPDATE_BRANCH || '').trim();
+  if (!raw) return null;
+  try {
+    return assertSafeGitBranch(raw);
+  } catch {
+    return null;
+  }
+}
+
+const configuredUpdateBranch = getConfiguredAutoUpdateBranch();
 const isProductionMode = process.env.NODE_ENV === 'production';
 // Blind background auto-poll is disabled by default for supply-chain safety (set AUTO_UPDATE_POLL_MINUTES=5 to opt in)
 const rawPollMinutes = Number(process.env.AUTO_UPDATE_POLL_MINUTES ?? 0);
@@ -3138,7 +4135,7 @@ const systemUpdateState: {
   pollIntervalMinutes: number;
 } = {
   gitAvailable: false,
-  branch: 'main',
+  branch: configuredUpdateBranch || 'main',
   currentCommit: null,
   currentMessage: null,
   remoteCommit: null,
@@ -3160,7 +4157,9 @@ async function runGit(args: string[], opts: { cwd: string; timeout?: number; wit
   return execFileAsync('git', args, {
     cwd: opts.cwd,
     timeout: opts.timeout ?? 15_000,
-    env: opts.withAuth ? buildEphemeralGitEnv(process.env) : { ...process.env, GIT_TERMINAL_PROMPT: '0' },
+    env: opts.withAuth
+      ? buildEphemeralGitEnv(process.env)
+      : { ...buildSanitizedChildEnv(process.env), GIT_TERMINAL_PROMPT: '0' },
   });
 }
 
@@ -3213,10 +4212,12 @@ async function readLocalGitHead() {
       runGit(['log', '-1', '--format=%s'], { cwd, timeout: 5_000 }),
     ]);
     const branchRaw = branchOut.trim();
+    const envBranch = getConfiguredAutoUpdateBranch();
     try {
-      systemUpdateState.branch = branchRaw && branchRaw !== 'HEAD' ? assertSafeGitBranch(branchRaw) : 'main';
+      systemUpdateState.branch =
+        envBranch || (branchRaw && branchRaw !== 'HEAD' ? assertSafeGitBranch(branchRaw) : 'main');
     } catch {
-      systemUpdateState.branch = 'main';
+      systemUpdateState.branch = envBranch || 'main';
     }
     systemUpdateState.currentCommit = shaOut.trim() || null;
     systemUpdateState.currentMessage = msgOut.trim() || null;
@@ -3245,7 +4246,7 @@ async function checkForUpdates(): Promise<typeof systemUpdateState> {
       }
 
       await readLocalGitHead();
-      const targetBranch = assertSafeGitBranch(systemUpdateState.branch || 'main');
+      const targetBranch = assertSafeGitBranch(getConfiguredAutoUpdateBranch() || systemUpdateState.branch || 'main');
       await runGit(['fetch', '--quiet', 'origin', '--', targetBranch], {
         cwd,
         timeout: 25_000,
@@ -3297,7 +4298,7 @@ async function applyUpdateAndRestart(): Promise<{ started: boolean; message: str
 
   (async () => {
     const cwd = process.cwd();
-    const targetBranch = assertSafeGitBranch(systemUpdateState.branch || 'main');
+    const targetBranch = assertSafeGitBranch(getConfiguredAutoUpdateBranch() || systemUpdateState.branch || 'main');
     const remoteRef = `origin/${targetBranch}`;
     try {
       console.log(`[Auto-Update] Fetching latest commits from ${remoteRef}...`);
@@ -3317,15 +4318,16 @@ async function applyUpdateAndRestart(): Promise<{ started: boolean; message: str
       await runGit(['reset', '--hard', remoteRef], { cwd, timeout: 20_000 });
       await readLocalGitHead();
 
+      const sanitizedNpmEnv = buildSanitizedChildEnv(process.env);
       if (depsChanged || !fs.existsSync(path.join(cwd, 'node_modules', '.bin', 'esbuild'))) {
         console.log('[Auto-Update] Dependencies changed — running npm ci...');
-        await execFileAsync('npm', ['ci', '--include=dev'], { cwd, timeout: 180_000 }).catch(() =>
-          execFileAsync('npm', ['install', '--include=dev'], { cwd, timeout: 180_000 })
+        await execFileAsync('npm', ['ci', '--include=dev'], { cwd, timeout: 180_000, env: sanitizedNpmEnv }).catch(() =>
+          execFileAsync('npm', ['install', '--include=dev'], { cwd, timeout: 180_000, env: sanitizedNpmEnv })
         );
       }
 
       console.log('[Auto-Update] Building updated production bundle...');
-      await execFileAsync('npm', ['run', 'build'], { cwd, timeout: 180_000 });
+      await execFileAsync('npm', ['run', 'build'], { cwd, timeout: 180_000, env: sanitizedNpmEnv });
 
       systemUpdateState.commitsBehind = 0;
       systemUpdateState.updateAvailable = false;
@@ -3336,6 +4338,7 @@ async function applyUpdateAndRestart(): Promise<{ started: boolean; message: str
 
       setTimeout(() => {
         const forceExitTimer = setTimeout(() => process.exit(0), 2000);
+        forceExitTimer.unref();
         if (activeHttpServer && typeof activeHttpServer.close === 'function') {
           activeHttpServer.close(() => {
             clearTimeout(forceExitTimer);
@@ -3359,9 +4362,11 @@ async function applyUpdateAndRestart(): Promise<{ started: boolean; message: str
 
 // Initialize local git info at startup & scrub any legacy token from .git/config
 ensureGitOriginConfigured().then(() => readLocalGitHead()).catch(() => {});
+let autoUpdateInitialTimer: NodeJS.Timeout | null = null;
+let autoUpdatePollTimer: NodeJS.Timeout | null = null;
 if (systemUpdateState.autoPollEnabled) {
   const pollMs = autoUpdatePollMinutes * 60 * 1000;
-  setTimeout(() => {
+  autoUpdateInitialTimer = setTimeout(() => {
     checkForUpdates().then((state) => {
       if (state.updateAvailable && state.autoRestartEnabled) {
         console.log(`[Auto-Update] New commit detected (${state.remoteCommit}). Applying update automatically...`);
@@ -3369,8 +4374,9 @@ if (systemUpdateState.autoPollEnabled) {
       }
     }).catch(() => {});
   }, 45_000);
+  autoUpdateInitialTimer.unref();
 
-  setInterval(() => {
+  autoUpdatePollTimer = setInterval(() => {
     checkForUpdates().then((state) => {
       if (state.updateAvailable && state.autoRestartEnabled) {
         console.log(`[Auto-Update] New commit detected (${state.remoteCommit}). Applying update automatically...`);
@@ -3378,6 +4384,7 @@ if (systemUpdateState.autoPollEnabled) {
       }
     }).catch(() => {});
   }, pollMs);
+  autoUpdatePollTimer.unref();
 }
 
 // ============================================================================
@@ -3407,7 +4414,29 @@ interface ZakatFxCache {
 let zakatMetalsCache: ZakatMetalsCache | null = null;
 let zakatFxCache: ZakatFxCache | null = null;
 let zakatLastForceRefreshMs = 0;
+const MAX_ZAKAT_CRYPTO_CACHE_SIZE = 200;
 const zakatCryptoCache = new Map<string, { priceUsd: number; fetchedAtMs: number }>();
+
+let inflightMetalsPromise: Promise<{ goldPerGram: number; silverPerGram: number; source: string } | null> | null = null;
+let inflightFxPromise: Promise<Record<string, number> | null> | null = null;
+const inflightCryptoPromises = new Map<string, Promise<number | null>>();
+
+function setZakatCryptoCacheEntry(sym: string, priceUsd: number, fetchedAtMs: number) {
+  if (!zakatCryptoCache.has(sym) && zakatCryptoCache.size >= MAX_ZAKAT_CRYPTO_CACHE_SIZE) {
+    for (const [k, v] of zakatCryptoCache.entries()) {
+      if (fetchedAtMs - v.fetchedAtMs >= CRYPTO_CACHE_TTL_MS) {
+        zakatCryptoCache.delete(k);
+      }
+      if (zakatCryptoCache.size < MAX_ZAKAT_CRYPTO_CACHE_SIZE) break;
+    }
+    while (zakatCryptoCache.size >= MAX_ZAKAT_CRYPTO_CACHE_SIZE) {
+      const oldestKey = zakatCryptoCache.keys().next().value;
+      if (oldestKey === undefined) break;
+      zakatCryptoCache.delete(oldestKey);
+    }
+  }
+  zakatCryptoCache.set(sym, { priceUsd, fetchedAtMs });
+}
 
 async function fetchJsonWithTimeout(url: string, timeoutMs = 5000): Promise<any> {
   const res = await fetch(url, {
@@ -3474,6 +4503,15 @@ async function fetchLiveMetalsSpot(): Promise<{ goldPerGram: number; silverPerGr
   return null;
 }
 
+function fetchLiveMetalsSpotCoalesced(): Promise<{ goldPerGram: number; silverPerGram: number; source: string } | null> {
+  if (!inflightMetalsPromise) {
+    inflightMetalsPromise = fetchLiveMetalsSpot().finally(() => {
+      inflightMetalsPromise = null;
+    });
+  }
+  return inflightMetalsPromise;
+}
+
 async function fetchLiveFxRates(): Promise<Record<string, number> | null> {
   try {
     const data = await fetchJsonWithTimeout('https://open.er-api.com/v6/latest/USD', 5000);
@@ -3491,6 +4529,15 @@ async function fetchLiveFxRates(): Promise<Record<string, number> | null> {
   return null;
 }
 
+function fetchLiveFxRatesCoalesced(): Promise<Record<string, number> | null> {
+  if (!inflightFxPromise) {
+    inflightFxPromise = fetchLiveFxRates().finally(() => {
+      inflightFxPromise = null;
+    });
+  }
+  return inflightFxPromise;
+}
+
 async function fetchLiveCryptoSpot(symbol: string): Promise<number | null> {
   try {
     const data = await fetchJsonWithTimeout(
@@ -3501,6 +4548,16 @@ async function fetchLiveCryptoSpot(symbol: string): Promise<number | null> {
     if (Number.isFinite(amt) && amt > 0) return amt;
   } catch {}
   return null;
+}
+
+function fetchLiveCryptoSpotCoalesced(symbol: string): Promise<number | null> {
+  const existing = inflightCryptoPromises.get(symbol);
+  if (existing) return existing;
+  const p = fetchLiveCryptoSpot(symbol).finally(() => {
+    inflightCryptoPromises.delete(symbol);
+  });
+  inflightCryptoPromises.set(symbol, p);
+  return p;
 }
 
 app.get('/api/zakat/spot-prices', async (req, res) => {
@@ -3545,7 +4602,7 @@ app.get('/api/zakat/spot-prices', async (req, res) => {
     let metalsStale = false;
     const metalsExpired = !zakatMetalsCache || now - zakatMetalsCache.fetchedAtMs >= METALS_CACHE_TTL_MS;
     if (allowForce || metalsExpired) {
-      const fresh = await fetchLiveMetalsSpot();
+      const fresh = await fetchLiveMetalsSpotCoalesced();
       if (fresh) {
         zakatMetalsCache = {
           goldPerGram: Number(fresh.goldPerGram.toFixed(4)),
@@ -3561,7 +4618,7 @@ app.get('/api/zakat/spot-prices', async (req, res) => {
 
     const fxExpired = !zakatFxCache || now - zakatFxCache.fetchedAtMs >= FX_CACHE_TTL_MS;
     if (allowForce || fxExpired) {
-      const freshFx = await fetchLiveFxRates();
+      const freshFx = await fetchLiveFxRatesCoalesced();
       if (freshFx) {
         zakatFxCache = {
           rates: freshFx,
@@ -3611,9 +4668,9 @@ app.get('/api/zakat/spot-prices', async (req, res) => {
             cryptoPrices[sym] = cached.priceUsd;
             return;
           }
-          const freshPrice = await fetchLiveCryptoSpot(sym);
+          const freshPrice = await fetchLiveCryptoSpotCoalesced(sym);
           if (freshPrice !== null) {
-            zakatCryptoCache.set(sym, { priceUsd: freshPrice, fetchedAtMs: now });
+            setZakatCryptoCacheEntry(sym, freshPrice, now);
             cryptoPrices[sym] = freshPrice;
           } else if (cached) {
             cryptoPrices[sym] = cached.priceUsd;
@@ -3636,11 +4693,26 @@ app.get('/api/zakat/spot-prices', async (req, res) => {
   }
 });
 
-app.get('/api/health', (_req, res) => {
-  res.json({
+app.get('/api/health', async (_req, res) => {
+  const [dbOk, lastSyncRun] = await Promise.all([
+    checkDatabaseHealth(),
+    getLastSyncRun(),
+  ]);
+  if (!dbOk) {
+    return res.status(503).json({
+      ok: false,
+      db: 'error',
+      status: systemUpdateState.status,
+      uptimeSeconds: Math.floor(process.uptime()),
+      lastSyncRun,
+    });
+  }
+  return res.json({
     ok: true,
+    db: 'ok',
     status: systemUpdateState.status,
     uptimeSeconds: Math.floor(process.uptime()),
+    lastSyncRun,
   });
 });
 
@@ -3746,17 +4818,37 @@ app.post('/api/system/webhook', systemLimiter, async (req, res) => {
   });
 });
 
+function resolveStaticAsset(filename: string, fallbackFilename?: string): string | null {
+  const candidates = [
+    path.join(process.cwd(), 'dist', filename),
+    path.join(process.cwd(), 'public', filename),
+  ];
+  if (fallbackFilename) {
+    candidates.push(
+      path.join(process.cwd(), 'dist', fallbackFilename),
+      path.join(process.cwd(), 'public', fallbackFilename)
+    );
+  }
+  for (const candidate of candidates) {
+    if (fs.existsSync(candidate)) return candidate;
+  }
+  return null;
+}
+
 app.get(['/sw.js', '/api/sw.js'], (_req, res) => {
   const distSw = path.join(process.cwd(), 'dist', 'sw.js');
   const pubSw = path.join(process.cwd(), 'public', 'sw.js');
-  const targetPath = (process.env.NODE_ENV !== 'development' && fs.existsSync(distSw)) ? distSw : pubSw;
+  const targetPath =
+    process.env.NODE_ENV === 'production'
+      ? (fs.existsSync(distSw) ? distSw : pubSw)
+      : (fs.existsSync(pubSw) ? pubSw : distSw);
   if (fs.existsSync(targetPath)) {
     res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
     res.setHeader('Service-Worker-Allowed', '/');
     res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
     return res.sendFile(targetPath);
   }
-  res.status(404).send('Service worker not found');
+  res.status(404).type('text/plain').send('Service worker not found');
 });
 
 app.get(['/registerSW.js', '/api/registerSW.js'], (_req, res) => {
@@ -3778,34 +4870,39 @@ app.get(/^\/workbox-[a-zA-Z0-9_-]+\.js$/, (req, res) => {
     res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
     return res.sendFile(distFile);
   }
-  res.status(404).send('Workbox script not found');
+  res.status(404).type('text/plain').send('Workbox script not found');
 });
 
 app.get(['/manifest.json', '/manifest.webmanifest', '/api/manifest.json'], (_req, res) => {
   const distManifest = path.join(process.cwd(), 'dist', 'manifest.json');
   const pubManifest = path.join(process.cwd(), 'public', 'manifest.json');
-  const manifestPath = (process.env.NODE_ENV !== 'development' && fs.existsSync(distManifest)) ? distManifest : pubManifest;
+  const manifestPath =
+    process.env.NODE_ENV === 'production'
+      ? (fs.existsSync(distManifest) ? distManifest : pubManifest)
+      : (fs.existsSync(pubManifest) ? pubManifest : distManifest);
   if (fs.existsSync(manifestPath)) {
     res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
     res.setHeader('Cache-Control', 'no-cache');
     return res.sendFile(manifestPath);
   }
-  res.status(404).send('Manifest not found');
+  res.status(404).type('text/plain').send('Manifest not found');
 });
 
 app.get('/twa-manifest.json', (_req, res) => {
-  const twaPath = path.join(process.cwd(), 'twa-manifest.json');
+  const rootTwaPath = path.join(process.cwd(), 'twa-manifest.json');
+  const distTwaPath = path.join(process.cwd(), 'dist', 'twa-manifest.json');
+  const twaPath = fs.existsSync(rootTwaPath) ? rootTwaPath : distTwaPath;
   if (fs.existsSync(twaPath)) {
     res.setHeader('Content-Type', 'application/json');
     return res.sendFile(twaPath);
   }
-  res.status(404).send('TWA manifest not found');
+  res.status(404).type('text/plain').send('TWA manifest not found');
 });
 
 app.get('/screenshots/:filename', (req, res) => {
   const filename = path.basename(req.params.filename || '');
   if (!filename || !/^[a-zA-Z0-9._-]+\.png$/i.test(filename)) {
-    return res.status(400).send('Invalid screenshot filename');
+    return res.status(400).type('text/plain').send('Invalid screenshot filename');
   }
   const distShot = path.join(process.cwd(), 'dist', 'screenshots', filename);
   const pubShot = path.join(process.cwd(), 'public', 'screenshots', filename);
@@ -3815,7 +4912,7 @@ app.get('/screenshots/:filename', (req, res) => {
     res.setHeader('Cache-Control', 'public, max-age=86400');
     return res.sendFile(shotPath);
   }
-  res.status(404).send('Screenshot not found');
+  res.status(404).type('text/plain').send('Screenshot not found');
 });
 
 app.get([
@@ -3827,29 +4924,23 @@ app.get([
   '/pwa-192x192.png', '/pwa-512x512.png', '/pwa-maskable-192x192.png', '/pwa-maskable-512x512.png'
 ], (req, res) => {
   const filename = path.basename(req.path);
-  let iconPath = path.join(process.cwd(), 'public', filename);
-  if (!fs.existsSync(iconPath)) {
-    iconPath = path.join(process.cwd(), 'public', 'pwa-512x512.png');
-  }
-  if (fs.existsSync(iconPath)) {
+  const iconPath = resolveStaticAsset(filename, 'pwa-512x512.png');
+  if (iconPath) {
     res.setHeader('Content-Type', filename.endsWith('.ico') ? 'image/x-icon' : 'image/png');
     res.setHeader('Cache-Control', 'public, max-age=86400');
     return res.sendFile(iconPath);
   }
-  res.status(404).send('Icon not found');
+  res.status(404).type('text/plain').send('Icon not found');
 });
 
 app.get(['/icon.svg', '/api/icon.svg', '/logo.svg', '/api/logo.svg', '/favicon.svg', '/api/favicon.svg'], (req, res) => {
-  let iconPath = path.join(process.cwd(), 'public', path.basename(req.path));
-  if (!fs.existsSync(iconPath)) {
-    iconPath = path.join(process.cwd(), 'public', 'icon.svg');
-  }
-  if (fs.existsSync(iconPath)) {
+  const iconPath = resolveStaticAsset(path.basename(req.path), 'icon.svg');
+  if (iconPath) {
     res.setHeader('Content-Type', 'image/svg+xml');
     res.setHeader('Cache-Control', 'public, max-age=86400');
     return res.sendFile(iconPath);
   }
-  res.status(404).send('Icon not found');
+  res.status(404).type('text/plain').send('Icon not found');
 });
 
   // Ensure any unmatched /api/* requests return a JSON 404 and NEVER fall through to Vite SPA index.html fallback
@@ -3860,8 +4951,21 @@ app.get(['/icon.svg', '/api/icon.svg', '/logo.svg', '/api/logo.svg', '/favicon.s
   // Global error handler for /api routes
   app.use((err: any, req: express.Request, res: express.Response, next: express.NextFunction) => {
     console.error('[API Server Error]', err);
+    if (res.headersSent || (res as any).__pfResponsePending) {
+      return next(err);
+    }
+    const rawStatus = Number(err?.statusCode ?? err?.status);
+    const status = Number.isInteger(rawStatus) && rawStatus >= 400 && rawStatus < 600 ? rawStatus : 500;
     if (req.path.startsWith('/api') || (req.originalUrl && req.originalUrl.startsWith('/api'))) {
-      return res.status(500).json({ error: safeClientError(err, 'Internal Server Error') });
+      const fallback =
+        status === 400
+          ? 'Invalid request payload.'
+          : status === 413
+            ? 'Request payload too large.'
+            : status < 500
+              ? 'Request error.'
+              : 'Internal Server Error';
+      return res.status(status).json({ error: safeClientError(err, fallback) });
     }
     next(err);
   });
@@ -3949,11 +5053,12 @@ app.get(['/icon.svg', '/api/icon.svg', '/logo.svg', '/api/logo.svg', '/favicon.s
     });
   }
 
+  let startupBackfillTimer: NodeJS.Timeout | null = null;
   activeHttpServer = app.listen(PORT, HOST, () => {
     console.log(`Server running on http://${HOST}:${PORT}`);
 
     // One-time automatic 18-month historical backfill for connected SimpleFIN instances
-    setTimeout(async () => {
+    startupBackfillTimer = setTimeout(async () => {
       try {
         const done = await db
           .select()
@@ -3971,8 +5076,53 @@ app.get(['/icon.svg', '/api/icon.svg', '/logo.svg', '/api/logo.svg', '/favicon.s
         console.warn('[SimpleFIN Backfill] Automatic startup 18-month backfill notice:', err?.message || err);
       }
     }, 8000);
+    startupBackfillTimer.unref();
   });
+
+  // Graceful shutdown: stop accepting connections, flush SQLite WAL, and exit cleanly
+  let isShuttingDown = false;
+  const gracefulShutdown = (signal: string) => {
+    if (isShuttingDown) return;
+    isShuttingDown = true;
+    console.log(`[Shutdown] Received ${signal}. Closing HTTP server and checkpointing SQLite...`);
+
+    if (startupBackfillTimer) clearTimeout(startupBackfillTimer);
+    clearInterval(hourlySyncTimer);
+    if (autoUpdateInitialTimer) clearTimeout(autoUpdateInitialTimer);
+    if (autoUpdatePollTimer) clearInterval(autoUpdatePollTimer);
+
+    const forceExitTimer = setTimeout(() => {
+      console.warn('[Shutdown] Timed out waiting for graceful shutdown; exiting.');
+      process.exit(1);
+    }, 8000);
+    forceExitTimer.unref();
+
+    const finish = async () => {
+      try {
+        await checkpointDatabase();
+      } catch (err) {
+        console.warn('[Shutdown] SQLite checkpoint error:', err);
+      } finally {
+        clearTimeout(forceExitTimer);
+        process.exit(0);
+      }
+    };
+
+    if (activeHttpServer && typeof activeHttpServer.close === 'function') {
+      activeHttpServer.close(() => {
+        void finish();
+      });
+    } else {
+      void finish();
+    }
+  };
+
+  process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
+  process.on('SIGINT', () => gracefulShutdown('SIGINT'));
 }
 
-startServer();
+startServer().catch((err) => {
+  console.error('[Fatal Startup Error] Server failed to start:', err);
+  process.exit(1);
+});
 

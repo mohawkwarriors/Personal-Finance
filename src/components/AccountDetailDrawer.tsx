@@ -1,4 +1,5 @@
 import React, { useMemo, useState, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   X,
@@ -18,10 +19,12 @@ import { CurrencyDisplay } from './CurrencyDisplay';
 import { useModalBehavior } from '../hooks/useModalBehavior';
 import { useScrollEdgeMask } from '../hooks/useScrollEdgeMask';
 import { SPRING_SHEET, BACKDROP_ENTER, EXIT_FAST } from '../lib/motionConfig';
+import { getAccountCategory, type AccountClassificationMap } from '../lib/accountClassification';
 
 interface AccountDetailDrawerProps {
   account: any | null;
   transactions: any[];
+  classifications?: Record<string, string>;
   colorMode: 'dark' | 'light';
   onClose: () => void;
   onNavigateTab: (tab: AppTabId) => void;
@@ -65,6 +68,7 @@ function formatCategoryLabel(category?: string): string {
 export const AccountDetailDrawer: React.FC<AccountDetailDrawerProps> = ({
   account,
   transactions,
+  classifications,
   onClose,
   onNavigateTab,
 }) => {
@@ -128,7 +132,9 @@ export const AccountDetailDrawer: React.FC<AccountDetailDrawerProps> = ({
   }, [accountTransactions]);
 
   const balance = Number(account?.balance ?? 0);
-  const cat = account?.category || '';
+  const cat =
+    account?.category ||
+    (account ? getAccountCategory(account, classifications as AccountClassificationMap | undefined) : '');
 
   const CategoryIcon =
     cat === 'cash'
@@ -139,7 +145,9 @@ export const AccountDetailDrawer: React.FC<AccountDetailDrawerProps> = ({
           ? CreditCard
           : Landmark;
 
-  return (
+  if (typeof document === 'undefined') return null;
+
+  return createPortal(
     <AnimatePresence>
       {account && (
         <motion.div
@@ -147,7 +155,9 @@ export const AccountDetailDrawer: React.FC<AccountDetailDrawerProps> = ({
           initial={{ opacity: 0 }}
           animate={{ opacity: 1, transition: BACKDROP_ENTER }}
           exit={{ opacity: 0, transition: EXIT_FAST }}
-          onClick={onClose}
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) onClose();
+          }}
           className="fixed inset-0 z-[95] bg-black/55 backdrop-blur-xs flex items-end md:items-stretch justify-end"
           role="dialog"
           aria-modal="true"
@@ -157,7 +167,7 @@ export const AccountDetailDrawer: React.FC<AccountDetailDrawerProps> = ({
             initial={isMobileViewport ? { y: '100%', opacity: 0.9 } : { x: '100%', opacity: 0.9 }}
             animate={{ x: 0, y: 0, opacity: 1, transition: SPRING_SHEET }}
             exit={isMobileViewport ? { y: '100%', opacity: 0.9, transition: EXIT_FAST } : { x: '100%', opacity: 0.9, transition: EXIT_FAST }}
-            onClick={(e) => e.stopPropagation()}
+            onMouseDown={(e) => e.stopPropagation()}
             className="w-full md:max-w-md h-[86vh] md:h-full rounded-t-[var(--pf-radius-card)] md:rounded-none md:rounded-l-[var(--pf-radius-card)] border-t md:border-t-0 md:border-l border-[var(--pf-border-strong)] bg-[var(--pf-surface)] text-[var(--pf-ink)] flex flex-col overflow-hidden shadow-2xl"
           >
             {/* Mobile Drag Handle */}
@@ -167,7 +177,7 @@ export const AccountDetailDrawer: React.FC<AccountDetailDrawerProps> = ({
             <div className="px-5 pt-4 pb-4 border-b border-[var(--pf-border)] shrink-0">
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-9 h-9 rounded-[6px] border border-[var(--pf-border)] bg-[var(--pf-surface-alt)] text-[var(--pf-accent-ink)] flex items-center justify-center shrink-0">
+                  <div className="w-9 h-9 rounded-full border border-[var(--pf-border)] bg-[var(--pf-surface-alt)] text-[var(--pf-accent-ink)] flex items-center justify-center shrink-0">
                     <CategoryIcon className="w-4 h-4" />
                   </div>
                   <div className="min-w-0">
@@ -190,7 +200,7 @@ export const AccountDetailDrawer: React.FC<AccountDetailDrawerProps> = ({
                 <button
                   type="button"
                   onClick={onClose}
-                  className="pf-pressable p-2 min-h-[44px] min-w-[44px] md:min-h-0 md:min-w-0 flex items-center justify-center rounded-[6px] text-[var(--pf-ink-muted)] hover:bg-[var(--pf-surface-alt)] hover:text-[var(--pf-ink)] transition-colors cursor-pointer shrink-0"
+                  className="pf-pressable p-2 min-h-[44px] min-w-[44px] md:min-h-0 md:min-w-0 flex items-center justify-center rounded-[var(--pf-radius-btn)] text-[var(--pf-ink-muted)] hover:bg-[var(--pf-surface-alt)] hover:text-[var(--pf-ink)] transition-colors cursor-pointer shrink-0"
                   aria-label="Close account details"
                 >
                   <X className="w-4 h-4" />
@@ -219,7 +229,7 @@ export const AccountDetailDrawer: React.FC<AccountDetailDrawerProps> = ({
                     onNavigateTab(getTabForCategory(cat));
                     onClose();
                   }}
-                  className="pf-pressable inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[6px] text-xs font-medium border border-[var(--pf-border)] bg-[var(--pf-surface-alt)] hover:border-[var(--pf-border-strong)] text-[var(--pf-ink)] transition-colors cursor-pointer shrink-0"
+                  className="pf-pressable inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[var(--pf-radius-btn)] text-xs font-medium border border-[var(--pf-border)] bg-[var(--pf-surface-alt)] hover:border-[var(--pf-border-strong)] text-[var(--pf-ink)] transition-colors cursor-pointer shrink-0"
                 >
                   <span>Open Tab</span>
                   <ExternalLink className="w-3 h-3" />
@@ -227,7 +237,7 @@ export const AccountDetailDrawer: React.FC<AccountDetailDrawerProps> = ({
               </div>
 
               {/* Quick Activity Strip */}
-              <div className="grid grid-cols-3 gap-2 mt-4 p-2.5 rounded-[8px] border border-[var(--pf-border)] bg-[var(--pf-surface-alt)]">
+              <div className="grid grid-cols-3 gap-2 mt-4 p-2.5 rounded-[var(--pf-radius-sm)] border border-[var(--pf-border)] bg-[var(--pf-surface-alt)]">
                 <div>
                   <span className="text-[10px] text-[var(--pf-ink-muted)] block">Inflows</span>
                   <span className="text-xs font-semibold tabular-nums text-[var(--pf-pos-ink)] kpi-value">
@@ -251,7 +261,7 @@ export const AccountDetailDrawer: React.FC<AccountDetailDrawerProps> = ({
 
             {/* Search Filter */}
             <div className="px-5 py-3 border-b border-[var(--pf-border)] shrink-0">
-              <div className="flex items-center gap-2 px-3 py-2 rounded-[6px] border border-[var(--pf-border)] bg-[var(--pf-surface-alt)]">
+              <div className="flex items-center gap-2 px-3 py-2 rounded-[var(--pf-radius-btn)] border border-[var(--pf-border)] bg-[var(--pf-surface-alt)]">
                 <Search className="w-3.5 h-3.5 text-[var(--pf-ink-muted)] shrink-0" />
                 <input
                   type="text"
@@ -266,7 +276,7 @@ export const AccountDetailDrawer: React.FC<AccountDetailDrawerProps> = ({
                     type="button"
                     aria-label="Clear transaction filter"
                     onClick={() => setSearchQuery('')}
-                    className="text-[var(--pf-ink-muted)] hover:text-[var(--pf-ink)] cursor-pointer"
+                    className="p-1.5 -mr-1 rounded text-[var(--pf-ink-muted)] hover:text-[var(--pf-ink)] cursor-pointer"
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>
@@ -288,11 +298,13 @@ export const AccountDetailDrawer: React.FC<AccountDetailDrawerProps> = ({
               ) : (
                 filteredTransactions.map((tx, idx) => {
                   const amt = Number(tx.amount) || 0;
-                  const isPositive = amt > 0;
+                  const roundedAmt = Math.round(amt * 100) / 100;
+                  const isZero = roundedAmt === 0;
+                  const isPositive = roundedAmt > 0;
                   return (
                     <div
                       key={tx.id || `${tx.date}_${idx}`}
-                      className="flex items-center justify-between gap-3 px-3 py-2.5 rounded-[8px] border border-[var(--pf-border)] bg-[var(--pf-surface-alt)]/55 hover:bg-[var(--pf-surface-alt)] transition-colors"
+                      className="flex items-center justify-between gap-3 px-3 py-2.5 rounded-[var(--pf-radius-sm)] border border-[var(--pf-border)] bg-[var(--pf-surface-alt)]/55 hover:bg-[var(--pf-surface-alt)] transition-colors"
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
                         <div
@@ -331,8 +343,8 @@ export const AccountDetailDrawer: React.FC<AccountDetailDrawerProps> = ({
                           isPositive ? 'text-[var(--pf-pos-ink)]' : 'text-[var(--pf-ink)]'
                         )}
                       >
-                        {isPositive ? '+' : '-'}$
-                        {Math.abs(amt).toLocaleString('en-US', {
+                        {isZero ? '' : isPositive ? '+' : '-'}$
+                        {Math.abs(isZero ? 0 : amt).toLocaleString('en-US', {
                           minimumFractionDigits: 2,
                           maximumFractionDigits: 2,
                         })}
@@ -345,6 +357,7 @@ export const AccountDetailDrawer: React.FC<AccountDetailDrawerProps> = ({
           </motion.aside>
         </motion.div>
       )}
-    </AnimatePresence>
+    </AnimatePresence>,
+    document.body
   );
 };

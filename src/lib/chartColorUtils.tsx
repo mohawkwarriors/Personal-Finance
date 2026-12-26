@@ -205,7 +205,7 @@ export const ChartColorPicker: React.FC<ChartColorPickerProps> = ({
         setIsOpen(false);
       }
     };
-    const handlePointerDown = (e: MouseEvent) => {
+    const handlePointerDown = (e: PointerEvent) => {
       const target = e.target as Node | null;
       if (
         popoverRef.current?.contains(target) ||
@@ -222,12 +222,12 @@ export const ChartColorPicker: React.FC<ChartColorPickerProps> = ({
       setIsOpen(false);
     };
     window.addEventListener('keydown', handleKey, true);
-    window.addEventListener('mousedown', handlePointerDown, true);
+    window.addEventListener('pointerdown', handlePointerDown, true);
     window.addEventListener('resize', handleDismiss);
     window.addEventListener('scroll', handleScroll, true);
     return () => {
       window.removeEventListener('keydown', handleKey, true);
-      window.removeEventListener('mousedown', handlePointerDown, true);
+      window.removeEventListener('pointerdown', handlePointerDown, true);
       window.removeEventListener('resize', handleDismiss);
       window.removeEventListener('scroll', handleScroll, true);
     };

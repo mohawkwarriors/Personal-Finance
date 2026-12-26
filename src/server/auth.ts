@@ -14,12 +14,15 @@ import { authSessions, webauthnCredentials } from '../db/schema';
 import {
   createRateLimiter,
   getEncryptionKeyStatus,
+  isLoopbackAddress,
   isPlaceholderSecret,
 } from './security';
+import { recordAuditEvent } from './audit';
 
 const SESSION_COOKIE_NAME = 'pf_session';
 const CSRF_COOKIE_NAME = 'pf_csrf';
 const CHALLENGE_TTL_MS = 5 * 60 * 1000; // 5 minutes
+const MAX_PENDING_CHALLENGES = 200;
 const SCRYPT_PARAMS = { N: 16384, r: 8, p: 1 } as const;
 
 // Static PWA asset aliases under /api that must remain reachable on the lock screen
@@ -54,6 +57,26 @@ interface PendingChallenge {
 const pendingRegisterChallenges = new Map<string, PendingChallenge>();
 const pendingLoginChallenges = new Map<string, PendingChallenge>();
 
+function setPendingChallenge(
+  map: Map<string, PendingChallenge>,
+  key: string,
+  value: PendingChallenge
+) {
+  const now = Date.now();
+  if (map.size >= MAX_PENDING_CHALLENGES) {
+    for (const [k, v] of map.entries()) {
+      if (v.expiresAt <= now) map.delete(k);
+      if (map.size < MAX_PENDING_CHALLENGES) break;
+    }
+    while (map.size >= MAX_PENDING_CHALLENGES) {
+      const oldestKey = map.keys().next().value;
+      if (oldestKey === undefined) break;
+      map.delete(oldestKey);
+    }
+  }
+  map.set(key, value);
+}
+
 const challengeSweeper = setInterval(() => {
   const now = Date.now();
   for (const [k, v] of pendingRegisterChallenges.entries()) {
@@ -70,6 +93,58 @@ let cachedPlaintextPasswordRaw: string | null = null;
 let cachedPlaintextSalt: Buffer | null = null;
 let cachedPlaintextDigest: Buffer | null = null;
 
+function scryptAsync(password: string, salt: Buffer, keylen: number): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    crypto.scrypt(password, salt, keylen, SCRYPT_PARAMS, (err, derivedKey) => {
+      if (err) return reject(err);
+      resolve(derivedKey);
+    });
+  });
+}
+
+/**
+ * Strictly parses an `APP_MASTER_PASSWORD_HASH` value in `scrypt:<salt_hex>:<hash_hex>`
+ * (or legacy `scrypt$<salt_hex>$<hash_hex>`) format.
+ * Enforces even-length hex with salt >= 16 hex chars (>= 8B) and hash >= 64 hex chars (>= 32B)
+ * so empty/short buffers can never trigger a zero-length timingSafeEqual bypass.
+ */
+export function parseScryptPasswordHash(raw: string | undefined | null): {
+  salt: Buffer;
+  expected: Buffer;
+} | null {
+  const trimmed = (raw || '').trim();
+  if (!trimmed) return null;
+  const match =
+    /^scrypt:([0-9a-f]+):([0-9a-f]+)$/i.exec(trimmed) ||
+    /^scrypt\$([0-9a-f]+)\$([0-9a-f]+)$/i.exec(trimmed);
+  if (!match) return null;
+
+  const [, saltHex, hashHex] = match;
+  if (
+    saltHex.length < 16 ||
+    saltHex.length > 256 ||
+    saltHex.length % 2 !== 0 ||
+    hashHex.length < 64 ||
+    hashHex.length > 256 ||
+    hashHex.length % 2 !== 0
+  ) {
+    return null;
+  }
+
+  const salt = Buffer.from(saltHex, 'hex');
+  const expected = Buffer.from(hashHex, 'hex');
+  if (
+    salt.length < 8 ||
+    expected.length < 32 ||
+    salt.length * 2 !== saltHex.length ||
+    expected.length * 2 !== hashHex.length
+  ) {
+    return null;
+  }
+
+  return { salt, expected };
+}
+
 function getSessionTtlMs(): number {
   const rawHours = Number(process.env.SESSION_TTL_HOURS || 12);
   const clampedHours = Number.isFinite(rawHours) ? Math.min(720, Math.max(1, rawHours)) : 12;
@@ -77,8 +152,7 @@ function getSessionTtlMs(): number {
 }
 
 export function isMasterPasswordConfigured(): boolean {
-  const hash = (process.env.APP_MASTER_PASSWORD_HASH || '').trim();
-  if (hash && /^scrypt:[0-9a-f]+:[0-9a-f]+$/i.test(hash)) return true;
+  if (parseScryptPasswordHash(process.env.APP_MASTER_PASSWORD_HASH)) return true;
   const plain = (process.env.APP_MASTER_PASSWORD || '').trim();
   return Boolean(plain && !isPlaceholderSecret(plain) && plain.length >= 8);
 }
@@ -98,13 +172,12 @@ export function isAuthSetupRequired(): boolean {
 export function verifyMasterPassword(candidate: string): boolean {
   if (typeof candidate !== 'string' || !candidate) return false;
 
-  const preHashed = (process.env.APP_MASTER_PASSWORD_HASH || '').trim();
-  if (preHashed && /^scrypt:[0-9a-f]+:[0-9a-f]+$/i.test(preHashed)) {
-    const [, saltHex, hashHex] = preHashed.split(':');
-    const salt = Buffer.from(saltHex, 'hex');
-    const expected = Buffer.from(hashHex, 'hex');
-    const actual = crypto.scryptSync(candidate, salt, expected.length, SCRYPT_PARAMS);
-    return actual.length === expected.length && crypto.timingSafeEqual(actual, expected);
+  const rawPreHashed = (process.env.APP_MASTER_PASSWORD_HASH || '').trim();
+  if (rawPreHashed) {
+    const parsed = parseScryptPasswordHash(rawPreHashed);
+    if (!parsed) return false;
+    const actual = crypto.scryptSync(candidate, parsed.salt, parsed.expected.length, SCRYPT_PARAMS);
+    return actual.length === parsed.expected.length && crypto.timingSafeEqual(actual, parsed.expected);
   }
 
   const configured = (process.env.APP_MASTER_PASSWORD || '').trim();
@@ -117,6 +190,32 @@ export function verifyMasterPassword(candidate: string): boolean {
   }
 
   const actual = crypto.scryptSync(candidate, cachedPlaintextSalt, 32, SCRYPT_PARAMS);
+  return crypto.timingSafeEqual(actual, cachedPlaintextDigest);
+}
+
+export async function verifyMasterPasswordAsync(candidate: string): Promise<boolean> {
+  if (typeof candidate !== 'string' || !candidate) return false;
+
+  const rawPreHashed = (process.env.APP_MASTER_PASSWORD_HASH || '').trim();
+  if (rawPreHashed) {
+    const parsed = parseScryptPasswordHash(rawPreHashed);
+    if (!parsed) return false;
+    const actual = await scryptAsync(candidate, parsed.salt, parsed.expected.length);
+    return actual.length === parsed.expected.length && crypto.timingSafeEqual(actual, parsed.expected);
+  }
+
+  const configured = (process.env.APP_MASTER_PASSWORD || '').trim();
+  if (!configured || isPlaceholderSecret(configured) || configured.length < 8) return false;
+
+  if (cachedPlaintextPasswordRaw !== configured || !cachedPlaintextSalt || !cachedPlaintextDigest) {
+    const salt = crypto.randomBytes(16);
+    const digest = await scryptAsync(configured, salt, 32);
+    cachedPlaintextSalt = salt;
+    cachedPlaintextDigest = digest;
+    cachedPlaintextPasswordRaw = configured;
+  }
+
+  const actual = await scryptAsync(candidate, cachedPlaintextSalt, 32);
   return crypto.timingSafeEqual(actual, cachedPlaintextDigest);
 }
 
@@ -148,8 +247,32 @@ function timingSafeEqualStrings(a: string, b: string): boolean {
   return crypto.timingSafeEqual(ha, hb);
 }
 
+function isFromLoopbackProxy(req: Request): boolean {
+  return isLoopbackAddress(req.socket?.remoteAddress);
+}
+
+function getTrustedHostHeader(req: Request): string {
+  const raw = isFromLoopbackProxy(req)
+    ? req.get('x-forwarded-host') || req.get('host') || ''
+    : req.get('host') || '';
+  return String(raw).split(',')[0].trim();
+}
+
+function getConfiguredAppUrl(): URL | null {
+  const raw = (process.env.APP_URL || '').trim();
+  if (!raw) return null;
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      return parsed;
+    }
+  } catch {}
+  return null;
+}
+
 function isRequestHttps(req: Request): boolean {
   if (req.secure) return true;
+  if (!isFromLoopbackProxy(req)) return false;
   const xfProto = String(req.get('x-forwarded-proto') || '').split(',')[0].trim().toLowerCase();
   return xfProto === 'https';
 }
@@ -199,11 +322,12 @@ function getAllowedTailscaleUsers(): Set<string> {
 }
 
 export function getTailscaleUser(req: Request): string | null {
+  if (!isFromLoopbackProxy(req)) return null;
   const header = (req.get('tailscale-user-login') || '').trim().toLowerCase();
   return header || null;
 }
 
-function checkTailscaleUserAllowed(req: Request): { allowed: boolean; user: string | null; reason?: string } {
+export function checkTailscaleUserAllowed(req: Request): { allowed: boolean; user: string | null; reason?: string } {
   const user = getTailscaleUser(req);
   const allowedUsers = getAllowedTailscaleUsers();
   const requireTailscaleHeader = process.env.REQUIRE_TAILSCALE_USER === 'true';
@@ -211,13 +335,29 @@ function checkTailscaleUserAllowed(req: Request): { allowed: boolean; user: stri
   if (requireTailscaleHeader && !user) {
     return { allowed: false, user: null, reason: 'Access requires Tailscale Serve authentication.' };
   }
-  if (allowedUsers.size > 0 && user && !allowedUsers.has(user)) {
-    return { allowed: false, user, reason: 'This Tailscale user is not authorized to access Personal Finance.' };
-  }
-  if (allowedUsers.size > 0 && requireTailscaleHeader && (!user || !allowedUsers.has(user))) {
-    return { allowed: false, user, reason: 'This Tailscale user is not authorized to access Personal Finance.' };
+  if (allowedUsers.size > 0) {
+    if (user && !allowedUsers.has(user)) {
+      return { allowed: false, user, reason: 'This Tailscale user is not authorized to access Personal Finance.' };
+    }
+    if (!user && (requireTailscaleHeader || isAuthEnforced())) {
+      return {
+        allowed: false,
+        user: null,
+        reason: 'Access requires an authorized Tailscale Serve login.',
+      };
+    }
   }
   return { allowed: true, user };
+}
+
+function parseHostnameFromHostHeader(hostHeader: string): string {
+  const trimmed = hostHeader.trim();
+  if (!trimmed) return '';
+  if (trimmed.startsWith('[')) {
+    const closeIdx = trimmed.indexOf(']');
+    return closeIdx > 0 ? trimmed.slice(1, closeIdx).toLowerCase() : '';
+  }
+  return trimmed.replace(/:\d+$/, '').toLowerCase();
 }
 
 function resolveWebAuthnContext(req: Request): {
@@ -227,8 +367,11 @@ function resolveWebAuthnContext(req: Request): {
   reason?: string;
 } {
   const configuredRpId = (process.env.WEBAUTHN_RP_ID || '').trim().toLowerCase();
-  const rawHostHeader = String(req.get('x-forwarded-host') || req.get('host') || '').split(',')[0].trim();
-  const hostname = configuredRpId || rawHostHeader.replace(/:\d+$/, '').toLowerCase();
+  const configuredAppUrl = getConfiguredAppUrl();
+  const rawHostHeader = getTrustedHostHeader(req);
+  const requestHostname = parseHostnameFromHostHeader(rawHostHeader);
+  const appUrlHostname = configuredAppUrl ? configuredAppUrl.hostname.toLowerCase() : '';
+  const hostname = configuredRpId || appUrlHostname || requestHostname;
 
   if (!hostname || net.isIP(hostname) !== 0) {
     return {
@@ -240,7 +383,8 @@ function resolveWebAuthnContext(req: Request): {
     };
   }
 
-  const https = isRequestHttps(req);
+  const appUrlMatchesRp = Boolean(configuredAppUrl && appUrlHostname === hostname);
+  const https = isRequestHttps(req) || Boolean(appUrlMatchesRp && configuredAppUrl?.protocol === 'https:');
   const isLocalhost = hostname === 'localhost' || hostname.endsWith('.localhost');
   if (!https && !isLocalhost) {
     return {
@@ -252,19 +396,39 @@ function resolveWebAuthnContext(req: Request): {
   }
 
   const protocol = https ? 'https' : 'http';
-  const reqOriginHeader = (req.get('origin') || '').trim();
-  let origin = `${protocol}://${rawHostHeader || hostname}`;
+  let origin =
+    appUrlMatchesRp && configuredAppUrl
+      ? configuredAppUrl.origin
+      : `${protocol}://${rawHostHeader || hostname}`;
 
-  if (reqOriginHeader) {
+  const reqOriginHeader = (req.get('origin') || '').trim();
+  if (reqOriginHeader && !appUrlMatchesRp) {
     try {
       const parsedOrigin = new URL(reqOriginHeader);
-      if (parsedOrigin.hostname.toLowerCase() === hostname) {
+      if (
+        parsedOrigin.hostname.toLowerCase() === hostname &&
+        parsedOrigin.protocol === `${protocol}:`
+      ) {
         origin = parsedOrigin.origin;
       }
     } catch {}
   }
 
   return { supported: true, rpID: hostname, origin };
+}
+
+function parseStoredTransports(raw: string | null | undefined): AuthenticatorTransportFuture[] | undefined {
+  if (!raw) return undefined;
+  try {
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed)) {
+      const valid = parsed.filter(
+        (t): t is AuthenticatorTransportFuture => typeof t === 'string' && t.length > 0
+      );
+      return valid.length > 0 ? valid : undefined;
+    }
+  } catch {}
+  return undefined;
 }
 
 function defaultDeviceNameFromUa(uaRaw: string | undefined): string {
@@ -305,7 +469,7 @@ async function createSession(req: Request, res: Response, authMethod: 'password'
   return { tokenHash, csrfToken, expiresAt: now + ttlMs };
 }
 
-async function resolveActiveSession(req: Request) {
+async function resolveActiveSession(req: Request, res?: Response) {
   const cookies = parseCookies(req.headers.cookie);
   const rawToken = cookies[SESSION_COOKIE_NAME];
   if (!rawToken || rawToken.length < 32) return null;
@@ -321,13 +485,19 @@ async function resolveActiveSession(req: Request) {
     return null;
   }
 
-  // Sliding refresh if > 5 minutes since last seen
+  // Sliding refresh if > 5 minutes since last seen (extend both DB expiry and browser cookies)
   if (now - session.lastSeenAt > 5 * 60 * 1000) {
-    const nextExpires = now + getSessionTtlMs();
+    const ttlMs = getSessionTtlMs();
+    const nextExpires = now + ttlMs;
+    session.lastSeenAt = now;
+    session.expiresAt = nextExpires;
     db.update(authSessions)
       .set({ lastSeenAt: now, expiresAt: nextExpires })
       .where(eq(authSessions.tokenHash, tokenHash))
       .catch(() => {});
+    if (res && !res.headersSent) {
+      setAuthCookies(req, res, rawToken, session.csrfToken, ttlMs);
+    }
   }
 
   return session;
@@ -343,11 +513,10 @@ function validateSameOriginRequest(req: Request): boolean {
   if (origin) {
     try {
       const parsedOrigin = new URL(origin);
-      const reqHost = String(req.get('x-forwarded-host') || req.get('host') || '').split(',')[0].trim().toLowerCase();
+      const reqHost = getTrustedHostHeader(req).toLowerCase();
       if (reqHost && parsedOrigin.host.toLowerCase() !== reqHost) {
-        const appUrl = (process.env.APP_URL || '').trim();
-        if (!appUrl) return false;
-        const parsedApp = new URL(appUrl);
+        const parsedApp = getConfiguredAppUrl();
+        if (!parsedApp) return false;
         if (parsedOrigin.origin.toLowerCase() !== parsedApp.origin.toLowerCase()) {
           return false;
         }
@@ -406,8 +575,8 @@ export function registerAuthMiddlewareAndRoutes(app: Express) {
         });
       }
 
-      // 6. Verify active session cookie
-      const session = await resolveActiveSession(req);
+      // 6. Verify active session cookie (and slide cookie expiry forward on active usage)
+      const session = await resolveActiveSession(req, res);
       if (!session) {
         return res.status(401).json({ error: 'Authentication required.', authRequired: true });
       }
@@ -455,7 +624,7 @@ export function registerAuthMiddlewareAndRoutes(app: Express) {
         });
       }
 
-      const session = setupRequired ? null : await resolveActiveSession(req);
+      const session = setupRequired ? null : await resolveActiveSession(req, res);
       return res.json({
         authRequired: true,
         configured,
@@ -490,11 +659,13 @@ export function registerAuthMiddlewareAndRoutes(app: Express) {
       }
 
       const password = typeof req.body?.password === 'string' ? req.body.password : '';
-      if (!verifyMasterPassword(password)) {
+      if (!(await verifyMasterPasswordAsync(password))) {
+        void recordAuditEvent('auth.login.failure', req, { method: 'password' });
         return res.status(401).json({ error: 'Incorrect master password.' });
       }
 
       const session = await createSession(req, res, 'password');
+      void recordAuditEvent('auth.login.success', req, { method: 'password' });
       return res.json({
         authenticated: true,
         authMethod: 'password',
@@ -514,6 +685,7 @@ export function registerAuthMiddlewareAndRoutes(app: Express) {
       if (session?.tokenHash) {
         await db.delete(authSessions).where(eq(authSessions.tokenHash, session.tokenHash));
       }
+      void recordAuditEvent('auth.logout', req);
       clearAuthCookies(req, res);
       return res.json({ success: true, authenticated: false });
     } catch (err) {
@@ -526,6 +698,7 @@ export function registerAuthMiddlewareAndRoutes(app: Express) {
   app.post('/api/auth/logout-all', async (req, res) => {
     try {
       await db.delete(authSessions);
+      void recordAuditEvent('auth.logout_all', req);
       clearAuthCookies(req, res);
       return res.json({ success: true, authenticated: false });
     } catch (err) {
@@ -552,7 +725,7 @@ export function registerAuthMiddlewareAndRoutes(app: Express) {
         attestationType: 'none',
         excludeCredentials: existingCreds.map((c) => ({
           id: c.id,
-          transports: c.transports ? (JSON.parse(c.transports) as AuthenticatorTransportFuture[]) : undefined,
+          transports: parseStoredTransports(c.transports),
         })),
         authenticatorSelection: {
           authenticatorAttachment: 'platform',
@@ -563,7 +736,7 @@ export function registerAuthMiddlewareAndRoutes(app: Express) {
 
       const challengeId = crypto.randomBytes(24).toString('hex');
       const session = (req as any).authSession;
-      pendingRegisterChallenges.set(challengeId, {
+      setPendingChallenge(pendingRegisterChallenges, challengeId, {
         challenge: options.challenge,
         rpID: ctx.rpID,
         origin: ctx.origin,
@@ -592,7 +765,7 @@ export function registerAuthMiddlewareAndRoutes(app: Express) {
       }
 
       const session = (req as any).authSession;
-      if (pending.sessionTokenHash && session?.tokenHash && pending.sessionTokenHash !== session.tokenHash) {
+      if (pending.sessionTokenHash && pending.sessionTokenHash !== session?.tokenHash) {
         return res.status(403).json({ error: 'Session mismatch for passkey registration.' });
       }
 
@@ -642,6 +815,7 @@ export function registerAuthMiddlewareAndRoutes(app: Express) {
           },
         });
 
+      void recordAuditEvent('passkey.register', req, { deviceName, deviceType: credentialDeviceType });
       return res.json({
         verified: true,
         passkey: {
@@ -684,12 +858,12 @@ export function registerAuthMiddlewareAndRoutes(app: Express) {
         userVerification: 'required',
         allowCredentials: creds.map((c) => ({
           id: c.id,
-          transports: c.transports ? (JSON.parse(c.transports) as AuthenticatorTransportFuture[]) : undefined,
+          transports: parseStoredTransports(c.transports),
         })),
       });
 
       const challengeId = crypto.randomBytes(24).toString('hex');
-      pendingLoginChallenges.set(challengeId, {
+      setPendingChallenge(pendingLoginChallenges, challengeId, {
         challenge: options.challenge,
         rpID: ctx.rpID,
         origin: ctx.origin,
@@ -740,13 +914,12 @@ export function registerAuthMiddlewareAndRoutes(app: Express) {
           id: stored.id,
           publicKey: new Uint8Array(Buffer.from(stored.publicKey, 'base64url')),
           counter: stored.counter,
-          transports: stored.transports
-            ? (JSON.parse(stored.transports) as AuthenticatorTransportFuture[])
-            : undefined,
+          transports: parseStoredTransports(stored.transports),
         },
       });
 
       if (!verification.verified) {
+        void recordAuditEvent('passkey.login.failure', req, { credentialId: stored.id });
         return res.status(401).json({ error: 'Biometric verification failed.' });
       }
 
@@ -760,6 +933,7 @@ export function registerAuthMiddlewareAndRoutes(app: Express) {
         .where(eq(webauthnCredentials.id, stored.id));
 
       const session = await createSession(req, res, 'passkey');
+      void recordAuditEvent('passkey.login.success', req, { credentialId: stored.id, name: stored.name });
       return res.json({
         authenticated: true,
         authMethod: 'passkey',
@@ -768,6 +942,7 @@ export function registerAuthMiddlewareAndRoutes(app: Express) {
       });
     } catch (err) {
       console.error('[WebAuthn Login Verify Error]', err);
+      void recordAuditEvent('passkey.login.failure', req, { reason: 'verify_exception' });
       return res.status(401).json({ error: 'Biometric authentication failed.' });
     }
   });
@@ -794,9 +969,10 @@ export function registerAuthMiddlewareAndRoutes(app: Express) {
 
   app.delete('/api/auth/passkeys/:id', async (req, res) => {
     try {
-      const id = decodeURIComponent(req.params.id || '').trim();
+      const id = String(req.params.id || '').trim();
       if (!id) return res.status(400).json({ error: 'Passkey ID is required.' });
       await db.delete(webauthnCredentials).where(eq(webauthnCredentials.id, id));
+      void recordAuditEvent('passkey.revoke', req, { credentialId: id });
       return res.json({ success: true });
     } catch (err) {
       console.error('[WebAuthn Delete Error]', err);

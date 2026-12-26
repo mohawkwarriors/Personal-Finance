@@ -208,7 +208,7 @@ export const DynamicAccountCard: React.FC<DynamicAccountCardProps> = React.memo(
           {accountTxs.length > 0 ? (
             <div>
               <span className="text-[10px] uppercase tracking-wider font-medium text-[var(--pf-ink-muted)] block mb-1">Recent Activity</span>
-              <div className="divide-y divide-white/[0.05]">
+              <div className="divide-y divide-[var(--pf-border)]">
                 {accountTxs.slice(0, isH4 ? 6 : isH3 ? 4 : 2).map((tx) => (
                   <div key={tx.id} className="flex items-center justify-between text-[var(--pf-ink-sec)] py-1.5 first:pt-0.5 hover:text-[var(--pf-ink)] transition-colors">
                     <div className="min-w-0 pr-2">
@@ -219,7 +219,7 @@ export const DynamicAccountCard: React.FC<DynamicAccountCardProps> = React.memo(
                       "text-sm md:text-xs font-semibold tabular-nums shrink-0",
                       tx.amount > 0 ? "text-[var(--pf-pos-ink)]" : "text-[var(--pf-ink)]"
                     )}>
-                      {tx.amount > 0 ? '+' : ''}${Math.abs(tx.amount).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      {tx.amount > 0 ? '+' : tx.amount < 0 ? '-' : ''}${Math.abs(tx.amount).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                     </span>
                   </div>
                 ))}

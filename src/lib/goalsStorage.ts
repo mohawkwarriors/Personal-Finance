@@ -17,6 +17,7 @@ import {
   LiveBaselineSnapshot,
   LongTermTarget,
   PlanAssumptions,
+  SavedGoalScenario,
   WhatIfOverrides,
 } from '../types/goals';
 
@@ -373,6 +374,59 @@ export function sanitizeGoalsPlan(raw: any): GoalsPlanState {
         .sort((x: LifeEvent, y: LifeEvent) => x.effectiveMonth.localeCompare(y.effectiveMonth))
     : [];
 
+function sanitizeSavedScenarios(raw: unknown): SavedGoalScenario[] | undefined {
+  if (!Array.isArray(raw) || raw.length === 0) return undefined;
+  const validPresets = new Set(['conservative', 'baseline', 'stretch']);
+  const out: SavedGoalScenario[] = [];
+  for (let i = 0; i < raw.length && out.length < 3; i++) {
+    const s = raw[i];
+    if (!s || typeof s !== 'object') continue;
+    const name = String((s as any).name || '').trim().slice(0, 40);
+    if (!name) continue;
+    const sa = (s as any).assumptions && typeof (s as any).assumptions === 'object' ? (s as any).assumptions : {};
+    const sw = (s as any).whatIf && typeof (s as any).whatIf === 'object' ? (s as any).whatIf : {};
+    const sm = (s as any).summary && typeof (s as any).summary === 'object' ? (s as any).summary : {};
+    const preset = validPresets.has(sw.preset) ? sw.preset : 'baseline';
+    out.push({
+      id: String((s as any).id || `scen_${i}_${Date.now()}`),
+      name,
+      savedAt: Number.isFinite(Number((s as any).savedAt)) ? Number((s as any).savedAt) : Date.now(),
+      assumptions: {
+        cashYieldPct: clampFinite(sa.cashYieldPct, 0, 15, DEFAULT_PLAN_ASSUMPTIONS.cashYieldPct),
+        taxableReturnPct: clampFinite(sa.taxableReturnPct, -5, 20, DEFAULT_PLAN_ASSUMPTIONS.taxableReturnPct),
+        retirementReturnPct: clampFinite(sa.retirementReturnPct, -5, 20, DEFAULT_PLAN_ASSUMPTIONS.retirementReturnPct),
+        inflationRatePct: clampFinite(sa.inflationRatePct, 0, 12, DEFAULT_PLAN_ASSUMPTIONS.inflationRatePct),
+        emergencyReserveMonths: clampFinite(sa.emergencyReserveMonths, 0, 36, DEFAULT_PLAN_ASSUMPTIONS.emergencyReserveMonths),
+        surplusToTaxablePct: clampFinite(sa.surplusToTaxablePct, 0, 100, DEFAULT_PLAN_ASSUMPTIONS.surplusToTaxablePct),
+        taxableLiquidationTaxPct: clampFinite(sa.taxableLiquidationTaxPct, 0, 40, DEFAULT_PLAN_ASSUMPTIONS.taxableLiquidationTaxPct),
+        liquidCashOverride: nullableFinite(sa.liquidCashOverride, 0, 500_000_000),
+        taxableInvestmentsOverride: nullableFinite(sa.taxableInvestmentsOverride, 0, 500_000_000),
+        retirementBalanceOverride: nullableFinite(sa.retirementBalanceOverride, 0, 500_000_000),
+        monthlySpendingOverride: nullableFinite(sa.monthlySpendingOverride, 0, 5_000_000),
+        monthlyRetirementContributionOverride: nullableFinite(sa.monthlyRetirementContributionOverride, 0, 500_000),
+        rentalNetCashflowOverride: nullableFinite(sa.rentalNetCashflowOverride, -500_000, 500_000),
+      },
+      whatIf: {
+        preset,
+        extraMonthlySavings: clampFinite(sw.extraMonthlySavings, 0, 250_000, 0),
+        spendReductionPct: clampFinite(sw.spendReductionPct, 0, 60, 0),
+        returnRateDeltaPct: clampFinite(sw.returnRateDeltaPct, -10, 10, 0),
+        inflationDeltaPct: clampFinite(sw.inflationDeltaPct, -5, 10, 0),
+      },
+      summary: {
+        projectedCorpusDisplay: clampFinite(sm.projectedCorpusDisplay, 0, 500_000_000, 0),
+        fundedPct: clampFinite(sm.fundedPct, 0, 10_000, 0),
+        earliestAchievableAge: nullableFinite(sm.earliestAchievableAge, 16, 120),
+        targetAge: Math.round(clampFinite(sm.targetAge, 16, 100, DEFAULT_LONG_TERM_TARGET.targetAge)),
+        expressInTodaysDollars: typeof sm.expressInTodaysDollars === 'boolean' ? sm.expressInTodaysDollars : true,
+      },
+    });
+  }
+  return out.length > 0 ? out : undefined;
+}
+
+  const savedScenarios = sanitizeSavedScenarios(raw.savedScenarios);
+
   return {
     version: 1,
     incomeStreams,
@@ -380,6 +434,7 @@ export function sanitizeGoalsPlan(raw: any): GoalsPlanState {
     goals,
     lifeEvents,
     longTermTarget,
+    ...(savedScenarios ? { savedScenarios } : {}),
     updatedAt: Number.isFinite(Number(raw.updatedAt)) ? Number(raw.updatedAt) : 0,
   };
 }

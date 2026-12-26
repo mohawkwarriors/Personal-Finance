@@ -26,6 +26,7 @@ import {
 } from '../../lib/transactionUtils';
 import { CurrencyDisplay } from '../CurrencyDisplay';
 import { SegmentedPillControl } from '../SegmentedPillControl';
+import { CardIconBadge } from '../cards/CardPrimitives';
 import {
   InlineCategoryPillRail,
   getShortCategoryLabel,
@@ -202,9 +203,30 @@ export const RentalTaggedExpensesCard: React.FC<RentalTaggedExpensesCardProps> =
     });
     scheduleFeedbackClear();
 
+    let hadPrevOverride = false;
+    let prevOverrideVal: string | undefined;
+    const rollbackLocalOverride = () => {
+      if (typeof window !== 'undefined' && window.localStorage) {
+        try {
+          const overrides = JSON.parse(localStorage.getItem('finance_transaction_category_overrides') || '{}');
+          if (hadPrevOverride && prevOverrideVal !== undefined) {
+            overrides[txId] = prevOverrideVal;
+          } else {
+            delete overrides[txId];
+          }
+          localStorage.setItem('finance_transaction_category_overrides', JSON.stringify(overrides));
+        } catch {}
+        window.dispatchEvent(new CustomEvent('category-rules-updated'));
+      }
+    };
+
     if (typeof window !== 'undefined' && window.localStorage) {
       try {
         const overrides = JSON.parse(localStorage.getItem('finance_transaction_category_overrides') || '{}');
+        if (Object.prototype.hasOwnProperty.call(overrides, txId)) {
+          hadPrevOverride = true;
+          prevOverrideVal = overrides[txId];
+        }
         overrides[txId] = newCategory;
         localStorage.setItem('finance_transaction_category_overrides', JSON.stringify(overrides));
       } catch {}
@@ -232,6 +254,7 @@ export const RentalTaggedExpensesCard: React.FC<RentalTaggedExpensesCardProps> =
           return next;
         });
       } else {
+        rollbackLocalOverride();
         setOptimisticMovedOut((prev) => {
           const next = { ...prev };
           delete next[txId];
@@ -241,6 +264,7 @@ export const RentalTaggedExpensesCard: React.FC<RentalTaggedExpensesCardProps> =
       }
     } catch (err) {
       console.error('Failed to re-tag rental expense:', err);
+      rollbackLocalOverride();
       setOptimisticMovedOut((prev) => {
         const next = { ...prev };
         delete next[txId];
@@ -268,11 +292,11 @@ export const RentalTaggedExpensesCard: React.FC<RentalTaggedExpensesCardProps> =
       <div ref={cardRootRef} className={clsx('w-full h-full flex flex-col select-text min-w-0', padding)}>
         <div className="h-5 sm:h-6 flex items-center justify-between gap-2 min-w-0 shrink-0">
           <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
-            <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-indigo-500/15 border border-indigo-400/25 flex items-center justify-center text-indigo-400 shrink-0">
-              <Building2 className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
-            </div>
+            <CardIconBadge height={height}>
+              <Building2 className="w-3.5 h-3.5" />
+            </CardIconBadge>
             <h2 className={getCardHeaderTitleClass(height)}>
-              Rental Expenses
+              Rental Property Expenses
             </h2>
           </div>
           <span className="text-[10px] font-semibold tabular-nums px-1.5 py-0.5 rounded-full bg-[var(--pf-surface-alt)] text-[var(--pf-ink-sec)] border border-[var(--pf-border)] shrink-0">
@@ -321,9 +345,9 @@ export const RentalTaggedExpensesCard: React.FC<RentalTaggedExpensesCardProps> =
         )}
       >
         <div className="flex items-center gap-2 min-w-0 flex-1">
-          <div className="w-7 h-7 rounded-full bg-indigo-500/15 border border-indigo-400/25 flex items-center justify-center text-indigo-400 shrink-0">
+          <CardIconBadge height={height}>
             <Building2 className="w-3.5 h-3.5" />
-          </div>
+          </CardIconBadge>
           <div className="min-w-0 flex-1">
             <h2 className={getCardHeaderTitleClass(height)}>
               Rental Property Expenses
@@ -405,7 +429,7 @@ export const RentalTaggedExpensesCard: React.FC<RentalTaggedExpensesCardProps> =
                   setSelectedMonthIdx(Math.max(0, effectiveMonthIdx - 1));
                   if (listScrollRef.current) listScrollRef.current.scrollTop = 0;
                 }}
-                className="pf-pressable p-1 rounded-lg bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed"
+                className="pf-pressable p-1 rounded-full bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed"
               >
                 <ChevronLeft className="w-3.5 h-3.5" />
               </button>
@@ -420,7 +444,7 @@ export const RentalTaggedExpensesCard: React.FC<RentalTaggedExpensesCardProps> =
                   setSelectedMonthIdx(Math.min(monthsList.length - 1, effectiveMonthIdx + 1));
                   if (listScrollRef.current) listScrollRef.current.scrollTop = 0;
                 }}
-                className="pf-pressable p-1 rounded-lg bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed"
+                className="pf-pressable p-1 rounded-full bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed"
               >
                 <ChevronRight className="w-3.5 h-3.5" />
               </button>
@@ -440,7 +464,7 @@ export const RentalTaggedExpensesCard: React.FC<RentalTaggedExpensesCardProps> =
               <button
                 type="button"
                 onClick={() => setActiveTab('spending')}
-                className="group pf-interactive-row pf-pressable inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-medium bg-[var(--pf-surface-alt)] hover:bg-[var(--pf-active-bg)] text-[var(--pf-ink)] border border-[var(--pf-border-strong)] cursor-pointer"
+                className="group pf-interactive-row pf-pressable inline-flex items-center gap-1 px-3 py-1.5 rounded-[var(--pf-radius-btn)] text-xs font-medium bg-[var(--pf-surface-alt)] hover:bg-[var(--pf-active-bg)] text-[var(--pf-ink)] border border-[var(--pf-border-strong)] cursor-pointer"
               >
                 <span>Tag from Spending</span>
                 <span className="pf-nudge-diag">
@@ -458,11 +482,13 @@ export const RentalTaggedExpensesCard: React.FC<RentalTaggedExpensesCardProps> =
               className={clsx(
                 'divide-y divide-[var(--pf-border)] min-w-0 flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain card-scroll-container pf-scroll-fade-y pr-1',
                 monthSlideSeq > 0 && scope === 'month' && (monthSlideDir > 0 ? 'pf-slide-next' : monthSlideDir < 0 ? 'pf-slide-prev' : ''),
-                isH2
-                  ? 'max-h-[240px] md:max-h-none'
-                  : isH3
-                    ? 'max-h-[340px] md:max-h-none'
-                    : 'max-h-[460px] md:max-h-none'
+                isMobile
+                  ? isH2
+                    ? 'max-h-[240px]'
+                    : isH3
+                      ? 'max-h-[340px]'
+                      : 'max-h-[460px]'
+                  : 'max-h-none'
               )}
             >
               {visibleTransactions.map((tx: any, idx: number) => {
@@ -486,8 +512,8 @@ export const RentalTaggedExpensesCard: React.FC<RentalTaggedExpensesCardProps> =
                       });
                     }}
                     className={clsx(
-                      'px-1.5 rounded-lg transition-colors cursor-pointer group min-w-0',
-                      isH2 ? 'py-2 md:py-1' : 'py-2.5 md:py-1.5',
+                      'px-1.5 rounded-[var(--pf-radius-btn)] transition-colors cursor-pointer group min-w-0',
+                      isH2 ? 'py-1.5 @card-std:py-1' : 'py-2 @card-std:py-1.5',
                       isEditing
                         ? 'bg-[var(--pf-surface-alt)]/70'
                         : 'hover:bg-[var(--pf-active-bg)]/55'
@@ -495,17 +521,17 @@ export const RentalTaggedExpensesCard: React.FC<RentalTaggedExpensesCardProps> =
                   >
                     <div className="flex items-center justify-between gap-2 min-w-0">
                       <div className="flex items-center gap-1.5 min-w-0 flex-1">
-                        <span className="font-medium text-[15px] md:text-sm text-[var(--pf-ink)] truncate block leading-snug md:leading-tight">
+                        <span className="font-medium text-sm text-[var(--pf-ink)] truncate block leading-snug @card-std:leading-tight">
                           {merchantName}
                         </span>
-                        <span className="hidden @card-std:inline px-1.5 py-0.5 rounded text-[10px] font-medium bg-[var(--pf-surface-alt)] text-[var(--pf-ink-muted)] border border-[var(--pf-border)] shrink-0">
+                        <span className="hidden @card-std:inline px-1.5 py-0.5 rounded-[var(--pf-radius-sm)] text-[10px] font-medium bg-[var(--pf-surface-alt)] text-[var(--pf-ink-muted)] border border-[var(--pf-border)] shrink-0">
                           Schedule E
                         </span>
                       </div>
 
                       <span
                         className={clsx(
-                          'tabular-nums font-semibold text-[15px] md:text-sm shrink-0 whitespace-nowrap',
+                          'tabular-nums font-semibold text-sm shrink-0 whitespace-nowrap',
                           isPositive ? 'text-[var(--pf-pos-ink)]' : 'text-[var(--pf-ink)]'
                         )}
                       >
@@ -518,8 +544,8 @@ export const RentalTaggedExpensesCard: React.FC<RentalTaggedExpensesCardProps> =
                     </div>
 
                     {!isEditing && (
-                      <div className="flex items-center justify-between md:justify-start gap-2 md:gap-1.5 mt-1 md:mt-0.5 min-w-0 overflow-hidden">
-                        <span className="text-xs md:text-[11px] text-[var(--pf-ink-muted)] tabular-nums truncate min-w-0">
+                      <div className="flex items-center justify-between @card-std:justify-start gap-2 @card-std:gap-1.5 mt-1 @card-std:mt-0.5 min-w-0 overflow-hidden">
+                        <span className="text-[11px] text-[var(--pf-ink-muted)] tabular-nums truncate min-w-0">
                           {tx.date}
                           {tx.accountName ? ` · ${tx.accountName}` : ''}
                         </span>
@@ -537,14 +563,14 @@ export const RentalTaggedExpensesCard: React.FC<RentalTaggedExpensesCardProps> =
                             revealRowInScroll(rowEl);
                           }}
                           className={clsx(
-                            'inline-flex items-center gap-1.5 md:gap-1 min-h-[30px] px-2.5 py-1 rounded-md text-xs font-medium md:min-h-0 md:px-1.5 md:py-0.5 md:rounded md:text-[10px] border shrink-0 whitespace-nowrap transition-all cursor-pointer hover:border-[var(--pf-border-strong)] hover:brightness-110 active:scale-[0.97]',
+                            'inline-flex items-center gap-1 px-1.5 py-0.5 rounded-[var(--pf-radius-sm)] text-[10.5px] font-medium border shrink-0 whitespace-nowrap transition-all cursor-pointer hover:border-[var(--pf-border-strong)] hover:brightness-110 active:scale-[0.97]',
                             rentalBadgeStyle.bg,
                             rentalBadgeStyle.text,
                             rentalBadgeStyle.border
                           )}
                         >
                           <span
-                            className="w-2 h-2 md:w-1.5 md:h-1.5 rounded-full shrink-0"
+                            className="w-1.5 h-1.5 rounded-full shrink-0"
                             style={{ backgroundColor: rentalBadgeStyle.dot }}
                           />
                           <span>{getShortCategoryLabel('Rental Property Expenses')}</span>

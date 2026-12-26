@@ -236,6 +236,22 @@ export interface WhatIfOverrides {
   inflationDeltaPct: number;
 }
 
+export interface SavedGoalScenario {
+  id: string;
+  name: string;
+  savedAt: number;
+  assumptions: PlanAssumptions;
+  whatIf: WhatIfOverrides;
+  /** Cached summary metrics for instant side-by-side comparison */
+  summary: {
+    projectedCorpusDisplay: number;
+    fundedPct: number;
+    earliestAchievableAge: number | null;
+    targetAge: number;
+    expressInTodaysDollars: boolean;
+  };
+}
+
 export interface GoalsPlanState {
   version: 1;
   incomeStreams: IncomeStream[];
@@ -243,6 +259,7 @@ export interface GoalsPlanState {
   goals: FinancialGoal[];
   lifeEvents: LifeEvent[];
   longTermTarget: LongTermTarget;
+  savedScenarios?: SavedGoalScenario[];
   updatedAt: number;
 }
 
@@ -457,3 +474,24 @@ export interface ScenarioComparisonSeries {
   baseline: TimelinePoint[];
   stretch: TimelinePoint[];
 }
+
+export interface MonteCarloBandPoint {
+  monthIndex: number;
+  monthKey: string;
+  year: number;
+  age: number;
+  p10Nominal: number;
+  p50Nominal: number;
+  p90Nominal: number;
+  p10Real: number;
+  p50Real: number;
+  p90Real: number;
+}
+
+export interface MonteCarloConfidenceBands {
+  trials: number;
+  annualVolatilityPct: number;
+  seed: number;
+  points: MonteCarloBandPoint[];
+}
+

@@ -32,6 +32,12 @@ export function useScrollEdgeMask(
 
   useEffect(() => {
     let rafId: number | null = null;
+    let mountRafId: number | null = null;
+    let disposed = false;
+    let attachedEl: HTMLElement | null = null;
+    let ro: ResizeObserver | null = null;
+    let mo: MutationObserver | null = null;
+
     const scheduleSync = () => {
       if (rafId !== null) return;
       rafId = window.requestAnimationFrame(() => {
@@ -40,32 +46,42 @@ export function useScrollEdgeMask(
       });
     };
 
-    const el = ref.current;
-    if (!el) {
-      // Handle delayed AnimatePresence portal mount on next frame
-      const mountRaf = window.requestAnimationFrame(syncMask);
-      return () => window.cancelAnimationFrame(mountRaf);
-    }
+    const bindToElement = (el: HTMLElement) => {
+      attachedEl = el;
+      syncMask();
+      scheduleSync();
+      el.addEventListener('scroll', syncMask, { passive: true });
 
-    syncMask();
-    scheduleSync();
-    el.addEventListener('scroll', syncMask, { passive: true });
+      if (typeof ResizeObserver !== 'undefined') {
+        ro = new ResizeObserver(scheduleSync);
+        ro.observe(el);
+      }
 
-    let ro: ResizeObserver | null = null;
-    if (typeof ResizeObserver !== 'undefined') {
-      ro = new ResizeObserver(scheduleSync);
-      ro.observe(el);
-    }
+      if (typeof MutationObserver !== 'undefined') {
+        mo = new MutationObserver(scheduleSync);
+        mo.observe(el, { childList: true, subtree: true });
+      }
+    };
 
-    let mo: MutationObserver | null = null;
-    if (typeof MutationObserver !== 'undefined') {
-      mo = new MutationObserver(scheduleSync);
-      mo.observe(el, { childList: true, subtree: true });
-    }
+    let attempts = 0;
+    const tryAttach = () => {
+      if (disposed) return;
+      const el = ref.current;
+      if (el) {
+        bindToElement(el);
+      } else if (attempts < 12) {
+        attempts += 1;
+        mountRafId = window.requestAnimationFrame(tryAttach);
+      }
+    };
+
+    tryAttach();
 
     return () => {
+      disposed = true;
       if (rafId !== null) window.cancelAnimationFrame(rafId);
-      el.removeEventListener('scroll', syncMask);
+      if (mountRafId !== null) window.cancelAnimationFrame(mountRafId);
+      if (attachedEl) attachedEl.removeEventListener('scroll', syncMask);
       ro?.disconnect();
       mo?.disconnect();
     };

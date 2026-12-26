@@ -198,7 +198,6 @@ export function syncEmergencyFundConfigFromServer(
   const localIsNewer =
     localHasAny &&
     localConfig.updatedAt > 0 &&
-    serverConfig.updatedAt > 0 &&
     localConfig.updatedAt > serverConfig.updatedAt;
 
   if (localIsNewer) {
@@ -218,7 +217,7 @@ export function syncEmergencyFundConfigFromServer(
   }
 
   // Upgrade legacy-only server records to structured emergencyFundConfig
-  const shouldUpgradeServer = !serverConfigRaw && localConfig.mode === 'custom' && localConfig.accountIds.length > 0;
+  const shouldUpgradeServer = !serverConfigRaw && serverConfig.mode === 'custom' && serverConfig.accountIds.length > 0;
   return { config: serverConfig, shouldPushLocal: shouldUpgradeServer };
 }
 

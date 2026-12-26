@@ -29,7 +29,37 @@ export const TROY_OUNCE_GRAMS = 31.1034768;
 export const FALLBACK_SPOT_PRICES = {
   goldPerGram: 95.0,
   silverPerGram: 1.1,
-  fxRates: { USD: 1 } as Record<string, number>,
+  fxRates: {
+    USD: 1,
+    EUR: 0.92,
+    GBP: 0.79,
+    CAD: 1.38,
+    AUD: 1.54,
+    JPY: 152.0,
+    CHF: 0.88,
+    INR: 84.0,
+    PKR: 278.0,
+    SAR: 3.75,
+    AED: 3.67,
+    QAR: 3.64,
+    KWD: 0.308,
+    BHD: 0.376,
+    OMR: 0.385,
+    JOD: 0.709,
+    EGP: 49.0,
+    TRY: 35.0,
+    MYR: 4.45,
+    IDR: 15800.0,
+    SGD: 1.34,
+    BDT: 120.0,
+    MXN: 20.0,
+    CNY: 7.25,
+    HKD: 7.78,
+    NZD: 1.68,
+    ZAR: 18.2,
+    NGN: 1550.0,
+    BRL: 5.8,
+  } as Record<string, number>,
   cryptoPrices: {} as Record<string, number>,
   source: 'fallback',
   updatedAt: null as string | null,
@@ -663,6 +693,7 @@ export interface ComputedPayOwedLine {
   workdaysPerPaycheck: number;
   daysOwed: number;
   amountOwed: number;
+  isStale?: boolean;
 }
 
 export interface ComputedMetalLine {
@@ -681,6 +712,7 @@ export interface ComputedLiquidLine {
   currency: string;
   fxRateToUsd: number;
   usdValue: number;
+  fxMissing?: boolean;
 }
 
 export interface ComputedCryptoLine {
@@ -731,6 +763,7 @@ export interface ZakatCalculationResult {
   accountLines: ComputedAccountLine[];
   accountsNeedingReview: ComputedAccountLine[];
   liquidLines: ComputedLiquidLine[];
+  missingFxCurrencies?: string[];
   cryptoLines: ComputedCryptoLine[];
   goldLines: ComputedMetalLine[];
   silverLines: ComputedMetalLine[];
@@ -878,9 +911,12 @@ export function computePayOwedForEarner(
   const effectiveAmount = useDetected ? detected!.paycheckAmount : config.paycheckAmount;
   const accrualStartDate = effectiveDate ? addDaysIso(effectiveDate, -config.payLagDays) : '';
   const rawDays = accrualStartDate && zakatDateIso ? countNetworkDays(accrualStartDate, zakatDateIso) : 0;
-  // Clamp at >= 0 so Pay Owed can never turn negative if Zakat Date precedes last paycheck
-  const daysOwed = config.enabled ? Math.max(0, rawDays) : 0;
   const workdays = config.workdaysPerPaycheck > 0 ? config.workdaysPerPaycheck : 10;
+  // Cap stale paycheck accruals at 2 pay periods (min 22 workdays) so months-old dates never create phantom accrued pay
+  const maxReasonableDays = Math.max(workdays * 2, 22);
+  const unclampedDays = config.enabled ? Math.max(0, rawDays) : 0;
+  const isStale = config.enabled && unclampedDays > maxReasonableDays;
+  const daysOwed = isStale ? maxReasonableDays : unclampedDays;
   const amountOwed = config.enabled && effectiveAmount > 0 && daysOwed > 0
     ? (effectiveAmount * daysOwed) / workdays
     : 0;
@@ -898,6 +934,7 @@ export function computePayOwedForEarner(
     workdaysPerPaycheck: workdays,
     daysOwed,
     amountOwed,
+    isStale,
   };
 }
 
@@ -1086,6 +1123,7 @@ export function computeZakatCalculation(input: ZakatCalculationInput): ZakatCalc
   let taxableCapGainsNetSum = 0;
   let investmentOtherDeduction = 0;
 
+  let taxableInvGross = 0;
   for (const line of accountLines) {
     if (line.rule === 'exempt') continue;
 
@@ -1103,8 +1141,10 @@ export function computeZakatCalculation(input: ZakatCalculationInput): ZakatCalc
       retirementNet += line.netContribution;
     } else {
       // taxable_investment, investment_30pct_proxy, hsa_full, hsa_net_accessible
-      stocksGross += Math.max(0, line.rawBalance);
+      const posBal = Math.max(0, line.rawBalance);
+      stocksGross += posBal;
       if (line.rule === 'taxable_investment') {
+        taxableInvGross += posBal;
         // Sum signed unrealized capital gains across all taxable investment accounts so
         // losses in one taxable brokerage offset gains in another (matching IRS netting & sheet M24 = SUM(M16:M23))
         taxableCapGainsNetSum += line.capitalGain;
@@ -1114,20 +1154,54 @@ export function computeZakatCalculation(input: ZakatCalculationInput): ZakatCalc
     }
   }
 
-  // Net unrealized capital gains across taxable brokerage accounts, clamped at >= 0 so net losses never inflate Zakat
+  // Net unrealized capital gains across taxable brokerage accounts, clamped strictly to taxableInvGross (never eroding HSAs!)
   const totalCapitalGains = taxableCapGainsNetSum;
   const cgTaxRate = Math.min(1, Math.max(0, store.taxRates.capGainsFederal + store.taxRates.capGainsState));
   const capGainsTaxDeduction = Math.min(
-    Math.max(0, stocksGross - investmentOtherDeduction),
+    Math.max(0, taxableInvGross),
     Math.max(0, totalCapitalGains) * cgTaxRate
   );
   const stocksNet = Math.max(0, stocksGross - investmentOtherDeduction - capGainsTaxDeduction);
 
-  // 3. Liquid Cash & Live FX
+  // Reconcile per-account taxable_investment taxDeduction & netContribution when cross-account losses or capping reduced total tax
+  if (!snap) {
+    const taxableLines = accountLines.filter((l) => l.rule === 'taxable_investment');
+    const sumLineTax = taxableLines.reduce((s, l) => s + l.taxDeduction, 0);
+    if (sumLineTax > 0 && Math.abs(sumLineTax - capGainsTaxDeduction) > 1e-6) {
+      const ratio = capGainsTaxDeduction / sumLineTax;
+      for (const l of taxableLines) {
+        const adjTax = l.taxDeduction * ratio;
+        l.taxDeduction = adjTax;
+        l.netContribution = Math.max(0, Math.max(0, l.rawBalance) - adjTax);
+      }
+    }
+  }
+
+  // 3. Liquid Cash & Live FX (use fallback table before flagging missing; never silently convert unknown currency 1:1 USD)
+  const missingFxSet = new Set<string>();
   const liquidLines: ComputedLiquidLine[] = year.liquidItems.map((item) => {
     const code = (item.currency || 'USD').toUpperCase();
-    const rate = code === 'USD' ? 1 : Number(spot.fxRates[code]) > 0 ? Number(spot.fxRates[code]) : 1;
-    const usdValue = code === 'USD' ? item.amount : item.amount / rate;
+    if (code === 'USD') {
+      return {
+        id: item.id,
+        name: item.name || code,
+        amount: item.amount,
+        currency: code,
+        fxRateToUsd: 1,
+        usdValue: item.amount,
+      };
+    }
+    const liveRate = Number(spot.fxRates[code]);
+    const fallbackRate = Number(FALLBACK_SPOT_PRICES.fxRates[code]);
+    const rate =
+      Number.isFinite(liveRate) && liveRate > 0
+        ? liveRate
+        : Number.isFinite(fallbackRate) && fallbackRate > 0
+          ? fallbackRate
+          : 0;
+    const fxMissing = rate <= 0;
+    if (fxMissing) missingFxSet.add(code);
+    const usdValue = fxMissing ? 0 : item.amount / rate;
     return {
       id: item.id,
       name: item.name || code,
@@ -1135,8 +1209,10 @@ export function computeZakatCalculation(input: ZakatCalculationInput): ZakatCalc
       currency: code,
       fxRateToUsd: rate,
       usdValue,
+      ...(fxMissing ? { fxMissing: true } : {}),
     };
   });
+  const missingFxCurrencies = Array.from(missingFxSet);
   const liquidTotal = liquidLines.reduce((sum, l) => sum + l.usdValue, 0);
 
   // 4. Receivables, Business Inventory & Other Debt
@@ -1213,8 +1289,11 @@ export function computeZakatCalculation(input: ZakatCalculationInput): ZakatCalc
   );
   const payOwedTotal = primaryPay.amountOwed + partnerPay.amountOwed;
 
-  // 7. Gold & Silver (with Karat & Fineness purity conversion)
-  const goldLines: ComputedMetalLine[] = store.goldItems.map((item) => {
+  // 7. Gold & Silver (use frozen snapshot items when locked & stored so historical years never drift)
+  const effectiveGoldItems = snap && Array.isArray(snap.goldItems) ? snap.goldItems : store.goldItems;
+  const effectiveSilverItems = snap && Array.isArray(snap.silverItems) ? snap.silverItems : store.silverItems;
+
+  const goldLines: ComputedMetalLine[] = effectiveGoldItems.map((item) => {
     const pureGrams = item.weightGrams * (item.karat / 24);
     return {
       id: item.id,
@@ -1225,7 +1304,7 @@ export function computeZakatCalculation(input: ZakatCalculationInput): ZakatCalc
       worth: pureGrams * effectiveGoldPerGram,
     };
   });
-  const silverLines: ComputedMetalLine[] = store.silverItems.map((item) => {
+  const silverLines: ComputedMetalLine[] = effectiveSilverItems.map((item) => {
     const pureGrams = item.weightGrams * (item.fineness / 1000);
     return {
       id: item.id,
@@ -1281,10 +1360,11 @@ export function computeZakatCalculation(input: ZakatCalculationInput): ZakatCalc
 
   const zakatRate = snap ? snap.summary.zakatRate : 0.025;
   const zakatOwed = snap ? snap.summary.zakatOwed : isNisabMet ? netZakatableWealth * zakatRate : 0;
+  // Epsilon guard avoids IEEE-754 float overshoot (e.g. 350.00000000000006 jumping to $400)
   const roundedZakatBase = snap
     ? snap.summary.roundedZakatBase
     : zakatOwed > 0
-      ? Math.ceil(zakatOwed / 50) * 50
+      ? Math.ceil(Math.max(0, zakatOwed - 1e-9) / 50) * 50
       : 0;
   const extraFloat = year.extraFloat;
   const totalTargetToDistribute = roundedZakatBase > 0 ? roundedZakatBase + extraFloat : 0;
@@ -1346,6 +1426,7 @@ export function computeZakatCalculation(input: ZakatCalculationInput): ZakatCalc
     accountLines,
     accountsNeedingReview: accountLines.filter((a) => a.needsReview),
     liquidLines,
+    ...(missingFxCurrencies.length > 0 ? { missingFxCurrencies } : {}),
     cryptoLines,
     goldLines,
     silverLines,
@@ -1419,6 +1500,24 @@ export function createLockedSnapshot(
     isManual: a.isManual,
   }));
 
+  const validKarats = [24, 22, 21, 18, 14] as const;
+  const lockedGoldItems = calc.goldLines.map((g) => {
+    const parsedK = parseInt(g.purityLabel, 10);
+    const karat = (validKarats.includes(parsedK as any) ? parsedK : 24) as (typeof validKarats)[number];
+    return {
+      id: g.id,
+      name: g.name,
+      weightGrams: g.weightGrams,
+      karat,
+    };
+  });
+  const lockedSilverItems = calc.silverLines.map((s) => ({
+    id: s.id,
+    name: s.name,
+    weightGrams: s.weightGrams,
+    fineness: (s.purityLabel.includes('925') ? 925 : 999) as 925 | 999,
+  }));
+
   const [primaryPay, partnerPay] = calc.payOwedLines;
   return {
     lockedAt: new Date().toISOString(),
@@ -1428,6 +1527,8 @@ export function createLockedSnapshot(
     fxRates: { ...(spotPrices.fxRates || { USD: 1 }) },
     cryptoPrices: { ...(spotPrices.cryptoPrices || {}) },
     accounts: lockedAccounts,
+    goldItems: lockedGoldItems,
+    silverItems: lockedSilverItems,
     primaryPayDetected: primaryPay.detected
       ? {
           lastPaycheckDate: primaryPay.detected.lastPaycheckDate,

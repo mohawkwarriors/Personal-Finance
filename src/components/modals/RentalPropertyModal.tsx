@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Building, Plus, Trash2, X, DollarSign, Calendar, Check, ShieldCheck, Landmark, Tag } from 'lucide-react';
 import clsx from 'clsx';
 import { RentalProperty, RentalUnit } from '../../types/rental';
@@ -10,6 +11,23 @@ interface RentalPropertyModalProps {
   onClose: () => void;
   onSave: (property: RentalProperty) => void;
   existingProperty?: RentalProperty | null;
+}
+
+function makeDefaultUnits(): RentalUnit[] {
+  const yr = new Date().getFullYear();
+  return [
+    {
+      id: `unit-${Date.now()}-1`,
+      unitNumber: 'Main Unit',
+      tenantName: 'Current Tenant',
+      monthlyRent: 2200,
+      leaseStartDate: `${yr}-01-01`,
+      leaseEndDate: `${yr}-12-31`,
+      securityDeposit: 2200,
+      status: 'occupied',
+      paymentStatus: 'paid',
+    },
+  ];
 }
 
 export function RentalPropertyModal({
@@ -46,13 +64,13 @@ export function RentalPropertyModal({
   });
 
   const [purchasePrice, setPurchasePrice] = useState<number>(
-    existingProperty?.purchasePrice || 350000
+    existingProperty?.purchasePrice ?? 350000
   );
   const [estimatedMarketValue, setEstimatedMarketValue] = useState<number>(
-    existingProperty?.estimatedMarketValue || 380000
+    existingProperty?.estimatedMarketValue ?? 380000
   );
   const [landValue, setLandValue] = useState<number>(
-    existingProperty?.landValue || 70000
+    existingProperty?.landValue ?? 70000
   );
   const [mortgageBalance, setMortgageBalance] = useState<number>(
     existingProperty?.mortgageBalance ?? 0
@@ -67,19 +85,19 @@ export function RentalPropertyModal({
   // Annual Expenses (HOA, Property Tax, Insurance, and Maintenance are annual)
   const [annualPropertyTax, setAnnualPropertyTax] = useState<number>(() => {
     if (existingProperty?.annualPropertyTax !== undefined) return existingProperty.annualPropertyTax;
-    if (existingProperty?.monthlyPropertyTax) return existingProperty.monthlyPropertyTax * 12;
+    if (existingProperty?.monthlyPropertyTax !== undefined) return existingProperty.monthlyPropertyTax * 12;
     return 3600; // $300/mo * 12 default
   });
 
   const [annualInsurance, setAnnualInsurance] = useState<number>(() => {
     if (existingProperty?.annualInsurance !== undefined) return existingProperty.annualInsurance;
-    if (existingProperty?.monthlyInsurance) return existingProperty.monthlyInsurance * 12;
+    if (existingProperty?.monthlyInsurance !== undefined) return existingProperty.monthlyInsurance * 12;
     return 1440; // $120/mo * 12 default
   });
 
   const [annualHoa, setAnnualHoa] = useState<number>(() => {
     if (existingProperty?.annualHoa !== undefined) return existingProperty.annualHoa;
-    if (existingProperty?.monthlyHoa) return existingProperty.monthlyHoa * 12;
+    if (existingProperty?.monthlyHoa !== undefined) return existingProperty.monthlyHoa * 12;
     return 0;
   });
 
@@ -89,51 +107,102 @@ export function RentalPropertyModal({
   });
 
   const [monthlyManagementFee, setMonthlyManagementFee] = useState<number>(
-    existingProperty?.monthlyManagementFee || 0
+    existingProperty?.monthlyManagementFee ?? 0
   );
   const [isSelfManaged, setIsSelfManaged] = useState<boolean>(
     existingProperty ? existingProperty.isSelfManaged : true
   );
   const [maintenanceReserveFund, setMaintenanceReserveFund] = useState<number>(
-    existingProperty?.maintenanceReserveFund || 5000
+    existingProperty?.maintenanceReserveFund ?? 5000
   );
   const [maintenanceReserveTarget, setMaintenanceReserveTarget] = useState<number>(
-    existingProperty?.maintenanceReserveTarget || 10000
+    existingProperty?.maintenanceReserveTarget ?? 10000
   );
   const [initialCashInvested, setInitialCashInvested] = useState<number>(
-    existingProperty?.initialCashInvested || (existingProperty?.purchasePrice || 350000)
+    existingProperty?.initialCashInvested ?? (existingProperty?.purchasePrice ?? 350000)
   );
 
   // Units list with Lease Agreement Start and End Dates
   const [units, setUnits] = useState<RentalUnit[]>(
-    existingProperty?.units || [
-      {
-        id: `unit-${Date.now()}-1`,
-        unitNumber: 'Main Unit',
-        tenantName: 'Current Tenant',
-        monthlyRent: 2200,
-        leaseStartDate: '2026-01-01',
-        leaseEndDate: '2026-12-31',
-        securityDeposit: 2200,
-        status: 'occupied',
-        paymentStatus: 'paid',
-      },
-    ]
+    () => (Array.isArray(existingProperty?.units) && existingProperty.units.length > 0
+      ? existingProperty.units.map((u) => ({ ...u }))
+      : makeDefaultUnits())
   );
 
-  if (!isOpen) return null;
+  // Sync draft state whenever modal opens or target property switches
+  useEffect(() => {
+    if (!isOpen) return;
+    setFormError(null);
+    setName(existingProperty?.name || '');
+    setPropertyType(existingProperty?.propertyType || 'single_family');
+    setFinancingType(
+      existingProperty?.financingType ??
+        (existingProperty && existingProperty.mortgageBalance > 0 ? 'mortgage' : 'cash')
+    );
+    setAddress(existingProperty?.address || '');
+    setCity(existingProperty?.city || '');
+    setState(existingProperty?.state || '');
+    setZip(existingProperty?.zip || '');
+    setAcquireDate(
+      existingProperty?.acquireDate ||
+        (existingProperty?.yearAcquired ? `${existingProperty.yearAcquired}-01-15` : getLocalIsoDate())
+    );
+    setPurchasePrice(existingProperty?.purchasePrice ?? 350000);
+    setEstimatedMarketValue(existingProperty?.estimatedMarketValue ?? 380000);
+    setLandValue(existingProperty?.landValue ?? 70000);
+    setMortgageBalance(existingProperty?.mortgageBalance ?? 0);
+    setInterestRate(existingProperty?.interestRate ?? 0);
+    setMonthlyMortgagePI(existingProperty?.monthlyMortgagePI ?? 0);
+    setAnnualPropertyTax(
+      existingProperty?.annualPropertyTax !== undefined
+        ? existingProperty.annualPropertyTax
+        : existingProperty?.monthlyPropertyTax !== undefined
+          ? existingProperty.monthlyPropertyTax * 12
+          : 3600
+    );
+    setAnnualInsurance(
+      existingProperty?.annualInsurance !== undefined
+        ? existingProperty.annualInsurance
+        : existingProperty?.monthlyInsurance !== undefined
+          ? existingProperty.monthlyInsurance * 12
+          : 1440
+    );
+    setAnnualHoa(
+      existingProperty?.annualHoa !== undefined
+        ? existingProperty.annualHoa
+        : existingProperty?.monthlyHoa !== undefined
+          ? existingProperty.monthlyHoa * 12
+          : 0
+    );
+    setAnnualMaintenance(existingProperty?.annualMaintenance ?? 2400);
+    setMonthlyManagementFee(existingProperty?.monthlyManagementFee ?? 0);
+    setIsSelfManaged(existingProperty ? existingProperty.isSelfManaged : true);
+    setMaintenanceReserveFund(existingProperty?.maintenanceReserveFund ?? 5000);
+    setMaintenanceReserveTarget(existingProperty?.maintenanceReserveTarget ?? 10000);
+    setInitialCashInvested(
+      existingProperty?.initialCashInvested ?? (existingProperty?.purchasePrice ?? 350000)
+    );
+    setUnits(
+      Array.isArray(existingProperty?.units) && existingProperty.units.length > 0
+        ? existingProperty.units.map((u) => ({ ...u }))
+        : makeDefaultUnits()
+    );
+  }, [isOpen, existingProperty?.id]);
+
+  if (!isOpen || typeof document === 'undefined') return null;
 
   const handleAddUnit = () => {
     const newUnitNum = units.length + 1;
     const now = new Date();
     const oneYearLater = new Date();
     oneYearLater.setFullYear(now.getFullYear() + 1);
+    const unitLabel = newUnitNum <= 26 ? `Unit ${String.fromCharCode(64 + newUnitNum)}` : `Unit ${newUnitNum}`;
 
     setUnits([
       ...units,
       {
         id: `unit-${Date.now()}-${newUnitNum}`,
-        unitNumber: `Unit ${String.fromCharCode(64 + newUnitNum)}`,
+        unitNumber: unitLabel,
         tenantName: 'Vacant / New Tenant',
         monthlyRent: 1500,
         leaseStartDate: getLocalIsoDate(now),
@@ -175,6 +244,9 @@ export function RentalPropertyModal({
 
     const isCash = financingType === 'cash';
     const parsedYear = acquireDate ? parseInt(acquireDate.split('-')[0], 10) || new Date().getFullYear() : new Date().getFullYear();
+    const safeInitialCash = Number.isFinite(Number(initialCashInvested))
+      ? Number(initialCashInvested)
+      : Number(purchasePrice) || 0;
 
     const saved: RentalProperty = {
       id: existingProperty?.id || `prop-${Date.now()}`,
@@ -187,24 +259,24 @@ export function RentalPropertyModal({
       financingType,
       acquireDate: acquireDate || `${parsedYear}-01-15`,
       yearAcquired: parsedYear,
-      purchasePrice: Number(purchasePrice),
-      estimatedMarketValue: Number(estimatedMarketValue),
-      landValue: Number(landValue),
-      mortgageBalance: isCash ? 0 : Number(mortgageBalance),
-      interestRate: isCash ? 0 : Number(interestRate),
-      monthlyMortgagePI: isCash ? 0 : Number(monthlyMortgagePI),
-      annualPropertyTax: Number(annualPropertyTax),
-      annualInsurance: Number(annualInsurance),
-      annualHoa: Number(annualHoa),
-      annualMaintenance: Number(annualMaintenance),
-      monthlyPropertyTax: Number(annualPropertyTax) / 12,
-      monthlyInsurance: Number(annualInsurance) / 12,
-      monthlyHoa: Number(annualHoa) / 12,
-      monthlyManagementFee: Number(monthlyManagementFee),
+      purchasePrice: Number(purchasePrice) || 0,
+      estimatedMarketValue: Number(estimatedMarketValue) || 0,
+      landValue: Number(landValue) || 0,
+      mortgageBalance: isCash ? 0 : Number(mortgageBalance) || 0,
+      interestRate: isCash ? 0 : Number(interestRate) || 0,
+      monthlyMortgagePI: isCash ? 0 : Number(monthlyMortgagePI) || 0,
+      annualPropertyTax: Number(annualPropertyTax) || 0,
+      annualInsurance: Number(annualInsurance) || 0,
+      annualHoa: Number(annualHoa) || 0,
+      annualMaintenance: Number(annualMaintenance) || 0,
+      monthlyPropertyTax: (Number(annualPropertyTax) || 0) / 12,
+      monthlyInsurance: (Number(annualInsurance) || 0) / 12,
+      monthlyHoa: (Number(annualHoa) || 0) / 12,
+      monthlyManagementFee: Number(monthlyManagementFee) || 0,
       isSelfManaged,
-      maintenanceReserveFund: Number(maintenanceReserveFund),
-      maintenanceReserveTarget: Number(maintenanceReserveTarget),
-      initialCashInvested: isCash ? (Number(initialCashInvested) || Number(purchasePrice)) : Number(initialCashInvested),
+      maintenanceReserveFund: Number(maintenanceReserveFund) || 0,
+      maintenanceReserveTarget: Number(maintenanceReserveTarget) || 0,
+      initialCashInvested: safeInitialCash,
       units,
     };
 
@@ -212,43 +284,46 @@ export function RentalPropertyModal({
     onClose();
   };
 
-  return (
+  return createPortal(
     <div
       ref={modalRef}
-      className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto"
-      onClick={onClose}
+      className="fixed inset-0 z-[95] bg-black/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 overflow-y-auto"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
       role="dialog"
       aria-modal="true"
       aria-label={isEditing ? 'Edit Rental Property' : 'Add New Rental Property'}
     >
       <div
-        className="bg-[#18181B] border border-[#27272A] rounded-2xl w-full max-w-2xl p-5 sm:p-6 shadow-2xl relative max-h-[92vh] flex flex-col"
-        onClick={(e) => e.stopPropagation()}
+        className="bg-[var(--pf-surface)] border border-[var(--pf-border-strong)] rounded-[var(--pf-radius-card)] w-full max-w-2xl p-4 sm:p-6 shadow-2xl relative max-h-[90dvh] flex flex-col text-[var(--pf-ink)]"
+        onMouseDown={(e) => e.stopPropagation()}
       >
         <button
+          type="button"
           onClick={onClose}
           aria-label="Close modal"
-          className="absolute top-4 right-4 p-1.5 rounded-lg text-[#A1A1AA] hover:text-[#F4F4F5] hover:bg-[#27272A]"
+          className="absolute top-3.5 right-3.5 p-2 min-h-[40px] min-w-[40px] flex items-center justify-center rounded-[var(--pf-radius-btn)] text-[var(--pf-ink-muted)] hover:text-[var(--pf-ink)] hover:bg-[var(--pf-surface-alt)] transition-colors cursor-pointer"
         >
           <X className="w-5 h-5" />
         </button>
 
-        <div className="flex items-center gap-3 mb-4">
-          <div className="w-10 h-10 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400">
+        <div className="flex items-center gap-3 mb-4 pr-10 shrink-0">
+          <div className="w-10 h-10 rounded-full bg-[var(--pf-pos-bg)] border border-[var(--pf-pos)]/25 flex items-center justify-center text-[var(--pf-pos-ink)] shrink-0">
             <Building className="w-5 h-5" />
           </div>
-          <div>
-            <h3 className="text-lg font-bold text-[#F4F4F5]">
+          <div className="min-w-0">
+            <h3 className="text-base sm:text-lg font-bold text-[var(--pf-ink)]">
               {isEditing ? 'Edit Rental Property' : 'Add New Rental Property'}
             </h3>
-            <p className="text-xs text-[#A1A1AA]">
-              Configure acquire date, valuation, annual expenses (HOA, Tax, Insurance, Maintenance) & lease terms
+            <p className="text-xs text-[var(--pf-ink-sec)]">
+              Configure acquire date, valuation, annual expenses (HOA, Tax, Insurance, Maintenance) &amp; lease terms
             </p>
           </div>
         </div>
 
         {formError && (
-          <div className="mb-3 px-3 py-2 rounded-xl bg-rose-500/10 border border-rose-500/30 text-xs text-rose-300 font-medium">
+          <div role="alert" className="mb-3 px-3 py-2 rounded-[var(--pf-radius-sm)] bg-[var(--pf-neg-bg)] border border-[var(--pf-neg)]/35 text-xs text-[var(--pf-neg-ink)] font-medium shrink-0">
             {formError}
           </div>
         )}
@@ -721,8 +796,9 @@ export function RentalPropertyModal({
                       {units.length > 1 && (
                         <button
                           type="button"
+                          aria-label={`Remove ${unit.unitNumber || 'unit'}`}
                           onClick={() => handleRemoveUnit(unit.id)}
-                          className="p-1.5 rounded-lg text-[#71717A] hover:text-rose-400 hover:bg-rose-500/10 transition"
+                          className="p-2 sm:p-1.5 min-h-[36px] min-w-[36px] sm:min-h-0 sm:min-w-0 flex items-center justify-center rounded-[var(--pf-radius-btn)] text-[var(--pf-ink-muted)] hover:text-[var(--pf-neg-ink)] hover:bg-[var(--pf-neg-bg)] transition cursor-pointer"
                           title="Remove unit"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
@@ -736,17 +812,17 @@ export function RentalPropertyModal({
           </div>
 
           {/* Form Actions */}
-          <div className="flex items-center justify-end gap-2 pt-3 border-t border-[#27272A]">
+          <div className="flex items-center justify-end gap-2 pt-3 border-t border-[var(--pf-border)] shrink-0">
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 rounded-xl text-xs font-medium bg-[#27272A] hover:bg-[#3F3F46] text-[#A1A1AA] hover:text-[#F4F4F5] transition"
+              className="pf-pressable px-4 py-2 min-h-[40px] sm:min-h-0 rounded-[var(--pf-radius-btn)] text-xs font-medium bg-[var(--pf-surface-alt)] hover:bg-[var(--pf-active-bg)] text-[var(--pf-ink)] border border-[var(--pf-border-strong)] transition cursor-pointer"
             >
               Cancel
             </button>
             <button
               type="submit"
-              className="px-5 py-2 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white transition shadow-sm flex items-center gap-1.5"
+              className="pf-pressable px-5 py-2 min-h-[40px] sm:min-h-0 rounded-[var(--pf-radius-btn)] text-xs font-semibold bg-[var(--pf-pos)] hover:opacity-90 text-[var(--pf-on-pos)] transition shadow-sm flex items-center gap-1.5 cursor-pointer"
             >
               <Check className="w-4 h-4" />
               <span>{isEditing ? 'Save Changes' : 'Create Property'}</span>
@@ -754,6 +830,7 @@ export function RentalPropertyModal({
           </div>
         </form>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

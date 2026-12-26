@@ -13,6 +13,7 @@ import {
   NORDIC_AREA_CURSOR,
   NORDIC_AREA_CHART_MARGIN,
   NORDIC_AREA_YAXIS_PADDING,
+  computeAreaYDomain,
   getNordicActiveDot,
   getEdgeMinMaxLabels,
   getCardHeaderTitleClass,
@@ -31,12 +32,13 @@ import {
   savePlotGranularity,
   generateAccountTrajectory,
   aggregateAccountSnapshots,
+  buildAccountFallbackMap,
   makeCurrencyAxisFormatter,
   useStableGradientId,
   AccountSnapshotPoint
 } from '../../lib/chartPlottingUtils';
 import { useChartColor, type GraphColorId } from '../../lib/chartColorUtils';
-import { getAccountCategory, getAccountOwnership, AccountClassificationMap, AccountOwnershipMap } from '../../lib/accountClassification';
+import { getAccountCategory, getAccountOwnership, isLiabilityAccount, AccountClassificationMap, AccountOwnershipMap } from '../../lib/accountClassification';
 import { SegmentedPillControl } from '../SegmentedPillControl';
 import { OwnerBadge, ChartEdgeMinMaxTicks, ChartPeriodDelta, NordicDateChipTooltip } from '../cards/CardPrimitives';
 import { CurrencyDisplay } from '../CurrencyDisplay';
@@ -178,13 +180,26 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
     return 'all';
   });
 
-  // Ensure current selection stays valid taking into account async loading of accounts
+  // Ensure current selection stays valid taking into account async loading or disconnection of accounts
   useEffect(() => {
     const saved = getSavedAccountId();
     if (saved) {
-      if (saved === 'all' || filteredCandidateAccounts.some(a => a.id === saved)) {
+      if (saved === 'all' || filteredCandidateAccounts.some((a) => String(a.id) === String(saved))) {
         if (selectedAccountId !== saved) {
           setSelectedAccountId(saved);
+        }
+        return;
+      }
+      // Saved account no longer exists in loaded live accounts -> reset cleanly to 'all'
+      if (filteredCandidateAccounts.length > 0) {
+        if (selectedAccountId !== 'all') {
+          setSelectedAccountId('all');
+        }
+        if (typeof window !== 'undefined' && window.localStorage) {
+          try {
+            localStorage.setItem(`account_deep_dive_selected_${cardId}`, 'all');
+            localStorage.setItem(`account_deep_dive_selected_${tabKey}`, 'all');
+          } catch {}
         }
         return;
       }
@@ -192,16 +207,14 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
 
     if (selectedAccountId === 'all') return;
 
-    const exists = filteredCandidateAccounts.some(a => a.id === selectedAccountId);
+    const exists = filteredCandidateAccounts.some((a) => String(a.id) === String(selectedAccountId));
     if (!exists && filteredCandidateAccounts.length > 0) {
-      if (!saved) {
-        setSelectedAccountId('all');
-      }
+      setSelectedAccountId('all');
     }
-  }, [filteredCandidateAccounts, cardId, tabKey]);
+  }, [filteredCandidateAccounts, cardId, tabKey, selectedAccountId]);
 
   const [isAccountMenuOpen, setIsAccountMenuOpen] = useState(false);
-  const [menuPos, setMenuPos] = useState<{ top: number; left: number; width: number; openUp: boolean } | null>(null);
+  const [menuPos, setMenuPos] = useState<{ top: number; left: number; width: number; openUp: boolean; maxHeight: number } | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
 
@@ -217,22 +230,33 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
 
   const selectedAccount = useMemo(() => {
     if (selectedAccountId === 'all') return null;
-    return filteredCandidateAccounts.find(a => a.id === selectedAccountId) || filteredCandidateAccounts[0] || null;
+    return filteredCandidateAccounts.find((a) => String(a.id) === String(selectedAccountId)) || null;
   }, [selectedAccountId, filteredCandidateAccounts]);
 
-  // Compute balance and meta
+  // Compute balance and meta (respecting signed liability balances so debt is never added as positive cash)
   const isAllAccounts = selectedAccountId === 'all' || !selectedAccount;
 
+  const getSignedAccountBalance = useCallback(
+    (acc: any): number => {
+      const bal = Number(acc?.balance) || 0;
+      if (isLiabilityAccount(acc, classifications) && bal > 0) {
+        return -bal;
+      }
+      return bal;
+    },
+    [classifications]
+  );
+
   const totalCandidateBalance = useMemo(() => {
-    return filteredCandidateAccounts.reduce((sum, a) => sum + (Number(a.balance) || 0), 0);
-  }, [filteredCandidateAccounts]);
+    return filteredCandidateAccounts.reduce((sum, a) => sum + getSignedAccountBalance(a), 0);
+  }, [filteredCandidateAccounts, getSignedAccountBalance]);
 
   const currentBalance = useMemo(() => {
     if (isAllAccounts) {
       return totalCandidateBalance;
     }
-    return Number(selectedAccount.balance) || 0;
-  }, [isAllAccounts, totalCandidateBalance, selectedAccount]);
+    return getSignedAccountBalance(selectedAccount);
+  }, [isAllAccounts, totalCandidateBalance, selectedAccount, getSignedAccountBalance]);
 
   // Account categorization & visual styling
   const accCat = selectedAccount ? getAccountCategory(selectedAccount, classifications) : 'cash';
@@ -260,19 +284,35 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
   let defaultColorId: GraphColorId = 'emerald';
   let gradientId = `${stableGradPrefix}_cash`;
   let Icon = Banknote;
-  let categoryLabel = 'Cash';
 
   if (isRetirement) {
     defaultColorId = 'purple';
     gradientId = `${stableGradPrefix}_ret`;
     Icon = PiggyBank;
-    categoryLabel = 'Retirement';
   } else if (isInvestment) {
     defaultColorId = 'blue';
     gradientId = `${stableGradPrefix}_inv`;
     Icon = LineChart;
-    categoryLabel = 'Investment';
   }
+
+  // Accurate aggregate label ("All Cash" only when scoped to cash; "All Accounts" for multi-category tabs)
+  const scopeLabel = useMemo(() => {
+    if (tabKey === 'cash') return 'Cash';
+    if (tabKey === 'investments') return 'Investments';
+    if (tabKey === 'retirement') return 'Retirement';
+    const distinctCats = new Set(
+      filteredCandidateAccounts.map((a) => getAccountCategory(a, classifications))
+    );
+    if (distinctCats.size === 1) {
+      const only = Array.from(distinctCats)[0];
+      if (only === 'cash') return 'Cash';
+      if (only === 'investment_taxable') return 'Investments';
+      if (only === 'investment_retirement') return 'Retirement';
+      if (only === 'credit_card') return 'Credit Cards';
+      if (only === 'loan_debt') return 'Loans';
+    }
+    return 'Accounts';
+  }, [tabKey, filteredCandidateAccounts, classifications]);
 
   const { cssColor: themeStroke } = useChartColor(cardId, defaultColorId);
 
@@ -284,9 +324,9 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
   const scopedTransactions = useMemo(() => {
     if (!transactions || transactions.length === 0) return [];
     if (!isAllAccounts) return transactions;
-    const candidateIds = new Set(filteredCandidateAccounts.map(a => String(a.id)));
+    const candidateIds = new Set(filteredCandidateAccounts.map((a) => String(a.id)));
     const candidateNames = new Set(
-      filteredCandidateAccounts.map(a => (a.name || '').toLowerCase()).filter(Boolean)
+      filteredCandidateAccounts.map((a) => (a.name || '').toLowerCase()).filter(Boolean)
     );
     return transactions.filter((tx) => {
       if (tx.accountId != null && tx.accountId !== '') {
@@ -300,11 +340,25 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
   }, [transactions, isAllAccounts, filteredCandidateAccounts]);
 
   const scopedSnapshots: AccountSnapshotPoint[] = useMemo(() => {
-    const ids = isAllAccounts
-      ? filteredCandidateAccounts.map(a => String(a.id))
-      : (selectedAccount ? [String(selectedAccount.id)] : []);
-    return aggregateAccountSnapshots(ids, accountSnapshots);
-  }, [isAllAccounts, filteredCandidateAccounts, selectedAccount, accountSnapshots]);
+    const activeList = isAllAccounts
+      ? filteredCandidateAccounts
+      : (selectedAccount ? [selectedAccount] : []);
+    if (activeList.length === 0) return [];
+
+    const ids = activeList.map((a) => String(a.id));
+    const liabilityIdSet = new Set(
+      activeList
+        .filter((a) => isLiabilityAccount(a, classifications))
+        .map((a) => String(a.id))
+    );
+    const normalizedSnapshots = accountSnapshots.map((s) => {
+      if (!s || !liabilityIdSet.has(String(s.accountId))) return s;
+      const rawBal = Number(s.balance) || 0;
+      return rawBal > 0 ? { ...s, balance: -rawBal } : s;
+    });
+    const fallbackMap = buildAccountFallbackMap(activeList, getSignedAccountBalance);
+    return aggregateAccountSnapshots(ids, normalizedSnapshots, fallbackMap);
+  }, [isAllAccounts, filteredCandidateAccounts, selectedAccount, accountSnapshots, classifications, getSignedAccountBalance]);
 
   // Only reconstruct from cash-flow transactions on cash/credit accounts (never on investment/retirement accounts)
   const reconstructFromTransactions = selectedAccount
@@ -356,7 +410,8 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
     ? clampTimeframeToProfile(timeframe, accountHistoryProfile, { allowYtd: false })
     : (timeframe === '9M' ? '1Y' : timeframe);
 
-  // Generate clean graph points (with NO dots for each month)
+  // Generate clean graph points (always passing verified selectedAccount?.id so deleted saved IDs never break tx matching)
+  const resolvedAccountId = selectedAccount ? String(selectedAccount.id) : 'all';
   const trajectoryData = useMemo(() => {
     return generateAccountTrajectory(
       currentBalance,
@@ -365,7 +420,7 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
       growthProfile,
       seed,
       scopedTransactions,
-      selectedAccountId,
+      resolvedAccountId,
       selectedAccount?.name,
       {
         reconstructFromTransactions,
@@ -379,14 +434,19 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
     growthProfile,
     seed,
     scopedTransactions,
-    selectedAccountId,
+    resolvedAccountId,
     selectedAccount?.name,
     reconstructFromTransactions,
     scopedSnapshots,
   ]);
 
   const yAxisTickFormatter = useMemo(
-    () => makeCurrencyAxisFormatter(trajectoryData.map(d => d.amount)),
+    () => makeCurrencyAxisFormatter(trajectoryData.map((d) => d.amount)),
+    [trajectoryData]
+  );
+
+  const trajectoryYDomain = useMemo(
+    () => computeAreaYDomain(trajectoryData.map((d) => d.amount), { floorZero: false }),
     [trajectoryData]
   );
 
@@ -400,12 +460,6 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
   const changePct = Math.abs(firstPointVal) > 0 ? (changeDiff / Math.abs(firstPointVal)) * 100 : 0;
   const isPositiveChange = changeDiff >= 0;
 
-  const formattedAbsBalance = Math.abs(displayBalance).toLocaleString(undefined, {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
-  const [balanceWhole, balanceCents] = formattedAbsBalance.split('.');
-
   // Title calculation
   const defaultTitle = tabKey === 'cash'
     ? 'Cash Account History'
@@ -417,7 +471,7 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
   const cardTitle = getTitle ? getTitle(cardId, defaultTitle) : (customTitles[cardId] || defaultTitle);
 
   const owner = selectedAccount ? getAccountOwnership(selectedAccount, ownership) : null;
-  const chartReplayWave = useChartReplayWave(`${effectiveTimeframe}|${selectedAccountId}|${granularity}`);
+  const chartReplayWave = useChartReplayWave(`${effectiveTimeframe}|${resolvedAccountId}|${granularity}`);
 
   const isH2 = effectiveHeight === 2;
 
@@ -431,9 +485,17 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
     const rect = el.getBoundingClientRect();
     const width = Math.min(340, Math.max(240, window.innerWidth - 24));
     const left = Math.max(12, Math.min(rect.left, window.innerWidth - width - 12));
-    const openUp = window.innerHeight - rect.bottom < 220 && rect.top > 220;
-    const top = openUp ? rect.top - 6 : rect.bottom + 6;
-    setMenuPos({ top, left, width, openUp });
+    const margin = 12;
+    const gap = 6;
+    const chromePad = 10; // outer menu padding + border
+    const desiredListMax = 280;
+    const spaceBelow = Math.max(0, window.innerHeight - rect.bottom - margin - gap);
+    const spaceAbove = Math.max(0, rect.top - margin - gap);
+    const openUp = spaceBelow < desiredListMax + chromePad && spaceAbove > spaceBelow;
+    const availableSpace = openUp ? spaceAbove : spaceBelow;
+    const maxHeight = Math.max(120, Math.min(desiredListMax, Math.floor(availableSpace - chromePad)));
+    const top = openUp ? rect.top - gap : rect.bottom + gap;
+    setMenuPos({ top, left, width, openUp, maxHeight });
     setIsAccountMenuOpen(true);
   }, [isAccountMenuOpen]);
 
@@ -473,7 +535,7 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
 
   const accountTriggerLabel = selectedAccount
     ? selectedAccount.name
-    : `All ${categoryLabel} (${filteredCandidateAccounts.length})`;
+    : `All ${scopeLabel} (${filteredCandidateAccounts.length})`;
 
   const accountPickerTrigger = (
     <button
@@ -550,7 +612,10 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
           }}
           className="fixed z-50 rounded-[var(--pf-radius-menu)] bg-[var(--pf-surface)] border border-[var(--pf-border-strong)] shadow-xl p-1 text-[var(--pf-ink)]"
         >
-          <div className="max-h-64 overflow-y-auto card-scroll-container space-y-0.5">
+          <div
+            style={{ maxHeight: menuPos.maxHeight }}
+            className="overflow-y-auto card-scroll-container space-y-0.5"
+          >
             <button
               type="button"
               role="option"
@@ -564,7 +629,7 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
               )}
             >
               <span className="text-xs font-medium truncate">
-                All {categoryLabel} ({filteredCandidateAccounts.length})
+                All {scopeLabel} ({filteredCandidateAccounts.length})
               </span>
               <span className="flex items-center gap-1.5 shrink-0">
                 <span className="text-[11px] font-medium tabular-nums text-[var(--pf-ink-sec)]">
@@ -578,7 +643,7 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
             {filteredCandidateAccounts.map((a) => {
               const isSelected = selectedAccount?.id === a.id && !isAllAccounts;
               const o = getAccountOwnership(a, ownership);
-              const balNum = Number(a.balance || 0);
+              const balNum = getSignedAccountBalance(a);
               const formattedBal =
                 balNum < 0
                   ? `-$${Math.abs(balNum).toLocaleString(undefined, { maximumFractionDigits: 0 })}`
@@ -731,7 +796,14 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
                 <button
                   type="button"
                   onClick={() =>
-                    window.dispatchEvent(new CustomEvent('open-account-drawer', { detail: selectedAccount }))
+                    window.dispatchEvent(
+                      new CustomEvent('open-account-drawer', {
+                        detail: {
+                          ...selectedAccount,
+                          category: getAccountCategory(selectedAccount, classifications),
+                        },
+                      })
+                    )
                   }
                   className="group pf-interactive-row pf-pressable text-[10px] font-medium px-2 py-0.5 rounded-full border border-[var(--pf-border)] bg-[var(--pf-surface-alt)] hover:border-[var(--pf-border-strong)] text-[var(--pf-ink)] cursor-pointer inline-flex items-center gap-1"
                   title="Inspect account transactions and activity"
@@ -758,14 +830,21 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
           yAxisTickFormatter
         );
         return (
+          <>
           <div
             data-chart-wave={chartReplayWave}
+            role="img"
+            aria-label={`Account balance history over ${timeframe}. ${trajectoryData.length} data points.`}
             className={clsx(
               "w-full flex-1 min-h-0 overflow-hidden relative",
               isH2 ? "min-h-[72px]" : "min-h-[120px]"
             )}
           >
-            <ChartEdgeMinMaxTicks minLabel={edgeTicks.minLabel} maxLabel={edgeTicks.maxLabel} />
+            <ChartEdgeMinMaxTicks
+              minLabel={edgeTicks.minLabel}
+              maxLabel={edgeTicks.maxLabel}
+              bottomOffsetClass="bottom-[30px]"
+            />
             <ResponsiveContainer width="100%" height="100%" debounce={60}>
               <AreaChart
                 data={trajectoryData}
@@ -799,7 +878,7 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
                   tickLine={false}
                   minTickGap={22}
                 />
-                <YAxis hide domain={['auto', 'auto']} padding={NORDIC_AREA_YAXIS_PADDING} />
+                <YAxis hide domain={trajectoryYDomain} padding={NORDIC_AREA_YAXIS_PADDING} />
                 <Tooltip
                   cursor={NORDIC_AREA_CURSOR}
                   content={<NordicDateChipTooltip />}
@@ -818,6 +897,24 @@ export const AccountHistoryDeepDiveCard: React.FC<AccountHistoryDeepDiveCardProp
               </AreaChart>
             </ResponsiveContainer>
           </div>
+          <div className="sr-only"><table>
+            <caption>Account balance history ({timeframe})</caption>
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>Balance</th>
+              </tr>
+            </thead>
+            <tbody>
+              {trajectoryData.map((d, i) => (
+                <tr key={String(d.label ?? i)}>
+                  <td>{String(d.label ?? '')}</td>
+                  <td>${Math.round(Number(d.amount) || 0).toLocaleString()}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table></div>
+          </>
         );
       })()}
     </div>

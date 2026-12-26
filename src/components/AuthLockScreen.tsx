@@ -150,7 +150,7 @@ export const AuthLockScreen: React.FC<AuthLockScreenProps> = ({ status, onUnlock
         {status.setupRequired ? (
           <div className="p-4 rounded-[var(--pf-radius-sm)] bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] space-y-2.5 text-xs text-[var(--pf-ink-sec)]">
             <div className="flex items-center gap-2 text-[var(--pf-ink)] font-semibold">
-              <AlertTriangle className="w-4 h-4 text-[var(--pf-warn)] shrink-0" />
+              <AlertTriangle className="w-4 h-4 text-[var(--pf-ochre-ink)] shrink-0" />
               <span>Configure NAS Environment Secrets</span>
             </div>
             <p className="leading-relaxed">
@@ -202,6 +202,7 @@ DATABASE_ENCRYPTION_KEY=<strong-key-16+-chars>`}
                   <input
                     id="pf-master-password"
                     type={showPassword ? 'text' : 'password'}
+                    aria-label="Master password"
                     autoComplete="current-password"
                     autoCapitalize="off"
                     autoCorrect="off"

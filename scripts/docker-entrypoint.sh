@@ -36,6 +36,16 @@ fi
 if [ -d .git ] && [ "$AUTO_UPDATE_FROM_GIT" != "false" ]; then
   BRANCH="${AUTO_UPDATE_BRANCH:-main}"
   [ -z "$BRANCH" ] && BRANCH="main"
+  case "$BRANCH" in
+    -*|*..*|*"@{"*|*[!a-zA-Z0-9._/-]*)
+      echo "ERROR: Invalid AUTO_UPDATE_BRANCH value; refusing to run git update." >&2
+      exit 1
+      ;;
+  esac
+  if [ "${#BRANCH}" -gt 128 ]; then
+    echo "ERROR: AUTO_UPDATE_BRANCH exceeds 128 characters; refusing to run git update." >&2
+    exit 1
+  fi
   echo "=========================================="
   echo "Checking for latest updates from GitHub ($BRANCH)..."
   FETCH_OK=false
@@ -44,14 +54,14 @@ if [ -d .git ] && [ "$AUTO_UPDATE_FROM_GIT" != "false" ]; then
     if GIT_CONFIG_COUNT=1 \
       GIT_CONFIG_KEY_0="http.https://github.com/.extraheader" \
       GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $AUTH_B64" \
-      git fetch --prune origin "$BRANCH"; then
+      git fetch --prune origin -- "$BRANCH"; then
       FETCH_OK=true
     fi
     unset AUTH_B64
   fi
   # Fallback to unauthenticated fetch (works cleanly for public repos or if a stale token is present)
   if [ "$FETCH_OK" != "true" ]; then
-    if git fetch --prune origin "$BRANCH"; then
+    if git fetch --prune origin -- "$BRANCH"; then
       FETCH_OK=true
     else
       echo "Note: Git fetch skipped."
@@ -64,7 +74,7 @@ if [ -d .git ] && [ "$AUTO_UPDATE_FROM_GIT" != "false" ]; then
   echo "=========================================="
 fi
 
-# 6. Install dependencies if missing or lockfile changed
+# 6. Install dependencies if missing or lockfile changed (strip app secrets from npm lifecycle scripts)
 LOCK_HASH=""
 [ -f package-lock.json ] && LOCK_HASH=$(sha256sum package-lock.json | awk '{print $1}')
 SAVED_LOCK_HASH=""
@@ -72,19 +82,30 @@ SAVED_LOCK_HASH=""
 
 if [ ! -d node_modules ] || [ ! -f node_modules/.bin/esbuild ] || [ "$LOCK_HASH" != "$SAVED_LOCK_HASH" ]; then
   echo "Installing dependencies..."
-  npm ci --include=dev || npm install --include=dev
+  (
+    unset APP_MASTER_PASSWORD APP_MASTER_PASSWORD_HASH DATABASE_ENCRYPTION_KEY \
+          SIMPLEFIN_ACCESS_URL SIMPLEFIN_SETUP_TOKEN WEBHOOK_SECRET GITHUB_TOKEN TS_AUTHKEY
+    npm ci --include=dev || npm install --include=dev
+  )
   [ -n "$LOCK_HASH" ] && printf '%s' "$LOCK_HASH" > node_modules/.pf-lock-hash
 fi
 
 # 7. Clean and build fresh production client (dist/) and server (dist-server/server.cjs)
 echo "Compiling production bundle..."
 rm -rf dist dist-server
-npm run build
+(
+  unset APP_MASTER_PASSWORD APP_MASTER_PASSWORD_HASH DATABASE_ENCRYPTION_KEY \
+        SIMPLEFIN_ACCESS_URL SIMPLEFIN_SETUP_TOKEN WEBHOOK_SECRET GITHUB_TOKEN TS_AUTHKEY
+  npm run build
+)
 
 # Ensure unprivileged node user owns workspace before dropping privileges
 chown -R node:node /app
-chmod 700 /app/db /app/backups
-[ -f /app/db/finance.db ] && chmod 600 /app/db/finance.db
+mkdir -p /app/db/receipts /app/backups
+chmod 700 /app/db /app/db/receipts /app/backups
+for f in /app/db/finance.db /app/db/finance.db-wal /app/db/finance.db-shm /app/db/*.json /app/db/receipts/*.bin.enc /app/backups/*.db.enc; do
+  [ -f "$f" ] && chmod 600 "$f"
+done
 
 # 8. Drop root privileges permanently and launch server bound only to 127.0.0.1:3000
 echo "Launching hardened Personal Finance server as non-root user on 127.0.0.1:3000..."

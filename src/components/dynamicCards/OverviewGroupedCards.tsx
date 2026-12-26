@@ -5,13 +5,15 @@ import {
   CheckCircle2, Sparkles, Building2, Wallet, Landmark, Home
 } from 'lucide-react';
 import clsx from 'clsx';
-import { CardHeight, CardSize, getCardHeaderTitleClass, getCardPadding, getKpiAmountOffsetClass, getKpiHeroSizeClass } from '../../layoutConfig';
+import { CardHeight, CardSize, getCardHeaderTitleClass, getCardPadding, getCardRowBudget, getKpiAmountOffsetClass, getKpiHeroSizeClass, normalizeDensity } from '../../layoutConfig';
 import { isTrueIncomeTransaction, cleanTransactionName, formatSmartDate } from '../../lib/transactionUtils';
 import { getAccountCategory, getEffectiveCreditLimit } from '../../lib/accountClassification';
 import { loadRentalProperties, calculateRentalMetrics } from '../../lib/rentalStorage';
 import { RentalProperty } from '../../types/rental';
 import { CurrencyDisplay, formatCompactBalance } from '../CurrencyDisplay';
 import { CardProgressBar } from '../cards/CardPrimitives';
+
+const DEFAULT_DEMO_RENTAL_ADDRESS = '742 Evergreen Terrace, Unit A & B';
 
 export interface GroupedCardProps {
   cardHeight?: CardHeight;
@@ -176,9 +178,9 @@ export const GroupedCreditCardsCard: React.FC<GroupedCardProps> = React.memo(fun
           </div>
 
           {/* Individual Card Breakdown (for H2, H3, H4) */}
-          <div className="mt-1 pt-2 border-t border-[var(--pf-border)] divide-y divide-white/[0.04] text-xs overflow-hidden flex-1 min-h-0 pr-0.5 pb-1">
+          <div className="mt-1 pt-2 border-t border-[var(--pf-border)] divide-y divide-[var(--pf-border)] text-xs overflow-hidden flex-1 min-h-0 pr-0.5 pb-1">
             {hasLiveCreditCards ? (
-              creditCards.slice(0, effectiveHeight === 2 ? 2 : effectiveHeight === 3 ? 4 : 6).map((card: any) => {
+              creditCards.slice(0, Math.max(1, getCardRowBudget(effectiveHeight, normalizeDensity(layoutDensity), { hasHero: true, rowHeightPx: 44 }))).map((card: any) => {
                 const cardBal = Math.abs(Number(card.balance) || 0);
                 const cardLimit = getEffectiveCreditLimit(card, 5000);
                 const cardUtil = cardLimit > 0 ? (cardBal / cardLimit) * 100 : 0;
@@ -246,11 +248,16 @@ export const GroupedIncomeCard: React.FC<GroupedCardProps> = React.memo(function
   const padding = getCardPadding(effectiveHeight, layoutDensity);
   const isH1 = effectiveHeight === 1;
 
-  // Rental gross income
-  const rentalPropsList = (rentalProperties && rentalProperties.length > 0)
-    ? rentalProperties
-    : loadRentalProperties();
-  const rentalGrossIncome = rentalPropsList.reduce((sum, p) => sum + calculateRentalMetrics(p).grossMonthlyRent, 0);
+  // Rental gross income (suppress untouched demo template duplex so real income isn't inflated)
+  const rentalPropsList = (
+    rentalProperties !== undefined
+      ? rentalProperties
+      : loadRentalProperties()
+  ).filter((p) => p && p.address !== DEFAULT_DEMO_RENTAL_ADDRESS);
+  const configuredRentalGrossIncome = rentalPropsList.reduce(
+    (sum, p) => sum + calculateRentalMetrics(p).grossMonthlyRent,
+    0
+  );
 
   // Filter true income transactions (reusing precomputed rollups when provided)
   const trueIncomeTxs = React.useMemo(
@@ -261,36 +268,64 @@ export const GroupedIncomeCard: React.FC<GroupedCardProps> = React.memo(function
   );
   const incomeMonthsCount = Math.max(1, new Set(trueIncomeTxs.map(tx => String(tx.date || '').slice(0, 7)).filter(Boolean)).size);
 
-  const baseEarnedIncome = trueIncomeTxs.length > 0
-    ? trueIncomeTxs.reduce((sum, tx) => sum + Number(tx.amount), 0) / incomeMonthsCount
-    : (isSimpleFinConnected ? 0 : 6200);
+  const isBankRentalTx = (tx: any): boolean => {
+    const d = String(tx?.description || tx?.name || '').toLowerCase();
+    const c = String(tx?.category || '').toLowerCase();
+    return d.includes('rental income') || d.includes('tenant rent') || c === 'rental income';
+  };
 
+  let bankNonRentalTotal = 0;
+  let bankRentalTotal = 0;
+  for (const tx of trueIncomeTxs) {
+    const amt = Number(tx.amount) || 0;
+    if (amt <= 0) continue;
+    if (isBankRentalTx(tx)) bankRentalTotal += amt;
+    else bankNonRentalTotal += amt;
+  }
+
+  const baseEarnedIncome = trueIncomeTxs.length > 0
+    ? bankNonRentalTotal / incomeMonthsCount
+    : (isSimpleFinConnected ? 0 : 6200);
+  const bankRentalMonthly = trueIncomeTxs.length > 0 ? bankRentalTotal / incomeMonthsCount : 0;
+
+  // Deduplicate bank tenant rent deposits against configured Rental Properties module
+  const rentalGrossIncome = Math.max(configuredRentalGrossIncome, bankRentalMonthly);
+  const usesConfiguredRental = configuredRentalGrossIncome >= bankRentalMonthly && configuredRentalGrossIncome > 0;
   const verifiedMonthlyIncome = baseEarnedIncome + rentalGrossIncome;
 
   // Group by source / description
   const sourceBreakdown = React.useMemo(() => {
     const list: { name: string; amount: number; isRental?: boolean }[] = [];
 
-    // Add rental income streams first
-    rentalPropsList.forEach(p => {
-      const gross = calculateRentalMetrics(p).grossMonthlyRent;
-      if (gross > 0) {
-        list.push({
-          name: `${p.name} (Rental Income)`,
-          amount: gross,
-          isRental: true,
-        });
-      }
-    });
+    // Add configured rental income streams when Rental module wins dedup
+    if (usesConfiguredRental) {
+      rentalPropsList.forEach(p => {
+        const gross = calculateRentalMetrics(p).grossMonthlyRent;
+        if (gross > 0) {
+          list.push({
+            name: `${p.name} (Rental Income)`,
+            amount: gross,
+            isRental: true,
+          });
+        }
+      });
+    }
 
     if (trueIncomeTxs.length > 0) {
-      const grouped: Record<string, number> = {};
+      const grouped: Record<string, { amount: number; isRental: boolean }> = {};
       trueIncomeTxs.forEach((tx) => {
+        const isRent = isBankRentalTx(tx);
+        if (usesConfiguredRental && isRent) return;
         const cleanName = cleanTransactionName(tx.description || tx.category || 'Income Stream');
-        grouped[cleanName] = (grouped[cleanName] || 0) + Number(tx.amount) / incomeMonthsCount;
+        const prev = grouped[cleanName] || { amount: 0, isRental: isRent };
+        prev.amount += (Number(tx.amount) || 0) / incomeMonthsCount;
+        prev.isRental = prev.isRental || isRent;
+        grouped[cleanName] = prev;
       });
-      Object.entries(grouped).forEach(([name, amount]) => {
-        list.push({ name, amount });
+      Object.entries(grouped).forEach(([name, entry]) => {
+        if (entry.amount > 0) {
+          list.push({ name, amount: entry.amount, isRental: entry.isRental });
+        }
       });
     } else if (!isSimpleFinConnected) {
       list.push({ name: 'Tech Corp Direct Deposit (Salary)', amount: 5800.00 });
@@ -298,7 +333,7 @@ export const GroupedIncomeCard: React.FC<GroupedCardProps> = React.memo(function
     }
 
     return list.sort((a, b) => b.amount - a.amount);
-  }, [trueIncomeTxs, incomeMonthsCount, rentalPropsList, isSimpleFinConnected]);
+  }, [trueIncomeTxs, incomeMonthsCount, rentalPropsList, usesConfiguredRental, isSimpleFinConnected]);
 
   const amountOffset = getKpiAmountOffsetClass(layoutDensity);
   const heroSizeClass = getKpiHeroSizeClass(effectiveHeight);
@@ -370,13 +405,15 @@ export const GroupedIncomeCard: React.FC<GroupedCardProps> = React.memo(function
               className={clsx(heroSizeClass, "font-semibold text-[var(--pf-ink)]")}
             />
             <div className="text-[11px] leading-tight text-[var(--pf-ink-muted)] tabular-nums mt-1 truncate">
-              Includes ${rentalGrossIncome.toLocaleString()}/mo gross rental property revenue
+              {rentalGrossIncome > 0
+                ? `Includes $${Math.round(rentalGrossIncome).toLocaleString()}/mo gross rental property revenue`
+                : `${sourceBreakdown.length} verified income ${sourceBreakdown.length === 1 ? 'stream' : 'streams'}`}
             </div>
           </div>
 
           {/* Income Streams Breakdown */}
-          <div className="mt-2 pt-2 border-t border-[var(--pf-border)] divide-y divide-white/[0.04] text-xs overflow-hidden flex-1 min-h-0 pr-0.5 pb-1">
-            {sourceBreakdown.slice(0, effectiveHeight === 2 ? 2 : effectiveHeight === 3 ? 4 : 6).map((source, i) => (
+          <div className="mt-2 pt-2 border-t border-[var(--pf-border)] divide-y divide-[var(--pf-border)] text-xs overflow-hidden flex-1 min-h-0 pr-0.5 pb-1">
+            {sourceBreakdown.slice(0, Math.max(1, getCardRowBudget(effectiveHeight, normalizeDensity(layoutDensity), { hasHero: true, rowHeightPx: 44 }))).map((source, i) => (
               <div key={i} className="flex items-center justify-between text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] transition-colors py-1">
                 <div className="min-w-0 pr-2 flex items-center gap-1.5">
                   {source.isRental ? (
@@ -499,9 +536,9 @@ export const GroupedInvestmentsCard: React.FC<GroupedCardProps> = React.memo(fun
           </div>
 
           {/* Breakdown */}
-          <div className="mt-2 pt-2 border-t border-[var(--pf-border)] divide-y divide-white/[0.04] text-xs overflow-hidden flex-1 min-h-0 pr-0.5 pb-1">
+          <div className="mt-2 pt-2 border-t border-[var(--pf-border)] divide-y divide-[var(--pf-border)] text-xs overflow-hidden flex-1 min-h-0 pr-0.5 pb-1">
             {investAccounts.length > 0 ? (
-              investAccounts.slice(0, effectiveHeight === 2 ? 2 : effectiveHeight === 3 ? 4 : 6).map((acc: any) => {
+              investAccounts.slice(0, Math.max(1, getCardRowBudget(effectiveHeight, normalizeDensity(layoutDensity), { hasHero: true, rowHeightPx: 44 }))).map((acc: any) => {
                 const bal = Math.max(0, Number(acc.balance) || 0);
                 const pct = totalInvestments > 0 ? (bal / totalInvestments) * 100 : 0;
                 return (
@@ -657,9 +694,9 @@ export const GroupedRetirementCard: React.FC<GroupedCardProps> = React.memo(func
           </div>
 
           {/* Breakdown */}
-          <div className="mt-2 pt-2 border-t border-[var(--pf-border)] divide-y divide-white/[0.04] text-xs overflow-hidden flex-1 min-h-0 pr-0.5 pb-1">
+          <div className="mt-2 pt-2 border-t border-[var(--pf-border)] divide-y divide-[var(--pf-border)] text-xs overflow-hidden flex-1 min-h-0 pr-0.5 pb-1">
             {retAccounts.length > 0 ? (
-              retAccounts.slice(0, effectiveHeight === 2 ? 2 : effectiveHeight === 3 ? 4 : 6).map((acc: any) => {
+              retAccounts.slice(0, Math.max(1, getCardRowBudget(effectiveHeight, normalizeDensity(layoutDensity), { hasHero: true, rowHeightPx: 44 }))).map((acc: any) => {
                 const bal = Math.max(0, Number(acc.balance) || 0);
                 const pct = totalRetirement > 0 ? (bal / totalRetirement) * 100 : 0;
                 return (
@@ -817,9 +854,9 @@ export const GroupedCashCard: React.FC<GroupedCardProps> = React.memo(function G
           </div>
 
           {/* Breakdown */}
-          <div className="mt-2 pt-2 border-t border-[var(--pf-border)] divide-y divide-white/[0.04] text-xs overflow-hidden flex-1 min-h-0 pr-0.5 pb-1">
+          <div className="mt-2 pt-2 border-t border-[var(--pf-border)] divide-y divide-[var(--pf-border)] text-xs overflow-hidden flex-1 min-h-0 pr-0.5 pb-1">
             {cashAccounts.length > 0 ? (
-              cashAccounts.slice(0, effectiveHeight === 2 ? 2 : effectiveHeight === 3 ? 4 : 6).map((acc: any) => {
+              cashAccounts.slice(0, Math.max(1, getCardRowBudget(effectiveHeight, normalizeDensity(layoutDensity), { hasHero: true, rowHeightPx: 44 }))).map((acc: any) => {
                 const bal = Math.max(0, Number(acc.balance) || 0);
                 const pct = totalCash > 0 ? (bal / totalCash) * 100 : 0;
                 return (

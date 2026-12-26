@@ -6,56 +6,10 @@
     <title>Personal Finance</title>
     <meta name="description" content="Comprehensive personal finance dashboard with real estate rental property tracking, cash flow, investments, and net worth management." />
     <meta name="theme-color" content="#16181A" />
-    <script>
-      // Prevent flash of wrong theme before React hydrates and keep portal modals in sync
-      (function() {
-        try {
-          var saved = localStorage.getItem('personal_finance_color_mode');
-          var mode = (saved === 'light' || saved === 'dark')
-            ? saved
-            : (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
-          document.documentElement.classList.add(mode === 'light' ? 'theme-light' : 'theme-dark');
-          var meta = document.querySelector('meta[name="theme-color"]');
-          if (meta) meta.setAttribute('content', mode === 'light' ? '#F7F9FC' : '#16181A');
-        } catch (e) {}
-      })();
-    </script>
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      rel="preload"
-      as="style"
-      href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500;600&family=Inter:wght@400;500;600;700&display=swap"
-    />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500;600&family=Inter:wght@400;500;600;700&display=swap"
-      rel="stylesheet"
-      media="print"
-      onload="this.media='all'"
-    />
-    <noscript>
-      <link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500;600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
-    </noscript>
+    <script src="/boot.js"></script>
     <!-- Android / Chrome PWA (manifest & registerSW injected cleanly by VitePWA at build time) -->
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="application-name" content="Finance" />
-    <script>
-      // Capture Chrome's beforeinstallprompt synchronously before React mounts so WebAPK install is never missed
-      (function() {
-        window.__pfDeferredInstallPrompt = null;
-        window.__pfAppInstalled = false;
-        window.addEventListener('beforeinstallprompt', function(e) {
-          e.preventDefault();
-          window.__pfDeferredInstallPrompt = e;
-          window.dispatchEvent(new CustomEvent('pf:installprompt-ready'));
-        });
-        window.addEventListener('appinstalled', function() {
-          window.__pfDeferredInstallPrompt = null;
-          window.__pfAppInstalled = true;
-          window.dispatchEvent(new CustomEvent('pf:app-installed'));
-        });
-      })();
-    </script>
     <!-- iOS / Safari PWA -->
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />

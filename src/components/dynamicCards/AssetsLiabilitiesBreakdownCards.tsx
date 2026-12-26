@@ -328,7 +328,6 @@ export const TotalAssetsBreakdownCard: React.FC<CardProps> = ({
               const bal = Number(acc.balance);
               const pct = totalAssets > 0 ? (bal / totalAssets) * 100 : 0;
               const own = (acc.ownership || 'joint') as AccountOwnership;
-              const ownConfig = OWNERSHIP_CONFIG[own] || OWNERSHIP_CONFIG.joint;
 
               return (
                 <div
@@ -342,7 +341,6 @@ export const TotalAssetsBreakdownCard: React.FC<CardProps> = ({
                         <OwnerBadge
                           owner={own}
                           size="compact"
-                          label={ownConfig.label}
                           className="hidden @card-std:inline-flex"
                         />
                       )}
@@ -461,10 +459,9 @@ export const TotalAssetsBreakdownCard: React.FC<CardProps> = ({
                 {filteredAssetsModal.map((acc) => {
                   const bal = Number(acc.balance);
                   const pct = totalAssets > 0 ? (bal / totalAssets) * 100 : 0;
-                  const cat = getAccountCategory(acc);
+                  const cat = getAccountCategory(acc, classifications);
                   const catLabel = CATEGORY_LABELS[cat]?.label || 'Asset';
                   const own = (acc.ownership || 'joint') as AccountOwnership;
-                  const ownConfig = OWNERSHIP_CONFIG[own] || OWNERSHIP_CONFIG.joint;
 
                   return (
                     <div
@@ -474,7 +471,7 @@ export const TotalAssetsBreakdownCard: React.FC<CardProps> = ({
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-2 mb-1">
                           <span className="font-semibold text-sm text-[#F4F4F5] truncate">{acc.name}</span>
-                          <OwnerBadge owner={own} size="compact" label={ownConfig.label} />
+                          <OwnerBadge owner={own} size="compact" />
                         </div>
                         <div className="flex items-center gap-2 text-zinc-400 text-[11px]">
                           {acc.orgName && <span>{acc.orgName}</span>}
@@ -536,17 +533,7 @@ export const TotalLiabilitiesBreakdownCard: React.FC<CardProps> = ({
   const isH1 = cardHeight === 1;
   const isH2 = cardHeight === 2;
 
-  const liabilityAccounts = accounts.filter((a) => {
-    if (!isLiabilityAccount(a, classifications)) return false;
-    const t = (a.type || '').toLowerCase();
-    const n = (a.name || '').toLowerCase();
-    const resolvedCat = getAccountCategory(a, classifications);
-    // Remove loans and personal mortgages per previous customization
-    if (t.includes('loan') || t.includes('mortgage') || n.includes('loan') || n.includes('mortgage') || resolvedCat === 'loan_debt') {
-      return false;
-    }
-    return true;
-  });
+  const liabilityAccounts = accounts.filter((a) => isLiabilityAccount(a, classifications));
 
   const rentalPropsList = useMemo(
     () => (rentalProperties !== undefined ? rentalProperties : loadRentalProperties()),
@@ -569,23 +556,44 @@ export const TotalLiabilitiesBreakdownCard: React.FC<CardProps> = ({
     const resolvedCat = getAccountCategory(a, classifications);
     return !rentLiabilities.includes(a) && (resolvedCat === 'credit_card' || t.includes('credit') || n.includes('card') || n.includes('visa') || n.includes('amex') || n.includes('mastercard') || c === 'credit_card');
   });
-  const otherLiabilities = liabilityAccounts.filter((a) => !creditCards.includes(a) && !rentLiabilities.includes(a));
+  const loanDebts = liabilityAccounts.filter((a) => {
+    if (rentLiabilities.includes(a) || creditCards.includes(a)) return false;
+    const t = (a.type || '').toLowerCase();
+    const n = (a.name || '').toLowerCase();
+    const resolvedCat = getAccountCategory(a, classifications);
+    return resolvedCat === 'loan_debt' || t.includes('loan') || t.includes('mortgage') || n.includes('loan') || n.includes('mortgage');
+  });
+  const otherLiabilities = liabilityAccounts.filter(
+    (a) => !creditCards.includes(a) && !rentLiabilities.includes(a) && !loanDebts.includes(a)
+  );
 
-  const creditTotal = Math.abs(creditCards.reduce((sum, a) => sum + Math.abs(Number(a.balance)), 0));
-  const rentTotal = Math.abs(rentLiabilities.reduce((sum, a) => sum + Math.abs(Number(a.balance)), 0));
-  const otherTotal = Math.abs(otherLiabilities.reduce((sum, a) => sum + Math.abs(Number(a.balance)), 0));
+  const creditTotal = Math.abs(creditCards.reduce((sum, a) => sum + Math.abs(Number(a.balance) || 0), 0));
+  const loansTotal = Math.abs(loanDebts.reduce((sum, a) => sum + Math.abs(Number(a.balance) || 0), 0));
+  const rentTotal = Math.abs(rentLiabilities.reduce((sum, a) => sum + Math.abs(Number(a.balance) || 0), 0));
+  const otherTotal = Math.abs(otherLiabilities.reduce((sum, a) => sum + Math.abs(Number(a.balance) || 0), 0));
 
-  const totalLiabilities = creditTotal + rentTotal + rentalLiabilitiesTotal + otherTotal;
+  const totalLiabilities = creditTotal + loansTotal + rentTotal + rentalLiabilitiesTotal + otherTotal;
 
   const filteredLiabilitiesModal = liabilityAccounts.filter((a) => {
     const q = searchTerm.toLowerCase();
     return (a.name || '').toLowerCase().includes(q) || (a.orgName || '').toLowerCase().includes(q);
   });
 
+  const filteredRentalsDebtModal = rentalPropsWithDebt.filter((p) => {
+    const q = searchTerm.toLowerCase();
+    return (
+      (p.name || '').toLowerCase().includes(q) ||
+      (p.address || '').toLowerCase().includes(q) ||
+      (p.city || '').toLowerCase().includes(q) ||
+      (p.state || '').toLowerCase().includes(q)
+    );
+  });
+
   const totalDebtsCount = liabilityAccounts.length + rentalPropsWithDebt.length;
 
   const coarseLiabilityCategories: CategoryBreakdownItem[] = [
     { id: 'credit', label: 'Credit Cards', value: creditTotal, color: '#D9A760', formattedValue: formatRoundedCurrency(creditTotal), centerFormattedValue: formatCompactCurrency(creditTotal) },
+    { id: 'loans', label: 'Loans & Debt', value: loansTotal, color: '#5C9CE6', formattedValue: formatRoundedCurrency(loansTotal), centerFormattedValue: formatCompactCurrency(loansTotal) },
     { id: 'rent', label: 'Rent', value: rentTotal, color: '#E07A70', formattedValue: formatRoundedCurrency(rentTotal), centerFormattedValue: formatCompactCurrency(rentTotal) },
     { id: 'rental_debt', label: 'Rental Debt', value: rentalLiabilitiesTotal, color: '#9B82C9', formattedValue: formatRoundedCurrency(rentalLiabilitiesTotal), centerFormattedValue: formatCompactCurrency(rentalLiabilitiesTotal) },
     { id: 'other', label: 'Other', value: otherTotal, color: 'var(--pf-bar-other)', formattedValue: formatRoundedCurrency(otherTotal), centerFormattedValue: formatCompactCurrency(otherTotal) },
@@ -770,7 +778,6 @@ export const TotalLiabilitiesBreakdownCard: React.FC<CardProps> = ({
               const bal = Math.abs(Number(acc.balance));
               const pct = totalLiabilities > 0 ? (bal / totalLiabilities) * 100 : 0;
               const own = (acc.ownership || 'joint') as AccountOwnership;
-              const ownConfig = OWNERSHIP_CONFIG[own] || OWNERSHIP_CONFIG.joint;
 
               return (
                 <div
@@ -784,7 +791,6 @@ export const TotalLiabilitiesBreakdownCard: React.FC<CardProps> = ({
                         <OwnerBadge
                           owner={own}
                           size="compact"
-                          label={ownConfig.label}
                           className="hidden @card-std:inline-flex"
                         />
                       )}
@@ -864,8 +870,8 @@ export const TotalLiabilitiesBreakdownCard: React.FC<CardProps> = ({
               </div>
 
               {/* Itemized List */}
-              <div className="overflow-y-auto flex-1 divide-y divide-white/[0.06] pr-1">
-                {rentalPropsWithDebt.map((p) => {
+              <div className="overflow-y-auto flex-1 divide-y divide-white/[0.06] pr-1 card-scroll-container">
+                {filteredRentalsDebtModal.map((p) => {
                   const debtAmt = Number(p.mortgageBalance) || 0;
                   const pct = totalLiabilities > 0 ? (debtAmt / totalLiabilities) * 100 : 0;
                   return (
@@ -899,7 +905,6 @@ export const TotalLiabilitiesBreakdownCard: React.FC<CardProps> = ({
                   const bal = Math.abs(Number(acc.balance));
                   const pct = totalLiabilities > 0 ? (bal / totalLiabilities) * 100 : 0;
                   const own = (acc.ownership || 'joint') as AccountOwnership;
-                  const ownConfig = OWNERSHIP_CONFIG[own] || OWNERSHIP_CONFIG.joint;
 
                   return (
                     <div
@@ -909,12 +914,12 @@ export const TotalLiabilitiesBreakdownCard: React.FC<CardProps> = ({
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-2 mb-1">
                           <span className="font-semibold text-sm text-[#F4F4F5] truncate">{acc.name}</span>
-                          <OwnerBadge owner={own} size="compact" label={ownConfig.label} />
+                          <OwnerBadge owner={own} size="compact" />
                         </div>
                         <div className="flex items-center gap-2 text-zinc-400 text-[11px]">
                           {acc.orgName && <span>{acc.orgName}</span>}
                           <span>·</span>
-                          <span className="capitalize">{acc.type || 'Liability'}</span>
+                          <span className="capitalize">{CATEGORY_LABELS[getAccountCategory(acc, classifications)]?.label || acc.type || 'Liability'}</span>
                           <span>·</span>
                           <span className="tabular-nums text-zinc-300 font-medium">{pct.toFixed(1)}% of liabilities</span>
                         </div>
@@ -931,7 +936,7 @@ export const TotalLiabilitiesBreakdownCard: React.FC<CardProps> = ({
               </div>
 
               <div className="pt-4 border-t border-[#27272A] mt-4 flex items-center justify-between text-xs text-zinc-400">
-                <span>{filteredLiabilitiesModal.length + rentalPropsWithDebt.length} obligations listed</span>
+                <span>{filteredLiabilitiesModal.length + filteredRentalsDebtModal.length} obligations listed</span>
                 <button
                   onClick={() => setIsModalOpen(false)}
                   className="px-5 py-2 bg-zinc-800 hover:bg-zinc-700 text-[#F4F4F5] font-medium rounded-xl transition-colors cursor-pointer"
@@ -1209,7 +1214,7 @@ export const NetWorthProjectionCard: React.FC<NetWorthProjectionCardProps> = ({
             const projYDomain = computeAreaYDomain(projValues, { floorZero: true });
             return (
               <div data-chart-wave={chartReplayWave} className="w-full flex-1 min-h-[76px] relative">
-                <ChartEdgeMinMaxTicks minLabel={edgeTicks.minLabel} maxLabel={edgeTicks.maxLabel} />
+                <ChartEdgeMinMaxTicks minLabel={edgeTicks.minLabel} maxLabel={edgeTicks.maxLabel} bottomOffsetClass="bottom-[30px]" />
                 <ResponsiveContainer width="100%" height="100%" debounce={60}>
                   <AreaChart data={dynamicProjectionData} margin={NORDIC_AREA_CHART_MARGIN}>
                     <defs>
@@ -1231,10 +1236,14 @@ export const NetWorthProjectionCard: React.FC<NetWorthProjectionCardProps> = ({
                       cursor={NORDIC_AREA_CURSOR}
                       contentStyle={{ backgroundColor: 'var(--pf-surface)', border: '1px solid var(--pf-border-strong)', borderRadius: '8px', color: 'var(--pf-ink)', fontSize: '11.5px' }}
                       itemStyle={{ color: projColor }}
-                      formatter={(value: number, name: string, item: any) => [
-                        `$${value.toLocaleString()} (+${item.payload.gain > 0 ? '$' + item.payload.gain.toLocaleString() : '$0'} growth)`,
-                        'Projected Net Worth'
-                      ]}
+                      formatter={(value, _name, item: any) => {
+                        const numVal = Number(value ?? 0);
+                        const gain = Number(item?.payload?.gain ?? 0);
+                        return [
+                          `$${numVal.toLocaleString()} (+${gain > 0 ? '$' + gain.toLocaleString() : '$0'} growth)`,
+                          'Projected Net Worth',
+                        ];
+                      }}
                       labelFormatter={(label) => `Year ${label} (${Number(label) - currentYear === 0 ? 'Current Baseline' : `${Number(label) - currentYear} yrs from now`})`}
                     />
                     <Area

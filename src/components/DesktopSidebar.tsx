@@ -24,6 +24,9 @@ import {
   Plus,
   Trash2,
   RotateCcw,
+  Search,
+  Upload,
+  DatabaseBackup,
 } from 'lucide-react';
 import clsx from 'clsx';
 import { AppTabId } from '../types';
@@ -75,6 +78,9 @@ interface DesktopSidebarProps {
   lastSyncedRelative?: string;
   lastSyncedFormatted?: string;
   onOpenSimpleFinModal: () => void;
+  onOpenCommandPalette?: () => void;
+  onOpenCsvImport?: () => void;
+  onOpenBackupSecurity?: () => void;
 }
 
 export function renderNavTabIcon(id: AppTabId, className = 'w-[19px] h-[19px]') {
@@ -137,6 +143,9 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = React.memo(function
   lastSyncedRelative,
   lastSyncedFormatted,
   onOpenSimpleFinModal,
+  onOpenCommandPalette,
+  onOpenCsvImport,
+  onOpenBackupSecurity,
 }) {
   const hiddenSet = React.useMemo(() => new Set<AppTabId>(hiddenTabs), [hiddenTabs]);
   const tabsToRender = isEditMode && allTabs && allTabs.length > 0 ? allTabs : visibleTabs;
@@ -306,10 +315,15 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = React.memo(function
     (label: string, meta: string | undefined, el: HTMLElement | null) => {
       if (!isRailMode || !el) return;
       const rect = el.getBoundingClientRect();
+      const rawTop = rect.top + rect.height / 2;
+      const clampedTop =
+        typeof window !== 'undefined'
+          ? Math.max(24, Math.min(window.innerHeight - 24, rawTop))
+          : rawTop;
       setRailTooltip({
         label,
         meta,
-        top: rect.top + rect.height / 2,
+        top: clampedTop,
         left: rect.right + 10,
       });
     },
@@ -413,6 +427,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = React.memo(function
                     setDragOverGroupId(group.id);
                   } else if (draggedTabId) {
                     e.preventDefault();
+                    setDragOverTabId(null);
                     setDragOverGroupId(group.id);
                   }
                 }}
@@ -595,6 +610,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = React.memo(function
                         <button
                           type="button"
                           aria-current={isActive ? 'page' : undefined}
+                          aria-label={isHiddenTab ? `${label} (Hidden — click to show)` : label}
                           onClick={() => {
                             if (isHiddenTab) {
                               onToggleTabVisibility(id);
@@ -603,10 +619,20 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = React.memo(function
                               onSelectTab(id);
                             }
                           }}
+                          onMouseEnter={(e) =>
+                            showRailTooltip(label, isHiddenTab ? 'Hidden' : balanceText, e.currentTarget)
+                          }
+                          onMouseLeave={hideRailTooltip}
+                          onFocus={(e) =>
+                            showRailTooltip(label, isHiddenTab ? 'Hidden' : balanceText, e.currentTarget)
+                          }
+                          onBlur={hideRailTooltip}
                           title={
-                            isHiddenTab
-                              ? `${label} (Hidden — click to show)`
-                              : `Drag to reorder or click to view ${label}`
+                            isRailMode
+                              ? undefined
+                              : isHiddenTab
+                                ? `${label} (Hidden — click to show)`
+                                : `Drag to reorder or click to view ${label}`
                           }
                           className={clsx(
                             'pf-pressable flex-1 min-w-0 h-full flex items-center gap-2 text-[14px] leading-snug font-medium cursor-pointer',
@@ -709,6 +735,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = React.memo(function
                       }}
                       type="button"
                       aria-current={isActive ? 'page' : undefined}
+                      aria-label={balanceText ? `${label} (${balanceText})` : label}
                       onClick={() => onSelectTab(id)}
                       onMouseEnter={(e) => showRailTooltip(label, balanceText, e.currentTarget)}
                       onMouseLeave={hideRailTooltip}
@@ -780,8 +807,69 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = React.memo(function
         </nav>
       </div>
 
-      {/* Bottom Utility Controls: Sync, Theme, Edit Layout */}
+      {/* Bottom Utility Controls: Quick Actions, Accounts, Theme, Edit Layout */}
       <div className="p-2.5 border-t border-[var(--pf-border)] space-y-1.5">
+        {(onOpenCommandPalette || onOpenCsvImport || onOpenBackupSecurity) && (
+          <div className={clsx('flex gap-1.5', collapsed ? 'flex-col' : 'flex-col lg:flex-row')}>
+            {onOpenCommandPalette && (
+              <button
+                type="button"
+                onClick={() => {
+                  hideRailTooltip();
+                  onOpenCommandPalette();
+                }}
+                onMouseEnter={(e) => showRailTooltip('Command Palette', '⌘K', e.currentTarget)}
+                onMouseLeave={hideRailTooltip}
+                onFocus={(e) => showRailTooltip('Command Palette', '⌘K', e.currentTarget)}
+                onBlur={hideRailTooltip}
+                title={isRailMode ? undefined : 'Quick Search & Commands (Cmd/Ctrl+K)'}
+                aria-label="Open command palette"
+                className="pf-pressable flex-1 flex items-center justify-center gap-1.5 min-h-[30px] rounded-[6px] border border-[var(--pf-border)] bg-[var(--pf-surface)] hover:border-[var(--pf-border-strong)] text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] text-[11px] font-medium transition-colors cursor-pointer"
+              >
+                <Search className="w-3.5 h-3.5 shrink-0" />
+                {!collapsed && <span className="hidden lg:inline">⌘K</span>}
+              </button>
+            )}
+            {onOpenCsvImport && (
+              <button
+                type="button"
+                onClick={() => {
+                  hideRailTooltip();
+                  onOpenCsvImport();
+                }}
+                onMouseEnter={(e) => showRailTooltip('Import CSV / OFX', undefined, e.currentTarget)}
+                onMouseLeave={hideRailTooltip}
+                onFocus={(e) => showRailTooltip('Import CSV / OFX', undefined, e.currentTarget)}
+                onBlur={hideRailTooltip}
+                title={isRailMode ? undefined : 'Import CSV / OFX / QFX Statements'}
+                aria-label="Import transactions"
+                className="pf-pressable flex-1 flex items-center justify-center gap-1 min-h-[30px] rounded-[6px] border border-[var(--pf-border)] bg-[var(--pf-surface)] hover:border-[var(--pf-border-strong)] text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] text-[11px] font-medium transition-colors cursor-pointer"
+              >
+                <Upload className="w-3.5 h-3.5 shrink-0" />
+                {!collapsed && <span className="hidden lg:inline">Import</span>}
+              </button>
+            )}
+            {onOpenBackupSecurity && (
+              <button
+                type="button"
+                onClick={() => {
+                  hideRailTooltip();
+                  onOpenBackupSecurity();
+                }}
+                onMouseEnter={(e) => showRailTooltip('Backups & Audit Log', undefined, e.currentTarget)}
+                onMouseLeave={hideRailTooltip}
+                onFocus={(e) => showRailTooltip('Backups & Audit Log', undefined, e.currentTarget)}
+                onBlur={hideRailTooltip}
+                title={isRailMode ? undefined : 'Encrypted Backups, Audit Log & Tax Packet'}
+                aria-label="Open backups and audit log"
+                className="pf-pressable flex-1 flex items-center justify-center gap-1 min-h-[30px] rounded-[6px] border border-[var(--pf-border)] bg-[var(--pf-surface)] hover:border-[var(--pf-border-strong)] text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] text-[11px] font-medium transition-colors cursor-pointer"
+              >
+                <DatabaseBackup className="w-3.5 h-3.5 shrink-0" />
+                {!collapsed && <span className="hidden lg:inline">Vault</span>}
+              </button>
+            )}
+          </div>
+        )}
         {(() => {
           const countLabel =
             typeof accountCount === 'number'
@@ -863,7 +951,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = React.memo(function
                 <span
                   className={clsx(
                     'hidden lg:block pl-4 mt-0.5 text-[10.5px] leading-tight font-normal truncate',
-                    isSimpleFinConnected ? 'text-[var(--pf-ink-muted)]' : 'text-[var(--pf-ochre)]'
+                    isSimpleFinConnected ? 'text-[var(--pf-ink-muted)]' : 'text-[var(--pf-ochre-ink)]'
                   )}
                 >
                   {syncLine}
@@ -916,7 +1004,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = React.memo(function
             className={clsx(
               'pf-pressable flex-1 flex items-center justify-center gap-1.5 min-h-[34px] rounded-[6px] border text-xs font-medium transition-colors cursor-pointer',
               isEditMode
-                ? 'bg-[var(--pf-accent)] border-[var(--pf-accent)] text-white font-semibold'
+                ? 'bg-[var(--pf-accent)] border-[var(--pf-accent)] text-[var(--pf-on-accent)] font-semibold'
                 : 'border-[var(--pf-border)] bg-[var(--pf-surface)] hover:border-[var(--pf-border-strong)] text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)]'
             )}
           >

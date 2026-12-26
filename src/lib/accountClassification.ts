@@ -24,6 +24,11 @@ export const DEFAULT_OWNER_PROFILES: OwnerProfiles = {
 };
 
 let activeOwnerProfiles: OwnerProfiles = { ...DEFAULT_OWNER_PROFILES };
+let ownerProfilesVersion = 0;
+
+export function getOwnerProfilesVersion(): number {
+  return ownerProfilesVersion;
+}
 
 function sanitizeKeywordList(raw: unknown): string[] {
   if (!Array.isArray(raw)) return [];
@@ -73,6 +78,7 @@ export function getActiveOwnerProfiles(): OwnerProfiles {
 export function setActiveOwnerProfiles(profiles: OwnerProfiles, syncServer: boolean = false): OwnerProfiles {
   const normalized = normalizeOwnerProfiles(profiles);
   activeOwnerProfiles = normalized;
+  ownerProfilesVersion += 1;
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent('pf:owner-profiles-updated', { detail: normalized }));
   }
@@ -106,6 +112,15 @@ export function getConfiguredHouseholdTransferNames(
   return names;
 }
 
+function matchesOwnerNeedle(desc: string, needle: string): boolean {
+  if (!needle) return false;
+  if (needle.length <= 4) {
+    const escaped = needle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return new RegExp(`\\b${escaped}\\b`, 'i').test(desc);
+  }
+  return desc.includes(needle);
+}
+
 export function matchOwnerByPayrollDescription(
   description: string,
   profiles: OwnerProfiles = activeOwnerProfiles
@@ -125,8 +140,8 @@ export function matchOwnerByPayrollDescription(
     ...profiles.primaryPayrollKeywords,
   ];
 
-  if (partnerNeedles.some((kw) => kw && desc.includes(kw))) return 'partner';
-  if (primaryNeedles.some((kw) => kw && desc.includes(kw))) return 'primary';
+  if (partnerNeedles.some((kw) => matchesOwnerNeedle(desc, kw))) return 'partner';
+  if (primaryNeedles.some((kw) => matchesOwnerNeedle(desc, kw))) return 'primary';
   return null;
 }
 
@@ -535,8 +550,10 @@ export function loadAccountClassifications(): AccountClassificationMap {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     const parsed = raw ? JSON.parse(raw) : {};
-    cachedClassifications = parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
-    return cachedClassifications;
+    const next: AccountClassificationMap =
+      parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+    cachedClassifications = next;
+    return next;
   } catch {
     try { window.localStorage.removeItem(STORAGE_KEY); } catch {}
   }
@@ -568,10 +585,9 @@ export function saveAccountClassifications(map: AccountClassificationMap, syncSe
  */
 export function getAccountCategory(account: any, customMap?: AccountClassificationMap): AccountCategory {
   if (!account) return 'cash';
-  const fallbackMap = cachedClassifications ?? loadAccountClassifications();
-  const map = customMap ?? fallbackMap;
+  const map = customMap !== undefined ? customMap : (cachedClassifications ?? loadAccountClassifications());
   if (account.id) {
-    const explicit = map[account.id] ?? (customMap ? fallbackMap[account.id] : undefined);
+    const explicit = map[account.id];
     if (explicit) {
       return explicit;
     }
@@ -595,48 +611,51 @@ export function getAccountCategory(account: any, customMap?: AccountClassificati
   const n = (account.name || '').toLowerCase();
   const bal = Number(account.balance) || 0;
 
-  // 1. Retirement heuristic (401k, 403b, 457, IRA, Roth, SEP, Simple IRA, TSP, Pension, Retirement)
-  if (
-    t.includes('retirement') || t.includes('retire') || t.includes('401') || t.includes('403') || t.includes('457') ||
-    t.includes('ira') || t.includes('roth') || t.includes('pension') || t.includes('sep') || t.includes('tsp') ||
-    n.includes('retirement') || n.includes('retire') || n.includes('401') || n.includes('403') || n.includes('457') ||
-    n.includes('ira') || n.includes('roth') || n.includes('pension') || n.includes('sep') || n.includes('tsp') || n.includes('thrift')
-  ) {
+  // 1. Retirement heuristic (word boundaries on short tokens like ira, sep, tsp so Mirage/Admiral/Joseph never match)
+  const retirementRe = /\b(?:retirement|retire\w*|401\s*\(?k\)?|401|403\s*\(?b\)?|403|457\s*\(?b\)?|457|ira|roth|pension|sep|tsp|thrift)\b/i;
+  if (retirementRe.test(t) || retirementRe.test(n)) {
     return 'investment_retirement';
   }
 
-  // 2. Cash & Depository heuristic (Checking, Savings, HYSA, Cash, Money Market)
-  if (
-    t.includes('checking') || t.includes('savings') || t.includes('depository') || t.includes('cash') ||
-    n.includes('checking') || n.includes('savings') || n.includes('cash') || n.includes('hysa') || n.includes('money market')
-  ) {
-    return 'cash';
-  }
-
-  // 3. Loan / Debt heuristic (checked before negative-balance credit card fallback)
-  if (
-    t.includes('loan') || t.includes('mortgage') || t.includes('debt') ||
-    n.includes('mortgage') || n.includes('loan') || n.includes('auto') || n.includes('student')
-  ) {
+  // 2. Loan / Debt heuristic (avoid generic "auto" matching "Auto-Save")
+  const loanTypeRe = /\b(?:loan|mortgage|debt|heloc)\b/i;
+  const loanNameRe = /\b(?:mortgage|loan|auto\s*loan|car\s*loan|vehicle\s*loan|student\s*loan|heloc|home\s*equity\s*loan|installment)\b/i;
+  if (loanTypeRe.test(t) || loanNameRe.test(n)) {
     return 'loan_debt';
   }
 
-  // 4. Credit card heuristic
+  // 3. Explicit depository account types (e.g., checking/savings/depository) BEFORE card/brokerage name heuristics
+  const explicitCashTypeRe = /\b(?:checking|savings|depository)\b/i;
+  const isCashAccountName = /\b(?:checking|savings|hysa|high[\s-]*yield|money\s*market|cash\s*management|certificate\s*of\s*deposit)\b/i.test(n);
+
+  // 4. Credit card heuristic (evaluated BEFORE generic n.includes('cash') so "Citi Double Cash" / "Active Cash" / "Customized Cash" classify as credit cards)
+  const creditTypeRe = /\bcredit(?:\s*card)?\b/i;
+  const creditNameRe = /\b(?:credit\s*card|credit|visa|mastercard|amex|american\s*express|discover|sapphire|apple\s*card|double\s*cash|active\s*cash|customized\s*cash|quicksilver|cash\s*back|cash\s*rewards|blue\s*cash|freedom\s*(?:unlimited|flex|rise)|savor|venture\s*x?|platinum\s*card|gold\s*card)\b/i;
+  const hasStandaloneCard = /\bcard\b/i.test(n) && !/\bdebit\s*card\b/i.test(n) && !isCashAccountName;
   if (
-    t.includes('credit') || n.includes('credit') || n.includes('card') || n.includes('visa') ||
-    n.includes('mastercard') || n.includes('amex') || n.includes('discover') || n.includes('apple card') ||
-    (bal < 0 && !t.includes('invest') && !t.includes('brokerage'))
+    creditTypeRe.test(t) ||
+    (!explicitCashTypeRe.test(t) && (creditNameRe.test(n) || hasStandaloneCard))
   ) {
     return 'credit_card';
   }
 
-  // 5. Taxable investment heuristic (Brokerage, Stocks, Taxable, Crypto, RSU / Equity Plans, etc.)
+  // 5. Cash & Depository heuristic (Checking, Savings, HYSA, Cash Management, Money Market)
+  if (explicitCashTypeRe.test(t) || /\bcash\b/i.test(t) || isCashAccountName || /\bcash\b/i.test(n)) {
+    return 'cash';
+  }
+
+  // 6. Negative balance fallback (non-investment negative balances are liabilities/credit cards)
+  if (bal < 0 && !/\b(?:invest\w*|brokerage|stock|crypto|trading)\b/i.test(t)) {
+    return 'credit_card';
+  }
+
+  // 7. Taxable investment heuristic (Brokerage, Stocks, Taxable, Crypto, RSU / Equity Plans, etc.)
   if (
     t.includes('invest') || t.includes('brokerage') || t.includes('stock') || t.includes('crypto') || t.includes('trading') ||
     n.includes('brokerage') || n.includes('taxable') || n.includes('invest') || n.includes('stock') || n.includes('crypto') ||
     n.includes('robinhood') || n.includes('e*trade') || n.includes('webull') || n.includes('coinbase') ||
     n.includes('vanguard') || n.includes('fidelity') || n.includes('schwab') ||
-    n.includes('rsu') || n.includes('espp') || n.includes('shareworks') || n.includes('carta') ||
+    /\b(?:rsu|espp)\b/i.test(n) || n.includes('shareworks') || n.includes('carta') ||
     n.includes('stock plan') || n.includes('equity award') || n.includes('morgan stanley')
   ) {
     return 'investment_taxable';

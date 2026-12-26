@@ -227,12 +227,14 @@ export const HomeResidenceSpendingCard: React.FC<CardProps> = ({
         const normName = (item.name || item.description || '').trim().toLowerCase();
         if (normName && !seenNames.has(normName)) {
           seenNames.add(normName);
+          const safeKey = item.id || normName.replace(/[^a-z0-9]+/g, '_');
+          const freqRaw = String(item.frequency || '').toLowerCase();
           list.push({
-            id: `prop_${item.id || Math.random()}`,
+            id: `prop_${safeKey}`,
             name: item.name || item.description,
             category: item.category || 'Mortgage & Rent',
             amount: Number(item.amount || 0),
-            frequency: 'Monthly',
+            frequency: (freqRaw === 'annual' || freqRaw === 'yearly') ? 'Annual' : 'Monthly',
             dueDay: item.dueDay || 1,
             paidFrom: item.paidFrom || 'Primary Account',
             isAutoDetected: true,
@@ -258,6 +260,20 @@ export const HomeResidenceSpendingCard: React.FC<CardProps> = ({
     }));
   }, [transactions, recurringExpensesList, customHomeItems, pausedIds, isSimpleFinConnected]);
 
+  const [formError, setFormError] = useState<string | null>(null);
+
+  const formatOrdinalDay = (dueDay: number | string) => {
+    if (typeof dueDay !== 'number' || !Number.isFinite(dueDay)) return String(dueDay);
+    const n = Math.trunc(dueDay);
+    const mod100 = n % 100;
+    if (mod100 >= 11 && mod100 <= 13) return `${n}th`;
+    const mod10 = n % 10;
+    if (mod10 === 1) return `${n}st`;
+    if (mod10 === 2) return `${n}nd`;
+    if (mod10 === 3) return `${n}rd`;
+    return `${n}th`;
+  };
+
   // Compute metrics
   const activeItems = useMemo(() => allHomeExpenses.filter(i => i.isActive), [allHomeExpenses]);
   const totalMonthly = useMemo(() => {
@@ -272,19 +288,22 @@ export const HomeResidenceSpendingCard: React.FC<CardProps> = ({
   // Next upcoming renewal calculate
   const nextRenewal = useMemo(() => {
     if (activeItems.length === 0) return null;
-    const currentDay = new Date().getDate();
+    const now = new Date();
+    const currentDay = now.getDate();
+    const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
     const sortedByDay = [...activeItems].sort((a, b) => {
       const dayA = typeof a.dueDay === 'number' ? a.dueDay : parseInt(String(a.dueDay)) || 1;
       const dayB = typeof b.dueDay === 'number' ? b.dueDay : parseInt(String(b.dueDay)) || 1;
-      const diffA = dayA >= currentDay ? dayA - currentDay : dayA + 30 - currentDay;
-      const diffB = dayB >= currentDay ? dayB - currentDay : dayB + 30 - currentDay;
+      const diffA = dayA >= currentDay ? dayA - currentDay : dayA + daysInMonth - currentDay;
+      const diffB = dayB >= currentDay ? dayB - currentDay : dayB + daysInMonth - currentDay;
       return diffA - diffB;
     });
     return sortedByDay[0];
   }, [activeItems]);
 
-  // Filter & Sort
+  // Filter & Sort (compare Annual vs Monthly items by monthly equivalent)
   const filteredItems = useMemo(() => {
+    const toMonthlyEq = (item: HomeExpenseItem) => (item.frequency === 'Annual' ? item.amount / 12 : item.amount);
     return allHomeExpenses.filter(item => {
       const matchCat = selectedCategory === 'All' || (item.category || '').toLowerCase().includes(selectedCategory.toLowerCase());
       const matchSearch = searchQuery === '' ||
@@ -293,8 +312,8 @@ export const HomeResidenceSpendingCard: React.FC<CardProps> = ({
         (item.notes || '').toLowerCase().includes(searchQuery.toLowerCase());
       return matchCat && matchSearch;
     }).sort((a, b) => {
-      if (sortBy === 'amount_desc') return b.amount - a.amount;
-      if (sortBy === 'amount_asc') return a.amount - b.amount;
+      if (sortBy === 'amount_desc') return toMonthlyEq(b) - toMonthlyEq(a);
+      if (sortBy === 'amount_asc') return toMonthlyEq(a) - toMonthlyEq(b);
       if (sortBy === 'name') return a.name.localeCompare(b.name);
       if (sortBy === 'due_date') {
         const dayA = typeof a.dueDay === 'number' ? a.dueDay : parseInt(String(a.dueDay)) || 1;
@@ -319,15 +338,26 @@ export const HomeResidenceSpendingCard: React.FC<CardProps> = ({
 
   const handleAddSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newName.trim() || !newAmount || isNaN(Number(newAmount))) return;
+    const trimmedName = newName.trim();
+    const parsedAmt = Number(newAmount);
+    if (!trimmedName || !Number.isFinite(parsedAmt) || parsedAmt <= 0) {
+      setFormError('Enter a valid name and an amount greater than $0.');
+      return;
+    }
+
+    const normNew = trimmedName.toLowerCase();
+    if (allHomeExpenses.some((i) => (i.name || '').trim().toLowerCase() === normNew)) {
+      setFormError(`"${trimmedName}" is already listed in your home expenses.`);
+      return;
+    }
 
     const newItem: HomeExpenseItem = {
       id: `custom_home_${Date.now()}`,
-      name: newName.trim(),
+      name: trimmedName,
       category: newCategory,
-      amount: Math.abs(Number(newAmount)),
+      amount: Math.abs(parsedAmt),
       frequency: newFrequency,
-      dueDay: newDueDay,
+      dueDay: Math.max(1, Math.min(31, Number(newDueDay) || 1)),
       paidFrom: newPaidFrom.trim() || 'Primary Account',
       notes: newNotes.trim() || undefined,
       isAutoDetected: false,
@@ -337,6 +367,7 @@ export const HomeResidenceSpendingCard: React.FC<CardProps> = ({
     setCustomHomeItems([newItem, ...customHomeItems]);
 
     // Reset form
+    setFormError(null);
     setNewName('');
     setNewAmount('');
     setNewPaidFrom('');
@@ -406,7 +437,7 @@ export const HomeResidenceSpendingCard: React.FC<CardProps> = ({
             <div className="flex items-center gap-1 min-w-0 max-w-full text-zinc-300 tabular-nums overflow-hidden">
               <span className="shrink-0">Next:</span>
               <strong className="font-medium text-[var(--pf-ink)] truncate min-w-0">{nextRenewal.name}</strong>
-              <span className="hidden @card-std:inline shrink-0 whitespace-nowrap">({nextRenewal.dueDay}{typeof nextRenewal.dueDay === 'number' ? 'th' : ''})</span>
+              <span className="hidden @card-std:inline shrink-0 whitespace-nowrap">({formatOrdinalDay(nextRenewal.dueDay)})</span>
             </div>
           )}
         </div>
@@ -414,12 +445,12 @@ export const HomeResidenceSpendingCard: React.FC<CardProps> = ({
 
       {/* Filter / Search Bar (H2, H3, H4) */}
       {!isH1 && (
-        <div className="flex-none py-1.5 border-t border-white/[0.06] flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center justify-between gap-2 min-w-0">
+        <div className="flex-none py-1.5 border-t border-white/[0.06] flex flex-col @card-wide:flex-row @card-wide:flex-wrap items-stretch @card-wide:items-center justify-between gap-2 min-w-0">
           {/* Category Tabs with horizontal scroll fade cue */}
-          <div className="relative w-full max-w-full min-w-0 sm:flex-1">
+          <div className="relative w-full max-w-full min-w-0 @card-wide:flex-1">
             <div className={clsx(
               "w-full flex items-center gap-0.5 p-0.5 bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] rounded-lg overflow-x-auto overflow-y-hidden no-scrollbar",
-              cardWidth === 'large' ? "pr-4 xl:pr-0.5" : "pr-4"
+              cardWidth === 'large' ? "pr-4 @card-wide:pr-0.5" : "pr-4"
             )}>
               {CATEGORIES.map(cat => (
                 <button
@@ -440,7 +471,7 @@ export const HomeResidenceSpendingCard: React.FC<CardProps> = ({
             <div
               className={clsx(
                 "pointer-events-none absolute right-0.5 top-0.5 bottom-0.5 w-4 rounded-r-md bg-gradient-to-l from-[var(--pf-surface-alt)] via-[var(--pf-surface-alt)]/80 to-transparent",
-                cardWidth === 'large' && "xl:hidden"
+                cardWidth === 'large' && "@card-wide:hidden"
               )}
               aria-hidden="true"
             />
@@ -448,7 +479,7 @@ export const HomeResidenceSpendingCard: React.FC<CardProps> = ({
 
           {/* Search & Sort */}
           <div className="flex items-center gap-2 min-w-0">
-            <div className="relative flex-1 min-w-0 sm:flex-initial">
+            <div className="relative flex-1 min-w-0 @card-wide:flex-initial">
               <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-500" />
               <input
                 type="text"
@@ -456,7 +487,7 @@ export const HomeResidenceSpendingCard: React.FC<CardProps> = ({
                 placeholder="Search..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="pl-8 pr-2.5 py-1 text-xs rounded-lg bg-zinc-900/70 border border-white/[0.07] text-[#F4F4F5] placeholder-zinc-500 focus:outline-none focus:border-zinc-500 w-full sm:w-36"
+                className="pl-8 pr-2.5 py-1 text-xs rounded-lg bg-zinc-900/70 border border-white/[0.07] text-[#F4F4F5] placeholder-zinc-500 focus:outline-none focus:border-zinc-500 w-full @card-wide:w-36"
               />
             </div>
 
@@ -518,7 +549,7 @@ export const HomeResidenceSpendingCard: React.FC<CardProps> = ({
                       </div>
 
                       <div className="text-[11px] truncate mt-0.5 text-[#A1A1AA]">
-                        {item.category} · Due {item.dueDay}{typeof item.dueDay === 'number' ? 'th' : ''} · {item.paidFrom}
+                        {item.category} · Due {formatOrdinalDay(item.dueDay)} · {item.paidFrom}
                         {item.notes ? ` · ${item.notes}` : ''}
                       </div>
                     </div>
@@ -607,6 +638,11 @@ export const HomeResidenceSpendingCard: React.FC<CardProps> = ({
             </div>
 
             <form onSubmit={handleAddSubmit} className="space-y-3 text-xs">
+              {formError && (
+                <div role="alert" className="px-3 py-2 rounded-lg bg-[var(--pf-neg-bg)] border border-[var(--pf-neg)]/30 text-[var(--pf-neg-ink)] text-[11px] font-medium">
+                  {formError}
+                </div>
+              )}
               <div>
                 <label htmlFor="home-name-input" className="block text-[#A1A1AA] font-medium mb-1">
                   Expense / Obligation Name
@@ -617,7 +653,7 @@ export const HomeResidenceSpendingCard: React.FC<CardProps> = ({
                   required
                   placeholder="e.g. HOA Fee, Lawn Guy, Homeowners Insurance"
                   value={newName}
-                  onChange={e => setNewName(e.target.value)}
+                  onChange={e => { setNewName(e.target.value); if (formError) setFormError(null); }}
                   className="w-full px-3 py-2 rounded-lg bg-zinc-900 border border-white/[0.08] text-white placeholder-zinc-500 focus:outline-none focus:border-zinc-500"
                 />
               </div>

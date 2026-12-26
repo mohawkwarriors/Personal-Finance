@@ -26,7 +26,7 @@ import {
   clampTimeframeToProfile,
   computeBalanceHistoryProfile,
 } from '../../lib/historyWindowUtils';
-import { CardIconBadge, ChartEdgeMinMaxTicks, ChartPeriodDelta, NordicDateChipTooltip } from '../cards/CardPrimitives';
+import { CardIconBadge, CardMetricStrip, ChartEdgeMinMaxTicks, ChartPeriodDelta, NordicDateChipTooltip } from '../cards/CardPrimitives';
 import {
   PlotGranularity,
   PlotGranularityBar,
@@ -34,6 +34,9 @@ import {
   savePlotGranularity,
   generateAccountTrajectory,
   aggregateAccountSnapshots,
+  buildAccountFallbackMap,
+  formatSnapshotStartLabel,
+  computeNetWorthMomReconciliation,
   makeCurrencyAxisFormatter,
   useStableGradientId
 } from '../../lib/chartPlottingUtils';
@@ -285,7 +288,12 @@ function useSyncedGraphAccounts(
     saveGraphAccounts(cardId, []);
   };
 
-  return { selectedIds, toggleAccount, selectAll, selectNone };
+  const setSelection = (nextIds: string[]) => {
+    setSelectedIds(nextIds);
+    saveGraphAccounts(cardId, nextIds);
+  };
+
+  return { selectedIds, toggleAccount, selectAll, selectNone, setSelection };
 }
 
 interface CommonProps {
@@ -329,6 +337,32 @@ export const AssetsLiabilitiesHistoryCard: React.FC<AssetsLiabilitiesHistoryCard
 
   const hasLiveAccounts = accountsList.length > 0;
   const candidateAccounts = useMemo(() => {
+    const bankEntries: any[] = [];
+    accountsList.forEach((a) => {
+      if (isAssetAccount(a, classifications)) {
+        bankEntries.push({
+          ...a,
+          __alKind: 'asset' as const,
+        });
+        return;
+      }
+      if (isLiabilityAccount(a, classifications)) {
+        const t = (a.type || '').toLowerCase();
+        const n = (a.name || '').toLowerCase();
+        const resolvedCat = getAccountCategory(a, classifications);
+        // Mirror NetWorthMonthlyTrendCard & getRealBankLiabilities: exclude non-rental loans/mortgages
+        if (t.includes('loan') || t.includes('mortgage') || n.includes('loan') || n.includes('mortgage') || resolvedCat === 'loan_debt') {
+          return;
+        }
+        const absBal = Math.abs(Number(a.balance) || 0);
+        bankEntries.push({
+          ...a,
+          balance: -absBal,
+          __alKind: 'liability' as const,
+        });
+      }
+    });
+
     const rentalEntries: any[] = [];
     (Array.isArray(rentalProperties) ? rentalProperties : []).forEach((p: any) => {
       if (!p || typeof p !== 'object') return;
@@ -341,6 +375,7 @@ export const AssetsLiabilitiesHistoryCard: React.FC<AssetsLiabilitiesHistoryCard
           balance: val,
           category: 'real_estate',
           orgName: p.address || 'Real Estate Portfolio',
+          __alKind: 'asset' as const,
         });
       }
       if (mort > 0) {
@@ -350,24 +385,13 @@ export const AssetsLiabilitiesHistoryCard: React.FC<AssetsLiabilitiesHistoryCard
           balance: -mort,
           category: 'loan_debt',
           orgName: p.address || 'Real Estate Mortgage',
+          __alKind: 'liability' as const,
         });
       }
     });
 
-    // Remove non-rental loans and mortgages per user request
-    const filteredBank = accountsList.filter((a) => {
-      const bal = Number(a.balance);
-      if (bal < 0) {
-        const t = (a.type || '').toLowerCase();
-        const n = (a.name || '').toLowerCase();
-        if (t.includes('loan') || t.includes('mortgage') || n.includes('loan') || n.includes('mortgage')) {
-          return false;
-        }
-      }
-      return true;
-    });
-    return [...filteredBank, ...rentalEntries];
-  }, [accountsList, rentalProperties]);
+    return [...bankEntries, ...rentalEntries];
+  }, [accountsList, classifications, rentalProperties]);
 
   const { selectedIds, toggleAccount, selectAll, selectNone } = useSyncedGraphAccounts(
     'nw_assets_liabilities_history',
@@ -375,20 +399,14 @@ export const AssetsLiabilitiesHistoryCard: React.FC<AssetsLiabilitiesHistoryCard
     hasLiveAccounts
   );
 
-  const isLiabilityAccount = (a: any) => {
-    const bal = Number(a.balance);
-    const cat = getAccountCategory(a, classifications);
-    const t = (a.type || '').toLowerCase();
-    const n = (a.name || '').toLowerCase();
-    return bal < 0 || cat === 'credit_card' || t.includes('credit') || n.includes('card');
-  };
+  const isCandidateLiability = (a: any) => a.__alKind === 'liability';
 
   const scaledData = useMemo(() => {
-    const fullAssets = candidateAccounts.filter(a => !isLiabilityAccount(a) && Number(a.balance) > 0).reduce((sum, a) => sum + Number(a.balance), 0);
-    const fullLiab = candidateAccounts.filter(a => isLiabilityAccount(a)).reduce((sum, a) => sum + Math.abs(Number(a.balance) || 0), 0);
+    const fullAssets = candidateAccounts.filter((a) => !isCandidateLiability(a) && Number(a.balance) > 0).reduce((sum, a) => sum + Number(a.balance), 0);
+    const fullLiab = candidateAccounts.filter((a) => isCandidateLiability(a)).reduce((sum, a) => sum + Math.abs(Number(a.balance) || 0), 0);
 
-    const selectedAssets = candidateAccounts.filter(a => selectedIds.includes(a.id) && !isLiabilityAccount(a) && Number(a.balance) > 0).reduce((sum, a) => sum + Number(a.balance), 0);
-    const selectedLiab = candidateAccounts.filter(a => selectedIds.includes(a.id) && isLiabilityAccount(a)).reduce((sum, a) => sum + Math.abs(Number(a.balance) || 0), 0);
+    const selectedAssets = candidateAccounts.filter((a) => selectedIds.includes(a.id) && !isCandidateLiability(a) && Number(a.balance) > 0).reduce((sum, a) => sum + Number(a.balance), 0);
+    const selectedLiab = candidateAccounts.filter((a) => selectedIds.includes(a.id) && isCandidateLiability(a)).reduce((sum, a) => sum + Math.abs(Number(a.balance) || 0), 0);
 
     const assetsRatio = fullAssets > 0 ? selectedAssets / fullAssets : 0;
     const liabRatio = fullLiab > 0 ? selectedLiab / fullLiab : 0;
@@ -398,15 +416,15 @@ export const AssetsLiabilitiesHistoryCard: React.FC<AssetsLiabilitiesHistoryCard
       assets: Number((d.assets * assetsRatio).toFixed(2)),
       liabilities: Number((d.liabilities * liabRatio).toFixed(2)),
     }));
-  }, [selectedIds, candidateAccounts, props.assetsLiabilitiesMonthlyData, classifications]);
+  }, [selectedIds, candidateAccounts, props.assetsLiabilitiesMonthlyData]);
 
   const activeAssetsTotal = useMemo(() => {
-    return candidateAccounts.filter(a => selectedIds.includes(a.id) && !isLiabilityAccount(a) && Number(a.balance) > 0).reduce((sum, a) => sum + Number(a.balance), 0);
-  }, [selectedIds, candidateAccounts, classifications]);
+    return candidateAccounts.filter((a) => selectedIds.includes(a.id) && !isCandidateLiability(a) && Number(a.balance) > 0).reduce((sum, a) => sum + Number(a.balance), 0);
+  }, [selectedIds, candidateAccounts]);
 
   const activeLiabilitiesTotal = useMemo(() => {
-    return candidateAccounts.filter(a => selectedIds.includes(a.id) && isLiabilityAccount(a)).reduce((sum, a) => sum + Math.abs(Number(a.balance) || 0), 0);
-  }, [selectedIds, candidateAccounts, classifications]);
+    return candidateAccounts.filter((a) => selectedIds.includes(a.id) && isCandidateLiability(a)).reduce((sum, a) => sum + Math.abs(Number(a.balance) || 0), 0);
+  }, [selectedIds, candidateAccounts]);
 
   const activeNetWorth = activeAssetsTotal - activeLiabilitiesTotal;
 
@@ -521,7 +539,7 @@ export const AssetsLiabilitiesHistoryCard: React.FC<AssetsLiabilitiesHistoryCard
               <Tooltip
                 cursor={false}
                 contentStyle={{ backgroundColor: 'var(--pf-surface)', border: '1px solid var(--pf-border-strong)', borderRadius: '10px', color: 'var(--pf-ink)' }}
-                formatter={(val: number, name: string) => [`$${val.toLocaleString()}`, name === 'assets' ? 'Assets' : 'Liabilities']}
+                formatter={(val, name) => [`$${Number(val ?? 0).toLocaleString()}`, name === 'assets' ? 'Assets' : 'Liabilities']}
               />
               <Bar
                 dataKey="assets"
@@ -610,10 +628,11 @@ export const CashMonthlyTrendCard: React.FC<CashMonthlyTrendCardProps> = React.m
     });
   }, [hasLiveAccounts, props.transactions, candidateAccounts, selectedIds]);
 
-  const cashSnapshots = useMemo(
-    () => aggregateAccountSnapshots(selectedIds, props.accountSnapshots),
-    [selectedIds, props.accountSnapshots]
-  );
+  const cashSnapshots = useMemo(() => {
+    const selectedAccounts = candidateAccounts.filter((a) => selectedIds.includes(a.id));
+    const fallbackMap = buildAccountFallbackMap(selectedAccounts, (a) => Math.max(0, Number(a.balance) || 0));
+    return aggregateAccountSnapshots(selectedIds, props.accountSnapshots, fallbackMap);
+  }, [candidateAccounts, selectedIds, props.accountSnapshots]);
 
   const selectedCashHistoryProfile = useMemo(
     () =>
@@ -693,18 +712,10 @@ export const CashMonthlyTrendCard: React.FC<CashMonthlyTrendCardProps> = React.m
     return { diff, pct };
   }, [scaledData]);
 
-  const yDomain = useMemo(() => {
-    if (!scaledData || scaledData.length === 0) return ['auto', 'auto'];
-    const values = scaledData.map(d => d.amount).filter(v => typeof v === 'number');
-    if (values.length === 0) return ['auto', 'auto'];
-    const minVal = Math.min(...values);
-    const maxVal = Math.max(...values);
-    const range = maxVal - minVal;
-    const pad = range * 0.03 || maxVal * 0.01 || 500;
-    const computedMin = Math.max(0, Math.floor(minVal - pad));
-    const computedMax = Math.ceil(maxVal + pad);
-    return [computedMin, computedMax];
-  }, [scaledData]);
+  const yDomain = useMemo(
+    () => computeAreaYDomain(scaledData.map((d) => d.amount), { floorZero: false, padRatio: 0.03, minPad: 500 }),
+    [scaledData]
+  );
 
   return (
     <div key="cash_monthly_trend" className={clsx("w-full h-full flex flex-col justify-between min-h-0 overflow-hidden select-text relative", padding || getCardPadding(cardHeight))}>
@@ -791,7 +802,7 @@ export const CashMonthlyTrendCard: React.FC<CashMonthlyTrendCardProps> = React.m
 
       {!isH1 && (
         <div data-chart-wave={cashChartWave} className="w-full flex-1 min-h-[76px] overflow-hidden relative">
-          <ChartEdgeMinMaxTicks minLabel={edgeTicks.minLabel} maxLabel={edgeTicks.maxLabel} />
+          <ChartEdgeMinMaxTicks minLabel={edgeTicks.minLabel} maxLabel={edgeTicks.maxLabel} bottomOffsetClass="bottom-[30px]" />
           <ResponsiveContainer width="100%" height="100%" debounce={60}>
             <AreaChart
               data={scaledData}
@@ -980,7 +991,11 @@ export const NetWorthMonthlyTrendCard: React.FC<NetWorthMonthlyTrendCardProps> =
         return { ...s, balance: signedBal };
       });
 
-    const combinedBank = aggregateAccountSnapshots(bankIds, normalizedSnaps);
+    const fallbackMap = buildAccountFallbackMap(
+      selectedBank,
+      (a) => Number(a.__nwSignedBalance) || 0
+    );
+    const combinedBank = aggregateAccountSnapshots(bankIds, normalizedSnaps, fallbackMap);
     if (combinedBank.length === 0) return [];
 
     const selectedRentalNet = selectedAccounts
@@ -1069,6 +1084,31 @@ export const NetWorthMonthlyTrendCard: React.FC<NetWorthMonthlyTrendCardProps> =
     [scaledData]
   );
 
+  const snapshotStartLabel = useMemo(
+    () => (isSimpleFinConnected ? formatSnapshotStartLabel(netWorthSnapshots) : null),
+    [isSimpleFinConnected, netWorthSnapshots]
+  );
+
+  const momRecon = useMemo(
+    () =>
+      isSimpleFinConnected
+        ? computeNetWorthMomReconciliation({
+            accounts: accountsList,
+            snapshots: props.accountSnapshots || [],
+            getCategory: (a) => getAccountCategory(a, classifications),
+            isLiability: (a) => isLiabilityAccount(a, classifications),
+            currentNetWorth: activeNetWorth,
+          })
+        : null,
+    [isSimpleFinConnected, accountsList, props.accountSnapshots, classifications, activeNetWorth]
+  );
+
+  const formatReconDelta = (v: number) => {
+    const rounded = Math.round(v);
+    if (rounded === 0) return '$0';
+    return `${rounded > 0 ? '+' : ''}${formatTrendCompactDelta(rounded)}`;
+  };
+
   return (
     <div key="nw_monthly_trend" className={clsx("w-full h-full flex flex-col justify-between min-h-0 overflow-hidden select-text relative", padding || getCardPadding(cardHeight))}>
       <div className={clsx("flex flex-col gap-1 shrink-0 min-w-0", !isH1 && "mb-1.5")}>
@@ -1137,6 +1177,11 @@ export const NetWorthMonthlyTrendCard: React.FC<NetWorthMonthlyTrendCardProps> =
               className={isH1 ? 'hidden @card-std:inline-flex' : undefined}
             />
           ) : null}
+          {!isH1 && !scrubPoint && snapshotStartLabel && (
+            <span className="hidden @card-wide:inline text-[10.5px] font-medium text-[var(--pf-ink-muted)] shrink-0 whitespace-nowrap leading-none">
+              · {snapshotStartLabel}
+            </span>
+          )}
         </div>
       </div>
 
@@ -1152,52 +1197,112 @@ export const NetWorthMonthlyTrendCard: React.FC<NetWorthMonthlyTrendCardProps> =
       )}
 
       {!isH1 && (
-        <div data-chart-wave={nwChartWave} className="w-full flex-1 min-h-[76px] overflow-hidden relative">
-          <ChartEdgeMinMaxTicks minLabel={edgeTicks.minLabel} maxLabel={edgeTicks.maxLabel} />
-          <ResponsiveContainer width="100%" height="100%" debounce={60}>
-            <AreaChart
-              data={scaledData}
-              margin={NORDIC_AREA_CHART_MARGIN}
-              onMouseMove={(state: any) => {
-                if (!state || state.isTooltipActive === false) return;
-                const rawIdx = state.activeTooltipIndex;
-                const idx = typeof rawIdx === 'number' ? rawIdx : Number(rawIdx);
-                const pt =
-                  state.activePayload?.[0]?.payload ??
-                  (Number.isInteger(idx) && idx >= 0 && idx < scaledData.length ? scaledData[idx] : null);
-                if (pt && typeof pt.amount === 'number') {
-                  const lbl = String(granularity === 'monthly' ? (pt.month ?? pt.label ?? '') : (pt.label ?? pt.month ?? ''));
-                  setScrubPoint({ label: lbl, amount: pt.amount });
-                }
-              }}
-              onMouseLeave={() => setScrubPoint(null)}
-            >
-              <defs>
-                <linearGradient id={nwGradId} x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor={nwStroke} stopOpacity={CARD_DESIGN_RULES.areaChart.gradientTopOpacity} />
-                  <stop offset="100%" stopColor={nwStroke} stopOpacity={CARD_DESIGN_RULES.areaChart.gradientBottomOpacity} />
-                </linearGradient>
-              </defs>
-              <XAxis dataKey={granularity === 'monthly' ? 'month' : 'label'} stroke="var(--pf-border)" tick={{ fill: 'var(--pf-ink-muted)', fontSize: 10 }} axisLine={false} tickLine={false} minTickGap={22} />
-              <YAxis hide domain={yDomain} padding={NORDIC_AREA_YAXIS_PADDING} />
-              <Tooltip
-                cursor={NORDIC_AREA_CURSOR}
-                content={<NordicDateChipTooltip />}
+        <>
+          <div
+            data-chart-wave={nwChartWave}
+            role="img"
+            aria-label={`Monthly net worth trend over ${props.netWorthTimeframe}. Current net worth $${Math.round(activeNetWorth).toLocaleString()}${snapshotStartLabel ? `. ${snapshotStartLabel}` : ''}.`}
+            className="w-full flex-1 min-h-[76px] overflow-hidden relative"
+          >
+            <ChartEdgeMinMaxTicks minLabel={edgeTicks.minLabel} maxLabel={edgeTicks.maxLabel} bottomOffsetClass="bottom-[30px]" />
+            <ResponsiveContainer width="100%" height="100%" debounce={60}>
+              <AreaChart
+                data={scaledData}
+                margin={NORDIC_AREA_CHART_MARGIN}
+                onMouseMove={(state: any) => {
+                  if (!state || state.isTooltipActive === false) return;
+                  const rawIdx = state.activeTooltipIndex;
+                  const idx = typeof rawIdx === 'number' ? rawIdx : Number(rawIdx);
+                  const pt =
+                    state.activePayload?.[0]?.payload ??
+                    (Number.isInteger(idx) && idx >= 0 && idx < scaledData.length ? scaledData[idx] : null);
+                  if (pt && typeof pt.amount === 'number') {
+                    const lbl = String(granularity === 'monthly' ? (pt.month ?? pt.label ?? '') : (pt.label ?? pt.month ?? ''));
+                    setScrubPoint({ label: lbl, amount: pt.amount });
+                  }
+                }}
+                onMouseLeave={() => setScrubPoint(null)}
+              >
+                <defs>
+                  <linearGradient id={nwGradId} x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor={nwStroke} stopOpacity={CARD_DESIGN_RULES.areaChart.gradientTopOpacity} />
+                    <stop offset="100%" stopColor={nwStroke} stopOpacity={CARD_DESIGN_RULES.areaChart.gradientBottomOpacity} />
+                  </linearGradient>
+                </defs>
+                <XAxis dataKey={granularity === 'monthly' ? 'month' : 'label'} stroke="var(--pf-border)" tick={{ fill: 'var(--pf-ink-muted)', fontSize: 10 }} axisLine={false} tickLine={false} minTickGap={22} />
+                <YAxis hide domain={yDomain} padding={NORDIC_AREA_YAXIS_PADDING} />
+                <Tooltip
+                  cursor={NORDIC_AREA_CURSOR}
+                  content={<NordicDateChipTooltip />}
+                />
+                <Area
+                  type="monotone"
+                  dataKey="amount"
+                  stroke={nwStroke}
+                  strokeWidth={CARD_DESIGN_RULES.areaChart.primaryStrokeWidthPx}
+                  fillOpacity={1}
+                  fill={`url(#${nwGradId})`}
+                  isAnimationActive={false}
+                  dot={false}
+                  activeDot={getNordicActiveDot(nwStroke)}
+                />
+              </AreaChart>
+            </ResponsiveContainer>
+          </div>
+
+          <div className="sr-only"><table>
+            <caption>Monthly net worth trend ({props.netWorthTimeframe})</caption>
+            <thead>
+              <tr>
+                <th>Period</th>
+                <th>Net Worth</th>
+              </tr>
+            </thead>
+            <tbody>
+              {scaledData.map((pt, i) => (
+                <tr key={String(pt.label ?? pt.month ?? i)}>
+                  <td>{String(granularity === 'monthly' ? (pt.month ?? pt.label ?? '') : (pt.label ?? pt.month ?? ''))}</td>
+                  <td>${Math.round(Number(pt.amount) || 0).toLocaleString()}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table></div>
+
+          {cardHeight >= 3 && momRecon && (
+            <div className="mt-1.5 pt-1.5 border-t border-[var(--pf-border)] shrink-0">
+              <CardMetricStrip
+                compact
+                divided
+                items={[
+                  {
+                    id: 'nw_recon_cash',
+                    label: 'Cash Δ',
+                    value: formatReconDelta(momRecon.cashDelta),
+                    valueClassName: momRecon.cashDelta >= 0 ? 'text-[var(--pf-pos-ink)]' : 'text-[var(--pf-neg-ink)]',
+                  },
+                  {
+                    id: 'nw_recon_inv',
+                    label: 'Invest Δ',
+                    value: formatReconDelta(momRecon.investDelta),
+                    valueClassName: momRecon.investDelta >= 0 ? 'text-[var(--pf-pos-ink)]' : 'text-[var(--pf-neg-ink)]',
+                  },
+                  {
+                    id: 'nw_recon_debt',
+                    label: 'Debt Paydown',
+                    value: formatReconDelta(momRecon.debtPaydown),
+                    valueClassName: momRecon.debtPaydown >= 0 ? 'text-[var(--pf-pos-ink)]' : 'text-[var(--pf-neg-ink)]',
+                  },
+                  {
+                    id: 'nw_recon_other',
+                    label: 'Other/Prop Δ',
+                    value: formatReconDelta(momRecon.otherDelta),
+                    valueClassName: momRecon.otherDelta >= 0 ? 'text-[var(--pf-pos-ink)]' : 'text-[var(--pf-neg-ink)]',
+                  },
+                ]}
               />
-              <Area
-                type="monotone"
-                dataKey="amount"
-                stroke={nwStroke}
-                strokeWidth={CARD_DESIGN_RULES.areaChart.primaryStrokeWidthPx}
-                fillOpacity={1}
-                fill={`url(#${nwGradId})`}
-                isAnimationActive={false}
-                dot={false}
-                activeDot={getNordicActiveDot(nwStroke)}
-              />
-            </AreaChart>
-          </ResponsiveContainer>
-        </div>
+            </div>
+          )}
+        </>
       )}
     </div>
   );
@@ -1269,10 +1374,11 @@ export const InvestPortfolioTrendCard: React.FC<InvestPortfolioTrendCardProps> =
 
   const displayTrendTotal = currentPrimary + currentPartner + currentJoint;
 
-  const investSnapshots = useMemo(
-    () => aggregateAccountSnapshots(selectedIds, props.accountSnapshots),
-    [selectedIds, props.accountSnapshots]
-  );
+  const investSnapshots = useMemo(() => {
+    const selectedAccounts = candidateAccounts.filter((a) => selectedIds.includes(a.id));
+    const fallbackMap = buildAccountFallbackMap(selectedAccounts, (a) => Math.max(0, Number(a.balance) || 0));
+    return aggregateAccountSnapshots(selectedIds, props.accountSnapshots, fallbackMap);
+  }, [candidateAccounts, selectedIds, props.accountSnapshots]);
 
   const scaledData = useMemo(() => {
     if (granularity !== 'monthly' || (hasLiveAccounts && investSnapshots.length > 1)) {
@@ -1341,30 +1447,11 @@ export const InvestPortfolioTrendCard: React.FC<InvestPortfolioTrendCardProps> =
   );
 
   const yDomain = useMemo(() => {
-    if (!scaledData || scaledData.length === 0) return ['auto', 'auto'];
-    let minVal = Infinity;
-    let maxVal = -Infinity;
-    scaledData.forEach(d => {
-      if (props.investmentsViewMode === 'total') {
-        if (d.total < minVal) minVal = d.total;
-        if (d.total > maxVal) maxVal = d.total;
-      } else {
-        if (d.primary < minVal) minVal = d.primary;
-        if (d.primary > maxVal) maxVal = d.primary;
-        if (d.partner < minVal) minVal = d.partner;
-        if (d.partner > maxVal) maxVal = d.partner;
-        if (currentJoint > 0) {
-          if (d.joint < minVal) minVal = d.joint;
-          if (d.joint > maxVal) maxVal = d.joint;
-        }
-      }
-    });
-    if (minVal === Infinity || maxVal === -Infinity) return ['auto', 'auto'];
-    const range = maxVal - minVal;
-    const pad = range * 0.03 || maxVal * 0.01 || 1000;
-    const computedMin = Math.max(0, Math.floor(minVal - pad));
-    const computedMax = Math.ceil(maxVal + pad);
-    return [computedMin, computedMax];
+    const vals =
+      props.investmentsViewMode === 'total'
+        ? scaledData.map((d) => d.total)
+        : scaledData.flatMap((d) => [d.primary, d.partner, ...(currentJoint > 0 ? [d.joint] : [])]);
+    return computeAreaYDomain(vals, { floorZero: false, padRatio: 0.03, minPad: 1000 });
   }, [scaledData, props.investmentsViewMode, currentJoint]);
 
   const periodDelta = useMemo(() => {
@@ -1487,7 +1574,7 @@ export const InvestPortfolioTrendCard: React.FC<InvestPortfolioTrendCardProps> =
 
       {!isH1 && (
         <div data-chart-wave={invChartWave} className="w-full flex-1 min-h-[76px] overflow-hidden relative">
-          <ChartEdgeMinMaxTicks minLabel={edgeTicks.minLabel} maxLabel={edgeTicks.maxLabel} />
+          <ChartEdgeMinMaxTicks minLabel={edgeTicks.minLabel} maxLabel={edgeTicks.maxLabel} bottomOffsetClass="bottom-[30px]" />
           <ResponsiveContainer width="100%" height="100%" debounce={60}>
             <AreaChart
               data={scaledData}
@@ -1532,7 +1619,7 @@ export const InvestPortfolioTrendCard: React.FC<InvestPortfolioTrendCardProps> =
                 <Tooltip
                   cursor={NORDIC_AREA_CURSOR}
                   contentStyle={{ backgroundColor: 'var(--pf-surface)', border: '1px solid var(--pf-border-strong)', borderRadius: '8px', color: 'var(--pf-ink)', fontSize: '11.5px' }}
-                  formatter={(val: number, name: string) => [`$${val.toLocaleString()}`, name]}
+                  formatter={(val, name) => [`$${Number(val ?? 0).toLocaleString()}`, String(name ?? '')]}
                 />
               )}
               {props.investmentsViewMode === 'total' ? (
@@ -1658,11 +1745,33 @@ export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProp
     return allRetirementAccounts;
   }, [allRetirementAccounts, cardPersonFilter, ownership]);
 
-  const { selectedIds, toggleAccount, selectAll, selectNone } = useSyncedGraphAccounts(
+  const { selectedIds, toggleAccount, setSelection } = useSyncedGraphAccounts(
     'inv_retirement_bento',
     allRetirementAccounts,
     hasLiveAccounts
   );
+
+  const candidateIdSet = useMemo(
+    () => new Set(candidateAccounts.map((a) => String(a.id))),
+    [candidateAccounts]
+  );
+
+  // Scoped selection & handlers so switching to Primary/Partner never shows impossible counts like "Accounts (4/2)"
+  // and clicking All/None only mutates the active owner's subset without clobbering the other owner.
+  const visibleSelectedIds = useMemo(
+    () => selectedIds.filter((id) => candidateIdSet.has(String(id))),
+    [selectedIds, candidateIdSet]
+  );
+
+  const selectAllCandidates = () => {
+    const merged = new Set(selectedIds.map(String));
+    candidateAccounts.forEach((a) => merged.add(String(a.id)));
+    setSelection(Array.from(merged));
+  };
+
+  const selectNoneCandidates = () => {
+    setSelection(selectedIds.filter((id) => !candidateIdSet.has(String(id))));
+  };
 
   const [granularity, setGranularity] = useState<PlotGranularity>(() => {
     return getSavedPlotGranularity('inv_retirement_bento', 'monthly');
@@ -1703,13 +1812,15 @@ export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProp
     return Math.round(props.retirementTotalMonthlyContribution * ratio);
   }, [hasLiveAccounts, isSimpleFinConnected, cardPersonFilter, allRetirementAccounts, activeTotal, props.retirementTotalMonthlyContribution]);
 
-  const retSnapshots = useMemo(
-    () => aggregateAccountSnapshots(
-      candidateAccounts.filter(a => selectedIds.includes(a.id)).map(a => a.id),
-      props.accountSnapshots
-    ),
-    [candidateAccounts, selectedIds, props.accountSnapshots]
-  );
+  const retSnapshots = useMemo(() => {
+    const selectedAccounts = candidateAccounts.filter((a) => selectedIds.includes(a.id));
+    const fallbackMap = buildAccountFallbackMap(selectedAccounts, (a) => Math.max(0, Number(a.balance) || 0));
+    return aggregateAccountSnapshots(
+      selectedAccounts.map((a) => a.id),
+      props.accountSnapshots,
+      fallbackMap
+    );
+  }, [candidateAccounts, selectedIds, props.accountSnapshots]);
 
   const scaledData = useMemo(() => {
     if (granularity !== 'monthly' || (hasLiveAccounts && retSnapshots.length > 1)) {
@@ -1773,26 +1884,11 @@ export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProp
   );
 
   const yDomain = useMemo(() => {
-    if (!scaledData || scaledData.length === 0) return ['auto', 'auto'];
-    let minVal = Infinity;
-    let maxVal = -Infinity;
-    scaledData.forEach(d => {
-      if (props.retirementViewMode === 'total') {
-        if (d.total < minVal) minVal = d.total;
-        if (d.total > maxVal) maxVal = d.total;
-      } else {
-        if (d.employerPlans < minVal) minVal = d.employerPlans;
-        if (d.employerPlans > maxVal) maxVal = d.employerPlans;
-        if (d.rothIRAs < minVal) minVal = d.rothIRAs;
-        if (d.rothIRAs > maxVal) maxVal = d.rothIRAs;
-      }
-    });
-    if (minVal === Infinity || maxVal === -Infinity) return ['auto', 'auto'];
-    const range = maxVal - minVal;
-    const pad = range * 0.03 || maxVal * 0.01 || 1000;
-    const computedMin = Math.max(0, Math.floor(minVal - pad));
-    const computedMax = Math.ceil(maxVal + pad);
-    return [computedMin, computedMax];
+    const vals =
+      props.retirementViewMode === 'total'
+        ? scaledData.map((d) => d.total)
+        : scaledData.flatMap((d) => [d.employerPlans, d.rothIRAs]);
+    return computeAreaYDomain(vals, { floorZero: false, padRatio: 0.03, minPad: 1000 });
   }, [scaledData, props.retirementViewMode]);
 
   return (
@@ -1813,10 +1909,10 @@ export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProp
                 title="Display Retirement"
                 buttonTitle="Choose displayed retirement accounts"
                 candidateAccounts={candidateAccounts}
-                selectedIds={selectedIds}
+                selectedIds={visibleSelectedIds}
                 toggleAccount={toggleAccount}
-                selectAll={selectAll}
-                selectNone={selectNone}
+                selectAll={selectAllCandidates}
+                selectNone={selectNoneCandidates}
                 positiveColorClass="text-[var(--pf-pos-ink)]"
               />
             )}
@@ -1930,7 +2026,7 @@ export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProp
 
       {!isH1 && (
         <div data-chart-wave={retChartWave} className="w-full flex-1 min-h-[76px] overflow-hidden relative">
-          <ChartEdgeMinMaxTicks minLabel={edgeTicks.minLabel} maxLabel={edgeTicks.maxLabel} />
+          <ChartEdgeMinMaxTicks minLabel={edgeTicks.minLabel} maxLabel={edgeTicks.maxLabel} bottomOffsetClass="bottom-[30px]" />
           <ResponsiveContainer width="100%" height="100%" debounce={60}>
             <AreaChart
               data={scaledData}
@@ -1971,7 +2067,7 @@ export const RetirementMonthlyTrendCard: React.FC<RetirementMonthlyTrendCardProp
                 <Tooltip
                   cursor={NORDIC_AREA_CURSOR}
                   contentStyle={{ backgroundColor: 'var(--pf-surface)', border: '1px solid var(--pf-border-strong)', borderRadius: '8px', color: 'var(--pf-ink)', fontSize: '11.5px' }}
-                  formatter={(val: number, name: string) => [`$${val.toLocaleString()}`, name]}
+                  formatter={(val, name) => [`$${Number(val ?? 0).toLocaleString()}`, String(name ?? '')]}
                 />
               )}
               {props.retirementViewMode === 'total' ? (
@@ -2183,7 +2279,7 @@ export const RetirementProjectionCard: React.FC<RetirementProjectionCardProps> =
           const projYDomain = computeAreaYDomain(projVals, { floorZero: true });
           return (
             <div data-chart-wave={retProjChartWave} className="w-full flex-1 min-h-[76px] overflow-hidden relative">
-              <ChartEdgeMinMaxTicks minLabel={edgeTicks.minLabel} maxLabel={edgeTicks.maxLabel} />
+              <ChartEdgeMinMaxTicks minLabel={edgeTicks.minLabel} maxLabel={edgeTicks.maxLabel} bottomOffsetClass="bottom-[30px]" />
               <ResponsiveContainer width="100%" height="100%" debounce={60}>
                 <AreaChart data={props.retirementProjectionData} margin={NORDIC_AREA_CHART_MARGIN}>
                   <defs>
@@ -2201,7 +2297,7 @@ export const RetirementProjectionCard: React.FC<RetirementProjectionCardProps> =
                   <Tooltip
                     cursor={NORDIC_AREA_CURSOR}
                     contentStyle={{ backgroundColor: 'var(--pf-surface)', border: '1px solid var(--pf-border-strong)', borderRadius: '8px', color: 'var(--pf-ink)', fontSize: '11.5px' }}
-                    formatter={(val: number, name: string) => [`$${val.toLocaleString()}`, name]}
+                    formatter={(val, name) => [`$${Number(val ?? 0).toLocaleString()}`, String(name ?? '')]}
                   />
                   <Area
                     type="monotone"

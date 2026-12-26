@@ -91,6 +91,8 @@ export const ZakatWorksheetModal: React.FC<ZakatWorksheetModalProps> = ({
 }) => {
   const [activeTab, setActiveTab] = useState<ZakatWorksheetTab>(initialTab);
   const [copiedSummary, setCopiedSummary] = useState(false);
+  const [confirmingDeleteYearId, setConfirmingDeleteYearId] = useState<string | null>(null);
+  const copyTimerRef = React.useRef<number | null>(null);
   const [newYearOpen, setNewYearOpen] = useState(false);
   const [newYearLabel, setNewYearLabel] = useState('');
   const [newYearDate, setNewYearDate] = useState('');
@@ -104,8 +106,17 @@ export const ZakatWorksheetModal: React.FC<ZakatWorksheetModalProps> = ({
   React.useEffect(() => {
     if (isOpen) {
       setActiveTab(initialTab);
+      setConfirmingDeleteYearId(null);
     }
   }, [isOpen, initialTab]);
+
+  React.useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
 
   const modalRef = useModalBehavior(isOpen, onClose);
   if (!isOpen || typeof document === 'undefined') return null;
@@ -208,6 +219,7 @@ export const ZakatWorksheetModal: React.FC<ZakatWorksheetModalProps> = ({
     const nextYears = { ...store.years };
     delete nextYears[targetYearId];
     const nextActive = Object.keys(nextYears).sort().reverse()[0];
+    setConfirmingDeleteYearId(null);
     onSaveStore({
       ...store,
       activeYearId: nextActive,
@@ -243,7 +255,11 @@ export const ZakatWorksheetModal: React.FC<ZakatWorksheetModalProps> = ({
     ];
     navigator.clipboard?.writeText(lines.join('\n')).catch(() => {});
     setCopiedSummary(true);
-    setTimeout(() => setCopiedSummary(false), 2000);
+    if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+    copyTimerRef.current = window.setTimeout(() => {
+      copyTimerRef.current = null;
+      setCopiedSummary(false);
+    }, 2000);
   };
 
   const handleExportJson = () => {
@@ -260,8 +276,10 @@ export const ZakatWorksheetModal: React.FC<ZakatWorksheetModalProps> = ({
     const a = document.createElement('a');
     a.href = url;
     a.download = `zakat-${year.yearId}-${calc.zakatDate}.json`;
+    document.body.appendChild(a);
     a.click();
-    URL.revokeObjectURL(url);
+    document.body.removeChild(a);
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   const bankAccounts = calc.accountLines.filter((a) => a.bucket === 'bank' && !a.isManual);
@@ -289,7 +307,7 @@ export const ZakatWorksheetModal: React.FC<ZakatWorksheetModalProps> = ({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-black/65 backdrop-blur-[2px]"
+      className="fixed inset-0 z-[95] flex items-center justify-center p-2 sm:p-4 bg-black/65 backdrop-blur-[2px]"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -299,7 +317,7 @@ export const ZakatWorksheetModal: React.FC<ZakatWorksheetModalProps> = ({
         role="dialog"
         aria-modal="true"
         aria-label="Zakat Worksheet Editor"
-        className="w-full max-w-4xl max-h-[90vh] flex flex-col bg-[var(--pf-surface)] border border-[var(--pf-border-strong)] rounded-[var(--pf-radius-card)] shadow-2xl overflow-hidden text-[var(--pf-ink)]"
+        className="w-full max-w-4xl max-h-[90dvh] flex flex-col bg-[var(--pf-surface)] border border-[var(--pf-border-strong)] rounded-[var(--pf-radius-card)] shadow-2xl overflow-hidden text-[var(--pf-ink)]"
       >
         {/* Modal Header */}
         <div className="px-4 sm:px-5 py-3.5 border-b border-[var(--pf-border)] flex items-center justify-between gap-3 shrink-0">
@@ -341,7 +359,7 @@ export const ZakatWorksheetModal: React.FC<ZakatWorksheetModalProps> = ({
               type="button"
               onClick={onClose}
               aria-label="Close worksheet"
-              className="p-1.5 rounded-full bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] text-[var(--pf-ink-muted)] hover:text-[var(--pf-ink)] transition-colors cursor-pointer"
+              className="p-2 sm:p-1.5 min-h-[36px] min-w-[36px] sm:min-h-0 sm:min-w-0 flex items-center justify-center rounded-full bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] text-[var(--pf-ink-muted)] hover:text-[var(--pf-ink)] transition-colors cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
@@ -539,29 +557,24 @@ export const ZakatWorksheetModal: React.FC<ZakatWorksheetModalProps> = ({
                                 onChange={(e) => {
                                   const val = e.target.value.trim();
                                   const num = val === '' ? null : Number(val);
-                                  updateYear((yr) => ({
-                                    ...yr,
-                                    capitalGainOverrides: {
-                                      ...yr.capitalGainOverrides,
-                                      [acc.id]: num !== null && Number.isFinite(num) ? num : null,
-                                    },
-                                  }));
-                                  if (!store.reviewedAccountIds.includes(acc.id)) {
-                                    onSaveStore({
-                                      ...store,
-                                      reviewedAccountIds: [...store.reviewedAccountIds, acc.id],
-                                      years: {
-                                        ...store.years,
-                                        [year.yearId]: {
-                                          ...year,
-                                          capitalGainOverrides: {
-                                            ...year.capitalGainOverrides,
-                                            [acc.id]: num !== null && Number.isFinite(num) ? num : null,
-                                          },
+                                  const nextGain = num !== null && Number.isFinite(num) ? num : null;
+                                  const nextReviewed = store.reviewedAccountIds.includes(acc.id)
+                                    ? store.reviewedAccountIds
+                                    : [...store.reviewedAccountIds, acc.id];
+                                  onSaveStore({
+                                    ...store,
+                                    reviewedAccountIds: nextReviewed,
+                                    years: {
+                                      ...store.years,
+                                      [year.yearId]: {
+                                        ...year,
+                                        capitalGainOverrides: {
+                                          ...year.capitalGainOverrides,
+                                          [acc.id]: nextGain,
                                         },
                                       },
-                                    });
-                                  }
+                                    },
+                                  });
                                 }}
                                 className={clsx(inputCls, 'w-32 text-right')}
                               />
@@ -2043,14 +2056,35 @@ export const ZakatWorksheetModal: React.FC<ZakatWorksheetModalProps> = ({
                           <span>{yRec.label}</span>
                         </button>
                         {yearKeys.length > 1 && (
-                          <button
-                            type="button"
-                            aria-label={`Delete year ${yRec.label}`}
-                            onClick={() => handleDeleteYear(yk)}
-                            className="p-0.5 text-[var(--pf-ink-muted)] hover:text-[var(--pf-neg-ink)] cursor-pointer"
-                          >
-                            <X className="w-3 h-3" />
-                          </button>
+                          confirmingDeleteYearId === yk ? (
+                            <span className="inline-flex items-center gap-1 ml-0.5">
+                              <button
+                                type="button"
+                                aria-label={`Confirm delete year ${yRec.label}`}
+                                onClick={() => handleDeleteYear(yk)}
+                                className="px-1.5 py-0.5 rounded-full bg-[var(--pf-neg)] text-[var(--pf-on-neg)] text-[10px] font-semibold cursor-pointer"
+                              >
+                                Delete?
+                              </button>
+                              <button
+                                type="button"
+                                aria-label={`Cancel deleting year ${yRec.label}`}
+                                onClick={() => setConfirmingDeleteYearId(null)}
+                                className="p-0.5 text-[var(--pf-ink-muted)] hover:text-[var(--pf-ink)] cursor-pointer"
+                              >
+                                <X className="w-3 h-3" />
+                              </button>
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              aria-label={`Delete year ${yRec.label}`}
+                              onClick={() => setConfirmingDeleteYearId(yk)}
+                              className="p-0.5 text-[var(--pf-ink-muted)] hover:text-[var(--pf-neg-ink)] cursor-pointer"
+                            >
+                              <X className="w-3 h-3" />
+                            </button>
+                          )
                         )}
                       </div>
                     );
