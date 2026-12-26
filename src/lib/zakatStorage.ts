@@ -122,6 +122,15 @@ export interface ZakatLockedAccountLine {
   isManual?: boolean;
 }
 
+export interface ZakatLockedMetalLine {
+  id: string;
+  name: string;
+  weightGrams: number;
+  purityLabel: string;
+  pureGrams: number;
+  worth: number;
+}
+
 export interface ZakatLockedSnapshot {
   lockedAt: string;
   goldPerGram: number;
@@ -130,6 +139,11 @@ export interface ZakatLockedSnapshot {
   fxRates: Record<string, number>;
   cryptoPrices: Record<string, number>;
   accounts: ZakatLockedAccountLine[];
+  goldLines?: ZakatLockedMetalLine[];
+  silverLines?: ZakatLockedMetalLine[];
+  extraFloat?: ZakatExtraFloat;
+  nisabStandard?: ZakatNisabStandard;
+  nisabWeightStandard?: ZakatNisabWeightStandard;
   primaryPayDetected: { lastPaycheckDate: string; paycheckAmount: number } | null;
   partnerPayDetected: { lastPaycheckDate: string; paycheckAmount: number } | null;
   summary: {
@@ -162,6 +176,8 @@ export interface ZakatYearRecord {
   ownerScope: ZakatOwnerScope;
   /** Per-account unrealized capital gain manual override (keyed by synced account.id) */
   capitalGainOverrides: Record<string, number | null>;
+  /** Per-account total cost basis anchor (keyed by synced account.id) — auto-calculates gain as (liveBalance - costBasis) */
+  costBasisOverrides: Record<string, number | null>;
   /** Optional Roth contributions cost basis override (keyed by synced account.id) */
   rothBasisOverrides: Record<string, number | null>;
   /** Additional non-synced cash & foreign currencies */
@@ -285,6 +301,7 @@ export function createDefaultYearRecord(
     extraFloat,
     ownerScope: 'all',
     capitalGainOverrides: {},
+    costBasisOverrides: {},
     rothBasisOverrides: {},
     liquidItems: [],
     receivableItems: [],
@@ -343,50 +360,82 @@ const VALID_ACCOUNT_RULES = new Set<ZakatAccountRule>([
   'exempt',
 ]);
 
+/**
+ * Strictly parses a finite number, rejecting null, undefined, empty/whitespace strings,
+ * booleans, arrays, objects, NaN, and Infinity.
+ */
+function parseStrictNumber(v: unknown): number | null {
+  if (typeof v === 'number') return Number.isFinite(v) ? v : null;
+  if (typeof v === 'string') {
+    const trimmed = v.trim();
+    if (!trimmed) return null;
+    const n = Number(trimmed);
+    return Number.isFinite(n) ? n : null;
+  }
+  return null;
+}
+
 function sanitizeExtraFloat(v: unknown, fallback: ZakatExtraFloat = 100): ZakatExtraFloat {
-  const n = Number(v);
+  const n = parseStrictNumber(v);
   if (n === 0 || n === 50 || n === 100 || n === 200) return n;
   return fallback;
 }
 
 function sanitizeFinite(v: unknown, fallback = 0): number {
-  const n = Number(v);
-  return Number.isFinite(n) ? n : fallback;
+  const n = parseStrictNumber(v);
+  return n !== null ? n : fallback;
 }
 
 function sanitizeNonNeg(v: unknown, fallback = 0): number {
-  const n = Number(v);
-  return Number.isFinite(n) && n >= 0 ? n : fallback;
+  const n = parseStrictNumber(v);
+  return n !== null && n >= 0 ? n : fallback;
 }
 
 function sanitizeRate(v: unknown, fallback: number): number {
-  const n = Number(v);
-  if (!Number.isFinite(n) || n < 0 || n > 1) return fallback;
+  const n = parseStrictNumber(v);
+  if (n === null || n < 0 || n > 1) return fallback;
   return n;
 }
 
+function isValidIsoCalendarDate(iso: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return false;
+  const [y, m, d] = iso.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
+}
+
 function sanitizeIsoDate(v: unknown, fallback: string): string {
-  if (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v.trim())) {
-    return v.trim();
+  if (typeof v === 'string') {
+    const trimmed = v.trim();
+    if (isValidIsoCalendarDate(trimmed)) return trimmed;
   }
   return fallback;
 }
 
+function synthesizeYearDate(yearStr: string, todayIso: string): string {
+  if (!/^\d{4}$/.test(yearStr)) return todayIso;
+  const candidate = `${yearStr}-${todayIso.slice(5)}`;
+  if (isValidIsoCalendarDate(candidate)) return candidate;
+  // Clamp Leap Day (Feb 29) to Feb 28 on non-leap target years
+  if (todayIso.slice(5) === '02-29') return `${yearStr}-02-28`;
+  return `${yearStr}-01-01`;
+}
+
 function sanitizeGoldKarat(v: unknown): GoldKarat {
-  const n = Number(v);
+  const n = parseStrictNumber(v);
   if (n === 24 || n === 22 || n === 21 || n === 18 || n === 14) return n;
   return 24;
 }
 
 function sanitizeSilverFineness(v: unknown): SilverFineness {
-  const n = Number(v);
+  const n = parseStrictNumber(v);
   if (n === 999 || n === 925) return n;
   return 999;
 }
 
 function sanitizeEarnerPayConfig(raw: any): ZakatEarnerPayConfig {
   const def = createDefaultEarnerPayConfig();
-  if (!raw || typeof raw !== 'object') return def;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return def;
   const workdays = sanitizeFinite(raw.workdaysPerPaycheck, def.workdaysPerPaycheck);
   return {
     enabled: typeof raw.enabled === 'boolean' ? raw.enabled : def.enabled,
@@ -398,30 +447,218 @@ function sanitizeEarnerPayConfig(raw: any): ZakatEarnerPayConfig {
   };
 }
 
+function sanitizeLockedMetalLines(raw: unknown): ZakatLockedMetalLine[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  return raw
+    .filter((item: any) => item && typeof item === 'object' && !Array.isArray(item))
+    .map((item: any) => ({
+      id: typeof item.id === 'string' && item.id ? item.id : createId('met'),
+      name: String(item.name || '').slice(0, 80),
+      weightGrams: sanitizeNonNeg(item.weightGrams, 0),
+      purityLabel: String(item.purityLabel || '').slice(0, 32),
+      pureGrams: sanitizeNonNeg(item.pureGrams, 0),
+      worth: sanitizeNonNeg(item.worth, 0),
+    }));
+}
+
+function sanitizeLockedPayDetected(
+  raw: unknown
+): { lastPaycheckDate: string; paycheckAmount: number } | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const obj = raw as Record<string, unknown>;
+  const date = sanitizeIsoDate(obj.lastPaycheckDate, '');
+  const amt = parseStrictNumber(obj.paycheckAmount);
+  if (!date || amt === null || amt < 0) return null;
+  return { lastPaycheckDate: date, paycheckAmount: amt };
+}
+
+export function sanitizeLockedSnapshot(raw: unknown): ZakatLockedSnapshot | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const obj = raw as Record<string, any>;
+
+  if (typeof obj.lockedAt !== 'string' || !obj.lockedAt.trim()) return null;
+  if (!Array.isArray(obj.accounts)) return null;
+  if (!obj.summary || typeof obj.summary !== 'object' || Array.isArray(obj.summary)) return null;
+
+  const s = obj.summary as Record<string, unknown>;
+  const savingsNet = parseStrictNumber(s.savingsNet);
+  const retirementGross = parseStrictNumber(s.retirementGross);
+  const retirementTaxDeduction = parseStrictNumber(s.retirementTaxDeduction);
+  const retirementNet = parseStrictNumber(s.retirementNet);
+  const stocksGross = parseStrictNumber(s.stocksGross);
+  const totalCapitalGains = parseStrictNumber(s.totalCapitalGains);
+  const capGainsTaxDeduction = parseStrictNumber(s.capGainsTaxDeduction);
+  const stocksNet = parseStrictNumber(s.stocksNet);
+  const goldTotal = parseStrictNumber(s.goldTotal);
+  const silverTotal = parseStrictNumber(s.silverTotal);
+  const goldSilverTotal = parseStrictNumber(s.goldSilverTotal);
+  const netZakatableWealth = parseStrictNumber(s.netZakatableWealth);
+  const nisabThreshold = parseStrictNumber(s.nisabThreshold);
+  const zakatRate = parseStrictNumber(s.zakatRate);
+  const zakatOwed = parseStrictNumber(s.zakatOwed);
+  const roundedZakatBase = parseStrictNumber(s.roundedZakatBase);
+
+  if (
+    savingsNet === null ||
+    retirementGross === null ||
+    retirementTaxDeduction === null ||
+    retirementNet === null ||
+    stocksGross === null ||
+    totalCapitalGains === null ||
+    capGainsTaxDeduction === null ||
+    stocksNet === null ||
+    goldTotal === null ||
+    silverTotal === null ||
+    goldSilverTotal === null ||
+    netZakatableWealth === null ||
+    nisabThreshold === null ||
+    zakatRate === null ||
+    zakatOwed === null ||
+    roundedZakatBase === null ||
+    typeof s.isNisabMet !== 'boolean'
+  ) {
+    return null;
+  }
+
+  const accounts: ZakatLockedAccountLine[] = obj.accounts
+    .filter((item: any) => item && typeof item === 'object' && !Array.isArray(item))
+    .map((item: any) => {
+      const bucket =
+        item.bucket === 'investment' || item.bucket === 'retirement' || item.bucket === 'debt'
+          ? item.bucket
+          : 'bank';
+      const rule: ZakatAccountRule = VALID_ACCOUNT_RULES.has(item.rule) ? item.rule : 'exempt';
+      const owner: 'primary' | 'partner' | 'joint' =
+        item.owner === 'primary' || item.owner === 'partner' ? item.owner : 'joint';
+      return {
+        id: typeof item.id === 'string' && item.id ? item.id : createId('sacc'),
+        name: String(item.name || 'Account').slice(0, 80),
+        orgName: typeof item.orgName === 'string' && item.orgName ? item.orgName.slice(0, 80) : undefined,
+        bucket,
+        owner,
+        rule,
+        rawBalance: sanitizeFinite(item.rawBalance, 0),
+        capitalGain: sanitizeFinite(item.capitalGain, 0),
+        taxDeduction: sanitizeNonNeg(item.taxDeduction, 0),
+        netContribution: sanitizeFinite(item.netContribution, 0),
+        isManual: Boolean(item.isManual),
+      };
+    });
+
+  const fxRates: Record<string, number> = { USD: 1 };
+  if (obj.fxRates && typeof obj.fxRates === 'object' && !Array.isArray(obj.fxRates)) {
+    for (const [k, v] of Object.entries(obj.fxRates)) {
+      const code = k.trim().toUpperCase();
+      const rate = parseStrictNumber(v);
+      if (/^[A-Z]{3}$/.test(code) && rate !== null && rate > 0) {
+        fxRates[code] = rate;
+      }
+    }
+  }
+
+  const cryptoPrices: Record<string, number> = {};
+  if (obj.cryptoPrices && typeof obj.cryptoPrices === 'object' && !Array.isArray(obj.cryptoPrices)) {
+    for (const [k, v] of Object.entries(obj.cryptoPrices)) {
+      const sym = k.trim().toUpperCase();
+      const price = parseStrictNumber(v);
+      if (/^[A-Z0-9]{1,10}$/.test(sym) && price !== null && price > 0) {
+        cryptoPrices[sym] = price;
+      }
+    }
+  }
+
+  const goldLines = sanitizeLockedMetalLines(obj.goldLines);
+  const silverLines = sanitizeLockedMetalLines(obj.silverLines);
+  const extraFloat =
+    obj.extraFloat !== undefined ? sanitizeExtraFloat(obj.extraFloat, 0) : undefined;
+  const nisabStandard: ZakatNisabStandard | undefined =
+    obj.nisabStandard === 'gold' || obj.nisabStandard === 'silver' ? obj.nisabStandard : undefined;
+  const nisabWeightStandard: ZakatNisabWeightStandard | undefined =
+    obj.nisabWeightStandard === 'standard' || obj.nisabWeightStandard === 'hanafi'
+      ? obj.nisabWeightStandard
+      : undefined;
+
+  return {
+    lockedAt: obj.lockedAt.trim().slice(0, 40),
+    goldPerGram: sanitizeNonNeg(obj.goldPerGram, 0),
+    silverPerGram: sanitizeNonNeg(obj.silverPerGram, 0),
+    spotSource: typeof obj.spotSource === 'string' && obj.spotSource ? obj.spotSource.slice(0, 60) : 'snapshot',
+    fxRates,
+    cryptoPrices,
+    accounts,
+    ...(goldLines !== undefined ? { goldLines } : {}),
+    ...(silverLines !== undefined ? { silverLines } : {}),
+    ...(extraFloat !== undefined ? { extraFloat } : {}),
+    ...(nisabStandard !== undefined ? { nisabStandard } : {}),
+    ...(nisabWeightStandard !== undefined ? { nisabWeightStandard } : {}),
+    primaryPayDetected: sanitizeLockedPayDetected(obj.primaryPayDetected),
+    partnerPayDetected: sanitizeLockedPayDetected(obj.partnerPayDetected),
+    summary: {
+      savingsNet,
+      retirementGross,
+      retirementTaxDeduction,
+      retirementNet,
+      stocksGross,
+      totalCapitalGains,
+      capGainsTaxDeduction,
+      stocksNet,
+      goldTotal,
+      silverTotal,
+      goldSilverTotal,
+      netZakatableWealth,
+      nisabThreshold,
+      isNisabMet: s.isNisabMet,
+      zakatRate,
+      zakatOwed,
+      roundedZakatBase,
+    },
+  };
+}
+
 function sanitizeYearRecord(raw: any, fallbackYearId: string, defaultFloat: ZakatExtraFloat): ZakatYearRecord {
   const todayIso = getTodayIsoDate();
   const safeYearId = typeof raw?.yearId === 'string' && raw.yearId.trim() ? raw.yearId.trim().slice(0, 32) : fallbackYearId;
-  const fallbackDate = /^\d{4}$/.test(safeYearId) ? `${safeYearId}-${todayIso.slice(5)}` : todayIso;
+  const fallbackDate = synthesizeYearDate(safeYearId, todayIso);
 
   const capOverrides: Record<string, number | null> = {};
-  if (raw?.capitalGainOverrides && typeof raw.capitalGainOverrides === 'object') {
+  if (raw?.capitalGainOverrides && typeof raw.capitalGainOverrides === 'object' && !Array.isArray(raw.capitalGainOverrides)) {
     for (const [k, v] of Object.entries(raw.capitalGainOverrides)) {
-      if (v === null) capOverrides[k] = null;
-      else if (Number.isFinite(Number(v))) capOverrides[k] = Number(v);
+      if (v === null) {
+        capOverrides[k] = null;
+      } else {
+        const n = parseStrictNumber(v);
+        if (n !== null) capOverrides[k] = n;
+      }
+    }
+  }
+
+  const costBasisOverrides: Record<string, number | null> = {};
+  if (raw?.costBasisOverrides && typeof raw.costBasisOverrides === 'object' && !Array.isArray(raw.costBasisOverrides)) {
+    for (const [k, v] of Object.entries(raw.costBasisOverrides)) {
+      if (v === null) {
+        costBasisOverrides[k] = null;
+      } else {
+        const n = parseStrictNumber(v);
+        if (n !== null && n >= 0) costBasisOverrides[k] = n;
+      }
     }
   }
 
   const rothOverrides: Record<string, number | null> = {};
-  if (raw?.rothBasisOverrides && typeof raw.rothBasisOverrides === 'object') {
+  if (raw?.rothBasisOverrides && typeof raw.rothBasisOverrides === 'object' && !Array.isArray(raw.rothBasisOverrides)) {
     for (const [k, v] of Object.entries(raw.rothBasisOverrides)) {
-      if (v === null) rothOverrides[k] = null;
-      else if (Number.isFinite(Number(v)) && Number(v) >= 0) rothOverrides[k] = Number(v);
+      if (v === null) {
+        rothOverrides[k] = null;
+      } else {
+        const n = parseStrictNumber(v);
+        if (n !== null && n >= 0) rothOverrides[k] = n;
+      }
     }
   }
 
   const liquidItems: ZakatLiquidItem[] = Array.isArray(raw?.liquidItems)
     ? raw.liquidItems
-        .filter((item: any) => item && typeof item === 'object')
+        .filter((item: any) => item && typeof item === 'object' && !Array.isArray(item))
         .map((item: any) => ({
           id: typeof item.id === 'string' && item.id ? item.id : createId('liq'),
           name: String(item.name || '').slice(0, 80),
@@ -435,7 +672,7 @@ function sanitizeYearRecord(raw: any, fallbackYearId: string, defaultFloat: Zaka
   const sanitizeManualList = (arr: any, allowNegative: boolean, prefix: string): ZakatManualAmountItem[] =>
     Array.isArray(arr)
       ? arr
-          .filter((item: any) => item && typeof item === 'object')
+          .filter((item: any) => item && typeof item === 'object' && !Array.isArray(item))
           .map((item: any) => ({
             id: typeof item.id === 'string' && item.id ? item.id : createId(prefix),
             name: String(item.name || '').slice(0, 80),
@@ -445,7 +682,7 @@ function sanitizeYearRecord(raw: any, fallbackYearId: string, defaultFloat: Zaka
 
   const cryptoItems: ZakatCryptoItem[] = Array.isArray(raw?.cryptoItems)
     ? raw.cryptoItems
-        .filter((item: any) => item && typeof item === 'object')
+        .filter((item: any) => item && typeof item === 'object' && !Array.isArray(item))
         .map((item: any) => ({
           id: typeof item.id === 'string' && item.id ? item.id : createId('cry'),
           name: String(item.name || '').slice(0, 60),
@@ -458,7 +695,7 @@ function sanitizeYearRecord(raw: any, fallbackYearId: string, defaultFloat: Zaka
 
   const manualAccounts: ZakatManualAccountItem[] = Array.isArray(raw?.manualAccounts)
     ? raw.manualAccounts
-        .filter((item: any) => item && typeof item === 'object')
+        .filter((item: any) => item && typeof item === 'object' && !Array.isArray(item))
         .map((item: any) => {
           const bucket =
             item.bucket === 'investment' || item.bucket === 'retirement' || item.bucket === 'debt'
@@ -473,6 +710,7 @@ function sanitizeYearRecord(raw: any, fallbackYearId: string, defaultFloat: Zaka
                   ? 'retirement_pretax_penalized'
                   : 'debt_deductible';
           const rule: ZakatAccountRule = VALID_ACCOUNT_RULES.has(item.rule) ? item.rule : fallbackRule;
+          const parsedRothBasis = parseStrictNumber(item.rothBasis);
           return {
             id: typeof item.id === 'string' && item.id ? item.id : createId('macc'),
             name: String(item.name || '').slice(0, 80),
@@ -480,10 +718,7 @@ function sanitizeYearRecord(raw: any, fallbackYearId: string, defaultFloat: Zaka
             balance: sanitizeNonNeg(item.balance, 0),
             rule,
             capitalGain: sanitizeFinite(item.capitalGain, 0),
-            rothBasis:
-              item.rothBasis != null && Number.isFinite(Number(item.rothBasis)) && Number(item.rothBasis) >= 0
-                ? Number(item.rothBasis)
-                : null,
+            rothBasis: parsedRothBasis !== null && parsedRothBasis >= 0 ? parsedRothBasis : null,
             owner: item.owner === 'primary' || item.owner === 'partner' ? item.owner : 'joint',
           };
         })
@@ -491,7 +726,7 @@ function sanitizeYearRecord(raw: any, fallbackYearId: string, defaultFloat: Zaka
 
   const distributions: ZakatDistributionItem[] = Array.isArray(raw?.distributions)
     ? raw.distributions
-        .filter((item: any) => item && typeof item === 'object')
+        .filter((item: any) => item && typeof item === 'object' && !Array.isArray(item))
         .map((item: any) => ({
           id: typeof item.id === 'string' && item.id ? item.id : createId('dist'),
           recipient: String(item.recipient || '').slice(0, 80),
@@ -505,14 +740,19 @@ function sanitizeYearRecord(raw: any, fallbackYearId: string, defaultFloat: Zaka
   const ownerScope: ZakatOwnerScope =
     raw?.ownerScope === 'primary' || raw?.ownerScope === 'partner' ? raw.ownerScope : 'all';
 
+  const goldSpotOverride = parseStrictNumber(raw?.spotPriceOverrides?.goldPerGram);
+  const silverSpotOverride = parseStrictNumber(raw?.spotPriceOverrides?.silverPerGram);
+  const lockedSnapshot = sanitizeLockedSnapshot(raw?.lockedSnapshot);
+
   return {
     yearId: safeYearId,
     label: typeof raw?.label === 'string' && raw.label.trim() ? raw.label.trim().slice(0, 40) : safeYearId,
     zakatDate: sanitizeIsoDate(raw?.zakatDate, fallbackDate),
-    status: raw?.status === 'locked' && raw?.lockedSnapshot ? 'locked' : 'live',
+    status: raw?.status === 'locked' && lockedSnapshot ? 'locked' : 'live',
     extraFloat: sanitizeExtraFloat(raw?.extraFloat, defaultFloat),
     ownerScope,
     capitalGainOverrides: capOverrides,
+    costBasisOverrides,
     rothBasisOverrides: rothOverrides,
     liquidItems,
     receivableItems: sanitizeManualList(raw?.receivableItems, false, 'rec'),
@@ -526,60 +766,114 @@ function sanitizeYearRecord(raw: any, fallbackYearId: string, defaultFloat: Zaka
     },
     distributions,
     spotPriceOverrides: {
-      goldPerGram:
-        raw?.spotPriceOverrides?.goldPerGram != null && Number.isFinite(Number(raw.spotPriceOverrides.goldPerGram)) && Number(raw.spotPriceOverrides.goldPerGram) > 0
-          ? Number(raw.spotPriceOverrides.goldPerGram)
-          : null,
-      silverPerGram:
-        raw?.spotPriceOverrides?.silverPerGram != null && Number.isFinite(Number(raw.spotPriceOverrides.silverPerGram)) && Number(raw.spotPriceOverrides.silverPerGram) > 0
-          ? Number(raw.spotPriceOverrides.silverPerGram)
-          : null,
+      goldPerGram: goldSpotOverride !== null && goldSpotOverride > 0 ? goldSpotOverride : null,
+      silverPerGram: silverSpotOverride !== null && silverSpotOverride > 0 ? silverSpotOverride : null,
     },
-    lockedSnapshot: raw?.lockedSnapshot && typeof raw.lockedSnapshot === 'object' ? raw.lockedSnapshot : null,
+    lockedSnapshot,
   };
 }
 
 /** Migrates legacy v1 ZakatSettings into a clean v2 multi-year ZakatStore without losing prior values */
 export function migrateV1ToV2(raw: LegacyZakatSettingsV1): ZakatStore {
   const store = createDefaultZakatStore();
-  const yearNum =
-    Number.isFinite(Number(raw.selectedYear)) && Number(raw.selectedYear) >= 2000 && Number(raw.selectedYear) <= 2100
-      ? Math.round(Number(raw.selectedYear))
-      : Number(getTodayIsoDate().slice(0, 4));
-  const yearId = String(yearNum);
   const todayIso = getTodayIsoDate();
-  const zakatDate = `${yearId}-${todayIso.slice(5)}`;
+  const parsedYear = parseStrictNumber(raw?.selectedYear);
+  const yearNum =
+    parsedYear !== null && parsedYear >= 2000 && parsedYear <= 2100
+      ? Math.round(parsedYear)
+      : Number(todayIso.slice(0, 4));
+  const yearId = String(yearNum);
+  const zakatDate = synthesizeYearDate(yearId, todayIso);
   const yearRec = createDefaultYearRecord(yearId, zakatDate, 100);
 
-  if (Number(raw.additionalBusiness) > 0) {
+  const additionalBusiness = parseStrictNumber(raw?.additionalBusiness);
+  if (additionalBusiness !== null && additionalBusiness > 0) {
     yearRec.businessItems.push({
       id: createId('biz'),
       name: 'Business Assets (Migrated)',
-      amount: Number(raw.additionalBusiness),
+      amount: additionalBusiness,
     });
   }
-  if (Number(raw.additionalGold) > 0) {
+  const additionalGold = parseStrictNumber(raw?.additionalGold);
+  if (additionalGold !== null && additionalGold > 0) {
     yearRec.liquidItems.push({
       id: createId('liq'),
       name: 'Additional Gold Value (Migrated)',
-      amount: Number(raw.additionalGold),
+      amount: additionalGold,
       currency: 'USD',
     });
   }
-  if (Number(raw.paidAmount) > 0) {
+  const paidAmount = parseStrictNumber(raw?.paidAmount);
+  if (paidAmount !== null && paidAmount > 0) {
     yearRec.distributions.push({
       id: createId('dist'),
       recipient: 'Previously Logged Zakat',
-      amount: Number(raw.paidAmount),
+      amount: paidAmount,
       distributed: true,
+    });
+  }
+
+  const customCash = parseStrictNumber(raw?.customCash);
+  if (customCash !== null && customCash > 0) {
+    yearRec.manualAccounts.push({
+      id: createId('macc'),
+      name: 'Custom Cash (Migrated)',
+      bucket: 'bank',
+      balance: customCash,
+      rule: 'liquid_full',
+      capitalGain: 0,
+      rothBasis: null,
+      owner: 'joint',
+    });
+  }
+  const customInvestments = parseStrictNumber(raw?.customInvestments);
+  if (customInvestments !== null && customInvestments > 0) {
+    yearRec.manualAccounts.push({
+      id: createId('macc'),
+      name: 'Custom Investments (Migrated)',
+      bucket: 'investment',
+      balance: customInvestments,
+      rule: 'taxable_investment',
+      capitalGain: 0,
+      rothBasis: null,
+      owner: 'joint',
+    });
+  }
+  const customRetirement = parseStrictNumber(raw?.customRetirement);
+  if (customRetirement !== null && customRetirement > 0) {
+    yearRec.manualAccounts.push({
+      id: createId('macc'),
+      name: raw?.includeRetirement
+        ? 'Custom Retirement (Migrated — Included)'
+        : 'Custom Retirement (Migrated — Excluded)',
+      bucket: 'retirement',
+      balance: customRetirement,
+      rule: raw?.includeRetirement ? 'retirement_pretax_penalized' : 'exempt',
+      capitalGain: 0,
+      rothBasis: null,
+      owner: 'joint',
+    });
+  }
+  const customLiabilities = parseStrictNumber(raw?.customLiabilities);
+  if (customLiabilities !== null && Math.abs(customLiabilities) > 0) {
+    yearRec.manualAccounts.push({
+      id: createId('macc'),
+      name: 'Custom Liabilities (Migrated)',
+      bucket: 'debt',
+      balance: Math.abs(customLiabilities),
+      rule: 'debt_deductible',
+      capitalGain: 0,
+      rothBasis: null,
+      owner: 'joint',
     });
   }
 
   return {
     ...store,
+    updatedAt: Date.now(),
     activeYearId: yearId,
     rateType: 'lunar',
-    nisabStandard: raw.nisabStandard === 'silver' ? 'silver' : 'gold',
+    nisabStandard: raw?.nisabStandard === 'silver' ? 'silver' : 'gold',
     years: {
       [yearId]: yearRec,
     },
@@ -608,7 +902,7 @@ export function sanitizeZakatSettings(raw: any): ZakatStore {
 
   const goldItems: ZakatGoldItem[] = Array.isArray(raw.goldItems)
     ? raw.goldItems
-        .filter((item: any) => item && typeof item === 'object')
+        .filter((item: any) => item && typeof item === 'object' && !Array.isArray(item))
         .map((item: any) => ({
           id: typeof item.id === 'string' && item.id ? item.id : createId('au'),
           name: String(item.name || '').slice(0, 80),
@@ -619,7 +913,7 @@ export function sanitizeZakatSettings(raw: any): ZakatStore {
 
   const silverItems: ZakatSilverItem[] = Array.isArray(raw.silverItems)
     ? raw.silverItems
-        .filter((item: any) => item && typeof item === 'object')
+        .filter((item: any) => item && typeof item === 'object' && !Array.isArray(item))
         .map((item: any) => ({
           id: typeof item.id === 'string' && item.id ? item.id : createId('ag'),
           name: String(item.name || '').slice(0, 80),
@@ -629,7 +923,7 @@ export function sanitizeZakatSettings(raw: any): ZakatStore {
     : [];
 
   const accountRuleOverrides: Record<string, ZakatAccountRule> = {};
-  if (raw.accountRuleOverrides && typeof raw.accountRuleOverrides === 'object') {
+  if (raw.accountRuleOverrides && typeof raw.accountRuleOverrides === 'object' && !Array.isArray(raw.accountRuleOverrides)) {
     for (const [accId, rule] of Object.entries(raw.accountRuleOverrides)) {
       if (typeof rule === 'string' && VALID_ACCOUNT_RULES.has(rule as ZakatAccountRule)) {
         accountRuleOverrides[accId] = rule as ZakatAccountRule;
@@ -644,24 +938,28 @@ export function sanitizeZakatSettings(raw: any): ZakatStore {
   const years: Record<string, ZakatYearRecord> = {};
   if (raw.years && typeof raw.years === 'object' && !Array.isArray(raw.years)) {
     for (const [k, yr] of Object.entries(raw.years)) {
-      if (!yr || typeof yr !== 'object') continue;
+      if (!yr || typeof yr !== 'object' || Array.isArray(yr)) continue;
       const sanitized = sanitizeYearRecord(yr, k, defaultFloat);
       years[sanitized.yearId] = sanitized;
     }
   }
 
   const yearKeys = Object.keys(years);
-  const parsedUpdatedAt = Number(raw.updatedAt);
-  const safeUpdatedAt = Number.isFinite(parsedUpdatedAt) && parsedUpdatedAt > 0 ? parsedUpdatedAt : 0;
+  const parsedUpdatedAt = parseStrictNumber(raw.updatedAt);
+  const safeUpdatedAt = parsedUpdatedAt !== null && parsedUpdatedAt > 0 ? parsedUpdatedAt : 0;
 
   let safeLunarDay: ZakatLunarAnniversary | null = { ...DEFAULT_LUNAR_ZAKAT_DAY };
   if (raw.lunarZakatDay === null) {
     safeLunarDay = null;
-  } else if (raw.lunarZakatDay && typeof raw.lunarZakatDay === 'object') {
-    const m = Math.round(Number(raw.lunarZakatDay.month));
-    const d = Math.round(Number(raw.lunarZakatDay.day));
-    if (Number.isFinite(m) && m >= 1 && m <= 12 && Number.isFinite(d) && d >= 1 && d <= 30) {
-      safeLunarDay = { month: m, day: d };
+  } else if (raw.lunarZakatDay && typeof raw.lunarZakatDay === 'object' && !Array.isArray(raw.lunarZakatDay)) {
+    const mRaw = parseStrictNumber(raw.lunarZakatDay.month);
+    const dRaw = parseStrictNumber(raw.lunarZakatDay.day);
+    if (mRaw !== null && dRaw !== null) {
+      const m = Math.round(mRaw);
+      const d = Math.round(dRaw);
+      if (m >= 1 && m <= 12 && d >= 1 && d <= 30) {
+        safeLunarDay = { month: m, day: d };
+      }
     }
   }
 
@@ -720,12 +1018,18 @@ export function getActiveYearRecord(store: ZakatStore): ZakatYearRecord {
  * liquid/crypto/manual-account templates (quantities kept, live prices auto-refreshed),
  * and pay-owed cadence configs while starting unlocked on live balances.
  */
+export function hasZakatYear(store: ZakatStore, yearId: string): boolean {
+  const cleanId = yearId.trim().slice(0, 32);
+  return Boolean(cleanId && Object.prototype.hasOwnProperty.call(store.years, cleanId));
+}
+
 export function createNewZakatYear(
   store: ZakatStore,
   nextYearId: string,
   nextZakatDate: string
 ): ZakatStore {
-  const cleanId = nextYearId.trim().slice(0, 32) || nextZakatDate.slice(0, 4);
+  const safeDate = sanitizeIsoDate(nextZakatDate, getTodayIsoDate());
+  const cleanId = nextYearId.trim().slice(0, 32) || safeDate.slice(0, 4);
   if (store.years[cleanId]) {
     return { ...store, activeYearId: cleanId };
   }
@@ -749,14 +1053,22 @@ export function createNewZakatYear(
     id: createId('liq'),
   }));
 
+  const carriedManualAccounts: ZakatManualAccountItem[] = prevYear.manualAccounts.map((m) => ({
+    ...m,
+    id: createId('macc'),
+  }));
+
   const newYear: ZakatYearRecord = {
-    ...createDefaultYearRecord(cleanId, nextZakatDate, store.defaultExtraFloat),
+    ...createDefaultYearRecord(cleanId, safeDate, store.defaultExtraFloat),
     ownerScope: prevYear.ownerScope,
+    costBasisOverrides: { ...prevYear.costBasisOverrides },
+    rothBasisOverrides: { ...prevYear.rothBasisOverrides },
     liquidItems: carriedLiquid,
     cryptoItems: carriedCrypto,
+    manualAccounts: carriedManualAccounts,
     payOwed: {
-      primary: { ...prevYear.payOwed.primary, useAutoDetect: true },
-      partner: { ...prevYear.payOwed.partner, useAutoDetect: true },
+      primary: { ...prevYear.payOwed.primary, lastPaycheckDate: '' },
+      partner: { ...prevYear.payOwed.partner, lastPaycheckDate: '' },
     },
     distributions: carriedDistributions,
   };
@@ -785,17 +1097,29 @@ export function createHistoricalZakatYear(
     extraFloat?: ZakatExtraFloat;
     recipientSummary?: string;
     note?: string;
+    overwrite?: boolean;
   }
 ): ZakatStore {
-  const cleanId = params.yearId.trim().slice(0, 32) || params.zakatDate.slice(0, 4);
-  const netWealth = Math.max(0, Number(params.netZakatableWealth) || 0);
-  const paid = Math.max(0, Number(params.zakatPaid) || 0);
+  const safeDate = sanitizeIsoDate(params.zakatDate, getTodayIsoDate());
+  const cleanId = params.yearId.trim().slice(0, 32) || safeDate.slice(0, 4);
+  if (!params.overwrite && Object.prototype.hasOwnProperty.call(store.years, cleanId)) {
+    return store;
+  }
+
+  const netWealth = sanitizeNonNeg(params.netZakatableWealth, 0);
+  const paid = sanitizeNonNeg(params.zakatPaid, 0);
+  const rawExtraFloat: ZakatExtraFloat = sanitizeExtraFloat(params.extraFloat, 0);
+  const extraFloat: ZakatExtraFloat = paid > 0 && paid <= rawExtraFloat ? 0 : rawExtraFloat;
   const owed = netWealth > 0 ? netWealth * 0.025 : paid;
-  const roundedBase = owed > 0 ? Math.ceil(owed / 50) * 50 : paid;
-  const extraFloat: ZakatExtraFloat = params.extraFloat ?? 0;
+  const roundedBase =
+    paid > 0
+      ? Math.max(0, paid - extraFloat)
+      : owed > 0
+        ? Math.ceil(Math.max(0, owed - 1e-6) / 50) * 50 || 50
+        : 0;
 
   const yearRec: ZakatYearRecord = {
-    ...createDefaultYearRecord(cleanId, params.zakatDate, extraFloat),
+    ...createDefaultYearRecord(cleanId, safeDate, extraFloat),
     status: 'locked',
     distributions:
       paid > 0
@@ -805,7 +1129,7 @@ export function createHistoricalZakatYear(
               recipient: (params.recipientSummary || 'Historical Zakat Distributed').trim().slice(0, 80),
               amount: paid,
               distributed: true,
-              distributedDate: params.zakatDate,
+              distributedDate: safeDate,
               note: params.note?.trim().slice(0, 140),
             },
           ]
@@ -818,6 +1142,11 @@ export function createHistoricalZakatYear(
       fxRates: { USD: 1 },
       cryptoPrices: {},
       accounts: [],
+      goldLines: [],
+      silverLines: [],
+      extraFloat,
+      nisabStandard: store.nisabStandard,
+      nisabWeightStandard: store.nisabWeightStandard,
       primaryPayDetected: null,
       partnerPayDetected: null,
       summary: {
@@ -868,20 +1197,37 @@ export function loadZakatSettings(): ZakatStore {
 
 let zakatServerSyncTimer: ReturnType<typeof setTimeout> | null = null;
 let pendingZakatPayload: ZakatStore | null = null;
+let unloadFlushRegistered = false;
 
-function flushZakatServerSync() {
+function flushZakatServerSync(useKeepalive = false) {
+  if (zakatServerSyncTimer !== null) {
+    clearTimeout(zakatServerSyncTimer);
+    zakatServerSyncTimer = null;
+  }
   if (!pendingZakatPayload) return;
   const payload = pendingZakatPayload;
   pendingZakatPayload = null;
-  fetch('/api/account-settings', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ zakatSettings: payload }),
-  }).catch(() => {});
+  try {
+    fetch('/api/account-settings', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ zakatSettings: payload }),
+      keepalive: useKeepalive,
+    }).catch(() => {});
+  } catch {}
+}
+
+function ensureUnloadFlushListeners() {
+  if (unloadFlushRegistered || typeof window === 'undefined') return;
+  unloadFlushRegistered = true;
+  const flushOnUnload = () => flushZakatServerSync(true);
+  window.addEventListener('pagehide', flushOnUnload);
+  window.addEventListener('beforeunload', flushOnUnload);
 }
 
 export function saveZakatSettings(settings: ZakatStore) {
   if (typeof window === 'undefined' || !window.localStorage) return;
+  ensureUnloadFlushListeners();
   const stamped: ZakatStore = {
     ...sanitizeZakatSettings(settings),
     updatedAt: Date.now(),
@@ -899,7 +1245,7 @@ export function saveZakatSettings(settings: ZakatStore) {
   }
   zakatServerSyncTimer = setTimeout(() => {
     zakatServerSyncTimer = null;
-    flushZakatServerSync();
+    flushZakatServerSync(false);
   }, 250);
 }
 

@@ -55,7 +55,7 @@ const MonthlyExpenseTaggingModal = React.lazy(() =>
   import('./modals/MonthlyExpenseTaggingModal').then(m => ({ default: m.MonthlyExpenseTaggingModal }))
 );
 import { CardHeight, CardSize, getCardPadding as getGlobalCardPadding, getKpiAmountOffsetClass, getKpiHeroSizeClass, DisplayDensity } from '../layoutConfig';
-import { getAccountCategory, getAccountOwnership, getOwnerDisplayName, matchOwnerByPayrollDescription, isAssetAccount, isLiabilityAccount, AccountClassificationMap, AccountOwnershipMap } from '../lib/accountClassification';
+import { getAccountCategory, getAccountOwnership, getOwnerDisplayName, matchOwnerByPayrollDescription, isAssetAccount, isLiabilityAccount, AccountClassificationMap, AccountOwnershipMap, type OwnerProfiles } from '../lib/accountClassification';
 import { aggregateAccountSnapshots, makeCurrencyAxisFormatter } from '../lib/chartPlottingUtils';
 import { GraphToggleChip, SegmentedPillControl } from './SegmentedPillControl';
 import { CardIconBadge, CardMetricStrip, CardSegmentedBar, UNIFIED_CHART_GRID_PROPS, usePieSliceInteraction } from './cards/CardPrimitives';
@@ -284,6 +284,7 @@ export interface CardRenderProps {
   customIcons?: Record<string, string>;
   classifications?: AccountClassificationMap;
   ownership?: AccountOwnershipMap;
+  ownerProfiles?: OwnerProfiles;
   transactions: any[];
   netWorthData: any[];
   netWorthTimeframe: 'YTD' | '3M' | '6M' | '1Y';
@@ -3064,7 +3065,8 @@ export function computeCardRegistryMetrics(props: CardRenderProps): CardRegistry
     if (!isLiabilityAccount(a, classifications)) return false;
     const t = (a.type || '').toLowerCase();
     const n = (a.name || '').toLowerCase();
-    return !(t.includes('loan') || t.includes('mortgage') || n.includes('loan') || n.includes('mortgage'));
+    const resolvedCat = getAccountCategory(a, classifications);
+    return !(t.includes('loan') || t.includes('mortgage') || n.includes('loan') || n.includes('mortgage') || resolvedCat === 'loan_debt');
   }).reduce((sum: number, a: any) => sum + Math.abs(Number(a.balance) || 0), 0);
 
   const realTotalAssets = rollups ? rollups.realTotalAssets : (realBankAssets + totalRentalValue);
@@ -5754,15 +5756,19 @@ export function renderCardComponent(
         layoutDensity: props.layoutDensity,
         THEME,
         setActiveTab: props.setActiveTab,
+        customTitle: props.customTitles?.[cardId]?.trim() || undefined,
         cashTotal: realLiquidCash,
         investmentsTotal: investTotal,
         retirementTotal: retirementTotal,
         liabilitiesTotal: realBankLiabilities,
         netWorthTotal: realNetWorth,
         accountsList,
+        allAccounts: props.allAccounts,
+        visibility: props.visibility,
         transactions: props.transactions,
         classifications,
         ownership,
+        ownerProfiles: props.ownerProfiles,
         isSimpleFinConnected,
         isMobile,
       };

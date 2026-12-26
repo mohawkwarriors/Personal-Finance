@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import clsx from 'clsx';
 import {
@@ -20,6 +20,8 @@ import {
   Briefcase,
   HeartHandshake,
   SlidersHorizontal,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
 import { useModalBehavior } from '../hooks/useModalBehavior';
 import {
@@ -29,6 +31,8 @@ import {
   createId,
   createNewZakatYear,
   getActiveYearRecord,
+  getTodayIsoDate,
+  hasZakatYear,
   type GoldKarat,
   type SilverFineness,
   type ZakatAccountRule,
@@ -59,7 +63,8 @@ interface ZakatWorksheetModalProps {
   store: ZakatStore;
   onSaveStore: (next: ZakatStore) => void;
   calc: ZakatCalculationResult;
-  spotPrices: ZakatSpotPrices & { isLoading: boolean; refresh: () => void };
+  spotPrices: ZakatSpotPrices & { isLoading: boolean; refresh: () => void; fxStale?: boolean };
+  hiddenAccountsCount?: number;
 }
 
 const CURRENCY_OPTIONS = ['USD', 'GBP', 'EUR', 'CAD', 'TRY', 'CNY', 'SAR', 'AED', 'PKR', 'INR', 'JPY', 'CHF', 'AUD'];
@@ -72,13 +77,160 @@ const PAY_CADENCE_PRESETS = [
 ];
 
 function fmtUsd(v: number, decimals = 2): string {
-  const abs = Math.abs(v);
+  const safe = Number.isFinite(v) ? v : 0;
+  const threshold = 0.5 / Math.pow(10, decimals);
+  const clean = Math.abs(safe) < threshold ? 0 : safe;
+  const abs = Math.abs(clean);
   const str = abs.toLocaleString(undefined, {
     minimumFractionDigits: decimals,
     maximumFractionDigits: decimals,
   });
-  return v < 0 ? `-$${str}` : `$${str}`;
+  return clean < 0 ? `-$${str}` : `$${str}`;
 }
+
+/** Shows 2 decimal places when fractional cents exist, else 0 decimals */
+function fmtUsdSmart(v: number): string {
+  const safe = Number.isFinite(v) ? v : 0;
+  const clean = Math.abs(safe) < 0.005 ? 0 : safe;
+  const hasCents = Math.abs(clean - Math.round(clean)) >= 0.005;
+  return fmtUsd(clean, hasCents ? 2 : 0);
+}
+
+/** Formats a signed deduction (positive = subtracted, negative = credited/owed back) without double negatives */
+function fmtSignedDeduction(v: number, decimals = 2): string {
+  const safe = Number.isFinite(v) ? v : 0;
+  const threshold = 0.5 / Math.pow(10, decimals);
+  if (Math.abs(safe) < threshold) return fmtUsd(0, decimals);
+  return safe > 0 ? `-${fmtUsd(safe, decimals)}` : `+${fmtUsd(Math.abs(safe), decimals)}`;
+}
+
+/**
+ * Draft-buffered numeric input so users can smoothly type `-`, `0.`, `.5`, or decimals
+ * like `0.25` and `9.3` without controlled value snapping or dropping negative signs.
+ */
+interface DraftNumberInputProps {
+  value: number | null;
+  onCommit: (next: number | null) => void;
+  nullable?: boolean;
+  allowNegative?: boolean;
+  positiveOnly?: boolean;
+  showZero?: boolean;
+  min?: number;
+  max?: number;
+  disabled?: boolean;
+  placeholder?: string;
+  ariaLabel?: string;
+  className?: string;
+}
+
+const DraftNumberInput: React.FC<DraftNumberInputProps> = ({
+  value,
+  onCommit,
+  nullable = false,
+  allowNegative = false,
+  positiveOnly = false,
+  showZero = false,
+  min,
+  max,
+  disabled = false,
+  placeholder,
+  ariaLabel,
+  className,
+}) => {
+  const formatProp = (v: number | null): string => {
+    if (v === null || !Number.isFinite(v)) return '';
+    if (!nullable && !showZero && v === 0) return '';
+    return String(v);
+  };
+
+  const [draft, setDraft] = useState<string>(() => formatProp(value));
+  const focusedRef = useRef(false);
+
+  useEffect(() => {
+    if (!focusedRef.current) {
+      setDraft(formatProp(value));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [value, nullable, showZero]);
+
+  const clampNum = (n: number): number => {
+    let out = n;
+    if (min !== undefined && out < min) out = min;
+    if (max !== undefined && out > max) out = max;
+    if (!allowNegative && out < 0) out = 0;
+    return out;
+  };
+
+  const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const raw = e.target.value;
+    const trimmed = raw.trim();
+    const pattern = allowNegative ? /^-?\d*\.?\d*$/ : /^\d*\.?\d*$/;
+    if (trimmed !== '' && !pattern.test(trimmed)) return;
+
+    setDraft(raw);
+
+    if (trimmed === '') {
+      onCommit(nullable ? null : 0);
+      return;
+    }
+
+    // Intermediate typing states: `-`, `.`, `-.`
+    if (trimmed === '-' || trimmed === '.' || trimmed === '-.') {
+      return;
+    }
+
+    const parsed = Number(trimmed);
+    if (!Number.isFinite(parsed)) return;
+
+    if (positiveOnly) {
+      // Let the user finish typing `0.` / `0.85` without immediately resetting to null
+      if (parsed > 0) {
+        onCommit(clampNum(parsed));
+      }
+      return;
+    }
+
+    onCommit(clampNum(parsed));
+  };
+
+  const handleBlur = () => {
+    focusedRef.current = false;
+    const trimmed = draft.trim();
+    if (trimmed === '' || trimmed === '-' || trimmed === '.' || trimmed === '-.') {
+      const next = nullable ? null : 0;
+      onCommit(next);
+      setDraft(formatProp(next));
+      return;
+    }
+    const parsed = Number(trimmed);
+    if (!Number.isFinite(parsed) || (positiveOnly && parsed <= 0)) {
+      const next = nullable ? null : 0;
+      onCommit(next);
+      setDraft(formatProp(next));
+      return;
+    }
+    const finalNum = clampNum(parsed);
+    onCommit(finalNum);
+    setDraft(formatProp(finalNum));
+  };
+
+  return (
+    <input
+      type="text"
+      inputMode="decimal"
+      disabled={disabled}
+      aria-label={ariaLabel}
+      placeholder={placeholder}
+      value={draft}
+      onFocus={() => {
+        focusedRef.current = true;
+      }}
+      onChange={handleChange}
+      onBlur={handleBlur}
+      className={className}
+    />
+  );
+};
 
 export const ZakatWorksheetModal: React.FC<ZakatWorksheetModalProps> = ({
   isOpen,
@@ -88,18 +240,23 @@ export const ZakatWorksheetModal: React.FC<ZakatWorksheetModalProps> = ({
   onSaveStore,
   calc,
   spotPrices,
+  hiddenAccountsCount = 0,
 }) => {
   const [activeTab, setActiveTab] = useState<ZakatWorksheetTab>(initialTab);
   const [copiedSummary, setCopiedSummary] = useState(false);
   const [newYearOpen, setNewYearOpen] = useState(false);
   const [newYearLabel, setNewYearLabel] = useState('');
   const [newYearDate, setNewYearDate] = useState('');
+  const [newYearError, setNewYearError] = useState<string | null>(null);
   const [pastYearOpen, setPastYearOpen] = useState(false);
   const [pastYearLabel, setPastYearLabel] = useState('');
   const [pastYearDate, setPastYearDate] = useState('');
   const [pastYearNetWealth, setPastYearNetWealth] = useState('');
   const [pastYearPaid, setPastYearPaid] = useState('');
   const [pastYearNote, setPastYearNote] = useState('');
+  const [pastYearConflictId, setPastYearConflictId] = useState<string | null>(null);
+  const [expandedHoldings, setExpandedHoldings] = useState<Record<string, boolean>>({});
+  const [capGainModeByAcc, setCapGainModeByAcc] = useState<Record<string, 'cost_basis' | 'gain'>>({});
 
   React.useEffect(() => {
     if (isOpen) {
@@ -107,11 +264,22 @@ export const ZakatWorksheetModal: React.FC<ZakatWorksheetModalProps> = ({
     }
   }, [isOpen, initialTab]);
 
+  // Reset per-account Cap Gain mode tab selection whenever active year switches
+  React.useEffect(() => {
+    setCapGainModeByAcc({});
+  }, [store.activeYearId]);
+
   const modalRef = useModalBehavior(isOpen, onClose);
   if (!isOpen || typeof document === 'undefined') return null;
 
   const year = getActiveYearRecord(store);
   const isLocked = calc.isLocked;
+  const effectiveNisabStandard =
+    isLocked && year.lockedSnapshot?.nisabStandard ? year.lockedSnapshot.nisabStandard : store.nisabStandard;
+  const effectiveNisabWeightStandard =
+    isLocked && year.lockedSnapshot?.nisabWeightStandard
+      ? year.lockedSnapshot.nisabWeightStandard
+      : store.nisabWeightStandard;
 
   const updateYear = (updater: (yr: ZakatYearRecord) => ZakatYearRecord) => {
     const updatedYear = updater(year);
@@ -125,6 +293,7 @@ export const ZakatWorksheetModal: React.FC<ZakatWorksheetModalProps> = ({
   };
 
   const setAccountRule = (accountId: string, rule: ZakatAccountRule) => {
+    if (isLocked) return;
     const reviewed = Array.from(new Set([...store.reviewedAccountIds, accountId]));
     onSaveStore({
       ...store,
@@ -148,7 +317,10 @@ export const ZakatWorksheetModal: React.FC<ZakatWorksheetModalProps> = ({
     if (isLocked) {
       updateYear((yr) => ({ ...yr, status: 'live', lockedSnapshot: null }));
     } else {
-      const snapshot = createLockedSnapshot(calc, spotPrices);
+      const snapshot = createLockedSnapshot(calc, spotPrices, {
+        nisabStandard: store.nisabStandard,
+        nisabWeightStandard: store.nisabWeightStandard,
+      });
       updateYear((yr) => ({ ...yr, status: 'locked', lockedSnapshot: snapshot }));
     }
   };
@@ -159,14 +331,16 @@ export const ZakatWorksheetModal: React.FC<ZakatWorksheetModalProps> = ({
     const uniqueLabel = store.years[suggestedYear] ? `${suggestedYear} (${suggestedDate.slice(5)})` : suggestedYear;
     setNewYearLabel(uniqueLabel);
     setNewYearDate(suggestedDate);
+    setNewYearError(null);
     setPastYearOpen(false);
+    setPastYearConflictId(null);
     setNewYearOpen(true);
   };
 
   const handleOpenPastYear = () => {
-    const existingNums = Object.keys(store.years)
-      .map((k) => Number(k.slice(0, 4)))
-      .filter((n) => Number.isFinite(n));
+    const existingNums = Object.values(store.years)
+      .map((yr) => Number((yr.zakatDate || yr.yearId).slice(0, 4)))
+      .filter((n) => Number.isFinite(n) && n >= 1900);
     const prevYr = (existingNums.length > 0 ? Math.min(...existingNums) : new Date().getFullYear()) - 1;
     const lunar = store.lunarZakatDay || { month: 9, day: 20 };
     const resolvedDate = resolveLunarDayForGregorianYear(lunar, prevYr)?.gregorianDate || `${prevYr}-03-20`;
@@ -175,39 +349,63 @@ export const ZakatWorksheetModal: React.FC<ZakatWorksheetModalProps> = ({
     setPastYearNetWealth('');
     setPastYearPaid('');
     setPastYearNote('');
+    setPastYearConflictId(null);
     setNewYearOpen(false);
+    setNewYearError(null);
     setPastYearOpen(true);
   };
 
-  const handleSavePastYear = () => {
-    if (!pastYearLabel.trim() || !/^\d{4}-\d{2}-\d{2}$/.test(pastYearDate)) return;
+  const handleSavePastYear = (confirmOverwrite = false) => {
+    const cleanId = pastYearLabel.trim().slice(0, 32);
+    if (!cleanId || !/^\d{4}-\d{2}-\d{2}$/.test(pastYearDate)) return;
     const netWealth = Math.max(0, Number(pastYearNetWealth) || 0);
     const paid = Math.max(0, Number(pastYearPaid) || 0);
     if (netWealth === 0 && paid === 0) return;
+
+    if (hasZakatYear(store, cleanId) && !confirmOverwrite) {
+      setPastYearConflictId(cleanId);
+      return;
+    }
+
     const nextStore = createHistoricalZakatYear(store, {
-      yearId: pastYearLabel.trim(),
+      yearId: cleanId,
       zakatDate: pastYearDate,
       netZakatableWealth: netWealth,
       zakatPaid: paid,
-      recipientSummary: pastYearNote.trim() || `${pastYearLabel.trim()} Zakat Distributed`,
+      recipientSummary: pastYearNote.trim() || `${cleanId} Zakat Distributed`,
+      overwrite: confirmOverwrite,
     });
     onSaveStore(nextStore);
+    setPastYearConflictId(null);
     setPastYearOpen(false);
   };
 
   const handleCreateNewYear = () => {
-    if (!newYearLabel.trim() || !/^\d{4}-\d{2}-\d{2}$/.test(newYearDate)) return;
-    const nextStore = createNewZakatYear(store, newYearLabel.trim(), newYearDate);
+    const cleanId = newYearLabel.trim().slice(0, 32);
+    if (!cleanId || !/^\d{4}-\d{2}-\d{2}$/.test(newYearDate)) return;
+    if (hasZakatYear(store, cleanId)) {
+      setNewYearError(`Year "${cleanId}" already exists. Choose a unique label.`);
+      return;
+    }
+    const nextStore = createNewZakatYear(store, cleanId, newYearDate);
     onSaveStore(nextStore);
+    setNewYearError(null);
     setNewYearOpen(false);
   };
+
+  const sortYearKeysChronoDesc = (yearsMap: Record<string, ZakatYearRecord>): string[] =>
+    Object.keys(yearsMap).sort((a, b) => {
+      const da = yearsMap[a]?.zakatDate || '';
+      const db = yearsMap[b]?.zakatDate || '';
+      return db.localeCompare(da) || b.localeCompare(a);
+    });
 
   const handleDeleteYear = (targetYearId: string) => {
     const keys = Object.keys(store.years);
     if (keys.length <= 1) return;
     const nextYears = { ...store.years };
     delete nextYears[targetYearId];
-    const nextActive = Object.keys(nextYears).sort().reverse()[0];
+    const nextActive = sortYearKeysChronoDesc(nextYears)[0];
     onSaveStore({
       ...store,
       activeYearId: nextActive,
@@ -216,30 +414,39 @@ export const ZakatWorksheetModal: React.FC<ZakatWorksheetModalProps> = ({
   };
 
   const handleCopyMarkdownSummary = () => {
+    const totalInvDeductions = calc.capGainsTaxDeduction + calc.investmentOtherDeduction;
+    const invBreakdownNote =
+      calc.investmentOtherDeduction > 0
+        ? `Gross ${fmtUsd(calc.stocksGross)}, Cap Gains ${fmtUsd(calc.totalCapitalGains)}, Cap-Gains Tax -${fmtUsd(calc.capGainsTaxDeduction)}, Other Deductions/Proxy -${fmtUsd(calc.investmentOtherDeduction)}`
+        : `Gross ${fmtUsd(calc.stocksGross)}, Cap Gains ${fmtUsd(calc.totalCapitalGains)}, Tax -${fmtUsd(totalInvDeductions)}`;
+    const extraFloatLine =
+      calc.roundedZakatBase > 0
+        ? `- Extra Float: +${fmtUsd(calc.extraFloat, 0)}`
+        : `- Extra Float: $0 (not applied below Nisab)`;
     const lines = [
       `# Zakat Calculation — ${year.label} (${calc.zakatDate}${calc.hijriDate ? ` / ${calc.hijriDate}` : ''})`,
-      `Status: ${isLocked ? 'Locked Snapshot' : 'Live'}`,
+      `Status: ${isLocked ? 'Locked Snapshot' : 'Live'}${year.ownerScope !== 'all' ? ` · Scope: ${year.ownerScope === 'primary' ? calc.payOwedLines[0].earnerName : calc.payOwedLines[1].earnerName} (+50% Joint)` : ''}`,
       ``,
       `## Zakatable Wealth`,
       `- Savings (Net): ${fmtUsd(calc.savingsNet)}`,
       `- Retirement (After-Tax/Penalty): ${fmtUsd(calc.retirementNet)} (Gross ${fmtUsd(calc.retirementGross)}, Deductions -${fmtUsd(calc.retirementTaxDeduction)})`,
-      `- Stocks & Investments (After Cap-Gains Tax): ${fmtUsd(calc.stocksNet)} (Gross ${fmtUsd(calc.stocksGross)}, Cap Gains ${fmtUsd(calc.totalCapitalGains)}, Tax -${fmtUsd(calc.capGainsTaxDeduction)})`,
+      `- Stocks & Investments (Net): ${fmtUsd(calc.stocksNet)} (${invBreakdownNote})`,
       `- Gold & Silver: ${fmtUsd(calc.goldSilverTotal)} (Gold ${calc.goldPureGrams.toFixed(2)}g pure @ ${fmtUsd(calc.effectiveGoldPerGram)}/g; Silver ${calc.silverPureGrams.toFixed(2)}g pure @ ${fmtUsd(calc.effectiveSilverPerGram)}/g)`,
       `- **Net Zakatable Wealth**: ${fmtUsd(calc.netZakatableWealth)}`,
       ``,
       `## Zakat Due`,
-      `- Nisab (${store.nisabStandard === 'gold' ? `${calc.goldNisabGrams}g Gold` : `${calc.silverNisabGrams}g Silver`}): ${fmtUsd(calc.nisabThreshold)} (${calc.isNisabMet ? 'Met' : 'Below Nisab'})`,
+      `- Nisab (${effectiveNisabStandard === 'gold' ? `${calc.goldNisabGrams}g Gold` : `${calc.silverNisabGrams}g Silver`}): ${fmtUsd(calc.nisabThreshold)} (${calc.isNisabMet ? 'Met' : 'Below Nisab'})`,
       `- Exact Zakat Owed (2.5%): ${fmtUsd(calc.zakatOwed)}`,
       `- Rounded Base (CEILING $50): ${fmtUsd(calc.roundedZakatBase, 0)}`,
-      `- Extra Float: +${fmtUsd(calc.extraFloat, 0)}`,
+      extraFloatLine,
       `- **Total Target to Distribute**: ${fmtUsd(calc.totalTargetToDistribute, 0)}`,
       ``,
       `## Distributions`,
       ...year.distributions.map(
-        (d) => `- [${d.distributed ? 'x' : ' '}] ${d.recipient || 'Recipient'}: ${fmtUsd(d.amount, 0)}`
+        (d) => `- [${d.distributed ? 'x' : ' '}] ${d.recipient || 'Recipient'}: ${fmtUsdSmart(d.amount)}`
       ),
-      `- Planned Total: ${fmtUsd(calc.plannedTotal, 0)} | Remaining Unallocated: ${fmtUsd(calc.remainingUnallocated, 0)}`,
-      `- Distributed (Checked): ${fmtUsd(calc.distributedTotal, 0)} | Remaining to Send: ${fmtUsd(calc.remainingToDistribute, 0)}`,
+      `- Planned Total: ${fmtUsdSmart(calc.plannedTotal)} | Remaining Unallocated: ${fmtUsdSmart(calc.remainingUnallocated)}`,
+      `- Distributed (Checked): ${fmtUsdSmart(calc.distributedTotal)} | Remaining to Send: ${fmtUsdSmart(calc.remainingToDistribute)}`,
     ];
     navigator.clipboard?.writeText(lines.join('\n')).catch(() => {});
     setCopiedSummary(true);
@@ -285,7 +492,7 @@ export const ZakatWorksheetModal: React.FC<ZakatWorksheetModalProps> = ({
   const inputCls =
     'bg-[var(--pf-canvas)] border border-[var(--pf-border-strong)] rounded-[var(--pf-radius-btn)] px-2.5 py-1.5 text-xs text-[var(--pf-ink)] placeholder-[var(--pf-ink-muted)] focus:outline-none focus:border-[var(--pf-pos)] disabled:opacity-50 tabular-nums';
 
-  const yearKeys = Object.keys(store.years).sort().reverse();
+  const yearKeys = sortYearKeysChronoDesc(store.years);
 
   return createPortal(
     <div
@@ -398,6 +605,42 @@ export const ZakatWorksheetModal: React.FC<ZakatWorksheetModalProps> = ({
           {/* ================= TAB 1: NET WORTH & ACCOUNTS ================= */}
           {activeTab === 'accounts' && (
             <>
+              {calc.hasMissingFxRates && (
+                <div className="p-3 rounded-[var(--pf-radius-btn)] bg-[var(--pf-ochre-bg)] border border-[var(--pf-border)] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div className="flex items-start gap-2 text-xs text-[var(--pf-ochre-ink)]">
+                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                    <div>
+                      <strong className="font-semibold">
+                        Missing live FX rate for {calc.missingFxCurrencies.join(', ')}
+                      </strong>
+                      <p className="opacity-90 mt-0.5">
+                        Non-USD entries without an exchange rate are valued at $0.00 (never 1:1 USD) until live rates load.
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={spotPrices.refresh}
+                    disabled={spotPrices.isLoading}
+                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[var(--pf-surface)] border border-[var(--pf-border-strong)] text-xs font-medium text-[var(--pf-ink)] shrink-0 cursor-pointer self-start sm:self-center disabled:opacity-50"
+                  >
+                    <RefreshCw className={clsx('w-3 h-3', spotPrices.isLoading && 'animate-spin')} />
+                    Refresh FX
+                  </button>
+                </div>
+              )}
+
+              {hiddenAccountsCount > 0 && !isLocked && (
+                <div className="px-3 py-2 rounded-[var(--pf-radius-btn)] bg-[var(--pf-surface-alt)]/60 border border-[var(--pf-border)] flex items-center justify-between gap-2 text-[11px] text-[var(--pf-ink-sec)]">
+                  <span>
+                    <strong className="font-semibold text-[var(--pf-ink)]">
+                      {hiddenAccountsCount} hidden {hiddenAccountsCount === 1 ? 'account' : 'accounts'}
+                    </strong>{' '}
+                    excluded from Zakat (hidden accounts &amp; their payroll transactions follow your Accounts visibility settings).
+                  </span>
+                </div>
+              )}
+
               {calc.accountsNeedingReview.length > 0 && !isLocked && (
                 <div className="p-3 rounded-[var(--pf-radius-btn)] bg-[var(--pf-ochre-bg)] border border-[var(--pf-border)] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <div className="flex items-start gap-2 text-xs text-[var(--pf-ochre-ink)]">
@@ -422,309 +665,609 @@ export const ZakatWorksheetModal: React.FC<ZakatWorksheetModalProps> = ({
               )}
 
               {/* Synced Bank Accounts */}
-              <section className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--pf-ink-muted)]">
-                    Synced Bank Accounts ({bankAccounts.length})
-                  </h3>
-                  <span className="text-xs font-semibold text-[var(--pf-ink)] tabular-nums">
-                    Total: {fmtUsd(calc.bankTotal)}
-                  </span>
-                </div>
-                {bankAccounts.length === 0 ? (
-                  <p className="text-xs text-[var(--pf-ink-muted)] italic">
-                    No synced checking/savings accounts yet. Add non-synced accounts below or connect SimpleFIN.
-                  </p>
-                ) : (
-                  <div className="divide-y divide-[var(--pf-border)] border border-[var(--pf-border)] rounded-[var(--pf-radius-btn)] overflow-hidden">
-                    {bankAccounts.map((acc) => {
-                      const included = acc.rule !== 'exempt';
-                      return (
-                        <div key={acc.id} className="px-3 py-2 bg-[var(--pf-surface-alt)]/35 flex items-center justify-between gap-3">
-                          <label className="flex items-center gap-2.5 min-w-0 cursor-pointer flex-1">
-                            <input
-                              type="checkbox"
-                              disabled={isLocked}
-                              checked={included}
-                              onChange={(e) => setAccountRule(acc.id, e.target.checked ? 'liquid_full' : 'exempt')}
-                              className="rounded accent-[var(--pf-pos)] cursor-pointer"
-                            />
-                            <div className="min-w-0">
-                              <div className="text-xs font-medium text-[var(--pf-ink)] truncate">{acc.name}</div>
-                              {acc.orgName && <div className="text-[10.5px] text-[var(--pf-ink-muted)] truncate">{acc.orgName}</div>}
+              {(() => {
+                const syncedBankTotal = bankAccounts.reduce(
+                  (sum, a) => sum + (a.rule === 'liquid_full' ? a.netContribution : 0),
+                  0
+                );
+                const hasOtherBank = Math.abs(calc.bankTotal - syncedBankTotal) > 0.005;
+                return (
+                  <section className="space-y-2">
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--pf-ink-muted)]">
+                        Synced Bank Accounts ({bankAccounts.length})
+                      </h3>
+                      <span className="text-xs font-semibold text-[var(--pf-ink)] tabular-nums">
+                        {hasOtherBank
+                          ? `Synced: ${fmtUsd(syncedBankTotal)} · All Liquid: ${fmtUsd(calc.bankTotal)}`
+                          : `Total: ${fmtUsd(syncedBankTotal)}`}
+                      </span>
+                    </div>
+                    {bankAccounts.length === 0 ? (
+                      <p className="text-xs text-[var(--pf-ink-muted)] italic">
+                        No synced checking/savings accounts yet. Add non-synced accounts below or connect SimpleFIN.
+                      </p>
+                    ) : (
+                      <div className="divide-y divide-[var(--pf-border)] border border-[var(--pf-border)] rounded-[var(--pf-radius-btn)] overflow-hidden">
+                        {bankAccounts.map((acc) => {
+                          const included = acc.rule !== 'exempt';
+                          return (
+                            <div key={acc.id} className="px-3 py-2 bg-[var(--pf-surface-alt)]/35 flex items-center justify-between gap-3">
+                              <label className="flex items-center gap-2.5 min-w-0 cursor-pointer flex-1">
+                                <input
+                                  type="checkbox"
+                                  disabled={isLocked}
+                                  checked={included}
+                                  onChange={(e) => setAccountRule(acc.id, e.target.checked ? 'liquid_full' : 'exempt')}
+                                  className="rounded accent-[var(--pf-pos)] cursor-pointer"
+                                />
+                                <div className="min-w-0">
+                                  <div className="flex items-center gap-1.5 min-w-0">
+                                    <span className="text-xs font-medium text-[var(--pf-ink)] truncate">{acc.name}</span>
+                                    {year.ownerScope !== 'all' && acc.owner === 'joint' && (
+                                      <span className="text-[9.5px] px-1.5 py-0.2 rounded-full bg-[var(--pf-surface)] border border-[var(--pf-border)] text-[var(--pf-ink-muted)] shrink-0">
+                                        50% Joint
+                                      </span>
+                                    )}
+                                  </div>
+                                  {acc.orgName && <div className="text-[10.5px] text-[var(--pf-ink-muted)] truncate">{acc.orgName}</div>}
+                                </div>
+                              </label>
+                              <span className={clsx('text-xs font-semibold tabular-nums shrink-0', included ? 'text-[var(--pf-ink)]' : 'text-[var(--pf-ink-muted)] line-through')}>
+                                {fmtUsd(acc.rawBalance)}
+                              </span>
                             </div>
-                          </label>
-                          <span className={clsx('text-xs font-semibold tabular-nums shrink-0', included ? 'text-[var(--pf-ink)]' : 'text-[var(--pf-ink-muted)] line-through')}>
-                            {fmtUsd(acc.rawBalance)}
-                          </span>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </section>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </section>
+                );
+              })()}
 
               {/* Synced Investments & Capital Gains */}
-              <section className="space-y-2">
-                <div className="flex items-center justify-between gap-2 flex-wrap">
-                  <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--pf-ink-muted)]">
-                    Synced Investments &amp; Capital Gains ({investmentAccounts.length})
-                  </h3>
-                  <span className="text-xs text-[var(--pf-ink-sec)] tabular-nums">
-                    Gross {fmtUsd(calc.stocksGross)} − Tax {fmtUsd(calc.capGainsTaxDeduction + calc.investmentOtherDeduction)} ={' '}
-                    <strong className="text-[var(--pf-pos-ink)]">{fmtUsd(calc.stocksNet)}</strong>
-                  </span>
-                </div>
-                {investmentAccounts.length === 0 ? (
-                  <p className="text-xs text-[var(--pf-ink-muted)] italic">No synced taxable brokerage / HSA accounts.</p>
-                ) : (
-                  <div className="divide-y divide-[var(--pf-border)] border border-[var(--pf-border)] rounded-[var(--pf-radius-btn)] overflow-hidden">
-                    {investmentAccounts.map((acc) => (
-                      <div key={acc.id} className="px-3 py-2.5 bg-[var(--pf-surface-alt)]/35 space-y-2">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div className="min-w-0 flex-1">
-                            <div className="flex items-center gap-1.5 min-w-0">
-                              <span className="text-xs font-medium text-[var(--pf-ink)] truncate">{acc.name}</span>
-                              {acc.needsReview && (
-                                <span className="px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-[var(--pf-ochre-bg)] text-[var(--pf-ochre-ink)] shrink-0">
-                                  Review
-                                </span>
-                              )}
-                            </div>
-                            <div className="text-[10.5px] text-[var(--pf-ink-muted)]">
-                              Balance: {fmtUsd(acc.rawBalance)}
-                              {acc.rule === 'taxable_investment' && (
-                                <>
-                                  {' · '}
-                                  {acc.hasHoldingsCostBasis && !acc.isCapitalGainOverridden
-                                    ? `Auto gain from holdings: ${fmtUsd(acc.autoCapitalGain)}`
-                                    : acc.isCapitalGainOverridden
-                                      ? `Manual gain override`
-                                      : 'No cost basis reported'}
-                                </>
-                              )}
-                            </div>
-                          </div>
-                          <select
-                            aria-label={`Zakat rule for ${acc.name}`}
-                            disabled={isLocked}
-                            value={acc.rule}
-                            onChange={(e) => setAccountRule(acc.id, e.target.value as ZakatAccountRule)}
-                            className={clsx(inputCls, 'max-w-[210px]')}
-                          >
-                            {(['taxable_investment', 'hsa_full', 'hsa_net_accessible', 'investment_30pct_proxy', 'liquid_full', 'exempt'] as ZakatAccountRule[]).map((r) => (
-                              <option key={r} value={r}>
-                                {getZakatRuleMeta(r).label}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
+              {(() => {
+                const cgRatePct = (store.taxRates.capGainsFederal + store.taxRates.capGainsState) * 100;
+                const unaddressedBasisAccounts = investmentAccounts.filter(
+                  (a) =>
+                    a.rule === 'taxable_investment' &&
+                    !a.isCapitalGainOverridden &&
+                    a.basisStatus !== 'full' &&
+                    a.unknownBasisMarketValue > 100
+                );
+                const missingBasisTotal = unaddressedBasisAccounts.reduce(
+                  (sum, a) => sum + a.unknownBasisMarketValue,
+                  0
+                );
+                const totalInvDeduction = calc.capGainsTaxDeduction + calc.investmentOtherDeduction;
+                const invDeductionLabel = calc.investmentOtherDeduction > 0 ? 'Deductions' : 'Tax';
+                const syncedInvGross = investmentAccounts.reduce(
+                  (s, a) =>
+                    s +
+                    (a.rule === 'taxable_investment' ||
+                    a.rule === 'investment_30pct_proxy' ||
+                    a.rule === 'hsa_full' ||
+                    a.rule === 'hsa_net_accessible'
+                      ? Math.max(0, a.rawBalance)
+                      : 0),
+                  0
+                );
+                const hasManualInv = Math.abs(calc.stocksGross - syncedInvGross) > 0.005;
+                const sumPositiveCapGains = calc.accountLines
+                  .filter((a) => a.rule === 'taxable_investment' && a.capitalGain > 0)
+                  .reduce((s, a) => s + a.capitalGain, 0);
+                const hasLossNetting =
+                  sumPositiveCapGains > 0 && calc.totalCapitalGains < sumPositiveCapGains - 0.01;
 
-                        {acc.rule === 'taxable_investment' && (
-                          <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-[var(--pf-border)]/60">
-                            <span className="text-[11px] text-[var(--pf-ink-muted)]">
-                              Unrealized Capital Gain (signed; clear to use holdings auto):
-                            </span>
-                            <div className="flex items-center gap-1.5">
-                              <input
-                                type="number"
-                                step="any"
-                                disabled={isLocked}
-                                placeholder={acc.hasHoldingsCostBasis ? acc.autoCapitalGain.toFixed(2) : '0.00'}
-                                value={
-                                  year.capitalGainOverrides[acc.id] !== undefined && year.capitalGainOverrides[acc.id] !== null
-                                    ? String(year.capitalGainOverrides[acc.id])
-                                    : ''
-                                }
-                                onChange={(e) => {
-                                  const val = e.target.value.trim();
-                                  const num = val === '' ? null : Number(val);
-                                  updateYear((yr) => ({
-                                    ...yr,
-                                    capitalGainOverrides: {
-                                      ...yr.capitalGainOverrides,
-                                      [acc.id]: num !== null && Number.isFinite(num) ? num : null,
-                                    },
-                                  }));
-                                  if (!store.reviewedAccountIds.includes(acc.id)) {
-                                    onSaveStore({
-                                      ...store,
-                                      reviewedAccountIds: [...store.reviewedAccountIds, acc.id],
-                                      years: {
-                                        ...store.years,
-                                        [year.yearId]: {
-                                          ...year,
-                                          capitalGainOverrides: {
-                                            ...year.capitalGainOverrides,
-                                            [acc.id]: num !== null && Number.isFinite(num) ? num : null,
-                                          },
-                                        },
-                                      },
-                                    });
-                                  }
-                                }}
-                                className={clsx(inputCls, 'w-32 text-right')}
-                              />
-                              {year.capitalGainOverrides[acc.id] != null && !isLocked && (
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    updateYear((yr) => ({
-                                      ...yr,
-                                      capitalGainOverrides: { ...yr.capitalGainOverrides, [acc.id]: null },
-                                    }))
-                                  }
-                                  className="text-[11px] text-[var(--pf-ink-muted)] hover:text-[var(--pf-ink)] cursor-pointer"
+                return (
+                  <section className="space-y-2">
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--pf-ink-muted)]">
+                          Synced Investments &amp; Capital Gains ({investmentAccounts.length})
+                        </h3>
+                        <button
+                          type="button"
+                          onClick={() => setActiveTab('settings')}
+                          className="text-[10.5px] px-2 py-0.5 rounded-full bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] tabular-nums cursor-pointer"
+                          title="Edit capital gains tax rates in Taxes & Years"
+                        >
+                          {cgRatePct.toFixed(1)}% CG tax
+                        </button>
+                      </div>
+                      <span className="text-xs text-[var(--pf-ink-sec)] tabular-nums">
+                        Gross {fmtUsd(calc.stocksGross)}
+                        {hasManualInv ? ' (incl. manual)' : ''} − {invDeductionLabel}{' '}
+                        {fmtUsd(totalInvDeduction)} ={' '}
+                        <strong className="text-[var(--pf-pos-ink)]">{fmtUsd(calc.stocksNet)}</strong>
+                      </span>
+                    </div>
+
+                    {unaddressedBasisAccounts.length > 0 && !isLocked && (
+                      <div className="px-3 py-2 rounded-[var(--pf-radius-btn)] bg-[var(--pf-ochre-bg)]/80 border border-[var(--pf-border)] text-[11px] text-[var(--pf-ochre-ink)] flex items-start gap-2">
+                        <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                        <span>
+                          <strong>{fmtUsd(missingBasisTotal, 0)}</strong> across{' '}
+                          <strong>
+                            {unaddressedBasisAccounts.length}{' '}
+                            {unaddressedBasisAccounts.length === 1 ? 'account' : 'accounts'}
+                          </strong>{' '}
+                          has missing cost basis from SimpleFIN (treated as $0 gain until set). Enter{' '}
+                          <strong>Cost Basis</strong> below so gains &amp; tax auto-update live as your balances move, or enter{' '}
+                          <strong>Unrealized Gain</strong> directly.
+                        </span>
+                      </div>
+                    )}
+
+                    {investmentAccounts.length === 0 ? (
+                      <p className="text-xs text-[var(--pf-ink-muted)] italic">No synced taxable brokerage / HSA accounts.</p>
+                    ) : (
+                      <div className="divide-y divide-[var(--pf-border)] border border-[var(--pf-border)] rounded-[var(--pf-radius-btn)] overflow-hidden">
+                        {investmentAccounts.map((acc) => {
+                          const hasCostBasisAnchor =
+                            year.costBasisOverrides?.[acc.id] !== undefined &&
+                            year.costBasisOverrides?.[acc.id] !== null;
+                          const hasManualGain =
+                            !hasCostBasisAnchor &&
+                            year.capitalGainOverrides[acc.id] !== undefined &&
+                            year.capitalGainOverrides[acc.id] !== null;
+                          const activeMode: 'cost_basis' | 'gain' =
+                            capGainModeByAcc[acc.id] ??
+                            (hasManualGain ? 'gain' : 'cost_basis');
+                          const isExpanded = Boolean(expandedHoldings[acc.id]);
+
+                          const basisBadge =
+                            acc.rule !== 'taxable_investment'
+                              ? null
+                              : acc.capitalGainSource === 'cost_basis_anchor'
+                                ? { label: 'Live Cost Basis', cls: 'bg-[var(--pf-pos-bg)] text-[var(--pf-pos-ink)]' }
+                                : acc.capitalGainSource === 'manual_gain'
+                                  ? { label: 'Manual Gain', cls: 'bg-[var(--pf-surface)] border border-[var(--pf-border-strong)] text-[var(--pf-ink-sec)]' }
+                                  : acc.basisStatus === 'full'
+                                    ? { label: 'Full Broker Basis', cls: 'bg-[var(--pf-pos-bg)] text-[var(--pf-pos-ink)]' }
+                                    : acc.basisStatus === 'partial'
+                                      ? { label: `Partial Basis (${acc.basisCoveragePct}%)`, cls: 'bg-[var(--pf-ochre-bg)] text-[var(--pf-ochre-ink)]' }
+                                      : { label: 'No Broker Basis', cls: 'bg-[var(--pf-ochre-bg)] text-[var(--pf-ochre-ink)]' };
+
+                          const saveInvestmentOverride = (nextCostBasis: number | null, nextManualGain: number | null) => {
+                            if (isLocked) return;
+                            const nextReviewed = store.reviewedAccountIds.includes(acc.id)
+                              ? store.reviewedAccountIds
+                              : [...store.reviewedAccountIds, acc.id];
+                            onSaveStore({
+                              ...store,
+                              reviewedAccountIds: nextReviewed,
+                              years: {
+                                ...store.years,
+                                [year.yearId]: {
+                                  ...year,
+                                  costBasisOverrides: {
+                                    ...(year.costBasisOverrides || {}),
+                                    [acc.id]: nextCostBasis,
+                                  },
+                                  capitalGainOverrides: {
+                                    ...year.capitalGainOverrides,
+                                    [acc.id]: nextManualGain,
+                                  },
+                                },
+                              },
+                            });
+                          };
+
+                          return (
+                            <div key={acc.id} className="px-3 py-2.5 bg-[var(--pf-surface-alt)]/35 space-y-2">
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
+                                    <span className="text-xs font-medium text-[var(--pf-ink)] truncate">{acc.name}</span>
+                                    {year.ownerScope !== 'all' && acc.owner === 'joint' && (
+                                      <span className="text-[9.5px] px-1.5 py-0.2 rounded-full bg-[var(--pf-surface)] border border-[var(--pf-border)] text-[var(--pf-ink-muted)] shrink-0">
+                                        50% Joint
+                                      </span>
+                                    )}
+                                    {basisBadge && (
+                                      <span className={clsx('px-1.5 py-0.5 rounded-full text-[10px] font-semibold shrink-0', basisBadge.cls)}>
+                                        {basisBadge.label}
+                                      </span>
+                                    )}
+                                    {acc.rule === 'liquid_full' && (
+                                      <span className="px-1.5 py-0.5 rounded-full text-[10px] font-medium bg-[var(--pf-surface)] border border-[var(--pf-border)] text-[var(--pf-ink-sec)] shrink-0">
+                                        Counted in Savings &amp; Cash
+                                      </span>
+                                    )}
+                                  </div>
+                                  <div className="text-[10.5px] text-[var(--pf-ink-muted)] tabular-nums mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                                    <span>Balance: {fmtUsd(acc.rawBalance)}</span>
+                                    {acc.rule === 'taxable_investment' && (
+                                      <>
+                                        <span>
+                                          Gain:{' '}
+                                          <strong className={acc.capitalGain > 0 ? 'text-[var(--pf-ink)]' : 'text-[var(--pf-ink-muted)]'}>
+                                            {fmtUsd(acc.capitalGain)}
+                                          </strong>
+                                        </span>
+                                        <span>
+                                          Est. Tax{hasLossNetting && acc.taxDeduction > 0 ? ' (netted)' : ''}:{' '}
+                                          <strong className={acc.taxDeduction > 0 ? 'text-[var(--pf-neg-ink)]' : 'text-[var(--pf-ink-muted)]'}>
+                                            {acc.taxDeduction > 0 ? `−${fmtUsd(acc.taxDeduction)}` : '$0.00'}
+                                          </strong>
+                                        </span>
+                                        {acc.capitalGainSource === 'auto_holdings' && acc.basisStatus === 'partial' && (
+                                          <span className="text-[var(--pf-ochre-ink)]">
+                                            ({fmtUsd(acc.unknownBasisMarketValue, 0)} missing basis)
+                                          </span>
+                                        )}
+                                      </>
+                                    )}
+                                    {(acc.rule === 'investment_30pct_proxy' || acc.rule === 'hsa_net_accessible') && (
+                                      <>
+                                        <span>
+                                          {acc.rule === 'investment_30pct_proxy' ? '70% Proxy Excl.:' : 'Est. Tax/Pen:'}{' '}
+                                          <strong className="text-[var(--pf-neg-ink)]">−{fmtUsd(acc.taxDeduction)}</strong>
+                                        </span>
+                                        <span>
+                                          Net:{' '}
+                                          <strong className="text-[var(--pf-pos-ink)]">{fmtUsd(acc.netContribution)}</strong>
+                                        </span>
+                                      </>
+                                    )}
+                                    {acc.rule === 'exempt' && <span>· Excluded ($0)</span>}
+                                    {acc.holdingDetails.length > 0 && (
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setExpandedHoldings((prev) => ({ ...prev, [acc.id]: !prev[acc.id] }))
+                                        }
+                                        className="inline-flex items-center gap-0.5 text-[10.5px] font-medium text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] underline cursor-pointer"
+                                      >
+                                        <span>Holdings ({acc.holdingDetails.length})</span>
+                                        {isExpanded ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+                                      </button>
+                                    )}
+                                  </div>
+                                </div>
+                                <select
+                                  aria-label={`Zakat rule for ${acc.name}`}
+                                  disabled={isLocked}
+                                  value={acc.rule}
+                                  onChange={(e) => setAccountRule(acc.id, e.target.value as ZakatAccountRule)}
+                                  className={clsx(inputCls, 'max-w-[210px]')}
                                 >
-                                  Auto
-                                </button>
+                                  {(['taxable_investment', 'hsa_full', 'hsa_net_accessible', 'investment_30pct_proxy', 'liquid_full', 'exempt'] as ZakatAccountRule[]).map((r) => (
+                                    <option key={r} value={r}>
+                                      {getZakatRuleMeta(r).label}
+                                    </option>
+                                  ))}
+                                </select>
+                              </div>
+
+                              {/* Expandable Per-Holding Cost Basis Inspector */}
+                              {isExpanded && acc.holdingDetails.length > 0 && (
+                                <div className="rounded-[var(--pf-radius-btn)] border border-[var(--pf-border)] bg-[var(--pf-surface)]/80 overflow-hidden text-[11px]">
+                                  <div className="grid grid-cols-12 gap-2 px-2.5 py-1 bg-[var(--pf-surface-alt)]/60 text-[10px] font-semibold uppercase tracking-wide text-[var(--pf-ink-muted)]">
+                                    <span className="col-span-5">Position</span>
+                                    <span className="col-span-2 text-right">Value</span>
+                                    <span className="col-span-2 text-right">Basis</span>
+                                    <span className="col-span-3 text-right">Unrealized Gain</span>
+                                  </div>
+                                  <div className="divide-y divide-[var(--pf-border)]/70">
+                                    {acc.holdingDetails.map((h) => (
+                                      <div key={h.id} className="grid grid-cols-12 gap-2 px-2.5 py-1 items-center tabular-nums">
+                                        <span className="col-span-5 truncate text-[var(--pf-ink)]">
+                                          <strong className="font-medium">{h.symbol || h.description}</strong>
+                                          {h.symbol && h.description !== h.symbol && (
+                                            <span className="text-[var(--pf-ink-muted)] ml-1 text-[10px]">{h.description}</span>
+                                          )}
+                                        </span>
+                                        <span className="col-span-2 text-right text-[var(--pf-ink)]">
+                                          {fmtUsd(h.marketValue, 0)}
+                                        </span>
+                                        <span className="col-span-2 text-right">
+                                          {h.hasBasis && h.costBasis !== null ? (
+                                            <span className="text-[var(--pf-ink-sec)]">{fmtUsd(h.costBasis, 0)}</span>
+                                          ) : (
+                                            <span className="text-[var(--pf-ochre-ink)] font-medium">Missing</span>
+                                          )}
+                                        </span>
+                                        <span className="col-span-3 text-right font-medium">
+                                          {h.hasBasis && h.gain !== null ? (
+                                            <span className={h.gain >= 0 ? 'text-[var(--pf-pos-ink)]' : 'text-[var(--pf-neg-ink)]'}>
+                                              {h.gain >= 0 ? `+${fmtUsd(h.gain, 0)}` : fmtUsd(h.gain, 0)}
+                                            </span>
+                                          ) : (
+                                            <span className="text-[var(--pf-ink-muted)]">— ($0 used)</span>
+                                          )}
+                                        </span>
+                                      </div>
+                                    ))}
+                                  </div>
+                                </div>
+                              )}
+
+                              {acc.rule === 'taxable_investment' && (
+                                <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-[var(--pf-border)]/60">
+                                  <div className="flex items-center gap-2 flex-wrap">
+                                    <div className="inline-flex items-center rounded-full p-0.5 bg-[var(--pf-surface)] border border-[var(--pf-border)] text-[10.5px]">
+                                      <button
+                                        type="button"
+                                        disabled={isLocked}
+                                        onClick={() =>
+                                          setCapGainModeByAcc((prev) => ({ ...prev, [acc.id]: 'cost_basis' }))
+                                        }
+                                        className={clsx(
+                                          'px-2 py-0.5 rounded-full font-medium transition-colors cursor-pointer disabled:opacity-50',
+                                          activeMode === 'cost_basis'
+                                            ? 'bg-[var(--pf-surface-alt)] text-[var(--pf-ink)] shadow-xs'
+                                            : 'text-[var(--pf-ink-muted)] hover:text-[var(--pf-ink)]'
+                                        )}
+                                      >
+                                        Cost Basis
+                                      </button>
+                                      <button
+                                        type="button"
+                                        disabled={isLocked}
+                                        onClick={() =>
+                                          setCapGainModeByAcc((prev) => ({ ...prev, [acc.id]: 'gain' }))
+                                        }
+                                        className={clsx(
+                                          'px-2 py-0.5 rounded-full font-medium transition-colors cursor-pointer disabled:opacity-50',
+                                          activeMode === 'gain'
+                                            ? 'bg-[var(--pf-surface-alt)] text-[var(--pf-ink)] shadow-xs'
+                                            : 'text-[var(--pf-ink-muted)] hover:text-[var(--pf-ink)]'
+                                        )}
+                                      >
+                                        Unrealized Gain
+                                      </button>
+                                    </div>
+                                    <span className="text-[10.5px] text-[var(--pf-ink-muted)]">
+                                      {activeMode === 'cost_basis'
+                                        ? hasManualGain
+                                          ? `Manual Gain active (${fmtUsd(year.capitalGainOverrides[acc.id] ?? 0, 0)}) — enter basis to replace`
+                                          : 'Gain auto-updates as Balance − Cost Basis'
+                                        : hasCostBasisAnchor
+                                          ? `Cost Basis active (${fmtUsd(year.costBasisOverrides?.[acc.id] ?? 0, 0)}) — enter gain to replace`
+                                          : 'Signed gain/loss override (clear for Auto)'}
+                                    </span>
+                                  </div>
+
+                                  <div className="flex items-center gap-1.5">
+                                    {activeMode === 'cost_basis' ? (
+                                      <DraftNumberInput
+                                        nullable
+                                        min={0}
+                                        disabled={isLocked}
+                                        ariaLabel={`Total cost basis for ${acc.name}`}
+                                        placeholder={
+                                          acc.autoCostBasis !== null && acc.basisStatus === 'full'
+                                            ? acc.autoCostBasis.toFixed(2)
+                                            : 'Total basis $'
+                                        }
+                                        value={
+                                          year.costBasisOverrides?.[acc.id] !== undefined &&
+                                          year.costBasisOverrides?.[acc.id] !== null
+                                            ? Number(year.costBasisOverrides[acc.id])
+                                            : null
+                                        }
+                                        onCommit={(next) => saveInvestmentOverride(next, null)}
+                                        className={clsx(inputCls, 'w-32 text-right')}
+                                      />
+                                    ) : (
+                                      <DraftNumberInput
+                                        nullable
+                                        allowNegative
+                                        disabled={isLocked}
+                                        ariaLabel={`Unrealized capital gain for ${acc.name}`}
+                                        placeholder={acc.hasHoldingsCostBasis ? acc.autoCapitalGain.toFixed(2) : 'Gain / Loss $'}
+                                        value={
+                                          year.capitalGainOverrides[acc.id] !== undefined &&
+                                          year.capitalGainOverrides[acc.id] !== null
+                                            ? Number(year.capitalGainOverrides[acc.id])
+                                            : null
+                                        }
+                                        onCommit={(next) => saveInvestmentOverride(null, next)}
+                                        className={clsx(inputCls, 'w-32 text-right')}
+                                      />
+                                    )}
+                                    {(hasCostBasisAnchor || hasManualGain) && !isLocked && (
+                                      <button
+                                        type="button"
+                                        onClick={() => saveInvestmentOverride(null, null)}
+                                        className="text-[11px] text-[var(--pf-ink-muted)] hover:text-[var(--pf-ink)] underline cursor-pointer"
+                                      >
+                                        Auto
+                                      </button>
+                                    )}
+                                  </div>
+                                </div>
                               )}
                             </div>
-                          </div>
-                        )}
+                          );
+                        })}
                       </div>
-                    ))}
-                  </div>
-                )}
-              </section>
+                    )}
+                  </section>
+                );
+              })()}
 
               {/* Synced Retirement Accounts (Per-Account Include/Exclude + Tax/Penalty) */}
-              <section className="space-y-2">
-                <div className="flex items-center justify-between gap-2 flex-wrap">
-                  <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--pf-ink-muted)]">
-                    Synced Retirement Accounts ({retirementAccounts.length})
-                  </h3>
-                  <span className="text-xs text-[var(--pf-ink-sec)] tabular-nums">
-                    Included {fmtUsd(calc.retirementGross)} − Tax/Penalty {fmtUsd(calc.retirementTaxDeduction)} ={' '}
-                    <strong className="text-[var(--pf-pos-ink)]">{fmtUsd(calc.retirementNet)}</strong>
-                  </span>
-                </div>
-                {retirementAccounts.length === 0 ? (
-                  <p className="text-xs text-[var(--pf-ink-muted)] italic">No synced retirement accounts.</p>
-                ) : (
-                  <div className="divide-y divide-[var(--pf-border)] border border-[var(--pf-border)] rounded-[var(--pf-radius-btn)] overflow-hidden">
-                    {retirementAccounts.map((acc) => {
-                      const included = acc.rule !== 'exempt';
-                      return (
-                        <div key={acc.id} className="px-3 py-2.5 bg-[var(--pf-surface-alt)]/35 space-y-2">
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <label className="flex items-center gap-2.5 min-w-0 flex-1 cursor-pointer">
-                              <input
-                                type="checkbox"
-                                disabled={isLocked}
-                                checked={included}
-                                onChange={(e) =>
-                                  setAccountRule(
-                                    acc.id,
-                                    e.target.checked ? acc.suggestedRuleWhenIncluded : 'exempt'
-                                  )
-                                }
-                                className="rounded accent-[var(--pf-pos)] cursor-pointer"
-                              />
-                              <div className="min-w-0">
-                                <div className="flex items-center gap-1.5">
-                                  <span className="text-xs font-medium text-[var(--pf-ink)] truncate">{acc.name}</span>
-                                  {acc.needsReview && (
-                                    <span className="px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-[var(--pf-ochre-bg)] text-[var(--pf-ochre-ink)]">
-                                      Review
-                                    </span>
-                                  )}
-                                </div>
-                                <div className="text-[10.5px] text-[var(--pf-ink-muted)] tabular-nums">
-                                  Gross: {fmtUsd(acc.rawBalance)}
-                                  {included
-                                    ? ` → Net Zakatable: ${fmtUsd(acc.netContribution)} (−${fmtUsd(acc.taxDeduction)})`
-                                    : ' · Excluded'}
-                                </div>
+              {(() => {
+                const syncedRetGross = retirementAccounts.reduce(
+                  (s, a) => s + (a.rule !== 'exempt' ? Math.max(0, a.rawBalance) : 0),
+                  0
+                );
+                const hasManualRet = Math.abs(calc.retirementGross - syncedRetGross) > 0.005;
+                return (
+                  <section className="space-y-2">
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--pf-ink-muted)]">
+                        Synced Retirement Accounts ({retirementAccounts.length})
+                      </h3>
+                      <span className="text-xs text-[var(--pf-ink-sec)] tabular-nums">
+                        Included {fmtUsd(calc.retirementGross)}
+                        {hasManualRet ? ' (incl. manual)' : ''} − Tax/Penalty {fmtUsd(calc.retirementTaxDeduction)} ={' '}
+                        <strong className="text-[var(--pf-pos-ink)]">{fmtUsd(calc.retirementNet)}</strong>
+                      </span>
+                    </div>
+                    {retirementAccounts.length === 0 ? (
+                      <p className="text-xs text-[var(--pf-ink-muted)] italic">No synced retirement accounts.</p>
+                    ) : (
+                      <div className="divide-y divide-[var(--pf-border)] border border-[var(--pf-border)] rounded-[var(--pf-radius-btn)] overflow-hidden">
+                        {retirementAccounts.map((acc) => {
+                          const included = acc.rule !== 'exempt';
+                          return (
+                            <div key={acc.id} className="px-3 py-2.5 bg-[var(--pf-surface-alt)]/35 space-y-2">
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <label className="flex items-center gap-2.5 min-w-0 flex-1 cursor-pointer">
+                                  <input
+                                    type="checkbox"
+                                    disabled={isLocked}
+                                    checked={included}
+                                    onChange={(e) =>
+                                      setAccountRule(
+                                        acc.id,
+                                        e.target.checked ? acc.suggestedRuleWhenIncluded : 'exempt'
+                                      )
+                                    }
+                                    className="rounded accent-[var(--pf-pos)] cursor-pointer"
+                                  />
+                                  <div className="min-w-0">
+                                    <div className="flex items-center gap-1.5">
+                                      <span className="text-xs font-medium text-[var(--pf-ink)] truncate">{acc.name}</span>
+                                      {year.ownerScope !== 'all' && acc.owner === 'joint' && (
+                                        <span className="text-[9.5px] px-1.5 py-0.2 rounded-full bg-[var(--pf-surface)] border border-[var(--pf-border)] text-[var(--pf-ink-muted)] shrink-0">
+                                          50% Joint
+                                        </span>
+                                      )}
+                                      {acc.needsReview && (
+                                        <span className="px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-[var(--pf-ochre-bg)] text-[var(--pf-ochre-ink)]">
+                                          Review
+                                        </span>
+                                      )}
+                                    </div>
+                                    <div className="text-[10.5px] text-[var(--pf-ink-muted)] tabular-nums">
+                                      Gross: {fmtUsd(acc.rawBalance)}
+                                      {included
+                                        ? ` → Net Zakatable: ${fmtUsd(acc.netContribution)} (−${fmtUsd(acc.taxDeduction)})`
+                                        : ' · Excluded'}
+                                    </div>
+                                  </div>
+                                </label>
+                                {included && (
+                                  <select
+                                    aria-label={`Retirement tax rule for ${acc.name}`}
+                                    disabled={isLocked}
+                                    value={acc.rule}
+                                    onChange={(e) => setAccountRule(acc.id, e.target.value as ZakatAccountRule)}
+                                    className={clsx(inputCls, 'max-w-[230px]')}
+                                  >
+                                    {(['retirement_pretax_penalized', 'retirement_pretax_no_penalty', 'retirement_roth'] as ZakatAccountRule[]).map((r) => (
+                                      <option key={r} value={r}>
+                                        {getZakatRuleMeta(r).label}
+                                      </option>
+                                    ))}
+                                  </select>
+                                )}
                               </div>
-                            </label>
-                            {included && (
-                              <select
-                                aria-label={`Retirement tax rule for ${acc.name}`}
-                                disabled={isLocked}
-                                value={acc.rule}
-                                onChange={(e) => setAccountRule(acc.id, e.target.value as ZakatAccountRule)}
-                                className={clsx(inputCls, 'max-w-[230px]')}
-                              >
-                                {(['retirement_pretax_penalized', 'retirement_pretax_no_penalty', 'retirement_roth'] as ZakatAccountRule[]).map((r) => (
-                                  <option key={r} value={r}>
-                                    {getZakatRuleMeta(r).label}
-                                  </option>
-                                ))}
-                              </select>
-                            )}
-                          </div>
-                          {acc.rule === 'retirement_roth' && (
-                            <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-[var(--pf-border)]/60">
-                              <span className="text-[11px] text-[var(--pf-ink-muted)]">
-                                Optional Roth Contribution Basis (tax+penalty applies only above basis):
-                              </span>
-                              <input
-                                type="number"
-                                min="0"
-                                step="any"
-                                disabled={isLocked}
-                                placeholder="Full accessible"
-                                value={year.rothBasisOverrides[acc.id] != null ? String(year.rothBasisOverrides[acc.id]) : ''}
-                                onChange={(e) => {
-                                  const val = e.target.value.trim();
-                                  const num = val === '' ? null : Number(val);
-                                  updateYear((yr) => ({
-                                    ...yr,
-                                    rothBasisOverrides: {
-                                      ...yr.rothBasisOverrides,
-                                      [acc.id]: num !== null && Number.isFinite(num) && num >= 0 ? num : null,
-                                    },
-                                  }));
-                                }}
-                                className={clsx(inputCls, 'w-32 text-right')}
-                              />
+                              {acc.rule === 'retirement_roth' && (
+                                <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-[var(--pf-border)]/60">
+                                  <span className="text-[11px] text-[var(--pf-ink-muted)]">
+                                    Optional Roth Contribution Basis (tax+penalty applies only above basis):
+                                  </span>
+                                  <DraftNumberInput
+                                    nullable
+                                    min={0}
+                                    disabled={isLocked}
+                                    placeholder="Full accessible"
+                                    ariaLabel={`Roth contribution basis for ${acc.name}`}
+                                    value={year.rothBasisOverrides[acc.id] != null ? Number(year.rothBasisOverrides[acc.id]) : null}
+                                    onCommit={(next) => {
+                                      if (isLocked) return;
+                                      updateYear((yr) => ({
+                                        ...yr,
+                                        rothBasisOverrides: {
+                                          ...yr.rothBasisOverrides,
+                                          [acc.id]: next,
+                                        },
+                                      }));
+                                    }}
+                                    className={clsx(inputCls, 'w-32 text-right')}
+                                  />
+                                </div>
+                              )}
                             </div>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </section>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </section>
+                );
+              })()}
 
               {/* Synced Credit Cards / Immediate Debt */}
-              <section className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--pf-ink-muted)]">
-                    Synced Credit Cards &amp; Debt ({debtAccounts.length})
-                  </h3>
-                  <span className="text-xs font-semibold text-[var(--pf-neg-ink)] tabular-nums">
-                    Deducted: -{fmtUsd(calc.creditCardsTotal)}
-                  </span>
-                </div>
-                {debtAccounts.length === 0 ? (
-                  <p className="text-xs text-[var(--pf-ink-muted)] italic">No synced credit card balances.</p>
-                ) : (
-                  <div className="divide-y divide-[var(--pf-border)] border border-[var(--pf-border)] rounded-[var(--pf-radius-btn)] overflow-hidden">
-                    {debtAccounts.map((acc) => {
-                      const included = acc.rule === 'debt_deductible';
-                      return (
-                        <div key={acc.id} className="px-3 py-2 bg-[var(--pf-surface-alt)]/35 flex items-center justify-between gap-3">
-                          <label className="flex items-center gap-2.5 min-w-0 flex-1 cursor-pointer">
-                            <input
-                              type="checkbox"
-                              disabled={isLocked}
-                              checked={included}
-                              onChange={(e) => setAccountRule(acc.id, e.target.checked ? 'debt_deductible' : 'exempt')}
-                              className="rounded accent-[var(--pf-pos)] cursor-pointer"
-                            />
-                            <span className="text-xs font-medium text-[var(--pf-ink)] truncate">{acc.name}</span>
-                          </label>
-                          <span className={clsx('text-xs font-semibold tabular-nums shrink-0', included ? 'text-[var(--pf-neg-ink)]' : 'text-[var(--pf-ink-muted)] line-through')}>
-                            -{fmtUsd(Math.abs(acc.rawBalance))}
-                          </span>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </section>
+              {(() => {
+                const syncedDebtNet = debtAccounts.reduce(
+                  (s, a) => s + (a.rule === 'debt_deductible' ? -a.netContribution : 0),
+                  0
+                );
+                const hasManualDebt = Math.abs(calc.creditCardsTotal - syncedDebtNet) > 0.005;
+                return (
+                  <section className="space-y-2">
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--pf-ink-muted)]">
+                        Synced Credit Cards &amp; Debt ({debtAccounts.length})
+                      </h3>
+                      <span
+                        className={clsx(
+                          'text-xs font-semibold tabular-nums',
+                          calc.creditCardsTotal < 0 ? 'text-[var(--pf-pos-ink)]' : 'text-[var(--pf-neg-ink)]'
+                        )}
+                      >
+                        {calc.creditCardsTotal < 0 ? 'Net Credit: ' : 'Deducted: '}
+                        {fmtSignedDeduction(calc.creditCardsTotal)}
+                        {hasManualDebt ? ' (incl. manual)' : ''}
+                      </span>
+                    </div>
+                    {debtAccounts.length === 0 ? (
+                      <p className="text-xs text-[var(--pf-ink-muted)] italic">No synced credit card balances.</p>
+                    ) : (
+                      <div className="divide-y divide-[var(--pf-border)] border border-[var(--pf-border)] rounded-[var(--pf-radius-btn)] overflow-hidden">
+                        {debtAccounts.map((acc) => {
+                          const included = acc.rule === 'debt_deductible';
+                          const isCreditBalance = acc.rawBalance > 0;
+                          return (
+                            <div key={acc.id} className="px-3 py-2 bg-[var(--pf-surface-alt)]/35 flex items-center justify-between gap-3">
+                              <label className="flex items-center gap-2.5 min-w-0 flex-1 cursor-pointer">
+                                <input
+                                  type="checkbox"
+                                  disabled={isLocked}
+                                  checked={included}
+                                  onChange={(e) => setAccountRule(acc.id, e.target.checked ? 'debt_deductible' : 'exempt')}
+                                  className="rounded accent-[var(--pf-pos)] cursor-pointer"
+                                />
+                                <span className="text-xs font-medium text-[var(--pf-ink)] truncate">{acc.name}</span>
+                              </label>
+                              <span
+                                className={clsx(
+                                  'text-xs font-semibold tabular-nums shrink-0',
+                                  !included
+                                    ? 'text-[var(--pf-ink-muted)] line-through'
+                                    : isCreditBalance
+                                      ? 'text-[var(--pf-pos-ink)]'
+                                      : 'text-[var(--pf-neg-ink)]'
+                                )}
+                              >
+                                {isCreditBalance
+                                  ? `+${fmtUsd(acc.rawBalance)} (credit)`
+                                  : `-${fmtUsd(Math.abs(acc.rawBalance))}`}
+                              </span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </section>
+                );
+              })()}
 
               {/* Additional Non-Synced Buckets */}
               <div className="pt-2 border-t border-[var(--pf-border)] space-y-4">
@@ -759,6 +1302,10 @@ export const ZakatWorksheetModal: React.FC<ZakatWorksheetModalProps> = ({
                   </div>
                   {year.liquidItems.map((item, idx) => {
                     const computed = calc.liquidLines[idx];
+                    const itemCur = (item.currency || 'USD').toUpperCase();
+                    const currencyChoices = CURRENCY_OPTIONS.includes(itemCur)
+                      ? CURRENCY_OPTIONS
+                      : [itemCur, ...CURRENCY_OPTIONS];
                     return (
                       <div key={item.id} className="grid grid-cols-12 gap-2 items-center">
                         <input
@@ -774,18 +1321,17 @@ export const ZakatWorksheetModal: React.FC<ZakatWorksheetModalProps> = ({
                           }
                           className={clsx(inputCls, 'col-span-4')}
                         />
-                        <input
-                          type="number"
-                          min="0"
-                          step="any"
+                        <DraftNumberInput
+                          min={0}
                           disabled={isLocked}
-                          value={item.amount || ''}
+                          value={item.amount}
                           placeholder="0.00"
-                          onChange={(e) =>
+                          ariaLabel={`Liquid cash amount for ${item.name || itemCur}`}
+                          onCommit={(next) =>
                             updateYear((yr) => ({
                               ...yr,
                               liquidItems: yr.liquidItems.map((x) =>
-                                x.id === item.id ? { ...x, amount: Math.max(0, Number(e.target.value) || 0) } : x
+                                x.id === item.id ? { ...x, amount: Math.max(0, next ?? 0) } : x
                               ),
                             }))
                           }
@@ -794,7 +1340,7 @@ export const ZakatWorksheetModal: React.FC<ZakatWorksheetModalProps> = ({
                         <select
                           aria-label="Currency"
                           disabled={isLocked}
-                          value={item.currency}
+                          value={itemCur}
                           onChange={(e) =>
                             updateYear((yr) => ({
                               ...yr,
@@ -805,15 +1351,26 @@ export const ZakatWorksheetModal: React.FC<ZakatWorksheetModalProps> = ({
                           }
                           className={clsx(inputCls, 'col-span-2')}
                         >
-                          {CURRENCY_OPTIONS.map((c) => (
+                          {currencyChoices.map((c) => (
                             <option key={c} value={c}>
                               {c}
                             </option>
                           ))}
                         </select>
-                        <span className="col-span-2 text-right text-xs font-medium tabular-nums text-[var(--pf-ink-sec)]">
-                          {fmtUsd(computed?.usdValue ?? item.amount)}
-                        </span>
+                        <div className="col-span-2 text-right">
+                          {computed?.fxMissing ? (
+                            <span
+                              className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-[var(--pf-ochre-bg)] text-[var(--pf-ochre-ink)]"
+                              title={`Missing live FX rate for ${itemCur}; valued at $0.00 until FX loads`}
+                            >
+                              No FX ($0)
+                            </span>
+                          ) : (
+                            <span className="text-xs font-medium tabular-nums text-[var(--pf-ink-sec)]">
+                              {fmtUsd(computed?.usdValue ?? 0)}
+                            </span>
+                          )}
+                        </div>
                         <div className="col-span-1 flex justify-end">
                           {!isLocked && (
                             <button
@@ -893,45 +1450,43 @@ export const ZakatWorksheetModal: React.FC<ZakatWorksheetModalProps> = ({
                           }
                           className={clsx(inputCls, 'col-span-2 uppercase')}
                         />
-                        <input
-                          type="number"
-                          min="0"
-                          step="any"
+                        <DraftNumberInput
+                          min={0}
                           disabled={isLocked}
                           placeholder="Qty"
-                          value={coin.quantity || ''}
-                          onChange={(e) =>
+                          ariaLabel={`Quantity for ${coin.name || coin.symbol || 'crypto'}`}
+                          value={coin.quantity}
+                          onCommit={(next) =>
                             updateYear((yr) => ({
                               ...yr,
                               cryptoItems: yr.cryptoItems.map((x) =>
-                                x.id === coin.id ? { ...x, quantity: Math.max(0, Number(e.target.value) || 0) } : x
+                                x.id === coin.id ? { ...x, quantity: Math.max(0, next ?? 0) } : x
                               ),
                             }))
                           }
                           className={clsx(inputCls, 'col-span-2 text-right')}
                         />
-                        <input
-                          type="number"
-                          min="0"
-                          step="any"
+                        <DraftNumberInput
+                          nullable
+                          min={0}
                           disabled={isLocked}
                           placeholder={computed?.isLivePrice ? `${computed.unitPriceUsd.toFixed(4)} live` : 'Price $'}
-                          value={coin.useLivePrice && computed?.isLivePrice ? '' : coin.manualPriceUsd || ''}
-                          onChange={(e) => {
-                            const val = e.target.value.trim();
+                          ariaLabel={`Manual USD price for ${coin.name || coin.symbol || 'crypto'}`}
+                          value={coin.useLivePrice && computed?.isLivePrice ? null : coin.manualPriceUsd || null}
+                          onCommit={(next) =>
                             updateYear((yr) => ({
                               ...yr,
                               cryptoItems: yr.cryptoItems.map((x) =>
                                 x.id === coin.id
                                   ? {
                                       ...x,
-                                      manualPriceUsd: Math.max(0, Number(val) || 0),
-                                      useLivePrice: val === '',
+                                      manualPriceUsd: Math.max(0, next ?? 0),
+                                      useLivePrice: next === null,
                                     }
                                   : x
                               ),
-                            }));
-                          }}
+                            }))
+                          }
                           className={clsx(inputCls, 'col-span-2 text-right')}
                         />
                         <span className="col-span-2 text-right text-xs font-medium tabular-nums text-[var(--pf-ink-sec)]">
@@ -998,18 +1553,17 @@ export const ZakatWorksheetModal: React.FC<ZakatWorksheetModalProps> = ({
                           }
                           className={clsx(inputCls, 'flex-1 min-w-0')}
                         />
-                        <input
-                          type="number"
-                          min="0"
-                          step="any"
+                        <DraftNumberInput
+                          min={0}
                           disabled={isLocked}
-                          value={item.amount || ''}
+                          value={item.amount}
                           placeholder="0.00"
-                          onChange={(e) =>
+                          ariaLabel={`Receivable amount for ${item.name || 'item'}`}
+                          onCommit={(next) =>
                             updateYear((yr) => ({
                               ...yr,
                               receivableItems: yr.receivableItems.map((x) =>
-                                x.id === item.id ? { ...x, amount: Math.max(0, Number(e.target.value) || 0) } : x
+                                x.id === item.id ? { ...x, amount: Math.max(0, next ?? 0) } : x
                               ),
                             }))
                           }
@@ -1039,7 +1593,14 @@ export const ZakatWorksheetModal: React.FC<ZakatWorksheetModalProps> = ({
                     <div className="flex items-center justify-between">
                       <span className="text-xs font-semibold text-[var(--pf-ink)]">Other Immediate Debts (Signed)</span>
                       <div className="flex items-center gap-2">
-                        <span className="text-xs font-semibold tabular-nums text-[var(--pf-neg-ink)]">-{fmtUsd(calc.otherDebtTotal)}</span>
+                        <span
+                          className={clsx(
+                            'text-xs font-semibold tabular-nums',
+                            calc.otherDebtTotal < 0 ? 'text-[var(--pf-pos-ink)]' : 'text-[var(--pf-neg-ink)]'
+                          )}
+                        >
+                          {fmtSignedDeduction(calc.otherDebtTotal)}
+                        </span>
                         {!isLocked && (
                           <button
                             type="button"
@@ -1071,17 +1632,17 @@ export const ZakatWorksheetModal: React.FC<ZakatWorksheetModalProps> = ({
                           }
                           className={clsx(inputCls, 'flex-1 min-w-0')}
                         />
-                        <input
-                          type="number"
-                          step="any"
+                        <DraftNumberInput
+                          allowNegative
                           disabled={isLocked}
-                          value={item.amount === 0 ? '' : item.amount}
+                          value={item.amount}
                           placeholder="0.00"
-                          onChange={(e) =>
+                          ariaLabel={`Signed debt amount for ${item.name || 'item'}`}
+                          onCommit={(next) =>
                             updateYear((yr) => ({
                               ...yr,
                               otherDebtItems: yr.otherDebtItems.map((x) =>
-                                x.id === item.id ? { ...x, amount: Number(e.target.value) || 0 } : x
+                                x.id === item.id ? { ...x, amount: next ?? 0 } : x
                               ),
                             }))
                           }
@@ -1147,18 +1708,17 @@ export const ZakatWorksheetModal: React.FC<ZakatWorksheetModalProps> = ({
                         }
                         className={clsx(inputCls, 'flex-1 min-w-0')}
                       />
-                      <input
-                        type="number"
-                        min="0"
-                        step="any"
+                      <DraftNumberInput
+                        min={0}
                         disabled={isLocked}
-                        value={item.amount || ''}
+                        value={item.amount}
                         placeholder="0.00"
-                        onChange={(e) =>
+                        ariaLabel={`Business item amount for ${item.name || 'item'}`}
+                        onCommit={(next) =>
                           updateYear((yr) => ({
                             ...yr,
                             businessItems: yr.businessItems.map((x) =>
-                              x.id === item.id ? { ...x, amount: Math.max(0, Number(e.target.value) || 0) } : x
+                              x.id === item.id ? { ...x, amount: Math.max(0, next ?? 0) } : x
                             ),
                           }))
                         }
@@ -1205,7 +1765,7 @@ export const ZakatWorksheetModal: React.FC<ZakatWorksheetModalProps> = ({
                                 balance: 0,
                                 rule: 'taxable_investment',
                                 capitalGain: 0,
-                                owner: 'joint',
+                                owner: year.ownerScope === 'all' ? 'joint' : year.ownerScope,
                               },
                             ],
                           }))
@@ -1216,106 +1776,163 @@ export const ZakatWorksheetModal: React.FC<ZakatWorksheetModalProps> = ({
                       </button>
                     )}
                   </div>
-                  {year.manualAccounts.map((acc) => (
-                    <div key={acc.id} className="grid grid-cols-12 gap-2 items-center">
-                      <input
-                        type="text"
-                        disabled={isLocked}
-                        placeholder="Account name (e.g. Vested RSUs)"
-                        value={acc.name}
-                        onChange={(e) =>
-                          updateYear((yr) => ({
-                            ...yr,
-                            manualAccounts: yr.manualAccounts.map((x) => (x.id === acc.id ? { ...x, name: e.target.value } : x)),
-                          }))
-                        }
-                        className={clsx(inputCls, 'col-span-3')}
-                      />
-                      <select
-                        aria-label="Manual account rule"
-                        disabled={isLocked}
-                        value={acc.rule}
-                        onChange={(e) => {
-                          const rule = e.target.value as ZakatAccountRule;
-                          const bucket =
-                            rule === 'liquid_full'
-                              ? 'bank'
-                              : rule === 'debt_deductible'
-                                ? 'debt'
-                                : rule.startsWith('retirement_')
-                                  ? 'retirement'
-                                  : 'investment';
-                          updateYear((yr) => ({
-                            ...yr,
-                            manualAccounts: yr.manualAccounts.map((x) =>
-                              x.id === acc.id ? { ...x, rule, bucket } : x
-                            ),
-                          }));
-                        }}
-                        className={clsx(inputCls, 'col-span-4')}
+                  {year.manualAccounts.map((acc) => {
+                    const accOwner = acc.owner || 'joint';
+                    const isExcludedByScope =
+                      year.ownerScope !== 'all' && accOwner !== year.ownerScope && accOwner !== 'joint';
+                    return (
+                      <div
+                        key={acc.id}
+                        className={clsx(
+                          'space-y-1.5 p-2 rounded-[var(--pf-radius-btn)] border border-[var(--pf-border)]/70 bg-[var(--pf-surface)]/45',
+                          isExcludedByScope && 'opacity-55'
+                        )}
                       >
-                        {ZAKAT_ACCOUNT_RULE_OPTIONS.map((o) => (
-                          <option key={o.rule} value={o.rule}>
-                            {o.label}
-                          </option>
-                        ))}
-                      </select>
-                      <input
-                        type="number"
-                        min="0"
-                        step="any"
-                        disabled={isLocked}
-                        placeholder="Balance $"
-                        value={acc.balance || ''}
-                        onChange={(e) =>
-                          updateYear((yr) => ({
-                            ...yr,
-                            manualAccounts: yr.manualAccounts.map((x) =>
-                              x.id === acc.id ? { ...x, balance: Math.max(0, Number(e.target.value) || 0) } : x
-                            ),
-                          }))
-                        }
-                        className={clsx(inputCls, 'col-span-2 text-right')}
-                      />
-                      {acc.rule === 'taxable_investment' ? (
-                        <input
-                          type="number"
-                          step="any"
-                          disabled={isLocked}
-                          placeholder="Cap Gain $"
-                          value={acc.capitalGain || ''}
-                          onChange={(e) =>
-                            updateYear((yr) => ({
-                              ...yr,
-                              manualAccounts: yr.manualAccounts.map((x) =>
-                                x.id === acc.id ? { ...x, capitalGain: Number(e.target.value) || 0 } : x
-                              ),
-                            }))
-                          }
-                          className={clsx(inputCls, 'col-span-2 text-right')}
-                        />
-                      ) : (
-                        <span className="col-span-2 text-right text-[11px] text-[var(--pf-ink-muted)]">—</span>
-                      )}
-                      <div className="col-span-1 flex justify-end">
-                        {!isLocked && (
-                          <button
-                            type="button"
-                            aria-label="Remove manual account"
-                            onClick={() =>
+                        <div className="grid grid-cols-12 gap-2 items-center">
+                          <input
+                            type="text"
+                            disabled={isLocked}
+                            placeholder="Account name (e.g. Vested RSUs)"
+                            value={acc.name}
+                            onChange={(e) =>
                               updateYear((yr) => ({
                                 ...yr,
-                                manualAccounts: yr.manualAccounts.filter((x) => x.id !== acc.id),
+                                manualAccounts: yr.manualAccounts.map((x) => (x.id === acc.id ? { ...x, name: e.target.value } : x)),
                               }))
                             }
-                            className="p-1 text-[var(--pf-ink-muted)] hover:text-[var(--pf-neg-ink)] cursor-pointer"
+                            className={clsx(inputCls, 'col-span-3')}
+                          />
+                          <select
+                            aria-label="Manual account rule"
+                            disabled={isLocked}
+                            value={acc.rule}
+                            onChange={(e) => {
+                              const rule = e.target.value as ZakatAccountRule;
+                              const bucket =
+                                rule === 'liquid_full'
+                                  ? 'bank'
+                                  : rule === 'debt_deductible'
+                                    ? 'debt'
+                                    : rule.startsWith('retirement_')
+                                      ? 'retirement'
+                                      : 'investment';
+                              updateYear((yr) => ({
+                                ...yr,
+                                manualAccounts: yr.manualAccounts.map((x) =>
+                                  x.id === acc.id ? { ...x, rule, bucket } : x
+                                ),
+                              }));
+                            }}
+                            className={clsx(inputCls, 'col-span-3')}
                           >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
+                            {ZAKAT_ACCOUNT_RULE_OPTIONS.map((o) => (
+                              <option key={o.rule} value={o.rule}>
+                                {o.label}
+                              </option>
+                            ))}
+                          </select>
+                          <select
+                            aria-label="Manual account owner"
+                            disabled={isLocked}
+                            value={accOwner}
+                            onChange={(e) =>
+                              updateYear((yr) => ({
+                                ...yr,
+                                manualAccounts: yr.manualAccounts.map((x) =>
+                                  x.id === acc.id
+                                    ? { ...x, owner: e.target.value as 'primary' | 'partner' | 'joint' }
+                                    : x
+                                ),
+                              }))
+                            }
+                            className={clsx(inputCls, 'col-span-2')}
+                          >
+                            <option value="joint">Joint</option>
+                            <option value="primary">{calc.payOwedLines[0].earnerName}</option>
+                            <option value="partner">{calc.payOwedLines[1].earnerName}</option>
+                          </select>
+                          <DraftNumberInput
+                            min={0}
+                            disabled={isLocked}
+                            placeholder="Balance $"
+                            ariaLabel={`Balance for manual account ${acc.name || 'account'}`}
+                            value={acc.balance}
+                            onCommit={(next) =>
+                              updateYear((yr) => ({
+                                ...yr,
+                                manualAccounts: yr.manualAccounts.map((x) =>
+                                  x.id === acc.id ? { ...x, balance: Math.max(0, next ?? 0) } : x
+                                ),
+                              }))
+                            }
+                            className={clsx(inputCls, 'col-span-2 text-right')}
+                          />
+                          {acc.rule === 'taxable_investment' ? (
+                            <DraftNumberInput
+                              allowNegative
+                              disabled={isLocked}
+                              placeholder="Cap Gain $"
+                              ariaLabel={`Unrealized capital gain for manual account ${acc.name || 'account'}`}
+                              value={acc.capitalGain ?? 0}
+                              onCommit={(next) =>
+                                updateYear((yr) => ({
+                                  ...yr,
+                                  manualAccounts: yr.manualAccounts.map((x) =>
+                                    x.id === acc.id ? { ...x, capitalGain: next ?? 0 } : x
+                                  ),
+                                }))
+                              }
+                              className={clsx(inputCls, 'col-span-1 text-right')}
+                            />
+                          ) : acc.rule === 'retirement_roth' ? (
+                            <DraftNumberInput
+                              nullable
+                              min={0}
+                              disabled={isLocked}
+                              placeholder="Basis $"
+                              ariaLabel={`Roth contribution basis for manual account ${acc.name || 'account'}`}
+                              value={acc.rothBasis != null ? Number(acc.rothBasis) : null}
+                              onCommit={(next) =>
+                                updateYear((yr) => ({
+                                  ...yr,
+                                  manualAccounts: yr.manualAccounts.map((x) =>
+                                    x.id === acc.id ? { ...x, rothBasis: next } : x
+                                  ),
+                                }))
+                              }
+                              className={clsx(inputCls, 'col-span-1 text-right')}
+                            />
+                          ) : (
+                            <span className="col-span-1 text-right text-[11px] text-[var(--pf-ink-muted)]">—</span>
+                          )}
+                          <div className="col-span-1 flex justify-end">
+                            {!isLocked && (
+                              <button
+                                type="button"
+                                aria-label="Remove manual account"
+                                onClick={() =>
+                                  updateYear((yr) => ({
+                                    ...yr,
+                                    manualAccounts: yr.manualAccounts.filter((x) => x.id !== acc.id),
+                                  }))
+                                }
+                                className="p-1 text-[var(--pf-ink-muted)] hover:text-[var(--pf-neg-ink)] cursor-pointer"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                        {(isExcludedByScope || (year.ownerScope !== 'all' && accOwner === 'joint')) && (
+                          <div className="text-[10.5px] text-[var(--pf-ink-muted)]">
+                            {isExcludedByScope
+                              ? `Excluded by Account Scope (${year.ownerScope === 'primary' ? calc.payOwedLines[0].earnerName : calc.payOwedLines[1].earnerName})`
+                              : 'Counted at 50% Joint share under individual Account Scope'}
+                          </div>
                         )}
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </div>
             </>
@@ -1340,7 +1957,23 @@ export const ZakatWorksheetModal: React.FC<ZakatWorksheetModalProps> = ({
                 {calc.payOwedLines.map((line) => {
                   const key = line.earnerKey;
                   const cfg = year.payOwed[key];
-                  const patchCfg = (patch: Partial<typeof cfg>) =>
+                  const isExcludedByScope = year.ownerScope !== 'all' && year.ownerScope !== key;
+                  const scopeOwnerLabel =
+                    year.ownerScope === 'primary'
+                      ? calc.payOwedLines[0].earnerName
+                      : calc.payOwedLines[1].earnerName;
+                  const hasMatchingPreset = PAY_CADENCE_PRESETS.some(
+                    (p) => Math.abs(p.days - cfg.workdaysPerPaycheck) < 0.01
+                  );
+                  const matchedPreset = PAY_CADENCE_PRESETS.find(
+                    (p) => Math.abs(p.days - cfg.workdaysPerPaycheck) < 0.01
+                  );
+                  const selectedCadenceVal = matchedPreset
+                    ? String(matchedPreset.days)
+                    : String(cfg.workdaysPerPaycheck);
+
+                  const patchCfg = (patch: Partial<typeof cfg>) => {
+                    if (isLocked) return;
                     updateYear((yr) => ({
                       ...yr,
                       payOwed: {
@@ -1348,26 +1981,47 @@ export const ZakatWorksheetModal: React.FC<ZakatWorksheetModalProps> = ({
                         [key]: { ...yr.payOwed[key], ...patch },
                       },
                     }));
+                  };
                   return (
                     <div
                       key={key}
-                      className="p-4 rounded-[var(--pf-radius-btn)] border border-[var(--pf-border)] bg-[var(--pf-surface-alt)]/30 space-y-3"
+                      className={clsx(
+                        'p-4 rounded-[var(--pf-radius-btn)] border border-[var(--pf-border)] bg-[var(--pf-surface-alt)]/30 space-y-3',
+                        isExcludedByScope && 'opacity-60'
+                      )}
                     >
-                      <div className="flex items-center justify-between">
-                        <label className="flex items-center gap-2 cursor-pointer">
+                      <div className="flex items-center justify-between gap-2">
+                        <label className="flex items-center gap-2 cursor-pointer min-w-0">
                           <input
                             type="checkbox"
-                            disabled={isLocked}
-                            checked={cfg.enabled}
+                            disabled={isLocked || isExcludedByScope}
+                            checked={!isExcludedByScope && cfg.enabled}
                             onChange={(e) => patchCfg({ enabled: e.target.checked })}
                             className="rounded accent-[var(--pf-pos)] cursor-pointer"
                           />
-                          <span className="text-sm font-semibold text-[var(--pf-ink)]">{line.earnerName} Pay Owed</span>
+                          <span className="text-sm font-semibold text-[var(--pf-ink)] truncate">
+                            {line.earnerName} Pay Owed
+                          </span>
                         </label>
-                        <span className="text-sm font-semibold text-[var(--pf-pos-ink)] tabular-nums">
+                        <span className="text-sm font-semibold text-[var(--pf-pos-ink)] tabular-nums shrink-0">
                           {fmtUsd(line.amountOwed)}
                         </span>
                       </div>
+
+                      {isExcludedByScope && (
+                        <div className="px-2.5 py-1.5 rounded-[var(--pf-radius-btn)] bg-[var(--pf-surface)] border border-[var(--pf-border)] text-[11px] text-[var(--pf-ink-muted)]">
+                          Excluded because Account Scope is set to <strong className="text-[var(--pf-ink)]">{scopeOwnerLabel}</strong> (change in Taxes &amp; Years).
+                        </div>
+                      )}
+
+                      {!isExcludedByScope && line.isStalePaycheck && (
+                        <div className="px-2.5 py-1.5 rounded-[var(--pf-radius-btn)] bg-[var(--pf-ochre-bg)] text-[11px] text-[var(--pf-ochre-ink)] flex items-center gap-1.5">
+                          <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                          <span>
+                            Paycheck date ({line.effectiveLastPaycheckDate}) is outside the valid accrual window for {year.zakatDate} — $0 accrued.
+                          </span>
+                        </div>
+                      )}
 
                       {line.detected ? (
                         <div className="px-2.5 py-1.5 rounded-[var(--pf-radius-btn)] bg-[var(--pf-pos-bg)]/60 text-[11px] text-[var(--pf-pos-ink)] flex items-center justify-between gap-2">
@@ -1377,14 +2031,18 @@ export const ZakatWorksheetModal: React.FC<ZakatWorksheetModalProps> = ({
                           <label className="inline-flex items-center gap-1 shrink-0 cursor-pointer">
                             <input
                               type="checkbox"
-                              disabled={isLocked}
+                              disabled={isLocked || isExcludedByScope}
                               checked={cfg.useAutoDetect}
                               onChange={(e) =>
-                                patchCfg({
-                                  useAutoDetect: e.target.checked,
-                                  lastPaycheckDate: cfg.lastPaycheckDate || line.detected!.lastPaycheckDate,
-                                  paycheckAmount: cfg.paycheckAmount || line.detected!.paycheckAmount,
-                                })
+                                patchCfg(
+                                  e.target.checked
+                                    ? { useAutoDetect: true }
+                                    : {
+                                        useAutoDetect: false,
+                                        lastPaycheckDate: line.detected!.lastPaycheckDate,
+                                        paycheckAmount: line.detected!.paycheckAmount,
+                                      }
+                                )
                               }
                               className="rounded accent-[var(--pf-pos)]"
                             />
@@ -1393,7 +2051,7 @@ export const ZakatWorksheetModal: React.FC<ZakatWorksheetModalProps> = ({
                         </div>
                       ) : (
                         <div className="text-[11px] text-[var(--pf-ink-muted)]">
-                          No payroll transaction detected before {year.zakatDate} — enter paycheck details manually below.
+                          No payroll transaction detected within 45 days before {year.zakatDate} — enter paycheck details manually below.
                         </div>
                       )}
 
@@ -1402,7 +2060,7 @@ export const ZakatWorksheetModal: React.FC<ZakatWorksheetModalProps> = ({
                           <span>Last Paycheck Date</span>
                           <input
                             type="date"
-                            disabled={isLocked || (cfg.useAutoDetect && Boolean(line.detected))}
+                            disabled={isLocked || isExcludedByScope || (cfg.useAutoDetect && Boolean(line.detected))}
                             value={line.effectiveLastPaycheckDate}
                             onChange={(e) => patchCfg({ useAutoDetect: false, lastPaycheckDate: e.target.value })}
                             className={clsx(inputCls, 'w-full')}
@@ -1410,39 +2068,46 @@ export const ZakatWorksheetModal: React.FC<ZakatWorksheetModalProps> = ({
                         </label>
                         <label className="space-y-1 text-[11px] text-[var(--pf-ink-muted)]">
                           <span>Net Paycheck Amount ($)</span>
-                          <input
-                            type="number"
-                            min="0"
-                            step="any"
-                            disabled={isLocked || (cfg.useAutoDetect && Boolean(line.detected))}
-                            value={line.effectivePaycheckAmount || ''}
+                          <DraftNumberInput
+                            min={0}
+                            disabled={isLocked || isExcludedByScope || (cfg.useAutoDetect && Boolean(line.detected))}
+                            value={line.effectivePaycheckAmount}
                             placeholder="0.00"
-                            onChange={(e) =>
-                              patchCfg({ useAutoDetect: false, paycheckAmount: Math.max(0, Number(e.target.value) || 0) })
+                            ariaLabel={`${line.earnerName} net paycheck amount`}
+                            onCommit={(next) =>
+                              patchCfg({ useAutoDetect: false, paycheckAmount: Math.max(0, next ?? 0) })
                             }
                             className={clsx(inputCls, 'w-full text-right')}
                           />
                         </label>
                         <label className="space-y-1 text-[11px] text-[var(--pf-ink-muted)]">
                           <span>Pay Period Lag Days</span>
-                          <input
-                            type="number"
-                            min="0"
-                            max="31"
-                            disabled={isLocked}
+                          <DraftNumberInput
+                            showZero
+                            min={0}
+                            max={31}
+                            disabled={isLocked || isExcludedByScope}
                             value={cfg.payLagDays}
-                            onChange={(e) => patchCfg({ payLagDays: Math.max(0, Math.min(31, Number(e.target.value) || 0)) })}
+                            ariaLabel={`${line.earnerName} pay period lag days`}
+                            onCommit={(next) =>
+                              patchCfg({ payLagDays: Math.max(0, Math.min(31, Math.round(next ?? 0))) })
+                            }
                             className={clsx(inputCls, 'w-full text-right')}
                           />
                         </label>
                         <label className="space-y-1 text-[11px] text-[var(--pf-ink-muted)]">
                           <span>Workdays / Paycheck</span>
                           <select
-                            disabled={isLocked}
-                            value={String(cfg.workdaysPerPaycheck)}
+                            disabled={isLocked || isExcludedByScope}
+                            value={selectedCadenceVal}
                             onChange={(e) => patchCfg({ workdaysPerPaycheck: Number(e.target.value) || 10 })}
                             className={clsx(inputCls, 'w-full')}
                           >
+                            {!hasMatchingPreset && (
+                              <option value={String(cfg.workdaysPerPaycheck)}>
+                                Custom ({cfg.workdaysPerPaycheck}d)
+                              </option>
+                            )}
                             {PAY_CADENCE_PRESETS.map((p) => (
                               <option key={p.label} value={String(p.days)}>
                                 {p.label}
@@ -1492,20 +2157,30 @@ export const ZakatWorksheetModal: React.FC<ZakatWorksheetModalProps> = ({
                   <div>
                     <span className="text-[11px] text-[var(--pf-ink-muted)] block">Source</span>
                     <span className="text-[11px] text-[var(--pf-ink-sec)]">
-                      {calc.isGoldPriceOverridden || calc.isSilverPriceOverridden ? 'Manual Override' : spotPrices.source}
-                      {spotPrices.stale && !calc.isGoldPriceOverridden ? ' (cached)' : ''}
+                      {isLocked
+                        ? `Locked (${calc.spotSource})`
+                        : calc.isGoldPriceOverridden || calc.isSilverPriceOverridden
+                          ? 'Manual Override'
+                          : spotPrices.source}
+                      {!isLocked &&
+                      spotPrices.stale &&
+                      !(calc.isGoldPriceOverridden && calc.isSilverPriceOverridden)
+                        ? ' (cached)'
+                        : ''}
                     </span>
                   </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={spotPrices.refresh}
-                  disabled={spotPrices.isLoading}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[var(--pf-surface)] border border-[var(--pf-border-strong)] text-xs font-medium text-[var(--pf-ink)] cursor-pointer disabled:opacity-50"
-                >
-                  <RefreshCw className={clsx('w-3.5 h-3.5', spotPrices.isLoading && 'animate-spin')} />
-                  Refresh Live Spot
-                </button>
+                {!isLocked && (
+                  <button
+                    type="button"
+                    onClick={spotPrices.refresh}
+                    disabled={spotPrices.isLoading}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[var(--pf-surface)] border border-[var(--pf-border-strong)] text-xs font-medium text-[var(--pf-ink)] cursor-pointer disabled:opacity-50"
+                  >
+                    <RefreshCw className={clsx('w-3.5 h-3.5', spotPrices.isLoading && 'animate-spin')} />
+                    Refresh Live Spot
+                  </button>
+                )}
               </div>
 
               {/* Optional Spot Price Overrides */}
@@ -1514,23 +2189,22 @@ export const ZakatWorksheetModal: React.FC<ZakatWorksheetModalProps> = ({
                   <label className="flex items-center justify-between gap-2 p-2.5 rounded-[var(--pf-radius-btn)] border border-[var(--pf-border)] bg-[var(--pf-surface-alt)]/25">
                     <span className="text-[var(--pf-ink-muted)]">Override Gold ($/g):</span>
                     <div className="flex items-center gap-1.5">
-                      <input
-                        type="number"
-                        min="0"
-                        step="0.01"
+                      <DraftNumberInput
+                        nullable
+                        positiveOnly
+                        min={0}
+                        ariaLabel="Override Gold price per gram"
                         placeholder={spotPrices.goldPerGram.toFixed(2)}
-                        value={year.spotPriceOverrides.goldPerGram ?? ''}
-                        onChange={(e) => {
-                          const v = e.target.value.trim();
-                          const n = v === '' ? null : Number(v);
+                        value={year.spotPriceOverrides.goldPerGram}
+                        onCommit={(next) =>
                           updateYear((yr) => ({
                             ...yr,
                             spotPriceOverrides: {
                               ...yr.spotPriceOverrides,
-                              goldPerGram: n !== null && Number.isFinite(n) && n > 0 ? n : null,
+                              goldPerGram: next !== null && next > 0 ? next : null,
                             },
-                          }));
-                        }}
+                          }))
+                        }
                         className={clsx(inputCls, 'w-28 text-right')}
                       />
                       {year.spotPriceOverrides.goldPerGram !== null && (
@@ -1552,23 +2226,22 @@ export const ZakatWorksheetModal: React.FC<ZakatWorksheetModalProps> = ({
                   <label className="flex items-center justify-between gap-2 p-2.5 rounded-[var(--pf-radius-btn)] border border-[var(--pf-border)] bg-[var(--pf-surface-alt)]/25">
                     <span className="text-[var(--pf-ink-muted)]">Override Silver ($/g):</span>
                     <div className="flex items-center gap-1.5">
-                      <input
-                        type="number"
-                        min="0"
-                        step="0.01"
+                      <DraftNumberInput
+                        nullable
+                        positiveOnly
+                        min={0}
+                        ariaLabel="Override Silver price per gram"
                         placeholder={spotPrices.silverPerGram.toFixed(2)}
-                        value={year.spotPriceOverrides.silverPerGram ?? ''}
-                        onChange={(e) => {
-                          const v = e.target.value.trim();
-                          const n = v === '' ? null : Number(v);
+                        value={year.spotPriceOverrides.silverPerGram}
+                        onCommit={(next) =>
                           updateYear((yr) => ({
                             ...yr,
                             spotPriceOverrides: {
                               ...yr.spotPriceOverrides,
-                              silverPerGram: n !== null && Number.isFinite(n) && n > 0 ? n : null,
+                              silverPerGram: next !== null && next > 0 ? next : null,
                             },
-                          }));
-                        }}
+                          }))
+                        }
                         className={clsx(inputCls, 'w-28 text-right')}
                       />
                       {year.spotPriceOverrides.silverPerGram !== null && (
@@ -1594,7 +2267,9 @@ export const ZakatWorksheetModal: React.FC<ZakatWorksheetModalProps> = ({
               <section className="p-3.5 rounded-[var(--pf-radius-btn)] border border-[var(--pf-border)] bg-[var(--pf-surface-alt)]/30 space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
                   <div>
-                    <h3 className="text-xs font-semibold text-[var(--pf-ink)]">Gold Inventory (Carried Across Years)</h3>
+                    <h3 className="text-xs font-semibold text-[var(--pf-ink)]">
+                      {isLocked ? 'Gold Snapshot (Frozen at Lock)' : 'Gold Inventory (Carried Across Years)'}
+                    </h3>
                     <p className="text-[11px] text-[var(--pf-ink-muted)] tabular-nums">
                       {calc.goldTotalGrams.toFixed(2)}g gross · {calc.goldPureGrams.toFixed(2)}g pure 24K ={' '}
                       <strong className="text-[var(--pf-ochre-ink)]">{fmtUsd(calc.goldTotal)}</strong>
@@ -1616,7 +2291,25 @@ export const ZakatWorksheetModal: React.FC<ZakatWorksheetModalProps> = ({
                   )}
                 </div>
 
-                {store.goldItems.length === 0 ? (
+                {isLocked ? (
+                  calc.goldLines.length === 0 ? (
+                    <p className="text-xs text-[var(--pf-ink-muted)] italic">No gold items captured in this locked snapshot.</p>
+                  ) : (
+                    <div className="space-y-1.5">
+                      {calc.goldLines.map((item) => (
+                        <div
+                          key={item.id}
+                          className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-[var(--pf-radius-btn)] bg-[var(--pf-surface)]/50 border border-[var(--pf-border)] text-xs tabular-nums"
+                        >
+                          <span className="truncate text-[var(--pf-ink)] font-medium">
+                            {item.name} <span className="text-[var(--pf-ink-muted)] font-normal">({item.weightGrams}g · {item.purityLabel})</span>
+                          </span>
+                          <span className="font-semibold text-[var(--pf-ink)] shrink-0">{fmtUsd(item.worth)}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )
+                ) : store.goldItems.length === 0 ? (
                   <p className="text-xs text-[var(--pf-ink-muted)] italic">No gold items tracked yet.</p>
                 ) : (
                   <div className="space-y-2">
@@ -1626,7 +2319,6 @@ export const ZakatWorksheetModal: React.FC<ZakatWorksheetModalProps> = ({
                         <div key={item.id} className="grid grid-cols-12 gap-2 items-center">
                           <input
                             type="text"
-                            disabled={isLocked}
                             placeholder="Jewelry / Coin / Bar"
                             value={item.name}
                             onChange={(e) =>
@@ -1637,18 +2329,16 @@ export const ZakatWorksheetModal: React.FC<ZakatWorksheetModalProps> = ({
                             }
                             className={clsx(inputCls, 'col-span-4')}
                           />
-                          <input
-                            type="number"
-                            min="0"
-                            step="0.01"
-                            disabled={isLocked}
+                          <DraftNumberInput
+                            min={0}
                             placeholder="Grams"
-                            value={item.weightGrams || ''}
-                            onChange={(e) =>
+                            ariaLabel={`Gold weight in grams for ${item.name || 'item'}`}
+                            value={item.weightGrams}
+                            onCommit={(next) =>
                               onSaveStore({
                                 ...store,
                                 goldItems: store.goldItems.map((x) =>
-                                  x.id === item.id ? { ...x, weightGrams: Math.max(0, Number(e.target.value) || 0) } : x
+                                  x.id === item.id ? { ...x, weightGrams: Math.max(0, next ?? 0) } : x
                                 ),
                               })
                             }
@@ -1656,7 +2346,6 @@ export const ZakatWorksheetModal: React.FC<ZakatWorksheetModalProps> = ({
                           />
                           <select
                             aria-label="Gold karat"
-                            disabled={isLocked}
                             value={item.karat}
                             onChange={(e) =>
                               onSaveStore({
@@ -1678,21 +2367,19 @@ export const ZakatWorksheetModal: React.FC<ZakatWorksheetModalProps> = ({
                             {fmtUsd(computed?.worth ?? 0)}
                           </span>
                           <div className="col-span-1 flex justify-end">
-                            {!isLocked && (
-                              <button
-                                type="button"
-                                aria-label="Remove gold item"
-                                onClick={() =>
-                                  onSaveStore({
-                                    ...store,
-                                    goldItems: store.goldItems.filter((x) => x.id !== item.id),
-                                  })
-                                }
-                                className="p-1 text-[var(--pf-ink-muted)] hover:text-[var(--pf-neg-ink)] cursor-pointer"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            )}
+                            <button
+                              type="button"
+                              aria-label="Remove gold item"
+                              onClick={() =>
+                                onSaveStore({
+                                  ...store,
+                                  goldItems: store.goldItems.filter((x) => x.id !== item.id),
+                                })
+                              }
+                              className="p-1 text-[var(--pf-ink-muted)] hover:text-[var(--pf-neg-ink)] cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
                           </div>
                         </div>
                       );
@@ -1705,7 +2392,9 @@ export const ZakatWorksheetModal: React.FC<ZakatWorksheetModalProps> = ({
               <section className="p-3.5 rounded-[var(--pf-radius-btn)] border border-[var(--pf-border)] bg-[var(--pf-surface-alt)]/30 space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
                   <div>
-                    <h3 className="text-xs font-semibold text-[var(--pf-ink)]">Silver Inventory (Carried Across Years)</h3>
+                    <h3 className="text-xs font-semibold text-[var(--pf-ink)]">
+                      {isLocked ? 'Silver Snapshot (Frozen at Lock)' : 'Silver Inventory (Carried Across Years)'}
+                    </h3>
                     <p className="text-[11px] text-[var(--pf-ink-muted)] tabular-nums">
                       {calc.silverTotalGrams.toFixed(2)}g gross · {calc.silverPureGrams.toFixed(2)}g pure ={' '}
                       <strong className="text-[var(--pf-ink)]">{fmtUsd(calc.silverTotal)}</strong>
@@ -1727,7 +2416,25 @@ export const ZakatWorksheetModal: React.FC<ZakatWorksheetModalProps> = ({
                   )}
                 </div>
 
-                {store.silverItems.length === 0 ? (
+                {isLocked ? (
+                  calc.silverLines.length === 0 ? (
+                    <p className="text-xs text-[var(--pf-ink-muted)] italic">No silver items captured in this locked snapshot.</p>
+                  ) : (
+                    <div className="space-y-1.5">
+                      {calc.silverLines.map((item) => (
+                        <div
+                          key={item.id}
+                          className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-[var(--pf-radius-btn)] bg-[var(--pf-surface)]/50 border border-[var(--pf-border)] text-xs tabular-nums"
+                        >
+                          <span className="truncate text-[var(--pf-ink)] font-medium">
+                            {item.name} <span className="text-[var(--pf-ink-muted)] font-normal">({item.weightGrams}g · {item.purityLabel})</span>
+                          </span>
+                          <span className="font-semibold text-[var(--pf-ink)] shrink-0">{fmtUsd(item.worth)}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )
+                ) : store.silverItems.length === 0 ? (
                   <p className="text-xs text-[var(--pf-ink-muted)] italic">No silver items tracked yet.</p>
                 ) : (
                   <div className="space-y-2">
@@ -1737,7 +2444,6 @@ export const ZakatWorksheetModal: React.FC<ZakatWorksheetModalProps> = ({
                         <div key={item.id} className="grid grid-cols-12 gap-2 items-center">
                           <input
                             type="text"
-                            disabled={isLocked}
                             placeholder="Ring / Coin / Bar"
                             value={item.name}
                             onChange={(e) =>
@@ -1748,18 +2454,16 @@ export const ZakatWorksheetModal: React.FC<ZakatWorksheetModalProps> = ({
                             }
                             className={clsx(inputCls, 'col-span-4')}
                           />
-                          <input
-                            type="number"
-                            min="0"
-                            step="0.01"
-                            disabled={isLocked}
+                          <DraftNumberInput
+                            min={0}
                             placeholder="Grams"
-                            value={item.weightGrams || ''}
-                            onChange={(e) =>
+                            ariaLabel={`Silver weight in grams for ${item.name || 'item'}`}
+                            value={item.weightGrams}
+                            onCommit={(next) =>
                               onSaveStore({
                                 ...store,
                                 silverItems: store.silverItems.map((x) =>
-                                  x.id === item.id ? { ...x, weightGrams: Math.max(0, Number(e.target.value) || 0) } : x
+                                  x.id === item.id ? { ...x, weightGrams: Math.max(0, next ?? 0) } : x
                                 ),
                               })
                             }
@@ -1767,7 +2471,6 @@ export const ZakatWorksheetModal: React.FC<ZakatWorksheetModalProps> = ({
                           />
                           <select
                             aria-label="Silver fineness"
-                            disabled={isLocked}
                             value={item.fineness}
                             onChange={(e) =>
                               onSaveStore({
@@ -1786,21 +2489,19 @@ export const ZakatWorksheetModal: React.FC<ZakatWorksheetModalProps> = ({
                             {fmtUsd(computed?.worth ?? 0)}
                           </span>
                           <div className="col-span-1 flex justify-end">
-                            {!isLocked && (
-                              <button
-                                type="button"
-                                aria-label="Remove silver item"
-                                onClick={() =>
-                                  onSaveStore({
-                                    ...store,
-                                    silverItems: store.silverItems.filter((x) => x.id !== item.id),
-                                  })
-                                }
-                                className="p-1 text-[var(--pf-ink-muted)] hover:text-[var(--pf-neg-ink)] cursor-pointer"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            )}
+                            <button
+                              type="button"
+                              aria-label="Remove silver item"
+                              onClick={() =>
+                                onSaveStore({
+                                  ...store,
+                                  silverItems: store.silverItems.filter((x) => x.id !== item.id),
+                                })
+                              }
+                              className="p-1 text-[var(--pf-ink-muted)] hover:text-[var(--pf-neg-ink)] cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
                           </div>
                         </div>
                       );
@@ -1822,16 +2523,25 @@ export const ZakatWorksheetModal: React.FC<ZakatWorksheetModalProps> = ({
                   <div className="text-lg font-semibold text-[var(--pf-pos-ink)] tabular-nums">
                     {fmtUsd(calc.totalTargetToDistribute, 0)}
                     <span className="text-xs font-normal text-[var(--pf-ink-muted)] ml-2">
-                      ({fmtUsd(calc.roundedZakatBase, 0)} base + ${calc.extraFloat} float · exact {fmtUsd(calc.zakatOwed)})
+                      {calc.roundedZakatBase > 0
+                        ? `(${fmtUsd(calc.roundedZakatBase, 0)} base + $${calc.extraFloat} float · exact ${fmtUsd(calc.zakatOwed)})`
+                        : `($0 base · below Nisab · exact ${fmtUsd(calc.zakatOwed)})`}
                     </span>
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
                   <span className="text-[11px] text-[var(--pf-ink-muted)]">Extra Float:</span>
                   <SegmentedPillControl
-                    options={ZAKAT_EXTRA_FLOAT_OPTIONS.map((v) => ({ id: String(v), label: `$${v}` }))}
-                    value={String(year.extraFloat)}
-                    onChange={(val) => updateYear((yr) => ({ ...yr, extraFloat: Number(val) as ZakatExtraFloat }))}
+                    options={ZAKAT_EXTRA_FLOAT_OPTIONS.map((v) => ({
+                      id: String(v),
+                      label: `$${v}`,
+                      disabled: isLocked,
+                    }))}
+                    value={String(calc.extraFloat)}
+                    onChange={(val) => {
+                      if (isLocked) return;
+                      updateYear((yr) => ({ ...yr, extraFloat: Number(val) as ZakatExtraFloat }));
+                    }}
                     ariaLabel="Extra float amount"
                   />
                 </div>
@@ -1887,7 +2597,7 @@ export const ZakatWorksheetModal: React.FC<ZakatWorksheetModalProps> = ({
                                   ? {
                                       ...x,
                                       distributed: e.target.checked,
-                                      distributedDate: e.target.checked ? new Date().toISOString().slice(0, 10) : undefined,
+                                      distributedDate: e.target.checked ? getTodayIsoDate() : undefined,
                                     }
                                   : x
                               ),
@@ -1909,17 +2619,16 @@ export const ZakatWorksheetModal: React.FC<ZakatWorksheetModalProps> = ({
                           }
                           className={clsx(inputCls, 'flex-1 min-w-[140px]', dist.distributed && 'line-through opacity-75')}
                         />
-                        <input
-                          type="number"
-                          min="0"
-                          step="any"
+                        <DraftNumberInput
+                          min={0}
                           placeholder="Amount $"
-                          value={dist.amount || ''}
-                          onChange={(e) =>
+                          ariaLabel={`Distribution amount for ${dist.recipient || 'recipient'}`}
+                          value={dist.amount}
+                          onCommit={(next) =>
                             updateYear((yr) => ({
                               ...yr,
                               distributions: yr.distributions.map((x) =>
-                                x.id === dist.id ? { ...x, amount: Math.max(0, Number(e.target.value) || 0) } : x
+                                x.id === dist.id ? { ...x, amount: Math.max(0, next ?? 0) } : x
                               ),
                             }))
                           }
@@ -1952,14 +2661,14 @@ export const ZakatWorksheetModal: React.FC<ZakatWorksheetModalProps> = ({
                     <span
                       className={clsx(
                         'font-semibold text-sm',
-                        calc.remainingUnallocated === 0
+                        Math.abs(calc.remainingUnallocated) < 0.005
                           ? 'text-[var(--pf-pos-ink)]'
                           : calc.remainingUnallocated > 0
                             ? 'text-[var(--pf-ochre-ink)]'
                             : 'text-[var(--pf-neg-ink)]'
                       )}
                     >
-                      {fmtUsd(calc.remainingUnallocated, 0)}
+                      {fmtUsdSmart(calc.remainingUnallocated)}
                     </span>
                   </div>
                   <div className="flex items-center justify-between gap-2 sm:border-l sm:border-[var(--pf-border)] sm:pl-3">
@@ -1969,10 +2678,10 @@ export const ZakatWorksheetModal: React.FC<ZakatWorksheetModalProps> = ({
                     <span
                       className={clsx(
                         'font-semibold text-sm',
-                        calc.remainingToDistribute === 0 ? 'text-[var(--pf-pos-ink)]' : 'text-[var(--pf-ink)]'
+                        calc.remainingToDistribute < 0.005 ? 'text-[var(--pf-pos-ink)]' : 'text-[var(--pf-ink)]'
                       )}
                     >
-                      {fmtUsd(calc.remainingToDistribute, 0)}
+                      {fmtUsdSmart(calc.remainingToDistribute)}
                     </span>
                   </div>
                 </div>
@@ -1991,7 +2700,7 @@ export const ZakatWorksheetModal: React.FC<ZakatWorksheetModalProps> = ({
                       Zakat Years &amp; Historical Snapshots
                     </h3>
                     <p className="text-[11px] text-[var(--pf-ink-muted)] mt-0.5">
-                      Lock completed years so future balance changes never overwrite past calculations. Gold/Silver, tax rates, and recipient names carry forward automatically.
+                      Lock completed years so future balance changes never overwrite past calculations. Gold/Silver, tax rates, manual accounts, and recipient names carry forward automatically.
                     </p>
                   </div>
                   <div className="flex items-center gap-1.5">
@@ -2058,44 +2767,58 @@ export const ZakatWorksheetModal: React.FC<ZakatWorksheetModalProps> = ({
                 </div>
 
                 {newYearOpen && (
-                  <div className="p-3 rounded-[var(--pf-radius-btn)] bg-[var(--pf-surface)] border border-[var(--pf-border-strong)] flex flex-wrap items-end gap-2.5">
-                    <label className="space-y-1 text-[11px] text-[var(--pf-ink-muted)]">
-                      <span>Year Label</span>
-                      <input
-                        type="text"
-                        value={newYearLabel}
-                        onChange={(e) => setNewYearLabel(e.target.value)}
-                        className={clsx(inputCls, 'w-32')}
-                      />
-                    </label>
-                    <label className="space-y-1 text-[11px] text-[var(--pf-ink-muted)]">
-                      <span>Zakat Date (Next Lunar Anniversary)</span>
-                      <input
-                        type="date"
-                        value={newYearDate}
-                        onChange={(e) => setNewYearDate(e.target.value)}
-                        className={clsx(inputCls, 'w-44')}
-                      />
-                    </label>
-                    <span className="text-[11px] text-[var(--pf-pos-ink)] pb-2">
-                      {formatHijriDate(newYearDate)}
-                    </span>
-                    <div className="flex items-center gap-1.5 ml-auto">
-                      <button
-                        type="button"
-                        onClick={() => setNewYearOpen(false)}
-                        className="px-2.5 py-1.5 rounded-full text-xs text-[var(--pf-ink-muted)] cursor-pointer"
-                      >
-                        Cancel
-                      </button>
-                      <button
-                        type="button"
-                        onClick={handleCreateNewYear}
-                        className="px-3 py-1.5 rounded-full bg-[var(--pf-pos-bg)] text-[var(--pf-pos-ink)] text-xs font-semibold cursor-pointer"
-                      >
-                        Create Year
-                      </button>
+                  <div className="p-3 rounded-[var(--pf-radius-btn)] bg-[var(--pf-surface)] border border-[var(--pf-border-strong)] space-y-2">
+                    <div className="flex flex-wrap items-end gap-2.5">
+                      <label className="space-y-1 text-[11px] text-[var(--pf-ink-muted)]">
+                        <span>Year Label</span>
+                        <input
+                          type="text"
+                          value={newYearLabel}
+                          onChange={(e) => {
+                            setNewYearLabel(e.target.value);
+                            setNewYearError(null);
+                          }}
+                          className={clsx(inputCls, 'w-32')}
+                        />
+                      </label>
+                      <label className="space-y-1 text-[11px] text-[var(--pf-ink-muted)]">
+                        <span>Zakat Date (Next Lunar Anniversary)</span>
+                        <input
+                          type="date"
+                          value={newYearDate}
+                          onChange={(e) => setNewYearDate(e.target.value)}
+                          className={clsx(inputCls, 'w-44')}
+                        />
+                      </label>
+                      <span className="text-[11px] text-[var(--pf-pos-ink)] pb-2">
+                        {formatHijriDate(newYearDate)}
+                      </span>
+                      <div className="flex items-center gap-1.5 ml-auto">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setNewYearOpen(false);
+                            setNewYearError(null);
+                          }}
+                          className="px-2.5 py-1.5 rounded-full text-xs text-[var(--pf-ink-muted)] cursor-pointer"
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleCreateNewYear}
+                          className="px-3 py-1.5 rounded-full bg-[var(--pf-pos-bg)] text-[var(--pf-pos-ink)] text-xs font-semibold cursor-pointer"
+                        >
+                          Create Year
+                        </button>
+                      </div>
                     </div>
+                    {newYearError && (
+                      <div className="text-[11px] text-[var(--pf-neg-ink)] flex items-center gap-1.5">
+                        <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                        <span>{newYearError}</span>
+                      </div>
+                    )}
                   </div>
                 )}
 
@@ -2111,7 +2834,10 @@ export const ZakatWorksheetModal: React.FC<ZakatWorksheetModalProps> = ({
                           type="text"
                           placeholder="2025"
                           value={pastYearLabel}
-                          onChange={(e) => setPastYearLabel(e.target.value)}
+                          onChange={(e) => {
+                            setPastYearLabel(e.target.value);
+                            setPastYearConflictId(null);
+                          }}
                           className={clsx(inputCls, 'w-full')}
                         />
                       </label>
@@ -2127,28 +2853,51 @@ export const ZakatWorksheetModal: React.FC<ZakatWorksheetModalProps> = ({
                       <label className="space-y-1 text-[11px] text-[var(--pf-ink-muted)]">
                         <span>Net Zakatable Wealth ($)</span>
                         <input
-                          type="number"
-                          min="0"
-                          step="any"
+                          type="text"
+                          inputMode="decimal"
                           placeholder="Optional"
                           value={pastYearNetWealth}
-                          onChange={(e) => setPastYearNetWealth(e.target.value)}
+                          onChange={(e) => {
+                            if (e.target.value === '' || /^\d*\.?\d*$/.test(e.target.value)) {
+                              setPastYearNetWealth(e.target.value);
+                            }
+                          }}
                           className={clsx(inputCls, 'w-full text-right')}
                         />
                       </label>
                       <label className="space-y-1 text-[11px] text-[var(--pf-ink-muted)]">
                         <span>Total Zakat Paid ($)</span>
                         <input
-                          type="number"
-                          min="0"
-                          step="any"
+                          type="text"
+                          inputMode="decimal"
                           placeholder="e.g. 11100"
                           value={pastYearPaid}
-                          onChange={(e) => setPastYearPaid(e.target.value)}
+                          onChange={(e) => {
+                            if (e.target.value === '' || /^\d*\.?\d*$/.test(e.target.value)) {
+                              setPastYearPaid(e.target.value);
+                            }
+                          }}
                           className={clsx(inputCls, 'w-full text-right')}
                         />
                       </label>
                     </div>
+                    {pastYearConflictId && (
+                      <div className="px-2.5 py-1.5 rounded-[var(--pf-radius-btn)] bg-[var(--pf-ochre-bg)] text-[11px] text-[var(--pf-ochre-ink)] flex flex-wrap items-center justify-between gap-2">
+                        <span className="flex items-center gap-1.5">
+                          <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                          <span>
+                            Year <strong>&ldquo;{pastYearConflictId}&rdquo;</strong> already exists. Change the label or confirm to replace it.
+                          </span>
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => handleSavePastYear(true)}
+                          className="px-2.5 py-1 rounded-full bg-[var(--pf-surface)] border border-[var(--pf-border-strong)] text-[var(--pf-neg-ink)] font-semibold text-[11px] cursor-pointer shrink-0"
+                        >
+                          Overwrite &ldquo;{pastYearConflictId}&rdquo;
+                        </button>
+                      </div>
+                    )}
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <input
                         type="text"
@@ -2160,14 +2909,17 @@ export const ZakatWorksheetModal: React.FC<ZakatWorksheetModalProps> = ({
                       <div className="flex items-center gap-1.5 shrink-0">
                         <button
                           type="button"
-                          onClick={() => setPastYearOpen(false)}
+                          onClick={() => {
+                            setPastYearOpen(false);
+                            setPastYearConflictId(null);
+                          }}
                           className="px-2.5 py-1.5 rounded-full text-xs text-[var(--pf-ink-muted)] cursor-pointer"
                         >
                           Cancel
                         </button>
                         <button
                           type="button"
-                          onClick={handleSavePastYear}
+                          onClick={() => handleSavePastYear(false)}
                           className="px-3 py-1.5 rounded-full bg-[var(--pf-pos-bg)] text-[var(--pf-pos-ink)] text-xs font-semibold cursor-pointer"
                         >
                           Save to History
@@ -2213,10 +2965,11 @@ export const ZakatWorksheetModal: React.FC<ZakatWorksheetModalProps> = ({
                           const day = Math.max(1, Math.min(30, Number(e.target.value) || 20));
                           const month = store.lunarZakatDay?.month ?? 9;
                           const nextLunar = { month, day };
-                          const yrNum = Number(year.yearId.slice(0, 4));
-                          const resolved = !isLocked && Number.isFinite(yrNum)
-                            ? resolveLunarDayForGregorianYear(nextLunar, yrNum)?.gregorianDate
-                            : null;
+                          const parsedYr = Number((year.zakatDate || year.yearId).slice(0, 4));
+                          const resolved =
+                            !isLocked && Number.isFinite(parsedYr) && parsedYr >= 1900
+                              ? resolveLunarDayForGregorianYear(nextLunar, parsedYr)?.gregorianDate
+                              : null;
                           onSaveStore({
                             ...store,
                             lunarZakatDay: nextLunar,
@@ -2240,10 +2993,11 @@ export const ZakatWorksheetModal: React.FC<ZakatWorksheetModalProps> = ({
                           const month = Math.max(1, Math.min(12, Number(e.target.value) || 9));
                           const day = store.lunarZakatDay?.day ?? 20;
                           const nextLunar = { month, day };
-                          const yrNum = Number(year.yearId.slice(0, 4));
-                          const resolved = !isLocked && Number.isFinite(yrNum)
-                            ? resolveLunarDayForGregorianYear(nextLunar, yrNum)?.gregorianDate
-                            : null;
+                          const parsedYr = Number((year.zakatDate || year.yearId).slice(0, 4));
+                          const resolved =
+                            !isLocked && Number.isFinite(parsedYr) && parsedYr >= 1900
+                              ? resolveLunarDayForGregorianYear(nextLunar, parsedYr)?.gregorianDate
+                              : null;
                           onSaveStore({
                             ...store,
                             lunarZakatDay: nextLunar,
@@ -2301,7 +3055,10 @@ export const ZakatWorksheetModal: React.FC<ZakatWorksheetModalProps> = ({
                       type="date"
                       disabled={isLocked}
                       value={year.zakatDate}
-                      onChange={(e) => updateYear((yr) => ({ ...yr, zakatDate: e.target.value }))}
+                      onChange={(e) => {
+                        if (isLocked) return;
+                        updateYear((yr) => ({ ...yr, zakatDate: e.target.value }));
+                      }}
                       className={clsx(inputCls, 'w-full')}
                     />
                   </label>
@@ -2324,11 +3081,14 @@ export const ZakatWorksheetModal: React.FC<ZakatWorksheetModalProps> = ({
                     <span className="text-[11px] text-[var(--pf-ink-muted)]">Nisab Metal</span>
                     <SegmentedPillControl
                       options={[
-                        { id: 'gold' as const, label: `Gold (${fmtUsd(calc.goldNisabValue, 0)})` },
-                        { id: 'silver' as const, label: `Silver (${fmtUsd(calc.silverNisabValue, 0)})` },
+                        { id: 'gold' as const, label: `Gold (${fmtUsd(calc.goldNisabValue, 0)})`, disabled: isLocked },
+                        { id: 'silver' as const, label: `Silver (${fmtUsd(calc.silverNisabValue, 0)})`, disabled: isLocked },
                       ]}
-                      value={store.nisabStandard}
-                      onChange={(val) => onSaveStore({ ...store, nisabStandard: val })}
+                      value={effectiveNisabStandard}
+                      onChange={(val) => {
+                        if (isLocked) return;
+                        onSaveStore({ ...store, nisabStandard: val });
+                      }}
                       ariaLabel="Nisab metal standard"
                     />
                   </div>
@@ -2336,11 +3096,14 @@ export const ZakatWorksheetModal: React.FC<ZakatWorksheetModalProps> = ({
                     <span className="text-[11px] text-[var(--pf-ink-muted)]">Nisab Grams</span>
                     <SegmentedPillControl
                       options={[
-                        { id: 'standard' as const, label: 'Standard (85g / 595g)' },
-                        { id: 'hanafi' as const, label: 'Hanafi (87.48g / 612.36g)' },
+                        { id: 'standard' as const, label: 'Standard (85g / 595g)', disabled: isLocked },
+                        { id: 'hanafi' as const, label: 'Hanafi (87.48g / 612.36g)', disabled: isLocked },
                       ]}
-                      value={store.nisabWeightStandard}
-                      onChange={(val) => onSaveStore({ ...store, nisabWeightStandard: val })}
+                      value={effectiveNisabWeightStandard}
+                      onChange={(val) => {
+                        if (isLocked) return;
+                        onSaveStore({ ...store, nisabWeightStandard: val });
+                      }}
                       ariaLabel="Nisab weight standard"
                     />
                   </div>
@@ -2348,12 +3111,15 @@ export const ZakatWorksheetModal: React.FC<ZakatWorksheetModalProps> = ({
                     <span className="text-[11px] text-[var(--pf-ink-muted)]">Account Scope</span>
                     <SegmentedPillControl
                       options={[
-                        { id: 'all' as const, label: 'Household' },
-                        { id: 'primary' as const, label: calc.payOwedLines[0].earnerName },
-                        { id: 'partner' as const, label: calc.payOwedLines[1].earnerName },
+                        { id: 'all' as const, label: 'Household', disabled: isLocked },
+                        { id: 'primary' as const, label: calc.payOwedLines[0].earnerName, disabled: isLocked },
+                        { id: 'partner' as const, label: calc.payOwedLines[1].earnerName, disabled: isLocked },
                       ]}
                       value={year.ownerScope}
-                      onChange={(val) => updateYear((yr) => ({ ...yr, ownerScope: val }))}
+                      onChange={(val) => {
+                        if (isLocked) return;
+                        updateYear((yr) => ({ ...yr, ownerScope: val }));
+                      }}
                       ariaLabel="Household scope"
                     />
                   </div>
@@ -2373,8 +3139,12 @@ export const ZakatWorksheetModal: React.FC<ZakatWorksheetModalProps> = ({
                   </div>
                   <button
                     type="button"
-                    onClick={() => onSaveStore({ ...store, taxRates: { ...DEFAULT_ZAKAT_TAX_RATES } })}
-                    className="text-[11px] text-[var(--pf-ink-muted)] hover:text-[var(--pf-ink)] underline cursor-pointer"
+                    disabled={isLocked}
+                    onClick={() => {
+                      if (isLocked) return;
+                      onSaveStore({ ...store, taxRates: { ...DEFAULT_ZAKAT_TAX_RATES } });
+                    }}
+                    className="text-[11px] text-[var(--pf-ink-muted)] hover:text-[var(--pf-ink)] underline cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                   >
                     Reset defaults
                   </button>
@@ -2393,15 +3163,16 @@ export const ZakatWorksheetModal: React.FC<ZakatWorksheetModalProps> = ({
                   ).map(([field, label]) => (
                     <label key={field} className="space-y-1 text-[11px] text-[var(--pf-ink-muted)]">
                       <span>{label}</span>
-                      <input
-                        type="number"
-                        min="0"
-                        max="100"
-                        step="0.1"
+                      <DraftNumberInput
+                        showZero
+                        min={0}
+                        max={100}
                         disabled={isLocked}
+                        ariaLabel={label}
                         value={Number((store.taxRates[field] * 100).toFixed(2))}
-                        onChange={(e) => {
-                          const pct = Math.max(0, Math.min(100, Number(e.target.value) || 0));
+                        onCommit={(next) => {
+                          if (isLocked) return;
+                          const pct = Math.max(0, Math.min(100, next ?? 0));
                           onSaveStore({
                             ...store,
                             taxRates: { ...store.taxRates, [field]: pct / 100 },
@@ -2411,6 +3182,49 @@ export const ZakatWorksheetModal: React.FC<ZakatWorksheetModalProps> = ({
                       />
                     </label>
                   ))}
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--pf-border)]/70 text-[11px] text-[var(--pf-ink-muted)]">
+                  <span>
+                    Combined Cap Gains rate:{' '}
+                    <strong className="text-[var(--pf-ink)] tabular-nums">
+                      {((store.taxRates.capGainsFederal + store.taxRates.capGainsState) * 100).toFixed(1)}%
+                    </strong>
+                  </span>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span>Federal LTCG presets:</span>
+                    {(
+                      [
+                        { label: '15%', rate: 0.15 },
+                        { label: '18.8% (+NIIT)', rate: 0.188 },
+                        { label: '23.8% (20%+NIIT)', rate: 0.238 },
+                      ] as const
+                    ).map((preset) => {
+                      const isActive = Math.abs(store.taxRates.capGainsFederal - preset.rate) < 0.0005;
+                      return (
+                        <button
+                          key={preset.label}
+                          type="button"
+                          disabled={isLocked}
+                          onClick={() => {
+                            if (isLocked) return;
+                            onSaveStore({
+                              ...store,
+                              taxRates: { ...store.taxRates, capGainsFederal: preset.rate },
+                            });
+                          }}
+                          className={clsx(
+                            'px-2 py-0.5 rounded-full border text-[10.5px] font-medium cursor-pointer transition-colors tabular-nums disabled:opacity-40 disabled:cursor-not-allowed',
+                            isActive
+                              ? 'bg-[var(--pf-active-bg)] border-[var(--pf-border-strong)] text-[var(--pf-ink)]'
+                              : 'bg-[var(--pf-surface)] border-[var(--pf-border)] text-[var(--pf-ink-muted)] hover:text-[var(--pf-ink)]'
+                          )}
+                        >
+                          {preset.label}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
               </section>
 
@@ -2436,8 +3250,16 @@ export const ZakatWorksheetModal: React.FC<ZakatWorksheetModalProps> = ({
           <div className="text-xs text-[var(--pf-ink-sec)] tabular-nums truncate">
             Target: <strong className="text-[var(--pf-pos-ink)]">{fmtUsd(calc.totalTargetToDistribute, 0)}</strong>
             {' · '}Unallocated:{' '}
-            <strong className={calc.remainingUnallocated === 0 ? 'text-[var(--pf-pos-ink)]' : 'text-[var(--pf-ochre-ink)]'}>
-              {fmtUsd(calc.remainingUnallocated, 0)}
+            <strong
+              className={
+                Math.abs(calc.remainingUnallocated) < 0.005
+                  ? 'text-[var(--pf-pos-ink)]'
+                  : calc.remainingUnallocated > 0
+                    ? 'text-[var(--pf-ochre-ink)]'
+                    : 'text-[var(--pf-neg-ink)]'
+              }
+            >
+              {fmtUsdSmart(calc.remainingUnallocated)}
             </strong>
           </div>
           <button

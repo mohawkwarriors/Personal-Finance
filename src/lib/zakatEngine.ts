@@ -135,7 +135,7 @@ function parseIsoUtc(iso: string): Date | null {
 
 export function addDaysIso(iso: string, deltaDays: number): string {
   const dt = parseIsoUtc(iso);
-  if (!dt) return iso;
+  if (!dt || !Number.isFinite(deltaDays)) return iso;
   dt.setUTCDate(dt.getUTCDate() + Math.round(deltaDays));
   const y = dt.getUTCFullYear();
   const m = String(dt.getUTCMonth() + 1).padStart(2, '0');
@@ -171,7 +171,8 @@ export function countNetworkDays(startIso: string, endIso: string): number {
     const dow = (startDow + i) % 7;
     if (dow !== 0 && dow !== 6) weekdays += 1;
   }
-  return sign * weekdays;
+  const result = sign * weekdays;
+  return result === 0 ? 0 : result;
 }
 
 export const HIJRI_MONTHS: ReadonlyArray<{ month: number; name: string }> = [
@@ -349,17 +350,48 @@ export function resolveUpcomingLunarOccurrences(
   return out;
 }
 
-/** Resolves the exact Gregorian date of `lunarDay` within a given Gregorian year (e.g. 2026 -> 2026-03-09) */
+function isDateOnLunarDay(isoDate: string, target: ZakatLunarAnniversary): boolean {
+  const hp = getHijriDateParts(isoDate);
+  if (!hp || hp.month !== target.month) return false;
+  if (hp.day === target.day) return true;
+  if (target.day === 30 && hp.day === 29) {
+    // Only treat day 29 as a day-30 match when the lunar month truly ends on day 29
+    const nextHp = getHijriDateParts(addDaysIso(isoDate, 1));
+    return Boolean(nextHp && nextHp.month !== target.month);
+  }
+  return false;
+}
+
+/**
+ * Resolves ALL Gregorian occurrences of `lunarDay` within a given Gregorian year
+ * (usually 1, or 2 in double-occurrence years like 2032 for 20th of Ramadan).
+ */
+export function resolveLunarDaysForGregorianYear(
+  lunarDay: ZakatLunarAnniversary,
+  gregorianYear: number
+): LunarOccurrence[] {
+  if (!Number.isFinite(gregorianYear)) return [];
+  const y = Math.round(gregorianYear);
+  const prefix = `${String(y).padStart(4, '0')}-`;
+  const results: LunarOccurrence[] = [];
+  let cursor = `${prefix}01-01`;
+
+  for (let i = 0; i < 3; i += 1) {
+    const found = resolveNextLunarZakatAnniversary(lunarDay, cursor);
+    if (!found || !found.gregorianDate.startsWith(prefix)) break;
+    results.push(found);
+    cursor = addDaysIso(found.gregorianDate, 20);
+  }
+  return results;
+}
+
+/** Resolves the first Gregorian date of `lunarDay` within a given Gregorian year (e.g. 2026 -> 2026-03-09) */
 export function resolveLunarDayForGregorianYear(
   lunarDay: ZakatLunarAnniversary,
   gregorianYear: number
 ): LunarOccurrence | null {
-  const startIso = `${gregorianYear}-01-01`;
-  const found = resolveNextLunarZakatAnniversary(lunarDay, startIso);
-  if (found && found.gregorianDate.startsWith(`${gregorianYear}-`)) {
-    return found;
-  }
-  return found;
+  const occurrences = resolveLunarDaysForGregorianYear(lunarDay, gregorianYear);
+  return occurrences.length > 0 ? occurrences[0] : null;
 }
 
 /**
@@ -378,8 +410,12 @@ export function suggestNextHijriZakatDate(
       return hp ? { month: hp.month, day: hp.day } : null;
     })();
 
-  if (target) {
-    const startSearch = addDaysIso(prevZakatDateIso, 300);
+  if (target && parseIsoUtc(prevZakatDateIso)) {
+    const isNearTarget =
+      isDateOnLunarDay(prevZakatDateIso, target) ||
+      isDateOnLunarDay(addDaysIso(prevZakatDateIso, -1), target) ||
+      isDateOnLunarDay(addDaysIso(prevZakatDateIso, 1), target);
+    const startSearch = addDaysIso(prevZakatDateIso, isNearTarget ? 300 : 1);
     const resolved = resolveNextLunarZakatAnniversary(target, startSearch);
     if (resolved) return resolved.gregorianDate;
   }
@@ -390,41 +426,194 @@ export function suggestNextHijriZakatDate(
 // Dynamic Account Wrapper & Holdings Inference
 // ============================================================================
 
+const CASH_SWEEP_SYMBOL_RE =
+  /^(USD|CASH|SPAXX\*{0,2}|FDRXX\*{0,2}|FZFXX\*{0,2}|FCASH\*{0,2}|SPRXX\*{0,2}|FDLXX\*{0,2}|VMFXX|VMMXX|VUSXX|VMRXX|SWVXX|SNVXX|SWGXX|SNSXX|MMF|BDP|QACDS)$/i;
+const CASH_SWEEP_DESC_RE =
+  /\b(money\s*market|cash\s*sweep|cash\s*reserve|settlement\s*fund|core\s*position|fdic\s*insured\s*deposit)\b/i;
+
+function normalizeCurrencyCode(raw: unknown): string {
+  if (typeof raw === 'string') {
+    const trimmed = raw.trim().toUpperCase();
+    if (/^[A-Z]{3}$/.test(trimmed)) return trimmed;
+  }
+  return 'USD';
+}
+
+function convertToUsd(
+  amount: number,
+  currency: string,
+  fxRates?: Record<string, number>,
+  missingFxSet?: Set<string>
+): { usdValue: number; fxRate: number; fxMissing: boolean } {
+  if (currency === 'USD') {
+    return { usdValue: amount, fxRate: 1, fxMissing: false };
+  }
+  const rate = fxRates ? Number(fxRates[currency]) : NaN;
+  if (Number.isFinite(rate) && rate > 0) {
+    return { usdValue: amount / rate, fxRate: rate, fxMissing: false };
+  }
+  if (missingFxSet) missingFxSet.add(currency);
+  return { usdValue: 0, fxRate: 0, fxMissing: true };
+}
+
+export interface HoldingBasisDetail {
+  id: string;
+  symbol: string | null;
+  description: string;
+  marketValue: number;
+  costBasis: number | null;
+  gain: number | null;
+  hasBasis: boolean;
+  isCashSweep: boolean;
+}
+
+export type AccountBasisStatus = 'full' | 'partial' | 'none';
+
 export interface HoldingsCapitalGainInfo {
   autoGain: number;
+  autoCostBasis: number | null;
   knownBasisCount: number;
   totalHoldingsCount: number;
+  knownBasisMarketValue: number;
+  unknownBasisMarketValue: number;
+  totalHoldingsMarketValue: number;
+  /** 0..100% of account value backed by real cost basis (excludes cash sweeps faking coverage on missing equity basis) */
+  basisCoveragePct: number;
+  basisStatus: AccountBasisStatus;
   hasHoldingsCostBasis: boolean;
+  holdingDetails: HoldingBasisDetail[];
 }
 
 /**
  * Derives unrealized capital gains directly from synced SimpleFIN/Plaid holdings
- * (`Σ (marketValue - costBasis)` for holdings reporting a positive cost basis).
+ * (`Σ (marketValue - costBasis)` for holdings reporting a positive cost basis)
+ * and measures exact basis coverage so partial or cash-sweep-only holdings are
+ * never mistaken for full portfolio cost-basis coverage.
  */
-export function deriveAccountCapitalGain(account: any): HoldingsCapitalGainInfo {
+export function deriveAccountCapitalGain(
+  account: any,
+  fxRates?: Record<string, number>,
+  missingFxSet?: Set<string>
+): HoldingsCapitalGainInfo {
   const rawHoldings = Array.isArray(account?.holdings) ? account.holdings : [];
+  const accCurrency = normalizeCurrencyCode(account?.currency);
+  const rawAccBal = Math.max(0, Number(account?.balance) || 0);
+  const accountBalance = convertToUsd(rawAccBal, accCurrency, fxRates, missingFxSet).usdValue;
+
   let knownBasisCount = 0;
   let totalHoldingsCount = 0;
   let gainSum = 0;
+  let knownBasisCostSum = 0;
+  let knownBasisMarketValue = 0;
+  let totalHoldingsMarketValue = 0;
+  let nonCashTotalValue = 0;
+  let nonCashKnownBasisValue = 0;
+  let nonCashKnownCount = 0;
+  const holdingDetails: HoldingBasisDetail[] = [];
 
-  for (const h of rawHoldings) {
+  for (let i = 0; i < rawHoldings.length; i += 1) {
+    const h = rawHoldings[i];
     if (!h || typeof h !== 'object') continue;
-    const mv = Number(h.marketValue ?? h.market_value);
-    if (!Number.isFinite(mv) || mv <= 0) continue;
+    const rawMv = Number(h.marketValue ?? h.market_value);
+    if (!Number.isFinite(rawMv) || rawMv <= 0) continue;
+
+    const hCurrency = normalizeCurrencyCode(h.currency ?? account?.currency);
+    const mvConv = convertToUsd(rawMv, hCurrency, fxRates, missingFxSet);
+    if (mvConv.fxMissing) continue;
+    const mv = mvConv.usdValue;
+
     totalHoldingsCount += 1;
+    totalHoldingsMarketValue += mv;
+
+    const symbolRaw = typeof h.symbol === 'string' ? h.symbol.trim().toUpperCase() : '';
+    const symbol = symbolRaw || null;
+    const description = String(h.description || symbol || `Holding ${i + 1}`).trim();
+    const isCashSweep = Boolean(
+      (symbol && CASH_SWEEP_SYMBOL_RE.test(symbol)) || CASH_SWEEP_DESC_RE.test(description)
+    );
+
     const cbRaw = h.costBasis ?? h.cost_basis;
-    const cb = cbRaw != null ? Number(cbRaw) : NaN;
-    if (Number.isFinite(cb) && cb > 0) {
+    const cbNum = cbRaw != null && cbRaw !== '' ? Number(cbRaw) : NaN;
+    const hasExplicitBasis = Number.isFinite(cbNum) && cbNum > 0;
+    const convertedCb = hasExplicitBasis ? cbNum / mvConv.fxRate : NaN;
+
+    // Treat unpriced cash sweeps ($1 NAV money market / settlement funds) as costBasis = marketValue ($0 gain)
+    // so they never penalize equity coverage percentage.
+    const hasBasis = hasExplicitBasis || isCashSweep;
+    const effectiveCb = hasExplicitBasis ? convertedCb : isCashSweep ? mv : null;
+
+    if (!isCashSweep) {
+      nonCashTotalValue += mv;
+    }
+
+    if (hasBasis && effectiveCb !== null) {
       knownBasisCount += 1;
-      gainSum += mv - cb;
+      knownBasisCostSum += effectiveCb;
+      knownBasisMarketValue += mv;
+      gainSum += mv - effectiveCb;
+      if (!isCashSweep) {
+        nonCashKnownCount += 1;
+        nonCashKnownBasisValue += mv;
+      }
+    }
+
+    holdingDetails.push({
+      id: String(h.id || `${symbol || 'pos'}_${i}`),
+      symbol,
+      description,
+      marketValue: mv,
+      costBasis: hasBasis ? effectiveCb : null,
+      gain: hasBasis && effectiveCb !== null ? mv - effectiveCb : null,
+      hasBasis,
+      isCashSweep,
+    });
+  }
+
+  holdingDetails.sort((a, b) => b.marketValue - a.marketValue);
+
+  const referenceTotal = Math.max(accountBalance, totalHoldingsMarketValue);
+  const unknownBasisMarketValue = Math.max(0, referenceTotal - knownBasisMarketValue);
+
+  // Guard against cash-sweep false positives: if an account holds stocks/ETFs with NO cost basis
+  // plus a small cash sweep (SPAXX/VMFXX with basis=marketValue), equity coverage is 0% ('none').
+  let basisCoveragePct = 0;
+  let basisStatus: AccountBasisStatus = 'none';
+  let hasHoldingsCostBasis = false;
+
+  if (referenceTotal > 0) {
+    if (nonCashTotalValue > 0 && nonCashKnownCount === 0) {
+      // Only cash sweeps had basis; actual investments have 0% cost basis reported
+      basisCoveragePct = 0;
+      basisStatus = 'none';
+      hasHoldingsCostBasis = false;
+    } else if (knownBasisCount > 0) {
+      const rawCoverage = Math.min(100, Math.round((knownBasisMarketValue / referenceTotal) * 100));
+      const nonCashCoverage =
+        nonCashTotalValue > 0
+          ? Math.min(100, Math.round((nonCashKnownBasisValue / nonCashTotalValue) * 100))
+          : 100;
+      basisCoveragePct = Math.min(rawCoverage, nonCashCoverage);
+      basisStatus = basisCoveragePct >= 95 ? 'full' : basisCoveragePct > 0 ? 'partial' : 'none';
+      hasHoldingsCostBasis = basisCoveragePct > 0;
     }
   }
 
+  // Never leak cash-sweep micro-gains or partial cash-sweep basis when equity basisStatus is 'none'
+  const effectiveAutoGain = basisStatus === 'none' ? 0 : gainSum;
+  const effectiveAutoCostBasis = basisStatus === 'none' || knownBasisCount === 0 ? null : knownBasisCostSum;
+
   return {
-    autoGain: gainSum,
+    autoGain: effectiveAutoGain,
+    autoCostBasis: effectiveAutoCostBasis,
     knownBasisCount,
     totalHoldingsCount,
-    hasHoldingsCostBasis: knownBasisCount > 0,
+    knownBasisMarketValue,
+    unknownBasisMarketValue,
+    totalHoldingsMarketValue,
+    basisCoveragePct,
+    basisStatus,
+    hasHoldingsCostBasis,
+    holdingDetails,
   };
 }
 
@@ -446,10 +635,12 @@ export function inferDefaultZakatRule(
 } {
   const hay = `${account?.name || ''} ${account?.orgName || ''} ${account?.type || ''}`.toLowerCase();
   const isFsa = /\bfsa\b|flexible spending/.test(hay);
-  const isHsa = /\bhsa\b|health\s*savings|healthequity|health\s*equity/.test(hay);
+  const isNonHsaHealthBenefit =
+    /\b(hra|commuter|transit|parking|dependent\s*care|dca|dcf|lpfsa)\b|health\s*reimbursement/.test(hay);
+  const isHsa = !isNonHsaHealthBenefit && /\bhsa\b|health\s*savings|healthequity|health\s*equity/.test(hay);
   const is457 = /\b457\b|457\s*\(?b\)?/.test(hay);
   const isRoth = /\broth\b/.test(hay);
-  const isLoanOrMortgage = /\bmortgage\b|\bloan\b|\bauto\s*loan\b|\bstudent\b|\bheloc\b/.test(hay);
+  const isLoanOrMortgage = /\bmortgage\b|\bloan\b|\bauto\s*loan\b|\bstudent\s*loan\b|\bheloc\b/.test(hay);
 
   if (isFsa) {
     return {
@@ -552,6 +743,23 @@ export interface DetectedPaycheckInfo {
   description: string;
 }
 
+const NON_SALARY_CATEGORIES = new Set([
+  'small business',
+  'business income',
+  'interest',
+  'dividends',
+  'dividend',
+  'investment',
+  'investments',
+  'transfer',
+  'transfers',
+  'refund',
+  'refunds',
+  'reimbursement',
+  'reimbursements',
+  'capital gains',
+]);
+
 export function detectEarnerLatestPaycheck(
   transactions: any[],
   accountsList: any[],
@@ -562,6 +770,9 @@ export function detectEarnerLatestPaycheck(
   ownerProfiles: OwnerProfiles = getActiveOwnerProfiles()
 ): DetectedPaycheckInfo | null {
   if (!Array.isArray(transactions) || transactions.length === 0) return null;
+  if (!zakatDateIso || !parseIsoUtc(zakatDateIso)) return null;
+
+  const lookbackStartIso = addDaysIso(zakatDateIso, -45);
 
   const baseIncomeTxs = transactions.filter((t: any) =>
     isTrueIncomeTransaction(t, accountsList, classifications, transactions)
@@ -569,11 +780,14 @@ export function detectEarnerLatestPaycheck(
 
   const salaryTxs = baseIncomeTxs.filter((t: any) => {
     const d = (t.description || t.name || '').toLowerCase();
-    const c = (t.category || '').toLowerCase();
+    const c = (t.category || '').trim().toLowerCase();
+    if (NON_SALARY_CATEGORIES.has(c)) return false;
     return (
       !d.includes('dividend') &&
       !d.includes('interest') &&
       !d.includes('yield') &&
+      !d.includes('capital gain') &&
+      !d.includes('cap gain') &&
       !d.includes('small business') &&
       !d.includes('business revenue') &&
       !d.includes('shopify') &&
@@ -581,26 +795,32 @@ export function detectEarnerLatestPaycheck(
       !d.includes('consulting') &&
       !d.includes('freelance') &&
       !d.includes('bonus') &&
-      c !== 'small business' &&
-      c !== 'business income'
+      !d.includes('refund') &&
+      !d.includes('reimbursement')
     );
   });
 
-  const getTxOwner = (tx: any): 'primary' | 'partner' => {
+  const hasPartnerKeywords = (ownerProfiles.partnerPayrollKeywords?.length ?? 0) > 0;
+
+  const getTxOwner = (tx: any): 'primary' | 'partner' | null => {
+    let isJointAccount = false;
     if (tx.accountId && accountsList.length > 0) {
       const acc = accountsList.find((a: any) => String(a.id) === String(tx.accountId));
       if (acc) {
         const own = getAccountOwnership(acc, ownership);
         if (own === 'primary' || own === 'partner') return own;
+        if (own === 'joint') isJointAccount = true;
       }
     }
     const desc = (tx.description || tx.name || '').toLowerCase();
     const matched = matchOwnerByPayrollDescription(desc, ownerProfiles);
     if (matched) return matched;
+    // Do not force unmatched joint-account deposits exclusively onto 'primary' when partner keywords exist
+    if (isJointAccount && hasPartnerKeywords) return null;
     return 'primary';
   };
 
-  // Pick the latest paycheck on or before zakatDateIso (falling back to latest overall if none before zakatDate)
+  // Strictly pick paychecks within [zakatDateIso - 45 days, zakatDateIso] (never pick future or stale paychecks)
   const earnerTxs = salaryTxs
     .filter((t: any) => t?.date && Number(t.amount) > 0 && getTxOwner(t) === earnerKey)
     .map((t: any) => ({
@@ -608,23 +828,32 @@ export function detectEarnerLatestPaycheck(
       amount: Number(t.amount) || 0,
       description: String(t.description || t.name || 'Payroll'),
     }))
-    .filter((t) => /^\d{4}-\d{2}-\d{2}$/.test(t.date))
+    .filter((t) => parseIsoUtc(t.date) !== null && t.date <= zakatDateIso && t.date >= lookbackStartIso)
     .sort((a, b) => b.date.localeCompare(a.date));
 
   if (earnerTxs.length === 0) return null;
 
-  const onOrBefore = zakatDateIso ? earnerTxs.find((t) => t.date <= zakatDateIso) : null;
-  const chosen = onOrBefore || earnerTxs[0];
+  // Sum same-day split direct deposits on the latest payday for this earner
+  const latestDate = earnerTxs[0].date;
+  const sameDayTxs = earnerTxs.filter((t) => t.date === latestDate);
+  const totalAmount = sameDayTxs.reduce((sum, t) => sum + t.amount, 0);
+  const primaryDesc =
+    sameDayTxs.length > 1
+      ? `${sameDayTxs[0].description} (+${sameDayTxs.length - 1} split)`
+      : sameDayTxs[0].description;
+
   return {
-    lastPaycheckDate: chosen.date,
-    paycheckAmount: chosen.amount,
-    description: chosen.description,
+    lastPaycheckDate: latestDate,
+    paycheckAmount: totalAmount,
+    description: primaryDesc,
   };
 }
 
 // ============================================================================
 // Core Deterministic Calculation Engine
 // ============================================================================
+
+export type CapitalGainSource = 'cost_basis_anchor' | 'manual_gain' | 'auto_holdings' | 'none';
 
 export interface ComputedAccountLine {
   id: string;
@@ -635,10 +864,17 @@ export interface ComputedAccountLine {
   rule: ZakatAccountRule;
   suggestedRuleWhenIncluded: ZakatAccountRule;
   rawBalance: number;
-  /** Unrealized capital gain (auto-derived from holdings or overridden) */
+  /** Unrealized capital gain (auto-derived from holdings, cost-basis anchor, or manual override) */
   capitalGain: number;
   autoCapitalGain: number;
+  autoCostBasis: number | null;
+  costBasisAnchor: number | null;
+  capitalGainSource: CapitalGainSource;
   hasHoldingsCostBasis: boolean;
+  basisCoveragePct: number;
+  basisStatus: AccountBasisStatus;
+  unknownBasisMarketValue: number;
+  holdingDetails: HoldingBasisDetail[];
   isCapitalGainOverridden: boolean;
   rothBasis: number | null;
   /** Tax / penalty / proxy deduction applied to this account */
@@ -663,6 +899,7 @@ export interface ComputedPayOwedLine {
   workdaysPerPaycheck: number;
   daysOwed: number;
   amountOwed: number;
+  isStalePaycheck?: boolean;
 }
 
 export interface ComputedMetalLine {
@@ -681,6 +918,7 @@ export interface ComputedLiquidLine {
   currency: string;
   fxRateToUsd: number;
   usdValue: number;
+  fxMissing: boolean;
 }
 
 export interface ComputedCryptoLine {
@@ -726,6 +964,8 @@ export interface ZakatCalculationResult {
   isSilverPriceOverridden: boolean;
   spotSource: string;
   spotUpdatedAt: string | null;
+  hasMissingFxRates: boolean;
+  missingFxCurrencies: string[];
 
   // Detailed line items
   accountLines: ComputedAccountLine[];
@@ -792,12 +1032,23 @@ export interface ZakatCalculationResult {
   totalDistributionsCount: number;
 }
 
+function computeDistributionPct(distributedTotal: number, targetTotal: number): number {
+  if (targetTotal <= 0) {
+    return distributedTotal > 0 ? 100 : 0;
+  }
+  if (distributedTotal >= targetTotal - 0.005) {
+    return 100;
+  }
+  return Math.min(99, Math.max(0, Math.floor((distributedTotal / targetTotal) * 100)));
+}
+
 function evaluateAccountRule(
   rawBalance: number,
   rule: ZakatAccountRule,
   capitalGain: number,
   rothBasis: number | null,
-  taxRates: ZakatTaxRates
+  taxRates: ZakatTaxRates,
+  isManual = false
 ): { taxDeduction: number; netContribution: number } {
   const posBal = Math.max(0, rawBalance);
   const incTax = taxRates.incomeFederal + taxRates.incomeState;
@@ -809,9 +1060,9 @@ function evaluateAccountRule(
       return { taxDeduction: 0, netContribution: rawBalance };
 
     case 'taxable_investment': {
-      // Positive unrealized capital gains incur Fed + State LTCG tax; net losses are handled at bucket or line level.
-      // We compute per-account tax deduction here; bucket rollup also clamps total taxable capital gains at >= 0.
-      const positiveGain = Math.max(0, capitalGain);
+      // Positive unrealized capital gains incur Fed + State LTCG tax; bucket rollup subsequently
+      // reconciles cross-account capital loss netting proportionally across positive-gain lines.
+      const positiveGain = posBal > 0 ? Math.max(0, capitalGain) : 0;
       const deduction = Math.min(posBal, positiveGain * Math.min(1, Math.max(0, cgTax)));
       return { taxDeduction: deduction, netContribution: Math.max(0, posBal - deduction) };
     }
@@ -856,8 +1107,12 @@ function evaluateAccountRule(
     }
 
     case 'debt_deductible': {
-      const debtAbs = Math.abs(rawBalance);
-      return { taxDeduction: 0, netContribution: -debtAbs };
+      if (isManual) {
+        const debtAbs = Math.abs(rawBalance);
+        return { taxDeduction: 0, netContribution: debtAbs === 0 ? 0 : -debtAbs };
+      }
+      // Synced debt account (SimpleFIN): negative = owed debt, positive = overpayment/refund credit
+      return { taxDeduction: 0, netContribution: rawBalance === 0 ? 0 : rawBalance };
     }
 
     case 'exempt':
@@ -876,14 +1131,37 @@ export function computePayOwedForEarner(
   const useDetected = config.useAutoDetect && detected !== null;
   const effectiveDate = useDetected ? detected!.lastPaycheckDate : config.lastPaycheckDate;
   const effectiveAmount = useDetected ? detected!.paycheckAmount : config.paycheckAmount;
-  const accrualStartDate = effectiveDate ? addDaysIso(effectiveDate, -config.payLagDays) : '';
-  const rawDays = accrualStartDate && zakatDateIso ? countNetworkDays(accrualStartDate, zakatDateIso) : 0;
-  // Clamp at >= 0 so Pay Owed can never turn negative if Zakat Date precedes last paycheck
-  const daysOwed = config.enabled ? Math.max(0, rawDays) : 0;
   const workdays = config.workdaysPerPaycheck > 0 ? config.workdaysPerPaycheck : 10;
-  const amountOwed = config.enabled && effectiveAmount > 0 && daysOwed > 0
-    ? (effectiveAmount * daysOwed) / workdays
-    : 0;
+
+  // Preserve exact Google Sheet parity for payLagDays > 0 (addDaysIso(effectiveDate, -payLagDays)),
+  // while starting accrual the day AFTER payday when payLagDays === 0 so payday itself accrues 0 days.
+  const accrualStartDate =
+    effectiveDate && parseIsoUtc(effectiveDate)
+      ? config.payLagDays === 0
+        ? addDaysIso(effectiveDate, 1)
+        : addDaysIso(effectiveDate, -config.payLagDays)
+      : '';
+
+  const isFuturePaycheck = Boolean(
+    effectiveDate &&
+      zakatDateIso &&
+      parseIsoUtc(effectiveDate) &&
+      parseIsoUtc(zakatDateIso) &&
+      effectiveDate > zakatDateIso
+  );
+
+  const rawDays =
+    !isFuturePaycheck && accrualStartDate && zakatDateIso
+      ? countNetworkDays(accrualStartDate, zakatDateIso)
+      : 0;
+
+  const maxReasonableDays = Math.max(workdays * 2.5, 45);
+  const isStalePaycheck = Boolean(config.enabled && !isFuturePaycheck && rawDays > maxReasonableDays);
+
+  // Clamp to 0 when disabled, future paycheck, inverted dates, or stale paycheck (> 45 / 2.5x cadence workdays)
+  const daysOwed = config.enabled && !isFuturePaycheck && !isStalePaycheck ? Math.max(0, rawDays) : 0;
+  const amountOwed =
+    config.enabled && effectiveAmount > 0 && daysOwed > 0 ? (effectiveAmount * daysOwed) / workdays : 0;
 
   return {
     earnerKey,
@@ -898,6 +1176,7 @@ export function computePayOwedForEarner(
     workdaysPerPaycheck: workdays,
     daysOwed,
     amountOwed,
+    isStalePaycheck,
   };
 }
 
@@ -942,6 +1221,7 @@ export function computeZakatCalculation(input: ZakatCalculationInput): ZakatCalc
     : spot.silverPerGram;
 
   const reviewedSet = new Set(store.reviewedAccountIds);
+  const missingFxSet = new Set<string>();
 
   // 1. Evaluate all accounts (live or locked snapshot)
   const accountLines: ComputedAccountLine[] = [];
@@ -959,7 +1239,14 @@ export function computeZakatCalculation(input: ZakatCalculationInput): ZakatCalc
         rawBalance: a.rawBalance,
         capitalGain: a.capitalGain,
         autoCapitalGain: a.capitalGain,
-        hasHoldingsCostBasis: true,
+        autoCostBasis: null,
+        costBasisAnchor: null,
+        capitalGainSource: a.capitalGain !== 0 ? 'manual_gain' : 'none',
+        hasHoldingsCostBasis: false,
+        basisCoveragePct: 0,
+        basisStatus: 'none',
+        unknownBasisMarketValue: 0,
+        holdingDetails: [],
         isCapitalGainOverridden: false,
         rothBasis: null,
         taxDeduction: a.taxDeduction,
@@ -977,22 +1264,51 @@ export function computeZakatCalculation(input: ZakatCalculationInput): ZakatCalc
         continue;
       }
 
+      // Scale joint accounts to 50% share when computing an individual spouse's Zakat
+      const ownerShare = year.ownerScope !== 'all' && owner === 'joint' ? 0.5 : 1;
+
       const category = getAccountCategory(acc, classifications);
       const inferred = inferDefaultZakatRule(acc, category);
       const hasOverride = Object.prototype.hasOwnProperty.call(store.accountRuleOverrides, accId);
       const rule: ZakatAccountRule = hasOverride ? store.accountRuleOverrides[accId] : inferred.defaultRule;
 
-      const rawBalance = Number(acc.balance) || 0;
-      const holdingsInfo = deriveAccountCapitalGain(acc);
+      const accCurrency = normalizeCurrencyCode(acc.currency);
+      const rawNativeBalance = Number(acc.balance) || 0;
+      const balConv = convertToUsd(rawNativeBalance, accCurrency, spot.fxRates, missingFxSet);
+      const rawBalance = balConv.usdValue * ownerShare;
+
+      const holdingsInfo = deriveAccountCapitalGain(acc, spot.fxRates, missingFxSet);
+      const costBasisAnchorRaw = year.costBasisOverrides?.[accId];
+      const hasCostBasisAnchor =
+        typeof costBasisAnchorRaw === 'number' &&
+        Number.isFinite(costBasisAnchorRaw) &&
+        costBasisAnchorRaw >= 0;
+      const costBasisAnchor = hasCostBasisAnchor ? costBasisAnchorRaw * ownerShare : null;
+
+      const capGainOverrideRaw = year.capitalGainOverrides?.[accId];
       const hasCapGainOverride =
-        Object.prototype.hasOwnProperty.call(year.capitalGainOverrides, accId) &&
-        year.capitalGainOverrides[accId] !== null;
-      const capitalGain = hasCapGainOverride
-        ? Number(year.capitalGainOverrides[accId]) || 0
-        : holdingsInfo.autoGain;
+        !hasCostBasisAnchor &&
+        typeof capGainOverrideRaw === 'number' &&
+        Number.isFinite(capGainOverrideRaw);
+
+      let capitalGain: number;
+      let capitalGainSource: CapitalGainSource;
+      if (hasCostBasisAnchor && costBasisAnchor !== null) {
+        // Never generate phantom negative capital losses on emptied/liquidated (<= $0) accounts
+        capitalGain = rawBalance <= 0 ? 0 : rawBalance - costBasisAnchor;
+        capitalGainSource = 'cost_basis_anchor';
+      } else if (hasCapGainOverride) {
+        capitalGain = rawBalance <= 0 && rule === 'taxable_investment' ? 0 : capGainOverrideRaw! * ownerShare;
+        capitalGainSource = 'manual_gain';
+      } else {
+        capitalGain = holdingsInfo.autoGain * ownerShare;
+        capitalGainSource = holdingsInfo.hasHoldingsCostBasis ? 'auto_holdings' : 'none';
+      }
+
+      const rothBasisRaw = year.rothBasisOverrides?.[accId];
       const rothBasis =
-        Object.prototype.hasOwnProperty.call(year.rothBasisOverrides, accId)
-          ? year.rothBasisOverrides[accId]
+        typeof rothBasisRaw === 'number' && Number.isFinite(rothBasisRaw) && rothBasisRaw >= 0
+          ? rothBasisRaw * ownerShare
           : null;
 
       const { taxDeduction, netContribution } = evaluateAccountRule(
@@ -1000,10 +1316,11 @@ export function computeZakatCalculation(input: ZakatCalculationInput): ZakatCalc
         rule,
         capitalGain,
         rothBasis,
-        store.taxRates
+        store.taxRates,
+        false
       );
 
-      // Flag newly connected retirement accounts or taxable brokerage accounts without holdings cost basis
+      // Flag newly connected retirement accounts or taxable brokerage accounts with missing or partial holdings cost basis
       let needsReview = false;
       let reviewReason: string | undefined;
       if (!reviewedSet.has(accId)) {
@@ -1012,12 +1329,17 @@ export function computeZakatCalculation(input: ZakatCalculationInput): ZakatCalc
           reviewReason = 'Confirm Include / Exclude for retirement account';
         } else if (
           rule === 'taxable_investment' &&
-          !holdingsInfo.hasHoldingsCostBasis &&
+          !hasCostBasisAnchor &&
           !hasCapGainOverride &&
           rawBalance > 0
         ) {
-          needsReview = true;
-          reviewReason = 'Broker omitted cost basis — add unrealized capital gain if applicable';
+          if (holdingsInfo.basisStatus === 'none') {
+            needsReview = true;
+            reviewReason = 'Broker omitted cost basis — enter Cost Basis or Unrealized Gain for accurate tax';
+          } else if (holdingsInfo.basisStatus === 'partial' && holdingsInfo.unknownBasisMarketValue > 100) {
+            needsReview = true;
+            reviewReason = `Only ${holdingsInfo.basisCoveragePct}% of holdings reported cost basis — enter Cost Basis or Unrealized Gain for full tax deduction`;
+          }
         }
       }
 
@@ -1031,9 +1353,16 @@ export function computeZakatCalculation(input: ZakatCalculationInput): ZakatCalc
         suggestedRuleWhenIncluded: inferred.suggestedWhenIncluded,
         rawBalance,
         capitalGain,
-        autoCapitalGain: holdingsInfo.autoGain,
+        autoCapitalGain: holdingsInfo.autoGain * ownerShare,
+        autoCostBasis: holdingsInfo.autoCostBasis !== null ? holdingsInfo.autoCostBasis * ownerShare : null,
+        costBasisAnchor,
+        capitalGainSource,
         hasHoldingsCostBasis: holdingsInfo.hasHoldingsCostBasis,
-        isCapitalGainOverridden: hasCapGainOverride,
+        basisCoveragePct: holdingsInfo.basisCoveragePct,
+        basisStatus: holdingsInfo.basisStatus,
+        unknownBasisMarketValue: holdingsInfo.unknownBasisMarketValue * ownerShare,
+        holdingDetails: holdingsInfo.holdingDetails,
+        isCapitalGainOverridden: hasCostBasisAnchor || hasCapGainOverride,
         rothBasis,
         taxDeduction,
         netContribution,
@@ -1047,13 +1376,17 @@ export function computeZakatCalculation(input: ZakatCalculationInput): ZakatCalc
     for (const m of year.manualAccounts) {
       const owner: AccountOwnership = m.owner || 'joint';
       if (year.ownerScope !== 'all' && owner !== year.ownerScope && owner !== 'joint') continue;
-      const capGain = Number(m.capitalGain) || 0;
+      const ownerShare = year.ownerScope !== 'all' && owner === 'joint' ? 0.5 : 1;
+      const effectiveBalance = m.balance * ownerShare;
+      const capGain = (Number(m.capitalGain) || 0) * ownerShare;
+      const effectiveRothBasis = m.rothBasis != null ? m.rothBasis * ownerShare : null;
       const { taxDeduction, netContribution } = evaluateAccountRule(
-        m.balance,
+        effectiveBalance,
         m.rule,
         capGain,
-        m.rothBasis ?? null,
-        store.taxRates
+        effectiveRothBasis,
+        store.taxRates,
+        true
       );
       accountLines.push({
         id: m.id,
@@ -1062,12 +1395,19 @@ export function computeZakatCalculation(input: ZakatCalculationInput): ZakatCalc
         owner,
         rule: m.rule,
         suggestedRuleWhenIncluded: m.rule,
-        rawBalance: m.balance,
+        rawBalance: effectiveBalance,
         capitalGain: capGain,
         autoCapitalGain: 0,
+        autoCostBasis: null,
+        costBasisAnchor: null,
+        capitalGainSource: capGain !== 0 ? 'manual_gain' : 'none',
         hasHoldingsCostBasis: false,
+        basisCoveragePct: 0,
+        basisStatus: 'none',
+        unknownBasisMarketValue: effectiveBalance,
+        holdingDetails: [],
         isCapitalGainOverridden: capGain !== 0,
-        rothBasis: m.rothBasis ?? null,
+        rothBasis: effectiveRothBasis,
         taxDeduction,
         netContribution,
         isManual: true,
@@ -1083,8 +1423,10 @@ export function computeZakatCalculation(input: ZakatCalculationInput): ZakatCalc
   let retirementTaxDeduction = 0;
   let retirementNet = 0;
   let stocksGross = 0;
+  let taxableInvestmentsGross = 0;
   let taxableCapGainsNetSum = 0;
   let investmentOtherDeduction = 0;
+  const taxableInvestmentLines: ComputedAccountLine[] = [];
 
   for (const line of accountLines) {
     if (line.rule === 'exempt') continue;
@@ -1092,7 +1434,8 @@ export function computeZakatCalculation(input: ZakatCalculationInput): ZakatCalc
     if (line.rule === 'liquid_full') {
       bankTotal += line.netContribution;
     } else if (line.rule === 'debt_deductible') {
-      creditCardsTotal += Math.abs(line.rawBalance);
+      // netContribution is negative for owed debt and positive for synced overpayment/refund credits
+      creditCardsTotal += line.netContribution === 0 ? 0 : -line.netContribution;
     } else if (
       line.rule === 'retirement_pretax_penalized' ||
       line.rule === 'retirement_pretax_no_penalty' ||
@@ -1103,38 +1446,63 @@ export function computeZakatCalculation(input: ZakatCalculationInput): ZakatCalc
       retirementNet += line.netContribution;
     } else {
       // taxable_investment, investment_30pct_proxy, hsa_full, hsa_net_accessible
-      stocksGross += Math.max(0, line.rawBalance);
+      const posBal = Math.max(0, line.rawBalance);
+      stocksGross += posBal;
       if (line.rule === 'taxable_investment') {
-        // Sum signed unrealized capital gains across all taxable investment accounts so
-        // losses in one taxable brokerage offset gains in another (matching IRS netting & sheet M24 = SUM(M16:M23))
-        taxableCapGainsNetSum += line.capitalGain;
+        taxableInvestmentsGross += posBal;
+        taxableInvestmentLines.push(line);
+        // Sum signed unrealized capital gains across active positive-balance taxable accounts so
+        // losses in one taxable brokerage offset gains in another (matching IRS netting & sheet M24)
+        if (posBal > 0) {
+          taxableCapGainsNetSum += line.capitalGain;
+        }
       } else {
         investmentOtherDeduction += line.taxDeduction;
       }
     }
   }
 
-  // Net unrealized capital gains across taxable brokerage accounts, clamped at >= 0 so net losses never inflate Zakat
+  // Net unrealized capital gains across taxable brokerage accounts, clamped at >= 0 so net losses never inflate Zakat.
+  // Cap against taxable brokerage accounts ONLY (never spilling over into HSA or 30%-proxy balances),
+  // and reconcile per-account taxDeduction/netContribution proportionally so line sums === bucket totals.
   const totalCapitalGains = taxableCapGainsNetSum;
   const cgTaxRate = Math.min(1, Math.max(0, store.taxRates.capGainsFederal + store.taxRates.capGainsState));
+  const perLineMaxTax = taxableInvestmentLines.map((line) => {
+    const posBal = Math.max(0, line.rawBalance);
+    return posBal > 0 ? Math.min(posBal, Math.max(0, line.capitalGain) * cgTaxRate) : 0;
+  });
+  const sumPositiveLineMaxTax = perLineMaxTax.reduce((s, v) => s + v, 0);
   const capGainsTaxDeduction = Math.min(
-    Math.max(0, stocksGross - investmentOtherDeduction),
+    taxableInvestmentsGross,
+    sumPositiveLineMaxTax,
     Math.max(0, totalCapitalGains) * cgTaxRate
   );
+
+  if (!snap && taxableInvestmentLines.length > 0) {
+    const allocRatio = sumPositiveLineMaxTax > 0 ? capGainsTaxDeduction / sumPositiveLineMaxTax : 0;
+    for (let i = 0; i < taxableInvestmentLines.length; i += 1) {
+      const line = taxableInvestmentLines[i];
+      const posBal = Math.max(0, line.rawBalance);
+      const allocatedTax = Math.min(posBal, perLineMaxTax[i] * allocRatio);
+      line.taxDeduction = allocatedTax;
+      line.netContribution = Math.max(0, posBal - allocatedTax);
+    }
+  }
+
   const stocksNet = Math.max(0, stocksGross - investmentOtherDeduction - capGainsTaxDeduction);
 
-  // 3. Liquid Cash & Live FX
+  // 3. Liquid Cash & Live FX (never silently fall back to 1:1 USD when a foreign FX rate is missing)
   const liquidLines: ComputedLiquidLine[] = year.liquidItems.map((item) => {
-    const code = (item.currency || 'USD').toUpperCase();
-    const rate = code === 'USD' ? 1 : Number(spot.fxRates[code]) > 0 ? Number(spot.fxRates[code]) : 1;
-    const usdValue = code === 'USD' ? item.amount : item.amount / rate;
+    const code = normalizeCurrencyCode(item.currency);
+    const conv = convertToUsd(item.amount, code, spot.fxRates, missingFxSet);
     return {
       id: item.id,
       name: item.name || code,
       amount: item.amount,
       currency: code,
-      fxRateToUsd: rate,
-      usdValue,
+      fxRateToUsd: conv.fxRate,
+      usdValue: conv.usdValue,
+      fxMissing: conv.fxMissing,
     };
   });
   const liquidTotal = liquidLines.reduce((sum, l) => sum + l.usdValue, 0);
@@ -1213,29 +1581,37 @@ export function computeZakatCalculation(input: ZakatCalculationInput): ZakatCalc
   );
   const payOwedTotal = primaryPay.amountOwed + partnerPay.amountOwed;
 
-  // 7. Gold & Silver (with Karat & Fineness purity conversion)
-  const goldLines: ComputedMetalLine[] = store.goldItems.map((item) => {
-    const pureGrams = item.weightGrams * (item.karat / 24);
-    return {
-      id: item.id,
-      name: item.name || 'Gold Item',
-      weightGrams: item.weightGrams,
-      purityLabel: `${item.karat}K`,
-      pureGrams,
-      worth: pureGrams * effectiveGoldPerGram,
-    };
-  });
-  const silverLines: ComputedMetalLine[] = store.silverItems.map((item) => {
-    const pureGrams = item.weightGrams * (item.fineness / 1000);
-    return {
-      id: item.id,
-      name: item.name || 'Silver Item',
-      weightGrams: item.weightGrams,
-      purityLabel: item.fineness === 925 ? '925 Sterling' : '999 Fine',
-      pureGrams,
-      worth: pureGrams * effectiveSilverPerGram,
-    };
-  });
+  // 7. Gold & Silver (with Karat & Fineness purity conversion; frozen when locked so live store edits never leak)
+  const goldLines: ComputedMetalLine[] = snap
+    ? Array.isArray(snap.goldLines)
+      ? snap.goldLines.map((g) => ({ ...g }))
+      : []
+    : store.goldItems.map((item) => {
+        const pureGrams = item.weightGrams * (item.karat / 24);
+        return {
+          id: item.id,
+          name: item.name || 'Gold Item',
+          weightGrams: item.weightGrams,
+          purityLabel: `${item.karat}K`,
+          pureGrams,
+          worth: pureGrams * effectiveGoldPerGram,
+        };
+      });
+  const silverLines: ComputedMetalLine[] = snap
+    ? Array.isArray(snap.silverLines)
+      ? snap.silverLines.map((s) => ({ ...s }))
+      : []
+    : store.silverItems.map((item) => {
+        const pureGrams = item.weightGrams * (item.fineness / 1000);
+        return {
+          id: item.id,
+          name: item.name || 'Silver Item',
+          weightGrams: item.weightGrams,
+          purityLabel: item.fineness === 925 ? '925 Sterling' : '999 Fine',
+          pureGrams,
+          worth: pureGrams * effectiveSilverPerGram,
+        };
+      });
 
   const goldTotalGrams = goldLines.reduce((sum, g) => sum + g.weightGrams, 0);
   const goldPureGrams = goldLines.reduce((sum, g) => sum + g.pureGrams, 0);
@@ -1266,13 +1642,15 @@ export function computeZakatCalculation(input: ZakatCalculationInput): ZakatCalc
     ? snap.summary.netZakatableWealth
     : Math.max(0, savingsNet + finalRetirementNet + finalStocksNet + finalGoldSilverTotal);
 
-  const goldNisabGrams = store.nisabWeightStandard === 'hanafi' ? 87.48 : 85;
-  const silverNisabGrams = store.nisabWeightStandard === 'hanafi' ? 612.36 : 595;
+  const effectiveNisabStandard = snap?.nisabStandard ?? store.nisabStandard;
+  const effectiveNisabWeightStandard = snap?.nisabWeightStandard ?? store.nisabWeightStandard;
+  const goldNisabGrams = effectiveNisabWeightStandard === 'hanafi' ? 87.48 : 85;
+  const silverNisabGrams = effectiveNisabWeightStandard === 'hanafi' ? 612.36 : 595;
   const goldNisabValue = goldNisabGrams * effectiveGoldPerGram;
   const silverNisabValue = silverNisabGrams * effectiveSilverPerGram;
   const nisabThreshold = snap
     ? snap.summary.nisabThreshold
-    : store.nisabStandard === 'gold'
+    : effectiveNisabStandard === 'gold'
       ? goldNisabValue
       : silverNisabValue;
 
@@ -1281,12 +1659,13 @@ export function computeZakatCalculation(input: ZakatCalculationInput): ZakatCalc
 
   const zakatRate = snap ? snap.summary.zakatRate : 0.025;
   const zakatOwed = snap ? snap.summary.zakatOwed : isNisabMet ? netZakatableWealth * zakatRate : 0;
+  // Guard IEEE-754 floating-point drift (e.g., 750.0000000000001) from jumping +$50 on exact multiples of $50
   const roundedZakatBase = snap
     ? snap.summary.roundedZakatBase
     : zakatOwed > 0
-      ? Math.ceil(zakatOwed / 50) * 50
+      ? Math.max(50, Math.ceil(Math.max(0, zakatOwed - 1e-6) / 50) * 50)
       : 0;
-  const extraFloat = year.extraFloat;
+  const extraFloat = snap && snap.extraFloat !== undefined ? snap.extraFloat : year.extraFloat;
   const totalTargetToDistribute = roundedZakatBase > 0 ? roundedZakatBase + extraFloat : 0;
   const monthlyPacing = totalTargetToDistribute / 12;
 
@@ -1297,31 +1676,43 @@ export function computeZakatCalculation(input: ZakatCalculationInput): ZakatCalc
     0
   );
   const checkedCount = year.distributions.filter((d) => d.distributed).length;
-  const remainingUnallocated = totalTargetToDistribute - plannedTotal;
-  const remainingToDistribute = Math.max(0, totalTargetToDistribute - distributedTotal);
-  const distributionPct =
-    totalTargetToDistribute > 0
-      ? Math.min(100, Math.round((distributedTotal / totalTargetToDistribute) * 100))
-      : 0;
+  const rawRemainingUnallocated = totalTargetToDistribute - plannedTotal;
+  const remainingUnallocated = Math.abs(rawRemainingUnallocated) < 0.005 ? 0 : rawRemainingUnallocated;
+  const rawRemainingToDistribute = Math.max(0, totalTargetToDistribute - distributedTotal);
+  const remainingToDistribute = rawRemainingToDistribute < 0.005 ? 0 : rawRemainingToDistribute;
+  const distributionPct = computeDistributionPct(distributedTotal, totalTargetToDistribute);
 
   const todayIso = getTodayIsoDate();
-  const activeHijriParts = getHijriDateParts(year.zakatDate);
   const lunarAnniversary: LunarAnniversarySummary | null = store.lunarZakatDay
     ? (() => {
-        const upcoming = resolveUpcomingLunarOccurrences(store.lunarZakatDay!, todayIso, 3);
+        const configured = store.lunarZakatDay!;
+        const upcoming = resolveUpcomingLunarOccurrences(configured, todayIso, 3);
         const yearNum = Number(year.yearId.slice(0, 4));
-        const activeYearResolved = Number.isFinite(yearNum)
-          ? resolveLunarDayForGregorianYear(store.lunarZakatDay!, yearNum)?.gregorianDate ?? null
-          : null;
-        const matches = Boolean(
-          activeHijriParts &&
-            activeHijriParts.month === store.lunarZakatDay!.month &&
-            (activeHijriParts.day === store.lunarZakatDay!.day ||
-              (store.lunarZakatDay!.day === 30 && activeHijriParts.day === 29))
-        );
+        const yearOccurrences = Number.isFinite(yearNum)
+          ? resolveLunarDaysForGregorianYear(configured, yearNum)
+          : [];
+        const activeYearResolved = (() => {
+          if (yearOccurrences.length === 0) return null;
+          if (yearOccurrences.length === 1) return yearOccurrences[0].gregorianDate;
+          const activeDt = parseIsoUtc(year.zakatDate);
+          if (!activeDt) return yearOccurrences[0].gregorianDate;
+          let best = yearOccurrences[0];
+          let bestDiff = Infinity;
+          for (const occ of yearOccurrences) {
+            const occDt = parseIsoUtc(occ.gregorianDate);
+            if (!occDt) continue;
+            const diff = Math.abs(occDt.getTime() - activeDt.getTime());
+            if (diff < bestDiff) {
+              bestDiff = diff;
+              best = occ;
+            }
+          }
+          return best.gregorianDate;
+        })();
+        const matches = isDateOnLunarDay(year.zakatDate, configured);
         return {
-          configuredDay: store.lunarZakatDay!,
-          label: formatLunarDayLabel(store.lunarZakatDay!),
+          configuredDay: configured,
+          label: formatLunarDayLabel(configured),
           nextOccurrence: upcoming[0] ?? null,
           upcomingOccurrences: upcoming,
           activeYearResolvedDate: activeYearResolved,
@@ -1329,6 +1720,8 @@ export function computeZakatCalculation(input: ZakatCalculationInput): ZakatCalc
         };
       })()
     : null;
+
+  const missingFxCurrencies = Array.from(missingFxSet).sort();
 
   return {
     yearId: year.yearId,
@@ -1343,6 +1736,8 @@ export function computeZakatCalculation(input: ZakatCalculationInput): ZakatCalc
     isSilverPriceOverridden,
     spotSource: spot.source,
     spotUpdatedAt: spot.updatedAt,
+    hasMissingFxRates: missingFxCurrencies.length > 0,
+    missingFxCurrencies,
     accountLines,
     accountsNeedingReview: accountLines.filter((a) => a.needsReview),
     liquidLines,
@@ -1403,7 +1798,8 @@ export function computeZakatCalculation(input: ZakatCalculationInput): ZakatCalc
 /** Captures an immutable snapshot of all live inputs & computed totals so past years never drift */
 export function createLockedSnapshot(
   calc: ZakatCalculationResult,
-  spotPrices: Partial<ZakatSpotPrices>
+  spotPrices: Partial<ZakatSpotPrices>,
+  nisabConfig?: Pick<ZakatStore, 'nisabStandard' | 'nisabWeightStandard'>
 ): ZakatLockedSnapshot {
   const lockedAccounts: ZakatLockedAccountLine[] = calc.accountLines.map((a) => ({
     id: a.id,
@@ -1419,6 +1815,15 @@ export function createLockedSnapshot(
     isManual: a.isManual,
   }));
 
+  const nisabWeightStandard =
+    nisabConfig?.nisabWeightStandard ?? (calc.goldNisabGrams > 86 ? 'hanafi' : 'standard');
+  const nisabStandard =
+    nisabConfig?.nisabStandard ??
+    (Math.abs(calc.nisabThreshold - calc.silverNisabValue) <
+    Math.abs(calc.nisabThreshold - calc.goldNisabValue)
+      ? 'silver'
+      : 'gold');
+
   const [primaryPay, partnerPay] = calc.payOwedLines;
   return {
     lockedAt: new Date().toISOString(),
@@ -1428,6 +1833,11 @@ export function createLockedSnapshot(
     fxRates: { ...(spotPrices.fxRates || { USD: 1 }) },
     cryptoPrices: { ...(spotPrices.cryptoPrices || {}) },
     accounts: lockedAccounts,
+    goldLines: calc.goldLines.map((g) => ({ ...g })),
+    silverLines: calc.silverLines.map((s) => ({ ...s })),
+    extraFloat: calc.extraFloat,
+    nisabStandard,
+    nisabWeightStandard,
     primaryPayDetected: primaryPay.detected
       ? {
           lastPaycheckDate: primaryPay.detected.lastPaycheckDate,
@@ -1469,6 +1879,7 @@ export interface ZakatHistoryYearEntry {
   hijriDate: string;
   isLocked: boolean;
   isActive: boolean;
+  isUncomputed?: boolean;
   netZakatableWealth: number;
   zakatOwed: number;
   targetTotal: number;
@@ -1497,8 +1908,9 @@ export function computeZakatHistorySummary(
   activeCalc: ZakatCalculationResult
 ): ZakatHistorySummary {
   const entries: ZakatHistoryYearEntry[] = Object.values(store.years).map((yr) => {
-    const isActive = yr.yearId === store.activeYearId;
+    const isActive = yr.yearId === activeCalc.yearId;
     const isLocked = yr.status === 'locked' && Boolean(yr.lockedSnapshot);
+    const isUncomputed = !isActive && !isLocked;
 
     const plannedTotal = yr.distributions.reduce((s, d) => s + Math.max(0, d.amount), 0);
     const distributedTotal = yr.distributions.reduce(
@@ -1519,20 +1931,19 @@ export function computeZakatHistorySummary(
       netZakatableWealth = yr.lockedSnapshot.summary.netZakatableWealth;
       zakatOwed = yr.lockedSnapshot.summary.zakatOwed;
       const base = yr.lockedSnapshot.summary.roundedZakatBase;
-      targetTotal = base > 0 ? base + yr.extraFloat : distributedTotal;
+      const snapFloat =
+        yr.lockedSnapshot.extraFloat !== undefined ? yr.lockedSnapshot.extraFloat : yr.extraFloat;
+      targetTotal = base > 0 ? base + snapFloat : 0;
     } else {
-      // Unlocked non-active year: fall back to planned/distributed figures until opened
-      targetTotal = Math.max(plannedTotal, distributedTotal);
+      // Unlocked non-active year: fall back to planned distributions until opened
+      targetTotal = plannedTotal;
       zakatOwed = targetTotal;
     }
 
-    const remainingToDistribute = Math.max(0, targetTotal - distributedTotal);
+    const rawRemaining = Math.max(0, targetTotal - distributedTotal);
+    const remainingToDistribute = rawRemaining < 0.005 ? 0 : rawRemaining;
     const paidPct =
-      targetTotal > 0
-        ? Math.min(100, Math.round((distributedTotal / targetTotal) * 100))
-        : distributedTotal > 0
-          ? 100
-          : 0;
+      isUncomputed && targetTotal === 0 ? 0 : computeDistributionPct(distributedTotal, targetTotal);
 
     return {
       yearId: yr.yearId,
@@ -1541,6 +1952,7 @@ export function computeZakatHistorySummary(
       hijriDate: formatHijriDate(yr.zakatDate),
       isLocked,
       isActive,
+      isUncomputed,
       netZakatableWealth,
       zakatOwed,
       targetTotal,
@@ -1559,7 +1971,9 @@ export function computeZakatHistorySummary(
 
   const lifetimePaid = entries.reduce((s, e) => s + e.distributedTotal, 0);
   const lifetimeTarget = entries.reduce((s, e) => s + e.targetTotal, 0);
-  const completedYearsCount = entries.filter((e) => e.distributedTotal > 0 && e.remainingToDistribute === 0).length;
+  const completedYearsCount = entries.filter(
+    (e) => !e.isUncomputed && e.distributedTotal > 0 && e.remainingToDistribute === 0
+  ).length;
 
   return {
     entries,
