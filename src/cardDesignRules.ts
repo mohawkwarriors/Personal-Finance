@@ -552,6 +552,32 @@ export const CARD_DESIGN_RULES = {
   },
 
   /**
+   * Credit Card Rewards, Perks & Expiration Reminder Rules (`CardRewardsCards`).
+   * - Single source of truth for semantic urgency tones and default lead windows across
+   *   `spend_rewards_perks`, `spend_rewards_points_roi`, `ov_card_perks_reminders`,
+   *   and sidebar/overview alert badges.
+   */
+  rewards: {
+    urgencyToneTokens: {
+      critical: 'var(--pf-neg)',
+      soon: 'var(--pf-ochre)',
+      match: 'var(--pf-accent)',
+      open: 'var(--pf-ink-sec)',
+      done: 'var(--pf-pos)',
+    },
+    defaultLeadDays: {
+      monthly: 7,
+      quarterly: 14,
+      semiannual: 14,
+      annual: 30,
+      oneTime: 14,
+      renewal: 30,
+    },
+    criticalThresholdDays: 3,
+    subCriticalThresholdDays: 7,
+  },
+
+  /**
    * Hard invariants enforced by automated checks (`check:cards` & `audit:cards`).
    */
   invariants: {

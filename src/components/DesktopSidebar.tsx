@@ -64,6 +64,8 @@ interface DesktopSidebarProps {
   onChangeNavGroups?: (updater: (prev: SidebarNavGroup[]) => SidebarNavGroup[]) => void;
   onResetNavGroups?: () => void;
   tabBalances?: SidebarTabBalanceMap;
+  tabAlertCounts?: Partial<Record<AppTabId, number>>;
+  tabAlertCritical?: Partial<Record<AppTabId, boolean>>;
   showLiveBalances?: boolean;
   collapsed: boolean;
   onToggleCollapsed: () => void;
@@ -129,6 +131,8 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = React.memo(function
   onChangeNavGroups,
   onResetNavGroups,
   tabBalances,
+  tabAlertCounts,
+  tabAlertCritical,
   showLiveBalances = true,
   collapsed,
   onToggleCollapsed,
@@ -562,6 +566,8 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = React.memo(function
                   const isActive = activeTab === id;
                   const isHiddenTab = hiddenSet.has(id);
                   const balanceText = showLiveBalances ? tabBalances?.[id] : undefined;
+                  const alertCount = tabAlertCounts?.[id] || 0;
+                  const isAlertCritical = Boolean(tabAlertCritical?.[id]);
                   const canHide = isHiddenTab || visibleCount > 1;
 
                   if (isEditMode && onToggleTabVisibility) {
@@ -753,13 +759,36 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = React.memo(function
                       <span className="relative z-10 flex items-center gap-2.5 min-w-0">
                         <span
                           className={clsx(
-                            'shrink-0 transition-colors duration-150',
+                            'relative shrink-0 transition-colors duration-150',
                             isActive ? 'text-[var(--pf-accent-ink)]' : 'text-[var(--pf-ink-muted)]'
                           )}
                         >
                           {renderNavTabIcon(id, 'w-[19px] h-[19px]')}
+                          {alertCount > 0 && (
+                            <span
+                              aria-hidden="true"
+                              className={clsx(
+                                'absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full ring-2 ring-[var(--pf-sidebar)]',
+                                collapsed ? 'block' : 'block lg:hidden',
+                                isAlertCritical ? 'bg-[var(--pf-neg)]' : 'bg-[var(--pf-ochre)]'
+                              )}
+                            />
+                          )}
                         </span>
                         {!collapsed && <span className="hidden lg:inline truncate">{label}</span>}
+                        {!collapsed && alertCount > 0 && (
+                          <span
+                            aria-label={`${alertCount} expiring perk reminders`}
+                            className={clsx(
+                              'hidden lg:inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full text-[10.5px] font-semibold tabular-nums leading-none shrink-0',
+                              isAlertCritical
+                                ? 'bg-[var(--pf-neg-bg)] text-[var(--pf-neg-ink)]'
+                                : 'bg-[var(--pf-ochre-bg)] text-[var(--pf-ochre-ink)]'
+                            )}
+                          >
+                            {alertCount > 9 ? '9+' : alertCount}
+                          </span>
+                        )}
                       </span>
 
                       {!collapsed && balanceText && (

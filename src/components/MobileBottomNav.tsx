@@ -21,6 +21,8 @@ interface MobileBottomNavProps {
   activeTab: AppTabId;
   visibleTabs: { id: AppTabId; label: string }[];
   tabBalances?: SidebarTabBalanceMap;
+  tabAlertCounts?: Partial<Record<AppTabId, number>>;
+  tabAlertCritical?: Partial<Record<AppTabId, boolean>>;
   colorMode: 'dark' | 'light';
   onSelectTab: (tab: AppTabId) => void;
 }
@@ -66,6 +68,8 @@ function getShortTabLabel(tab: { id: AppTabId; label: string }): string {
 export const MobileBottomNav: React.FC<MobileBottomNavProps> = React.memo(function MobileBottomNav({
   activeTab,
   visibleTabs,
+  tabAlertCounts,
+  tabAlertCritical,
   onSelectTab,
 }) {
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
@@ -139,6 +143,8 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = React.memo(functi
             {visibleTabs.map((tab) => {
               const active = activeTab === tab.id;
               const shortLabel = getShortTabLabel(tab);
+              const alertCount = tabAlertCounts?.[tab.id] || 0;
+              const isCritical = Boolean(tabAlertCritical?.[tab.id]);
               return (
                 <button
                   key={tab.id}
@@ -147,6 +153,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = React.memo(functi
                   }}
                   type="button"
                   aria-current={active ? 'page' : undefined}
+                  aria-label={alertCount > 0 ? `${shortLabel} (${alertCount} perk alerts)` : shortLabel}
                   onClick={() => onSelectTab(tab.id)}
                   className={clsx(
                     'pf-pressable relative shrink-0 snap-center flex flex-col items-center justify-center gap-1 py-1.5 px-2.5 rounded-[8px] min-w-[76px] min-h-[52px] transition-colors cursor-pointer',
@@ -160,7 +167,22 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = React.memo(functi
                       className="absolute inset-0 rounded-[8px] -z-10 bg-[var(--pf-accent-bg)]"
                     />
                   )}
-                  {getTabIcon(tab.id, 'w-[22px] h-[22px] shrink-0')}
+                  <span className="relative inline-flex items-center justify-center">
+                    {getTabIcon(tab.id, 'w-[22px] h-[22px] shrink-0')}
+                    {alertCount > 0 && (
+                      <span
+                        aria-hidden="true"
+                        className={clsx(
+                          'absolute -top-1 -right-2.5 min-w-[16px] h-[16px] px-1 rounded-full text-[10px] font-semibold leading-none flex items-center justify-center tabular-nums border border-[var(--pf-sidebar)]',
+                          isCritical
+                            ? 'bg-[var(--pf-neg)] text-[var(--pf-on-accent)]'
+                            : 'bg-[var(--pf-ochre)] text-[var(--pf-on-accent)]'
+                        )}
+                      >
+                        {alertCount > 9 ? '9+' : alertCount}
+                      </span>
+                    )}
+                  </span>
                   <span className="text-[12px] leading-tight whitespace-nowrap">{shortLabel}</span>
                 </button>
               );

@@ -46,6 +46,10 @@ export interface CommandPaletteProps {
   onOpenAccountsModal: () => void;
   onOpenCsvImport: () => void;
   onOpenBackupSecurity: () => void;
+  onOpenRewardsPerks?: () => void;
+  onOpenAddRewardCard?: () => void;
+  onOpenLogRedemption?: () => void;
+  onExportRewardsIcs?: () => void;
 }
 
 interface PaletteItem {
@@ -107,6 +111,10 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   onOpenAccountsModal,
   onOpenCsvImport,
   onOpenBackupSecurity,
+  onOpenRewardsPerks,
+  onOpenAddRewardCard,
+  onOpenLogRedemption,
+  onExportRewardsIcs,
 }) => {
   const modalRef = useModalBehavior(isOpen, onClose);
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -126,6 +134,70 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 
   const allItems = useMemo<PaletteItem[]>(() => {
     const actions: PaletteItem[] = [
+      ...(onOpenRewardsPerks
+        ? [
+            {
+              id: 'act-rewards-perks',
+              group: 'Actions' as const,
+              title: 'Manage Credit Card Perks & Reminders',
+              subtitle: 'Review expiring credits, SUB spend trackers, points pools & alerts',
+              keywords: 'credit card rewards perks credits reminders expiring sub points miles',
+              icon: <Sparkles className="w-4 h-4" />,
+              onSelect: () => {
+                onClose();
+                onOpenRewardsPerks();
+              },
+            },
+          ]
+        : []),
+      ...(onOpenAddRewardCard
+        ? [
+            {
+              id: 'act-rewards-add-card',
+              group: 'Actions' as const,
+              title: 'Add Credit Card to Rewards Tracker',
+              subtitle: 'Link a synced card or pick from US card presets',
+              keywords: 'add credit card amex chase capital one citi bilt rewards preset',
+              icon: <Wallet className="w-4 h-4" />,
+              onSelect: () => {
+                onClose();
+                onOpenAddRewardCard();
+              },
+            },
+          ]
+        : []),
+      ...(onOpenLogRedemption
+        ? [
+            {
+              id: 'act-rewards-redemption',
+              group: 'Actions' as const,
+              title: 'Log Points / Miles Redemption',
+              subtitle: 'Calculate realized ¢/pt and deduct from your points pool',
+              keywords: 'redeem redemption points miles cpp cents transfer partner hyatt',
+              icon: <Receipt className="w-4 h-4" />,
+              onSelect: () => {
+                onClose();
+                onOpenLogRedemption();
+              },
+            },
+          ]
+        : []),
+      ...(onExportRewardsIcs
+        ? [
+            {
+              id: 'act-rewards-ics',
+              group: 'Actions' as const,
+              title: 'Export Card Perk Reminders (.ics)',
+              subtitle: 'Download calendar alarms for expiring credits and annual fee renewals',
+              keywords: 'export ics calendar reminders alarms expiring renewal',
+              icon: <Sparkles className="w-4 h-4" />,
+              onSelect: () => {
+                onClose();
+                onExportRewardsIcs();
+              },
+            },
+          ]
+        : []),
       {
         id: 'act-sync',
         group: 'Actions',

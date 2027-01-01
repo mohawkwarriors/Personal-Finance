@@ -94,6 +94,7 @@ export const accountSettingsSchema = z.object({
   sidebarNavGroups: z.array(z.unknown()).max(50).optional().nullable(),
   zakatSettings: z.record(z.string(), z.unknown()).optional().nullable(),
   goalsPlan: z.record(z.string(), z.unknown()).optional().nullable(),
+  cardRewards: z.record(z.string(), z.unknown()).optional().nullable(),
   rentalProperties: z.array(z.unknown()).max(200).optional().nullable(),
   rentalExpenses: z.array(z.unknown()).max(5000).optional().nullable(),
   rentalUpgrades: z.array(z.unknown()).max(5000).optional().nullable(),

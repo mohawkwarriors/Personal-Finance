@@ -306,3 +306,22 @@ describe('CSV / OFX / QFX parser & dedup keys', () => {
     );
   });
 });
+
+describe('accountSettingsSchema cardRewards support', () => {
+  it('accepts cardRewards payload with cards, perks, pools, and reminder prefs', () => {
+    const parsed = accountSettingsSchema.safeParse({
+      cardRewards: {
+        version: 1,
+        cards: [{ id: 'cc_1', nickname: 'Amex Gold', annualFee: 325 }],
+        perks: [],
+        usages: [],
+        pointsPools: [],
+        redemptions: [],
+        updatedAt: Date.now(),
+      },
+    });
+    expect(parsed.success).toBe(true);
+    expect((parsed.data as any)?.cardRewards?.cards?.[0]?.nickname).toBe('Amex Gold');
+  });
+});
+

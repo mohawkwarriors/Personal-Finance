@@ -3677,6 +3677,7 @@ async function loadAccountSettingsPayload() {
           ['sidebar_nav_groups', backupData.sidebarNavGroups],
           ['zakat_settings', backupData.zakatSettings],
           ['goals_plan', backupData.goalsPlan],
+          ['card_rewards_state', backupData.cardRewards],
           ['rental_properties', backupData.rentalProperties],
           ['rental_expenses', backupData.rentalExpenses],
           ['rental_upgrades', backupData.rentalUpgrades],
@@ -3721,6 +3722,7 @@ async function loadAccountSettingsPayload() {
     sidebarNavGroups: safeJsonParse(settingsMap['sidebar_nav_groups'], null),
     zakatSettings: safeJsonParse(settingsMap['zakat_settings'], null),
     goalsPlan: safeJsonParse(settingsMap['goals_plan'], null),
+    cardRewards: safeJsonParse(settingsMap['card_rewards_state'], null),
     rentalProperties: safeJsonParse(settingsMap['rental_properties'], null),
     rentalExpenses: safeJsonParse(settingsMap['rental_expenses'], null),
     rentalUpgrades: safeJsonParse(settingsMap['rental_upgrades'], null),
@@ -3867,6 +3869,7 @@ app.post('/api/account-settings', validateBody(accountSettingsSchema), async (re
       sidebarNavGroups,
       zakatSettings,
       goalsPlan,
+      cardRewards,
       rentalProperties,
       rentalExpenses,
       rentalUpgrades,
@@ -4017,6 +4020,31 @@ app.post('/api/account-settings', validateBody(accountSettingsSchema), async (re
           key: 'goals_plan',
           value: JSON.stringify(goalsPlan),
         }).onConflictDoUpdate({ target: appSettings.key, set: { value: JSON.stringify(goalsPlan) } });
+      }
+
+      if (isPlainObj(cardRewards)) {
+        const incomingRawTs = Number(cardRewards.updatedAt);
+        const incomingTs = Number.isFinite(incomingRawTs) && incomingRawTs > 0 ? incomingRawTs : 0;
+        let existingUpdatedAt = 0;
+        try {
+          const cur = await txDb
+            .select()
+            .from(appSettings)
+            .where(eq(appSettings.key, 'card_rewards_state'))
+            .limit(1);
+          if (cur[0]?.value) {
+            const existingParsed = JSON.parse(cur[0].value);
+            const curTs = Number(existingParsed?.updatedAt);
+            if (Number.isFinite(curTs) && curTs > 0) existingUpdatedAt = curTs;
+          }
+        } catch {}
+
+        if (!(existingUpdatedAt > 0 && incomingTs < existingUpdatedAt)) {
+          await txDb.insert(appSettings).values({
+            key: 'card_rewards_state',
+            value: JSON.stringify(cardRewards),
+          }).onConflictDoUpdate({ target: appSettings.key, set: { value: JSON.stringify(cardRewards) } });
+        }
       }
 
       if (Array.isArray(rentalProperties)) {

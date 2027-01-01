@@ -270,6 +270,19 @@ const DynamicAccountCard = lazyNamed(
   () => import('./dynamicCards/DynamicAccountCard'),
   'DynamicAccountCard'
 );
+const loadCardRewards = () => import('./dynamicCards/CardRewardsCards');
+const SpendRewardsPerksCard = lazyNamed(loadCardRewards, 'SpendRewardsPerksCard');
+const SpendRewardsPointsRoiCard = lazyNamed(loadCardRewards, 'SpendRewardsPointsRoiCard');
+const OverviewRewardsReminderCard = lazyNamed(loadCardRewards, 'OverviewRewardsReminderCard');
+import type { RewardsCardHandlers } from './dynamicCards/CardRewardsCards';
+import type {
+  CardRewardsState,
+  EvaluatedPerk,
+  PerkTxMatchSuggestion,
+  RewardsBadgeCounts,
+  RewardsPortfolioSummary,
+} from '../types/rewards';
+import type { DetectedCardSuggestion } from '../lib/rewardsEngine';
 import { RentalProperty, MaintenanceExpense, PropertyUpgrade } from '../types/rental';
 import { loadRentalProperties, calculateRentalMetrics } from '../lib/rentalStorage';
 import type {
@@ -430,6 +443,16 @@ export interface CardRenderProps {
   onOpenEditGoalModal?: (goal: FinancialGoal) => void;
   onOpenGoalsAssumptionsModal?: (initialTab?: AssumptionsModalTab) => void;
   onLoadSampleGoalsPlan?: () => void;
+  // Credit Card Rewards & Perks props
+  rewardsBundle?: {
+    state: CardRewardsState;
+    evaluatedPerks: EvaluatedPerk[];
+    matchSuggestions: PerkTxMatchSuggestion[];
+    summary: RewardsPortfolioSummary;
+    badgeCounts: RewardsBadgeCounts;
+    detectedAccounts: DetectedCardSuggestion[];
+    handlers: RewardsCardHandlers;
+  };
 }
 
 /**
@@ -1999,6 +2022,48 @@ export function renderCardComponent(
           transactions={props.transactions}
           accounts={props.accounts}
           classifications={classifications}
+        />
+      );
+    }
+
+    case 'spend_rewards_perks': {
+      if (!props.rewardsBundle) return null;
+      return (
+        <SpendRewardsPerksCard
+          key="spend_rewards_perks"
+          cardHeight={cardHeight}
+          cardWidth={cardWidth}
+          layoutDensity={props.layoutDensity}
+          title={props.customTitles?.spend_rewards_perks || 'Card Perks & Reminders'}
+          {...props.rewardsBundle}
+        />
+      );
+    }
+
+    case 'spend_rewards_points_roi': {
+      if (!props.rewardsBundle) return null;
+      return (
+        <SpendRewardsPointsRoiCard
+          key="spend_rewards_points_roi"
+          cardHeight={cardHeight}
+          cardWidth={cardWidth}
+          layoutDensity={props.layoutDensity}
+          title={props.customTitles?.spend_rewards_points_roi || 'Rewards Value & Fee ROI'}
+          {...props.rewardsBundle}
+        />
+      );
+    }
+
+    case 'ov_card_perks_reminders': {
+      if (!props.rewardsBundle) return null;
+      return (
+        <OverviewRewardsReminderCard
+          key="ov_card_perks_reminders"
+          cardHeight={cardHeight}
+          cardWidth={cardWidth}
+          layoutDensity={props.layoutDensity}
+          title={props.customTitles?.ov_card_perks_reminders || 'Card Perks & Reminders'}
+          {...props.rewardsBundle}
         />
       );
     }

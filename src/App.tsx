@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef, useTransition, useDeferredValue, startTransition, Suspense, lazy } from 'react';
 import { flushSync } from 'react-dom';
 import { MotionConfig, AnimatePresence, motion } from 'framer-motion';
-import { ShieldCheck, Layers, Sliders, Settings, RefreshCw, Download, Sparkles, Eye, EyeOff, AlertTriangle } from 'lucide-react';
+import { ShieldCheck, Layers, Sliders, Settings, RefreshCw, Download, Sparkles, Eye, EyeOff, AlertTriangle, X } from 'lucide-react';
 import clsx from 'clsx';
 import { format, formatDistanceToNow } from 'date-fns';
 import {
@@ -131,6 +131,52 @@ import {
   runGoalsSimulation,
   runScenarioComparison,
 } from './lib/goalsEngine';
+import type {
+  CardBenefitPerk,
+  CardRewardsState,
+  EvaluatedPerk,
+  PerkKind,
+  PerkTxMatchSuggestion,
+  PerkUsageRecord,
+  RewardPointsPool,
+  RewardRedemptionRecord,
+  RewardsReminderPrefs,
+  TrackedRewardCard,
+} from './types/rewards';
+import type { RewardsDirectoryTab } from './components/modals/CardRewardsModals';
+import {
+  createSampleCardRewardsState,
+  loadCardRewardsState,
+  saveCardRewardsState,
+  syncCardRewardsFromServer,
+} from './lib/rewardsStorage';
+import {
+  addDaysLocal,
+  buildCardsFromDetectedSuggestions,
+  computeRewardsBadgeCounts,
+  computeRewardsPortfolioSummary,
+  detectUnlinkedCreditCardAccounts,
+  evaluateAllPerks,
+  getLocalTodayKey,
+  matchPerkTransactions,
+  type DetectedCardSuggestion,
+} from './lib/rewardsEngine';
+import { downloadPerksIcsFile, generatePerksIcsCalendar } from './lib/rewardsIcs';
+const AllPerksDirectoryModal = lazy(() =>
+  import('./components/modals/CardRewardsModals').then((m) => ({ default: m.AllPerksDirectoryModal }))
+);
+const CardEditorModal = lazy(() =>
+  import('./components/modals/CardRewardsModals').then((m) => ({ default: m.CardEditorModal }))
+);
+const PerkEditorModal = lazy(() =>
+  import('./components/modals/CardRewardsModals').then((m) => ({ default: m.PerkEditorModal }))
+);
+const LogPerkUsageModal = lazy(() =>
+  import('./components/modals/CardRewardsModals').then((m) => ({ default: m.LogPerkUsageModal }))
+);
+const RedemptionLogModal = lazy(() =>
+  import('./components/modals/CardRewardsModals').then((m) => ({ default: m.RedemptionLogModal }))
+);
 import {
   SidebarNavGroup,
   cloneDefaultSidebarNavGroups,
@@ -1359,6 +1405,33 @@ export default function App() {
     setIsAssumptionsModalOpen(true);
   }, []);
 
+  // Credit Card Rewards, Perks & Reminders State & Modal Controls
+  const [cardRewards, setCardRewards] = useState<CardRewardsState>(() => loadCardRewardsState());
+  const cardRewardsRef = useRef<CardRewardsState>(cardRewards);
+  cardRewardsRef.current = cardRewards;
+  const [isRewardsDirOpen, setIsRewardsDirOpen] = useState(false);
+  const [hasOpenedRewardsDir, setHasOpenedRewardsDir] = useState(false);
+  const [rewardsDirTab, setRewardsDirTab] = useState<RewardsDirectoryTab>('perks');
+  const [isRewardCardModalOpen, setIsRewardCardModalOpen] = useState(false);
+  const [hasOpenedRewardCardModal, setHasOpenedRewardCardModal] = useState(false);
+  const [editingRewardCard, setEditingRewardCard] = useState<TrackedRewardCard | null>(null);
+  const [isPerkModalOpen, setIsPerkModalOpen] = useState(false);
+  const [hasOpenedPerkModal, setHasOpenedPerkModal] = useState(false);
+  const [editingPerk, setEditingPerk] = useState<CardBenefitPerk | null>(null);
+  const [perkModalDefaultCardId, setPerkModalDefaultCardId] = useState<string | undefined>(undefined);
+  const [perkModalDefaultKind, setPerkModalDefaultKind] = useState<PerkKind>('credit');
+  const [logUsageTarget, setLogUsageTarget] = useState<EvaluatedPerk | null>(null);
+  const [isRedemptionModalOpen, setIsRedemptionModalOpen] = useState(false);
+  const [hasOpenedRedemptionModal, setHasOpenedRedemptionModal] = useState(false);
+  const [redemptionDefaultPoolId, setRedemptionDefaultPoolId] = useState<string | undefined>(undefined);
+
+  const commitCardRewards = useCallback((updater: (prev: CardRewardsState) => CardRewardsState) => {
+    const next = saveCardRewardsState(updater(cardRewardsRef.current));
+    cardRewardsRef.current = next;
+    setCardRewards(next);
+    return next;
+  }, []);
+
   const handleAddRentalProperty = useCallback((newProperty: RentalProperty) => {
     const updatedList = [newProperty, ...rentalPropertiesRef.current];
     saveRentalProperties(updatedList);
@@ -1718,6 +1791,17 @@ export default function App() {
       if (shouldPushLocal) {
         needsServerPush = true;
         pushPayload.goalsPlan = syncedPlan;
+      }
+    }
+
+    // Sync Credit Card Rewards & Perks (timestamp-safe so fresh local edits are never clobbered)
+    {
+      const { state: syncedRewards, shouldPushLocal } = syncCardRewardsFromServer(data.cardRewards);
+      cardRewardsRef.current = syncedRewards;
+      setCardRewards(syncedRewards);
+      if (shouldPushLocal) {
+        needsServerPush = true;
+        pushPayload.cardRewards = syncedRewards;
       }
     }
 
@@ -3091,6 +3175,458 @@ export default function App() {
     pushToast('Loaded editable example plan', 'info');
   }, [liveGoalsBaseline, pushToast]);
 
+  // --- Credit Card Rewards, Perks & Reminders Memoized Engine ---
+  const rewardsTodayKey = useMemo(() => getLocalTodayKey(), []);
+  const syncedCreditAccounts = useMemo(
+    () => enrichedAccounts.filter((a) => getAccountCategory(a, classifications) === 'credit_card'),
+    [enrichedAccounts, classifications]
+  );
+  const rewardsEvaluatedPerks = useMemo(
+    () => evaluateAllPerks(cardRewards, effectiveTransactions, rewardsTodayKey),
+    [cardRewards, effectiveTransactions, rewardsTodayKey]
+  );
+  const rewardsMatchSuggestions = useMemo(
+    () =>
+      matchPerkTransactions(
+        rewardsEvaluatedPerks,
+        effectiveTransactions,
+        cardRewards.usages,
+        cardRewards.dismissedTxMatchIds
+      ),
+    [rewardsEvaluatedPerks, effectiveTransactions, cardRewards.usages, cardRewards.dismissedTxMatchIds]
+  );
+  const rewardsSummary = useMemo(
+    () => computeRewardsPortfolioSummary(cardRewards, rewardsEvaluatedPerks, rewardsTodayKey),
+    [cardRewards, rewardsEvaluatedPerks, rewardsTodayKey]
+  );
+  const rewardsBadgeCounts = useMemo(
+    () =>
+      computeRewardsBadgeCounts(
+        rewardsEvaluatedPerks,
+        rewardsSummary,
+        rewardsMatchSuggestions,
+        cardRewards.reminderPrefs,
+        rewardsTodayKey
+      ),
+    [rewardsEvaluatedPerks, rewardsSummary, rewardsMatchSuggestions, cardRewards.reminderPrefs, rewardsTodayKey]
+  );
+  const detectedCreditAccounts = useMemo(
+    () => detectUnlinkedCreditCardAccounts(enrichedAccounts, cardRewards.cards, classifications, ownership),
+    [enrichedAccounts, cardRewards.cards, classifications, ownership]
+  );
+
+  const handleOpenRewardsDirectory = useCallback((tab: RewardsDirectoryTab = 'perks') => {
+    setRewardsDirTab(tab);
+    setHasOpenedRewardsDir(true);
+    setIsRewardsDirOpen(true);
+  }, []);
+
+  const handleOpenAddRewardCard = useCallback(() => {
+    setEditingRewardCard(null);
+    setHasOpenedRewardCardModal(true);
+    setIsRewardCardModalOpen(true);
+  }, []);
+
+  const handleOpenEditRewardCard = useCallback((card: TrackedRewardCard) => {
+    setEditingRewardCard(card);
+    setHasOpenedRewardCardModal(true);
+    setIsRewardCardModalOpen(true);
+  }, []);
+
+  const handleOpenAddPerkModal = useCallback((defaultCardId?: string, defaultKind: PerkKind = 'credit') => {
+    setEditingPerk(null);
+    setPerkModalDefaultCardId(defaultCardId);
+    setPerkModalDefaultKind(defaultKind);
+    setHasOpenedPerkModal(true);
+    setIsPerkModalOpen(true);
+  }, []);
+
+  const handleOpenEditPerkModal = useCallback((perk: CardBenefitPerk) => {
+    setEditingPerk(perk);
+    setHasOpenedPerkModal(true);
+    setIsPerkModalOpen(true);
+  }, []);
+
+  const handleOpenRedemptionModal = useCallback((poolId?: string) => {
+    setRedemptionDefaultPoolId(poolId);
+    setHasOpenedRedemptionModal(true);
+    setIsRedemptionModalOpen(true);
+  }, []);
+
+  const handleQuickMarkUsed = useCallback(
+    (item: EvaluatedPerk) => {
+      const amountUsed = item.perk.isMonetary
+        ? item.amountRemaining > 0
+          ? item.amountRemaining
+          : item.perk.valueAmount
+        : 1;
+      const usage: PerkUsageRecord = {
+        id: `usage_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+        perkId: item.perk.id,
+        cardId: item.card.id,
+        periodKey: item.window.periodKey,
+        amountUsed,
+        date: rewardsTodayKey,
+        source: 'manual',
+        createdAt: Date.now(),
+      };
+      commitCardRewards((prev) => ({
+        ...prev,
+        usages: [usage, ...prev.usages],
+      }));
+      pushToast(`Marked "${item.perk.title}" used`, 'success');
+    },
+    [commitCardRewards, pushToast, rewardsTodayKey]
+  );
+
+  const handleConfirmTxMatch = useCallback(
+    (s: PerkTxMatchSuggestion) => {
+      const usage: PerkUsageRecord = {
+        id: `usage_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+        perkId: s.perkId,
+        cardId: s.cardId,
+        periodKey: s.periodKey,
+        amountUsed: s.suggestedAmount,
+        date: s.txDate,
+        source: 'tx_match',
+        transactionId: s.transactionId,
+        note: s.txDescription.slice(0, 120),
+        createdAt: Date.now(),
+      };
+      commitCardRewards((prev) => ({
+        ...prev,
+        usages: [usage, ...prev.usages],
+      }));
+      pushToast(`Confirmed $${s.suggestedAmount.toFixed(2)} perk credit match`, 'success');
+    },
+    [commitCardRewards, pushToast]
+  );
+
+  const handleConfirmAllHighMatches = useCallback(() => {
+    const high = rewardsMatchSuggestions.filter((s) => s.confidence === 'high');
+    if (high.length === 0) return;
+    const now = Date.now();
+    const newUsages: PerkUsageRecord[] = high.map((s, idx) => ({
+      id: `usage_${now.toString(36)}_${idx}`,
+      perkId: s.perkId,
+      cardId: s.cardId,
+      periodKey: s.periodKey,
+      amountUsed: s.suggestedAmount,
+      date: s.txDate,
+      source: 'tx_match',
+      transactionId: s.transactionId,
+      note: s.txDescription.slice(0, 120),
+      createdAt: now,
+    }));
+    commitCardRewards((prev) => ({
+      ...prev,
+      usages: [...newUsages, ...prev.usages],
+    }));
+    pushToast(`Confirmed ${newUsages.length} matched credits`, 'success');
+  }, [commitCardRewards, pushToast, rewardsMatchSuggestions]);
+
+  const handleDismissTxMatch = useCallback(
+    (matchKey: string) => {
+      commitCardRewards((prev) => ({
+        ...prev,
+        dismissedTxMatchIds: Array.from(new Set([...prev.dismissedTxMatchIds, matchKey])),
+      }));
+    },
+    [commitCardRewards]
+  );
+
+  const handleSnoozePerk = useCallback(
+    (perkId: string, periodKey: string, days: number) => {
+      const snoozedUntil = addDaysLocal(rewardsTodayKey, days);
+      commitCardRewards((prev) => ({
+        ...prev,
+        snoozes: {
+          ...prev.snoozes,
+          [perkId]: { periodKey, snoozedUntil },
+        },
+      }));
+      pushToast(`Snoozed reminder until ${snoozedUntil}`, 'info');
+    },
+    [commitCardRewards, pushToast, rewardsTodayKey]
+  );
+
+  const handleClearSnooze = useCallback(
+    (perkId: string) => {
+      commitCardRewards((prev) => {
+        const next = { ...prev.snoozes };
+        delete next[perkId];
+        return { ...prev, snoozes: next };
+      });
+    },
+    [commitCardRewards]
+  );
+
+  const handleSaveRewardCard = useCallback(
+    (card: TrackedRewardCard, newPerks: CardBenefitPerk[], newPool: RewardPointsPool | null) => {
+      commitCardRewards((prev) => {
+        const exists = prev.cards.some((c) => c.id === card.id);
+        return {
+          ...prev,
+          cards: exists ? prev.cards.map((c) => (c.id === card.id ? card : c)) : [card, ...prev.cards],
+          perks: newPerks.length > 0 ? [...prev.perks, ...newPerks] : prev.perks,
+          pointsPools: newPool ? [...prev.pointsPools, newPool] : prev.pointsPools,
+        };
+      });
+      pushToast(`Saved ${card.nickname}`, 'success');
+    },
+    [commitCardRewards, pushToast]
+  );
+
+  const handleDeleteRewardCard = useCallback(
+    (cardId: string) => {
+      commitCardRewards((prev) => ({
+        ...prev,
+        cards: prev.cards.filter((c) => c.id !== cardId),
+        perks: prev.perks.filter((p) => p.cardId !== cardId),
+        usages: prev.usages.filter((u) => u.cardId !== cardId),
+      }));
+      pushToast('Removed card and its perks', 'info');
+    },
+    [commitCardRewards, pushToast]
+  );
+
+  const handleToggleCardActive = useCallback(
+    (cardId: string) => {
+      commitCardRewards((prev) => ({
+        ...prev,
+        cards: prev.cards.map((c) => (c.id === cardId ? { ...c, active: !c.active } : c)),
+      }));
+    },
+    [commitCardRewards]
+  );
+
+  const handleSavePerk = useCallback(
+    (perk: CardBenefitPerk) => {
+      commitCardRewards((prev) => {
+        const exists = prev.perks.some((p) => p.id === perk.id);
+        return {
+          ...prev,
+          perks: exists ? prev.perks.map((p) => (p.id === perk.id ? perk : p)) : [...prev.perks, perk],
+        };
+      });
+      pushToast(`Saved "${perk.title}"`, 'success');
+    },
+    [commitCardRewards, pushToast]
+  );
+
+  const handleDeletePerk = useCallback(
+    (perkId: string) => {
+      commitCardRewards((prev) => ({
+        ...prev,
+        perks: prev.perks.filter((p) => p.id !== perkId),
+        usages: prev.usages.filter((u) => u.perkId !== perkId),
+      }));
+      pushToast('Deleted perk', 'info');
+    },
+    [commitCardRewards, pushToast]
+  );
+
+  const handleTogglePerkEnabled = useCallback(
+    (perkId: string) => {
+      commitCardRewards((prev) => ({
+        ...prev,
+        perks: prev.perks.map((p) => (p.id === perkId ? { ...p, enabled: !p.enabled } : p)),
+      }));
+    },
+    [commitCardRewards]
+  );
+
+  const handleLogPerkUsage = useCallback(
+    (usage: PerkUsageRecord) => {
+      commitCardRewards((prev) => ({
+        ...prev,
+        usages: [usage, ...prev.usages],
+      }));
+      pushToast('Logged perk usage', 'success');
+    },
+    [commitCardRewards, pushToast]
+  );
+
+  const handleDeletePerkUsage = useCallback(
+    (usageId: string) => {
+      commitCardRewards((prev) => ({
+        ...prev,
+        usages: prev.usages.filter((u) => u.id !== usageId),
+      }));
+      setLogUsageTarget(null);
+      pushToast('Removed usage entry', 'info');
+    },
+    [commitCardRewards, pushToast]
+  );
+
+  const handleSaveRedemption = useCallback(
+    (rec: RewardRedemptionRecord, deductFromPool: boolean) => {
+      commitCardRewards((prev) => ({
+        ...prev,
+        redemptions: [rec, ...prev.redemptions],
+        pointsPools: deductFromPool
+          ? prev.pointsPools.map((p) =>
+              p.id === rec.poolId
+                ? { ...p, balancePoints: Math.max(0, p.balancePoints - rec.pointsSpent), updatedAt: Date.now() }
+                : p
+            )
+          : prev.pointsPools,
+      }));
+      pushToast('Logged redemption', 'success');
+    },
+    [commitCardRewards, pushToast]
+  );
+
+  const handleDeleteRedemption = useCallback(
+    (redemptionId: string) => {
+      commitCardRewards((prev) => ({
+        ...prev,
+        redemptions: prev.redemptions.filter((r) => r.id !== redemptionId),
+      }));
+      pushToast('Deleted redemption', 'info');
+    },
+    [commitCardRewards, pushToast]
+  );
+
+  const handleSavePool = useCallback(
+    (pool: RewardPointsPool) => {
+      commitCardRewards((prev) => {
+        const exists = prev.pointsPools.some((p) => p.id === pool.id);
+        return {
+          ...prev,
+          pointsPools: exists ? prev.pointsPools.map((p) => (p.id === pool.id ? pool : p)) : [...prev.pointsPools, pool],
+        };
+      });
+    },
+    [commitCardRewards]
+  );
+
+  const handleDeletePool = useCallback(
+    (poolId: string) => {
+      commitCardRewards((prev) => ({
+        ...prev,
+        pointsPools: prev.pointsPools.filter((p) => p.id !== poolId),
+        cards: prev.cards.map((c) => (c.pointsPoolId === poolId ? { ...c, pointsPoolId: null } : c)),
+      }));
+    },
+    [commitCardRewards]
+  );
+
+  const handleSaveReminderPrefs = useCallback(
+    (prefs: RewardsReminderPrefs) => {
+      commitCardRewards((prev) => ({ ...prev, reminderPrefs: prefs }));
+      pushToast('Saved reminder preferences', 'success');
+    },
+    [commitCardRewards, pushToast]
+  );
+
+  const handleDismissCriticalBanner = useCallback(() => {
+    commitCardRewards((prev) => ({
+      ...prev,
+      reminderPrefs: { ...prev.reminderPrefs, dismissedBannerDate: rewardsTodayKey },
+    }));
+  }, [commitCardRewards, rewardsTodayKey]);
+
+  const handleLoadSampleCards = useCallback(() => {
+    const sample = createSampleCardRewardsState(rewardsTodayKey);
+    const saved = saveCardRewardsState(sample);
+    cardRewardsRef.current = saved;
+    setCardRewards(saved);
+    pushToast('Loaded sample credit cards & perks', 'info');
+  }, [pushToast, rewardsTodayKey]);
+
+  const handleAutoImportDetectedCards = useCallback(
+    (suggestions: DetectedCardSuggestion[]) => {
+      if (suggestions.length === 0) return;
+      commitCardRewards((prev) => {
+        const built = buildCardsFromDetectedSuggestions(suggestions, prev.pointsPools);
+        return {
+          ...prev,
+          cards: [...prev.cards, ...built.cards],
+          perks: [...prev.perks, ...built.perks],
+          pointsPools: [...prev.pointsPools, ...built.newPools],
+        };
+      });
+      pushToast(`Added ${suggestions.length} detected ${suggestions.length === 1 ? 'card' : 'cards'}`, 'success');
+    },
+    [commitCardRewards, pushToast]
+  );
+
+  const handleExportRewardsIcs = useCallback(() => {
+    const ics = generatePerksIcsCalendar(rewardsEvaluatedPerks, rewardsSummary, rewardsTodayKey);
+    downloadPerksIcsFile(ics);
+    pushToast('Downloaded credit-card-perks-reminders.ics', 'success');
+  }, [pushToast, rewardsEvaluatedPerks, rewardsSummary, rewardsTodayKey]);
+
+  const handleJumpToSpendingPerks = useCallback(() => {
+    handleSelectTab('spending');
+    window.setTimeout(() => {
+      const el = document.querySelector('[data-card-id="spend_rewards_perks"]');
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 180);
+  }, [handleSelectTab]);
+
+  const rewardsBundle = useMemo(
+    () => ({
+      state: cardRewards,
+      evaluatedPerks: rewardsEvaluatedPerks,
+      matchSuggestions: rewardsMatchSuggestions,
+      summary: rewardsSummary,
+      badgeCounts: rewardsBadgeCounts,
+      detectedAccounts: detectedCreditAccounts,
+      handlers: {
+        onQuickMarkUsed: handleQuickMarkUsed,
+        onConfirmTxMatch: handleConfirmTxMatch,
+        onDismissTxMatch: handleDismissTxMatch,
+        onSnoozePerk: handleSnoozePerk,
+        onClearSnooze: handleClearSnooze,
+        onOpenLogUsage: (item: EvaluatedPerk) => setLogUsageTarget(item),
+        onOpenEditPerk: (item: EvaluatedPerk) => handleOpenEditPerkModal(item.perk),
+        onOpenAddCard: handleOpenAddRewardCard,
+        onOpenEditCard: handleOpenEditRewardCard,
+        onOpenAllPerksModal: handleOpenRewardsDirectory,
+        onOpenRedemptionModal: handleOpenRedemptionModal,
+        onLoadSampleCards: handleLoadSampleCards,
+        onAutoImportDetected: handleAutoImportDetectedCards,
+        onExportIcs: handleExportRewardsIcs,
+        onJumpToSpendingPerks: handleJumpToSpendingPerks,
+        onUpdatePool: handleSavePool,
+      },
+    }),
+    [
+      cardRewards,
+      rewardsEvaluatedPerks,
+      rewardsMatchSuggestions,
+      rewardsSummary,
+      rewardsBadgeCounts,
+      detectedCreditAccounts,
+      handleQuickMarkUsed,
+      handleConfirmTxMatch,
+      handleDismissTxMatch,
+      handleSnoozePerk,
+      handleClearSnooze,
+      handleOpenEditPerkModal,
+      handleOpenAddRewardCard,
+      handleOpenEditRewardCard,
+      handleOpenRewardsDirectory,
+      handleOpenRedemptionModal,
+      handleLoadSampleCards,
+      handleAutoImportDetectedCards,
+      handleExportRewardsIcs,
+      handleJumpToSpendingPerks,
+      handleSavePool,
+    ]
+  );
+
+  const sidebarTabAlertCounts = useMemo(
+    () => (rewardsBadgeCounts.sidebarBadgeCount > 0 ? { spending: rewardsBadgeCounts.sidebarBadgeCount } : undefined),
+    [rewardsBadgeCounts.sidebarBadgeCount]
+  );
+  const sidebarTabAlertCritical = useMemo(
+    () => (rewardsBadgeCounts.criticalCount > 0 ? { spending: true } : undefined),
+    [rewardsBadgeCounts.criticalCount]
+  );
+
   const cardRenderProps = useMemo<CardRenderProps & { ownerProfiles?: OwnerProfiles }>(
     () => ({
       THEME,
@@ -3204,6 +3740,7 @@ export default function App() {
       onOpenEditGoalModal: handleOpenEditGoalModal,
       onOpenGoalsAssumptionsModal: handleOpenGoalsAssumptionsModal,
       onLoadSampleGoalsPlan: handleLoadSampleGoalsPlan,
+      rewardsBundle,
     }),
     [
       THEME,
@@ -3290,6 +3827,7 @@ export default function App() {
       handleOpenEditGoalModal,
       handleOpenGoalsAssumptionsModal,
       handleLoadSampleGoalsPlan,
+      rewardsBundle,
     ]
   );
 
@@ -3411,6 +3949,8 @@ export default function App() {
         onChangeNavGroups={handleChangeNavGroups}
         onResetNavGroups={handleResetNavGroups}
         tabBalances={sidebarTabBalances}
+        tabAlertCounts={sidebarTabAlertCounts}
+        tabAlertCritical={sidebarTabAlertCritical}
         showLiveBalances={true}
         collapsed={sidebarCollapsed}
         onToggleCollapsed={handleToggleSidebarCollapsed}
@@ -3667,6 +4207,57 @@ export default function App() {
             />
           )}
 
+          {/* Thin Dismissible Critical Expiring Card Perks Strip (Overview & Spending only, <= 3d left) */}
+          {!isBootstrapping &&
+            rewardsBadgeCounts.hasCriticalStrip &&
+            (displayTab === 'overview' || displayTab === 'spending') && (
+              <div
+                role="status"
+                data-rewards-critical-strip="true"
+                className="mb-3.5 px-3.5 py-2 rounded-[var(--pf-radius-sm)] bg-[var(--pf-neg-bg)] border border-[var(--pf-neg)]/30 text-xs flex flex-wrap items-center justify-between gap-2"
+              >
+                <div className="flex items-center gap-2 min-w-0 flex-1">
+                  <span className="w-2 h-2 rounded-full bg-[var(--pf-neg)] shrink-0" aria-hidden="true" />
+                  <span className="text-[var(--pf-neg-ink)] font-semibold shrink-0">
+                    {rewardsBadgeCounts.criticalCount} card {rewardsBadgeCounts.criticalCount === 1 ? 'perk' : 'perks'} expiring soon
+                    {rewardsSummary.totalCriticalValue > 0 ? ` ($${Math.round(rewardsSummary.totalCriticalValue).toLocaleString()})` : ''}
+                  </span>
+                  <span className="hidden sm:inline text-[var(--pf-ink-sec)] truncate">
+                    {rewardsEvaluatedPerks
+                      .filter((e) => e.urgency === 'critical')
+                      .slice(0, 2)
+                      .map((e) => `${e.card.nickname}: ${e.perk.title}`)
+                      .join(' · ')}
+                  </span>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={
+                      displayTab === 'spending'
+                        ? () => {
+                            const el = document.querySelector('[data-card-id="spend_rewards_perks"]');
+                            if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                            else handleOpenRewardsDirectory('perks');
+                          }
+                        : handleJumpToSpendingPerks
+                    }
+                    className="pf-pressable text-[var(--pf-accent-ink)] font-semibold hover:underline cursor-pointer whitespace-nowrap"
+                  >
+                    Review Perks →
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleDismissCriticalBanner}
+                    aria-label="Dismiss expiring perks reminder for today"
+                    className="p-0.5 text-[var(--pf-ink-muted)] hover:text-[var(--pf-ink)] cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            )}
+
           {/* Lazy-Mounted Keep-Alive LRU Tab Host (gated on first-visit bootstrap for CLS = 0.000) */}
           <div className="relative">
             {isBootstrapping ? (
@@ -3789,6 +4380,10 @@ export default function App() {
             onOpenAccountsModal={handleOpenSimpleFinModal}
             onOpenCsvImport={openCsvImport}
             onOpenBackupSecurity={openBackupSecurity}
+            onOpenRewardsPerks={() => handleOpenRewardsDirectory('perks')}
+            onOpenAddRewardCard={handleOpenAddRewardCard}
+            onOpenLogRedemption={() => handleOpenRedemptionModal()}
+            onExportRewardsIcs={handleExportRewardsIcs}
           />
         </Suspense>
       )}
@@ -3873,6 +4468,93 @@ export default function App() {
         </Suspense>
       )}
 
+      {/* Credit Card Rewards & Perks Modals (deferred until first open) */}
+      {hasOpenedRewardsDir && (
+        <Suspense fallback={null}>
+          <AllPerksDirectoryModal
+            isOpen={isRewardsDirOpen}
+            initialTab={rewardsDirTab}
+            onClose={() => setIsRewardsDirOpen(false)}
+            state={cardRewards}
+            evaluatedPerks={rewardsEvaluatedPerks}
+            matchSuggestions={rewardsMatchSuggestions}
+            summary={rewardsSummary}
+            detectedAccounts={detectedCreditAccounts}
+            onQuickMarkUsed={handleQuickMarkUsed}
+            onConfirmTxMatch={handleConfirmTxMatch}
+            onConfirmAllHighMatches={handleConfirmAllHighMatches}
+            onDismissTxMatch={handleDismissTxMatch}
+            onOpenLogUsage={(item) => setLogUsageTarget(item)}
+            onOpenAddCard={handleOpenAddRewardCard}
+            onOpenEditCard={handleOpenEditRewardCard}
+            onToggleCardActive={handleToggleCardActive}
+            onOpenAddPerk={handleOpenAddPerkModal}
+            onOpenEditPerk={handleOpenEditPerkModal}
+            onTogglePerkEnabled={handleTogglePerkEnabled}
+            onOpenRedemptionModal={handleOpenRedemptionModal}
+            onDeleteRedemption={handleDeleteRedemption}
+            onSavePool={handleSavePool}
+            onDeletePool={handleDeletePool}
+            onSaveReminderPrefs={handleSaveReminderPrefs}
+            onAutoImportDetected={handleAutoImportDetectedCards}
+            onLoadSampleCards={handleLoadSampleCards}
+            onExportIcs={handleExportRewardsIcs}
+          />
+        </Suspense>
+      )}
+
+      {hasOpenedRewardCardModal && (
+        <Suspense fallback={null}>
+          <CardEditorModal
+            isOpen={isRewardCardModalOpen}
+            editingCard={editingRewardCard}
+            syncedCreditAccounts={syncedCreditAccounts}
+            existingPools={cardRewards.pointsPools}
+            onSaveCard={handleSaveRewardCard}
+            onDeleteCard={handleDeleteRewardCard}
+            onClose={() => setIsRewardCardModalOpen(false)}
+          />
+        </Suspense>
+      )}
+
+      {hasOpenedPerkModal && (
+        <Suspense fallback={null}>
+          <PerkEditorModal
+            isOpen={isPerkModalOpen}
+            editingPerk={editingPerk}
+            defaultCardId={perkModalDefaultCardId}
+            defaultKind={perkModalDefaultKind}
+            cards={cardRewards.cards}
+            onSavePerk={handleSavePerk}
+            onDeletePerk={handleDeletePerk}
+            onClose={() => setIsPerkModalOpen(false)}
+          />
+        </Suspense>
+      )}
+
+      {logUsageTarget && (
+        <Suspense fallback={null}>
+          <LogPerkUsageModal
+            item={logUsageTarget}
+            onLogUsage={handleLogPerkUsage}
+            onDeleteUsage={handleDeletePerkUsage}
+            onClose={() => setLogUsageTarget(null)}
+          />
+        </Suspense>
+      )}
+
+      {hasOpenedRedemptionModal && (
+        <Suspense fallback={null}>
+          <RedemptionLogModal
+            isOpen={isRedemptionModalOpen}
+            defaultPoolId={redemptionDefaultPoolId}
+            pools={cardRewards.pointsPools}
+            onSaveRedemption={handleSaveRedemption}
+            onClose={() => setIsRedemptionModalOpen(false)}
+          />
+        </Suspense>
+      )}
+
       {/* Non-intrusive GitHub Update Pill (only visible when an update is ready or rebuilding) */}
       <AnimatePresence>
         {(systemUpdateState?.updateAvailable || isWaitingUpdateReconnect) && (
@@ -3925,6 +4607,8 @@ export default function App() {
           activeTab={displayTab}
           visibleTabs={visibleTabs}
           tabBalances={sidebarTabBalances}
+          tabAlertCounts={sidebarTabAlertCounts}
+          tabAlertCritical={sidebarTabAlertCritical}
           colorMode={colorMode}
           onSelectTab={handleSelectTab}
         />
