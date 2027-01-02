@@ -37,29 +37,31 @@ export function getLocalTodayKey(now: Date = new Date()): string {
 
 export function parseLocalDateKey(iso?: string | null): SimpleDateParts | null {
   if (!iso || typeof iso !== 'string') return null;
-  const m = iso.trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
+  const m = iso.trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
   if (!m) return null;
   const y = Number(m[1]);
   const mo = Number(m[2]);
   const d = Number(m[3]);
-  if (mo < 1 || mo > 12 || d < 1 || d > 31) return null;
+  if (y < 1970 || y > 2199 || mo < 1 || mo > 12 || d < 1) return null;
+  if (d > lastDayOfMonth(y, mo)) return null;
   return { y, m: mo, d };
 }
 
 export function parseMonthDay(input?: string | null): { m: number; d: number } | null {
   if (!input || typeof input !== 'string') return null;
   const s = input.trim();
-  const full = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  const full = s.match(/^(\d{4})-(\d{2})-(\d{2})$/);
   if (full) {
-    const m = Number(full[2]);
-    const d = Number(full[3]);
-    if (m >= 1 && m <= 12 && d >= 1 && d <= 31) return { m, d };
+    const p = parseLocalDateKey(s);
+    if (p) return { m: p.m, d: p.d };
+    return null;
   }
   const md = s.match(/^(\d{1,2})[-/](\d{1,2})$/);
   if (md) {
     const m = Number(md[1]);
     const d = Number(md[2]);
-    if (m >= 1 && m <= 12 && d >= 1 && d <= 31) return { m, d };
+    // Validate against leap year 2024 so 02-29 remains valid
+    if (m >= 1 && m <= 12 && d >= 1 && d <= lastDayOfMonth(2024, m)) return { m, d };
   }
   return null;
 }
@@ -145,16 +147,71 @@ export function getEffectiveLeadDays(perk: CardBenefitPerk, prefs: RewardsRemind
   }
 }
 
+interface MultiYearCycle {
+  periodKey: string;
+  startDate: string;
+  endDate: string;
+  usages: PerkUsageRecord[];
+}
+
+function buildMultiYearCycles(usages: PerkUsageRecord[], interval: number): MultiYearCycle[] {
+  const valid = [...usages]
+    .filter((u) => Boolean(parseLocalDateKey(u.date)))
+    .sort((a, b) => a.date.localeCompare(b.date) || (a.createdAt || 0) - (b.createdAt || 0));
+  const cycles: MultiYearCycle[] = [];
+  for (const u of valid) {
+    const active = cycles[cycles.length - 1];
+    if (active && u.date < active.endDate) {
+      active.usages.push(u);
+    } else {
+      cycles.push({
+        periodKey: u.periodKey || `multi-${interval}y-${u.date.slice(0, 4)}`,
+        startDate: u.date,
+        endDate: addYearsLocal(u.date, interval),
+        usages: [u],
+      });
+    }
+  }
+  return cycles;
+}
+
 export function getPerkPeriodWindow(
   perk: CardBenefitPerk,
   card: TrackedRewardCard,
   todayLocal: string,
   allUsagesForPerk: PerkUsageRecord[] = []
 ): PerkPeriodWindow {
-  const today = parseLocalDateKey(todayLocal) || { y: 2026, m: 12, d: 31 };
+  const today = parseLocalDateKey(todayLocal) || { y: 2027, m: 1, d: 1 };
 
   switch (perk.cadence) {
     case 'monthly': {
+      // Specific day-of-month recurring perks (e.g., Bilt Rent Day on the 1st)
+      if (perk.dueDayOfMonth && perk.dueDayOfMonth >= 1 && perk.dueDayOfMonth <= 31) {
+        const dueThisMonth = formatLocalDateKey(
+          today.y,
+          today.m,
+          Math.min(perk.dueDayOfMonth, lastDayOfMonth(today.y, today.m))
+        );
+        let targetDate = dueThisMonth;
+        let targetY = today.y;
+        let targetM = today.m;
+        if (todayLocal > dueThisMonth) {
+          targetM = today.m === 12 ? 1 : today.m + 1;
+          targetY = today.m === 12 ? today.y + 1 : today.y;
+          targetDate = formatLocalDateKey(
+            targetY,
+            targetM,
+            Math.min(perk.dueDayOfMonth, lastDayOfMonth(targetY, targetM))
+          );
+        }
+        return {
+          periodKey: `${targetY}-${String(targetM).padStart(2, '0')}-d${perk.dueDayOfMonth}`,
+          startDate: targetDate,
+          endDate: targetDate,
+          daysRemaining: diffDaysLocal(todayLocal, targetDate),
+          label: `Monthly (${perk.dueDayOfMonth === 1 ? '1st' : `Day ${perk.dueDayOfMonth}`})`,
+        };
+      }
       const start = formatLocalDateKey(today.y, today.m, 1);
       const end = formatLocalDateKey(today.y, today.m, lastDayOfMonth(today.y, today.m));
       return {
@@ -229,19 +286,16 @@ export function getPerkPeriodWindow(
 
     case 'multi_year': {
       const interval = Math.max(2, Math.round(perk.multiYearInterval || 4));
-      const sorted = [...allUsagesForPerk].sort((a, b) => b.date.localeCompare(a.date));
-      const latest = sorted[0];
-      if (latest) {
-        const nextEligible = addYearsLocal(latest.date, interval);
-        if (todayLocal < nextEligible) {
-          return {
-            periodKey: latest.periodKey || `multi-${interval}y-${latest.date.slice(0, 4)}`,
-            startDate: latest.date,
-            endDate: nextEligible,
-            daysRemaining: diffDaysLocal(todayLocal, nextEligible),
-            label: `Every ${interval}y`,
-          };
-        }
+      const cycles = buildMultiYearCycles(allUsagesForPerk, interval);
+      const latestCycle = cycles[cycles.length - 1];
+      if (latestCycle && todayLocal < latestCycle.endDate) {
+        return {
+          periodKey: latestCycle.periodKey,
+          startDate: latestCycle.startDate,
+          endDate: latestCycle.endDate,
+          daysRemaining: diffDaysLocal(todayLocal, latestCycle.endDate),
+          label: `Every ${interval}y`,
+        };
       }
       const start = formatLocalDateKey(today.y, 1, 1);
       const end = formatLocalDateKey(today.y, 12, 31);
@@ -256,7 +310,8 @@ export function getPerkPeriodWindow(
 
     case 'one_time': {
       const start = perk.startDate && parseLocalDateKey(perk.startDate) ? perk.startDate : formatLocalDateKey(today.y, 1, 1);
-      const end = perk.expiresAt && parseLocalDateKey(perk.expiresAt) ? perk.expiresAt : formatLocalDateKey(today.y, 12, 31);
+      const rawEnd = perk.expiresAt && parseLocalDateKey(perk.expiresAt) ? perk.expiresAt : formatLocalDateKey(today.y, 12, 31);
+      const end = rawEnd < start ? start : rawEnd;
       return {
         periodKey: 'once',
         startDate: start,
@@ -281,13 +336,53 @@ export function getPerkPeriodWindow(
   }
 }
 
-const PAYMENT_DESCRIPTION_RE = /\b(autopay|automatic payment|online payment|payment\s*-\s*thank you|thank you\s*-?\s*payment|payment received|bill payment|epay|ach payment|pymt)\b/i;
+/** Derive the exact periodKey for a specific usage date (prevents backdated logs landing in today's period). */
+export function derivePeriodKeyForDate(
+  perk: CardBenefitPerk,
+  card: TrackedRewardCard,
+  dateIso: string,
+  allUsagesForPerk: PerkUsageRecord[] = []
+): string {
+  const safeDate = parseLocalDateKey(dateIso) ? dateIso : getLocalTodayKey();
+  return getPerkPeriodWindow(perk, card, safeDate, allUsagesForPerk).periodKey;
+}
+
+const PAYMENT_DESCRIPTION_RE =
+  /\b(autopay|auto[-\s]?pmt|automatic payment|online payment|mobile\s*(?:pmt|payment)|payment\s*[-\s]*thank you|thank you\s*[-\s]*payment|payment received|bill payment|epayment|e[-\s]?pay|ach\s*(?:pmt|payment)|pymt)\b/i;
+const ANNUAL_FEE_DESCRIPTION_RE =
+  /\b(annual(?:\s+membership)?\s+fee|membership\s+fee(?:\s+annual)?|renewal\s+fee)\b/i;
+const REFUND_OR_NOISE_RE = /\b(refund|return|reversal|chargeback|adjustment|dental|way\s+charitable|epayment|ach\s+pmt|autopay)\b/i;
+const STATEMENT_CREDIT_OFFSET_RE =
+  /\b(statement\s+credit|reward\s+credit|benefit\s+credit|offer\s+credit|credit\s+posted|amex.*credit|chase.*credit|dining\s+credit|resy.*credit|lululemon.*credit|saks.*credit|travel\s+credit|hotel.*credit|airline.*credit|entertainment\s+credit|digital.*credit|walmart.*credit|uber.*credit|lyft.*credit|doordash.*credit|stubhub.*credit|peloton.*credit|oura.*credit|dell.*credit|adobe.*credit|hilton.*credit|equinox.*credit|dunkin.*credit|grubhub.*credit|clear.*credit)\b/i;
+
+function isPendingTx(tx: any): boolean {
+  if (tx?.pending === true) return true;
+  const st = String(tx?.status || '').toUpperCase();
+  return st === 'PENDING';
+}
 
 function isCreditCardPaymentTx(tx: any): boolean {
+  if (tx?._isInternalTransfer === true) return true;
   const desc = String(tx?.description || tx?.name || '');
   const cat = String(tx?.category || '').toLowerCase();
   if (cat === 'transfer' || cat === 'transfers' || cat === 'credit card payment') return true;
   return PAYMENT_DESCRIPTION_RE.test(desc);
+}
+
+function isAnnualFeeTx(tx: any): boolean {
+  const desc = String(tx?.description || tx?.name || '');
+  return ANNUAL_FEE_DESCRIPTION_RE.test(desc);
+}
+
+function escapeRegExp(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function matchesKeywordBoundary(lowerDesc: string, keyword: string): boolean {
+  const k = keyword.trim().toLowerCase();
+  if (k.length < 2) return false;
+  const re = new RegExp(`(?:^|[^a-z0-9])${escapeRegExp(k)}(?:$|[^a-z0-9])`, 'i');
+  return re.test(lowerDesc);
 }
 
 /**
@@ -296,18 +391,21 @@ function isCreditCardPaymentTx(tx: any): boolean {
  */
 export function isTxOnRewardCard(tx: any, card: TrackedRewardCard): boolean {
   const txAccId = tx?.accountId ? String(tx.accountId) : '';
+  const hasLast4Boundary = (hay: string, l4: string) =>
+    new RegExp(`(?:^|\\D)${escapeRegExp(l4)}(?:\\D|$)`).test(hay);
+
   if (card.linkedAccountId) {
     if (txAccId) {
       return txAccId === String(card.linkedAccountId);
     }
     const txAccName = String(tx?.accountName || '').toLowerCase();
     if (!txAccName) return false;
-    if (card.last4 && !txAccName.includes(card.last4)) return false;
+    if (card.last4 && !hasLast4Boundary(txAccName, card.last4)) return false;
     return txAccName.includes(card.nickname.toLowerCase());
   }
   if (card.last4) {
     const txAccName = String(tx?.accountName || '').toLowerCase();
-    return txAccName.includes(card.last4);
+    return hasLast4Boundary(txAccName, card.last4);
   }
   return false;
 }
@@ -317,6 +415,48 @@ export function computeRealizedCpp(pointsSpent: number, cashValueReceived: numbe
   const val = Number(cashValueReceived);
   if (!Number.isFinite(pts) || pts <= 0 || !Number.isFinite(val) || val < 0) return null;
   return (val * 100) / pts;
+}
+
+function findSubCompletionDate(
+  perk: CardBenefitPerk,
+  card: TrackedRewardCard,
+  window: PerkPeriodWindow,
+  periodUsages: PerkUsageRecord[],
+  transactions: any[],
+  target: number
+): string | null {
+  type Event = { date: string; delta: number };
+  const events: Event[] = [];
+  for (const u of periodUsages) {
+    const amt = Number(u.amountUsed) || 0;
+    if (amt > 0 && u.date) events.push({ date: u.date, delta: amt });
+  }
+  if (card.linkedAccountId || card.last4) {
+    for (const tx of transactions || []) {
+      if (isPendingTx(tx)) continue;
+      const txDate = String(tx?.date || '').slice(0, 10);
+      if (!txDate || txDate < window.startDate || txDate > window.endDate) continue;
+      if (!isTxOnRewardCard(tx, card)) continue;
+      if (isCreditCardPaymentTx(tx) || isAnnualFeeTx(tx)) continue;
+      const amt = Number(tx?.amount);
+      if (!Number.isFinite(amt) || amt === 0) continue;
+      const desc = String(tx?.description || tx?.name || '');
+      if (amt < 0) {
+        events.push({ date: txDate, delta: Math.abs(amt) });
+      } else if (!STATEMENT_CREDIT_OFFSET_RE.test(desc)) {
+        events.push({ date: txDate, delta: -amt });
+      }
+    }
+  }
+  events.sort((a, b) => a.date.localeCompare(b.date));
+  let running = 0;
+  for (const ev of events) {
+    running = Math.max(0, running + ev.delta);
+    if (running >= target - 0.005) return ev.date;
+  }
+  return periodUsages.length > 0
+    ? [...periodUsages].sort((a, b) => b.date.localeCompare(a.date))[0].date
+    : null;
 }
 
 export function evaluatePerkStatus(
@@ -330,29 +470,65 @@ export function evaluatePerkStatus(
 ): EvaluatedPerk {
   const perkUsages = allUsages.filter((u) => u.perkId === perk.id);
   const window = getPerkPeriodWindow(perk, card, todayLocal, perkUsages);
-  const periodUsages =
-    perk.cadence === 'multi_year' && window.daysRemaining > 0 && window.startDate <= todayLocal && perkUsages.some((u) => u.date === window.startDate)
-      ? perkUsages.filter((u) => u.date === window.startDate)
-      : perkUsages.filter((u) => u.periodKey === window.periodKey);
+
+  let periodUsages: PerkUsageRecord[];
+  if (perk.cadence === 'multi_year') {
+    const interval = Math.max(2, Math.round(perk.multiYearInterval || 4));
+    const cycles = buildMultiYearCycles(perkUsages, interval);
+    const latestCycle = cycles[cycles.length - 1];
+    periodUsages =
+      latestCycle && todayLocal < latestCycle.endDate
+        ? latestCycle.usages
+        : perkUsages.filter((u) => u.periodKey === window.periodKey);
+  } else {
+    periodUsages = perkUsages.filter((u) => u.periodKey === window.periodKey);
+  }
 
   const manualOrConfirmedSum = periodUsages.reduce((sum, u) => sum + (Number(u.amountUsed) || 0), 0);
   const effectiveLeadDays = getEffectiveLeadDays(perk, prefs);
 
   let autoSpendAmount = 0;
-  let target = perk.isMonetary ? Math.max(0, Number(perk.valueAmount) || 0) : 1;
+  const isCountBased = Boolean(perk.targetTransactionCount && perk.targetTransactionCount > 0 && perk.kind !== 'sub_tracker');
+  let target = isCountBased
+    ? Math.max(1, Math.round(perk.targetTransactionCount!))
+    : perk.isMonetary
+      ? Math.max(0, Number(perk.valueAmount) || 0)
+      : 1;
   let amountUsed = manualOrConfirmedSum;
 
   if (perk.kind === 'sub_tracker') {
     target = Math.max(1, Number(perk.targetSpendAmount) || Number(perk.valueAmount) || 1);
     if (card.linkedAccountId || card.last4) {
       for (const tx of transactions || []) {
+        if (isPendingTx(tx)) continue;
         const txDate = String(tx?.date || '').slice(0, 10);
         if (!txDate || txDate < window.startDate || txDate > window.endDate) continue;
         if (!isTxOnRewardCard(tx, card)) continue;
-        if (isCreditCardPaymentTx(tx)) continue;
+        if (isCreditCardPaymentTx(tx) || isAnnualFeeTx(tx)) continue;
         const amt = Number(tx?.amount);
-        if (!Number.isFinite(amt) || amt >= 0) continue; // only spend outflows
-        autoSpendAmount += Math.abs(amt);
+        if (!Number.isFinite(amt) || amt === 0) continue;
+        const desc = String(tx?.description || tx?.name || '');
+        if (amt < 0) {
+          autoSpendAmount += Math.abs(amt);
+        } else if (!STATEMENT_CREDIT_OFFSET_RE.test(desc)) {
+          // Merchant refunds offset qualifying spend toward SUB
+          autoSpendAmount -= amt;
+        }
+      }
+      autoSpendAmount = Math.max(0, autoSpendAmount);
+    }
+    amountUsed = autoSpendAmount + manualOrConfirmedSum;
+  } else if (isCountBased) {
+    if (card.linkedAccountId || card.last4) {
+      for (const tx of transactions || []) {
+        if (isPendingTx(tx)) continue;
+        const txDate = String(tx?.date || '').slice(0, 10);
+        if (!txDate || txDate < window.startDate || txDate > window.endDate) continue;
+        if (!isTxOnRewardCard(tx, card)) continue;
+        if (isCreditCardPaymentTx(tx) || isAnnualFeeTx(tx)) continue;
+        const amt = Number(tx?.amount);
+        if (!Number.isFinite(amt) || amt >= 0) continue;
+        autoSpendAmount += 1;
       }
     }
     amountUsed = autoSpendAmount + manualOrConfirmedSum;
@@ -363,12 +539,17 @@ export function evaluatePerkStatus(
 
   const isCompleted =
     perk.kind === 'sub_tracker'
-      ? amountUsed >= target
-      : perk.isMonetary && perk.valueAmount > 0
-        ? amountUsed >= perk.valueAmount - 0.005
-        : manualOrConfirmedSum > 0;
+      ? amountUsed >= target - 0.005
+      : isCountBased
+        ? amountUsed >= target
+        : perk.isMonetary && perk.valueAmount > 0
+          ? amountUsed >= perk.valueAmount - 0.005
+          : manualOrConfirmedSum > 0;
 
-  const snooze = snoozes?.[perk.id];
+  const snooze =
+    snoozes && Object.prototype.hasOwnProperty.call(snoozes, perk.id)
+      ? snoozes[perk.id]
+      : undefined;
   const isSnoozed = Boolean(
     !isCompleted &&
     snooze &&
@@ -486,16 +667,23 @@ export function matchPerkTransactions(
     if (!card.linkedAccountId && !card.last4) continue;
     if (!perk.matchKeywords || perk.matchKeywords.length === 0) continue;
 
+    // For unclaimed multi-year credits (e.g. Global Entry), look back 45 days across Jan 1 rollover
+    const matchStartDate =
+      perk.cadence === 'multi_year' && item.periodUsages.length === 0
+        ? addDaysLocal(window.startDate, -45)
+        : window.startDate;
+
     for (const tx of transactions) {
+      if (isPendingTx(tx)) continue;
       const txId = String(tx?.id || '');
       if (!txId || usedTxIds.has(txId)) continue;
       const matchKey = `${perk.id}::${txId}`;
       if (dismissedSet.has(matchKey)) continue;
 
       const txDate = String(tx?.date || '').slice(0, 10);
-      if (!txDate || txDate < window.startDate || txDate > window.endDate) continue;
+      if (!txDate || txDate < matchStartDate || txDate > window.endDate) continue;
       if (!isTxOnRewardCard(tx, card)) continue;
-      if (isCreditCardPaymentTx(tx)) continue;
+      if (isCreditCardPaymentTx(tx) || isAnnualFeeTx(tx)) continue;
 
       const amt = Number(tx?.amount);
       if (!Number.isFinite(amt) || amt === 0) continue;
@@ -504,13 +692,26 @@ export function matchPerkTransactions(
 
       const desc = String(tx?.description || tx?.name || '');
       const lower = desc.toLowerCase();
-      const matchedKeyword = perk.matchKeywords.find((kw) => {
-        const k = kw.trim().toLowerCase();
-        return k.length >= 2 && lower.includes(k);
-      });
-      if (!matchedKeyword) continue;
+
+      // Block obvious merchant refunds/reversals/insurance/charitable false positives from credit matching
+      if (perk.matchMode === 'credit' && REFUND_OR_NOISE_RE.test(lower)) {
+        continue;
+      }
 
       const absAmt = Math.abs(amt);
+      if (
+        perk.matchMode === 'spend' &&
+        perk.targetSpendAmount &&
+        perk.targetSpendAmount > 0 &&
+        absAmt < perk.targetSpendAmount * 0.5 &&
+        !lower.includes('offer')
+      ) {
+        continue;
+      }
+
+      const matchedKeyword = perk.matchKeywords.find((kw) => matchesKeywordBoundary(lower, kw));
+      if (!matchedKeyword) continue;
+
       const suggestedAmount =
         perk.isMonetary && item.amountRemaining > 0
           ? Math.min(absAmt, item.amountRemaining)
@@ -518,9 +719,12 @@ export function matchPerkTransactions(
             ? absAmt
             : 1;
 
+      // Require explicit credit cue or exact value match for 1-click "high" confidence bulk confirm
+      const isExactValue = perk.valueAmount > 0 && Math.abs(absAmt - perk.valueAmount) <= 0.05;
       const isHighConfidence =
         perk.matchMode === 'credit' &&
-        (lower.includes('credit') || Math.abs(absAmt - perk.valueAmount) <= 0.05 || matchedKeyword.length >= 5);
+        !REFUND_OR_NOISE_RE.test(lower) &&
+        (lower.includes('credit') || isExactValue);
 
       suggestions.push({
         key: matchKey,
@@ -546,7 +750,11 @@ export function matchPerkTransactions(
   return suggestions;
 }
 
-function getAnnualizedPerkCapacityForYear(perk: CardBenefitPerk, year: number): number {
+function getAnnualizedPerkCapacityForYear(
+  perk: CardBenefitPerk,
+  year: number,
+  multiYearUsedInYearIds: Set<string>
+): number {
   if (!perk.enabled || !perk.isMonetary || perk.kind === 'sub_tracker') return 0;
   const val = Math.max(0, Number(perk.valueAmount) || 0);
   if (val <= 0) return 0;
@@ -562,9 +770,15 @@ function getAnnualizedPerkCapacityForYear(perk: CardBenefitPerk, year: number): 
       return val;
     case 'one_time': {
       const exp = parseLocalDateKey(perk.expiresAt);
+      const start = parseLocalDateKey(perk.startDate);
+      if (exp && start && exp.y !== start.y) {
+        return exp.y === year ? val : 0;
+      }
       return !exp || exp.y === year ? val : 0;
     }
     case 'multi_year':
+      // Include multi-year credit capacity in the year it is actually claimed so ROI numerator/denominator align
+      return multiYearUsedInYearIds.has(perk.id) ? val : 0;
     default:
       return 0;
   }
@@ -573,24 +787,32 @@ function getAnnualizedPerkCapacityForYear(perk: CardBenefitPerk, year: number): 
 export function computeRewardsPortfolioSummary(
   state: CardRewardsState,
   evaluatedPerks: EvaluatedPerk[],
-  todayLocal: string = getLocalTodayKey()
+  todayLocal: string = getLocalTodayKey(),
+  transactions: any[] = []
 ): RewardsPortfolioSummary {
   const year = parseLocalDateKey(todayLocal)?.y || new Date().getFullYear();
   const yearPrefix = `${year}-`;
 
-  const cardById = new Map<string, TrackedRewardCard>();
-  for (const c of state.cards) cardById.set(c.id, c);
-
   const perkById = new Map<string, CardBenefitPerk>();
   for (const p of state.perks) perkById.set(p.id, p);
+
+  const multiYearUsedInYearIds = new Set<string>();
+  for (const u of state.usages) {
+    if (u.date && u.date.startsWith(yearPrefix)) {
+      const p = perkById.get(u.perkId);
+      if (p && p.cadence === 'multi_year') multiYearUsedInYearIds.add(p.id);
+    }
+  }
 
   const activeCards = state.cards.filter((c) => c.active);
   const archivedCards = state.cards.filter((c) => !c.active);
 
   const cardSummaries: CardRoiSummary[] = [];
   let totalAnnualFees = 0;
+  let archivedAnnualFeesYtd = 0;
   let totalCreditsAvailableYtd = 0;
   let totalCreditsCapturedYtd = 0;
+  let totalSubBonusYtd = 0;
   let totalCreditsRemainingOpen = 0;
   let totalExpiringSoonValue = 0;
   let totalCriticalValue = 0;
@@ -602,29 +824,32 @@ export function computeRewardsPortfolioSummary(
     const cardEvals = evaluatedPerks.filter((e) => e.card.id === card.id);
 
     const creditsAvailableYtd = enabledPerks.reduce(
-      (sum, p) => sum + getAnnualizedPerkCapacityForYear(p, year),
+      (sum, p) => sum + getAnnualizedPerkCapacityForYear(p, year, multiYearUsedInYearIds),
       0
     );
 
+    // Exclude muted perks from BOTH numerator and denominator so ROI % stays exact
     const creditsCapturedYtd = state.usages.reduce((sum, u) => {
       if (u.cardId !== card.id) return sum;
       if (!u.date.startsWith(yearPrefix)) return sum;
       const perk = perkById.get(u.perkId);
-      if (!perk || !perk.isMonetary || perk.kind === 'sub_tracker') return sum;
+      if (!perk || !perk.enabled || !perk.isMonetary || perk.kind === 'sub_tracker') return sum;
       return sum + Math.max(0, Number(u.amountUsed) || 0);
     }, 0);
 
-    // Add earned SUB bonus values completed within the current year
-    const earnedSubValue = cardEvals.reduce((sum, e) => {
+    // Attribute earned SUB bonus value to its actual COMPLETION year, not window.endDate year
+    const subBonusValueYtd = cardEvals.reduce((sum, e) => {
       if (e.perk.kind === 'sub_tracker' && e.status === 'used' && e.perk.isMonetary) {
-        if (!e.window.endDate || e.window.endDate.startsWith(yearPrefix)) {
+        const target = Math.max(1, Number(e.perk.targetSpendAmount) || Number(e.perk.valueAmount) || 1);
+        const completedDate = findSubCompletionDate(e.perk, card, e.window, e.periodUsages, transactions, target);
+        if (completedDate && completedDate.startsWith(yearPrefix)) {
           return sum + Math.max(0, Number(e.perk.valueAmount) || 0);
         }
       }
       return sum;
     }, 0);
 
-    const totalCapturedForCard = creditsCapturedYtd + earnedSubValue;
+    const totalCapturedForCard = creditsCapturedYtd + subBonusValueYtd;
 
     let creditsRemainingOpen = 0;
     let expiringSoonValue = 0;
@@ -641,6 +866,9 @@ export function computeRewardsPortfolioSummary(
         if (e.urgency === 'critical') {
           totalCriticalValue += e.amountRemaining;
         }
+      } else if (e.perk.kind === 'sub_tracker' && e.perk.isMonetary && e.urgency === 'critical') {
+        // Surface at-risk SUB bonus value in the critical expiring alert strip
+        totalCriticalValue += Math.max(0, Number(e.perk.valueAmount) || 0);
       }
     }
 
@@ -667,14 +895,16 @@ export function computeRewardsPortfolioSummary(
 
     totalAnnualFees += annualFee;
     totalCreditsAvailableYtd += creditsAvailableYtd;
-    totalCreditsCapturedYtd += totalCapturedForCard;
+    totalCreditsCapturedYtd += creditsCapturedYtd;
+    totalSubBonusYtd += subBonusValueYtd;
     totalCreditsRemainingOpen += creditsRemainingOpen;
     totalExpiringSoonValue += expiringSoonValue;
 
     cardSummaries.push({
       card,
       creditsAvailableYtd,
-      creditsCapturedYtd: totalCapturedForCard,
+      creditsCapturedYtd,
+      subBonusValueYtd,
       creditsRemainingOpen,
       expiringSoonValue,
       effectiveAnnualFee,
@@ -687,15 +917,35 @@ export function computeRewardsPortfolioSummary(
     });
   }
 
-  // Include archived-card YTD captured credits & redemptions so history isn't lost on cancellation
+  // Include archived-card YTD captured credits, SUB bonuses, AND matching YTD annual fee (no phantom profit on archive!)
   for (const archived of archivedCards) {
     const archivedCaptured = state.usages.reduce((sum, u) => {
       if (u.cardId !== archived.id || !u.date.startsWith(yearPrefix)) return sum;
       const perk = perkById.get(u.perkId);
-      if (!perk || !perk.isMonetary || perk.kind === 'sub_tracker') return sum;
+      if (!perk || !perk.enabled || !perk.isMonetary || perk.kind === 'sub_tracker') return sum;
       return sum + Math.max(0, Number(u.amountUsed) || 0);
     }, 0);
-    totalCreditsCapturedYtd += archivedCaptured;
+
+    let archivedSub = 0;
+    for (const p of state.perks) {
+      if (p.cardId !== archived.id || !p.enabled || !p.isMonetary || p.kind !== 'sub_tracker') continue;
+      const ev = evaluatePerkStatus(p, archived, state.usages, state.snoozes, state.reminderPrefs, transactions, todayLocal);
+      if (ev.status === 'used') {
+        const target = Math.max(1, Number(p.targetSpendAmount) || Number(p.valueAmount) || 1);
+        const completedDate = findSubCompletionDate(p, archived, ev.window, ev.periodUsages, transactions, target);
+        if (completedDate && completedDate.startsWith(yearPrefix)) {
+          archivedSub += Math.max(0, Number(p.valueAmount) || 0);
+        }
+      }
+    }
+
+    if (archivedCaptured > 0 || archivedSub > 0) {
+      totalCreditsCapturedYtd += archivedCaptured;
+      totalSubBonusYtd += archivedSub;
+      const fee = Math.max(0, Number(archived.annualFee) || 0);
+      totalAnnualFees += fee;
+      archivedAnnualFeesYtd += fee;
+    }
   }
 
   const totalRedeemedValueYtd = state.redemptions.reduce((sum, r) => {
@@ -705,13 +955,20 @@ export function computeRewardsPortfolioSummary(
 
   let totalRedeemPts = 0;
   let totalRedeemVal = 0;
+  let ytdRedeemPts = 0;
+  let ytdRedeemVal = 0;
   for (const r of state.redemptions) {
     if (r.pointsSpent > 0 && r.cashValueReceived >= 0) {
       totalRedeemPts += r.pointsSpent;
       totalRedeemVal += r.cashValueReceived;
+      if (r.date.startsWith(yearPrefix)) {
+        ytdRedeemPts += r.pointsSpent;
+        ytdRedeemVal += r.cashValueReceived;
+      }
     }
   }
   const avgRealizedCpp = totalRedeemPts > 0 ? (totalRedeemVal * 100) / totalRedeemPts : null;
+  const avgRealizedCppYtd = ytdRedeemPts > 0 ? (ytdRedeemVal * 100) / ytdRedeemPts : null;
 
   let totalPointsBalance = 0;
   let totalPointsEstValue = 0;
@@ -722,8 +979,8 @@ export function computeRewardsPortfolioSummary(
     totalPointsEstValue += (bal * cpp) / 100;
   }
 
-  const effectiveAnnualFees = totalAnnualFees - totalCreditsCapturedYtd;
-  const netValueYtd = totalCreditsCapturedYtd + totalRedeemedValueYtd - totalAnnualFees;
+  const effectiveAnnualFees = totalAnnualFees - (totalCreditsCapturedYtd + totalSubBonusYtd);
+  const netValueYtd = totalCreditsCapturedYtd + totalSubBonusYtd + totalRedeemedValueYtd - totalAnnualFees;
 
   // Sort cards: fee-bearing cards needing coverage first, then by highest annual fee
   cardSummaries.sort((a, b) => {
@@ -736,9 +993,11 @@ export function computeRewardsPortfolioSummary(
     activeCardCount: activeCards.length,
     archivedCardCount: archivedCards.length,
     totalAnnualFees,
+    archivedAnnualFeesYtd,
     hasAnyAnnualFeeCard: totalAnnualFees > 0,
     totalCreditsAvailableYtd,
     totalCreditsCapturedYtd,
+    totalSubBonusYtd,
     totalCreditsRemainingOpen,
     totalExpiringSoonValue,
     totalCriticalValue,
@@ -748,6 +1007,7 @@ export function computeRewardsPortfolioSummary(
     effectiveAnnualFees,
     netValueYtd,
     avgRealizedCpp,
+    avgRealizedCppYtd,
     nextRenewalCard,
     cardSummaries,
   };

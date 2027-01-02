@@ -28,6 +28,7 @@ export type AuditEventType =
   | 'transactions.split.delete'
   | 'receipt.upload'
   | 'receipt.delete'
+  | 'card_rewards.cards_removed'
   | 'export.tax_packet';
 
 export interface AuditActorContext {

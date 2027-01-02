@@ -100,11 +100,30 @@ function ensureGlobalListener() {
   }
 }
 
+function syncBackgroundModalInert() {
+  if (typeof document === 'undefined') return;
+  const topIdx = activeModalStack.length - 1;
+  activeModalStack.forEach((entry, idx) => {
+    const el = entry.getElement();
+    if (!el) return;
+    const dialogRoot = el.closest('[role="dialog"]') as HTMLElement | null;
+    const target = dialogRoot || el;
+    if (idx === topIdx) {
+      target.removeAttribute('aria-hidden');
+      target.removeAttribute('inert');
+    } else {
+      target.setAttribute('aria-hidden', 'true');
+      target.setAttribute('inert', '');
+    }
+  });
+}
+
 /**
  * Shared modal/drawer/sheet ergonomics hook:
  * 1. Closes the topmost open modal on Escape key press.
  * 2. Locks document.body.style.overflow = 'hidden' while any modal is open and restores on close.
- * 3. Moves initial focus inside the topmost [role="dialog"], traps Tab / Shift+Tab, and restores focus on close.
+ * 3. Moves initial focus to [data-modal-autofocus] (or first focusable), traps Tab / Shift+Tab,
+ *    marks stacked background dialogs inert, and restores focus on close.
  */
 export function useModalBehavior(isOpen: boolean, onClose: () => void) {
   const modalRef = useRef<HTMLDivElement | null>(null);
@@ -128,17 +147,28 @@ export function useModalBehavior(isOpen: boolean, onClose: () => void) {
       getElement: () => modalRef.current,
     });
     ensureGlobalListener();
+    syncBackgroundModalInert();
 
     // Move focus into topmost dialog after paint if focus is not already inside it
     const focusTimer = window.setTimeout(() => {
+      syncBackgroundModalInert();
       const topDialog = modalRef.current || getTopmostDialogElement();
       if (!topDialog) return;
       const active = document.activeElement as HTMLElement | null;
       if (active && topDialog.contains(active)) return;
+      const preferred = topDialog.querySelector<HTMLElement>('[data-modal-autofocus]');
+      if (preferred && isFocusableVisible(preferred)) {
+        preferred.focus({ preventScroll: true });
+        return;
+      }
       const focusables = Array.from(topDialog.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
         isFocusableVisible
       );
-      if (focusables.length > 0) {
+      // Prefer first non-close interactive element so opening a form modal doesn't land on X
+      const nonClose = focusables.find((el) => !/close dialog/i.test(el.getAttribute('aria-label') || ''));
+      if (nonClose) {
+        nonClose.focus({ preventScroll: true });
+      } else if (focusables.length > 0) {
         focusables[0].focus({ preventScroll: true });
       } else {
         topDialog.setAttribute('tabindex', '-1');
@@ -152,7 +182,14 @@ export function useModalBehavior(isOpen: boolean, onClose: () => void) {
       if (idx !== -1) {
         activeModalStack.splice(idx, 1);
       }
+      const el = modalRef.current;
+      if (el) {
+        const dialogRoot = el.closest('[role="dialog"]') as HTMLElement | null;
+        (dialogRoot || el).removeAttribute('aria-hidden');
+        (dialogRoot || el).removeAttribute('inert');
+      }
       ensureGlobalListener();
+      syncBackgroundModalInert();
 
       if (activeModalStack.length === 0 && typeof document !== 'undefined') {
         document.body.style.overflow = savedBodyOverflow ?? '';

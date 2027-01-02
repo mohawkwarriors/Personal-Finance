@@ -84,11 +84,25 @@ export interface SharedRewardsCardProps {
 
 function fmtMoney(val: number, showDecimals = false): string {
   const n = Number(val) || 0;
-  const abs = Math.abs(n);
-  return `${n < 0 ? '-' : ''}$${abs.toLocaleString('en-US', {
+  const factor = showDecimals ? 100 : 1;
+  const rawRounded = Math.round(n * factor) / factor;
+  const rounded = Object.is(rawRounded, -0) ? 0 : rawRounded;
+  const abs = Math.abs(rounded);
+  return `${rounded < 0 ? '-' : ''}$${abs.toLocaleString('en-US', {
     minimumFractionDigits: showDecimals ? 2 : 0,
     maximumFractionDigits: showDecimals ? 2 : 0,
   })}`;
+}
+
+function fmtMoneyAuto(val: number): string {
+  const n = Number(val) || 0;
+  const rounded2 = Math.round(n * 100) / 100;
+  const hasCents = Math.abs(rounded2 - Math.round(rounded2)) >= 0.005;
+  return fmtMoney(rounded2, hasCents);
+}
+
+function formatCardLabel(card: TrackedRewardCard): string {
+  return `${card.nickname}${card.last4 ? ` •${card.last4}` : ''}`;
 }
 
 function formatDaysLeftBadge(item: EvaluatedPerk): { text: string; toneClass: string } {
@@ -128,15 +142,27 @@ function getCardAccentColor(token?: string): string {
 
 const RowActionMenu: React.FC<{
   item: EvaluatedPerk;
+  hasMultipleOwners?: boolean;
   handlers: RewardsCardHandlers;
-}> = ({ item, handlers }) => {
+}> = ({ item, hasMultipleOwners, handlers }) => {
   const [open, setOpen] = useState(false);
-  const [coords, setCoords] = useState<{ top: number; left: number } | null>(null);
+  const [coords, setCoords] = useState<{ top: number; left: number; openUp: boolean } | null>(null);
   const btnRef = useRef<HTMLButtonElement | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
 
+  const closeMenu = (restoreFocus: boolean) => {
+    setOpen(false);
+    if (restoreFocus) {
+      requestAnimationFrame(() => btnRef.current?.focus());
+    }
+  };
+
   useEffect(() => {
     if (!open) return;
+    const raf = requestAnimationFrame(() => {
+      const first = menuRef.current?.querySelector<HTMLButtonElement>('[role="menuitem"]');
+      first?.focus();
+    });
     const onDown = (e: MouseEvent) => {
       if (
         menuRef.current?.contains(e.target as Node) ||
@@ -147,26 +173,66 @@ const RowActionMenu: React.FC<{
       setOpen(false);
     };
     const onEsc = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false);
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        closeMenu(true);
+      }
     };
+    const onViewportChange = () => setOpen(false);
     document.addEventListener('mousedown', onDown);
-    document.addEventListener('keydown', onEsc);
+    document.addEventListener('keydown', onEsc, true);
+    window.addEventListener('scroll', onViewportChange, true);
+    window.addEventListener('resize', onViewportChange);
     return () => {
+      cancelAnimationFrame(raf);
       document.removeEventListener('mousedown', onDown);
-      document.removeEventListener('keydown', onEsc);
+      document.removeEventListener('keydown', onEsc, true);
+      window.removeEventListener('scroll', onViewportChange, true);
+      window.removeEventListener('resize', onViewportChange);
     };
   }, [open]);
+
+  const handleMenuKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const items = Array.from(
+      menuRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') ?? []
+    );
+    if (items.length === 0) return;
+    const idx = items.indexOf(document.activeElement as HTMLButtonElement);
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      items[(idx + 1) % items.length]?.focus();
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      items[(idx - 1 + items.length) % items.length]?.focus();
+    } else if (e.key === 'Home') {
+      e.preventDefault();
+      items[0]?.focus();
+    } else if (e.key === 'End') {
+      e.preventDefault();
+      items[items.length - 1]?.focus();
+    } else if (e.key === 'Tab') {
+      closeMenu(false);
+    }
+  };
 
   const toggle = () => {
     if (!open && btnRef.current) {
       const rect = btnRef.current.getBoundingClientRect();
-      const menuW = 160;
+      const menuW = 176;
+      const estimatedMenuH = item.status === 'used' || item.status === 'expired' ? 104 : 210;
+      const bottomInset = window.innerWidth < 768 ? 78 : 12;
       const left = Math.max(8, Math.min(window.innerWidth - menuW - 8, rect.right - menuW));
-      const top = Math.min(window.innerHeight - 190, rect.bottom + 6);
-      setCoords({ top, left });
+      const spaceBelow = window.innerHeight - bottomInset - rect.bottom;
+      const openUp = spaceBelow < estimatedMenuH && rect.top > estimatedMenuH + 12;
+      const top = openUp
+        ? Math.max(8, rect.top - estimatedMenuH - 6)
+        : Math.max(8, Math.min(window.innerHeight - bottomInset - estimatedMenuH, rect.bottom + 6));
+      setCoords({ top, left, openUp });
     }
     setOpen((v) => !v);
   };
+
+  const cardMeta = `${formatCardLabel(item.card)}${hasMultipleOwners ? ` (${item.card.ownerTag})` : ''}`;
 
   return (
     <>
@@ -174,8 +240,10 @@ const RowActionMenu: React.FC<{
         ref={btnRef}
         type="button"
         onClick={toggle}
-        aria-label={`More actions for ${item.perk.title}`}
-        className="pf-pressable w-6 h-6 rounded-full border border-[var(--pf-border)] bg-[var(--pf-surface-alt)] text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] hover:border-[var(--pf-border-strong)] inline-flex items-center justify-center transition-colors cursor-pointer shrink-0"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-label={`More actions for ${item.perk.title} on ${cardMeta}`}
+        className="pf-pressable w-7 h-7 sm:w-6 sm:h-6 rounded-full border border-[var(--pf-border)] bg-[var(--pf-surface-alt)] text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] hover:border-[var(--pf-border-strong)] inline-flex items-center justify-center transition-colors cursor-pointer shrink-0"
       >
         <MoreHorizontal className="w-3.5 h-3.5" />
       </button>
@@ -184,8 +252,11 @@ const RowActionMenu: React.FC<{
           <div
             ref={menuRef}
             role="menu"
+            aria-label={`Actions for ${item.perk.title}`}
+            onKeyDown={handleMenuKeyDown}
             style={{ top: coords.top, left: coords.left }}
-            className="fixed z-[160] w-40 p-1 rounded-[var(--pf-radius-menu)] bg-[var(--pf-surface)] border border-[var(--pf-border-strong)] shadow-2xl text-xs"
+            data-menu-direction={coords.openUp ? 'up' : 'down'}
+            className="fixed z-[160] w-44 p-1 rounded-[var(--pf-radius-menu)] bg-[var(--pf-surface)] border border-[var(--pf-border-strong)] shadow-2xl text-xs"
           >
             <button
               type="button"
@@ -194,7 +265,7 @@ const RowActionMenu: React.FC<{
                 setOpen(false);
                 handlers.onOpenLogUsage(item);
               }}
-              className="w-full text-left px-2.5 py-1.5 rounded-[var(--pf-radius-sm)] hover:bg-[var(--pf-surface-alt)] text-[var(--pf-ink)] cursor-pointer"
+              className="w-full text-left px-2.5 py-2 sm:py-1.5 rounded-[var(--pf-radius-sm)] hover:bg-[var(--pf-surface-alt)] text-[var(--pf-ink)] cursor-pointer"
             >
               Log partial / history
             </button>
@@ -203,23 +274,23 @@ const RowActionMenu: React.FC<{
                 type="button"
                 role="menuitem"
                 onClick={() => {
-                  setOpen(false);
+                  closeMenu(true);
                   handlers.onClearSnooze(item.perk.id);
                 }}
-                className="w-full text-left px-2.5 py-1.5 rounded-[var(--pf-radius-sm)] hover:bg-[var(--pf-surface-alt)] text-[var(--pf-ink)] cursor-pointer"
+                className="w-full text-left px-2.5 py-2 sm:py-1.5 rounded-[var(--pf-radius-sm)] hover:bg-[var(--pf-surface-alt)] text-[var(--pf-ink)] cursor-pointer"
               >
                 Unsnooze reminder
               </button>
-            ) : item.status !== 'used' ? (
+            ) : item.status !== 'used' && item.status !== 'expired' ? (
               <>
                 <button
                   type="button"
                   role="menuitem"
                   onClick={() => {
-                    setOpen(false);
+                    closeMenu(true);
                     handlers.onSnoozePerk(item.perk.id, item.window.periodKey, 3);
                   }}
-                  className="w-full text-left px-2.5 py-1.5 rounded-[var(--pf-radius-sm)] hover:bg-[var(--pf-surface-alt)] text-[var(--pf-ink)] cursor-pointer"
+                  className="w-full text-left px-2.5 py-2 sm:py-1.5 rounded-[var(--pf-radius-sm)] hover:bg-[var(--pf-surface-alt)] text-[var(--pf-ink)] cursor-pointer"
                 >
                   Snooze 3 days
                 </button>
@@ -227,10 +298,10 @@ const RowActionMenu: React.FC<{
                   type="button"
                   role="menuitem"
                   onClick={() => {
-                    setOpen(false);
+                    closeMenu(true);
                     handlers.onSnoozePerk(item.perk.id, item.window.periodKey, 7);
                   }}
-                  className="w-full text-left px-2.5 py-1.5 rounded-[var(--pf-radius-sm)] hover:bg-[var(--pf-surface-alt)] text-[var(--pf-ink)] cursor-pointer"
+                  className="w-full text-left px-2.5 py-2 sm:py-1.5 rounded-[var(--pf-radius-sm)] hover:bg-[var(--pf-surface-alt)] text-[var(--pf-ink)] cursor-pointer"
                 >
                   Snooze 7 days
                 </button>
@@ -238,10 +309,10 @@ const RowActionMenu: React.FC<{
                   type="button"
                   role="menuitem"
                   onClick={() => {
-                    setOpen(false);
+                    closeMenu(true);
                     handlers.onSnoozePerk(item.perk.id, item.window.periodKey, Math.max(1, item.window.daysRemaining + 1));
                   }}
-                  className="w-full text-left px-2.5 py-1.5 rounded-[var(--pf-radius-sm)] hover:bg-[var(--pf-surface-alt)] text-[var(--pf-ink-sec)] cursor-pointer"
+                  className="w-full text-left px-2.5 py-2 sm:py-1.5 rounded-[var(--pf-radius-sm)] hover:bg-[var(--pf-surface-alt)] text-[var(--pf-ink-sec)] cursor-pointer"
                 >
                   Skip this period
                 </button>
@@ -255,7 +326,7 @@ const RowActionMenu: React.FC<{
                 setOpen(false);
                 handlers.onOpenEditPerk(item);
               }}
-              className="w-full text-left px-2.5 py-1.5 rounded-[var(--pf-radius-sm)] hover:bg-[var(--pf-surface-alt)] text-[var(--pf-ink-sec)] cursor-pointer"
+              className="w-full text-left px-2.5 py-2 sm:py-1.5 rounded-[var(--pf-radius-sm)] hover:bg-[var(--pf-surface-alt)] text-[var(--pf-ink-sec)] cursor-pointer"
             >
               Edit perk / keywords
             </button>
@@ -335,20 +406,31 @@ export const SpendRewardsPerksCard: React.FC<SharedRewardsCardProps> = React.mem
     const ids = new Set<string>();
     for (const e of evaluatedPerks) {
       if (e.status !== 'used' && e.status !== 'expired' && !e.isSnoozed) {
-        if (e.urgency === 'critical' || e.urgency === 'soon' || suggestionsByPerk.has(e.perk.id)) {
+        if (
+          e.urgency === 'critical' ||
+          e.urgency === 'soon' ||
+          e.perk.kind === 'sub_tracker' ||
+          suggestionsByPerk.has(e.perk.id)
+        ) {
           ids.add(e.perk.id);
         }
       }
     }
     return ids.size;
   }, [evaluatedPerks, suggestionsByPerk]);
+
+  const activePerksCount = useMemo(() => {
+    const activeCardIds = new Set(state.cards.filter((c) => c.active).map((c) => c.id));
+    return state.perks.filter((p) => activeCardIds.has(p.cardId)).length;
+  }, [state.cards, state.perks]);
+
   const rowBudget = Math.max(
     1,
     getCardRowBudget(effectiveHeight, density, {
       hasHero: false,
       hasSummaryStrip: true,
       hasFooter: true,
-      rowHeightPx: 48,
+      rowHeightPx: 54,
     })
   );
   const displayRows = filteredItems.slice(0, effectiveHeight === 2 ? Math.min(2, rowBudget) : rowBudget);
@@ -407,29 +489,33 @@ export const SpendRewardsPerksCard: React.FC<SharedRewardsCardProps> = React.mem
               </p>
             </div>
             <div className="flex flex-wrap items-center justify-center gap-2">
-              {detectedAccounts.length > 0 ? (
+              {detectedAccounts.length > 0 && (
                 <button
                   type="button"
                   onClick={() => handlers.onAutoImportDetected(detectedAccounts)}
-                  className="pf-pressable h-8 px-3 rounded-full bg-[var(--pf-accent-bg)] border border-[var(--pf-accent)]/35 text-[var(--pf-accent-ink)] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                  className="pf-pressable h-8 px-3 rounded-full bg-[var(--pf-accent-bg)] border border-[var(--pf-accent)]/35 text-[var(--pf-accent-ink)] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                 >
                   <Wand2 className="w-3.5 h-3.5" />
                   <span>Auto-Add {detectedAccounts.length} {detectedAccounts.length === 1 ? 'Card' : 'Cards'}</span>
                 </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={handlers.onOpenAddCard}
-                  className="pf-pressable h-8 px-3 rounded-full bg-[var(--pf-accent-bg)] border border-[var(--pf-accent)]/35 text-[var(--pf-accent-ink)] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>Add Credit Card</span>
-                </button>
               )}
               <button
                 type="button"
+                onClick={handlers.onOpenAddCard}
+                className={clsx(
+                  'pf-pressable h-8 px-3 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap',
+                  detectedAccounts.length > 0
+                    ? 'bg-[var(--pf-surface-alt)] border border-[var(--pf-border-strong)] text-[var(--pf-ink)]'
+                    : 'bg-[var(--pf-accent-bg)] border border-[var(--pf-accent)]/35 text-[var(--pf-accent-ink)]'
+                )}
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Add Credit Card</span>
+              </button>
+              <button
+                type="button"
                 onClick={handlers.onLoadSampleCards}
-                className="pf-pressable h-8 px-3 rounded-full bg-[var(--pf-surface-alt)] border border-[var(--pf-border-strong)] text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] text-xs font-medium cursor-pointer"
+                className="pf-pressable h-8 px-3 rounded-full bg-[var(--pf-surface-alt)] border border-[var(--pf-border-strong)] text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] text-xs font-medium cursor-pointer whitespace-nowrap"
               >
                 Load Sample Cards
               </button>
@@ -445,7 +531,7 @@ export const SpendRewardsPerksCard: React.FC<SharedRewardsCardProps> = React.mem
               <button
                 type="button"
                 onClick={() => handlers.onOpenAllPerksModal('cards')}
-                className="text-[var(--pf-accent-ink)] font-medium hover:underline cursor-pointer"
+                className="text-[var(--pf-accent-ink)] font-medium hover:underline cursor-pointer whitespace-nowrap"
               >
                 Browse presets →
               </button>
@@ -459,16 +545,17 @@ export const SpendRewardsPerksCard: React.FC<SharedRewardsCardProps> = React.mem
   return (
     <div className={clsx('w-full h-full flex flex-col min-w-0 overflow-hidden select-text', padding)}>
       {/* Band 1: Header + Top-Right SegmentedPillControl */}
-      <div className="h-6 sm:h-7 flex items-center justify-between gap-2 shrink-0 min-w-0">
-        <div className="flex items-center gap-2 min-w-0 flex-1">
+      <div className="h-7 flex items-center justify-between gap-1.5 @card-std:gap-2 shrink-0 min-w-0">
+        <div className="flex items-center gap-1.5 @card-std:gap-2 min-w-0 flex-1">
           <CardIconBadge height={effectiveHeight}>
             <Sparkles className="w-3.5 h-3.5" />
           </CardIconBadge>
           <h2 className={getCardHeaderTitleClass(effectiveHeight)}>
             {title === 'Card Perks & Reminders' ? (
               <>
-                <span className="hidden @[420px]/card:inline">Card Perks &amp; Reminders</span>
-                <span className="@[420px]/card:hidden">Card Perks</span>
+                <span className="hidden @card-wide:inline">Card Perks &amp; Reminders</span>
+                <span className="hidden @card-std:inline @card-wide:hidden">Card Perks</span>
+                <span className="@card-std:hidden">Perks</span>
               </>
             ) : title}
           </h2>
@@ -479,20 +566,16 @@ export const SpendRewardsPerksCard: React.FC<SharedRewardsCardProps> = React.mem
             value={filterMode}
             onChange={setFilterMode}
             ariaLabel="Filter card perks"
+            className="shrink-0"
+            buttonClassName="px-1.5 sm:px-1.5 @card-std:px-2.5 text-[10.5px] sm:text-[10.5px] @card-std:text-[11px]"
             options={[
               {
                 id: 'urgent',
-                label: (
-                  <>
-                    <span className="hidden @[420px]/card:inline">
-                      {urgentBadgeCount > 0 ? `Urgent (${urgentBadgeCount})` : 'Urgent'}
-                    </span>
-                    <span className="@[420px]/card:hidden">Urgent</span>
-                  </>
-                ),
+                shortLabel: 'Urg',
+                label: urgentBadgeCount > 0 ? `Urgent (${urgentBadgeCount})` : 'Urgent',
               },
-              { id: 'open', label: 'Open' },
-              { id: 'used', label: 'Used' },
+              { id: 'open', shortLabel: 'Open', label: 'Open' },
+              { id: 'used', shortLabel: 'Used', label: 'Used' },
             ]}
           />
         )}
@@ -520,7 +603,7 @@ export const SpendRewardsPerksCard: React.FC<SharedRewardsCardProps> = React.mem
             </span>
           </div>
           <div className="mt-auto text-[11px] text-[var(--pf-ink-muted)] truncate flex items-center justify-between gap-2">
-            <span>{fmtMoney(summary.totalCreditsRemainingOpen)} open · {fmtMoney(summary.totalCreditsCapturedYtd)} used</span>
+            <span>{fmtMoneyAuto(summary.totalCreditsRemainingOpen)} open · {fmtMoneyAuto(summary.totalCreditsCapturedYtd)} used</span>
             <button
               type="button"
               onClick={() => handlers.onOpenAllPerksModal('perks')}
@@ -540,7 +623,12 @@ export const SpendRewardsPerksCard: React.FC<SharedRewardsCardProps> = React.mem
             items={[
               {
                 id: 'expiring',
-                label: 'Expiring Soon',
+                label: (
+                  <>
+                    <span className="hidden @card-std:inline">Expiring Soon</span>
+                    <span className="@card-std:hidden">Expiring</span>
+                  </>
+                ),
                 value: fmtMoney(summary.totalExpiringSoonValue),
                 valueClassName:
                   badgeCounts.criticalCount > 0
@@ -551,13 +639,23 @@ export const SpendRewardsPerksCard: React.FC<SharedRewardsCardProps> = React.mem
               },
               {
                 id: 'unused',
-                label: 'Unused Open',
+                label: (
+                  <>
+                    <span className="hidden @card-std:inline">Unused Open</span>
+                    <span className="@card-std:hidden">Open</span>
+                  </>
+                ),
                 value: fmtMoney(summary.totalCreditsRemainingOpen),
                 valueClassName: summary.totalCreditsRemainingOpen > 0 ? 'text-[var(--pf-ochre-ink)]' : 'text-[var(--pf-ink)]',
               },
               {
                 id: 'captured',
-                label: 'Captured YTD',
+                label: (
+                  <>
+                    <span className="hidden @card-std:inline">Captured YTD</span>
+                    <span className="@card-std:hidden">YTD</span>
+                  </>
+                ),
                 value: fmtMoney(summary.totalCreditsCapturedYtd),
                 valueClassName: 'text-[var(--pf-pos-ink)]',
               },
@@ -583,15 +681,28 @@ export const SpendRewardsPerksCard: React.FC<SharedRewardsCardProps> = React.mem
                 const badge = formatDaysLeftBadge(item);
                 const match = suggestionsByPerk.get(item.perk.id);
                 const isSub = item.perk.kind === 'sub_tracker';
+                const isCountTarget =
+                  !isSub &&
+                  typeof item.perk.targetTransactionCount === 'number' &&
+                  item.perk.targetTransactionCount > 0;
+                const txTarget = isCountTarget ? item.perk.targetTransactionCount! : 0;
+                const cardLabel = formatCardLabel(item.card);
+                const ownerSuffix = hasMultipleOwners ? ` (${item.card.ownerTag})` : '';
                 const remainingDisplay = isSub
-                  ? `${fmtMoney(item.amountRemaining)} left`
-                  : item.perk.isMonetary && item.amountRemaining > 0
-                    ? fmtMoney(item.amountRemaining)
-                    : item.status === 'used'
-                      ? item.perk.isMonetary
-                        ? fmtMoney(item.amountUsed)
-                        : 'Done'
-                      : 'Perk';
+                  ? item.status === 'used'
+                    ? 'Bonus Hit'
+                    : `${fmtMoneyAuto(item.amountRemaining)} left`
+                  : isCountTarget
+                    ? item.status === 'used'
+                      ? `${txTarget}/${txTarget} tx`
+                      : `${Math.max(0, txTarget - Math.round(item.amountUsed))} tx left`
+                    : item.perk.isMonetary && item.amountRemaining > 0
+                      ? fmtMoneyAuto(item.amountRemaining)
+                      : item.status === 'used'
+                        ? item.perk.isMonetary
+                          ? fmtMoneyAuto(item.amountUsed)
+                          : 'Done'
+                        : 'Perk';
 
                 return (
                   <div
@@ -613,35 +724,41 @@ export const SpendRewardsPerksCard: React.FC<SharedRewardsCardProps> = React.mem
                             Match
                           </span>
                         ) : (
-                          <span className={clsx('hidden @[420px]/card:inline-flex px-1.5 py-0.5 rounded-full text-[10px] font-semibold shrink-0 whitespace-nowrap', badge.toneClass)}>
+                          <span className={clsx('hidden @card-std:inline-flex px-1.5 py-0.5 rounded-full text-[10px] font-semibold shrink-0 whitespace-nowrap', badge.toneClass)}>
                             {badge.text}
                           </span>
                         )}
                       </div>
                       <div className="flex items-center gap-1.5 mt-0.5 text-[10.5px] text-[var(--pf-ink-muted)] min-w-0">
                         {match ? (
-                          <span className="truncate text-[var(--pf-accent-ink)]">
-                            {match.txDescription} ({fmtMoney(Math.abs(match.txAmount), true)}) · {match.txDate.slice(5)}
+                          <span className="truncate text-[var(--pf-accent-ink)] tabular-nums">
+                            {cardLabel} · {match.txDescription} ({fmtMoney(Math.abs(match.txAmount), true)}) · {match.txDate.slice(5)}
                           </span>
                         ) : isSub ? (
                           <span className="truncate tabular-nums">
-                            {item.card.nickname} · {fmtMoney(item.amountUsed)}/{fmtMoney(item.perk.targetSpendAmount || 0)}
+                            {cardLabel} · {fmtMoneyAuto(item.amountUsed)}/{fmtMoneyAuto(item.perk.targetSpendAmount || 0)}
                             {item.spendPacePerDayNeeded !== null && ` · $${Math.ceil(item.spendPacePerDayNeeded)}/d`}
+                          </span>
+                        ) : isCountTarget ? (
+                          <span className="truncate tabular-nums">
+                            <span className={clsx('@card-std:hidden font-semibold', item.urgency === 'critical' ? 'text-[var(--pf-neg-ink)]' : item.urgency === 'soon' ? 'text-[var(--pf-ochre-ink)]' : '')}>
+                              {badge.text}{' · '}
+                            </span>
+                            {cardLabel} · {Math.round(item.amountUsed)}/{txTarget} tx · {item.window.label}
                           </span>
                         ) : (
                           <span className="truncate tabular-nums">
-                            <span className={clsx('@[420px]/card:hidden font-semibold mr-1', item.urgency === 'critical' ? 'text-[var(--pf-neg-ink)]' : item.urgency === 'soon' ? 'text-[var(--pf-ochre-ink)]' : '')}>
-                              {badge.text} ·
+                            <span className={clsx('@card-std:hidden font-semibold', item.urgency === 'critical' ? 'text-[var(--pf-neg-ink)]' : item.urgency === 'soon' ? 'text-[var(--pf-ochre-ink)]' : '')}>
+                              {badge.text}{' · '}
                             </span>
-                            {item.card.nickname}
-                            {item.card.last4 ? ` •${item.card.last4}` : ''} · {item.window.label}
+                            {cardLabel} · {item.window.label}
                             {item.perk.isMonetary && item.amountUsed > 0 && item.status !== 'used'
-                              ? ` · ${fmtMoney(item.amountUsed)}/${fmtMoney(item.perk.valueAmount)}`
+                              ? ` · ${fmtMoneyAuto(item.amountUsed)}/${fmtMoneyAuto(item.perk.valueAmount)}`
                               : ''}
                           </span>
                         )}
-                        {hasMultipleOwners && !match && (
-                          <OwnerBadge owner={item.card.ownerTag} size="compact" className="hidden @[420px]/card:inline-flex" />
+                        {hasMultipleOwners && (
+                          <OwnerBadge owner={item.card.ownerTag} size="compact" className="hidden @card-std:inline-flex" />
                         )}
                       </div>
                     </div>
@@ -655,15 +772,16 @@ export const SpendRewardsPerksCard: React.FC<SharedRewardsCardProps> = React.mem
                           <button
                             type="button"
                             onClick={() => handlers.onConfirmTxMatch(match)}
-                            className="pf-pressable h-6 px-2 rounded-full bg-[var(--pf-accent-bg)] border border-[var(--pf-accent)]/35 text-[var(--pf-accent-ink)] text-[10.5px] font-semibold cursor-pointer whitespace-nowrap"
+                            aria-label={`Confirm match for ${item.perk.title} on ${cardLabel}${ownerSuffix}`}
+                            className="pf-pressable h-7 sm:h-6 px-2 rounded-full bg-[var(--pf-accent-bg)] border border-[var(--pf-accent)]/35 text-[var(--pf-accent-ink)] text-[10.5px] font-semibold cursor-pointer whitespace-nowrap"
                           >
                             Confirm
                           </button>
                           <button
                             type="button"
-                            aria-label="Dismiss transaction match"
+                            aria-label={`Dismiss transaction match for ${item.perk.title} on ${cardLabel}${ownerSuffix}`}
                             onClick={() => handlers.onDismissTxMatch(match.key)}
-                            className="pf-pressable w-6 h-6 rounded-full bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] text-[var(--pf-ink-muted)] hover:text-[var(--pf-ink)] inline-flex items-center justify-center cursor-pointer"
+                            className="pf-pressable w-7 h-7 sm:w-6 sm:h-6 rounded-full bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] text-[var(--pf-ink-muted)] hover:text-[var(--pf-ink)] inline-flex items-center justify-center cursor-pointer"
                           >
                             <X className="w-3 h-3" />
                           </button>
@@ -672,7 +790,8 @@ export const SpendRewardsPerksCard: React.FC<SharedRewardsCardProps> = React.mem
                         <button
                           type="button"
                           onClick={() => handlers.onOpenLogUsage(item)}
-                          className="pf-pressable h-6 px-2 rounded-full bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] text-[10.5px] font-medium cursor-pointer"
+                          aria-label={`View history for ${item.perk.title} on ${cardLabel}${ownerSuffix}`}
+                          className="pf-pressable h-7 sm:h-6 px-2 rounded-full bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] text-[10.5px] font-medium cursor-pointer whitespace-nowrap"
                         >
                           History
                         </button>
@@ -680,15 +799,17 @@ export const SpendRewardsPerksCard: React.FC<SharedRewardsCardProps> = React.mem
                         <button
                           type="button"
                           onClick={() => handlers.onOpenLogUsage(item)}
-                          className="pf-pressable h-6 px-2 rounded-full bg-[var(--pf-ochre-bg)] border border-[var(--pf-ochre)]/30 text-[var(--pf-ochre-ink)] text-[10.5px] font-semibold cursor-pointer whitespace-nowrap"
+                          aria-label={`Log spend for ${item.perk.title} on ${cardLabel}${ownerSuffix}`}
+                          className="pf-pressable h-7 sm:h-6 px-2 rounded-full bg-[var(--pf-ochre-bg)] border border-[var(--pf-ochre)]/30 text-[var(--pf-ochre-ink)] text-[10.5px] font-semibold cursor-pointer whitespace-nowrap"
                         >
                           Spend
                         </button>
-                      ) : item.status === 'partially_used' ? (
+                      ) : item.status === 'partially_used' || isCountTarget ? (
                         <button
                           type="button"
                           onClick={() => handlers.onOpenLogUsage(item)}
-                          className="pf-pressable h-6 px-2 rounded-full bg-[var(--pf-pos-bg)] border border-[var(--pf-pos)]/30 text-[var(--pf-pos-ink)] text-[10.5px] font-semibold cursor-pointer whitespace-nowrap"
+                          aria-label={`Log usage for ${item.perk.title} on ${cardLabel}${ownerSuffix}`}
+                          className="pf-pressable h-7 sm:h-6 px-2 rounded-full bg-[var(--pf-pos-bg)] border border-[var(--pf-pos)]/30 text-[var(--pf-pos-ink)] text-[10.5px] font-semibold cursor-pointer whitespace-nowrap"
                         >
                           Log
                         </button>
@@ -696,12 +817,13 @@ export const SpendRewardsPerksCard: React.FC<SharedRewardsCardProps> = React.mem
                         <button
                           type="button"
                           onClick={() => handlers.onQuickMarkUsed(item)}
-                          className="pf-pressable h-6 px-2 rounded-full bg-[var(--pf-pos-bg)] border border-[var(--pf-pos)]/30 text-[var(--pf-pos-ink)] text-[10.5px] font-semibold cursor-pointer whitespace-nowrap"
+                          aria-label={`Mark ${item.perk.title} on ${cardLabel}${ownerSuffix} used`}
+                          className="pf-pressable h-7 sm:h-6 px-2 rounded-full bg-[var(--pf-pos-bg)] border border-[var(--pf-pos)]/30 text-[var(--pf-pos-ink)] text-[10.5px] font-semibold cursor-pointer whitespace-nowrap"
                         >
-                          Used
+                          Mark
                         </button>
                       )}
-                      {!match && <RowActionMenu item={item} handlers={handlers} />}
+                      <RowActionMenu item={item} hasMultipleOwners={hasMultipleOwners} handlers={handlers} />
                     </div>
                   </div>
                 );
@@ -722,7 +844,18 @@ export const SpendRewardsPerksCard: React.FC<SharedRewardsCardProps> = React.mem
               <div className="flex items-center gap-2">
                 <button
                   type="button"
+                  onClick={handlers.onOpenAddCard}
+                  aria-label="Add credit card"
+                  title="Add credit card"
+                  className="text-[var(--pf-ink-muted)] hover:text-[var(--pf-ink)] inline-flex items-center gap-0.5 cursor-pointer whitespace-nowrap"
+                >
+                  <Plus className="w-3 h-3" />
+                  <span className="hidden @card-wide:inline">Card</span>
+                </button>
+                <button
+                  type="button"
                   onClick={handlers.onExportIcs}
+                  aria-label="Download .ics calendar reminders"
                   title="Download .ics calendar reminders"
                   className="text-[var(--pf-ink-muted)] hover:text-[var(--pf-ink)] inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
                 >
@@ -734,7 +867,7 @@ export const SpendRewardsPerksCard: React.FC<SharedRewardsCardProps> = React.mem
                   onClick={() => handlers.onOpenAllPerksModal('perks')}
                   className="text-[var(--pf-accent-ink)] font-medium hover:underline cursor-pointer whitespace-nowrap"
                 >
-                  All {state.perks.length} Perks →
+                  All {activePerksCount} {activePerksCount === 1 ? 'Perk' : 'Perks'} →
                 </button>
               </div>
             }
@@ -764,6 +897,7 @@ export const SpendRewardsPointsRoiCard: React.FC<SharedRewardsCardProps> = React
   const [viewMode, setViewMode] = useState<'roi' | 'points' | 'log'>('roi');
   const [editingPoolId, setEditingPoolId] = useState<string | null>(null);
   const [poolDraftVal, setPoolDraftVal] = useState('');
+  const cancelPoolEditRef = useRef(false);
 
   const hasMultipleOwners = useMemo(() => {
     const owners = new Set(state.cards.filter((c) => c.active).map((c) => c.ownerTag));
@@ -781,7 +915,7 @@ export const SpendRewardsPointsRoiCard: React.FC<SharedRewardsCardProps> = React
     getCardRowBudget(effectiveHeight, density, {
       hasHero: true,
       hasFooter: true,
-      rowHeightPx: viewMode === 'roi' ? 60 : 44,
+      rowHeightPx: viewMode === 'roi' ? 60 : viewMode === 'points' ? 58 : 48,
     })
   );
 
@@ -790,13 +924,21 @@ export const SpendRewardsPointsRoiCard: React.FC<SharedRewardsCardProps> = React
   }, [state.redemptions]);
 
   const saveInlinePoolBalance = (pool: RewardPointsPool) => {
-    const cleaned = Number(poolDraftVal.replace(/,/g, ''));
-    if (Number.isFinite(cleaned) && cleaned >= 0 && handlers.onUpdatePool) {
-      handlers.onUpdatePool({
-        ...pool,
-        balancePoints: cleaned,
-        updatedAt: Date.now(),
-      });
+    if (cancelPoolEditRef.current) {
+      cancelPoolEditRef.current = false;
+      setEditingPoolId(null);
+      return;
+    }
+    const trimmed = poolDraftVal.replace(/,/g, '').trim();
+    if (trimmed !== '') {
+      const cleaned = Number(trimmed);
+      if (Number.isFinite(cleaned) && cleaned >= 0 && handlers.onUpdatePool) {
+        handlers.onUpdatePool({
+          ...pool,
+          balancePoints: cleaned,
+          updatedAt: Date.now(),
+        });
+      }
     }
     setEditingPoolId(null);
   };
@@ -826,7 +968,7 @@ export const SpendRewardsPointsRoiCard: React.FC<SharedRewardsCardProps> = React
             <button
               type="button"
               onClick={handlers.onOpenAddCard}
-              className="text-[var(--pf-accent-ink)] font-medium hover:underline cursor-pointer"
+              className="text-[var(--pf-accent-ink)] font-medium hover:underline cursor-pointer whitespace-nowrap"
             >
               + Add Card
             </button>
@@ -839,16 +981,17 @@ export const SpendRewardsPointsRoiCard: React.FC<SharedRewardsCardProps> = React
   return (
     <div className={clsx('w-full h-full flex flex-col min-w-0 overflow-hidden select-text', padding)}>
       {/* Band 1 */}
-      <div className="h-6 sm:h-7 flex items-center justify-between gap-2 shrink-0 min-w-0">
-        <div className="flex items-center gap-2 min-w-0 flex-1">
+      <div className="h-7 flex items-center justify-between gap-1.5 @card-std:gap-2 shrink-0 min-w-0">
+        <div className="flex items-center gap-1.5 @card-std:gap-2 min-w-0 flex-1">
           <CardIconBadge height={effectiveHeight}>
             <Award className="w-3.5 h-3.5" />
           </CardIconBadge>
           <h2 className={getCardHeaderTitleClass(effectiveHeight)}>
             {title === 'Rewards Value & Fee ROI' ? (
               <>
-                <span className="hidden @[420px]/card:inline">Rewards Value &amp; Fee ROI</span>
-                <span className="@[420px]/card:hidden">Rewards &amp; ROI</span>
+                <span className="hidden @card-wide:inline">Rewards Value &amp; Fee ROI</span>
+                <span className="hidden @card-std:inline @card-wide:hidden">Rewards &amp; ROI</span>
+                <span className="@card-std:hidden">ROI</span>
               </>
             ) : title}
           </h2>
@@ -858,10 +1001,16 @@ export const SpendRewardsPointsRoiCard: React.FC<SharedRewardsCardProps> = React
             value={viewMode}
             onChange={setViewMode}
             ariaLabel="Rewards view mode"
+            className="shrink-0"
+            buttonClassName="px-1.5 sm:px-1.5 @card-std:px-2.5 text-[10.5px] sm:text-[10.5px] @card-std:text-[11px]"
             options={[
-              { id: 'roi', label: summary.hasAnyAnnualFeeCard ? 'Fee ROI' : 'Cards' },
-              { id: 'points', label: 'Points' },
-              { id: 'log', label: 'Log' },
+              {
+                id: 'roi',
+                shortLabel: summary.hasAnyAnnualFeeCard ? 'ROI' : 'Cards',
+                label: summary.hasAnyAnnualFeeCard ? 'Fee ROI' : 'Cards',
+              },
+              { id: 'points', shortLabel: 'Pts', label: 'Points' },
+              { id: 'log', shortLabel: 'Log', label: 'Log' },
             ]}
           />
         )}
@@ -878,7 +1027,7 @@ export const SpendRewardsPointsRoiCard: React.FC<SharedRewardsCardProps> = React
               className={clsx(getKpiHeroSizeClass(effectiveHeight), 'font-semibold text-[var(--pf-ink)]')}
             />
             <span className="text-[11px] text-[var(--pf-ink-muted)] tabular-nums truncate">
-              {summary.totalPointsBalance.toLocaleString()} pts est.
+              {Math.round(summary.totalPointsBalance).toLocaleString()} pts est.
             </span>
           </>
         ) : viewMode === 'log' ? (
@@ -890,13 +1039,17 @@ export const SpendRewardsPointsRoiCard: React.FC<SharedRewardsCardProps> = React
               className={clsx(getKpiHeroSizeClass(effectiveHeight), 'font-semibold text-[var(--pf-pos-ink)]')}
             />
             <span className="text-[11px] text-[var(--pf-ink-muted)] tabular-nums truncate">
-              {summary.avgRealizedCpp !== null ? `${summary.avgRealizedCpp.toFixed(2)}¢/pt avg realized` : 'No redemptions yet'}
+              {summary.avgRealizedCppYtd !== null
+                ? `${summary.avgRealizedCppYtd.toFixed(2)}¢/pt YTD avg realized`
+                : summary.avgRealizedCpp !== null
+                  ? `${summary.avgRealizedCpp.toFixed(2)}¢/pt all-time avg`
+                  : 'No redemptions yet'}
             </span>
           </>
         ) : (
           <>
             <CurrencyDisplay
-              value={summary.hasAnyAnnualFeeCard ? summary.netValueYtd : summary.totalCreditsCapturedYtd + summary.totalRedeemedValueYtd}
+              value={summary.hasAnyAnnualFeeCard ? summary.netValueYtd : summary.totalCreditsCapturedYtd + summary.totalSubBonusYtd + summary.totalRedeemedValueYtd}
               showSign={summary.hasAnyAnnualFeeCard ? 'always' : 'never'}
               showCents={false}
               animate
@@ -910,7 +1063,7 @@ export const SpendRewardsPointsRoiCard: React.FC<SharedRewardsCardProps> = React
             />
             <span className="text-[11px] text-[var(--pf-ink-muted)] tabular-nums truncate">
               {summary.hasAnyAnnualFeeCard
-                ? `${fmtMoney(summary.totalCreditsCapturedYtd)} credits + ${fmtMoney(summary.totalRedeemedValueYtd)} redeemed − ${fmtMoney(summary.totalAnnualFees)} fees`
+                ? `${fmtMoney(summary.totalCreditsCapturedYtd)} credits${summary.totalSubBonusYtd > 0 ? ` + ${fmtMoney(summary.totalSubBonusYtd)} SUB` : ''} + ${fmtMoney(summary.totalRedeemedValueYtd)} redeemed − ${fmtMoney(summary.totalAnnualFees)} fees`
                 : 'No annual fees · total perks & cash redeemed'}
             </span>
           </>
@@ -923,10 +1076,12 @@ export const SpendRewardsPointsRoiCard: React.FC<SharedRewardsCardProps> = React
             {viewMode === 'roi' &&
               summary.cardSummaries.slice(0, rowBudget).map((cs) => {
                 const isFeeCard = cs.card.annualFee > 0;
+                const cardLabel = formatCardLabel(cs.card);
+                const ownerSuffix = hasMultipleOwners ? ` (${cs.card.ownerTag})` : '';
                 const netLabel = isFeeCard
                   ? `${cs.netCreditsVsFee >= 0 ? '+' : ''}${fmtMoney(cs.netCreditsVsFee)} net`
-                  : cs.creditsCapturedYtd > 0
-                    ? `${fmtMoney(cs.creditsCapturedYtd)} earned`
+                  : cs.creditsCapturedYtd + cs.subBonusValueYtd > 0
+                    ? `${fmtMoney(cs.creditsCapturedYtd + cs.subBonusValueYtd)} earned`
                     : '$0 fee';
                 const netTone = isFeeCard
                   ? cs.netCreditsVsFee >= 0
@@ -939,7 +1094,7 @@ export const SpendRewardsPointsRoiCard: React.FC<SharedRewardsCardProps> = React
                     key={cs.card.id}
                     type="button"
                     onClick={() => handlers.onOpenEditCard(cs.card)}
-                    className="pf-interactive-row w-full text-left py-2 flex flex-col gap-1 cursor-pointer min-w-0"
+                    className="pf-interactive-row w-full text-left py-2 px-1 -mx-1 rounded-[var(--pf-radius-sm)] focus-visible:outline-offset-[-2px] flex flex-col gap-1 cursor-pointer min-w-0"
                   >
                     <div className="flex items-center justify-between gap-2 min-w-0">
                       <div className="flex items-center gap-1.5 min-w-0 flex-1">
@@ -964,6 +1119,7 @@ export const SpendRewardsPointsRoiCard: React.FC<SharedRewardsCardProps> = React
                         {cs.creditsAvailableYtd > 0
                           ? `${fmtMoney(cs.creditsCapturedYtd)} / ${fmtMoney(cs.creditsAvailableYtd)} credits`
                           : `${cs.enabledPerkCount} ${cs.enabledPerkCount === 1 ? 'perk' : 'perks'} tracked`}
+                        {cs.subBonusValueYtd > 0 ? ` · +${fmtMoney(cs.subBonusValueYtd)} SUB` : ''}
                         {isFeeCard ? ` · Fee ${fmtMoney(cs.card.annualFee)}` : ''}
                         {cs.daysUntilRenewal !== null && cs.daysUntilRenewal <= 45 ? ` · Renews ${cs.daysUntilRenewal}d` : ''}
                       </span>
@@ -976,7 +1132,7 @@ export const SpendRewardsPointsRoiCard: React.FC<SharedRewardsCardProps> = React
                       color={getCardAccentColor(cs.card.colorToken)}
                       size="micro"
                       animated
-                      ariaLabel={`${cs.card.nickname} fee coverage`}
+                      ariaLabel={`${cardLabel}${ownerSuffix} fee coverage`}
                     />
                   </button>
                 );
@@ -984,13 +1140,13 @@ export const SpendRewardsPointsRoiCard: React.FC<SharedRewardsCardProps> = React
 
             {viewMode === 'points' && (
               state.pointsPools.length === 0 ? (
-                <div className="flex-1 flex flex-col items-center justify-center text-center gap-1.5 px-2">
+                <div className="flex-1 flex flex-col items-center justify-center text-center gap-1 py-1 px-2">
                   <Coins className="w-4 h-4 text-[var(--pf-ink-muted)]" />
                   <span className="text-xs text-[var(--pf-ink-muted)]">No points pools yet</span>
                   <button
                     type="button"
                     onClick={() => handlers.onOpenAllPerksModal('points')}
-                    className="text-[11px] font-semibold text-[var(--pf-accent-ink)] cursor-pointer"
+                    className="text-[11px] font-semibold text-[var(--pf-accent-ink)] cursor-pointer hover:underline"
                   >
                     + Add points pool
                   </button>
@@ -999,13 +1155,14 @@ export const SpendRewardsPointsRoiCard: React.FC<SharedRewardsCardProps> = React
                 state.pointsPools.slice(0, rowBudget).map((pool) => {
                   const estVal = (pool.balancePoints * pool.centsPerPoint) / 100;
                   const isEditing = editingPoolId === pool.id;
+                  const cppText = `${Number(pool.centsPerPoint.toFixed(2))}¢/pt`;
                   return (
                     <div key={pool.id} className="py-2 flex items-center justify-between gap-2 min-w-0">
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-1.5">
                           <span className="text-xs font-semibold text-[var(--pf-ink)] truncate">{pool.name}</span>
                           <span className="text-[10px] text-[var(--pf-ink-muted)] tabular-nums shrink-0">
-                            {pool.centsPerPoint.toFixed(1)}¢/pt
+                            {cppText}
                           </span>
                         </div>
                         <span className="text-[10.5px] text-[var(--pf-ink-muted)] tabular-nums">
@@ -1023,24 +1180,34 @@ export const SpendRewardsPointsRoiCard: React.FC<SharedRewardsCardProps> = React
                           >
                             <input
                               autoFocus
-                              type="number"
-                              min={0}
-                              step="any"
+                              type="text"
+                              inputMode="numeric"
+                              aria-label={`Edit ${pool.name} points balance`}
                               value={poolDraftVal}
                               onChange={(e) => setPoolDraftVal(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Escape') {
+                                  e.preventDefault();
+                                  e.stopPropagation();
+                                  cancelPoolEditRef.current = true;
+                                  setEditingPoolId(null);
+                                }
+                              }}
                               onBlur={() => saveInlinePoolBalance(pool)}
-                              className="w-24 h-6 px-2 rounded-[6px] bg-[var(--pf-surface-alt)] border border-[var(--pf-accent)] text-xs text-right tabular-nums text-[var(--pf-ink)] outline-none"
+                              className="w-24 h-7 sm:h-6 px-2 rounded-[6px] bg-[var(--pf-surface-alt)] border border-[var(--pf-accent)] text-base sm:text-xs text-right tabular-nums text-[var(--pf-ink)] outline-none"
                             />
                           </form>
                         ) : (
                           <button
                             type="button"
                             onClick={() => {
+                              cancelPoolEditRef.current = false;
                               setEditingPoolId(pool.id);
                               setPoolDraftVal(String(Math.round(pool.balancePoints)));
                             }}
+                            aria-label={`Update ${pool.name} points balance, currently ${Math.round(pool.balancePoints).toLocaleString()}`}
                             title="Click to update points balance"
-                            className="pf-pressable h-6 px-2 rounded-full bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] hover:border-[var(--pf-border-strong)] text-xs font-semibold tabular-nums text-[var(--pf-ink)] cursor-pointer"
+                            className="pf-pressable h-7 sm:h-6 px-2 rounded-full bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] hover:border-[var(--pf-border-strong)] text-xs font-semibold tabular-nums text-[var(--pf-ink)] cursor-pointer"
                           >
                             {Math.round(pool.balancePoints).toLocaleString()}
                           </button>
@@ -1048,7 +1215,8 @@ export const SpendRewardsPointsRoiCard: React.FC<SharedRewardsCardProps> = React
                         <button
                           type="button"
                           onClick={() => handlers.onOpenRedemptionModal(pool.id)}
-                          className="pf-pressable h-6 px-2 rounded-full bg-[var(--pf-pos-bg)] text-[var(--pf-pos-ink)] text-[10.5px] font-semibold cursor-pointer"
+                          aria-label={`Redeem points from ${pool.name}`}
+                          className="pf-pressable h-7 sm:h-6 px-2 rounded-full bg-[var(--pf-pos-bg)] text-[var(--pf-pos-ink)] text-[10.5px] font-semibold cursor-pointer whitespace-nowrap"
                         >
                           Redeem
                         </button>
@@ -1061,13 +1229,13 @@ export const SpendRewardsPointsRoiCard: React.FC<SharedRewardsCardProps> = React
 
             {viewMode === 'log' && (
               recentRedemptions.length === 0 ? (
-                <div className="flex-1 flex flex-col items-center justify-center text-center gap-1.5 px-2">
-                  <Receipt className="w-4 h-4 text-[var(--pf-ink-muted)]" />
-                  <span className="text-xs text-[var(--pf-ink-muted)]">No redemptions logged yet</span>
+                <div className="flex-1 flex flex-col items-center justify-center text-center gap-1 py-1 px-2 min-h-0">
+                  <Receipt className="w-4 h-4 text-[var(--pf-ink-muted)] shrink-0" />
+                  <span className="text-xs text-[var(--pf-ink-muted)] leading-tight">No redemptions logged yet</span>
                   <button
                     type="button"
                     onClick={() => handlers.onOpenRedemptionModal()}
-                    className="text-[11px] font-semibold text-[var(--pf-accent-ink)] cursor-pointer"
+                    className="text-[11px] font-semibold text-[var(--pf-accent-ink)] cursor-pointer hover:underline leading-tight"
                   >
                     + Log your first redemption
                   </button>
@@ -1075,19 +1243,20 @@ export const SpendRewardsPointsRoiCard: React.FC<SharedRewardsCardProps> = React
               ) : (
                 recentRedemptions.slice(0, rowBudget).map((red) => {
                   const pool = poolById.get(red.poolId);
+                  const poolLabel = pool?.name || red.poolNameSnapshot || 'Deleted pool';
                   const cpp = red.pointsSpent > 0 ? (red.cashValueReceived * 100) / red.pointsSpent : 0;
                   return (
                     <div key={red.id} className="py-2 flex items-center justify-between gap-2 min-w-0">
                       <div className="min-w-0 flex-1">
                         <span className="text-xs font-semibold text-[var(--pf-ink)] truncate block">
-                          {red.partner || pool?.name || 'Redemption'}
+                          {red.partner || poolLabel}
                         </span>
                         <span className="text-[10.5px] text-[var(--pf-ink-muted)] tabular-nums truncate block">
-                          {red.date} · {Math.round(red.pointsSpent).toLocaleString()} {pool?.name || 'pts'}
+                          {red.date} · {Math.round(red.pointsSpent).toLocaleString()} {poolLabel}
                         </span>
                       </div>
                       <div className="text-right shrink-0 tabular-nums">
-                        <div className="text-xs font-semibold text-[var(--pf-pos-ink)]">{fmtMoney(red.cashValueReceived)}</div>
+                        <div className="text-xs font-semibold text-[var(--pf-pos-ink)]">{fmtMoneyAuto(red.cashValueReceived)}</div>
                         <div className="text-[10px] text-[var(--pf-ink-muted)]">{cpp.toFixed(2)}¢/pt</div>
                       </div>
                     </div>
@@ -1100,11 +1269,29 @@ export const SpendRewardsPointsRoiCard: React.FC<SharedRewardsCardProps> = React
           <CardFooter
             density={layoutDensity}
             left={
-              <span className="tabular-nums">
-                {summary.nextRenewalCard
-                  ? `Next renewal: ${summary.nextRenewalCard.card.nickname} (${summary.nextRenewalCard.daysUntil}d)`
-                  : `Points est.: ${fmtMoney(summary.totalPointsEstValue)}`}
-              </span>
+              viewMode === 'points' && state.pointsPools.length > rowBudget ? (
+                <button
+                  type="button"
+                  onClick={() => handlers.onOpenAllPerksModal('points')}
+                  className="tabular-nums text-[var(--pf-ink-muted)] hover:text-[var(--pf-ink)] cursor-pointer whitespace-nowrap"
+                >
+                  {Math.min(rowBudget, state.pointsPools.length)} of {state.pointsPools.length} pools · All →
+                </button>
+              ) : viewMode === 'log' && recentRedemptions.length > rowBudget ? (
+                <button
+                  type="button"
+                  onClick={() => handlers.onOpenAllPerksModal('points')}
+                  className="tabular-nums text-[var(--pf-ink-muted)] hover:text-[var(--pf-ink)] cursor-pointer whitespace-nowrap"
+                >
+                  {Math.min(rowBudget, recentRedemptions.length)} of {recentRedemptions.length} · All →
+                </button>
+              ) : (
+                <span className="tabular-nums">
+                  {summary.nextRenewalCard
+                    ? `Next renewal: ${formatCardLabel(summary.nextRenewalCard.card)}${hasMultipleOwners ? ` (${summary.nextRenewalCard.card.ownerTag})` : ''} (${summary.nextRenewalCard.daysUntil}d)`
+                    : `Points est.: ${fmtMoney(summary.totalPointsEstValue)}`}
+                </span>
+              )
             }
             right={
               <div className="flex items-center gap-2">
@@ -1152,8 +1339,12 @@ export const OverviewRewardsReminderCard: React.FC<SharedRewardsCardProps> = Rea
   const density = normalizeDensity(layoutDensity);
   const padding = getCardPadding(effectiveHeight, layoutDensity);
   const isH1 = effectiveHeight === 1;
+  const hasMultipleOwners = useMemo(() => {
+    const owners = new Set(state.cards.filter((c) => c.active).map((c) => c.ownerTag));
+    return owners.size > 1;
+  }, [state.cards]);
   const urgent = evaluatedPerks.filter((e) => e.status !== 'used' && e.status !== 'expired' && !e.isSnoozed);
-  const rowBudget = Math.max(1, getCardRowBudget(effectiveHeight, density, { hasHero: true, hasFooter: true, rowHeightPx: 38 }));
+  const rowBudget = Math.max(1, getCardRowBudget(effectiveHeight, density, { hasHero: true, hasFooter: true, rowHeightPx: 40 }));
 
   return (
     <div className={clsx('w-full h-full flex flex-col min-w-0 overflow-hidden select-text', padding)}>
@@ -1204,16 +1395,27 @@ export const OverviewRewardsReminderCard: React.FC<SharedRewardsCardProps> = Rea
             ) : (
               urgent.slice(0, rowBudget).map((item) => {
                 const badge = formatDaysLeftBadge(item);
+                const isCountTarget =
+                  item.perk.kind !== 'sub_tracker' &&
+                  typeof item.perk.targetTransactionCount === 'number' &&
+                  item.perk.targetTransactionCount > 0;
                 return (
                   <div key={item.perk.id} className="py-1.5 flex items-center justify-between gap-2 min-w-0">
                     <div className="min-w-0 flex-1">
                       <span className="text-xs font-medium text-[var(--pf-ink)] truncate block">{item.perk.title}</span>
-                      <span className="text-[10px] text-[var(--pf-ink-muted)] truncate block">{item.card.nickname}</span>
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <span className="text-[10px] text-[var(--pf-ink-muted)] truncate">{formatCardLabel(item.card)}</span>
+                        {hasMultipleOwners && <OwnerBadge owner={item.card.ownerTag} size="compact" />}
+                      </div>
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">
                       <span className={clsx('px-1.5 py-0.5 rounded-full text-[10px] font-semibold', badge.toneClass)}>{badge.text}</span>
-                      <span className="text-xs font-semibold tabular-nums text-[var(--pf-ink)]">
-                        {item.perk.isMonetary ? fmtMoney(item.amountRemaining) : '—'}
+                      <span className="text-xs font-semibold tabular-nums text-[var(--pf-ink)] whitespace-nowrap">
+                        {isCountTarget
+                          ? `${Math.max(0, item.perk.targetTransactionCount! - Math.round(item.amountUsed))} tx`
+                          : item.perk.isMonetary
+                            ? fmtMoneyAuto(item.amountRemaining)
+                            : '—'}
                       </span>
                     </div>
                   </div>
@@ -1228,7 +1430,7 @@ export const OverviewRewardsReminderCard: React.FC<SharedRewardsCardProps> = Rea
               <button
                 type="button"
                 onClick={handlers.onJumpToSpendingPerks || (() => handlers.onOpenAllPerksModal('perks'))}
-                className="text-[var(--pf-accent-ink)] font-medium hover:underline cursor-pointer"
+                className="text-[var(--pf-accent-ink)] font-medium hover:underline cursor-pointer whitespace-nowrap"
               >
                 Review →
               </button>

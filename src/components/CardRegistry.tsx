@@ -2103,13 +2103,18 @@ export function renderCardComponent(
           isTransactionMatchForAccount(tx, card)
         );
 
+      const nameAlreadyHasLast4 = Boolean(
+        card.last4 && String(card.name || '').replace(/\D/g, '').endsWith(String(card.last4))
+      );
+      const hasMultipleCards = props.creditCardAccounts.length > 1;
+
       return (
         <div key="spend_credit_card_snapshot" className={clsx("w-full h-full flex flex-col select-text min-w-0", padding)}>
           <div className="h-5 sm:h-6 flex items-center justify-between gap-1.5 sm:gap-2 shrink-0 min-w-0">
             <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1">
-              <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] flex items-center justify-center shrink-0">
-                <CreditCard className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[var(--pf-ink-muted)]" />
-              </div>
+              <CardIconBadge height={cardHeight}>
+                <CreditCard className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
+              </CardIconBadge>
               <h2 className={getCardHeaderTitleClass(cardHeight)}>
                 {ccTitle === 'Credit Cards Snapshot' ? (
                   <>
@@ -2121,29 +2126,33 @@ export function renderCardComponent(
             </div>
 
             <div className="flex items-center gap-1 shrink-0">
-              <span className="text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-zinc-800/70 text-zinc-300 border border-white/[0.06] tabular-nums whitespace-nowrap">
+              <span className="text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-[var(--pf-surface-alt)] text-[var(--pf-ink-sec)] border border-[var(--pf-border)] tabular-nums whitespace-nowrap">
                 {props.totalCreditUtilization.toFixed(1)}%<span className="hidden @card-std:inline"> util</span>
               </span>
-              <button
-                type="button"
-                onClick={() =>
-                  props.setCreditCardCarouselIndex((props.creditCardCarouselIndex - 1 + props.creditCardAccounts.length) % props.creditCardAccounts.length)
-                }
-                aria-label="Previous credit card"
-                className="pf-pressable p-0.5 rounded-md bg-zinc-800/60 border border-white/[0.05] text-[#A1A1AA] hover:text-[#F4F4F5] cursor-pointer"
-              >
-                <ChevronLeft className="w-3 h-3" />
-              </button>
-              <button
-                type="button"
-                onClick={() =>
-                  props.setCreditCardCarouselIndex((props.creditCardCarouselIndex + 1) % props.creditCardAccounts.length)
-                }
-                aria-label="Next credit card"
-                className="pf-pressable p-0.5 rounded-md bg-zinc-800/60 border border-white/[0.05] text-[#A1A1AA] hover:text-[#F4F4F5] cursor-pointer"
-              >
-                <ChevronRight className="w-3 h-3" />
-              </button>
+              {hasMultipleCards && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      props.setCreditCardCarouselIndex((props.creditCardCarouselIndex - 1 + props.creditCardAccounts.length) % props.creditCardAccounts.length)
+                    }
+                    aria-label="Previous credit card"
+                    className="pf-pressable w-6 h-6 sm:w-5 sm:h-5 rounded-full bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] text-[var(--pf-ink-muted)] hover:text-[var(--pf-ink)] inline-flex items-center justify-center cursor-pointer"
+                  >
+                    <ChevronLeft className="w-3 h-3" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      props.setCreditCardCarouselIndex((props.creditCardCarouselIndex + 1) % props.creditCardAccounts.length)
+                    }
+                    aria-label="Next credit card"
+                    className="pf-pressable w-6 h-6 sm:w-5 sm:h-5 rounded-full bg-[var(--pf-surface-alt)] border border-[var(--pf-border)] text-[var(--pf-ink-muted)] hover:text-[var(--pf-ink)] inline-flex items-center justify-center cursor-pointer"
+                  >
+                    <ChevronRight className="w-3 h-3" />
+                  </button>
+                </>
+              )}
             </div>
           </div>
 
@@ -2154,7 +2163,7 @@ export function renderCardComponent(
               animate
               className={clsx(heroSizeClass, "font-semibold text-[var(--pf-ink)]")}
             />
-            {!isH1 && card.paymentDueDate && (
+            {!isH1 && card.paymentDueDate && card.paymentDueDate !== 'Auto-Pay' && (
               <span className="hidden @card-std:inline text-[11px] text-[var(--pf-ink-muted)] tabular-nums truncate shrink-0">
                 Due {card.paymentDueDate}
               </span>
@@ -2172,29 +2181,31 @@ export function renderCardComponent(
                 isH1 ? "mt-auto pt-0.5" : "mt-1"
               )}
             >
-              {card.name || card.bank} (•••• {card.last4}) · {props.creditCardAccounts.length} active {props.creditCardAccounts.length === 1 ? 'card' : 'cards'}
+              {card.name || card.bank}
+              {!nameAlreadyHasLast4 && card.last4 ? ` (•••• ${card.last4})` : ''}
+              {` · ${props.creditCardAccounts.length} active ${props.creditCardAccounts.length === 1 ? 'card' : 'cards'}`}
             </div>
 
             {/* Recent Card Transactions for H2, H3, H4 */}
             {!isH1 && (
               <div
-                className={clsx("border-t border-white/[0.06] space-y-1 text-xs overflow-hidden flex-1 min-h-0 flex flex-col justify-start", isH2 ? "mt-1.5 pt-1.5" : "mt-2 pt-2")}
+                className={clsx("border-t border-[var(--pf-border)] space-y-1 text-xs overflow-hidden flex-1 min-h-0 flex flex-col justify-start", isH2 ? "mt-1.5 pt-1.5" : "mt-2 pt-2")}
               >
-                <div className="flex items-center justify-between text-[10px] uppercase font-semibold text-zinc-500 tracking-wider mb-0.5 shrink-0">
+                <div className="flex items-center justify-between text-[10px] uppercase font-semibold text-[var(--pf-ink-muted)] tracking-wider mb-0.5 shrink-0">
                   <span>Recent Card Activity</span>
-                  <span className="tabular-nums text-zinc-400 font-normal">{cardTxs.length} items</span>
+                  <span className="tabular-nums text-[var(--pf-ink-sec)] font-normal">{cardTxs.length} {cardTxs.length === 1 ? 'item' : 'items'}</span>
                 </div>
                 {cardTxs.length > 0 ? (
-                  <div className="divide-y divide-white/[0.05] overflow-hidden flex-1 min-h-0 pr-0.5">
+                  <div className="divide-y divide-[var(--pf-border)] overflow-hidden flex-1 min-h-0 pr-0.5">
                     {cardTxs.slice(0, isH4 ? 5 : isH3 ? 3 : 1).map((tx: any) => (
-                      <div key={tx.id} className={clsx("flex items-center justify-between text-zinc-300 hover:text-[#F4F4F5] transition-colors", isH2 ? "py-1" : "py-1.5")}>
+                      <div key={tx.id} className={clsx("flex items-center justify-between text-[var(--pf-ink-sec)] hover:text-[var(--pf-ink)] transition-colors", isH2 ? "py-1" : "py-1.5")}>
                         <div className="min-w-0 pr-2">
-                          <span className="text-xs truncate block font-medium text-[#F4F4F5]">{cleanTransactionName(tx.description)}</span>
-                          <span className="text-[11px] text-zinc-500">{formatSmartDate(tx.date)} · {normalizeCategory(tx.category)}</span>
+                          <span className="text-xs truncate block font-medium text-[var(--pf-ink)]">{cleanTransactionName(tx.description)}</span>
+                          <span className="text-[11px] text-[var(--pf-ink-muted)]">{formatSmartDate(tx.date)} · {normalizeCategory(tx.category)}</span>
                         </div>
                         <span className={clsx(
                           "text-xs tabular-nums font-semibold shrink-0",
-                          Number(tx.amount) > 0 ? "text-emerald-400" : "text-[#F4F4F5]"
+                          Number(tx.amount) > 0 ? "text-[var(--pf-pos-ink)]" : "text-[var(--pf-ink)]"
                         )}>
                           {Number(tx.amount) > 0 ? '+' : ''}${Math.abs(Number(tx.amount)).toFixed(2)}
                         </span>
@@ -2202,7 +2213,7 @@ export function renderCardComponent(
                     ))}
                   </div>
                 ) : (
-                  <div className="text-[11px] text-zinc-500 italic py-1">
+                  <div className="text-[11px] text-[var(--pf-ink-muted)] italic py-1">
                     No recent transactions recorded for this card.
                   </div>
                 )}

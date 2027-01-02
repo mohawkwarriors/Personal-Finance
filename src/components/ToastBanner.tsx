@@ -28,7 +28,7 @@ export const ToastBanner: React.FC<ToastBannerProps> = ({
   return (
     <div
       className={clsx(
-        'fixed inset-x-3 md:inset-x-auto md:right-6 z-[90] flex flex-col items-center md:items-end gap-2 pointer-events-none',
+        'fixed inset-x-3 md:inset-x-auto md:right-6 z-[210] flex flex-col items-center md:items-end gap-2 pointer-events-none',
         'bottom-[calc(76px+env(safe-area-inset-bottom,0px))] md:bottom-6'
       )}
       aria-live="polite"
@@ -68,6 +68,9 @@ export const ToastBanner: React.FC<ToastBannerProps> = ({
               onClick={() => onDismiss(toast.id)}
               onMouseEnter={() => onPauseToast?.(toast.id)}
               onMouseLeave={() => onResumeToast?.(toast.id)}
+              onFocus={() => onPauseToast?.(toast.id)}
+              onBlur={() => onResumeToast?.(toast.id)}
+              aria-label={`Dismiss notification: ${toast.message}`}
               className="pf-toast-item pf-pressable pointer-events-auto relative overflow-hidden flex items-center gap-2.5 px-3.5 py-2 rounded-[var(--pf-radius-sm)] border border-[var(--pf-border-strong)] bg-[var(--pf-surface)]/95 text-[var(--pf-ink)] backdrop-blur-xl text-xs font-medium shadow-lg cursor-pointer"
             >
               <Icon className={clsx('w-3.5 h-3.5 shrink-0', iconColor)} />

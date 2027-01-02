@@ -752,6 +752,26 @@ app.delete('/api/transactions/all', destructiveLimiter, async (req, res) => {
     await db.transaction(async (txDb) => {
       await txDb.delete(transactionSplits);
       await txDb.delete(transactions);
+      const curRewards = await txDb
+        .select()
+        .from(appSettings)
+        .where(eq(appSettings.key, 'card_rewards_state'))
+        .limit(1);
+      if (curRewards[0]?.value) {
+        try {
+          const parsed = stripDangerousKeys(JSON.parse(curRewards[0].value));
+          if (parsed && Array.isArray(parsed.usages)) {
+            parsed.usages = parsed.usages.map((u: any) =>
+              u && u.transactionId ? { ...u, transactionId: null } : u
+            );
+            parsed.updatedAt = Date.now();
+            await txDb
+              .insert(appSettings)
+              .values({ key: 'card_rewards_state', value: JSON.stringify(parsed) })
+              .onConflictDoUpdate({ target: appSettings.key, set: { value: JSON.stringify(parsed) } });
+          }
+        } catch {}
+      }
     });
     void recordAuditEvent('transactions.delete_all', req);
     res.json({ success: true, message: 'All transactions cleared.' });
@@ -1235,6 +1255,33 @@ app.delete('/api/accounts/manual/:id', async (req, res) => {
     if (!deleted) {
       return res.status(404).json({ error: 'Manual account not found.' });
     }
+    try {
+      const curRewards = await db
+        .select()
+        .from(appSettings)
+        .where(eq(appSettings.key, 'card_rewards_state'))
+        .limit(1);
+      if (curRewards[0]?.value) {
+        const parsed = stripDangerousKeys(JSON.parse(curRewards[0].value));
+        if (parsed && Array.isArray(parsed.cards)) {
+          let touched = false;
+          parsed.cards = parsed.cards.map((c: any) => {
+            if (c && c.linkedAccountId === id) {
+              touched = true;
+              return { ...c, linkedAccountId: null };
+            }
+            return c;
+          });
+          if (touched) {
+            parsed.updatedAt = Date.now();
+            await db
+              .insert(appSettings)
+              .values({ key: 'card_rewards_state', value: JSON.stringify(parsed) })
+              .onConflictDoUpdate({ target: appSettings.key, set: { value: JSON.stringify(parsed) } });
+          }
+        }
+      }
+    } catch {}
     void recordAuditEvent('account.manual.delete', req, { id });
     return res.json({ success: true, id });
   } catch (error: any) {
@@ -3722,7 +3769,7 @@ async function loadAccountSettingsPayload() {
     sidebarNavGroups: safeJsonParse(settingsMap['sidebar_nav_groups'], null),
     zakatSettings: safeJsonParse(settingsMap['zakat_settings'], null),
     goalsPlan: safeJsonParse(settingsMap['goals_plan'], null),
-    cardRewards: safeJsonParse(settingsMap['card_rewards_state'], null),
+    cardRewards: stripDangerousKeys(safeJsonParse(settingsMap['card_rewards_state'], null)),
     rentalProperties: safeJsonParse(settingsMap['rental_properties'], null),
     rentalExpenses: safeJsonParse(settingsMap['rental_expenses'], null),
     rentalUpgrades: safeJsonParse(settingsMap['rental_upgrades'], null),
@@ -3925,7 +3972,7 @@ app.post('/api/account-settings', validateBody(accountSettingsSchema), async (re
     let mergedChartColors: Record<string, string> | undefined = undefined;
     let persistedEmergencyFundAccountId: string | undefined = undefined;
 
-    await db.transaction(async (txDb) => {
+    const txResult = await db.transaction(async (txDb) => {
       if (isPlainObj(customNames)) {
         await txDb.insert(appSettings).values({
           key: 'custom_account_names',
@@ -4022,10 +4069,17 @@ app.post('/api/account-settings', validateBody(accountSettingsSchema), async (re
         }).onConflictDoUpdate({ target: appSettings.key, set: { value: JSON.stringify(goalsPlan) } });
       }
 
+      let cardRewardsPersisted = false;
+      let cardRewardsSkippedStale = false;
       if (isPlainObj(cardRewards)) {
+        const serverNow = Date.now();
         const incomingRawTs = Number(cardRewards.updatedAt);
-        const incomingTs = Number.isFinite(incomingRawTs) && incomingRawTs > 0 ? incomingRawTs : 0;
+        const incomingTs =
+          Number.isFinite(incomingRawTs) && incomingRawTs > 0 && incomingRawTs <= serverNow + 366 * 86_400_000
+            ? incomingRawTs
+            : serverNow;
         let existingUpdatedAt = 0;
+        let existingCardCount = 0;
         try {
           const cur = await txDb
             .select()
@@ -4035,15 +4089,32 @@ app.post('/api/account-settings', validateBody(accountSettingsSchema), async (re
           if (cur[0]?.value) {
             const existingParsed = JSON.parse(cur[0].value);
             const curTs = Number(existingParsed?.updatedAt);
-            if (Number.isFinite(curTs) && curTs > 0) existingUpdatedAt = curTs;
+            // Recover automatically if a legacy/poisoned future timestamp (> +1d) ever got stored
+            if (Number.isFinite(curTs) && curTs > 0 && curTs <= serverNow + 366 * 86_400_000) {
+              existingUpdatedAt = curTs;
+            }
+            if (Array.isArray(existingParsed?.cards)) {
+              existingCardCount = existingParsed.cards.length;
+            }
           }
         } catch {}
 
-        if (!(existingUpdatedAt > 0 && incomingTs < existingUpdatedAt)) {
+        if (existingUpdatedAt > 0 && incomingTs < existingUpdatedAt) {
+          cardRewardsSkippedStale = true;
+        } else {
+          const normalizedCardRewards: Record<string, any> = { ...cardRewards, updatedAt: incomingTs };
           await txDb.insert(appSettings).values({
             key: 'card_rewards_state',
-            value: JSON.stringify(cardRewards),
-          }).onConflictDoUpdate({ target: appSettings.key, set: { value: JSON.stringify(cardRewards) } });
+            value: JSON.stringify(normalizedCardRewards),
+          }).onConflictDoUpdate({ target: appSettings.key, set: { value: JSON.stringify(normalizedCardRewards) } });
+          cardRewardsPersisted = true;
+          const nextCardCount = Array.isArray(normalizedCardRewards.cards) ? normalizedCardRewards.cards.length : 0;
+          if (nextCardCount < existingCardCount) {
+            void recordAuditEvent('card_rewards.cards_removed', req, {
+              before: existingCardCount,
+              after: nextCardCount,
+            });
+          }
         }
       }
 
@@ -4159,13 +4230,51 @@ app.post('/api/account-settings', validateBody(accountSettingsSchema), async (re
         }).onConflictDoUpdate({ target: appSettings.key, set: { value: JSON.stringify(mergedChartColors) } });
       }
 
-      await txDb.insert(appSettings).values({
-        key: 'settings_updated_at',
-        value: timeVal,
-      }).onConflictDoUpdate({ target: appSettings.key, set: { value: timeVal } });
+      const hasOtherSettingsFields = Object.keys(cleanBody).some(
+        (k) => k !== 'cardRewards' && k !== 'updatedAt' && cleanBody[k] !== undefined
+      );
+      if (!cardRewardsSkippedStale || hasOtherSettingsFields) {
+        await txDb.insert(appSettings).values({
+          key: 'settings_updated_at',
+          value: timeVal,
+        }).onConflictDoUpdate({ target: appSettings.key, set: { value: timeVal } });
+      }
+      return { cardRewardsPersisted, cardRewardsSkippedStale };
     });
 
-    res.json({ success: true, updatedAt: safeUpdatedAt });
+    if (txResult.cardRewardsPersisted) {
+      try {
+        const backupPath = path.join(path.dirname(getResolvedDatabasePath()), 'settings_backup.json');
+        let backupObj: Record<string, any> = {};
+        if (fs.existsSync(backupPath)) {
+          try {
+            const parsed = stripDangerousKeys(JSON.parse(await fs.promises.readFile(backupPath, 'utf-8')));
+            if (isPlainObj(parsed)) backupObj = parsed;
+          } catch {}
+        }
+        const curRow = await db
+          .select()
+          .from(appSettings)
+          .where(eq(appSettings.key, 'card_rewards_state'))
+          .limit(1);
+        if (curRow[0]?.value) {
+          backupObj.cardRewards = JSON.parse(curRow[0].value);
+          backupObj.updatedAt = safeUpdatedAt;
+          const tmpPath = `${backupPath}.${process.pid}.${Date.now()}.tmp`;
+          await fs.promises.mkdir(path.dirname(backupPath), { recursive: true });
+          await fs.promises.writeFile(tmpPath, JSON.stringify(backupObj), 'utf-8');
+          await fs.promises.rename(tmpPath, backupPath);
+        }
+      } catch {
+        // Non-fatal backup mirror write
+      }
+    }
+
+    res.json({
+      success: true,
+      updatedAt: safeUpdatedAt,
+      ...(txResult.cardRewardsSkippedStale ? { cardRewardsSkippedStale: true } : {}),
+    });
   } catch (error: any) {
     res.status(500).json({ error: safeClientError(error, 'Failed to save settings') });
   }

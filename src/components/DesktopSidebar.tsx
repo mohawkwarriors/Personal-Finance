@@ -616,7 +616,10 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = React.memo(function
                         <button
                           type="button"
                           aria-current={isActive ? 'page' : undefined}
-                          aria-label={isHiddenTab ? `${label} (Hidden — click to show)` : label}
+                          aria-label={[
+                            isHiddenTab ? `${label} (Hidden — click to show)` : label,
+                            alertCount > 0 ? `${alertCount} expiring perk ${alertCount === 1 ? 'reminder' : 'reminders'}` : '',
+                          ].filter(Boolean).join(', ')}
                           onClick={() => {
                             if (isHiddenTab) {
                               onToggleTabVisibility(id);
@@ -626,11 +629,27 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = React.memo(function
                             }
                           }}
                           onMouseEnter={(e) =>
-                            showRailTooltip(label, isHiddenTab ? 'Hidden' : balanceText, e.currentTarget)
+                            showRailTooltip(
+                              label,
+                              isHiddenTab
+                                ? 'Hidden'
+                                : alertCount > 0
+                                  ? `${balanceText ? `${balanceText} · ` : ''}${alertCount} perk ${alertCount === 1 ? 'alert' : 'alerts'}`
+                                  : balanceText,
+                              e.currentTarget
+                            )
                           }
                           onMouseLeave={hideRailTooltip}
                           onFocus={(e) =>
-                            showRailTooltip(label, isHiddenTab ? 'Hidden' : balanceText, e.currentTarget)
+                            showRailTooltip(
+                              label,
+                              isHiddenTab
+                                ? 'Hidden'
+                                : alertCount > 0
+                                  ? `${balanceText ? `${balanceText} · ` : ''}${alertCount} perk ${alertCount === 1 ? 'alert' : 'alerts'}`
+                                  : balanceText,
+                              e.currentTarget
+                            )
                           }
                           onBlur={hideRailTooltip}
                           title={
@@ -655,15 +674,38 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = React.memo(function
                           )}
                           <span
                             className={clsx(
-                              'shrink-0 transition-colors duration-150',
+                              'relative shrink-0 transition-colors duration-150',
                               isActive ? 'text-[var(--pf-accent-ink)]' : 'text-[var(--pf-ink-muted)]'
                             )}
                           >
                             {renderNavTabIcon(id, 'w-[18px] h-[18px]')}
+                            {alertCount > 0 && !isHiddenTab && (
+                              <span
+                                aria-hidden="true"
+                                className={clsx(
+                                  'absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full ring-2 ring-[var(--pf-sidebar)]',
+                                  collapsed ? 'block' : 'block lg:hidden',
+                                  isAlertCritical ? 'bg-[var(--pf-neg)]' : 'bg-[var(--pf-ochre)]'
+                                )}
+                              />
+                            )}
                           </span>
                           {!collapsed && (
                             <span className={clsx('hidden lg:inline truncate', isHiddenTab && 'line-through decoration-[var(--pf-ink-muted)]/60')}>
                               {label}
+                            </span>
+                          )}
+                          {!collapsed && alertCount > 0 && !isHiddenTab && (
+                            <span
+                              aria-hidden="true"
+                              className={clsx(
+                                'hidden lg:inline-flex items-center justify-center min-w-[16px] h-[16px] px-1 rounded-full text-[10px] font-semibold tabular-nums leading-none shrink-0',
+                                isAlertCritical
+                                  ? 'bg-[var(--pf-neg-bg)] text-[var(--pf-neg-ink)]'
+                                  : 'bg-[var(--pf-ochre-bg)] text-[var(--pf-ochre-ink)]'
+                              )}
+                            >
+                              {alertCount > 9 ? '9+' : alertCount}
                             </span>
                           )}
                         </button>
@@ -741,11 +783,30 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = React.memo(function
                       }}
                       type="button"
                       aria-current={isActive ? 'page' : undefined}
-                      aria-label={balanceText ? `${label} (${balanceText})` : label}
+                      aria-label={
+                        [
+                          balanceText ? `${label} (${balanceText})` : label,
+                          alertCount > 0 ? `${alertCount} expiring perk ${alertCount === 1 ? 'reminder' : 'reminders'}` : '',
+                        ]
+                          .filter(Boolean)
+                          .join(', ')
+                      }
                       onClick={() => onSelectTab(id)}
-                      onMouseEnter={(e) => showRailTooltip(label, balanceText, e.currentTarget)}
+                      onMouseEnter={(e) =>
+                        showRailTooltip(
+                          label,
+                          alertCount > 0 ? `${balanceText ? `${balanceText} · ` : ''}${alertCount} perk ${alertCount === 1 ? 'alert' : 'alerts'}` : balanceText,
+                          e.currentTarget
+                        )
+                      }
                       onMouseLeave={hideRailTooltip}
-                      onFocus={(e) => showRailTooltip(label, balanceText, e.currentTarget)}
+                      onFocus={(e) =>
+                        showRailTooltip(
+                          label,
+                          alertCount > 0 ? `${balanceText ? `${balanceText} · ` : ''}${alertCount} perk ${alertCount === 1 ? 'alert' : 'alerts'}` : balanceText,
+                          e.currentTarget
+                        )
+                      }
                       onBlur={hideRailTooltip}
                       title={isRailMode ? undefined : (balanceText ? `${label} (${balanceText})` : label)}
                       className={clsx(

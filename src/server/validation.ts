@@ -82,6 +82,143 @@ export const emergencyFundConfigSchema = z.object({
   updatedAt: z.number().finite().optional(),
 });
 
+const isValidIsoDateStr = (s: string) => {
+  if (!ISO_DATE_RE.test(s)) return false;
+  const [y, m, d] = s.split('-').map(Number);
+  if (y < 1970 || y > 2199 || m < 1 || m > 12 || d < 1) return false;
+  return d <= new Date(y, m, 0).getDate();
+};
+const isoDateSchema = z.string().trim().refine(isValidIsoDateStr, 'Invalid calendar date (expected YYYY-MM-DD)');
+const rewardsOwnerSchema = z.enum(['primary', 'partner', 'joint']);
+const perkCadenceSchema = z.enum([
+  'monthly', 'quarterly', 'semiannual', 'annual_calendar', 'annual_cardmember', 'multi_year', 'one_time',
+]);
+const perkKindSchema = z.enum(['credit', 'benefit', 'sub_tracker', 'offer']);
+const perkMatchModeSchema = z.enum(['credit', 'spend', 'manual_only']);
+const perkCategorySchema = z.enum([
+  'travel', 'dining', 'entertainment', 'retail', 'rideshare', 'wellness', 'fee_credit', 'certificate', 'offer', 'bonus', 'other',
+]);
+const pointsCurrencySchema = z.enum([
+  'amex_mr', 'chase_ur', 'capital_one', 'citi_typ', 'bilt', 'cash_back', 'airline', 'hotel', 'custom',
+]);
+
+export const cardRewardsStateSchema = z.object({
+  version: z.literal(1).optional().default(1),
+  cards: z.array(
+    z.object({
+      id: z.string().trim().min(1).max(80),
+      linkedAccountId: z.string().trim().max(120).optional().nullable(),
+      presetId: z.string().trim().max(60).optional(),
+      nickname: z.string().trim().min(1).max(80),
+      issuer: z.string().trim().max(80).optional().default('Issuer'),
+      last4: z.string().trim().regex(/^\d{4}$/).optional(),
+      ownerTag: rewardsOwnerSchema.optional().default('primary'),
+      annualFee: z.number().finite().min(0).max(25_000).optional().default(0),
+      anniversaryDate: z
+        .string()
+        .trim()
+        .max(10)
+        .refine((s) => {
+          if (isValidIsoDateStr(s)) return true;
+          const md = s.match(/^(\d{1,2})[-/](\d{1,2})$/);
+          if (!md) return false;
+          const m = Number(md[1]);
+          const d = Number(md[2]);
+          return m >= 1 && m <= 12 && d >= 1 && d <= new Date(2024, m, 0).getDate();
+        }, 'Invalid anniversaryDate (expected MM-DD or YYYY-MM-DD)')
+        .optional(),
+      pointsPoolId: z.string().trim().max(80).optional().nullable(),
+      colorToken: z.string().trim().max(24).optional(),
+      active: z.boolean().optional().default(true),
+      notes: z.string().trim().max(240).optional(),
+      createdAt: z.number().finite().min(0).optional(),
+    })
+  ).max(60).optional().default([]),
+  perks: z.array(
+    z.object({
+      id: z.string().trim().min(1).max(80),
+      cardId: z.string().trim().min(1).max(80),
+      kind: perkKindSchema.optional().default('credit'),
+      title: z.string().trim().min(1).max(100),
+      category: perkCategorySchema.optional().default('other'),
+      valueAmount: z.number().finite().min(0).max(100_000).optional().default(0),
+      targetSpendAmount: z.number().finite().min(1).max(1_000_000).optional(),
+      isMonetary: z.boolean().optional().default(true),
+      cadence: perkCadenceSchema.optional().default('annual_calendar'),
+      multiYearInterval: z.number().finite().int().min(2).max(10).optional(),
+      startDate: isoDateSchema.optional(),
+      expiresAt: isoDateSchema.optional(),
+      matchMode: perkMatchModeSchema.optional().default('manual_only'),
+      matchKeywords: z.array(z.string().trim().max(64)).max(30).optional().default([]),
+      reminderLeadDays: z.number().finite().int().min(0).max(120).optional().nullable(),
+      dueDayOfMonth: z.number().finite().int().min(1).max(31).optional(),
+      targetTransactionCount: z.number().finite().int().min(1).max(100).optional(),
+      enabled: z.boolean().optional().default(true),
+      notes: z.string().trim().max(240).optional(),
+    })
+  ).max(400).optional().default([]),
+  usages: z.array(
+    z.object({
+      id: z.string().trim().min(1).max(80),
+      perkId: z.string().trim().min(1).max(80),
+      cardId: z.string().trim().min(1).max(80),
+      periodKey: z.string().trim().min(1).max(40),
+      amountUsed: z.number().finite().min(0).max(1_000_000),
+      date: isoDateSchema,
+      source: z.enum(['manual', 'tx_match']).optional().default('manual'),
+      transactionId: z.string().trim().max(160).optional().nullable(),
+      note: z.string().trim().max(200).optional(),
+      createdAt: z.number().finite().min(0).optional(),
+    })
+  ).max(2000).optional().default([]),
+  snoozes: z.record(
+    z.string().trim().min(1).max(80),
+    z.object({
+      periodKey: z.string().trim().min(1).max(40),
+      snoozedUntil: isoDateSchema,
+    })
+  ).refine((obj) => Object.keys(obj).length <= 400, 'Too many snooze records').optional().default({}),
+  dismissedTxMatchIds: z.array(z.string().trim().min(1).max(220)).max(1000).optional().default([]),
+  pointsPools: z.array(
+    z.object({
+      id: z.string().trim().min(1).max(80),
+      name: z.string().trim().min(1).max(60),
+      currency: pointsCurrencySchema.optional().default('custom'),
+      balancePoints: z.number().finite().min(0).max(100_000_000),
+      centsPerPoint: z.number().finite().min(0).max(25),
+      ownerTag: rewardsOwnerSchema.optional(),
+      updatedAt: z.number().finite().min(0).optional(),
+    })
+  ).max(40).optional().default([]),
+  redemptions: z.array(
+    z.object({
+      id: z.string().trim().min(1).max(80),
+      poolId: z.string().trim().min(1).max(80),
+      poolNameSnapshot: z.string().trim().max(60).optional(),
+      date: isoDateSchema,
+      pointsSpent: z.number().finite().min(1).max(100_000_000),
+      cashValueReceived: z.number().finite().min(0).max(1_000_000),
+      deductedFromPool: z.boolean().optional(),
+      partner: z.string().trim().max(80).optional(),
+      note: z.string().trim().max(200).optional(),
+      createdAt: z.number().finite().min(0).optional(),
+    })
+  ).max(1000).optional().default([]),
+  reminderPrefs: z.object({
+    leadDaysMonthly: z.number().finite().int().min(1).max(30).optional().default(7),
+    leadDaysQuarterly: z.number().finite().int().min(1).max(60).optional().default(14),
+    leadDaysSemiannual: z.number().finite().int().min(1).max(90).optional().default(14),
+    leadDaysAnnual: z.number().finite().int().min(1).max(120).optional().default(30),
+    leadDaysOneTime: z.number().finite().int().min(1).max(90).optional().default(14),
+    renewalLeadDays: z.number().finite().int().min(1).max(90).optional().default(30),
+    dismissedBannerDate: isoDateSchema.optional().nullable(),
+  }).optional(),
+  updatedAt: z.number().finite().min(0).refine(
+    (ts) => ts <= Date.now() + 366 * 86_400_000,
+    'updatedAt timestamp cannot be far in the future'
+  ).optional().default(0),
+});
+
 export const accountSettingsSchema = z.object({
   customNames: z.record(z.string(), z.string().max(120)).optional(),
   classifications: z.record(z.string(), z.unknown()).optional(),
@@ -94,7 +231,7 @@ export const accountSettingsSchema = z.object({
   sidebarNavGroups: z.array(z.unknown()).max(50).optional().nullable(),
   zakatSettings: z.record(z.string(), z.unknown()).optional().nullable(),
   goalsPlan: z.record(z.string(), z.unknown()).optional().nullable(),
-  cardRewards: z.record(z.string(), z.unknown()).optional().nullable(),
+  cardRewards: cardRewardsStateSchema.optional().nullable(),
   rentalProperties: z.array(z.unknown()).max(200).optional().nullable(),
   rentalExpenses: z.array(z.unknown()).max(5000).optional().nullable(),
   rentalUpgrades: z.array(z.unknown()).max(5000).optional().nullable(),

@@ -176,7 +176,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = React.memo(functi
                           'absolute -top-1 -right-2.5 min-w-[16px] h-[16px] px-1 rounded-full text-[10px] font-semibold leading-none flex items-center justify-center tabular-nums border border-[var(--pf-sidebar)]',
                           isCritical
                             ? 'bg-[var(--pf-neg)] text-[var(--pf-on-accent)]'
-                            : 'bg-[var(--pf-ochre)] text-[var(--pf-on-accent)]'
+                            : 'bg-[var(--pf-ochre-ink)] text-[var(--pf-on-accent)]'
                         )}
                       >
                         {alertCount > 9 ? '9+' : alertCount}

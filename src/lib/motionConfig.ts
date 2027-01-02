@@ -109,13 +109,36 @@ function syncDocumentMotionAttr(pref: MotionPreference) {
 function initMotionPreference() {
   if (initializedMotionPreference || typeof window === 'undefined') return;
   initializedMotionPreference = true;
+  let osPrefersReduced = false;
+  try {
+    osPrefersReduced = Boolean(
+      window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    );
+  } catch {}
   try {
     const saved = window.localStorage?.getItem(MOTION_PREF_STORAGE_KEY);
-    cachedMotionPreference = saved === 'reduced' ? 'reduced' : 'full';
+    if (saved === 'reduced' || saved === 'full') {
+      cachedMotionPreference = saved;
+    } else {
+      cachedMotionPreference = osPrefersReduced ? 'reduced' : 'full';
+    }
   } catch {
-    cachedMotionPreference = 'full';
+    cachedMotionPreference = osPrefersReduced ? 'reduced' : 'full';
   }
   syncDocumentMotionAttr(cachedMotionPreference);
+  try {
+    const mq = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+    if (mq && typeof mq.addEventListener === 'function') {
+      mq.addEventListener('change', (ev) => {
+        try {
+          if (window.localStorage?.getItem(MOTION_PREF_STORAGE_KEY)) return;
+        } catch {}
+        cachedMotionPreference = ev.matches ? 'reduced' : 'full';
+        syncDocumentMotionAttr(cachedMotionPreference);
+        reducedMotionListeners.forEach((fn) => fn(ev.matches));
+      });
+    }
+  } catch {}
 }
 
 export function getMotionPreference(): MotionPreference {

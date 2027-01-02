@@ -89,6 +89,10 @@ export interface CardBenefitPerk {
   matchKeywords: string[];
   /** Optional per-perk reminder lead-days override */
   reminderLeadDays?: number | null;
+  /** Optional day-of-month target (1..31) for monthly perks due on a specific day (e.g. 1 for Bilt Rent Day) */
+  dueDayOfMonth?: number;
+  /** Optional monthly/period qualifying transaction count target (e.g. 5 for Bilt) */
+  targetTransactionCount?: number;
   /** Disabled perks stay hidden from reminders & open-unused value totals */
   enabled: boolean;
   notes?: string;
@@ -132,10 +136,14 @@ export interface RewardPointsPool {
 export interface RewardRedemptionRecord {
   id: string;
   poolId: string;
+  /** Snapshot of pool name so deleting a pool preserves readable redemption history */
+  poolNameSnapshot?: string;
   /** Local YYYY-MM-DD */
   date: string;
   pointsSpent: number;
   cashValueReceived: number;
+  /** true when logging this redemption deducted pointsSpent from the pool balance */
+  deductedFromPool?: boolean;
   partner?: string;
   note?: string;
   createdAt: number;
@@ -183,7 +191,7 @@ export interface EvaluatedPerk {
   urgency: PerkUrgency;
   amountUsed: number;
   amountRemaining: number;
-  /** For `sub_tracker`: auto-detected qualifying spend from synced card transactions */
+  /** For `sub_tracker`: auto-detected qualifying spend; for count-based perks: qualifying transaction count */
   autoSpendAmount: number;
   /** For `sub_tracker`: required daily spend pace to finish before expiration */
   spendPacePerDayNeeded: number | null;
@@ -212,6 +220,8 @@ export interface CardRoiSummary {
   card: TrackedRewardCard;
   creditsAvailableYtd: number;
   creditsCapturedYtd: number;
+  /** Separate YTD earned SUB bonus value so credit coverage % stays exact */
+  subBonusValueYtd: number;
   creditsRemainingOpen: number;
   expiringSoonValue: number;
   effectiveAnnualFee: number;
@@ -227,9 +237,11 @@ export interface RewardsPortfolioSummary {
   activeCardCount: number;
   archivedCardCount: number;
   totalAnnualFees: number;
+  archivedAnnualFeesYtd: number;
   hasAnyAnnualFeeCard: boolean;
   totalCreditsAvailableYtd: number;
   totalCreditsCapturedYtd: number;
+  totalSubBonusYtd: number;
   totalCreditsRemainingOpen: number;
   totalExpiringSoonValue: number;
   totalCriticalValue: number;
@@ -238,7 +250,10 @@ export interface RewardsPortfolioSummary {
   totalPointsBalance: number;
   effectiveAnnualFees: number;
   netValueYtd: number;
+  /** All-time realized cents/pt across all redemptions */
   avgRealizedCpp: number | null;
+  /** YTD realized cents/pt scoped to the current calendar year */
+  avgRealizedCppYtd: number | null;
   nextRenewalCard: { card: TrackedRewardCard; daysUntil: number; date: string } | null;
   cardSummaries: CardRoiSummary[];
 }

@@ -308,20 +308,88 @@ describe('CSV / OFX / QFX parser & dedup keys', () => {
 });
 
 describe('accountSettingsSchema cardRewards support', () => {
-  it('accepts cardRewards payload with cards, perks, pools, and reminder prefs', () => {
+  it('accepts valid cardRewards payloads including count-based perks and redemption snapshots', () => {
     const parsed = accountSettingsSchema.safeParse({
       cardRewards: {
         version: 1,
-        cards: [{ id: 'cc_1', nickname: 'Amex Gold', annualFee: 325 }],
-        perks: [],
+        cards: [{ id: 'cc_1', nickname: 'Amex Gold', annualFee: 325, anniversaryDate: '02-29', ownerTag: 'primary' }],
+        perks: [
+          {
+            id: 'p_1',
+            cardId: 'cc_1',
+            title: 'Bilt Rent Day',
+            cadence: 'monthly',
+            dueDayOfMonth: 1,
+            targetTransactionCount: 5,
+            isMonetary: false,
+            valueAmount: 0,
+          },
+        ],
         usages: [],
-        pointsPools: [],
-        redemptions: [],
+        pointsPools: [{ id: 'pool_1', name: 'Bilt Points', currency: 'bilt', balancePoints: 10000, centsPerPoint: 2.0 }],
+        redemptions: [
+          {
+            id: 'red_1',
+            poolId: 'pool_1',
+            poolNameSnapshot: 'Bilt Points',
+            deductedFromPool: true,
+            date: '2026-12-10',
+            pointsSpent: 5000,
+            cashValueReceived: 100,
+          },
+        ],
         updatedAt: Date.now(),
       },
     });
     expect(parsed.success).toBe(true);
     expect((parsed.data as any)?.cardRewards?.cards?.[0]?.nickname).toBe('Amex Gold');
+    expect((parsed.data as any)?.cardRewards?.redemptions?.[0]?.poolNameSnapshot).toBe('Bilt Points');
+  });
+
+  it('rejects malformed cardRewards dates, negative fees, poisoned timestamps, and out-of-range prefs', () => {
+    expect(
+      accountSettingsSchema.safeParse({
+        cardRewards: {
+          cards: [{ id: 'cc_1', nickname: 'Bad Fee', annualFee: -10 }],
+          updatedAt: Date.now(),
+        },
+      }).success
+    ).toBe(false);
+
+    expect(
+      accountSettingsSchema.safeParse({
+        cardRewards: {
+          cards: [{ id: 'cc_1', nickname: 'Bad Anniv', anniversaryDate: '13-45' }],
+          updatedAt: Date.now(),
+        },
+      }).success
+    ).toBe(false);
+
+    expect(
+      accountSettingsSchema.safeParse({
+        cardRewards: {
+          perks: [{ id: 'p1', cardId: 'cc_1', title: 'Bad Date', startDate: '2026-02-31' }],
+          updatedAt: Date.now(),
+        },
+      }).success
+    ).toBe(false);
+
+    expect(
+      accountSettingsSchema.safeParse({
+        cardRewards: {
+          reminderPrefs: { leadDaysMonthly: 99 },
+          updatedAt: Date.now(),
+        },
+      }).success
+    ).toBe(false);
+
+    expect(
+      accountSettingsSchema.safeParse({
+        cardRewards: {
+          cards: [],
+          updatedAt: Date.now() + 999 * 86_400_000,
+        },
+      }).success
+    ).toBe(false);
   });
 });
-

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import clsx from 'clsx';
+import { twMerge } from 'tailwind-merge';
 import { getPrefersReducedMotion } from '../lib/motionConfig';
 import { GraphControlTone, resolveGraphControlTone } from '../cardDesignRules';
 
@@ -44,6 +45,8 @@ export interface SegmentedPillControlProps<T extends string> {
   className?: string;
   buttonClassName?: string;
   ariaLabel?: string;
+  /** Optional semantics mode: 'tabs' switches ARIA roles to tablist/tab/aria-selected */
+  roleMode?: 'group' | 'tabs';
 }
 
 /**
@@ -64,6 +67,7 @@ function SegmentedPillControlInner<T extends string>({
   className,
   buttonClassName,
   ariaLabel,
+  roleMode = 'group',
 }: SegmentedPillControlProps<T>) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const indicatorRef = useRef<HTMLSpanElement | null>(null);
@@ -107,11 +111,31 @@ function SegmentedPillControlInner<T extends string>({
     return () => ro.disconnect();
   }, [measureIndicator]);
 
+  const handleGroupKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const enabled = options.filter((o) => !o.disabled);
+    if (enabled.length < 2) return;
+    const idx = enabled.findIndex((o) => o.id === value);
+    let nextIdx = -1;
+    if (e.key === 'ArrowRight') nextIdx = (idx + 1) % enabled.length;
+    else if (e.key === 'ArrowLeft') nextIdx = (idx - 1 + enabled.length) % enabled.length;
+    else if (e.key === 'Home') nextIdx = 0;
+    else if (e.key === 'End') nextIdx = enabled.length - 1;
+    if (nextIdx >= 0) {
+      e.preventDefault();
+      const target = enabled[nextIdx];
+      onChange(target.id);
+      buttonRefs.current.get(target.id)?.focus();
+    }
+  };
+
+  const isTabs = roleMode === 'tabs';
+
   return (
     <div
       ref={containerRef}
-      role="group"
+      role={isTabs ? 'tablist' : 'group'}
       aria-label={ariaLabel}
+      onKeyDown={handleGroupKeyDown}
       data-pf-graph-control="segmented"
       data-pf-tone={resolvedTone}
       className={clsx(
@@ -139,18 +163,21 @@ function SegmentedPillControlInner<T extends string>({
               else buttonRefs.current.delete(opt.id);
             }}
             type="button"
+            role={isTabs ? 'tab' : undefined}
+            tabIndex={isTabs ? (isActive ? 0 : -1) : undefined}
             disabled={opt.disabled}
-            aria-pressed={isActive}
+            aria-selected={isTabs ? isActive : undefined}
+            aria-pressed={isTabs ? undefined : isActive}
             aria-label={opt.ariaLabel}
             title={opt.title}
             onClick={() => onChange(opt.id)}
-            className={clsx(
+            className={twMerge(clsx(
               'pf-pressable relative z-10 h-7 sm:h-6 px-2 sm:px-2.5 inline-flex items-center justify-center gap-1 rounded-full text-[11px] sm:text-[11.5px] leading-none font-medium whitespace-nowrap cursor-pointer tabular-nums transition-colors duration-150 disabled:opacity-40 disabled:cursor-not-allowed',
               isActive
                 ? 'text-[var(--pf-ink)] font-semibold'
                 : 'text-[var(--pf-ink-muted)] hover:text-[var(--pf-ink)]',
               buttonClassName
-            )}
+            ))}
           >
             {opt.icon && <span className="inline-flex items-center shrink-0">{opt.icon}</span>}
             {hasShortLabel ? (

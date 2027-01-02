@@ -1,4 +1,5 @@
 import React from 'react';
+import { twMerge } from 'tailwind-merge';
 import clsx from 'clsx';
 import { ArrowUpRight, ArrowDownRight } from 'lucide-react';
 import {
@@ -591,13 +592,15 @@ export const OwnerBadge: React.FC<OwnerBadgeProps> = ({
   return (
     <span
       data-owner-badge={owner}
-      className={clsx(
-        'inline-flex items-center justify-center font-semibold tracking-[-0.01em] leading-none shrink-0 whitespace-nowrap select-none transition-colors',
-        size === 'compact'
-          ? 'h-[22px] px-2.5 rounded-full text-[11px]'
-          : 'h-7 px-3 rounded-full text-[12.5px]',
-        OWNER_TONAL_CLASSES[owner],
-        className
+      className={twMerge(
+        clsx(
+          'inline-flex items-center justify-center font-semibold tracking-[-0.01em] leading-none shrink-0 whitespace-nowrap select-none transition-colors',
+          size === 'compact'
+            ? 'h-[22px] px-2.5 rounded-full text-[11px]'
+            : 'h-7 px-3 rounded-full text-[12.5px]',
+          OWNER_TONAL_CLASSES[owner],
+          className
+        )
       )}
     >
       {displayLabel}

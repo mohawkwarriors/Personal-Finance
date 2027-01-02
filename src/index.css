@@ -436,10 +436,12 @@ a:focus:not(:focus-visible),
   outline: none !important;
 }
 
-/* Accessible keyboard focus indicator (Nordic Cobalt) */
-:focus-visible {
-  outline: 2px solid var(--pf-accent);
-  outline-offset: 2px;
+/* Accessible keyboard focus indicator (Nordic Cobalt) — inside @layer base so explicit focus:outline-none / custom rings win cleanly */
+@layer base {
+  :focus-visible {
+    outline: 2px solid var(--pf-accent);
+    outline-offset: 2px;
+  }
 }
 
 /* On coarse-pointer touch devices, suppress sticky tap rings while keeping :focus-visible for Bluetooth keyboards */

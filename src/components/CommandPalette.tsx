@@ -334,6 +334,10 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     onOpenAccountsModal,
     onOpenCsvImport,
     onOpenBackupSecurity,
+    onOpenRewardsPerks,
+    onOpenAddRewardCard,
+    onOpenLogRedemption,
+    onExportRewardsIcs,
   ]);
 
   const filteredItems = useMemo<PaletteItem[]>(() => {
